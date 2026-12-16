@@ -33,10 +33,12 @@ to playtest.
 - [x] Name generator (`name_pool` TOML): personal names, epithets, zone names
 
 ### M1.4 Pixel-art pipeline
-- [ ] Palette-indexed sprite format (one sprite recolours per biome)
-- [ ] Mod sprite loading (`mods/<mod>/sprites/*.png`, `sprite = "key"`), glyph fallback
-- [ ] First agent-generated set: terrain, wanderer, core creatures, core items
-- [ ] Sprite modifier hooks (overlay / tint / hide-layer) with HUD badge fallback
+- [x] Palette-indexed sprites: pixels snap to `reference` palette slots, painted with the active biome's colors
+- [x] Mod sprite loading (`mods/<mod>/sprites/*.png`; key = file name, or `sprite = "key"`), glyph fallback
+- [x] First sprite set (22): terrain for both biomes, stairs, wanderer, 4 creatures, 12 items
+- [x] `sprite_tool`: text-grid pixel art (`art/sprites/*.txt`) → PNGs + per-biome preview sheets
+- [x] `--screenshot <png>` client flag for automated visual checks
+- [ ] Sprite modifier hooks (overlay / tint / hide-layer) with HUD badge fallback (lands with M4 deviations)
 
 ### M1.5 Qi & cultivation core
 - [ ] Qi pool + dantian; meridians as body parts

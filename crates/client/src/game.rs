@@ -83,11 +83,12 @@ impl Palette {
     }
 }
 
-/// Command-line options: `--seed <u64>`, `--biome <id>`, `--mods <dir>`.
+/// Command-line options: `--seed <u64>`, `--biome <id>`, `--mods <dir>`, `--screenshot <png>`.
 pub struct LaunchOptions {
     pub seed: u64,
     pub biome: Option<String>,
     pub mods_dir: PathBuf,
+    pub screenshot: Option<PathBuf>,
 }
 
 impl LaunchOptions {
@@ -95,6 +96,7 @@ impl LaunchOptions {
         let mut seed = None;
         let mut biome = None;
         let mut mods_dir = None;
+        let mut screenshot = None;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             let mut value = |name: &str| args.next().ok_or_else(|| format!("{name} needs a value"));
@@ -102,7 +104,8 @@ impl LaunchOptions {
                 "--seed" => seed = Some(value("--seed")?.parse::<u64>().map_err(|e| format!("bad --seed: {e}"))?),
                 "--biome" => biome = Some(value("--biome")?),
                 "--mods" => mods_dir = Some(PathBuf::from(value("--mods")?)),
-                other => return Err(format!("unknown argument `{other}` (expected --seed, --biome, --mods)")),
+                "--screenshot" => screenshot = Some(PathBuf::from(value("--screenshot")?)),
+                other => return Err(format!("unknown argument `{other}` (expected --seed, --biome, --mods, --screenshot)")),
             }
         }
         // The seed only needs to differ between launches; the simulation itself stays deterministic.
@@ -113,7 +116,7 @@ impl LaunchOptions {
             Some(dir) => dir,
             None => find_mods_dir().ok_or("could not find a `mods/core` folder; pass --mods <dir>")?,
         };
-        Ok(Self { seed, biome, mods_dir })
+        Ok(Self { seed, biome, mods_dir, screenshot })
     }
 }
 

@@ -1,10 +1,14 @@
 //! maggiedaggie client: Bevy presentation layer over the headless `sim_core` simulation.
 //!
-//! Usage: `cargo run -p client -- [--seed <u64>] [--biome <id>] [--mods <dir>]`
+//! Usage: `cargo run -p client -- [--seed <u64>] [--biome <id>] [--mods <dir>] [--screenshot <png>]`
+//!
+//! `--screenshot` renders a few frames, saves the window to the given PNG and exits
+//! (used for automated visual checks).
 
 mod game;
 mod input;
 mod render;
+mod sprites;
 mod ui;
 
 use bevy::prelude::*;
@@ -28,6 +32,17 @@ fn main() {
     for note in &content.overrides {
         println!("mod override: {note}");
     }
+    let library = match content.palettes.get(sim_core::content::REFERENCE_PALETTE) {
+        Some(reference) => sprites::SpriteLibrary::load(&options.mods_dir, &reference.colors),
+        None => {
+            eprintln!("warning: no `reference` palette; sprites disabled, using glyphs");
+            sprites::SpriteLibrary::default()
+        }
+    };
+    for problem in &library.problems {
+        eprintln!("sprite warning: {problem}");
+    }
+    println!("loaded {} sprites", library.len());
     let game = match Game::new(content, options.seed, options.biome) {
         Ok(g) => g,
         Err(e) => {
@@ -36,7 +51,11 @@ fn main() {
         }
     };
 
-    App::new()
+    let mut app = App::new();
+    if let Some(path) = options.screenshot.clone() {
+        app.insert_resource(ScreenshotRequest { path, frame: 0 }).add_systems(Update, screenshot_and_exit);
+    }
+    app
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "maggiedaggie".to_string(),
@@ -46,6 +65,7 @@ fn main() {
             ..default()
         }))
         .insert_resource(game)
+        .insert_resource(library)
         .insert_resource(ui::UiState::default())
         .insert_resource(ClearColor(Color::BLACK))
         .add_systems(Startup, (render::setup_camera, ui::setup_ui))
@@ -54,6 +74,7 @@ fn main() {
             (
                 input::keyboard_input,
                 input::mouse_input,
+                sprites::rebuild_sprite_textures,
                 render::rebuild_terrain,
                 render::update_fog,
                 render::sync_entities,
@@ -66,4 +87,22 @@ fn main() {
                 .chain(),
         )
         .run();
+}
+
+#[derive(Resource)]
+struct ScreenshotRequest {
+    path: std::path::PathBuf,
+    frame: u32,
+}
+
+/// Let a few frames render, capture the primary window, then exit.
+fn screenshot_and_exit(mut commands: Commands, mut request: ResMut<ScreenshotRequest>, mut exit: MessageWriter<AppExit>) {
+    use bevy::render::view::window::screenshot::{Screenshot, save_to_disk};
+    request.frame += 1;
+    if request.frame == 90 {
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(request.path.clone()));
+    }
+    if request.frame == 150 {
+        exit.write(AppExit::Success);
+    }
 }

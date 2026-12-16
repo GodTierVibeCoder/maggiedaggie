@@ -51,7 +51,7 @@ thing2 = ["Dripping", "Luminous", "Whispering", "Forgotten", "Hungry", "Jade-Vei
 
 [[name_pool]]
 id = "ruin_zone"
-patterns = ["{hall^} of {virtue}", "{hall^} of {virtue}", "The Fallen {hall^} of {virtue}"]
+patterns = ["{hall^} of {virtue}", "{hall^} of {virtue}", "The Broken {hall^} of {virtue}"]
 [name_pool.parts]
 hall = ["hall", "palace", "pavilion", "terrace", "court", "archive", "observatory"]
 virtue = [

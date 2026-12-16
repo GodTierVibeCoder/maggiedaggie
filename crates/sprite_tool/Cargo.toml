@@ -1,0 +1,13 @@
+[package]
+name = "sprite_tool"
+description = "Compiles text-grid pixel art (art/sprites/*.txt) into palette PNGs and preview sheets."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sim_core = { workspace = true }
+image = { workspace = true }
+
+[lints]
+workspace = true

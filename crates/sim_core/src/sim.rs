@@ -91,6 +91,8 @@ pub struct EntityView {
     pub glyph: char,
     pub palette_index: u8,
     pub sprite: Option<String>,
+    /// Content id of the creature/item definition (default sprite key).
+    pub kind: Option<String>,
     pub health: Option<(i32, i32)>,
     pub is_player: bool,
     pub is_creature: bool,
@@ -503,9 +505,11 @@ impl Simulation {
                 Has<DirectPlayerControl>,
                 Has<CreatureKind>,
                 Has<Dead>,
+                Option<&CreatureKind>,
+                Option<&ItemKind>,
             )>()
             .iter(&self.world)
-            .map(|(entity, id, pos, name, look, health, faction, is_player, is_creature, dead)| EntityView {
+            .map(|(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind)| EntityView {
                 entity,
                 id: *id,
                 pos: *pos,
@@ -513,6 +517,7 @@ impl Simulation {
                 glyph: look.glyph,
                 palette_index: look.palette_index,
                 sprite: look.sprite.clone(),
+                kind: ckind.map(|k| k.0.clone()).or_else(|| ikind.map(|k| k.0.clone())),
                 health: health.map(|h| (h.current, h.max)),
                 is_player,
                 is_creature,

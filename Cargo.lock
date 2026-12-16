@@ -2172,6 +2172,7 @@ name = "client"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "image",
  "sim_core",
 ]
 
@@ -5050,6 +5051,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f"
 dependencies = [
  "bitflags 2.13.2",
+]
+
+[[package]]
+name = "sprite_tool"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "sim_core",
 ]
 
 [[package]]

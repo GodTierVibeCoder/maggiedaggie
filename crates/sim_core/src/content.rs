@@ -478,7 +478,24 @@ pub struct ModFile {
     pub body_plan: Vec<BodyPlanDef>,
     #[serde(default)]
     pub name_pool: Vec<NamePoolDef>,
+    #[serde(default)]
+    pub palette: Vec<PaletteDef>,
 }
+
+/// A standalone 32-color palette. The `reference` palette defines what each slot "means"
+/// for sprites: sprite pixels are snapped to the nearest reference color, and that slot is
+/// drawn with the active biome's color for the same slot.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PaletteDef {
+    pub id: String,
+    pub colors: Vec<Rgb8>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+/// Id of the palette sprites are authored against.
+pub const REFERENCE_PALETTE: &str = "reference";
 
 // ---------------------------------------------------------------------------
 // Registry
@@ -494,6 +511,7 @@ pub struct ContentRegistry {
     pub biomes: BTreeMap<String, BiomeDef>,
     pub body_plans: BTreeMap<String, BodyPlanDef>,
     pub name_pools: BTreeMap<String, NamePoolDef>,
+    pub palettes: BTreeMap<String, PaletteDef>,
     /// Mods in the order they were loaded.
     pub loaded_mods: Vec<String>,
     /// Human-readable notes about definitions replaced by later mods.
@@ -567,6 +585,7 @@ impl_content_def!(MaterialDef, "material");
 impl_content_def!(BiomeDef, "biome");
 impl_content_def!(BodyPlanDef, "body plan");
 impl_content_def!(NamePoolDef, "name pool");
+impl_content_def!(PaletteDef, "palette");
 
 /// Incrementally loads mod sources, then validates cross-references in [`finish`](Self::finish).
 #[derive(Debug, Default)]
@@ -650,6 +669,7 @@ impl ContentLoader {
         insert_defs(&mut reg.biomes, file.biome, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.body_plans, file.body_plan, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.name_pools, file.name_pool, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.palettes, file.palette, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -844,6 +864,15 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
                     }
                 }
             }
+        }
+    }
+
+    for palette in reg.palettes.values() {
+        if palette.colors.len() != PALETTE_SIZE {
+            err(
+                &palette.source,
+                format!("palette `{}` defines {} colors; exactly {PALETTE_SIZE} are required", palette.id, palette.colors.len()),
+            );
         }
     }
 

@@ -37,6 +37,22 @@ All simulation tests use fixed seeds, so runs are bit-for-bit reproducible.
 ## Modding
 
 Drop a folder into `mods/` containing any number of `.toml` files. Each file may define
-`[[item]]`, `[[creature]]`, `[[mutation]]`, `[[material]]` and `[[biome]]` tables (see `mods/core`
-for every field). `core` loads first, other mods alphabetically; reusing an `id` overrides it.
-Load errors list the file and the problem, and all problems are reported at once.
+`[[item]]`, `[[creature]]`, `[[mutation]]`, `[[material]]`, `[[biome]]`, `[[body_plan]]`,
+`[[name_pool]]` and `[[palette]]` tables (see `mods/core` for every field). `core` loads first,
+other mods alphabetically; reusing an `id` overrides it. Load errors list the file and the
+problem, and all problems are reported at once.
+
+### Sprites
+
+Put PNGs in `mods/<mod>/sprites/`. A sprite's key is its file name (`lantern_moth.png` is used by
+the creature `lantern_moth`; terrain uses `<biome>_floor`, `<biome>_wall`, `stairs_down`). Any
+colors work: every pixel is snapped to the nearest slot of the `reference` palette and drawn with
+the active biome's color for that slot, so sprites recolor per biome and never break the 32-color
+rule. Missing sprites fall back to glyphs.
+
+The base art is authored as text grids in `art/sprites/*.txt` (one character per pixel: `.` is
+transparent, `0`-`9`/`a`-`v` are palette slots 0-31). Rebuild the PNGs and preview sheets with:
+
+```sh
+cargo run -p sprite_tool
+```
