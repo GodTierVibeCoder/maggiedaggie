@@ -1,6 +1,6 @@
 # Design Specification
 
-> Working title: **maggiedaggie** (to be renamed). Status: living document; the "Locked" items
+> Title: **Xianlu** (仙路, "the immortal road"; the repository keeps its old name, maggiedaggie). Status: living document; the "Locked" items
 > in §10 are engine commitments, everything else is design intent we iterate on.
 
 ## 1. Pitch
@@ -66,6 +66,26 @@ celestial bureaucracy).
     in the heavens).
 
 ## 4. Core Pillars
+
+### 4.0 Difficulty: unforgiving, but fair and fun
+- **The world doesn't scale to you.** Walking in unprepared (no healing, bad gear, wrong realm,
+  qi empty) gets you killed. Preparation is the main skill: scouting, carrying pills, choosing
+  fights, meditating to full before a breakthrough, retreating up the stairs.
+- **Luck is allowed to save you.** Rare drops, a lucky deviation, a sympathetic stranger, or a
+  desperate breakthrough can turn a doomed run. High variance is fine; *unavoidable* death is not.
+- **Every death must be explainable** from information the player had (inspect, profiles, the
+  log, sensed danger). No unseeable one-shots; telegraph big threats (guardians, tribulations).
+- **Fun over punishment:** setbacks (deviations, torn meridians, broken gear) should create new
+  stories and choices, not just subtract power. Anti-grind automation stays so preparation
+  isn't tedium.
+- Balance check: the balance bot (a "prepared but naive" player) should clear roughly half of
+  starting realms; a careful human more, a careless one far less.
+
+### 4.0.1 Perception
+The message log only reports what the player's side can **see** or **sense**: events at
+visible cells, things that happen to the player, and events within a cultivator's spiritual
+sense (`sense_radius`, grows with realm; Qi Condensation senses 2 cells through walls).
+Unwitnessed fights, deaths and breakthroughs still happen; you just learn of them later.
 
 ### 4.1 Cultivation
 - **Qi** is a resource stored in the **dantian** and moved through **meridians** (modelled as

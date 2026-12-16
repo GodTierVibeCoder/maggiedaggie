@@ -1,4 +1,4 @@
-//! maggiedaggie client: Bevy presentation layer over the headless `sim_core` simulation.
+//! Xianlu client: Bevy presentation layer over the headless `sim_core` simulation.
 //!
 //! Usage: `cargo run -p client -- [--seed <u64>] [--biome <id>] [--mods <dir>] [--screenshot <png>]
 //! [--permadeath] [--load]`
@@ -79,9 +79,9 @@ fn main() {
     app
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: match option_env!("MAGGIEDAGGIE_BUILD") {
-                    Some(build) => format!("maggiedaggie - build {build}"),
-                    None => "maggiedaggie (dev)".to_string(),
+                title: match option_env!("XIANLU_BUILD") {
+                    Some(build) => format!("Xianlu - build {build}"),
+                    None => "Xianlu (dev)".to_string(),
                 },
                 resolution: (1280u32, 800u32).into(),
                 ..default()

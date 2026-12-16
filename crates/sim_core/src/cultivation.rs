@@ -10,7 +10,7 @@ use crate::events::{EventQueue, SimEvent};
 use crate::grid::{GridPos, TileMap};
 use crate::items::total_armor;
 use crate::rng::SimRng;
-use crate::systems::{CurrentActor, TurnOutcome, capitalize, label, push_log};
+use crate::systems::{CurrentActor, TurnOutcome, capitalize, label, push_log, push_log_seen};
 use bevy_ecs::prelude::*;
 
 fn add_mods(a: StatModifiers, b: StatModifiers) -> StatModifiers {
@@ -397,7 +397,7 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
         } else {
             format!("{} breaks through to {next_name}!", capitalize(&who))
         };
-        push_log(world, text);
+        push_log_seen(world, &[actor], text);
         return;
     }
 
@@ -410,8 +410,9 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
     }
     // A deviation hurts badly but never kills outright.
     let divisor = world.resource::<ContentRegistry>().rules.deviation_damage_divisor.max(1);
-    push_log(
+    push_log_seen(
         world,
+        &[actor],
         if is_player {
             "Your qi runs wild through your meridians - a qi deviation!".to_string()
         } else {
@@ -429,7 +430,7 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
         && let Some((name, condition)) = crate::meridians::injure_random_meridian(world, actor)
     {
         let whose = if is_player { "your".to_string() } else { format!("{}'s", who) };
-        push_log(world, format!("The backlash tears through {whose} {name}: it is {}.", condition.label()));
+        push_log_seen(world, &[actor], format!("The backlash tears through {whose} {name}: it is {}.", condition.label()));
     }
     let damage = world.get::<Health>(actor).map_or(0, |h| (h.max / divisor).max(1).min(h.current - 1));
     if damage > 0 {
@@ -464,7 +465,7 @@ pub fn apply_mutation(world: &mut World, actor: Entity, mutation_id: &str) {
     } else {
         format!("{} is twisted by its qi. [{}]", capitalize(&who), def.badge)
     };
-    push_log(world, text);
+    push_log_seen(world, &[actor], text);
 }
 
 /// Kills feed cultivation: the killer gains the victim's `insight` as progress.
@@ -580,11 +581,11 @@ fn technique_hit(world: &mut World, actor: Entity, victim: Entity, tech_name: &s
     let amount = (rng.range_inclusive(damage.min, damage.max) - armor).max(0);
     let (victim_name, _) = label(world, victim);
     if !hit {
-        push_log(world, format!("{tech_name} misses {victim_name}."));
+        push_log_seen(world, &[actor, victim], format!("{tech_name} misses {victim_name}."));
     } else if amount == 0 {
-        push_log(world, format!("{tech_name} glances off {victim_name}."));
+        push_log_seen(world, &[actor, victim], format!("{tech_name} glances off {victim_name}."));
     } else {
-        push_log(world, format!("{tech_name} hits {victim_name} for {amount} damage!"));
+        push_log_seen(world, &[actor, victim], format!("{tech_name} hits {victim_name} for {amount} damage!"));
         world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: victim, source: Some(actor), amount });
     }
 }
@@ -600,7 +601,7 @@ pub fn handle_technique(world: &mut World, actor: Entity, slot: u8, target: Grid
     }
     let (who, is_player) = label(world, actor);
     let verb = if is_player { "use" } else { "uses" };
-    push_log(world, format!("{} {verb} {}.", capitalize(&who), tech.name));
+    push_log_seen(world, &[actor], format!("{} {verb} {}.", capitalize(&who), tech.name));
     let from = *world.get::<GridPos>(actor).expect("validated");
 
     match tech.effect {
@@ -624,7 +625,7 @@ pub fn handle_technique(world: &mut World, actor: Entity, slot: u8, target: Grid
                 Some(victim) => {
                     technique_hit(world, actor, victim, &tech.name, tech.damage.expect("validated content"), tech.accuracy_bonus)
                 }
-                None => push_log(world, format!("{} dissipates into the air.", tech.name)),
+                None => push_log_seen(world, &[actor], format!("{} dissipates into the air.", tech.name)),
             }
         }
         TechniqueEffect::Heal => {
@@ -635,7 +636,7 @@ pub fn handle_technique(world: &mut World, actor: Entity, slot: u8, target: Grid
             } else {
                 0
             };
-            push_log(world, format!("Wounds close (+{healed} HP)."));
+            push_log_seen(world, &[actor], format!("Wounds close (+{healed} HP)."));
         }
         TechniqueEffect::Leap => {
             if let Some(mut pos) = world.get_mut::<GridPos>(actor) {

@@ -1,6 +1,6 @@
 //! # sim_core
 //!
-//! Headless, deterministic simulation for maggiedaggie. Contains every game rule and
+//! Headless, deterministic simulation for Xianlu. Contains every game rule and
 //! zero rendering / windowing / audio / input code. The Bevy client (or a test, or a
 //! future server) drives it through [`Simulation`].
 //!

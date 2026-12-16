@@ -89,6 +89,7 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Client: keyboard menu selection (arrows + Enter), scrolling menus sized to their labels, inventory paging, mouse-only parity (Inventory / Cultivation / System entries, clickable end screens), permadeath-aware death text, cached HUD and sprite rebuilds, palette-colored startup
 
 ## M2 — People & Relationships
+- [x] Perception-filtered message log: only events the player can see, or sense with spiritual sense (`sense_radius` per realm), are reported
 - [x] Foundations: `StableId` → entity index (component hooks), directed social graph keyed by stable ids (memories with reasons that fade, reciprocal bonds), saved with the game; people remember who attacked them; save-completeness test (every component survives save/load); bandits now have personal names
 - [x] Character profile screen (`f`, or right-click any creature → "Profile of …") with a **detailed pixel-art portrait** (32×32 layered faces, `portraits.toml`, dedicated 32-color portrait palette), identity, cultivation, gear, deviation badges, and relationships with reasons
 - [x] Portrait generator: unique faces for every person from part layers (sex/age-aware parts, skin/hair/eye/cloth ramps, grey hair with age); deviation overlays (ghost sight, withered flesh, bronze skin, cracked meridians); preview sheet via `cargo run -p sprite_tool`

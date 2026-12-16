@@ -36,11 +36,14 @@ pub struct PlayerVision {
     /// False when no entity has `DirectPlayerControl` (e.g. spectating); callers then treat
     /// everything as visible.
     pub has_player: bool,
+    /// Each player-controlled entity's position and spiritual-sense radius (from its realm):
+    /// events within that range are felt even when unseen.
+    pub sense: Vec<(GridPos, i32)>,
 }
 
 impl PlayerVision {
     pub fn for_map(map: &TileMap) -> Self {
-        Self { visible: TileSet::for_map(map), explored: TileSet::for_map(map), has_player: false }
+        Self { visible: TileSet::for_map(map), explored: TileSet::for_map(map), has_player: false, sense: Vec::new() }
     }
 
     pub fn is_visible(&self, pos: GridPos) -> bool {
@@ -50,6 +53,11 @@ impl PlayerVision {
     pub fn is_explored(&self, pos: GridPos) -> bool {
         !self.has_player || self.explored.contains(pos)
     }
+
+    /// Seen, or within a player's spiritual sense.
+    pub fn perceives(&self, pos: GridPos) -> bool {
+        self.is_visible(pos) || self.sense.iter().any(|(from, radius)| *radius > 0 && from.chebyshev(pos) <= *radius)
+    }
 }
 
 /// Refresh stale viewsheds, then rebuild the player's visible set and grow explored memory.
@@ -57,11 +65,12 @@ impl PlayerVision {
 /// radius changes, or the terrain changes.
 pub fn update_vision(
     map: Res<TileMap>,
-    mut seers: Query<(&GridPos, &Vision, &mut Viewshed, Has<DirectPlayerControl>)>,
+    content: Res<ContentRegistry>,
+    mut seers: Query<(&GridPos, &Vision, &mut Viewshed, Has<DirectPlayerControl>, Option<&Cultivation>)>,
     mut player_vision: ResMut<PlayerVision>,
 ) {
     let map_changed = map.is_changed();
-    let PlayerVision { visible, explored, has_player } = &mut *player_vision;
+    let PlayerVision { visible, explored, has_player, sense } = &mut *player_vision;
     if map_changed {
         *visible = TileSet::for_map(&map);
         if explored.is_empty() {
@@ -69,8 +78,9 @@ pub fn update_vision(
         }
     }
     visible.clear();
+    sense.clear();
     *has_player = false;
-    for (pos, vision, mut viewshed, is_player) in &mut seers {
+    for (pos, vision, mut viewshed, is_player, cultivation) in &mut seers {
         let key = (*pos, vision.radius);
         if map_changed || viewshed.computed_for != Some(key) {
             viewshed.visible = compute_fov(&map, *pos, vision.radius);
@@ -79,6 +89,8 @@ pub fn update_vision(
         if is_player {
             visible.union_with(&viewshed.visible);
             *has_player = true;
+            let radius = cultivation.and_then(|c| content.realms.get(&c.realm)).map_or(0, |r| r.sense_radius);
+            sense.push((*pos, radius));
         }
     }
     explored.union_with(visible);
@@ -351,6 +363,26 @@ pub(crate) fn push_log(world: &mut World, text: impl Into<String>) {
     world.resource_mut::<MessageLog>().push(tick, text);
 }
 
+/// Can the player's side perceive something involving these entities? True if one of them is
+/// player-controlled, or stands where a player can see or spiritually sense, or if nobody is
+/// player-controlled at all (spectating).
+pub(crate) fn witnessed(world: &World, who: &[Entity]) -> bool {
+    let vision = world.resource::<PlayerVision>();
+    if !vision.has_player {
+        return true;
+    }
+    who.iter().any(|e| {
+        world.get::<DirectPlayerControl>(*e).is_some() || world.get::<GridPos>(*e).is_some_and(|p| vision.perceives(*p))
+    })
+}
+
+/// Log a message only if the player can see or sense one of the entities involved.
+pub(crate) fn push_log_seen(world: &mut World, who: &[Entity], text: impl Into<String>) {
+    if witnessed(world, who) {
+        push_log(world, text);
+    }
+}
+
 fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
     if !is_alive(world, attacker) || !is_alive(world, target) {
         return;
@@ -387,13 +419,13 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
     }
     if !hit {
         let verb = if a_is_player { "miss" } else { "misses" };
-        push_log(world, format!("{attacker_text} {verb} {t_name}."));
+        push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}."));
     } else if amount == 0 {
         let verb = if a_is_player { "hit" } else { "hits" };
-        push_log(world, format!("{attacker_text} {verb} {t_name}{with}, but the blow glances off."));
+        push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with}, but the blow glances off."));
     } else {
         let verb = if a_is_player { "hit" } else { "hits" };
-        push_log(world, format!("{attacker_text} {verb} {t_name}{with} for {amount} damage."));
+        push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with} for {amount} damage."));
         world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount });
     }
 }
@@ -420,13 +452,14 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
     }
     crate::dungeon::on_creature_death(world, entity, killer);
     let (name, is_player) = label(world, entity);
+    let seen = witnessed(world, &[entity]);
     let mut e = world.entity_mut(entity);
     e.insert((Dead, Intent(None), AutoTravel(None)));
     e.remove::<BlocksMovement>();
     items::drop_everything(world, entity);
     if is_player {
         push_log(world, "You die...");
-    } else {
+    } else if seen {
         push_log(world, format!("{} dies.", capitalize(&name)));
     }
 }

@@ -7,7 +7,7 @@ use crate::components::*;
 use crate::content::{ContentRegistry, IntRange, ItemDef};
 use crate::events::{EventQueue, SimEvent};
 use crate::grid::GridPos;
-use crate::systems::{CurrentActor, TurnOutcome, capitalize, label, push_log};
+use crate::systems::{CurrentActor, TurnOutcome, capitalize, label, push_log, push_log_seen};
 use bevy_ecs::prelude::*;
 
 /// Content definition of an item entity.
@@ -101,7 +101,7 @@ pub fn wear_and_report(world: &mut World, owner: Entity, item: Entity) {
     if wear(world, item, 1) {
         let (who, is_player) = label(world, owner);
         let text = if is_player { format!("Your {name} breaks!") } else { format!("{}'s {name} breaks!", capitalize(&who)) };
-        push_log(world, text);
+        push_log_seen(world, &[owner], text);
     }
 }
 
@@ -275,7 +275,7 @@ pub fn handle_picked_up(world: &mut World, actor: Entity, item: Entity) {
     add_to_inventory(world, actor, item);
     let (who, is_player) = label(world, actor);
     let name = item_name(world, item);
-    push_log(world, format!("{} {} the {name}.", capitalize(&who), verb(is_player, "pick up", "picks up")));
+    push_log_seen(world, &[actor], format!("{} {} the {name}.", capitalize(&who), verb(is_player, "pick up", "picks up")));
 }
 
 pub fn handle_dropped(world: &mut World, actor: Entity, item: Entity) {
@@ -292,7 +292,7 @@ pub fn handle_dropped(world: &mut World, actor: Entity, item: Entity) {
     place_on_ground(world, item, pos);
     let (who, is_player) = label(world, actor);
     let name = item_name(world, item);
-    push_log(world, format!("{} {} the {name}.", capitalize(&who), verb(is_player, "drop", "drops")));
+    push_log_seen(world, &[actor], format!("{} {} the {name}.", capitalize(&who), verb(is_player, "drop", "drops")));
 }
 
 pub fn handle_equipped(world: &mut World, actor: Entity, item: Entity, part: usize) {
@@ -310,7 +310,7 @@ pub fn handle_equipped(world: &mut World, actor: Entity, item: Entity, part: usi
     if let Some(old) = previous {
         add_to_inventory(world, actor, old);
         let old_name = item_name(world, old);
-        push_log(world, format!("{} {} the {old_name}.", capitalize(&who), verb(is_player, "put away", "puts away")));
+        push_log_seen(world, &[actor], format!("{} {} the {old_name}.", capitalize(&who), verb(is_player, "put away", "puts away")));
     }
     let name = item_name(world, item);
     let text = if is_weapon(world, item) {
@@ -318,7 +318,7 @@ pub fn handle_equipped(world: &mut World, actor: Entity, item: Entity, part: usi
     } else {
         format!("{} {} the {name} on {their} {part_name}.", capitalize(&who), verb(is_player, "put", "puts"))
     };
-    push_log(world, text);
+    push_log_seen(world, &[actor], text);
 }
 
 pub fn handle_unequipped(world: &mut World, actor: Entity, item: Entity) {
@@ -334,7 +334,7 @@ pub fn handle_unequipped(world: &mut World, actor: Entity, item: Entity) {
     } else {
         format!("{} {} the {name}.", capitalize(&who), verb(is_player, "take off", "takes off"))
     };
-    push_log(world, text);
+    push_log_seen(world, &[actor], text);
 }
 
 /// Drop everything a creature carries or wears onto its cell (used on death).
@@ -496,7 +496,7 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         if effect.mend_meridians > 0 && mended.is_empty() && is_player {
             text.push_str(" Your meridians were already whole.");
         }
-        push_log(world, text);
+        push_log_seen(world, &[actor], text);
         if effect.consumed {
             consume(world, actor, item);
         }
@@ -516,8 +516,9 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
                 cult.method = Some(method.id.clone());
             }
-            push_log(
+            push_log_seen(
                 world,
+                &[actor],
                 format!("{who} {study} the {name}. Its {} replaces the old breathing ({} element).", method.name, method.element.label()),
             );
         }
@@ -531,7 +532,7 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
                 }
             }
             let learn = if is_player { "learn" } else { "learns" };
-            push_log(world, format!("{who} {study} the {name} and {learn} {}!", technique.name));
+            push_log_seen(world, &[actor], format!("{who} {study} the {name} and {learn} {}!", technique.name));
         }
         return;
     }
@@ -551,7 +552,7 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         text.push_str(msg);
     }
     text.push_str(&health_note(change));
-    push_log(world, text);
+    push_log_seen(world, &[actor], text);
 }
 
 /// Remove a used-up item from its holder and the world.
@@ -626,7 +627,7 @@ pub fn handle_thrown(world: &mut World, actor: Entity, item: Entity, target: Gri
     }
 
     let verb = if is_player { "throw" } else { "throws" };
-    push_log(world, format!("{} {verb} the {}.", capitalize(&who), def.name));
+    push_log_seen(world, &[actor], format!("{} {verb} the {}.", capitalize(&who), def.name));
 
     if let Some(victim) = struck {
         let accuracy = world.get::<Combat>(actor).map_or(50, |c| c.accuracy);
@@ -637,11 +638,11 @@ pub fn handle_thrown(world: &mut World, actor: Entity, item: Entity, target: Gri
         let amount = (rng.range_inclusive(damage.min, damage.max) - armor).max(0);
         let (victim_name, _) = label(world, victim);
         if !hit {
-            push_log(world, format!("The {} misses {victim_name}.", def.name));
+            push_log_seen(world, &[actor, victim], format!("The {} misses {victim_name}.", def.name));
         } else if amount == 0 {
-            push_log(world, format!("The {} bounces off {victim_name}.", def.name));
+            push_log_seen(world, &[actor, victim], format!("The {} bounces off {victim_name}.", def.name));
         } else {
-            push_log(world, format!("The {} hits {victim_name} for {amount} damage.", def.name));
+            push_log_seen(world, &[actor, victim], format!("The {} hits {victim_name} for {amount} damage.", def.name));
             world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: victim, source: Some(actor), amount });
         }
     }

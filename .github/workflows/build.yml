@@ -33,22 +33,22 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          $env:MAGGIEDAGGIE_BUILD = "$("${{ github.sha }}".Substring(0,7)) $(Get-Date -Format 'yyyy-MM-dd HH:mm') UTC"
+          $env:XIANLU_BUILD = "$("${{ github.sha }}".Substring(0,7)) $(Get-Date -Format 'yyyy-MM-dd HH:mm') UTC"
           cargo build --release -p client
       - name: Package
         shell: pwsh
         run: |
-          $dest = "dist/maggiedaggie"
+          $dest = "dist/xianlu"
           New-Item -ItemType Directory -Force -Path $dest | Out-Null
-          Copy-Item target/release/maggiedaggie.exe $dest
+          Copy-Item target/release/xianlu.exe $dest
           Copy-Item -Recurse mods "$dest/mods"
           Copy-Item docs/PLAYING.md "$dest/PLAYING.md"
-          Compress-Archive -Path $dest -DestinationPath maggiedaggie-windows.zip
+          Compress-Archive -Path $dest -DestinationPath xianlu-windows.zip
       - name: Publish rolling release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag 2>$null
-          $notes = "Automatic test build of ${{ github.sha }}.`n`nDownload maggiedaggie-windows.zip, unzip, run maggiedaggie.exe. See PLAYING.md for controls."
-          gh release create latest maggiedaggie-windows.zip --prerelease --title "Latest test build" --notes $notes --target ${{ github.sha }}
+          $notes = "Automatic test build of ${{ github.sha }}.`n`nDownload xianlu-windows.zip, unzip, run xianlu.exe. See PLAYING.md for controls."
+          gh release create latest xianlu-windows.zip --prerelease --title "Latest test build" --notes $notes --target ${{ github.sha }}

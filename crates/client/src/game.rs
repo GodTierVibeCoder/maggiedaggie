@@ -166,7 +166,7 @@ impl LaunchOptions {
         let seed = seed.unwrap_or_else(|| {
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
         });
-        let mods_dir = match mods_dir.or_else(|| std::env::var_os("MAGGIEDAGGIE_MODS").map(PathBuf::from)) {
+        let mods_dir = match mods_dir.or_else(|| std::env::var_os("XIANLU_MODS").map(PathBuf::from)) {
             Some(dir) => dir,
             None => find_mods_dir().ok_or("could not find a `mods/core` folder; pass --mods <dir>")?,
         };

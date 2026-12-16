@@ -2,6 +2,7 @@
 # they set `realm = "<id>"`. `tier` is "mortal" or "immortal" (the Immortal Realm's ladder).
 #
 # Each realm has `stages` (e.g. 1st-9th Layer, or Early/Middle/Late/Peak). Meditation gathers
+# `sense_radius`: spiritual sense range in cells (events there are perceived even unseen).
 # `qi_per_meditation` qi per turn; once qi is full, each turn adds `progress_per_meditation`
 # (scaled by the cultivation method). Finishing a stage (`progress_per_stage`) advances to the
 # next stage automatically and grants `stage_bonus`. Finishing the LAST stage lets you attempt a
@@ -42,6 +43,7 @@ bonuses = { max_hp = 8, accuracy = 5 }
 
 [[realm]]
 id = "qi_condensation"
+sense_radius = 2
 name = "Qi Condensation"
 order = 2
 description = "Your dantian holds a dense pool of qi. Techniques flow; the world feels thinner."
@@ -58,6 +60,7 @@ bonuses = { max_hp = 16, accuracy = 10, speed = 10 }
 
 [[realm]]
 id = "foundation_establishment"
+sense_radius = 4
 name = "Foundation Establishment"
 order = 3
 description = "A true cultivator. Mortals bow; sects send invitations; enemies send assassins."
@@ -74,6 +77,7 @@ bonuses = { max_hp = 30, accuracy = 15, speed = 20, sight_radius = 1 }
 
 [[realm]]
 id = "core_formation"
+sense_radius = 6
 name = "Core Formation"
 order = 4
 description = "Your qi crystallises into a golden core. Your lifespan stretches into centuries."
@@ -90,6 +94,7 @@ bonuses = { max_hp = 60, accuracy = 20, speed = 30, sight_radius = 2 }
 
 [[realm]]
 id = "nascent_soul"
+sense_radius = 9
 name = "Nascent Soul"
 order = 5
 description = "A tiny second self sits in your dantian. Even if your body dies, it may flee."
@@ -106,6 +111,7 @@ bonuses = { max_hp = 110, accuracy = 25, speed = 40, sight_radius = 3 }
 
 [[realm]]
 id = "soul_transformation"
+sense_radius = 12
 name = "Soul Transformation"
 order = 6
 description = "Your soul reshapes itself to the Dao you walk. You begin to touch the laws of the world."
@@ -121,6 +127,7 @@ bonuses = { max_hp = 200, accuracy = 30, speed = 50, sight_radius = 3 }
 
 [[realm]]
 id = "void_refinement"
+sense_radius = 15
 name = "Void Refinement"
 order = 7
 description = "You step between space and nothing. Distance becomes a suggestion."
@@ -136,6 +143,7 @@ bonuses = { max_hp = 350, accuracy = 35, speed = 60, sight_radius = 4 }
 
 [[realm]]
 id = "body_integration"
+sense_radius = 18
 name = "Body Integration"
 order = 8
 description = "Body, soul and Dao fuse. Mountains notice when you walk past."
@@ -151,6 +159,7 @@ bonuses = { max_hp = 550, accuracy = 40, speed = 70, sight_radius = 4 }
 
 [[realm]]
 id = "mahayana"
+sense_radius = 21
 name = "Mahayana"
 order = 9
 description = "The great vehicle. Few in any age reach it; sects are founded around those who do."
@@ -166,6 +175,7 @@ bonuses = { max_hp = 850, accuracy = 45, speed = 80, sight_radius = 5 }
 
 [[realm]]
 id = "tribulation_transcendence"
+sense_radius = 24
 name = "Tribulation Transcendence"
 order = 10
 description = "The heavens test you with lightning. Survive, and the gate to the Immortal Realm opens."
@@ -183,6 +193,7 @@ bonuses = { max_hp = 1300, accuracy = 50, speed = 90, sight_radius = 5 }
 
 [[realm]]
 id = "true_immortal"
+sense_radius = 30
 name = "True Immortal"
 order = 11
 tier = "immortal"
@@ -199,6 +210,7 @@ bonuses = { max_hp = 2000, accuracy = 55, speed = 100, sight_radius = 6 }
 
 [[realm]]
 id = "earth_immortal"
+sense_radius = 33
 name = "Earth Immortal"
 order = 12
 tier = "immortal"
@@ -214,6 +226,7 @@ bonuses = { max_hp = 3000, accuracy = 60, speed = 110, sight_radius = 6 }
 
 [[realm]]
 id = "heaven_immortal"
+sense_radius = 36
 name = "Heaven Immortal"
 order = 13
 tier = "immortal"
@@ -229,6 +242,7 @@ bonuses = { max_hp = 4500, accuracy = 65, speed = 120, sight_radius = 7 }
 
 [[realm]]
 id = "mystic_immortal"
+sense_radius = 40
 name = "Mystic Immortal"
 order = 14
 tier = "immortal"
@@ -244,6 +258,7 @@ bonuses = { max_hp = 6500, accuracy = 70, speed = 130, sight_radius = 7 }
 
 [[realm]]
 id = "golden_immortal"
+sense_radius = 44
 name = "Golden Immortal"
 order = 15
 tier = "immortal"
@@ -259,6 +274,7 @@ bonuses = { max_hp = 9000, accuracy = 75, speed = 140, sight_radius = 8 }
 
 [[realm]]
 id = "taiyi_golden_immortal"
+sense_radius = 48
 name = "Taiyi Golden Immortal"
 order = 16
 tier = "immortal"
@@ -274,6 +290,7 @@ bonuses = { max_hp = 13000, accuracy = 80, speed = 150, sight_radius = 8 }
 
 [[realm]]
 id = "daluo_golden_immortal"
+sense_radius = 54
 name = "Daluo Golden Immortal"
 order = 17
 tier = "immortal"
@@ -289,6 +306,7 @@ bonuses = { max_hp = 19000, accuracy = 85, speed = 160, sight_radius = 9 }
 
 [[realm]]
 id = "immortal_monarch"
+sense_radius = 60
 name = "Immortal Monarch"
 order = 18
 tier = "immortal"

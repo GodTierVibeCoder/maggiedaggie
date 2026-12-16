@@ -1,4 +1,4 @@
-# maggiedaggie
+# Xianlu
 
 *(working title)* A systemic 2D top-down pixel-art cultivation roguelike in Rust, set in a strange
 Chinese-inspired world of our own. Temper your body, condense qi, survive qi deviations, make sworn
@@ -18,10 +18,10 @@ siblings and blood enemies, fall in love, raise heirs, found a sect. Inspired by
 
 - **Download:** every push to `main` publishes a Windows build as the rolling
   [latest pre-release](https://github.com/GodTierVibeCoder/maggiedaggie/releases/tag/latest):
-  unzip `maggiedaggie-windows.zip` and run `maggiedaggie.exe`.
+  unzip `xianlu-windows.zip` and run `xianlu.exe`.
 - **Local:** `powershell -ExecutionPolicy Bypass -File scripts\package.ps1` builds a release into
-  `dist\maggiedaggie` and refreshes the **Play maggiedaggie** shortcut in the project folder.
-  Saves in `dist\maggiedaggie\saves` survive rebuilds.
+  `dist\xianlu` and refreshes the **Play Xianlu** shortcut in the project folder.
+  Saves in `dist\xianlu\saves` survive rebuilds.
 - The window title shows the build (commit + date). Controls: [docs/PLAYING.md](docs/PLAYING.md).
 
 ## Running from source

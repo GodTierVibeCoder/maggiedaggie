@@ -1,6 +1,6 @@
-# Playing maggiedaggie (test build)
+# Playing Xianlu (test build)
 
-Double-click **maggiedaggie.exe**, or the **Play maggiedaggie** shortcut in the project folder.
+Double-click **xianlu.exe**, or the **Play Xianlu** shortcut in the project folder.
 The window title shows the build (commit + date), so you can tell which version you're on.
 Your quicksave lives in `saves/` next to the game and is kept when the build updates.
 

@@ -210,6 +210,9 @@ pub struct RealmDef {
     /// HP restored per turn of meditation.
     #[serde(default = "default_meditation_hp_regen")]
     pub meditation_hp_regen: i32,
+    /// Spiritual sense: events within this many cells are perceived even when unseen.
+    #[serde(default)]
+    pub sense_radius: i32,
     #[serde(skip)]
     pub source: String,
 }
