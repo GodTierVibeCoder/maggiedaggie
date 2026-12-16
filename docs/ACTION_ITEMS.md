@@ -124,14 +124,14 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Succession on death (play as heir); generational grudges
 - [x] Player romance preferences and opt-out
 
-## M4 — Cultivation Depth: Bodies, Roots & Daos
-- [ ] Spirit roots (`spirit_root` TOML): element affinity, speed, mutated roots; inherited
-- [ ] Physiques and bloodlines (inherited); deviations from qi accidents and tainted zones
-- [ ] Limb injury, severing, crippling, prosthetics; combat wounds to meridians (meridian anatomy landed in M1.5)
-- [ ] Paths: qi, body, soul (divine sense) cultivation
-- [ ] Dao comprehension (`dao` TOML) and technique mastery levels / evolutions
-- [ ] Heart demons; enlightenment events; heavenly tribulation boss (scales with power and karma)
-- [ ] Five-Phase element interactions; tile materials (fire, water, poison mist)
+## M4 — Cultivation Depth: Bodies, Roots & Daos ✅
+- [x] Spirit roots (`spirit_root` TOML): element affinity, speed, mutated roots; inherited
+- [x] Physiques and bloodlines (inherited); deviations from qi accidents and tainted zones
+- [x] Limb injury, severing, crippling, prosthetics; combat wounds to meridians (meridian anatomy landed in M1.5)
+- [x] Paths: qi, body, soul (divine sense) cultivation
+- [x] Dao comprehension (`dao` TOML) and technique mastery levels / evolutions
+- [x] Heart demons; enlightenment events; heavenly tribulation boss (scales with power and karma)
+- [x] Five-Phase element interactions; tile materials (fire, water, poison mist)
 
 ## M5 — Cultivation Crafts & Treasures
 - [ ] Alchemy: herbs, beast cores, furnaces, fire control, pill grade/quality, pill toxicity, special flames

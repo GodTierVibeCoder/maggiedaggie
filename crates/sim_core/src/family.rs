@@ -69,7 +69,13 @@ pub struct FamilyTreeView {
 
 pub fn lifespan_of(world: &World, e: Entity) -> Option<u32> {
     let cult = world.get::<Cultivation>(e)?;
-    world.resource::<ContentRegistry>().realms.get(&cult.realm).map(|r| r.lifespan)
+    let reg = world.resource::<ContentRegistry>();
+    let base = reg.realms.get(&cult.realm).map(|r| r.lifespan)?;
+    let bonus: u32 = world
+        .get::<InnatePhysiques>(e)
+        .map(|p| p.0.iter().filter_map(|id| reg.physiques.get(id)).map(|d| d.lifespan_bonus).sum())
+        .unwrap_or(0);
+    Some(base.saturating_add(bonus))
 }
 
 fn adjacent(world: &World, a: Entity, b: Entity) -> bool {
@@ -523,6 +529,28 @@ pub fn spawn_child(world: &mut World, parent_a: Entity, parent_b: Entity, pos: G
         }
     };
 
+    // Inherit heritable physiques and bloodlines from parents (50% chance each, up to 2).
+    let mut inherited_physiques: Vec<String> = Vec::new();
+    {
+        let cand: Vec<String> = world
+            .get::<InnatePhysiques>(parent_a)
+            .map(|p| p.0.clone())
+            .into_iter()
+            .chain(world.get::<InnatePhysiques>(parent_b).map(|p| p.0.clone()))
+            .flatten()
+            .filter(|id| reg.physiques.get(id).is_some_and(|d| d.heritable))
+            .collect();
+        let mut rng = world.resource_mut::<SimRng>();
+        for id in cand {
+            if inherited_physiques.len() >= 2 {
+                break;
+            }
+            if !inherited_physiques.contains(&id) && rng.chance(50) {
+                inherited_physiques.push(id);
+            }
+        }
+    }
+
     let body = Body {
         parts: def
             .body
@@ -557,6 +585,7 @@ pub fn spawn_child(world: &mut World, parent_a: Entity, parent_b: Entity, pos: G
     if let Some(root) = root {
         e.insert(SpiritRoot(root));
     }
+    e.insert(InnatePhysiques(inherited_physiques));
     if let Some(realm) = reg.lowest_realm() {
         e.insert((
             Cultivation {
@@ -565,10 +594,14 @@ pub fn spawn_child(world: &mut World, parent_a: Entity, parent_b: Entity, pos: G
                 progress: 0,
                 method: Some("rustic_breathing".to_string()).filter(|m| reg.methods.contains_key(m)),
                 breakthrough_aid: 0,
+                heart_demon: 0,
+                karma: 0,
             },
             Qi { current: realm.max_qi, max: realm.max_qi },
             Techniques::default(),
             Mutations::default(),
+            ThreePaths::default(),
+            DaoMastery::default(),
         ));
     }
     let child = e.id();

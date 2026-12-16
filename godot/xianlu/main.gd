@@ -32,6 +32,7 @@ var tiles := PackedByteArray()
 var visible_cells := PackedByteArray()
 var map_size := Vector2i.ZERO
 var entities: Array[Dictionary] = []
+var overlays: Array[Dictionary] = []
 
 var floor_tex: Texture2D
 var wall_tex: Texture2D
@@ -384,6 +385,7 @@ func _refresh() -> void:
 	tiles = sim.tiles()
 	visible_cells = sim.visibility()
 	entities = sim.entities()
+	overlays = sim.overlays()
 	var pp := sim.player_pos()
 	camera.position = Vector2(pp.x * TILE + TILE / 2.0, pp.y * TILE + TILE / 2.0)
 
@@ -642,6 +644,14 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 					var glyph := ">" if code == 3 else "<"
 					var col := _role("stairs_down") if seen else _role("ui_text_dim")
 					canvas.draw_string(font, rect.position + Vector2(TILE * 0.25, TILE * 0.75), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, int(TILE * 0.72), col)
+
+	for o in overlays:
+		var orect := Rect2(int(o.x) * TILE, int(o.y) * TILE, TILE, TILE)
+		var ocol := _slot_color(int(o.palette_index))
+		var ofill := ocol
+		ofill.a = 0.22
+		canvas.draw_rect(orect, ofill, true)
+		canvas.draw_string(font, orect.position + Vector2(TILE * 0.14, TILE * 0.42), str(o.glyph), HORIZONTAL_ALIGNMENT_LEFT, -1, int(TILE * 0.42), ocol)
 
 	for pass_creatures in [false, true]:
 		for e in entities:

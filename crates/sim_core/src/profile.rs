@@ -28,6 +28,13 @@ pub struct ProfileView {
     pub internal_parts: Vec<(String, PartCondition)>,
     /// Personality traits: (name, description).
     pub traits: Vec<(String, String)>,
+    /// Innate physiques and bloodlines: (name, description).
+    pub physiques: Vec<(String, String)>,
+    /// Body & Soul cultivation stages.
+    pub three_paths: Option<(String, String)>,
+    pub heart_demon: u32,
+    pub karma: i32,
+    pub daos: Vec<(String, u32)>,
     /// Spirit root name and its cultivation speed percent.
     pub spirit_root: Option<(String, u32)>,
     /// Travels with the player.
@@ -73,6 +80,24 @@ impl Simulation {
         } else {
             Vec::new()
         };
+        let mut badges: Vec<String> = cultivation.as_ref().map(|c| c.mutations.iter().map(|m| m.badge.clone()).collect()).unwrap_or_default();
+        if let Some(c) = &cultivation {
+            badges.extend(c.physiques.iter().map(|p| p.badge.clone()));
+            badges.extend(c.wounds.iter().cloned());
+        }
+        let physiques = world
+            .get::<InnatePhysiques>(who)
+            .map(|p| {
+                p.0.iter()
+                    .filter_map(|id| self.content().physiques.get(id))
+                    .map(|d| (d.name.clone(), d.description.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let three_paths = cultivation.as_ref().map(|c| (c.body_stage_label.clone(), c.soul_stage_label.clone()));
+        let heart_demon = cultivation.as_ref().map_or(0, |c| c.heart_demon);
+        let karma = cultivation.as_ref().map_or(0, |c| c.karma);
+        let daos = cultivation.as_ref().map(|c| c.daos.clone()).unwrap_or_default();
         Some(ProfileView {
             entity: who,
             id,
@@ -86,9 +111,14 @@ impl Simulation {
             faction: world.get::<Faction>(who).map(|f| f.0.clone()).unwrap_or_default(),
             health: world.get::<Health>(who).map(|h| (h.current, h.max)),
             stage: cultivation.as_ref().map(|c| c.stage_label.clone()),
-            badges: cultivation.map(|c| c.mutations.into_iter().map(|m| m.badge).collect()).unwrap_or_default(),
+            badges,
             internal_parts: crate::meridians::internal_parts(world, who),
             traits: crate::interact::traits_of(world, who).into_iter().map(|t| (t.name, t.description)).collect(),
+            physiques,
+            three_paths,
+            heart_demon,
+            karma,
+            daos,
             spirit_root: world
                 .get::<SpiritRoot>(who)
                 .and_then(|r| self.content().spirit_roots.get(&r.0))

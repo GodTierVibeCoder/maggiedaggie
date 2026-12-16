@@ -5,6 +5,7 @@ use crate::fov::TileSet;
 use crate::grid::{Direction, GridPos};
 use bevy_ecs::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Energy required to take one action.
 pub const ACTION_COST: i32 = 100;
@@ -176,7 +177,11 @@ impl Body {
 
     /// Best part to equip an item of `kind` on: the first empty match, else the first match.
     pub fn slot_for(&self, kind: &str) -> Option<usize> {
-        let mut matching = self.parts.iter().enumerate().filter(|(_, p)| p.kind == kind && !p.internal);
+        let mut matching = self
+            .parts
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.kind == kind && !p.internal && p.condition != PartCondition::Severed);
         let first = matching.clone().next().map(|(i, _)| i);
         matching.find(|(_, p)| p.equipped.is_none()).map(|(i, _)| i).or(first)
     }
@@ -361,6 +366,32 @@ pub struct Cultivation {
     pub method: Option<String>,
     /// Bonus (percent points) to the next breakthrough attempt, from pills.
     pub breakthrough_aid: i32,
+    /// Accumulated heart demons from oaths broken, slaughter, or failed breakthroughs.
+    #[serde(default)]
+    pub heart_demon: u32,
+    /// Spiritual karma (positive from heroic rescue, negative from cruelty/murder).
+    #[serde(default)]
+    pub karma: i32,
+}
+
+/// Innate physiques and bloodline ids (`[[physique]]`).
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InnatePhysiques(pub Vec<String>);
+
+/// Three Paths cultivation beyond the Qi path: Body Tempering and Soul (Divine Sense).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreePaths {
+    pub body_stage: u8,
+    pub body_exp: u32,
+    pub soul_stage: u8,
+    pub soul_exp: u32,
+}
+
+/// Dao comprehension and per-technique mastery scores.
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DaoMastery {
+    pub daos: BTreeMap<String, u32>,
+    pub techniques: BTreeMap<String, u32>,
 }
 
 /// Known techniques; `Action::UseTechnique(slot, ..)` indexes this list.

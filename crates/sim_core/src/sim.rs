@@ -109,6 +109,15 @@ pub struct EntityView {
     pub sprite_tags: Vec<String>,
 }
 
+/// Overlay cue on the map: elemental surfaces or impending tribulation strikes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverlayCellView {
+    pub pos: GridPos,
+    pub glyph: char,
+    pub palette_index: u8,
+    pub label: String,
+}
+
 pub struct Simulation {
     world: World,
     turn_schedule: Schedule,
@@ -219,12 +228,24 @@ impl Simulation {
         world.insert_resource(dungeon::Dungeon::default());
         world.insert_resource(dungeon::RunStats::default());
         world.insert_resource(dungeon::PendingFloorChange::default());
+        world.insert_resource(cultivation::TribulationState::default());
+        world.insert_resource(cultivation::PendingTribulationSpawn::default());
+        world.insert_resource(crate::surfaces::SurfaceMap::default());
         world.insert_resource(crate::family::ClanState::default());
         let rules = world.resource::<ContentRegistry>().auto_collect.clone().unwrap_or_default();
         world.insert_resource(rules);
 
         let mut tick_schedule = Schedule::default();
-        tick_schedule.add_systems((grant_energy, tick_settlement_gossip).chain());
+        tick_schedule.add_systems(
+            (
+                grant_energy,
+                tick_settlement_gossip,
+                crate::surfaces::tick_surfaces_and_tribulation,
+                process_events,
+                despawn_dead,
+            )
+                .chain(),
+        );
 
         let mut turn_schedule = Schedule::default();
         turn_schedule.add_systems(
@@ -337,10 +358,20 @@ impl Simulation {
             let traits = crate::portrait::roll_traits(self.content(), &mut rng, 2);
             let root = crate::portrait::roll_spirit_root(self.content(), &mut rng, player_controlled);
             let portrait = crate::portrait::generate(self.content(), persona, &mut rng);
+            let physique = if !player_controlled && def.ai == AiKind::Neutral && rng.chance(18) {
+                crate::portrait::roll_physique(self.content(), &mut rng)
+            } else {
+                None
+            };
             let mut e = self.world.entity_mut(creature);
             e.insert((persona, PersonalityTraits(traits), RomancePref::default()));
             if let Some(root) = root {
                 e.insert(SpiritRoot(root));
+            }
+            if let Some(phys) = physique {
+                e.insert(InnatePhysiques(vec![phys]));
+            } else {
+                e.insert(InnatePhysiques::default());
             }
             if let Some(portrait) = portrait {
                 e.insert(portrait);
@@ -356,10 +387,20 @@ impl Simulation {
             .cloned();
         if let Some(realm) = realm {
             self.world.entity_mut(creature).insert((
-                Cultivation { realm: realm.id.clone(), stage: 0, progress: 0, method: def.method.clone(), breakthrough_aid: 0 },
+                Cultivation {
+                    realm: realm.id.clone(),
+                    stage: 0,
+                    progress: 0,
+                    method: def.method.clone(),
+                    breakthrough_aid: 0,
+                    heart_demon: 0,
+                    karma: 0,
+                },
                 Qi { current: realm.max_qi, max: realm.max_qi },
                 Techniques(def.techniques.clone()),
                 Mutations::default(),
+                ThreePaths::default(),
+                DaoMastery::default(),
             ));
         }
 
@@ -605,6 +646,13 @@ impl Simulation {
             if let Some((traveller, delta)) = self.world.resource_mut::<dungeon::PendingFloorChange>().0.take() {
                 self.change_floor(traveller, delta);
             }
+            if let Some(spot) = self.world.resource_mut::<cultivation::PendingTribulationSpawn>().0.take()
+                && self.content().creatures.contains_key("tribulation_lightning_spirit")
+                && let Ok(avatar) = self.spawn_creature("tribulation_lightning_spirit", spot, false)
+            {
+                let (aname, _) = label(&self.world, avatar);
+                push_log_seen(&mut self.world, &[avatar], format!("{} materialises from the dying storm!", capitalize_first(&aname)));
+            }
 
             let spent = self.world.resource::<TurnOutcome>().spent;
             if (spent || !is_player)
@@ -684,17 +732,23 @@ impl Simulation {
                 Option<&ItemKind>,
                 Has<HostileAi>,
                 Option<&Mutations>,
+                Option<&InnatePhysiques>,
             )>()
             .iter(&self.world)
             .map(
-                |(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind, hostile_ai, mutations)| {
-                    let sprite_tags = mutations
+                |(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind, hostile_ai, mutations, physiques)| {
+                    let mut sprite_tags: Vec<String> = mutations
                         .map(|m| {
                             m.0.iter()
                                 .filter_map(|id| reg.mutations.get(id).and_then(|d| d.sprite_tag.clone()))
                                 .collect()
                         })
                         .unwrap_or_default();
+                    if let Some(phys) = physiques {
+                        sprite_tags.extend(
+                            phys.0.iter().filter_map(|id| reg.physiques.get(id).and_then(|d| d.sprite_tag.clone())),
+                        );
+                    }
                     EntityView {
                         entity,
                         id: *id,
@@ -726,6 +780,35 @@ impl Simulation {
         views
     }
 
+    /// Map overlays for visible/explored surfaces and telegraphed Heavenly Tribulation bolts.
+    pub fn overlay_views(&self) -> Vec<OverlayCellView> {
+        let vision = self.player_vision();
+        let mut out = Vec::new();
+        for (&pos, cell) in &self.world.resource::<crate::surfaces::SurfaceMap>().0 {
+            if vision.is_visible(pos) || (vision.is_explored(pos) && cell.kind == crate::surfaces::SurfaceKind::SpiritSpring) {
+                out.push(OverlayCellView {
+                    pos,
+                    glyph: cell.kind.glyph(),
+                    palette_index: cell.kind.palette_index(),
+                    label: cell.kind.label().to_string(),
+                });
+            }
+        }
+        if let Some(active) = &self.world.resource::<cultivation::TribulationState>().active {
+            for &pos in &active.strikes {
+                if vision.is_visible(pos) {
+                    out.push(OverlayCellView {
+                        pos,
+                        glyph: '!',
+                        palette_index: 29,
+                        label: "impending tribulation lightning".to_string(),
+                    });
+                }
+            }
+        }
+        out
+    }
+
     /// Plain-text description of a cell, for inspect UIs.
     pub fn describe_tile(&mut self, pos: GridPos) -> Vec<String> {
         let map = self.tile_map();
@@ -741,6 +824,18 @@ impl Simulation {
             return vec![format!("{tile_label} ({biome_name}) — remembered; you can't see it right now.")];
         }
         let mut lines = vec![format!("{tile_label} ({biome_name})")];
+        if let Some(surf) = self.world.resource::<crate::surfaces::SurfaceMap>().get(pos) {
+            lines.push(format!("Surface: {}", surf.kind.label()));
+        }
+        if self
+            .world
+            .resource::<cultivation::TribulationState>()
+            .active
+            .as_ref()
+            .is_some_and(|a| a.strikes.contains(&pos))
+        {
+            lines.push("Danger: Heavenly lightning is gathering on this tile!".to_string());
+        }
         let here: Vec<EntityView> = self.entity_views().into_iter().filter(|v| v.pos == pos).collect();
         for view in here {
             let content = self.world.resource::<ContentRegistry>();

@@ -1,0 +1,50 @@
+# Comprehensible Daos (`[[dao]]`).
+# Practising techniques and experiencing enlightenment deepens Dao comprehension, boosting every
+# technique aligned with that Dao and unlocking evolved masters' forms at Dao mastery.
+
+[[dao]]
+id = "sword"
+name = "Dao of the Sword"
+element = "metal"
+description = "One point breaking ten thousand guards; sharp intent given shape in qi."
+
+[[dao]]
+id = "flame"
+name = "Dao of Nirvana Flame"
+element = "fire"
+description = "Consumption, tempering, and ashes that feed new ember."
+
+[[dao]]
+id = "water"
+name = "Dao of Still Water"
+element = "water"
+description = "Yielding without breaking, filling every hollow until the dam bursts."
+
+[[dao]]
+id = "thunder"
+name = "Dao of Heavenly Thunder"
+element = "metal"
+description = "Judgement delivered faster than thought can flinch."
+
+[[dao]]
+id = "earth"
+name = "Dao of Unyielding Earth"
+element = "earth"
+description = "Immovable weight; bones like granite slabs beneath a mountain."
+
+[[dao]]
+id = "wood"
+name = "Dao of Endless Spring"
+element = "wood"
+description = "Sap rising through scarred bark; wounds closing before the blade settles."
+
+[[dao]]
+id = "void"
+name = "Dao of Empty Step"
+description = "Nine paces folded into one breath between horizons."
+
+[[dao]]
+id = "life"
+name = "Dao of Breathing Lotus"
+element = "water"
+description = "Two pulses answering as one across shared breath and meridian."

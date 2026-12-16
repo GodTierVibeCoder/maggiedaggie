@@ -5,13 +5,224 @@
 //! deviations can never drift out of sync.
 
 use crate::components::*;
-use crate::content::{ContentRegistry, IntRange, StatModifiers, TechniqueEffect};
+use crate::content::{ContentRegistry, Element, PhysiqueKind, StatModifiers, TechniqueEffect};
 use crate::events::{EventQueue, SimEvent};
-use crate::grid::{GridPos, TileMap};
+use crate::grid::{Direction, GridPos, TileMap};
 use crate::items::total_armor;
 use crate::rng::SimRng;
+use crate::surfaces::{SurfaceKind, SurfaceMap};
 use crate::systems::{CurrentActor, TurnOutcome, capitalize, label, push_log, push_log_seen};
 use bevy_ecs::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+pub const BODY_STAGE_NAMES: [&str; 6] = [
+    "Mortal Flesh",
+    "Iron Skin",
+    "Bronze Bones",
+    "Jade Marrow",
+    "Diamond Vajra",
+    "Undying Body",
+];
+
+pub const SOUL_STAGE_NAMES: [&str; 5] = [
+    "Dim Spark",
+    "Clear Sea",
+    "Radiant Thought",
+    "Crystal Palace",
+    "Divine Sense",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActiveTribulation {
+    pub target_id: u64,
+    pub waves_left: u8,
+    pub waves_done: u8,
+    pub strikes: Vec<GridPos>,
+    pub spawn_avatar: bool,
+    /// Counts down on `tick_schedule` so a newly telegraphed Wave 1 sits on screen for 1 full
+    /// player action before detonating.
+    #[serde(default)]
+    pub delay_ticks: u8,
+}
+
+/// Ongoing Heavenly Tribulation storm across turns.
+#[derive(Resource, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TribulationState {
+    pub active: Option<ActiveTribulation>,
+}
+
+/// Coordinates queued for spawning a Heavenly Tribulation Avatar after tick settlement.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct PendingTribulationSpawn(pub Option<GridPos>);
+
+pub fn mastery_tier(exp: u32) -> (u8, &'static str) {
+    match exp {
+        0..=14 => (0, "Initial"),
+        15..=34 => (1, "Minor"),
+        35..=64 => (2, "Major"),
+        65..=99 => (3, "Perfect"),
+        _ => (4, "Dao"),
+    }
+}
+
+pub fn body_stage_name(stage: u8) -> &'static str {
+    BODY_STAGE_NAMES[(stage as usize).min(BODY_STAGE_NAMES.len() - 1)]
+}
+
+pub fn soul_stage_name(stage: u8) -> &'static str {
+    SOUL_STAGE_NAMES[(stage as usize).min(SOUL_STAGE_NAMES.len() - 1)]
+}
+
+/// Grant Body path experience (from tempering combat or pills).
+pub fn gain_body_exp(world: &mut World, actor: Entity, amount: u32) {
+    if amount == 0 || world.get::<Cultivation>(actor).is_none() {
+        return;
+    }
+    if world.get::<ThreePaths>(actor).is_none() {
+        world.entity_mut(actor).insert(ThreePaths::default());
+    }
+    let leveled = {
+        let Some(mut paths) = world.get_mut::<ThreePaths>(actor) else { return };
+        if paths.body_stage >= 5 {
+            return;
+        }
+        paths.body_exp += amount;
+        let mut ups = Vec::new();
+        while paths.body_stage < 5 {
+            let need = (paths.body_stage as u32 + 1) * 30;
+            if paths.body_exp < need {
+                break;
+            }
+            paths.body_exp -= need;
+            paths.body_stage += 1;
+            ups.push(paths.body_stage);
+        }
+        ups
+    };
+    if !leveled.is_empty() {
+        recompute_stats(world, actor);
+        for st in leveled {
+            let (who, is_player) = label(world, actor);
+            let msg = if is_player {
+                format!("Your Body path tempers to {} (+5 HP, +1 armor, +1 strike)!", body_stage_name(st))
+            } else {
+                format!("{}'s body tempers to {}.", capitalize(&who), body_stage_name(st))
+            };
+            push_log_seen(world, &[actor], msg);
+        }
+    }
+}
+
+/// Grant Soul path experience (from meditation, reading manuals/scrolls, or incense).
+pub fn gain_soul_exp(world: &mut World, actor: Entity, amount: u32) {
+    if amount == 0 || world.get::<Cultivation>(actor).is_none() {
+        return;
+    }
+    if world.get::<ThreePaths>(actor).is_none() {
+        world.entity_mut(actor).insert(ThreePaths::default());
+    }
+    let leveled = {
+        let Some(mut paths) = world.get_mut::<ThreePaths>(actor) else { return };
+        if paths.soul_stage >= 4 {
+            return;
+        }
+        paths.soul_exp += amount;
+        let mut ups = Vec::new();
+        while paths.soul_stage < 4 {
+            let need = (paths.soul_stage as u32 + 1) * 30;
+            if paths.soul_exp < need {
+                break;
+            }
+            paths.soul_exp -= need;
+            paths.soul_stage += 1;
+            ups.push(paths.soul_stage);
+        }
+        ups
+    };
+    if !leveled.is_empty() {
+        recompute_stats(world, actor);
+        for st in leveled {
+            let (who, is_player) = label(world, actor);
+            let msg = if is_player {
+                format!("Your Soul deepens to {} (+2 divine sense, +3 accuracy)!", soul_stage_name(st))
+            } else {
+                format!("{}'s soul deepens to {}.", capitalize(&who), soul_stage_name(st))
+            };
+            push_log_seen(world, &[actor], msg);
+        }
+    }
+}
+
+/// Accumulate or clear heart demons and adjust spiritual karma.
+pub fn add_heart_demon(world: &mut World, actor: Entity, raw_demon: u32, karma_delta: i32) {
+    if world.get::<Cultivation>(actor).is_none() {
+        return;
+    }
+    let demon_pct = {
+        let reg = world.resource::<ContentRegistry>();
+        world
+            .get::<InnatePhysiques>(actor)
+            .map(|p| {
+                p.0.iter()
+                    .filter_map(|id| reg.physiques.get(id))
+                    .map(|d| d.heart_demon_percent)
+                    .min()
+                    .unwrap_or(100)
+            })
+            .unwrap_or(100)
+    };
+    let gain = if raw_demon == 0 {
+        0
+    } else {
+        (raw_demon * demon_pct / 100).max(1)
+    };
+    if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
+        cult.heart_demon = cult.heart_demon.saturating_add(gain).min(120);
+        cult.karma = cult.karma.saturating_add(karma_delta);
+    }
+}
+
+fn record_technique_practice(world: &mut World, actor: Entity, tech_id: &str, dao_id: Option<&str>, tech_pts: u32, dao_pts: u32) {
+    if world.get::<Cultivation>(actor).is_none() {
+        return;
+    }
+    if world.get::<DaoMastery>(actor).is_none() {
+        world.entity_mut(actor).insert(DaoMastery::default());
+    }
+    let (old_tier, new_tier) = {
+        let Some(mut dm) = world.get_mut::<DaoMastery>(actor) else { return };
+        let entry = dm.techniques.entry(tech_id.to_string()).or_insert(0);
+        let old = mastery_tier(*entry).0;
+        *entry = entry.saturating_add(tech_pts);
+        let new = mastery_tier(*entry).0;
+        if let Some(dao) = dao_id {
+            let d = dm.daos.entry(dao.to_string()).or_insert(0);
+            *d = d.saturating_add(dao_pts);
+        }
+        (old, new)
+    };
+    if new_tier > old_tier && world.get::<DirectPlayerControl>(actor).is_some() {
+        let (base_name, evolved) = {
+            let reg = world.resource::<ContentRegistry>();
+            reg.techniques
+                .get(tech_id)
+                .map_or_else(|| (tech_id.to_string(), None), |t| (t.name.clone(), t.evolved_name.clone()))
+        };
+        let label_tier = match new_tier {
+            1 => "Minor Mastery",
+            2 => "Major Mastery",
+            3 => "Perfect Mastery",
+            _ => "Dao Mastery",
+        };
+        if new_tier >= 4 && let Some(evo) = evolved {
+            push_log(world, format!("Insight crystallises! {base_name} transcends into {evo} ({label_tier})!"));
+        } else {
+            push_log(world, format!("Your mastery of {base_name} reaches {label_tier}!"));
+        }
+    }
+}
 
 fn add_mods(a: StatModifiers, b: StatModifiers) -> StatModifiers {
     StatModifiers {
@@ -49,12 +260,29 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
                 mods = add_mods(mods, m.modifiers);
             }
         }
+        let mut physique_qi_pct = 100u64;
+        if let Some(phys) = world.get::<InnatePhysiques>(e) {
+            for p in phys.0.iter().filter_map(|id| reg.physiques.get(id)) {
+                mods = add_mods(mods, p.modifiers);
+                physique_qi_pct = physique_qi_pct * p.qi_percent as u64 / 100;
+            }
+        }
+        if let Some(paths) = world.get::<ThreePaths>(e) {
+            mods.max_hp += paths.body_stage as i32 * 5;
+            mods.accuracy += paths.soul_stage as i32 * 3;
+        }
+        let (limb_spd, limb_acc) = crate::meridians::limb_penalties(world, e);
+        mods.speed += limb_spd;
+        mods.accuracy += limb_acc;
         (
             (def.max_hp + mods.max_hp).max(1),
             (def.speed + mods.speed).max(10),
             (def.accuracy as i32 + mods.accuracy).clamp(0, 100) as u32,
             (def.sight_radius + mods.sight_radius).max(0),
-            realm.map(|r| (r.max_qi as i64 * crate::meridians::qi_capacity_percent(world, e) as i64 / 100) as i32),
+            realm.map(|r| {
+                let merid = crate::meridians::qi_capacity_percent(world, e) as u64;
+                ((r.max_qi as u64 * merid / 100) * physique_qi_pct / 100) as i32
+            }),
         )
     };
     if let Some(mut h) = world.get_mut::<Health>(e) {
@@ -84,6 +312,73 @@ pub fn root_percent(world: &World, e: Entity) -> u32 {
         .get::<SpiritRoot>(e)
         .and_then(|r| world.resource::<ContentRegistry>().spirit_roots.get(&r.0))
         .map_or(100, |r| r.progress_percent)
+}
+
+/// Focused spirit-root element resonance during meditation (+25% exact match, +12% generating).
+pub fn element_affinity_percent(world: &World, e: Entity, method_elem: Option<Element>) -> u32 {
+    let Some(elem) = method_elem else { return 100 };
+    let Some(root) = world.get::<SpiritRoot>(e).and_then(|r| world.resource::<ContentRegistry>().spirit_roots.get(&r.0)) else {
+        return 100;
+    };
+    let focused = !root.elements.is_empty() && (root.elements.len() <= 2 || root.mutated);
+    if !focused {
+        return 100;
+    }
+    if root.elements.contains(&elem) {
+        125
+    } else if root.elements.iter().any(|re| re.generates() == elem) {
+        112
+    } else {
+        100
+    }
+}
+
+fn dominant_element(world: &World, e: Entity) -> Option<Element> {
+    let reg = world.resource::<ContentRegistry>();
+    if let Some(elem) = world
+        .get::<Cultivation>(e)
+        .and_then(|c| c.method.as_ref())
+        .and_then(|m| reg.methods.get(m))
+        .map(|m| m.element)
+    {
+        return Some(elem);
+    }
+    world
+        .get::<InnatePhysiques>(e)
+        .and_then(|p| p.0.iter().filter_map(|id| reg.physiques.get(id).and_then(|d| d.element)).next())
+}
+
+/// Elemental damage multiplier combining focused root, Five-Phase cycle, and tile surfaces.
+fn element_damage_percent(world: &World, attacker: Entity, victim: Entity, tech_elem: Option<Element>, dao: Option<&str>) -> i32 {
+    let mut pct = 100i32;
+    let reg = world.resource::<ContentRegistry>();
+    if let Some(elem) = tech_elem {
+        if let Some(root) = world.get::<SpiritRoot>(attacker).and_then(|r| reg.spirit_roots.get(&r.0))
+            && (root.elements.len() <= 2 || root.mutated)
+            && root.elements.contains(&elem)
+        {
+            pct += 20;
+        }
+        if let Some(def_elem) = dominant_element(world, victim) {
+            if elem.overcomes() == def_elem {
+                pct += 30;
+            } else if def_elem.overcomes() == elem {
+                pct -= 20;
+            }
+        }
+    }
+    if let Some(vpos) = world.get::<GridPos>(victim).copied()
+        && let Some(cell) = world.resource::<SurfaceMap>().get(vpos)
+        && cell.kind == SurfaceKind::Water
+    {
+        if tech_elem == Some(Element::Water) {
+            pct += 20;
+        }
+        if dao == Some("thunder") {
+            pct += 35;
+        }
+    }
+    pct.max(30)
 }
 
 /// Name of the nearest visible hostile creature of another faction, if any.
@@ -265,19 +560,42 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
             push_log(world, "You sit cross-legged and begin to circulate your qi.");
         }
     }
-    let (qi_gain, progress_gain, hp_regen) = {
+    let (qi_gain, progress_gain, hp_regen, method_id, method_elem) = {
         let Some(cult) = world.get::<Cultivation>(actor) else { return };
         let reg = world.resource::<ContentRegistry>();
         let Some(realm) = reg.realms.get(&cult.realm) else { return };
         let method = cult.method.as_ref().and_then(|m| reg.methods.get(m));
-        let qi_gain = realm.qi_per_meditation + method.map_or(0, |m| m.qi_bonus);
+        let mut qi_gain = realm.qi_per_meditation + method.map_or(0, |m| m.qi_bonus);
         let percent = method.map_or(0, |m| m.progress_percent);
         let base = (realm.progress_per_meditation.saturating_mul(percent).saturating_add(50) / 100).max(1);
-        // The spirit root scales everything (a poor root crawls, a heavenly root flies).
-        let progress_gain = (base.saturating_mul(root_percent(world, actor)).saturating_add(50) / 100).max(1);
-        (qi_gain, progress_gain, realm.meditation_hp_regen)
+        // The spirit root scales everything; focused elemental affinity boosts matching methods.
+        let root_scaled = (base.saturating_mul(root_percent(world, actor)).saturating_add(50) / 100).max(1);
+        let aff = element_affinity_percent(world, actor, method.map(|m| m.element));
+        let mut progress_gain = (root_scaled.saturating_mul(aff).saturating_add(50) / 100).max(1);
+        if let Some(pos) = world.get::<GridPos>(actor).copied()
+            && let Some(cell) = world.resource::<SurfaceMap>().get(pos)
+        {
+            match cell.kind {
+                SurfaceKind::SpiritSpring => {
+                    qi_gain = (qi_gain * 3 / 2).max(qi_gain + 1);
+                    progress_gain = (progress_gain * 5 / 4).max(progress_gain + 1);
+                }
+                SurfaceKind::Water if method.is_some_and(|m| m.element == Element::Water) => {
+                    progress_gain = (progress_gain * 6 / 5).max(progress_gain + 1);
+                }
+                _ => {}
+            }
+        }
+        (
+            qi_gain,
+            progress_gain,
+            realm.meditation_hp_regen,
+            cult.method.clone(),
+            method.map(|m| m.element),
+        )
     };
     let before = meditation_snapshot(world, actor);
+    let standing_surface = world.get::<GridPos>(actor).copied().and_then(|p| world.resource::<SurfaceMap>().get(p).map(|c| c.kind));
 
     let qi_full = world.get::<Qi>(actor).is_none_or(|q| q.current >= q.max);
     if !qi_full {
@@ -291,6 +609,26 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
             progress_gain
         };
         add_progress(world, actor, bonus_gain);
+        gain_soul_exp(world, actor, 1);
+        let on_spring = standing_surface == Some(SurfaceKind::SpiritSpring);
+        if method_id.as_deref() != Some("rustic_breathing") || on_spring {
+            let chance = if on_spring { 8 } else { 2 };
+            if world.resource_mut::<SimRng>().chance(chance) {
+                trigger_enlightenment(world, actor, method_elem);
+            }
+        }
+    }
+    if standing_surface == Some(SurfaceKind::PoisonMist)
+        && world.resource_mut::<SimRng>().chance(5)
+        && let Some((name, cond)) = crate::meridians::injure_random_meridian(world, actor)
+    {
+        let (who, is_player) = label(world, actor);
+        let msg = if is_player {
+            format!("You inhale toxic miasma while circulating qi — your {name} turns {}!", cond.label())
+        } else {
+            format!("{} suffers miasma backlash in its {name}.", capitalize(&who))
+        };
+        push_log_seen(world, &[actor], msg);
     }
     if let Some(mut hp) = world.get_mut::<Health>(actor) {
         hp.current = (hp.current.saturating_add(hp_regen)).min(hp.max);
@@ -333,13 +671,48 @@ pub fn decide_auto_meditation(
 // Breakthroughs and deviations
 // ---------------------------------------------------------------------------
 
+/// Rare moment of sudden comprehension during meditation.
+pub fn trigger_enlightenment(world: &mut World, actor: Entity, elem: Option<Element>) {
+    if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
+        cult.heart_demon = cult.heart_demon.saturating_sub(15);
+    }
+    if can_progress(world, actor) {
+        add_progress(world, actor, 20);
+    }
+    gain_soul_exp(world, actor, 10);
+    let dao_id = {
+        let reg = world.resource::<ContentRegistry>();
+        elem.and_then(|el| reg.daos.values().find(|d| d.element == Some(el)).map(|d| d.id.clone()))
+            .or_else(|| reg.daos.keys().next().cloned())
+    };
+    if let Some(dao) = dao_id {
+        if world.get::<DaoMastery>(actor).is_none() {
+            world.entity_mut(actor).insert(DaoMastery::default());
+        }
+        if let Some(mut dm) = world.get_mut::<DaoMastery>(actor) {
+            let e = dm.daos.entry(dao).or_insert(0);
+            *e = e.saturating_add(15);
+        }
+    }
+    let (who, is_player) = label(world, actor);
+    let msg = if is_player {
+        "Sudden Enlightenment! Confusion clears from your mind and Dao patterns shimmer (+20 progress, +15 Dao, -15 heart demon)."
+            .to_string()
+    } else {
+        format!("{} enters a fleeting moment of enlightenment.", capitalize(&who))
+    };
+    push_log_seen(world, &[actor], msg);
+}
+
 /// Success chance (percent) of a breakthrough attempt right now, if one is possible at all.
 pub fn breakthrough_chance(world: &World, actor: Entity) -> Option<u32> {
     let cult = world.get::<Cultivation>(actor)?;
     let reg = world.resource::<ContentRegistry>();
     let realm = reg.realms.get(&cult.realm)?;
     let method = cult.method.as_ref().and_then(|m| reg.methods.get(m))?;
-    let chance = realm.breakthrough_chance as i32 + method.breakthrough_bonus + cult.breakthrough_aid;
+    let soul_resist = world.get::<ThreePaths>(actor).map_or(0, |p| p.soul_stage as i32 * 3);
+    let demon_penalty = (cult.heart_demon as i32 / 2 - soul_resist).max(0);
+    let chance = realm.breakthrough_chance as i32 + method.breakthrough_bonus + cult.breakthrough_aid - demon_penalty;
     Some(chance.clamp(reg.rules.breakthrough_min_chance, reg.rules.breakthrough_max_chance) as u32)
 }
 
@@ -382,14 +755,14 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
         return;
     }
     let chance = breakthrough_chance(world, actor).unwrap_or(5);
-    let (next_id, next_name, deviation_chance, deviation_pool) = {
+    let (next_id, next_name, deviation_chance, deviation_pool, tribulation_waves, actor_karma) = {
         let cult = world.get::<Cultivation>(actor).expect("validated");
         let reg = world.resource::<ContentRegistry>();
         let realm = &reg.realms[&cult.realm];
         let next = reg.next_realm(&cult.realm).expect("validated");
         let owned = world.get::<Mutations>(actor).map(|m| m.0.clone()).unwrap_or_default();
         let pool: Vec<String> = realm.deviation_mutations.iter().filter(|m| !owned.contains(m)).cloned().collect();
-        (next.id.clone(), next.name.clone(), realm.deviation_chance, pool)
+        (next.id.clone(), next.name.clone(), realm.deviation_chance, pool, realm.tribulation_waves, cult.karma)
     };
     let (who, is_player) = label(world, actor);
     let success = world.resource_mut::<SimRng>().chance(chance);
@@ -399,9 +772,29 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
 
     if success {
         if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
-            cult.realm = next_id;
+            cult.realm = next_id.clone();
             cult.stage = 0;
             cult.progress = 0;
+        }
+        // Awakening a mortal physique on entering Foundation Establishment if unawakened.
+        if next_id == "foundation_establishment"
+            && world.get::<InnatePhysiques>(actor).is_none_or(|p| p.0.is_empty())
+        {
+            let candidates: Vec<_> = world
+                .resource::<ContentRegistry>()
+                .physiques
+                .values()
+                .filter(|p| p.kind == PhysiqueKind::Physique && p.weight > 0)
+                .cloned()
+                .collect();
+            if let Some(picked) = world.resource_mut::<SimRng>().pick_weighted(&candidates, |p| p.weight).cloned() {
+                if world.get::<InnatePhysiques>(actor).is_none() {
+                    world.entity_mut(actor).insert(InnatePhysiques(vec![picked.id.clone()]));
+                } else if let Some(mut ip) = world.get_mut::<InnatePhysiques>(actor) {
+                    ip.0.push(picked.id.clone());
+                }
+                push_log_seen(world, &[actor], format!("Your foundation awakens the {}! [{}]", picked.name, picked.badge));
+            }
         }
         recompute_stats(world, actor);
         if let Some(mut h) = world.get_mut::<Health>(actor) {
@@ -416,10 +809,14 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
             format!("{} breaks through to {next_name}!", capitalize(&who))
         };
         push_log_seen(world, &[actor], text);
+        if tribulation_waves > 0 {
+            start_tribulation(world, actor, tribulation_waves, actor_karma);
+        }
         return;
     }
 
-    // Failure: qi deviation.
+    // Failure: qi deviation + added heart demon.
+    add_heart_demon(world, actor, 10, 0);
     if let Some(mut q) = world.get_mut::<Qi>(actor) {
         q.current = 0;
     }
@@ -496,6 +893,122 @@ pub fn grant_insight(world: &mut World, killer: Entity, victim: Entity) {
         world.get::<CreatureKind>(victim).and_then(|k| reg.creatures.get(&k.0)).map_or(0, |d| d.insight)
     };
     add_progress(world, killer, insight);
+}
+
+fn pick_strike_cells(world: &mut World, center: GridPos) -> Vec<GridPos> {
+    let candidates: Vec<GridPos> = {
+        let map = world.resource::<TileMap>();
+        let mut list = Vec::new();
+        for dy in -2..=2 {
+            for dx in -2..=2 {
+                let p = GridPos::new(center.x + dx, center.y + dy);
+                if p != center && map.is_walkable(p) {
+                    list.push(p);
+                }
+            }
+        }
+        list
+    };
+    let mut strikes = vec![center];
+    for _ in 0..2 {
+        if let Some(p) = world.resource_mut::<SimRng>().pick_weighted(&candidates, |_| 1).copied()
+            && !strikes.contains(&p)
+        {
+            strikes.push(p);
+        }
+    }
+    strikes
+}
+
+/// Start a multi-wave Heavenly Tribulation storm around `actor`.
+pub fn start_tribulation(world: &mut World, actor: Entity, base_waves: u8, karma: i32) {
+    let Some(sid) = world.get::<StableId>(actor).map(|s| s.0) else { return };
+    let Some(pos) = world.get::<GridPos>(actor).copied() else { return };
+    let extra = u8::from(karma < -15);
+    let total_waves = base_waves.saturating_add(extra);
+    let strikes = pick_strike_cells(world, pos);
+    world.resource_mut::<TribulationState>().active = Some(ActiveTribulation {
+        target_id: sid,
+        waves_left: total_waves,
+        waves_done: 0,
+        strikes,
+        spawn_avatar: total_waves >= 2 || karma < -15,
+        delay_ticks: 1,
+    });
+    push_log_seen(
+        world,
+        &[actor],
+        format!("Dark thunderclouds gather overhead — {total_waves} waves of Heavenly Tribulation descend!"),
+    );
+}
+
+/// Advance the active Heavenly Tribulation by one turn.
+pub fn tick_tribulation(world: &mut World) {
+    let Some(mut active) = world.resource_mut::<TribulationState>().active.take() else { return };
+    if active.delay_ticks > 0 {
+        active.delay_ticks -= 1;
+        world.resource_mut::<TribulationState>().active = Some(active);
+        return;
+    }
+    let strikes = active.strikes.clone();
+    let dmg = 6 + active.waves_done as i32 * 3;
+    let strike_set: BTreeSet<GridPos> = strikes.iter().copied().collect();
+    let hit_targets: Vec<Entity> = {
+        let mut q = world.query_filtered::<(Entity, &GridPos), (With<Health>, Without<Dead>)>();
+        q.iter(world).filter(|(_, p)| strike_set.contains(*p)).map(|(e, _)| e).collect()
+    };
+    for &p in &strikes {
+        crate::surfaces::place_surface(world, p, SurfaceKind::Fire, Some(3));
+    }
+    for victim in &hit_targets {
+        let (who, is_player) = label(world, *victim);
+        let msg = if is_player {
+            format!("Tribulation lightning strikes you for {dmg} damage!")
+        } else {
+            format!("Tribulation lightning strikes {} for {dmg} damage!", capitalize(&who))
+        };
+        push_log_seen(world, &[*victim], msg);
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: *victim, source: None, amount: dmg });
+    }
+    if hit_targets.is_empty() && !strikes.is_empty() {
+        push_log(world, "A bolt of tribulation lightning shatters the stone beside you.");
+    }
+
+    let target_entity = world
+        .resource::<crate::social::StableIndex>()
+        .get(StableId(active.target_id))
+        .filter(|e| world.get::<Dead>(*e).is_none());
+
+    if active.waves_left <= 1 {
+        if let Some(te) = target_entity {
+            if active.spawn_avatar
+                && let Some(pos) = world.get::<GridPos>(te).copied()
+            {
+                let spot = Direction::ALL
+                    .iter()
+                    .map(|d| pos.step(*d))
+                    .find(|p| world.resource::<TileMap>().is_walkable(*p))
+                    .unwrap_or(pos);
+                world.resource_mut::<PendingTribulationSpawn>().0 = Some(spot);
+            }
+            gain_body_exp(world, te, 20);
+            gain_soul_exp(world, te, 20);
+            if let Some(mut cult) = world.get_mut::<Cultivation>(te) {
+                cult.heart_demon = cult.heart_demon.saturating_sub(10);
+            }
+            push_log_seen(world, &[te], "The thunderclouds part — Heaven's lightning tempers your body and soul!");
+        }
+        return;
+    }
+
+    active.waves_left -= 1;
+    active.waves_done += 1;
+    let center = target_entity
+        .and_then(|te| world.get::<GridPos>(te).copied())
+        .or_else(|| strikes.first().copied())
+        .unwrap_or_default();
+    active.strikes = pick_strike_cells(world, center);
+    world.resource_mut::<TribulationState>().active = Some(active);
 }
 
 // ---------------------------------------------------------------------------
@@ -576,8 +1089,20 @@ fn validate_technique(world: &mut World, actor: Entity, slot: u8, target: GridPo
     technique_usable(world, actor, slot, target)
 }
 
-/// Qi cost of a technique for this actor: more when its meridian is blocked.
+/// Display name of a technique for `actor`, switching to `evolved_name` at Dao mastery (tier 4).
+pub fn technique_display_name(world: &World, actor: Entity, tech: &crate::content::TechniqueDef) -> String {
+    let exp = world.get::<DaoMastery>(actor).and_then(|dm| dm.techniques.get(&tech.id).copied()).unwrap_or(0);
+    if mastery_tier(exp).0 >= 4 && let Some(evo) = &tech.evolved_name {
+        evo.clone()
+    } else {
+        tech.name.clone()
+    }
+}
+
+/// Qi cost of a technique for this actor: -1 at Perfect/Dao mastery, costlier when meridian is blocked.
 pub fn technique_cost(world: &World, actor: Entity, tech: &crate::content::TechniqueDef) -> i32 {
+    let exp = world.get::<DaoMastery>(actor).and_then(|dm| dm.techniques.get(&tech.id).copied()).unwrap_or(0);
+    let base_cost = if mastery_tier(exp).0 >= 3 { (tech.qi_cost - 1).max(1) } else { tech.qi_cost };
     let blocked = tech
         .meridian
         .as_ref()
@@ -585,26 +1110,61 @@ pub fn technique_cost(world: &World, actor: Entity, tech: &crate::content::Techn
         .is_some_and(|(_, c)| c == PartCondition::Blocked);
     if blocked {
         let percent = world.resource::<ContentRegistry>().rules.blocked_technique_cost_percent as i32;
-        (tech.qi_cost * percent + 99) / 100
+        (base_cost * percent + 99) / 100
     } else {
-        tech.qi_cost
+        base_cost
     }
 }
 
-fn technique_hit(world: &mut World, actor: Entity, victim: Entity, tech_name: &str, damage: IntRange, bonus: i32) {
-    let accuracy = (world.get::<Combat>(actor).map_or(50, |c| c.accuracy) as i32 + bonus).clamp(5, 100) as u32;
+fn technique_power_percent(world: &World, actor: Entity, tech: &crate::content::TechniqueDef) -> i32 {
+    let dm = world.get::<DaoMastery>(actor);
+    let t_exp = dm.and_then(|d| d.techniques.get(&tech.id).copied()).unwrap_or(0);
+    let tier = mastery_tier(t_exp).0 as i32;
+    let dao_pts = tech.dao.as_ref().and_then(|id| dm.and_then(|d| d.daos.get(id).copied())).unwrap_or(0) as i32;
+    100 + tier * 12 + (dao_pts / 25) * 3
+}
+
+fn technique_hit(world: &mut World, actor: Entity, victim: Entity, tech: &crate::content::TechniqueDef) {
+    let tech_name = technique_display_name(world, actor, tech);
+    let damage = tech.damage.expect("validated content");
+    let accuracy = (world.get::<Combat>(actor).map_or(50, |c| c.accuracy) as i32 + tech.accuracy_bonus).clamp(5, 100) as u32;
     let armor = total_armor(world, victim);
-    let mut rng = world.resource_mut::<SimRng>();
-    let hit = rng.chance(accuracy);
-    let amount = (rng.range_inclusive(damage.min, damage.max) - armor).max(0);
+    let power_pct = technique_power_percent(world, actor, tech);
+    let elem_pct = element_damage_percent(world, actor, victim, tech.element, tech.dao.as_deref());
+    let combined_pct = (power_pct * elem_pct + 50) / 100;
+    let vpos = world.get::<GridPos>(victim).copied();
+    let reaction_dmg = match (tech.element, vpos) {
+        (Some(elem), Some(p)) => crate::surfaces::react_element_at(world, p, elem),
+        _ => 0,
+    };
+
+    let (hit, roll, heavy_trauma) = {
+        let victim_max = world.get::<Health>(victim).map_or(20, |h| h.max);
+        let mut rng = world.resource_mut::<SimRng>();
+        let hit = rng.chance(accuracy);
+        let base_roll = rng.range_inclusive(damage.min, damage.max);
+        let scaled = ((base_roll * combined_pct + 50) / 100) + reaction_dmg;
+        let amount = (scaled - armor).max(0);
+        let heavy = hit && amount >= (victim_max * 35 / 100).max(6) && rng.chance(25);
+        (hit, amount, heavy)
+    };
     let (victim_name, _) = label(world, victim);
     if !hit {
         push_log_seen(world, &[actor, victim], format!("{tech_name} misses {victim_name}."));
-    } else if amount == 0 {
+    } else if roll == 0 {
         push_log_seen(world, &[actor, victim], format!("{tech_name} glances off {victim_name}."));
     } else {
-        push_log_seen(world, &[actor, victim], format!("{tech_name} hits {victim_name} for {amount} damage!"));
-        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: victim, source: Some(actor), amount });
+        push_log_seen(world, &[actor, victim], format!("{tech_name} hits {victim_name} for {roll} damage!"));
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: victim, source: Some(actor), amount: roll });
+        if heavy_trauma && let Some((part, cond, ext)) = crate::meridians::injure_limb_or_meridian(world, victim) {
+            let whose = if world.get::<DirectPlayerControl>(victim).is_some() {
+                "Your".to_string()
+            } else {
+                format!("{}'s", capitalize(&victim_name))
+            };
+            let suffix = if ext && cond == PartCondition::Damaged { "crippled" } else { cond.label() };
+            push_log_seen(world, &[actor, victim], format!("{whose} {part} is {suffix} by the blast!"));
+        }
     }
 }
 
@@ -614,42 +1174,50 @@ pub fn handle_technique(world: &mut World, actor: Entity, slot: u8, target: Grid
     }
     let tech = technique_at(world, actor, slot).expect("validated");
     let cost = technique_cost(world, actor, &tech);
+    let shown_name = technique_display_name(world, actor, &tech);
+    let power_pct = technique_power_percent(world, actor, &tech);
     if let Some(mut qi) = world.get_mut::<Qi>(actor) {
         qi.current -= cost;
     }
     let (who, is_player) = label(world, actor);
     let verb = if is_player { "use" } else { "uses" };
-    push_log_seen(world, &[actor], format!("{} {verb} {}.", capitalize(&who), tech.name));
+    push_log_seen(world, &[actor], format!("{} {verb} {shown_name}.", capitalize(&who)));
     let from = *world.get::<GridPos>(actor).expect("validated");
 
     match tech.effect {
         TechniqueEffect::Strike => {
             if let Some(victim) = living_blocker_at(world, target, actor) {
-                technique_hit(world, actor, victim, &tech.name, tech.damage.expect("validated content"), tech.accuracy_bonus);
+                technique_hit(world, actor, victim, &tech);
             }
         }
         TechniqueEffect::Bolt => {
             let mut struck = None;
+            let mut stop_pos = target;
             for cell in TileMap::line(from, target) {
                 if !world.resource::<TileMap>().is_walkable(cell) {
                     break;
                 }
+                stop_pos = cell;
                 if let Some(victim) = living_blocker_at(world, cell, actor) {
                     struck = Some(victim);
                     break;
                 }
             }
             match struck {
-                Some(victim) => {
-                    technique_hit(world, actor, victim, &tech.name, tech.damage.expect("validated content"), tech.accuracy_bonus)
+                Some(victim) => technique_hit(world, actor, victim, &tech),
+                None => {
+                    if let Some(elem) = tech.element {
+                        crate::surfaces::react_element_at(world, stop_pos, elem);
+                    }
+                    push_log_seen(world, &[actor], format!("{shown_name} dissipates into the air."));
                 }
-                None => push_log_seen(world, &[actor], format!("{} dissipates into the air.", tech.name)),
             }
         }
         TechniqueEffect::Heal => {
+            let heal_amt = ((tech.heal * power_pct + 50) / 100).max(1);
             let healed = if let Some(mut h) = world.get_mut::<Health>(actor) {
                 let before = h.current;
-                h.current = (h.current + tech.heal).min(h.max);
+                h.current = (h.current + heal_amt).min(h.max);
                 h.current - before
             } else {
                 0
@@ -662,6 +1230,7 @@ pub fn handle_technique(world: &mut World, actor: Entity, slot: u8, target: Grid
             }
         }
     }
+    record_technique_practice(world, actor, &tech.id, tech.dao.as_deref(), 5, 3);
 }
 
 // ---------------------------------------------------------------------------
@@ -673,6 +1242,7 @@ pub struct TechniqueView {
     pub slot: u8,
     pub id: String,
     pub name: String,
+    pub mastery_label: String,
     pub description: String,
     pub effect: TechniqueEffect,
     pub qi_cost: i32,
@@ -709,6 +1279,13 @@ pub struct CultivationView {
     pub breakthrough_chance: Option<u32>,
     /// Reason a breakthrough isn't possible right now.
     pub breakthrough_blocked: Option<String>,
+    pub body_stage_label: String,
+    pub soul_stage_label: String,
+    pub heart_demon: u32,
+    pub karma: i32,
+    pub physiques: Vec<MutationView>,
+    pub daos: Vec<(String, u32)>,
+    pub wounds: Vec<String>,
     pub techniques: Vec<TechniqueView>,
     pub mutations: Vec<MutationView>,
     pub meditating: bool,
@@ -728,6 +1305,7 @@ impl crate::sim::Simulation {
         let breakthrough_chance =
             if breakthrough_blocked.is_none() { breakthrough_chance(world, creature) } else { None };
         let known = world.get::<Techniques>(creature).map(|t| t.0.clone()).unwrap_or_default();
+        let dm = world.get::<DaoMastery>(creature);
         let order = realm.order;
         let techniques = known
             .iter()
@@ -736,6 +1314,13 @@ impl crate::sim::Simulation {
                 let t = reg.techniques.get(id)?;
                 let needed = t.min_realm.as_ref().and_then(|r| reg.realms.get(r));
                 let cost = technique_cost(world, creature, t);
+                let exp = dm.and_then(|d| d.techniques.get(id).copied()).unwrap_or(0);
+                let (m_tier, m_label) = mastery_tier(exp);
+                let shown_name = if m_tier >= 4 {
+                    t.evolved_name.clone().unwrap_or_else(|| t.name.clone())
+                } else {
+                    t.name.clone()
+                };
                 let meridian = t.meridian.as_ref().and_then(|p| crate::meridians::part_condition(world, creature, p));
                 let blocked = match (needed, meridian) {
                     (Some(r), _) if r.order > order => Some(format!("requires {}", r.name)),
@@ -748,7 +1333,8 @@ impl crate::sim::Simulation {
                 Some(TechniqueView {
                     slot: i as u8,
                     id: id.clone(),
-                    name: t.name.clone(),
+                    name: shown_name,
+                    mastery_label: m_label.to_string(),
                     description: t.description.clone(),
                     effect: t.effect,
                     qi_cost: cost,
@@ -766,6 +1352,32 @@ impl crate::sim::Simulation {
                     .collect()
             })
             .unwrap_or_default();
+        let physiques = world
+            .get::<InnatePhysiques>(creature)
+            .map(|p| {
+                p.0.iter()
+                    .filter_map(|id| reg.physiques.get(id))
+                    .map(|d| MutationView { name: d.name.clone(), badge: d.badge.clone(), description: d.description.clone() })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let paths = world.get::<ThreePaths>(creature).copied().unwrap_or_default();
+        let daos = dm
+            .map(|d| {
+                d.daos
+                    .iter()
+                    .filter(|(_, v)| **v > 0)
+                    .map(|(k, v)| (reg.daos.get(k).map_or_else(|| k.clone(), |def| def.name.clone()), *v))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let wounds = crate::meridians::external_wounds(world, creature)
+            .into_iter()
+            .map(|(name, c)| {
+                let tag = if c == PartCondition::Damaged { "Crippled" } else { "Severed" };
+                format!("{tag} {name}")
+            })
+            .collect();
         Some(CultivationView {
             realm: realm.name.clone(),
             stage_label: realm.stage_label(cult.stage),
@@ -784,6 +1396,13 @@ impl crate::sim::Simulation {
             element: method.map(|m| m.element.label().to_string()),
             breakthrough_chance,
             breakthrough_blocked,
+            body_stage_label: body_stage_name(paths.body_stage).to_string(),
+            soul_stage_label: soul_stage_name(paths.soul_stage).to_string(),
+            heart_demon: cult.heart_demon,
+            karma: cult.karma,
+            physiques,
+            daos,
+            wounds,
             techniques,
             mutations,
             meditating: world.get::<Meditating>(creature).is_some(),

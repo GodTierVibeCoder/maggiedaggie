@@ -28,6 +28,8 @@ pub struct FloorSnapshot {
     pub map: Vec<String>,
     pub explored: Vec<String>,
     pub entities: Vec<EntitySave>,
+    #[serde(default)]
+    pub surfaces: crate::surfaces::SurfaceMap,
 }
 
 /// The secret realm the player is in.
@@ -198,6 +200,7 @@ impl Simulation {
             let guardian = self.spawn_creature_with_rng(guardian, pos, false, Some(&mut rng))?;
             self.world_mut().entity_mut(guardian).insert(RealmGuardian);
         }
+        crate::surfaces::seed_floor_surfaces(self.world_mut(), biome, layout, seed, floor);
         Ok(())
     }
 
@@ -291,7 +294,8 @@ impl Simulation {
         }
         let old_map = world.resource::<TileMap>().clone();
         let explored = tileset_rows(&world.resource::<PlayerVision>().explored, &old_map);
-        let snapshot = FloorSnapshot { floor, map: old_map.to_ascii(), explored, entities };
+        let surfaces = std::mem::take(&mut *world.resource_mut::<crate::surfaces::SurfaceMap>());
+        let snapshot = FloorSnapshot { floor, map: old_map.to_ascii(), explored, entities, surfaces };
         let restored = {
             let mut dungeon = world.resource_mut::<Dungeon>();
             dungeon.stored.retain(|s| s.floor != floor);
@@ -308,6 +312,7 @@ impl Simulation {
                 let explored = rows_to_tileset(&snap.explored, &map);
                 let world = self.world_mut();
                 world.insert_resource(map.clone());
+                world.insert_resource(snap.surfaces);
                 spawn_entities(world, &snap.entities);
                 (map, explored)
             }
@@ -402,7 +407,8 @@ impl Simulation {
         }
         let old_map = world.resource::<TileMap>().clone();
         let explored = tileset_rows(&world.resource::<PlayerVision>().explored, &old_map);
-        let snapshot = FloorSnapshot { floor, map: old_map.to_ascii(), explored, entities };
+        let surfaces = std::mem::take(&mut *world.resource_mut::<crate::surfaces::SurfaceMap>());
+        let snapshot = FloorSnapshot { floor, map: old_map.to_ascii(), explored, entities, surfaces };
         let restored = {
             let mut dungeon = world.resource_mut::<Dungeon>();
             dungeon.stored.retain(|s| s.floor != floor);
@@ -415,6 +421,7 @@ impl Simulation {
             let explored = rows_to_tileset(&snap.explored, &map);
             let world = self.world_mut();
             world.insert_resource(map.clone());
+            world.insert_resource(snap.surfaces);
             spawn_entities(world, &snap.entities);
             let mut dungeon = world.resource_mut::<Dungeon>();
             dungeon.floor = target;

@@ -7,6 +7,7 @@
 id = "no_root"
 name = "No Spirit Root"
 description = "Qi passes through this body like wind through a sieve. A mortal life, and no shame in it."
+elements = []
 progress_percent = 0
 weight = 40
 
@@ -14,6 +15,7 @@ weight = 40
 id = "pseudo_root"
 name = "Five-Element Pseudo Root"
 description = "A little of every element and not enough of any. Cultivation is a slow grind uphill."
+elements = ["wood", "fire", "earth", "metal", "water"]
 progress_percent = 70
 weight = 15
 
@@ -21,6 +23,7 @@ weight = 15
 id = "quad_root"
 name = "Four-Element Root"
 description = "Muddy and mixed. Workable, with patience and good pills."
+elements = ["wood", "earth", "metal", "water"]
 progress_percent = 85
 weight = 20
 
@@ -28,6 +31,7 @@ weight = 20
 id = "triple_root"
 name = "Three-Element Root"
 description = "An ordinary cultivator's root. Most outer disciples have one."
+elements = ["wood", "fire", "earth"]
 progress_percent = 100
 weight = 20
 
@@ -35,6 +39,7 @@ weight = 20
 id = "dual_root"
 name = "Dual-Element Root"
 description = "Two elements in harmony. Sects would be glad to have you."
+elements = ["water", "wood"]
 progress_percent = 120
 weight = 10
 
@@ -42,6 +47,8 @@ weight = 10
 id = "thunder_root"
 name = "Thunder Variant Root"
 description = "A mutated root that crackles. Fast, violent, and loved by the heavens' lightning."
+elements = ["metal"]
+mutated = true
 progress_percent = 140
 weight = 2
 
@@ -49,6 +56,8 @@ weight = 2
 id = "ice_root"
 name = "Ice Variant Root"
 description = "A mutated water root, cold to the touch. Qi settles in you like snow."
+elements = ["water"]
+mutated = true
 progress_percent = 140
 weight = 2
 
@@ -56,12 +65,31 @@ weight = 2
 id = "wind_root"
 name = "Wind Variant Root"
 description = "A mutated wood root. Your qi never stays still, and neither do you."
+elements = ["wood"]
+mutated = true
 progress_percent = 140
 weight = 2
 
 [[spirit_root]]
 id = "heavenly_root"
-name = "Heavenly Spirit Root"
+name = "Heavenly Metal Root"
 description = "A single pure element, once in a generation. Elders will kill for you. Others will kill you."
+elements = ["metal"]
 progress_percent = 160
 weight = 2
+
+[[spirit_root]]
+id = "flame_heavenly_root"
+name = "Heavenly Fire Root"
+description = "Pure yang-flame affinity; alchemists and sword-elders alike fight to take such a child as disciple."
+elements = ["fire"]
+progress_percent = 160
+weight = 1
+
+[[spirit_root]]
+id = "azure_heavenly_root"
+name = "Heavenly Wood Root"
+description = "Evergreen vitality; medicinal qi obeys before a word is chanted."
+elements = ["wood"]
+progress_percent = 160
+weight = 1

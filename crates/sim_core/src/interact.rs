@@ -461,6 +461,7 @@ fn train(world: &mut World, actor: Entity, target: Entity) -> Result<(), String>
 
 fn threaten(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
     non_hostile_person(world, actor, target)?;
+    crate::cultivation::add_heart_demon(world, actor, 8, -8);
     let (name, _) = label(world, target);
     let actor_power = combat_power(world, actor);
     let target_power = combat_power(world, target);

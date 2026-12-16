@@ -257,6 +257,21 @@ impl XianluSim {
         out
     }
 
+    #[func]
+    fn overlays(&self) -> Array<Dictionary> {
+        let mut out = Array::new();
+        let Some(fe) = self.fe.as_ref() else { return out };
+        for o in fe.game.sim.overlay_views() {
+            let mut d = Dictionary::new();
+            d.set("x", o.pos.x);
+            d.set("y", o.pos.y);
+            d.set("glyph", GString::from(o.glyph.to_string()));
+            d.set("palette_index", o.palette_index as i64);
+            out.push(&d);
+        }
+        out
+    }
+
     /// Encode a sprite (and optional comma-separated modifier tags) into an index RGBA image
     /// for `palette.gdshader`. Returns empty Dictionary if the sprite doesn't exist.
     #[func]

@@ -24,7 +24,7 @@ use std::fmt;
 use std::path::Path;
 
 /// Bumped whenever the save format changes incompatibly.
-pub const SAVE_VERSION: u32 = 5;
+pub const SAVE_VERSION: u32 = 6;
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,6 +234,9 @@ pub struct EntitySave {
     pub spirit_root: Option<SpiritRoot>,
     pub companion: Option<Companion>,
     pub romance_pref: Option<RomancePref>,
+    pub physiques: Option<InnatePhysiques>,
+    pub three_paths: Option<ThreePaths>,
+    pub dao_mastery: Option<DaoMastery>,
 }
 
 /// A complete snapshot of a simulation.
@@ -271,6 +274,10 @@ pub struct SaveGame {
     /// Clan, heirlooms & ancestors across generations.
     #[serde(default)]
     pub clan: crate::family::ClanState,
+    #[serde(default)]
+    pub surfaces: crate::surfaces::SurfaceMap,
+    #[serde(default)]
+    pub tribulation: crate::cultivation::TribulationState,
 }
 
 #[derive(Debug)]
@@ -366,6 +373,8 @@ impl Simulation {
             social: world.resource::<crate::social::SocialGraph>().clone(),
             reputation: world.resource::<crate::social::Reputation>().clone(),
             clan: world.resource::<crate::family::ClanState>().clone(),
+            surfaces: world.resource::<crate::surfaces::SurfaceMap>().clone(),
+            tribulation: world.resource::<crate::cultivation::TribulationState>().clone(),
         }
     }
 
@@ -388,6 +397,8 @@ impl Simulation {
         world.insert_resource(save.social.clone());
         world.insert_resource(save.reputation.clone());
         world.insert_resource(save.clan.clone());
+        world.insert_resource(save.surfaces.clone());
+        world.insert_resource(save.tribulation.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -551,6 +562,9 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         spirit_root: world.get::<SpiritRoot>(e).cloned(),
         companion: world.get::<Companion>(e).copied(),
         romance_pref: world.get::<RomancePref>(e).copied(),
+        physiques: world.get::<InnatePhysiques>(e).cloned(),
+        three_paths: world.get::<ThreePaths>(e).copied(),
+        dao_mastery: world.get::<DaoMastery>(e).cloned(),
     }
 }
 
@@ -587,6 +601,9 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.spirit_root);
     opt!(s.companion);
     opt!(s.romance_pref);
+    opt!(s.physiques);
+    opt!(s.three_paths);
+    opt!(s.dao_mastery);
     if s.neutral_ai {
         e.insert(NeutralAi);
     }

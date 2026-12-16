@@ -32,6 +32,16 @@ progress_percent = 150
 breakthrough_bonus = -25
 max_realm = "qi_condensation"
 
+[[cultivation_method]]
+id = "azure_cloud_sutra"
+name = "Nine-Heavens Azure Cloud Sutra"
+description = "An ancient sect scripture inscribed on pale jade that leads all the way to Tribulation Transcendence."
+element = "metal"
+qi_bonus = 2
+progress_percent = 135
+breakthrough_bonus = 10
+max_realm = "tribulation_transcendence"
+
 # --- Techniques ----------------------------------------------------------------
 # effect: strike (adjacent) | bolt (first creature along a line, `range`) | heal (self) | leap (`range`)
 
@@ -39,27 +49,32 @@ max_realm = "qi_condensation"
 id = "iron_palm"
 meridian = "pericardium"
 name = "Iron Palm"
+evolved_name = "Mountain-Shattering Palm"
 description = "Drive internal force through an open palm. Crude, honest, painful."
 effect = "strike"
 qi_cost = 4
 damage = [3, 6]
 accuracy_bonus = 10
 element = "earth"
+dao = "earth"
 
 [[technique]]
 id = "breath_of_renewal"
 meridian = "ren_vessel"
 name = "Breath of Renewal"
+evolved_name = "Evergreen Revival Breath"
 description = "Circulate qi through the wounded meridians and knit flesh back together."
 effect = "heal"
 qi_cost = 6
 heal = 8
 element = "wood"
+dao = "wood"
 
 [[technique]]
 id = "sword_qi"
 meridian = "large_intestine"
 name = "Sword Qi"
+evolved_name = "Heaven-Cleaving Sword Ray"
 description = "Flick a blade of condensed qi across the room."
 effect = "bolt"
 qi_cost = 8
@@ -67,24 +82,57 @@ damage = [3, 7]
 range = 6
 min_realm = "body_tempering"
 element = "metal"
+dao = "sword"
 
 [[technique]]
 id = "cloud_step"
 meridian = "gallbladder"
 name = "Cloud Step"
+evolved_name = "Nine-Heavens Void Stride"
 description = "Qinggong: step onto the air itself and land several paces away."
 effect = "leap"
 qi_cost = 5
 range = 4
 min_realm = "body_tempering"
 element = "wood"
+dao = "void"
 
 [[technique]]
 id = "dual_harmony"
 meridian = "ren_vessel"
 name = "Twin Lotus Harmony"
+evolved_name = "Immortal Pair Resonance"
 description = "Married cultivators circulate yin and yang qi together, knitting deep wounds swiftly."
 effect = "heal"
 qi_cost = 5
 heal = 12
 element = "water"
+dao = "life"
+
+[[technique]]
+id = "thunder_palm"
+meridian = "heart"
+name = "Purple Thunder Palm"
+evolved_name = "Ninefold Heavenly Judgement Palm"
+description = "Strike an adjacent foe with crackling qi; wet ground carries the bolt harder."
+effect = "strike"
+qi_cost = 6
+damage = [5, 9]
+accuracy_bonus = 12
+min_realm = "body_tempering"
+element = "metal"
+dao = "thunder"
+
+[[technique]]
+id = "frost_needle"
+meridian = "kidney"
+name = "Rimefrost Needle"
+evolved_name = "Glacier-Sealing Ice Lance"
+description = "Condense ambient moisture into a piercing lance of frost qi along a line."
+effect = "bolt"
+qi_cost = 7
+damage = [4, 8]
+range = 7
+min_realm = "body_tempering"
+element = "water"
+dao = "water"

@@ -510,8 +510,22 @@ pub fn build_profile(game: &mut Game, target: Entity) -> Option<ProfileSnapshot>
         let names: Vec<&str> = profile.traits.iter().map(|(n, _)| n.as_str()).collect();
         lines.push((format!("Nature: {}", names.join(", ")), text));
     }
+    if !profile.physiques.is_empty() {
+        let names: Vec<&str> = profile.physiques.iter().map(|(n, _)| n.as_str()).collect();
+        lines.push((format!("Physique & bloodline: {}", names.join(", ")), highlight));
+    }
     if let Some((root, percent)) = &profile.spirit_root {
         lines.push((format!("Spirit root: {root} ({percent}% cultivation speed)"), text));
+    }
+    if let Some((body_st, soul_st)) = &profile.three_paths {
+        lines.push((
+            format!("Three Paths: Body [{body_st}]   Soul [{soul_st}]   Karma: {:+}   Heart demon: {}", profile.karma, profile.heart_demon),
+            if profile.heart_demon >= 20 { danger } else { text },
+        ));
+    }
+    if !profile.daos.is_empty() {
+        let ds: Vec<String> = profile.daos.iter().map(|(n, v)| format!("{n} ({v})")).collect();
+        lines.push((format!("Dao insights: {}", ds.join(", ")), highlight));
     }
     let clan = game.sim.clan();
     if !clan.name.is_empty() && profile.is_player {
@@ -541,7 +555,7 @@ pub fn build_profile(game: &mut Game, target: Entity) -> Option<ProfileSnapshot>
     }
     if !profile.badges.is_empty() {
         let badges: Vec<String> = profile.badges.iter().map(|b| format!("[{b}]")).collect();
-        lines.push((format!("Marks of deviation: {}", badges.join(" ")), danger));
+        lines.push((format!("Marks & wounds: {}", badges.join(" ")), danger));
     }
     if !profile.internal_parts.is_empty() {
         use sim_core::components::PartCondition;
@@ -858,6 +872,13 @@ pub fn build_cultivation_menu(game: &mut Game) -> Vec<MenuItem> {
     if let Some(player) = game.sim.controlled_creature()
         && let Some(view) = game.sim.cultivation(player)
     {
+        items.push(MenuItem::new(
+            format!("Body: {} | Soul: {} | Heart demon: {} | Karma: {:+}", view.body_stage_label, view.soul_stage_label, view.heart_demon, view.karma),
+            MenuCommand::Close,
+        ));
+        if !view.wounds.is_empty() {
+            items.push(MenuItem::new(format!("Wounds: {}", view.wounds.join(", ")), MenuCommand::Close));
+        }
         match (view.breakthrough_chance, &view.breakthrough_blocked) {
             (Some(chance), _) => items.push(MenuItem::new(
                 format!("Attempt breakthrough to {} ({chance}%)", view.next_realm.clone().unwrap_or_default()),
@@ -867,9 +888,14 @@ pub fn build_cultivation_menu(game: &mut Game) -> Vec<MenuItem> {
             _ => {}
         }
         for t in view.techniques.iter() {
+            let tag = if t.mastery_label == "Initial" {
+                String::new()
+            } else {
+                format!(" [{}]", t.mastery_label)
+            };
             let label = match &t.blocked {
-                None => format!("{} ({} qi)", t.name, t.qi_cost),
-                Some(reason) => format!("{} - {reason}", t.name),
+                None => format!("{}{tag} ({} qi)", t.name, t.qi_cost),
+                Some(reason) => format!("{}{tag} - {reason}", t.name),
             };
             let command = if t.blocked.is_none() { MenuCommand::BeginTechnique(t.slot) } else { MenuCommand::Close };
             items.push(MenuItem::new(label, command));

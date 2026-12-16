@@ -119,12 +119,13 @@ pub fn wielded_weapon(world: &World, actor: Entity) -> Option<(Entity, String, I
         .find_map(|item| effective_damage(world, item, Some(actor)).map(|dmg| (item, display_name(world, item), dmg)))
 }
 
-/// Natural armor plus the armor of every equipped item.
+/// Natural armor + Body Tempering armor bonus + armor of every equipped item.
 pub fn total_armor(world: &World, actor: Entity) -> i32 {
     let natural = world.get::<Combat>(actor).map_or(0, |c| c.armor);
+    let body_bonus = world.get::<ThreePaths>(actor).map_or(0, |p| p.body_stage as i32);
     let worn: i32 =
         world.get::<Body>(actor).map(|b| b.equipped().map(|e| effective_armor(world, e, Some(actor))).sum()).unwrap_or(0);
-    natural + worn
+    natural + body_bonus + worn
 }
 
 /// Equipped items that currently provide armor (they wear when their owner is hit).
@@ -388,6 +389,17 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
         return Err(format!("You can't use the {name}."));
     }
     let def = item_def(world, item).expect("use_verb implies a definition");
+    if let Some(effect) = &def.on_use
+        && let Some(kind) = &effect.prosthetic_kind
+    {
+        let match_kind = |p_kind: &str| p_kind == kind || (kind == "leg" && p_kind == "legs");
+        let has_severed = world.get::<Body>(actor).is_some_and(|b| {
+            b.parts.iter().any(|p| !p.internal && p.condition == PartCondition::Severed && match_kind(&p.kind))
+        });
+        if !has_severed {
+            return Err(format!("You have no severed {kind} to fit the {name} on."));
+        }
+    }
     if let Some(method) = &def.teaches_method
         && world.get::<Cultivation>(actor).is_some_and(|c| c.method.as_ref() == Some(method))
         && def.teaches_technique.is_none()
@@ -496,6 +508,30 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         if effect.mend_meridians > 0 && mended.is_empty() && is_player {
             text.push_str(" Your meridians were already whole.");
         }
+        let mended_limbs = if effect.mend_limb > 0 { crate::meridians::mend_limbs(world, actor, effect.mend_limb) } else { Vec::new() };
+        for (part, _) in &mended_limbs {
+            text.push_str(&format!(" ({part} healed)"));
+        }
+        if let Some(kind) = &effect.prosthetic_kind
+            && let Ok(part_name) = crate::meridians::fit_prosthetic(world, actor, kind)
+        {
+            text.push_str(&format!(" ({part_name} fitted!)"));
+        }
+        if effect.clear_heart_demon > 0
+            && let Some(mut cult) = world.get_mut::<Cultivation>(actor)
+        {
+            let cleared = cult.heart_demon.min(effect.clear_heart_demon);
+            cult.heart_demon -= cleared;
+            if cleared > 0 {
+                text.push_str(&format!(" (-{cleared} heart demon)"));
+            }
+        }
+        if effect.body_exp > 0 {
+            crate::cultivation::gain_body_exp(world, actor, effect.body_exp);
+        }
+        if effect.soul_exp > 0 {
+            crate::cultivation::gain_soul_exp(world, actor, effect.soul_exp);
+        }
         push_log_seen(world, &[actor], text);
         if effect.consumed {
             consume(world, actor, item);
@@ -521,6 +557,7 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
                 &[actor],
                 format!("{who} {study} the {name}. Its {} replaces the old breathing ({} element).", method.name, method.element.label()),
             );
+            crate::cultivation::gain_soul_exp(world, actor, 10);
         }
         if let Some(technique) = technique
             && !world.get::<Techniques>(actor).is_some_and(|t| t.0.contains(&technique.id))
@@ -533,6 +570,7 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             }
             let learn = if is_player { "learn" } else { "learns" };
             push_log_seen(world, &[actor], format!("{who} {study} the {name} and {learn} {}!", technique.name));
+            crate::cultivation::gain_soul_exp(world, actor, 10);
         }
         return;
     }

@@ -1,15 +1,12 @@
-//! Meridians and the dantian, modelled as internal body parts.
+//! Meridians, the dantian, and external limbs modeled as uniform [`BodyPart`] entries.
 //!
-//! Qi is stored in the dantian and flows through the meridians. Each is a [`BodyPart`] with a
-//! [`PartCondition`], so qi deviations, wounds and medicine all act on the same anatomy:
-//! - max qi scales with how many meridians are open (blocked and damaged ones carry less),
-//!   multiplied by the dantian's own condition;
-//! - a technique can name the meridian it flows through: blocked makes it costlier, damaged or
-//!   severed makes it unusable;
-//! - meditation can force open blocked meridians; damaged ones need medicine first.
+//! - Meridians & dantian (`internal = true`) govern max qi and technique flow.
+//! - External limbs (`hand`, `arm`, `legs`, `feet`) govern equipping and suffer crippling
+//!   (`Damaged`) or severing (`Severed`) from heavy hits, repairable by salves or prosthetics.
 
 use crate::components::*;
 use crate::content::{ContentRegistry, GameRules};
+use crate::grid::GridPos;
 use crate::rng::SimRng;
 use bevy_ecs::prelude::*;
 
@@ -31,6 +28,27 @@ pub fn qi_capacity_percent(world: &World, e: Entity) -> u32 {
     let flow = if meridians.is_empty() { 100 } else { meridians.iter().sum::<u32>() / meridians.len() as u32 };
     let dantian = body.parts.iter().find(|p| p.kind == rules.dantian_kind).map_or(100, |p| capacity(rules, p.condition));
     flow * dantian / 100
+}
+
+/// Speed and accuracy deltas caused by damaged or severed external limbs.
+pub fn limb_penalties(world: &World, e: Entity) -> (i32, i32) {
+    let Some(body) = world.get::<Body>(e) else { return (0, 0) };
+    let mut speed_delta = 0;
+    let mut acc_delta = 0;
+    for part in body.parts.iter().filter(|p| !p.internal) {
+        match (part.kind.as_str(), part.condition) {
+            ("legs" | "feet", PartCondition::Damaged) => speed_delta -= 15,
+            ("legs" | "feet", PartCondition::Severed) => speed_delta -= 35,
+            ("arm" | "hand", PartCondition::Damaged) => acc_delta -= 6,
+            ("arm" | "hand", PartCondition::Severed) => acc_delta -= 12,
+            ("head" | "body", PartCondition::Damaged) => {
+                acc_delta -= 4;
+                speed_delta -= 5;
+            }
+            _ => {}
+        }
+    }
+    (speed_delta, acc_delta)
 }
 
 fn meridian_indices(world: &World, e: Entity, filter: impl Fn(PartCondition) -> bool) -> Vec<usize> {
@@ -56,6 +74,129 @@ pub fn injure_random_meridian(world: &mut World, e: Entity) -> Option<(String, P
     let pick = *world.resource_mut::<SimRng>().pick_weighted(&candidates, |_| 1)?;
     let worse = world.get::<Body>(e)?.parts[pick].condition.worse();
     set_condition(world, e, pick, worse).map(|name| (name, worse))
+}
+
+fn drop_equipped_from_part(world: &mut World, owner: Entity, part_idx: usize) {
+    let item = world
+        .get_mut::<Body>(owner)
+        .and_then(|mut b| b.parts.get_mut(part_idx).and_then(|p| p.equipped.take()));
+    if let (Some(item), Some(pos)) = (item, world.get::<GridPos>(owner).copied())
+        && let Ok(mut e) = world.get_entity_mut(item)
+    {
+        e.insert(pos);
+    }
+}
+
+/// Heavy combat trauma: 70% cripples/severs an external part (never severing `head`/`body`),
+/// 30% tears an internal meridian. Drops gear held by severed limbs.
+/// Returns `(part_name, new_condition, is_external)`.
+pub fn injure_limb_or_meridian(world: &mut World, e: Entity) -> Option<(String, PartCondition, bool)> {
+    let roll_external = world.resource_mut::<SimRng>().chance(70);
+    if roll_external {
+        let candidates: Vec<usize> = {
+            let body = world.get::<Body>(e)?;
+            body.parts
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| {
+                    !p.internal
+                        && match p.kind.as_str() {
+                            "head" | "body" => p.condition != PartCondition::Damaged && p.condition != PartCondition::Severed,
+                            _ => p.condition != PartCondition::Severed,
+                        }
+                })
+                .map(|(i, _)| i)
+                .collect()
+        };
+        if !candidates.is_empty() {
+            let pick = *world.resource_mut::<SimRng>().pick_weighted(&candidates, |_| 1)?;
+            let (kind, id, next_cond) = {
+                let p = &world.get::<Body>(e)?.parts[pick];
+                // External parts go straight from Healthy -> Damaged -> Severed (skipping Blocked).
+                let next = match p.condition {
+                    PartCondition::Healthy | PartCondition::Blocked => PartCondition::Damaged,
+                    PartCondition::Damaged | PartCondition::Severed => {
+                        if matches!(p.kind.as_str(), "head" | "body") {
+                            PartCondition::Damaged
+                        } else {
+                            PartCondition::Severed
+                        }
+                    }
+                };
+                (p.kind.clone(), p.id.clone(), next)
+            };
+            let name = set_condition(world, e, pick, next_cond)?;
+            if next_cond == PartCondition::Severed {
+                drop_equipped_from_part(world, e, pick);
+                // Severing left_arm / right_arm also disconnects its corresponding hand.
+                if kind == "arm" {
+                    let paired_hand = id.replace("_arm", "_hand");
+                    let hand_idx = world.get::<Body>(e).and_then(|b| b.parts.iter().position(|p| p.id == paired_hand));
+                    if let Some(hi) = hand_idx {
+                        drop_equipped_from_part(world, e, hi);
+                        set_condition(world, e, hi, PartCondition::Severed);
+                    }
+                }
+            }
+            return Some((name, next_cond, true));
+        }
+    }
+    injure_random_meridian(world, e).map(|(n, c)| (n, c, false))
+}
+
+/// Heal damaged external limbs (`Damaged` -> `Healthy`), worst first.
+pub fn mend_limbs(world: &mut World, e: Entity, steps: u32) -> Vec<(String, PartCondition)> {
+    let mut healed = Vec::new();
+    for _ in 0..steps {
+        let idx = world
+            .get::<Body>(e)
+            .and_then(|b| b.parts.iter().position(|p| !p.internal && p.condition == PartCondition::Damaged));
+        let Some(i) = idx else { break };
+        if let Some(name) = set_condition(world, e, i, PartCondition::Healthy) {
+            healed.push((name, PartCondition::Healthy));
+        }
+    }
+    healed
+}
+
+/// Graft a prosthetic onto a severed external limb of `kind` (`"arm"` or `"legs"`).
+pub fn fit_prosthetic(world: &mut World, e: Entity, kind: &str) -> Result<String, String> {
+    let match_kind = |p_kind: &str| p_kind == kind || (kind == "leg" && p_kind == "legs");
+    let (arm_idx, paired_hand_id) = {
+        let Some(body) = world.get::<Body>(e) else {
+            return Err("You have no body to attach a prosthetic to.".to_string());
+        };
+        let Some((idx, part)) = body
+            .parts
+            .iter()
+            .enumerate()
+            .find(|(_, p)| !p.internal && p.condition == PartCondition::Severed && match_kind(&p.kind))
+        else {
+            return Err(format!("You do not have a severed {kind} in need of a prosthetic."));
+        };
+        let paired = if part.kind == "arm" { Some(part.id.replace("_arm", "_hand")) } else { None };
+        (idx, paired)
+    };
+    let part_label = {
+        let mut body = world.get_mut::<Body>(e).expect("checked");
+        let p = &mut body.parts[arm_idx];
+        p.condition = PartCondition::Healthy;
+        if !p.name.starts_with("prosthetic ") {
+            p.name = format!("prosthetic {}", p.kind);
+        }
+        let name = p.name.clone();
+        if let Some(hand_id) = paired_hand_id
+            && let Some(h) = body.parts.iter_mut().find(|p| p.id == hand_id && p.condition == PartCondition::Severed)
+        {
+            h.condition = PartCondition::Healthy;
+            if !h.name.starts_with("prosthetic ") {
+                h.name = "prosthetic hand".to_string();
+            }
+        }
+        name
+    };
+    crate::cultivation::recompute_stats(world, e);
+    Ok(part_label)
 }
 
 /// Meditation: maybe force open one blocked meridian. Returns its name if one cleared.
@@ -112,5 +253,19 @@ pub fn internal_parts(world: &World, e: Entity) -> Vec<(String, PartCondition)> 
     world
         .get::<Body>(e)
         .map(|b| b.parts.iter().filter(|p| p.internal).map(|p| (p.name.clone(), p.condition)).collect())
+        .unwrap_or_default()
+}
+
+/// Injured or severed external limbs, for HUD/Profile badge fallbacks.
+pub fn external_wounds(world: &World, e: Entity) -> Vec<(String, PartCondition)> {
+    world
+        .get::<Body>(e)
+        .map(|b| {
+            b.parts
+                .iter()
+                .filter(|p| !p.internal && matches!(p.condition, PartCondition::Damaged | PartCondition::Severed))
+                .map(|p| (p.name.clone(), p.condition))
+                .collect()
+        })
         .unwrap_or_default()
 }

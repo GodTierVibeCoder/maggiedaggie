@@ -315,3 +315,109 @@ weight = 0.5
 value = 6
 material = "stone"
 on_use = { verb = "use", repair = 25, message = "You hone your blade and patch your gear." }
+
+# --- Body, Soul, Limbs & Prosthetics (M4) --------------------------------------
+
+[[item]]
+id = "bone_knitting_salve"
+name = "bone-knitting salve"
+sprite = "minor_healing_pill"
+description = "Bitter black balm that sets fractured limbs and restores crippled tendons."
+category = "pill"
+glyph = "+"
+palette_index = 20
+weight = 0.2
+value = 28
+material = "spirit_fungus"
+on_use = { verb = "apply", heal = 4, mend_limb = 1, message = "Cool balm sinks into bone and sinew." }
+
+[[item]]
+id = "bronze_prosthetic_arm"
+name = "bronze-spring prosthetic arm"
+sprite = "prosthetic_limb"
+description = "An artisan's articulated bronze arm anchored by qi needles. Replaces a severed arm and hand."
+category = "tool"
+glyph = "/"
+palette_index = 28
+weight = 2.0
+value = 90
+material = "copper"
+on_use = { verb = "fit", prosthetic_kind = "arm", message = "Bronze joints click shut as qi threads into the prosthetic." }
+
+[[item]]
+id = "spirit_wood_leg"
+name = "spirit-wood prosthetic leg"
+sprite = "prosthetic_limb"
+description = "Carved from aged iron-peach heartwood so cripples can walk the mountain paths again."
+category = "tool"
+glyph = "L"
+palette_index = 13
+weight = 2.2
+value = 80
+material = "wood"
+on_use = { verb = "fit", prosthetic_kind = "legs", message = "The spirit-wood stride takes your weight smoothly." }
+
+[[item]]
+id = "blood_tempering_pill"
+name = "dragon-blood tempering pill"
+sprite = "meridian_mending_pill"
+description = "A crimson pill that sears muscle and bone, tempering the Body path."
+category = "pill"
+glyph = "o"
+palette_index = 27
+weight = 0.1
+value = 45
+material = "spirit_fungus"
+on_use = { verb = "swallow", body_exp = 35, heal = 6, message = "Hot iron surges through your bones." }
+
+[[item]]
+id = "soul_cleansing_incense"
+name = "sandalwood soul-cleansing incense"
+sprite = "qi_gathering_pill"
+description = "Quiet blue smoke burns away restless heart demons and deepens Divine Sense."
+category = "pill"
+glyph = "~"
+palette_index = 30
+weight = 0.2
+value = 50
+material = "wood"
+on_use = { verb = "burn", soul_exp = 35, clear_heart_demon = 20, message = "Cool smoke parts the fog in your sea of consciousness." }
+
+[[item]]
+id = "thunder_palm_scroll"
+sprite = "technique_scroll"
+name = "scroll of Purple Thunder Palm"
+description = "Scorched parchment humming with restrained lightning."
+category = "manual"
+glyph = "?"
+palette_index = 30
+weight = 0.2
+value = 70
+material = "cloth"
+teaches_technique = "thunder_palm"
+
+[[item]]
+id = "frost_needle_scroll"
+sprite = "technique_scroll"
+name = "scroll of Rimefrost Needle"
+description = "A slick bamboo slip chilled beneath frost."
+category = "manual"
+glyph = "?"
+palette_index = 31
+weight = 0.2
+value = 65
+material = "bamboo"
+teaches_technique = "frost_needle"
+
+[[item]]
+id = "azure_cloud_manual"
+name = "Azure Cloud Sutra scripture"
+description = "Gilt-edged jade slips containing a complete orthodox path past Golden Core."
+category = "manual"
+glyph = "?"
+palette_index = 30
+weight = 0.8
+value = 220
+material = "spirit_jade"
+grade = "spirit"
+teaches_method = "azure_cloud_sutra"

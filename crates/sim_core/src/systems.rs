@@ -112,7 +112,7 @@ pub fn update_vision(
     time: Res<GameTime>,
     active_biome: Res<crate::sim::ActiveBiome>,
     content: Res<ContentRegistry>,
-    mut seers: Query<(&GridPos, &Vision, &mut Viewshed, Has<DirectPlayerControl>, Option<&Cultivation>)>,
+    mut seers: Query<(&GridPos, &Vision, &mut Viewshed, Has<DirectPlayerControl>, Option<&Cultivation>, Option<&ThreePaths>)>,
     mut player_vision: ResMut<PlayerVision>,
 ) {
     let map_changed = map.is_changed();
@@ -131,7 +131,7 @@ pub fn update_vision(
     visible.clear();
     sense.clear();
     *has_player = false;
-    for (pos, vision, mut viewshed, is_player, cultivation) in &mut seers {
+    for (pos, vision, mut viewshed, is_player, cultivation, paths) in &mut seers {
         let effective_radius = if night { (vision.radius - 2).max(3) } else { vision.radius };
         let key = (*pos, effective_radius);
         if map_changed || viewshed.computed_for != Some(key) {
@@ -141,8 +141,9 @@ pub fn update_vision(
         if is_player {
             visible.union_with(&viewshed.visible);
             *has_player = true;
-            let radius = cultivation.and_then(|c| content.realms.get(&c.realm)).map_or(0, |r| r.sense_radius);
-            sense.push((*pos, radius));
+            let realm_sense = cultivation.and_then(|c| content.realms.get(&c.realm)).map_or(0, |r| r.sense_radius);
+            let soul_sense = paths.map_or(0, |p| p.soul_stage as i32 * 2);
+            sense.push((*pos, realm_sense + soul_sense));
         }
     }
     explored.union_with(visible);
@@ -598,6 +599,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
     }
     if target_neutral || was_bonded {
         crate::social::propagate_harm(world, attacker, target, false);
+        cultivation::add_heart_demon(world, attacker, 15, -15);
     }
     if world.get::<NeutralAi>(target).is_some() {
         world.entity_mut(target).remove::<NeutralAi>().insert(HostileAi);
@@ -610,11 +612,17 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
     let weapon = items::wielded_weapon(world, attacker);
     let damage = weapon.as_ref().map_or(combat.damage, |(_, _, dmg)| *dmg);
     let armor = items::total_armor(world, target);
+    let body_strike = world.get::<ThreePaths>(attacker).map_or(0, |p| p.body_stage as i32);
+    let target_max_hp = world.get::<Health>(target).map_or(20, |h| h.max);
 
-    let mut rng = world.resource_mut::<SimRng>();
-    let hit = rng.chance(combat.accuracy);
-    let roll = rng.range_inclusive(damage.min, damage.max);
-    let amount = (roll - armor).max(0);
+    let (hit, amount, heavy_trauma) = {
+        let mut rng = world.resource_mut::<SimRng>();
+        let hit = rng.chance(combat.accuracy);
+        let roll = rng.range_inclusive(damage.min, damage.max) + body_strike;
+        let amount = (roll - armor).max(0);
+        let heavy = hit && amount >= (target_max_hp * 35 / 100).max(6) && rng.chance(25);
+        (hit, amount, heavy)
+    };
 
     let with = match &weapon {
         Some((_, name, _)) => format!(" with {} {name}", if a_is_player { "your" } else { "its" }),
@@ -637,9 +645,20 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
         let verb = if a_is_player { "hit" } else { "hits" };
         push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with}, but the blow glances off."));
     } else {
+        cultivation::gain_body_exp(world, attacker, 2);
+        cultivation::gain_body_exp(world, target, 2);
         let verb = if a_is_player { "hit" } else { "hits" };
         push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with} for {amount} damage."));
         world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount });
+        if heavy_trauma && let Some((part, cond, ext)) = crate::meridians::injure_limb_or_meridian(world, target) {
+            let whose = if world.get::<DirectPlayerControl>(target).is_some() {
+                "Your".to_string()
+            } else {
+                format!("{}'s", capitalize(&t_name))
+            };
+            let suffix = if ext && cond == PartCondition::Damaged { "crippled" } else { cond.label() };
+            push_log_seen(world, &[attacker, target], format!("{whose} {part} is {suffix}!"));
+        }
     }
 }
 
@@ -712,6 +731,12 @@ fn grant_rescue_gratitude(world: &mut World, killer: Entity, slain: Entity) {
     };
 
     let killer_is_player = world.get::<DirectPlayerControl>(killer).is_some();
+    if !witnesses.is_empty() {
+        cultivation::add_heart_demon(world, killer, 0, 10);
+        if let Some(mut cult) = world.get_mut::<Cultivation>(killer) {
+            cult.heart_demon = cult.heart_demon.saturating_sub(5);
+        }
+    }
     for (witness, fac, peaceful) in witnesses {
         if !peaceful {
             continue;

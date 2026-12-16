@@ -1,0 +1,95 @@
+# Innate physiques and ancient bloodlines (`[[physique]]`).
+# Rolled rarely at birth (weighted) and inherited across generations when `heritable = true`.
+# `badge` is REQUIRED for UI visibility even without a custom sprite overlay.
+
+[[physique]]
+id = "iron_bone_body"
+name = "Iron Bone Body"
+kind = "physique"
+description = "Dense, ringing marrow forged in the womb. Takes blows a mortal ribs could never survive."
+element = "metal"
+modifiers = { max_hp = 8 }
+heritable = false
+badge = "Iron Bone"
+weight = 3
+
+[[physique]]
+id = "nine_yin_meridians"
+name = "Nine-Yin Meridians"
+kind = "physique"
+description = "Chilling, abyssal channels that hold nearly a third more qi than ordinary flesh."
+element = "water"
+modifiers = { max_hp = -2, speed = 5 }
+qi_percent = 130
+heritable = true
+badge = "Nine-Yin"
+weight = 2
+
+[[physique]]
+id = "azure_wood_body"
+name = "Azure Wood Body"
+kind = "physique"
+description = "Vitality hums like spring sap; your body outlives peers by half a lifetime."
+element = "wood"
+modifiers = { max_hp = 5 }
+lifespan_bonus = 40
+heritable = true
+badge = "Azure Wood"
+weight = 2
+
+[[physique]]
+id = "thunder_marrow"
+name = "Thunder Marrow Physique"
+kind = "physique"
+description = "Sparks dance between your joints. Your footwork strikes like sudden summer lightning."
+element = "metal"
+modifiers = { speed = 15, accuracy = 5 }
+heritable = false
+badge = "Thunder Marrow"
+weight = 2
+
+[[physique]]
+id = "jade_heart"
+name = "Undimmed Jade Heart"
+kind = "physique"
+description = "Clear as temple springwater. Whispering heart demons find only half a purchase here."
+modifiers = { accuracy = 5, sight_radius = 1 }
+heart_demon_percent = 50
+heritable = true
+badge = "Jade Heart"
+weight = 2
+
+[[physique]]
+id = "void_constitution"
+name = "Void-Born Constitution"
+kind = "physique"
+description = "Space ripples subtly around your robes; blows graze past you and your sight runs deep."
+modifiers = { speed = 10, sight_radius = 2 }
+heritable = false
+badge = "Void-Born"
+weight = 1
+
+[[physique]]
+id = "fallen_immortal_blood"
+name = "Fallen Immortal Bloodline"
+kind = "bloodline"
+description = "Faint golden threads in the blood from some forgotten war in the heavens."
+modifiers = { max_hp = 6, accuracy = 5 }
+qi_percent = 120
+lifespan_bonus = 60
+heritable = true
+badge = "Immortal Blood"
+sprite_tag = "immortal_aura"
+weight = 1
+
+[[physique]]
+id = "fox_spirit_blood"
+name = "Nine-Tail Spirit Bloodline"
+kind = "bloodline"
+description = "Sharp eyes, light footsteps, and an uncanny grace borrowed from mountain spirits."
+element = "fire"
+modifiers = { speed = 15, sight_radius = 2 }
+lifespan_bonus = 30
+heritable = true
+badge = "Fox Blood"
+weight = 1

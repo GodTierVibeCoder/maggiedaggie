@@ -170,3 +170,9 @@ pub fn roll_spirit_root(reg: &ContentRegistry, rng: &mut SimRng, cultivator: boo
         reg.spirit_roots.values().filter(|r| !cultivator || r.progress_percent > 0).collect();
     rng.pick_weighted(&options, |r| r.weight).map(|r| r.id.clone())
 }
+
+/// Roll an innate physique or bloodline weighted by rarity.
+pub fn roll_physique(reg: &ContentRegistry, rng: &mut SimRng) -> Option<String> {
+    let options: Vec<&crate::content::PhysiqueDef> = reg.physiques.values().filter(|p| p.weight > 0).collect();
+    rng.pick_weighted(&options, |p| p.weight).map(|p| p.id.clone())
+}

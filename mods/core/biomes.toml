@@ -48,6 +48,10 @@ loot = [
   { item = "minor_healing_pill", weight = 2 },
   { item = "spirit_iron_jian", weight = 1, min_depth = 2 },
   { item = "meridian_mending_pill", weight = 1, min_depth = 1 },
+  { item = "bone_knitting_salve", weight = 1 },
+  { item = "blood_tempering_pill", weight = 1, min_depth = 1 },
+  { item = "soul_cleansing_incense", weight = 1, min_depth = 1 },
+  { item = "frost_needle_scroll", weight = 1, min_depth = 1 },
 ]
 
 [biome.roles]
@@ -112,6 +116,9 @@ loot = [
   { item = "whetstone", weight = 2 },
   { item = "spirit_iron_jian", weight = 1, min_depth = 2 },
   { item = "meridian_mending_pill", weight = 1, min_depth = 1 },
+  { item = "bone_knitting_salve", weight = 1 },
+  { item = "blood_tempering_pill", weight = 1, min_depth = 1 },
+  { item = "thunder_palm_scroll", weight = 1, min_depth = 1 },
 ]
 
 [biome.roles]

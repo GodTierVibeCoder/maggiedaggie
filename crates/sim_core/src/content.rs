@@ -218,6 +218,9 @@ pub struct RealmDef {
     /// Natural lifespan in years at this realm.
     #[serde(default = "default_lifespan")]
     pub lifespan: u32,
+    /// Heavenly tribulation waves triggered upon surviving breakthrough *into* the next realm.
+    #[serde(default)]
+    pub tribulation_waves: u8,
     #[serde(skip)]
     pub source: String,
 }
@@ -230,7 +233,7 @@ fn default_meditation_hp_regen() -> i32 {
     1
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Element {
     Wood,
@@ -248,6 +251,28 @@ impl Element {
             Self::Earth => "earth",
             Self::Metal => "metal",
             Self::Water => "water",
+        }
+    }
+
+    /// Five-Phase generating cycle: Wood -> Fire -> Earth -> Metal -> Water -> Wood.
+    pub fn generates(self) -> Element {
+        match self {
+            Self::Wood => Self::Fire,
+            Self::Fire => Self::Earth,
+            Self::Earth => Self::Metal,
+            Self::Metal => Self::Water,
+            Self::Water => Self::Wood,
+        }
+    }
+
+    /// Five-Phase overcoming cycle: Wood -> Earth -> Water -> Fire -> Metal -> Wood.
+    pub fn overcomes(self) -> Element {
+        match self {
+            Self::Wood => Self::Earth,
+            Self::Earth => Self::Water,
+            Self::Water => Self::Fire,
+            Self::Fire => Self::Metal,
+            Self::Metal => Self::Wood,
         }
     }
 }
@@ -400,6 +425,12 @@ pub struct TechniqueDef {
     pub min_realm: Option<String>,
     #[serde(default)]
     pub element: Option<Element>,
+    /// Dao domain this technique deepens and draws power from.
+    #[serde(default)]
+    pub dao: Option<String>,
+    /// Name displayed once the technique reaches Dao mastery (tier 4).
+    #[serde(default)]
+    pub evolved_name: Option<String>,
     /// Body part id of the meridian it flows through: blocked = costlier, damaged = unusable.
     #[serde(default)]
     pub meridian: Option<String>,
@@ -630,6 +661,21 @@ pub struct UseEffect {
     /// Steps of meridian healing (damaged -> blocked -> open), worst meridian first.
     #[serde(default)]
     pub mend_meridians: u32,
+    /// Steps of external limb healing (damaged -> open), worst injured limb first.
+    #[serde(default)]
+    pub mend_limb: u32,
+    /// If set (`"arm"` or `"legs"`), grafts a prosthetic onto a severed limb of that kind.
+    #[serde(default)]
+    pub prosthetic_kind: Option<String>,
+    /// Body cultivation experience gained.
+    #[serde(default)]
+    pub body_exp: u32,
+    /// Soul cultivation experience gained.
+    #[serde(default)]
+    pub soul_exp: u32,
+    /// Points cleared from accumulated heart demons.
+    #[serde(default)]
+    pub clear_heart_demon: u32,
     #[serde(default)]
     pub message: Option<String>,
 }
@@ -856,10 +902,65 @@ pub struct SpiritRootDef {
     pub description: String,
     #[serde(default)]
     pub elements: Vec<Element>,
+    #[serde(default)]
+    pub mutated: bool,
     /// Percent of normal meditation progress (0 = cannot cultivate at all).
     pub progress_percent: u32,
     #[serde(default = "default_weight")]
     pub weight: u32,
+    #[serde(skip)]
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhysiqueKind {
+    #[default]
+    Physique,
+    Bloodline,
+}
+
+/// An innate physique or ancestral bloodline (`[[physique]]`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PhysiqueDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub kind: PhysiqueKind,
+    #[serde(default)]
+    pub element: Option<Element>,
+    #[serde(default)]
+    pub modifiers: StatModifiers,
+    #[serde(default)]
+    pub lifespan_bonus: u32,
+    #[serde(default = "hundred")]
+    pub qi_percent: u32,
+    #[serde(default = "hundred")]
+    pub heart_demon_percent: u32,
+    #[serde(default)]
+    pub heritable: bool,
+    pub badge: String,
+    #[serde(default)]
+    pub sprite_tag: Option<String>,
+    #[serde(default = "default_weight")]
+    pub weight: u32,
+    #[serde(skip)]
+    pub source: String,
+}
+
+/// A comprehensible Dao domain (`[[dao]]`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DaoDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub element: Option<Element>,
     #[serde(skip)]
     pub source: String,
 }
@@ -979,6 +1080,10 @@ pub struct ModFile {
     pub personality_trait: Vec<TraitDef>,
     #[serde(default)]
     pub spirit_root: Vec<SpiritRootDef>,
+    #[serde(default)]
+    pub physique: Vec<PhysiqueDef>,
+    #[serde(default)]
+    pub dao: Vec<DaoDef>,
 }
 
 /// Layer slots of a portrait, in drawing order (back to front).
@@ -1222,6 +1327,8 @@ pub struct ContentRegistry {
     pub dialogue: BTreeMap<String, DialogueDef>,
     pub traits: BTreeMap<String, TraitDef>,
     pub spirit_roots: BTreeMap<String, SpiritRootDef>,
+    pub physiques: BTreeMap<String, PhysiqueDef>,
+    pub daos: BTreeMap<String, DaoDef>,
 }
 
 /// A single problem found while loading content.
@@ -1301,6 +1408,8 @@ impl_content_def!(PortraitPartDef, "portrait part");
 impl_content_def!(DialogueDef, "dialogue");
 impl_content_def!(TraitDef, "personality trait");
 impl_content_def!(SpiritRootDef, "spirit root");
+impl_content_def!(PhysiqueDef, "physique");
+impl_content_def!(DaoDef, "dao");
 
 impl ContentRegistry {
     /// Realms from lowest to highest `order`.
@@ -1444,6 +1553,8 @@ impl ContentLoader {
         insert_defs(&mut reg.dialogue, file.dialogue, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.traits, file.personality_trait, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.spirit_roots, file.spirit_root, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.physiques, file.physique, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.daos, file.dao, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -1748,6 +1859,14 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
     if !reg.spirit_roots.is_empty() && !reg.spirit_roots.values().any(|r| r.progress_percent > 0 && r.weight > 0) {
         err("<content>", "at least one spirit root must allow cultivation (progress_percent > 0)".to_string());
     }
+    for p in reg.physiques.values() {
+        if p.badge.trim().is_empty() {
+            err(&p.source, format!("physique `{}` must define a non-empty `badge` (UI fallback)", p.id));
+        }
+        if p.qi_percent < 10 {
+            err(&p.source, format!("physique `{}` qi_percent must be >= 10", p.id));
+        }
+    }
 
     let r = &reg.rules;
     let rules_origin = reg.rules_source.as_deref().unwrap_or("<rules>");
@@ -1810,6 +1929,11 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
         }
         if t.qi_cost < 0 || t.range < 1 {
             err(&t.source, format!("{what} needs qi_cost >= 0 and range >= 1"));
+        }
+        if let Some(dao) = &t.dao
+            && !reg.daos.contains_key(dao)
+        {
+            err(&t.source, format!("{what} names unknown dao `{dao}`"));
         }
         match t.effect {
             TechniqueEffect::Strike | TechniqueEffect::Bolt if t.damage.is_none() => {

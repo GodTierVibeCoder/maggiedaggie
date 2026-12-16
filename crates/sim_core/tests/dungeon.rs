@@ -47,7 +47,23 @@ fn take_stairs(sim: &mut Simulation, down: bool) {
 }
 
 fn ids_on_floor(sim: &mut Simulation) -> BTreeSet<u64> {
-    sim.entity_views().into_iter().filter(|v| !v.is_player).map(|v| v.id.0).collect()
+    let mut skip = BTreeSet::new();
+    if let Some(player) = sim.player() {
+        skip.insert(player);
+        if let Some(inv) = sim.world().get::<sim_core::components::Inventory>(player) {
+            skip.extend(inv.items.iter().copied());
+        }
+        if let Some(body) = sim.world().get::<sim_core::components::Body>(player) {
+            skip.extend(body.equipped());
+        }
+    }
+    let world = sim.world_mut();
+    world
+        .query::<(Entity, &sim_core::components::StableId)>()
+        .iter(world)
+        .filter(|(e, _)| !skip.contains(e))
+        .map(|(_, id)| id.0)
+        .collect()
 }
 
 #[test]
@@ -88,7 +104,13 @@ fn descending_and_returning_keeps_each_floor_as_it_was() {
     assert!(back.is_subset(&floor0), "the first floor was restored, not regenerated");
 
     take_stairs(&mut sim, true);
-    assert!(ids_on_floor(&mut sim).is_subset(&floor1), "and the second floor too");
+    let returned = ids_on_floor(&mut sim);
+    assert!(
+        returned.is_subset(&floor1),
+        "and the second floor too: extra={:?}\nlog={}",
+        returned.difference(&floor1).collect::<Vec<_>>(),
+        log_text(&sim)
+    );
 }
 
 #[test]

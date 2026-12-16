@@ -75,6 +75,7 @@ progress_per_meditation = 5
 progress_per_stage = 120
 stage_bonus = { max_hp = 4, accuracy = 1 }
 breakthrough_chance = 35
+tribulation_waves = 1
 deviation_chance = 45
 deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "swift_wind_meridians", "heaven_glimpse"]
 bonuses = { max_hp = 30, accuracy = 15, speed = 20, sight_radius = 1 }
@@ -93,6 +94,7 @@ progress_per_meditation = 6
 progress_per_stage = 250
 stage_bonus = { max_hp = 8, accuracy = 1 }
 breakthrough_chance = 30
+tribulation_waves = 2
 deviation_chance = 50
 deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "heaven_glimpse"]
 bonuses = { max_hp = 60, accuracy = 20, speed = 30, sight_radius = 2 }
@@ -111,6 +113,7 @@ progress_per_meditation = 7
 progress_per_stage = 500
 stage_bonus = { max_hp = 15, accuracy = 1 }
 breakthrough_chance = 25
+tribulation_waves = 2
 deviation_chance = 55
 deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "heaven_glimpse"]
 bonuses = { max_hp = 110, accuracy = 25, speed = 40, sight_radius = 3 }
@@ -129,6 +132,7 @@ progress_per_meditation = 8
 progress_per_stage = 900
 stage_bonus = { max_hp = 25 }
 breakthrough_chance = 20
+tribulation_waves = 2
 deviation_chance = 60
 bonuses = { max_hp = 200, accuracy = 30, speed = 50, sight_radius = 3 }
 
@@ -146,6 +150,7 @@ progress_per_meditation = 9
 progress_per_stage = 1500
 stage_bonus = { max_hp = 40 }
 breakthrough_chance = 18
+tribulation_waves = 2
 deviation_chance = 60
 bonuses = { max_hp = 350, accuracy = 35, speed = 60, sight_radius = 4 }
 
@@ -163,6 +168,7 @@ progress_per_meditation = 10
 progress_per_stage = 2400
 stage_bonus = { max_hp = 60 }
 breakthrough_chance = 15
+tribulation_waves = 2
 deviation_chance = 65
 bonuses = { max_hp = 550, accuracy = 40, speed = 70, sight_radius = 4 }
 
@@ -180,6 +186,7 @@ progress_per_meditation = 11
 progress_per_stage = 3600
 stage_bonus = { max_hp = 90 }
 breakthrough_chance = 12
+tribulation_waves = 2
 deviation_chance = 70
 bonuses = { max_hp = 850, accuracy = 45, speed = 80, sight_radius = 5 }
 
@@ -197,6 +204,7 @@ progress_per_meditation = 12
 progress_per_stage = 5000
 stage_bonus = { max_hp = 120 }
 breakthrough_chance = 10
+tribulation_waves = 3
 deviation_chance = 75
 bonuses = { max_hp = 1300, accuracy = 50, speed = 90, sight_radius = 5 }
 
