@@ -609,6 +609,35 @@ pub struct ItemDef {
     /// Base max durability; items without it never wear out.
     #[serde(default)]
     pub durability: Option<u32>,
+    /// Extra carry weight capacity while carried or equipped (storage pouches/rings).
+    #[serde(default)]
+    pub carry_bonus: f32,
+    /// Pill toxicity added when swallowed (too much toxicity dulls pills).
+    #[serde(default)]
+    pub pill_toxicity: u32,
+    /// Alchemy cauldron/furnace or special flame bonus to crafted output quality.
+    #[serde(default)]
+    pub furnace_bonus: i32,
+    /// Bonus weapon damage / armor granted when socketed into gear.
+    #[serde(default)]
+    pub socket_bonus_damage: i32,
+    #[serde(default)]
+    pub socket_bonus_armor: i32,
+    /// Deploys a `[[formation]]` on the actor's tile when used.
+    #[serde(default)]
+    pub deploys_formation: Option<String>,
+    /// Plants a `SpiritCrop` that harvests into the named herb item id.
+    #[serde(default)]
+    pub plants_herb: Option<String>,
+    /// Can be thrown/used to tame weakened wild beasts into loyal companions.
+    #[serde(default)]
+    pub tames_beast: bool,
+    /// Spawns an allied puppet construct (`[[creature]]`) adjacent to the user.
+    #[serde(default)]
+    pub deploys_puppet: Option<String>,
+    /// Single-use talisman firing the named `[[technique]]` for 0 qi.
+    #[serde(default)]
+    pub talisman_technique: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(skip)]
@@ -965,6 +994,112 @@ pub struct DaoDef {
     pub source: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CraftDiscipline {
+    Alchemy,
+    Forging,
+    Talisman,
+    Puppetry,
+}
+
+impl CraftDiscipline {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Alchemy => "Alchemy",
+            Self::Forging => "Forging",
+            Self::Talisman => "Talismans",
+            Self::Puppetry => "Puppetry",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecipeInput {
+    pub item: String,
+    #[serde(default = "one_u32")]
+    pub count: u32,
+}
+
+fn one_u32() -> u32 {
+    1
+}
+
+/// Crafting formula (`[[recipe]]`) for alchemy pills, forged relics, talismans, or puppets.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecipeDef {
+    pub id: String,
+    pub name: String,
+    pub discipline: CraftDiscipline,
+    #[serde(default)]
+    pub description: String,
+    pub inputs: Vec<RecipeInput>,
+    pub output: String,
+    #[serde(default)]
+    pub station: Option<String>,
+    #[serde(default)]
+    pub min_realm: Option<String>,
+    #[serde(default)]
+    pub special_flame: Option<String>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+/// Weapon/armor inscription (`[[enchantment]]`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnchantmentDef {
+    pub id: String,
+    pub name: String,
+    pub prefix: String,
+    #[serde(default)]
+    pub bonus_damage: i32,
+    #[serde(default)]
+    pub bonus_armor: i32,
+    #[serde(default)]
+    pub element: Option<Element>,
+    pub catalyst: String,
+    #[serde(skip)]
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FormationKind {
+    SpiritGathering,
+    DefensiveWard,
+    LightningTrap,
+    TeleportBeacon,
+}
+
+/// Deployable map formation / array (`[[formation]]`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FormationDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub kind: FormationKind,
+    #[serde(default = "two_i32")]
+    pub radius: i32,
+    #[serde(default = "four_i32")]
+    pub power: i32,
+    pub palette_index: PaletteIndex,
+    #[serde(skip)]
+    pub source: String,
+}
+
+fn two_i32() -> i32 {
+    2
+}
+
+fn four_i32() -> i32 {
+    4
+}
+
 /// How the speaker feels about the listener.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -1084,6 +1219,12 @@ pub struct ModFile {
     pub physique: Vec<PhysiqueDef>,
     #[serde(default)]
     pub dao: Vec<DaoDef>,
+    #[serde(default)]
+    pub recipe: Vec<RecipeDef>,
+    #[serde(default)]
+    pub enchantment: Vec<EnchantmentDef>,
+    #[serde(default)]
+    pub formation: Vec<FormationDef>,
 }
 
 /// Layer slots of a portrait, in drawing order (back to front).
@@ -1329,6 +1470,9 @@ pub struct ContentRegistry {
     pub spirit_roots: BTreeMap<String, SpiritRootDef>,
     pub physiques: BTreeMap<String, PhysiqueDef>,
     pub daos: BTreeMap<String, DaoDef>,
+    pub recipes: BTreeMap<String, RecipeDef>,
+    pub enchantments: BTreeMap<String, EnchantmentDef>,
+    pub formations: BTreeMap<String, FormationDef>,
 }
 
 /// A single problem found while loading content.
@@ -1410,6 +1554,9 @@ impl_content_def!(TraitDef, "personality trait");
 impl_content_def!(SpiritRootDef, "spirit root");
 impl_content_def!(PhysiqueDef, "physique");
 impl_content_def!(DaoDef, "dao");
+impl_content_def!(RecipeDef, "recipe");
+impl_content_def!(EnchantmentDef, "enchantment");
+impl_content_def!(FormationDef, "formation");
 
 impl ContentRegistry {
     /// Realms from lowest to highest `order`.
@@ -1555,6 +1702,9 @@ impl ContentLoader {
         insert_defs(&mut reg.spirit_roots, file.spirit_root, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.physiques, file.physique, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.daos, file.dao, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.recipes, file.recipe, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.enchantments, file.enchantment, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.formations, file.formation, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -1969,6 +2119,54 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
         }
         if i.durability == Some(0) {
             err(&i.source, format!("item `{}` has durability 0; omit it for items that never wear", i.id));
+        }
+        if let Some(f) = &i.deploys_formation
+            && !reg.formations.contains_key(f)
+        {
+            err(&i.source, format!("item `{}` deploys unknown formation `{f}`", i.id));
+        }
+        if let Some(h) = &i.plants_herb
+            && !reg.items.contains_key(h)
+        {
+            err(&i.source, format!("item `{}` plants unknown herb `{h}`", i.id));
+        }
+        if let Some(p) = &i.deploys_puppet
+            && !reg.creatures.contains_key(p)
+        {
+            err(&i.source, format!("item `{}` deploys unknown puppet `{p}`", i.id));
+        }
+        if let Some(t) = &i.talisman_technique
+            && !reg.techniques.contains_key(t)
+        {
+            err(&i.source, format!("item `{}` casts unknown technique `{t}`", i.id));
+        }
+    }
+    for r in reg.recipes.values() {
+        if !reg.items.contains_key(&r.output) {
+            err(&r.source, format!("recipe `{}` produces unknown item `{}`", r.id, r.output));
+        }
+        for inp in &r.inputs {
+            if !reg.items.contains_key(&inp.item) || inp.count == 0 {
+                err(&r.source, format!("recipe `{}` has invalid input `{}`", r.id, inp.item));
+            }
+        }
+        if let Some(st) = &r.station
+            && !reg.items.contains_key(st)
+        {
+            err(&r.source, format!("recipe `{}` requires unknown station `{st}`", r.id));
+        }
+        if let Some(fl) = &r.special_flame
+            && !reg.items.contains_key(fl)
+        {
+            err(&r.source, format!("recipe `{}` names unknown flame `{fl}`", r.id));
+        }
+        if !realm_ref(&r.min_realm) {
+            err(&r.source, format!("recipe `{}` names unknown min_realm", r.id));
+        }
+    }
+    for enc in reg.enchantments.values() {
+        if !reg.items.contains_key(&enc.catalyst) {
+            err(&enc.source, format!("enchantment `{}` uses unknown catalyst `{}`", enc.id, enc.catalyst));
         }
     }
     for g in reg.grades.values() {

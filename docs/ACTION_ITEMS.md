@@ -133,14 +133,14 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Heart demons; enlightenment events; heavenly tribulation boss (scales with power and karma)
 - [x] Five-Phase element interactions; tile materials (fire, water, poison mist)
 
-## M5 — Cultivation Crafts & Treasures
-- [ ] Alchemy: herbs, beast cores, furnaces, fire control, pill grade/quality, pill toxicity, special flames
-- [ ] Forging / artifact refining: materials → grade, skill → quality; refinement +1…+9
-- [ ] Enchantments & inscriptions (`enchantment` TOML), socketed spirit stones / beast cores
-- [ ] Binding (blood refinement); storage pouches and rings; graded spirit stones as currency
-- [ ] Talismans; formations / arrays (spirit-gathering, defensive, trap, teleport)
-- [ ] Spirit fields & herb farming; spirit beast taming and contracts; puppetry
-- [ ] Artifact spirits: awakened treasures as characters in the relationship system
+## M5 — Cultivation Crafts & Treasures ✅
+- [x] Alchemy: herbs, beast cores, furnaces, fire control, pill grade/quality, pill toxicity, special flames
+- [x] Forging / artifact refining: materials → grade, skill → quality; refinement +1…+9
+- [x] Enchantments & inscriptions (`enchantment` TOML), socketed spirit stones / beast cores
+- [x] Binding (blood refinement); storage pouches and rings; graded spirit stones as currency
+- [x] Talismans; formations / arrays (spirit-gathering, defensive, trap, teleport)
+- [x] Spirit fields & herb farming; spirit beast taming and contracts; puppetry
+- [x] Artifact spirits: awakened treasures as characters in the relationship system
 
 ## M6 — The Jianghu (Mortal Realm overworld & background world)
 - [ ] Overworld map + zones; towns, sects, bandit fortresses, ruins

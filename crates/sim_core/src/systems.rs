@@ -493,7 +493,15 @@ pub fn resolve_intent(
         | Action::HaveChild(_)
         | Action::Seclude(_)
         | Action::ToggleHeirloom(_)
-        | Action::SucceedAs(_) => {}
+        | Action::SucceedAs(_)
+        | Action::Craft(_)
+        | Action::RefineItem(_)
+        | Action::InscribeItem(..)
+        | Action::SocketItem(..)
+        | Action::BloodBind(_)
+        | Action::CommuneSpirit(_)
+        | Action::HarvestCrop(_)
+        | Action::UseTeleportArray => {}
     }
 }
 

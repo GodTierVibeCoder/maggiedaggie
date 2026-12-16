@@ -1,0 +1,41 @@
+# Enchantments and Spirit Inscriptions (`[[enchantment]]`).
+
+[[enchantment]]
+id = "keen_edge"
+name = "Keen Edge Array"
+prefix = "Keen"
+bonus_damage = 2
+element = "metal"
+catalyst = "spirit_iron_ore"
+
+[[enchantment]]
+id = "nirvana_ember"
+name = "Nirvana Ember Seal"
+prefix = "Blazing"
+bonus_damage = 3
+element = "fire"
+catalyst = "earth_fire_essence"
+
+[[enchantment]]
+id = "frost_ward"
+name = "Rimefrost Ward Seal"
+prefix = "Frost-Runed"
+bonus_armor = 2
+element = "water"
+catalyst = "frost_lotus"
+
+[[enchantment]]
+id = "stone_turtle"
+name = "Armored Tortoise Seal"
+prefix = "Indomitable"
+bonus_armor = 2
+element = "earth"
+catalyst = "spirit_stone"
+
+[[enchantment]]
+id = "spirit_thirst"
+name = "Beast-Soul Inscription"
+prefix = "Soul-Fed"
+bonus_damage = 2
+bonus_armor = 1
+catalyst = "beast_core"

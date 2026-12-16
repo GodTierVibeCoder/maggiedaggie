@@ -80,7 +80,14 @@ fn drop_equipped_from_part(world: &mut World, owner: Entity, part_idx: usize) {
     let item = world
         .get_mut::<Body>(owner)
         .and_then(|mut b| b.parts.get_mut(part_idx).and_then(|p| p.equipped.take()));
-    if let (Some(item), Some(pos)) = (item, world.get::<GridPos>(owner).copied())
+    let Some(item) = item else { return };
+    let owner_id = world.get::<StableId>(owner).map(|s| s.0);
+    let is_bound = world.get::<ItemInstance>(item).is_some_and(|i| i.bound_to == owner_id && owner_id.is_some());
+    if is_bound && let Some(mut inv) = world.get_mut::<Inventory>(owner) {
+        inv.items.push(item);
+        return;
+    }
+    if let Some(pos) = world.get::<GridPos>(owner).copied()
         && let Ok(mut e) = world.get_entity_mut(item)
     {
         e.insert(pos);

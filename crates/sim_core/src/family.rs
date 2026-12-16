@@ -661,6 +661,7 @@ fn seclude(world: &mut World, actor: Entity, years: u8) -> Result<(), String> {
         return Err(format!("You can't enter seclusion with {hostile} nearby."));
     }
     world.resource_mut::<GameTime>().ticks += years as u64 * TICKS_PER_DAY * 30;
+    crate::crafts::mature_crops_on_floor(world);
 
     // Age everyone in stored dungeon floors too.
     {

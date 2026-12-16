@@ -133,6 +133,7 @@ palette_index = 26
 weight = 0.1
 value = 15
 material = "spirit_fungus"
+pill_toxicity = 8
 on_use = { verb = "swallow", heal = 10, message = "Heat blooms in your dantian and your wounds knit." }
 
 [[item]]
@@ -145,6 +146,7 @@ palette_index = 30
 weight = 0.1
 value = 30
 material = "spirit_fungus"
+pill_toxicity = 12
 on_use = { verb = "swallow", mend_meridians = 2, message = "Cold threads crawl along your meridians, stitching as they go." }
 
 [[item]]
@@ -176,13 +178,15 @@ material = "copper"
 [[item]]
 id = "spirit_stone"
 name = "low-grade spirit stone"
-description = "A cloudy shard of crystallised qi. Cultivators trade them, burn them, and kill for them."
+description = "A cloudy shard of crystallised qi. Cultivators trade them, burn them, socket them into relics, and kill for them."
 category = "trinket"
 glyph = "*"
 palette_index = 23
 weight = 0.2
 value = 20
 material = "spirit_jade"
+socket_bonus_damage = 1
+socket_bonus_armor = 1
 thrown_damage = [1, 2]
 
 # --- Cultivation: pills, manuals, scrolls -----------------------------------------
@@ -197,6 +201,7 @@ palette_index = 30
 weight = 0.1
 value = 20
 material = "spirit_fungus"
+pill_toxicity = 8
 on_use = { verb = "swallow", qi = 15, heal = 0, message = "Cool qi pours into your dantian." }
 
 [[item]]
@@ -209,6 +214,7 @@ palette_index = 29
 weight = 0.1
 value = 60
 material = "spirit_fungus"
+pill_toxicity = 15
 on_use = { verb = "swallow", breakthrough_bonus = 20, message = "Your meridians feel wide open. Now is the time to break through." }
 
 [[item]]
@@ -421,3 +427,257 @@ value = 220
 material = "spirit_jade"
 grade = "spirit"
 teaches_method = "azure_cloud_sutra"
+
+# --- Cultivation Crafts, Herbs, Furnaces, Treasures & Formations (M5) ---------------
+
+[[item]]
+id = "blood_ginseng"
+name = "crimson blood ginseng"
+sprite = "lingzhi"
+description = "Centuries-old scarlet root prized by alchemists for flesh-mending pills."
+category = "food"
+glyph = ","
+palette_index = 27
+weight = 0.2
+value = 18
+material = "spirit_fungus"
+on_use = { verb = "eat", heal = 6, body_exp = 5, message = "Vital heat courses along your sinews." }
+
+[[item]]
+id = "frost_lotus"
+name = "nine-petal frost lotus"
+sprite = "lingzhi"
+description = "Pale-blue petals veined with pure yin qi; anchors high-grade alchemy and frost wards."
+category = "material"
+glyph = ","
+palette_index = 30
+weight = 0.2
+value = 25
+material = "spirit_fungus"
+
+[[item]]
+id = "spirit_herb_seed"
+name = "packet of spirit herb seeds"
+sprite = "lingzhi"
+description = "Plant on cavern earth or beside a spirit spring to cultivate medicinal blood ginseng."
+category = "tool"
+glyph = "."
+palette_index = 21
+weight = 0.1
+value = 14
+material = "spirit_fungus"
+plants_herb = "blood_ginseng"
+
+[[item]]
+id = "beast_core"
+name = "condensed beast core"
+description = "A warm marble-sized crystal harvested from a qi-fed beast. Powers arrays, pills, and blades."
+category = "material"
+glyph = "o"
+palette_index = 28
+weight = 0.3
+value = 40
+material = "spirit_jade"
+socket_bonus_damage = 2
+socket_bonus_armor = 1
+
+[[item]]
+id = "spirit_iron_ore"
+name = "unrefined spirit-iron ore"
+sprite = "spirit_stone"
+description = "Heavy grey-violet ore singing faintly when struck; forged into spirit weapons and inscribed."
+category = "material"
+glyph = "*"
+palette_index = 14
+weight = 1.5
+value = 25
+material = "iron"
+
+[[item]]
+id = "earth_fire_essence"
+name = "wisp of earth-fire essence"
+sprite = "beast_core"
+description = "A captured spark of subterranean furnace flame. Empowers alchemy quality and blazing inscriptions."
+category = "material"
+glyph = "^"
+palette_index = 28
+weight = 0.2
+value = 95
+material = "spirit_jade"
+furnace_bonus = 20
+
+[[item]]
+id = "bronze_pill_furnace"
+name = "bronze three-legged cauldron"
+sprite = "pill_furnace"
+description = "A rune-carved portable alchemy tripod. Carry or set beside you to refine pills cleanly."
+category = "tool"
+glyph = "&"
+palette_index = 28
+weight = 4.0
+value = 75
+material = "copper"
+furnace_bonus = 15
+
+[[item]]
+id = "mid_spirit_stone"
+name = "middle-grade spirit stone"
+sprite = "spirit_stone"
+description = "Clear azure crystal packed with dense qi — worth five low-grade stones."
+category = "trinket"
+glyph = "*"
+palette_index = 30
+weight = 0.2
+value = 100
+material = "spirit_jade"
+grade = "spirit"
+socket_bonus_damage = 2
+socket_bonus_armor = 2
+
+[[item]]
+id = "high_spirit_stone"
+name = "high-grade spirit stone"
+sprite = "spirit_stone"
+description = "Radiant corestone sought by Foundation Elders and Immortal sect stewards alike."
+category = "trinket"
+glyph = "*"
+palette_index = 31
+weight = 0.2
+value = 500
+material = "spirit_jade"
+grade = "earth"
+socket_bonus_damage = 3
+socket_bonus_armor = 3
+
+[[item]]
+id = "storage_pouch"
+name = "heaven-and-earth storage pouch"
+sprite = "water_gourd"
+description = "Sewn with spatial thread; expands carrying capacity (+25.0) while carried."
+category = "trinket"
+glyph = ")"
+palette_index = 29
+weight = 0.2
+value = 120
+material = "cloth"
+grade = "spirit"
+carry_bonus = 25.0
+
+[[item]]
+id = "jade_storage_ring"
+name = "azure jade spatial ring"
+sprite = "spirit_stone"
+description = "An elder's heirloom spatial band folding an entire storeroom into its bezel (+80.0 capacity)."
+category = "trinket"
+glyph = "="
+palette_index = 30
+weight = 0.1
+value = 450
+material = "spirit_jade"
+grade = "earth"
+carry_bonus = 80.0
+
+[[item]]
+id = "thunder_talisman"
+name = "sky-thunder talisman"
+sprite = "talisman"
+description = "Yellow cinnabar paper packed with sealed thunder qi. Unleashes Purple Thunder Palm without spending qi."
+category = "tool"
+glyph = "~"
+palette_index = 29
+weight = 0.1
+value = 45
+material = "cloth"
+talisman_technique = "thunder_palm"
+
+[[item]]
+id = "cloud_step_talisman"
+name = "wind-steed escape talisman"
+sprite = "talisman"
+description = "Tear the talisman to flicker across clear ground for zero qi."
+category = "tool"
+glyph = "~"
+palette_index = 30
+weight = 0.1
+value = 40
+material = "cloth"
+talisman_technique = "cloud_step"
+
+[[item]]
+id = "beast_contract_talisman"
+name = "crimson beast-contract talisman"
+sprite = "talisman"
+description = "Cast upon a weakened beast (below 40% HP) to bind its soul as a loyal guardian."
+category = "tool"
+glyph = "~"
+palette_index = 27
+weight = 0.1
+value = 55
+material = "cloth"
+tames_beast = true
+throw_range = 6
+
+[[item]]
+id = "spirit_array_flag"
+name = "spirit-gathering array flag"
+sprite = "formation_flag"
+description = "Plant into the stone to anchor a Spirit-Gathering Array (+40% meditation speed nearby)."
+category = "tool"
+glyph = "^"
+palette_index = 30
+weight = 0.6
+value = 80
+material = "wood"
+deploys_formation = "spirit_gathering_array"
+
+[[item]]
+id = "ward_array_flag"
+name = "four-directions ward flag"
+sprite = "formation_flag"
+description = "Projects a bronze barrier (+2 armor to allies standing within radius 2)."
+category = "tool"
+glyph = "^"
+palette_index = 29
+weight = 0.6
+value = 85
+material = "copper"
+deploys_formation = "defensive_ward_array"
+
+[[item]]
+id = "trap_array_flag"
+name = "hidden thunder trap flag"
+sprite = "formation_flag"
+description = "Concealed array that blasts enemies stepping near it."
+category = "tool"
+glyph = "^"
+palette_index = 27
+weight = 0.6
+value = 70
+material = "copper"
+deploys_formation = "lightning_trap_array"
+
+[[item]]
+id = "teleport_array_flag"
+name = "space-folding beacon flag"
+sprite = "formation_flag"
+description = "Deploy two beacons on a floor to instantaneously step between them."
+category = "tool"
+glyph = "^"
+palette_index = 31
+weight = 0.6
+value = 110
+material = "spirit_jade"
+deploys_formation = "teleport_beacon_array"
+
+[[item]]
+id = "bronze_puppet_core"
+name = "bronze guard puppet"
+sprite = "bronze_puppet"
+description = "Compact rune-jointed warrior construct that unfolds into a steadfast companion when activated."
+category = "tool"
+glyph = "P"
+palette_index = 28
+weight = 3.0
+value = 180
+material = "copper"
+deploys_puppet = "bronze_puppet"

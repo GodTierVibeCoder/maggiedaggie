@@ -42,6 +42,7 @@ sight_radius = 6
 faction = "beasts"
 ai = "hostile"
 body = "insect"
+inventory = [{ item = "beast_core", chance = 30 }]
 insight = 2
 
 [[creature]]
@@ -101,7 +102,25 @@ faction = "beasts"
 ai = "hostile"
 body = "arachnid"
 armor = 1
+inventory = [{ item = "beast_core", chance = 45 }]
 insight = 3
+
+[[creature]]
+id = "bronze_puppet"
+name = "bronze guard puppet"
+description = "An articulated bronze sentinel driven by an inlaid beast core."
+glyph = "P"
+palette_index = 28
+max_hp = 34
+speed = 100
+damage = [3, 6]
+accuracy = 82
+sight_radius = 8
+faction = "jianghu"
+ai = "neutral"
+body = "humanoid"
+armor = 2
+insight = 0
 
 # --- Secret realm guardians (tags = ["guardian"]: killing one conquers the realm) ------
 
@@ -222,7 +241,7 @@ body = "humanoid"
 name_pool = "jianghu_person"
 age = [25, 60]
 carry_capacity = 30.0
-inventory = [{ item = "minor_healing_pill" }, { item = "bone_knitting_salve", chance = 60 }, { item = "soul_cleansing_incense", chance = 40 }, { item = "lingzhi", chance = 50 }]
+inventory = [{ item = "minor_healing_pill" }, { item = "bone_knitting_salve", chance = 60 }, { item = "soul_cleansing_incense", chance = 40 }, { item = "blood_ginseng", chance = 60 }, { item = "spirit_herb_seed", chance = 50 }, { item = "lingzhi", chance = 50 }]
 insight = 1
 
 [[creature]]
@@ -243,5 +262,5 @@ name_pool = "jianghu_person"
 age = [22, 55]
 carry_capacity = 40.0
 equipment = [{ item = "notched_dao", chance = 50 }]
-inventory = [{ item = "whetstone" }, { item = "bronze_prosthetic_arm", chance = 40 }]
+inventory = [{ item = "whetstone" }, { item = "bronze_prosthetic_arm", chance = 40 }, { item = "spirit_iron_ore", chance = 60 }, { item = "bronze_pill_furnace", chance = 35 }]
 insight = 2

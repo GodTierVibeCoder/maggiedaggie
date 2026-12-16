@@ -73,6 +73,9 @@ pub enum MenuCommand {
     CycleRomancePref,
     BeginSuccession,
     SucceedAs(u64),
+    OpenCrafting,
+    BeginInscribe(Entity),
+    BeginSocket(Entity),
     Close,
 }
 
@@ -250,7 +253,7 @@ pub struct ModalSnapshot {
     pub footer: String,
 }
 
-pub const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjkl / numpad   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Profile: f   Family: t   Tech: 1-9   Stairs: > <   Explore: o   Collect: p   Menu: Esc";
+pub const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjkl / numpad   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Tech: 1-9   Stairs: > <   Explore: o   Collect: p   Menu: Esc";
 pub const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 pub const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
 pub const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";
@@ -749,6 +752,9 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             for item in game.sim.items_at(tile).into_iter().take(5) {
                 items.push(MenuItem::new(format!("Pick up the {}", item.display_name), MenuCommand::Act(Action::PickUp(item.entity))));
             }
+            if game.sim.on_teleport_beacon(tile) {
+                items.push(MenuItem::new("Step through Space-Folding Beacon", MenuCommand::Act(Action::UseTeleportArray)));
+            }
             items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
             items.push(MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate)));
             items.push(MenuItem::new("Explore", MenuCommand::Act(Action::Explore)));
@@ -761,11 +767,19 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             items.push(MenuItem::new("Clan & family tree... (t)", MenuCommand::OpenFamilyTree));
             items.push(MenuItem::new("Inventory... (i)", MenuCommand::OpenInventory));
             items.push(MenuItem::new("Cultivation... (v)", MenuCommand::OpenCultivation));
+            items.push(MenuItem::new("Craft & refine... (r)", MenuCommand::OpenCrafting));
             items.push(MenuItem::new("Auto-collect rules... (p)", MenuCommand::OpenCollectSettings));
             items.push(MenuItem::new("System... (Esc)", MenuCommand::OpenSystem));
         } else if creature.is_none() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
             let label = if player.pos.chebyshev(tile) == 1 { "Step here" } else { "Walk here" };
             items.push(MenuItem::new(label, MenuCommand::Act(Action::TravelTo(tile))));
+        }
+        if player.pos.chebyshev(tile) <= 1
+            && let Some((crop_e, cname, ready)) = game.sim.crop_at(tile)
+        {
+            let lbl = if ready { format!("Harvest {cname}") } else { format!("Inspect {cname} (growing)") };
+            let cmd = if ready { MenuCommand::Act(Action::HarvestCrop(crop_e)) } else { MenuCommand::Inspect(tile) };
+            items.insert(0, MenuItem::new(lbl, cmd));
         }
         let player_entity = player.entity;
         if let Some(view) = game.sim.cultivation(player_entity) {
@@ -809,6 +823,18 @@ pub fn build_item_menu(game: &mut Game, item: Entity) -> Vec<MenuItem> {
             items.push(MenuItem::new(capitalize(&verb), MenuCommand::Act(Action::Use(item))));
         }
         items.push(MenuItem::new("Throw", MenuCommand::BeginThrow(item)));
+        if let Some(iv) = game.sim.item_view(item)
+            && iv.grade.is_some()
+            && iv.equip.is_some()
+        {
+            items.push(MenuItem::new("Refine (+1)", MenuCommand::Act(Action::RefineItem(item))));
+            items.push(MenuItem::new("Inscribe enchantment...", MenuCommand::BeginInscribe(item)));
+            items.push(MenuItem::new("Socket beast core / spirit stone...", MenuCommand::BeginSocket(item)));
+            items.push(MenuItem::new("Blood-bind treasure (-4 HP)", MenuCommand::Act(Action::BloodBind(item))));
+            if iv.display_name.contains("[Spirit]") {
+                items.push(MenuItem::new("Commune with artifact spirit", MenuCommand::Act(Action::CommuneSpirit(item))));
+            }
+        }
         items.push(MenuItem::new("Toggle heirloom mark", MenuCommand::Act(Action::ToggleHeirloom(item))));
         items.push(MenuItem::new("Drop", MenuCommand::Act(Action::Drop(item))));
     }
@@ -1074,6 +1100,59 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
             Err(e) => ui.info = vec![format!("Succession failed: {e}")],
         },
+        MenuCommand::OpenCrafting => {
+            let recipes = game.sim.craft_recipes();
+            let mut entries: Vec<MenuItem> = recipes
+                .into_iter()
+                .map(|r| match r.blocked_reason {
+                    None => MenuItem::new(format!("[{}] {} ({})", r.discipline, r.name, r.summary), MenuCommand::Act(Action::Craft(r.index))),
+                    Some(why) => MenuItem::new(format!("[{}] {} — {why}", r.discipline, r.name), MenuCommand::Close),
+                })
+                .collect();
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::BeginInscribe(item) => {
+            let mut entries: Vec<MenuItem> = game
+                .sim
+                .enchantments_view()
+                .into_iter()
+                .map(|e| {
+                    let cmd = if e.ready { MenuCommand::Act(Action::InscribeItem(item, e.index)) } else { MenuCommand::Close };
+                    let tag = if e.ready { "" } else { " (missing catalyst)" };
+                    MenuItem::new(format!("{} — {}{tag}", e.name, e.summary), cmd)
+                })
+                .collect();
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::BeginSocket(item) => {
+            let mut entries: Vec<MenuItem> = Vec::new();
+            if let Some(player) = game.sim.controlled_creature()
+                && let Some(inv) = game.sim.inventory(player)
+            {
+                let world = game.sim.world();
+                let reg = game.sim.content();
+                for carried in &inv.carried {
+                    let socketable = world
+                        .get::<sim_core::components::ItemKind>(carried.entity)
+                        .and_then(|k| reg.items.get(&k.0))
+                        .is_some_and(|d| d.socket_bonus_damage > 0 || d.socket_bonus_armor > 0);
+                    if socketable {
+                        entries.push(MenuItem::new(
+                            format!("Socket {}", carried.display_name),
+                            MenuCommand::Act(Action::SocketItem(item, carried.entity)),
+                        ));
+                    }
+                }
+            }
+            if entries.is_empty() {
+                ui.info = vec!["Carry a spirit stone or beast core to socket.".to_string()];
+                return;
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
         MenuCommand::Close => {}
     }
     ui.revision += 1;

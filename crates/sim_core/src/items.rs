@@ -20,7 +20,7 @@ fn item_name(world: &World, item: Entity) -> String {
     display_name(world, item)
 }
 
-/// Name with quality prefix, refinement and broken state: "broken Fine rusted jian +2".
+/// Name with quality prefix, enchantment prefix, refinement, broken state, and binding/spirit markers.
 pub fn display_name(world: &World, item: Entity) -> String {
     let base = world.get::<DisplayName>(item).map_or_else(|| "something".to_string(), |n| n.0.clone());
     let Some(inst) = world.get::<ItemInstance>(item) else { return base };
@@ -33,15 +33,23 @@ pub fn display_name(world: &World, item: Entity) -> String {
         name.push_str(&q.name);
         name.push(' ');
     }
+    if let Some(enc) = inst.enchantments.first().and_then(|eid| reg.enchantments.get(eid)) {
+        name.push_str(&enc.prefix);
+        name.push(' ');
+    }
     name.push_str(&base);
     if inst.refinement > 0 {
         name.push_str(&format!(" +{}", inst.refinement));
     }
+    if inst.spirit_id.is_some() {
+        name.push_str(" [Spirit]");
+    } else if inst.bound_to.is_some() {
+        name.push_str(" [Bound]");
+    }
     name
 }
 
-/// Effective stat percent of an item: grade, sub-grade, quality and refinement, halved when
-/// the wielder's cultivation is below the grade's `wield_realm`.
+/// Effective stat percent of an item: grade, sub-grade, quality, refinement, binding & artifact spirit.
 pub fn stat_percent(world: &World, item: Entity, wielder: Option<Entity>) -> u32 {
     let Some(inst) = world.get::<ItemInstance>(item) else { return 100 };
     let reg = world.resource::<ContentRegistry>();
@@ -57,6 +65,27 @@ pub fn stat_percent(world: &World, item: Entity, wielder: Option<Entity>) -> u32
             pct = pct * reg.rules.underleveled_wield_percent as i64 / 100;
         }
     }
+    if let Some(owner) = inst.bound_to {
+        let wid = wielder.and_then(|w| world.get::<StableId>(w).map(|s| s.0));
+        if wid == Some(owner) {
+            pct += 15;
+        } else if wid.is_some() {
+            pct = pct * 50 / 100;
+        }
+    }
+    if let (Some(sid), Some(w)) = (inst.spirit_id, wielder)
+        && let Some(wid) = world.get::<StableId>(w).copied()
+    {
+        let now = world.resource::<crate::systems::GameTime>().ticks;
+        let fade = reg.rules.memory_fade_ticks;
+        let op = world
+            .resource::<crate::social::SocialGraph>()
+            .get(StableId(sid), wid)
+            .map_or(0, |r| r.opinion(now, fade));
+        if op >= 25 {
+            pct += 10;
+        }
+    }
     pct.max(0) as u32
 }
 
@@ -64,24 +93,30 @@ fn scale(value: i32, pct: u32) -> i32 {
     ((value as i64 * pct as i64 + 50) / 100) as i32
 }
 
-/// Weapon damage after grade/quality/refinement; `None` if not a weapon or broken.
+/// Weapon damage after grade/quality/refinement + enchantments/sockets; `None` if not a weapon or broken.
 pub fn effective_damage(world: &World, item: Entity, wielder: Option<Entity>) -> Option<IntRange> {
     if world.get::<ItemInstance>(item).is_some_and(|i| i.is_broken()) {
         return None;
     }
     let base = item_def(world, item)?.damage?;
     let pct = stat_percent(world, item, wielder);
-    let min = scale(base.min, pct);
-    Some(IntRange { min, max: scale(base.max, pct).max(min) })
+    let (enc_dmg, _) = crate::crafts::instance_gear_bonuses(world.resource::<ContentRegistry>(), world.get::<ItemInstance>(item));
+    let min = scale(base.min, pct) + enc_dmg;
+    Some(IntRange { min, max: (scale(base.max, pct) + enc_dmg).max(min) })
 }
 
-/// Armor after grade/quality/refinement; 0 if broken.
+/// Armor after grade/quality/refinement + enchantments/sockets; 0 if broken.
 pub fn effective_armor(world: &World, item: Entity, wielder: Option<Entity>) -> i32 {
     if world.get::<ItemInstance>(item).is_some_and(|i| i.is_broken()) {
         return 0;
     }
-    let base = item_def(world, item).map_or(0, |d| d.armor);
-    scale(base, stat_percent(world, item, wielder))
+    let def = item_def(world, item);
+    let base = def.map_or(0, |d| d.armor);
+    if base == 0 && !def.is_some_and(|d| d.category == crate::content::ItemCategory::Armor) {
+        return 0;
+    }
+    let ( _, enc_arm) = crate::crafts::instance_gear_bonuses(world.resource::<ContentRegistry>(), world.get::<ItemInstance>(item));
+    scale(base, stat_percent(world, item, wielder)) + enc_arm
 }
 
 /// Reduce durability; returns true if this wear broke the item.
@@ -119,13 +154,23 @@ pub fn wielded_weapon(world: &World, actor: Entity) -> Option<(Entity, String, I
         .find_map(|item| effective_damage(world, item, Some(actor)).map(|dmg| (item, display_name(world, item), dmg)))
 }
 
-/// Natural armor + Body Tempering armor bonus + armor of every equipped item.
+/// Total carry capacity including spatial storage pouches and jade rings.
+pub fn effective_capacity(world: &World, actor: Entity) -> f32 {
+    let base = world.get::<Inventory>(actor).map_or(0.0, |i| i.capacity);
+    let carried = world.get::<Inventory>(actor).map(|i| i.items.clone()).unwrap_or_default();
+    let worn: Vec<Entity> = world.get::<Body>(actor).map(|b| b.equipped().collect()).unwrap_or_default();
+    let bonus: f32 = carried.into_iter().chain(worn).filter_map(|e| item_def(world, e)).map(|d| d.carry_bonus).sum();
+    base + bonus
+}
+
+/// Natural armor + Body Tempering + Defensive Ward formation + armor of every equipped item.
 pub fn total_armor(world: &World, actor: Entity) -> i32 {
     let natural = world.get::<Combat>(actor).map_or(0, |c| c.armor);
     let body_bonus = world.get::<ThreePaths>(actor).map_or(0, |p| p.body_stage as i32);
+    let (_, ward_armor) = crate::crafts::formation_bonuses_at(world, actor);
     let worn: i32 =
         world.get::<Body>(actor).map(|b| b.equipped().map(|e| effective_armor(world, e, Some(actor))).sum()).unwrap_or(0);
-    natural + body_bonus + worn
+    natural + body_bonus + ward_armor + worn
 }
 
 /// Equipped items that currently provide armor (they wear when their owner is hit).
@@ -201,14 +246,15 @@ fn validate_pickup(world: &World, actor: Entity, item: Entity) -> Result<(), Str
     if item_pos != actor_pos {
         return Err(format!("The {} is out of reach.", def.name));
     }
-    let Some(inventory) = world.get::<Inventory>(actor) else {
+    if world.get::<Inventory>(actor).is_none() {
         return Err("You can't carry anything.".to_string());
-    };
+    }
     let load = carried_weight(world, actor);
-    if load + def.weight > inventory.capacity {
+    let cap = effective_capacity(world, actor);
+    if load + def.weight > cap {
         return Err(format!(
-            "The {} is too heavy: you carry {load:.1} of {:.1} and it weighs {:.1}.",
-            def.name, inventory.capacity, def.weight
+            "The {} is too heavy: you carry {load:.1} of {cap:.1} and it weighs {:.1}.",
+            def.name, def.weight
         ));
     }
     Ok(())
@@ -371,6 +417,18 @@ pub fn use_verb(world: &World, item: Entity) -> Option<String> {
     if def.teaches_method.is_some() || def.teaches_technique.is_some() {
         return Some("study".to_string());
     }
+    if def.deploys_formation.is_some() {
+        return Some("deploy".to_string());
+    }
+    if def.plants_herb.is_some() {
+        return Some("plant".to_string());
+    }
+    if def.deploys_puppet.is_some() {
+        return Some("activate".to_string());
+    }
+    if def.talisman_technique.is_some() {
+        return Some("activate".to_string());
+    }
     let liquid = def.liquid.as_ref()?;
     let drinkable = world.resource::<ContentRegistry>().materials.get(liquid).is_some_and(|m| m.drink.is_some());
     (drinkable && def.charges.is_some()).then(|| "drink".to_string())
@@ -424,6 +482,10 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
     if def.on_use.is_none()
         && def.teaches_method.is_none()
         && def.teaches_technique.is_none()
+        && def.deploys_formation.is_none()
+        && def.plants_herb.is_none()
+        && def.deploys_puppet.is_none()
+        && def.talisman_technique.is_none()
         && world.get::<Charges>(item).is_none_or(|c| c.0 == 0)
     {
         return Err(format!("The {name} is empty."));
@@ -460,11 +522,27 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
     let name = def.name.clone();
 
     if let Some(effect) = def.on_use {
-        let change = adjust_health(world, actor, effect.heal);
-        let qi_gained = if effect.qi != 0 {
+        let mut dulled = false;
+        if def.pill_toxicity > 0 && world.get::<Cultivation>(actor).is_some() {
+            let tox_now = world.get::<PillToxicity>(actor).map_or(0, |t| t.0);
+            if tox_now >= 50 {
+                dulled = true;
+            }
+            let new_tox = tox_now + def.pill_toxicity;
+            match world.get_mut::<PillToxicity>(actor) {
+                Some(mut t) => t.0 = new_tox,
+                None => {
+                    world.entity_mut(actor).insert(PillToxicity(new_tox));
+                }
+            }
+        }
+        let eff_heal = if dulled && effect.heal > 0 { (effect.heal / 2).max(1) } else { effect.heal };
+        let eff_qi = if dulled && effect.qi > 0 { (effect.qi / 2).max(1) } else { effect.qi };
+        let change = adjust_health(world, actor, eff_heal);
+        let qi_gained = if eff_qi != 0 {
             world.get_mut::<Qi>(actor).map_or(0, |mut q| {
                 let before = q.current;
-                q.current = (q.current + effect.qi).clamp(0, q.max);
+                q.current = (q.current + eff_qi).clamp(0, q.max);
                 q.current - before
             })
         } else {
@@ -532,10 +610,40 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         if effect.soul_exp > 0 {
             crate::cultivation::gain_soul_exp(world, actor, effect.soul_exp);
         }
+        if dulled {
+            text.push_str(" (Pill toxicity halves its potency!)");
+        }
         push_log_seen(world, &[actor], text);
         if effect.consumed {
             consume(world, actor, item);
         }
+        return;
+    }
+
+    if let Some(form_id) = &def.deploys_formation
+        && let Ok(fname) = crate::crafts::deploy_formation(world, actor, form_id)
+    {
+        push_log_seen(world, &[actor], format!("{} plants the {name}, anchoring a {fname}!", capitalize(&who)));
+        consume(world, actor, item);
+        return;
+    }
+    if let Some(herb_id) = &def.plants_herb
+        && let Ok(hname) = crate::crafts::plant_crop(world, actor, herb_id)
+    {
+        push_log_seen(world, &[actor], format!("{} sows {hname} seeds into the earth.", capitalize(&who)));
+        consume(world, actor, item);
+        return;
+    }
+    if let Some(puppet_id) = &def.deploys_puppet
+        && let Ok(pname) = crate::crafts::deploy_puppet(world, actor, puppet_id)
+    {
+        push_log_seen(world, &[actor], format!("{} activates the {name}; a {pname} steps upright!", capitalize(&who)));
+        consume(world, actor, item);
+        return;
+    }
+    if let Some(tech_id) = &def.talisman_technique {
+        crate::cultivation::fire_talisman_technique(world, actor, tech_id);
+        consume(world, actor, item);
         return;
     }
 
@@ -668,6 +776,16 @@ pub fn handle_thrown(world: &mut World, actor: Entity, item: Entity, target: Gri
     push_log_seen(world, &[actor], format!("{} {verb} the {}.", capitalize(&who), def.name));
 
     if let Some(victim) = struck {
+        if def.tames_beast {
+            if crate::crafts::try_tame_beast(world, actor, victim) {
+                if let Ok(ent) = world.get_entity_mut(item) {
+                    ent.despawn();
+                }
+                return;
+            }
+            place_on_ground(world, item, landing);
+            return;
+        }
         let accuracy = world.get::<Combat>(actor).map_or(50, |c| c.accuracy);
         let damage = def.thrown_damage.unwrap_or(IntRange { min: 0, max: 1 });
         let armor = total_armor(world, victim);

@@ -241,6 +241,7 @@ impl Simulation {
                 grant_energy,
                 tick_settlement_gossip,
                 crate::surfaces::tick_surfaces_and_tribulation,
+                crate::crafts::tick_crafts,
                 process_events,
                 despawn_dead,
             )
@@ -261,6 +262,7 @@ impl Simulation {
                 cultivation::resolve_cultivation_intent,
                 crate::interact::resolve_social_intent,
                 crate::family::resolve_family_intent,
+                crate::crafts::resolve_craft_intent,
                 crate::explore::resolve_explore_intent,
                 resolve_intent,
                 process_events,
@@ -494,7 +496,17 @@ impl Simulation {
             let max = ((base as u64 * quality.durability_percent as u64) / 100).max(1) as u32;
             Durability { current: max, max }
         });
-        Some(ItemInstance { grade: grade.id.clone(), sub_grade, quality: quality.id.clone(), durability, refinement: 0 })
+        Some(ItemInstance {
+            grade: grade.id.clone(),
+            sub_grade,
+            quality: quality.id.clone(),
+            durability,
+            refinement: 0,
+            enchantments: Vec::new(),
+            sockets: Vec::new(),
+            bound_to: None,
+            spirit_id: None,
+        })
     }
 
     // -----------------------------------------------------------------------

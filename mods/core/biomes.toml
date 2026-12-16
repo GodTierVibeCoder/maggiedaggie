@@ -52,6 +52,12 @@ loot = [
   { item = "blood_tempering_pill", weight = 1, min_depth = 1 },
   { item = "soul_cleansing_incense", weight = 1, min_depth = 1 },
   { item = "frost_needle_scroll", weight = 1, min_depth = 1 },
+  { item = "blood_ginseng", weight = 2 },
+  { item = "frost_lotus", weight = 1, min_depth = 1 },
+  { item = "spirit_herb_seed", weight = 1 },
+  { item = "bronze_pill_furnace", weight = 1, min_depth = 1 },
+  { item = "storage_pouch", weight = 1, min_depth = 1 },
+  { item = "beast_contract_talisman", weight = 1 },
 ]
 
 [biome.roles]
@@ -119,6 +125,11 @@ loot = [
   { item = "bone_knitting_salve", weight = 1 },
   { item = "blood_tempering_pill", weight = 1, min_depth = 1 },
   { item = "thunder_palm_scroll", weight = 1, min_depth = 1 },
+  { item = "spirit_iron_ore", weight = 2 },
+  { item = "earth_fire_essence", weight = 1, min_depth = 1 },
+  { item = "thunder_talisman", weight = 1 },
+  { item = "spirit_array_flag", weight = 1, min_depth = 1 },
+  { item = "mid_spirit_stone", weight = 1, min_depth = 2 },
 ]
 
 [biome.roles]

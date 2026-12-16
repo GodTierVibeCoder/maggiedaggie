@@ -12,6 +12,7 @@
 
 pub mod components;
 pub mod content;
+pub mod crafts;
 pub mod cultivation;
 pub mod dungeon;
 pub mod events;

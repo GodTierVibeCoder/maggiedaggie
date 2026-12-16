@@ -301,6 +301,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenCollectSettings);
                 } else if key == Key::V {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenCultivation);
+                } else if key == Key::R {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenCrafting);
                 } else if key == Key::T {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenFamilyTree);
                 } else if key == Key::F

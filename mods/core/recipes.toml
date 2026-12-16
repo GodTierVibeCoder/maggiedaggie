@@ -1,0 +1,95 @@
+# Crafting & Refining Recipes (`[[recipe]]`): Alchemy, Forging, Talismans, and Puppetry.
+
+[[recipe]]
+id = "brew_healing_pill"
+name = "Refine Minor Healing Pill"
+discipline = "alchemy"
+description = "Simmer luminous lingzhi and blood ginseng in a furnace to condense wound-mending qi."
+inputs = [{ item = "lingzhi", count = 1 }, { item = "blood_ginseng", count = 1 }]
+output = "minor_healing_pill"
+station = "bronze_pill_furnace"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "brew_qi_pill"
+name = "Refine Qi Gathering Pill"
+discipline = "alchemy"
+description = "Distill frost lotus and crushed spirit-stone dust into cool dantian pills."
+inputs = [{ item = "frost_lotus", count = 1 }, { item = "spirit_stone", count = 1 }]
+output = "qi_gathering_pill"
+station = "bronze_pill_furnace"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "brew_meridian_pill"
+name = "Refine Meridian-Mending Pill"
+discipline = "alchemy"
+description = "Blend deep cavern beast cores with bitter herbs to knit torn meridians."
+inputs = [{ item = "beast_core", count = 1 }, { item = "blood_ginseng", count = 1 }]
+output = "meridian_mending_pill"
+station = "bronze_pill_furnace"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "brew_heaven_pill"
+name = "Refine Heaven-Opening Pill"
+discipline = "alchemy"
+description = "Merge frost lotus, spirit stone, and a beast core; loosens major bottlenecks."
+inputs = [{ item = "frost_lotus", count = 1 }, { item = "beast_core", count = 1 }, { item = "spirit_stone", count = 1 }]
+output = "heaven_opening_pill"
+station = "bronze_pill_furnace"
+min_realm = "body_tempering"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "brew_blood_tempering_pill"
+name = "Refine Dragon-Blood Tempering Pill"
+discipline = "alchemy"
+description = "Condense beast-core essence and blood ginseng to hammer the Body Path."
+inputs = [{ item = "beast_core", count = 1 }, { item = "blood_ginseng", count = 2 }]
+output = "blood_tempering_pill"
+station = "bronze_pill_furnace"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_spirit_jian"
+name = "Forge Spirit-Iron Jian"
+discipline = "forging"
+description = "Quench smelted spirit iron in a beast core's qi to fold a spirit-grade blade."
+inputs = [{ item = "spirit_iron_ore", count = 2 }, { item = "beast_core", count = 1 }]
+output = "spirit_iron_jian"
+min_realm = "body_tempering"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "paint_thunder_talisman"
+name = "Paint Purple Thunder Talisman"
+discipline = "talisman"
+description = "Draw nine thunder seals on spirit paper with beast-core ink."
+inputs = [{ item = "spirit_stone", count = 1 }, { item = "beast_core", count = 1 }]
+output = "thunder_talisman"
+
+[[recipe]]
+id = "paint_cloud_talisman"
+name = "Paint Cloud-Escape Talisman"
+discipline = "talisman"
+description = "Bind qinggong wind-glyphs onto paper for an instant zero-qi leap."
+inputs = [{ item = "spirit_stone", count = 1 }, { item = "lingzhi", count = 1 }]
+output = "cloud_step_talisman"
+
+[[recipe]]
+id = "paint_beast_contract"
+name = "Inscribe Beast Contract Talisman"
+discipline = "talisman"
+description = "A binding seal to subjugate weakened wild beasts into lifelong guardians."
+inputs = [{ item = "spirit_stone", count = 1 }, { item = "blood_ginseng", count = 1 }]
+output = "beast_contract_talisman"
+
+[[recipe]]
+id = "assemble_bronze_puppet"
+name = "Assemble Bronze Guard Puppet"
+discipline = "puppetry"
+description = "Fit articulated spirit-iron limbs around a beast core and spirit stone."
+inputs = [{ item = "spirit_iron_ore", count = 2 }, { item = "beast_core", count = 1 }, { item = "spirit_stone", count = 1 }]
+output = "bronze_puppet_core"
+min_realm = "body_tempering"

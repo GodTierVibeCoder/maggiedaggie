@@ -586,6 +586,11 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
                 _ => {}
             }
         }
+        let (form_pct, _) = crate::crafts::formation_bonuses_at(world, actor);
+        if form_pct > 0 {
+            qi_gain = (qi_gain * (100 + form_pct) / 100).max(qi_gain + 1);
+            progress_gain = (progress_gain * (100 + form_pct as u32) / 100).max(progress_gain + 1);
+        }
         (
             qi_gain,
             progress_gain,
@@ -1231,6 +1236,63 @@ pub fn handle_technique(world: &mut World, actor: Entity, slot: u8, target: Grid
         }
     }
     record_technique_practice(world, actor, &tech.id, tech.dao.as_deref(), 5, 3);
+}
+
+/// Fire a technique from a single-use talisman for 0 qi (automatically picks nearest visible hostile or leap cell).
+pub fn fire_talisman_technique(world: &mut World, actor: Entity, tech_id: &str) {
+    let Some(tech) = world.resource::<ContentRegistry>().techniques.get(tech_id).cloned() else { return };
+    let Some(from) = world.get::<GridPos>(actor).copied() else { return };
+    let faction = world.get::<Faction>(actor).map(|f| f.0.clone()).unwrap_or_default();
+    let visible = world.get::<Viewshed>(actor).map(|v| v.visible.clone());
+    let shown = tech.name.clone();
+    push_log_seen(world, &[actor], format!("You crush the talisman, unleashing {shown}!"));
+    match tech.effect {
+        TechniqueEffect::Heal => {
+            if let Some(mut h) = world.get_mut::<Health>(actor) {
+                h.current = (h.current + tech.heal).min(h.max);
+            }
+        }
+        TechniqueEffect::Strike | TechniqueEffect::Bolt => {
+            let range = if tech.effect == TechniqueEffect::Strike { 1 } else { tech.range };
+            let mut q = world.query_filtered::<(Entity, &GridPos, &Faction), (With<HostileAi>, Without<Dead>)>();
+            let victim = q
+                .iter(world)
+                .filter(|(_, p, f)| {
+                    f.0 != faction
+                        && from.chebyshev(**p) <= range
+                        && visible.as_ref().is_none_or(|vis| vis.contains(**p))
+                })
+                .min_by_key(|(_, p, _)| from.chebyshev(**p))
+                .map(|(e, _, _)| e);
+            if let Some(v) = victim {
+                technique_hit(world, actor, v, &tech);
+            } else {
+                push_log_seen(world, &[actor], format!("{shown} crackles without a target."));
+            }
+        }
+        TechniqueEffect::Leap => {
+            let map = world.resource::<TileMap>().clone();
+            let occupied: std::collections::BTreeSet<GridPos> = {
+                let mut q = world.query_filtered::<&GridPos, (With<BlocksMovement>, Without<Dead>)>();
+                q.iter(world).copied().collect()
+            };
+            let best = (0..map.height())
+                .flat_map(|y| (0..map.width()).map(move |x| GridPos::new(x, y)))
+                .filter(|p| {
+                    *p != from
+                        && from.chebyshev(*p) <= tech.range
+                        && map.is_walkable(*p)
+                        && !occupied.contains(p)
+                        && visible.as_ref().is_none_or(|vis| vis.contains(*p))
+                })
+                .max_by_key(|p| from.chebyshev(*p));
+            if let Some(dest) = best
+                && let Some(mut p) = world.get_mut::<GridPos>(actor)
+            {
+                *p = dest;
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

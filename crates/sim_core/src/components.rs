@@ -51,6 +51,18 @@ pub struct ItemInstance {
     pub durability: Option<Durability>,
     /// Forging upgrades, +0 to +9.
     pub refinement: u8,
+    /// Inscribed enchantments (`[[enchantment]]` ids, max 2).
+    #[serde(default)]
+    pub enchantments: Vec<String>,
+    /// Socketed spirit stones / beast cores (`[[item]]` ids, max 2).
+    #[serde(default)]
+    pub sockets: Vec<String>,
+    /// Blood-bound owner's [`StableId`] (empowers owner, resists others, never drops on sever).
+    #[serde(default)]
+    pub bound_to: Option<u64>,
+    /// Awakened Artifact Spirit [`StableId`] in `SocialGraph`.
+    #[serde(default)]
+    pub spirit_id: Option<u64>,
 }
 
 impl ItemInstance {
@@ -297,6 +309,22 @@ pub enum Action {
     ToggleHeirloom(Entity),
     /// Continue the lineage as a living heir (`StableId` u64).
     SucceedAs(u64),
+    /// Craft a recipe (`index` into sorted `ContentRegistry::recipes`).
+    Craft(u16),
+    /// Refine an item +1..+9 using a carried spirit stone or spirit-iron ore.
+    RefineItem(Entity),
+    /// Inscribe enchantment (`enc_idx` into sorted `ContentRegistry::enchantments`) onto `item`.
+    InscribeItem(Entity, u16),
+    /// Socket a carried beast core or spirit stone into an item.
+    SocketItem(Entity, Entity),
+    /// Blood-refine an item (binds to actor; awakens high-grade or +4+ artifacts as spirits).
+    BloodBind(Entity),
+    /// Commune with an awakened treasure's artifact spirit.
+    CommuneSpirit(Entity),
+    /// Harvest a mature `SpiritCrop` standing on the floor.
+    HarvestCrop(Entity),
+    /// Step through paired space-folding Teleport Beacon arrays on the floor.
+    UseTeleportArray,
 }
 
 impl Action {
@@ -342,6 +370,20 @@ impl Action {
                 | Action::Seclude(_)
                 | Action::ToggleHeirloom(_)
                 | Action::SucceedAs(_)
+        )
+    }
+
+    pub fn is_craft_action(&self) -> bool {
+        matches!(
+            self,
+            Action::Craft(_)
+                | Action::RefineItem(_)
+                | Action::InscribeItem(..)
+                | Action::SocketItem(..)
+                | Action::BloodBind(_)
+                | Action::CommuneSpirit(_)
+                | Action::HarvestCrop(_)
+                | Action::UseTeleportArray
         )
     }
 }
@@ -392,6 +434,24 @@ pub struct ThreePaths {
 pub struct DaoMastery {
     pub daos: BTreeMap<String, u32>,
     pub techniques: BTreeMap<String, u32>,
+}
+
+/// Accumulated pill toxicity on a cultivator (decays over time; high toxicity dulls pills).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PillToxicity(pub u32);
+
+/// Deployed map formation / array (`[[formation]]`).
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacedFormation {
+    pub def_id: String,
+    pub owner_id: u64,
+}
+
+/// Planted medicinal herb crop growing in a spirit field or cavern.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpiritCrop {
+    pub herb_id: String,
+    pub growth: u8,
 }
 
 /// Known techniques; `Action::UseTechnique(slot, ..)` indexes this list.

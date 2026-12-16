@@ -24,7 +24,7 @@ use std::fmt;
 use std::path::Path;
 
 /// Bumped whenever the save format changes incompatibly.
-pub const SAVE_VERSION: u32 = 6;
+pub const SAVE_VERSION: u32 = 7;
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +63,14 @@ pub enum RecordedAction {
     Seclude { years: u8 },
     ToggleHeirloom { item: u64 },
     SucceedAs { heir: u64 },
+    Craft { recipe: u16 },
+    RefineItem { item: u64 },
+    InscribeItem { item: u64, enc: u16 },
+    SocketItem { item: u64, gem: u64 },
+    BloodBind { item: u64 },
+    CommuneSpirit { item: u64 },
+    HarvestCrop { crop: u64 },
+    UseTeleportArray,
 }
 
 fn stable(world: &World, e: Entity) -> u64 {
@@ -106,6 +114,14 @@ impl RecordedAction {
             Action::Seclude(years) => Self::Seclude { years },
             Action::ToggleHeirloom(i) => Self::ToggleHeirloom { item: s(i) },
             Action::SucceedAs(heir) => Self::SucceedAs { heir },
+            Action::Craft(recipe) => Self::Craft { recipe },
+            Action::RefineItem(i) => Self::RefineItem { item: s(i) },
+            Action::InscribeItem(i, enc) => Self::InscribeItem { item: s(i), enc },
+            Action::SocketItem(i, g) => Self::SocketItem { item: s(i), gem: s(g) },
+            Action::BloodBind(i) => Self::BloodBind { item: s(i) },
+            Action::CommuneSpirit(i) => Self::CommuneSpirit { item: s(i) },
+            Action::HarvestCrop(c) => Self::HarvestCrop { crop: s(c) },
+            Action::UseTeleportArray => Self::UseTeleportArray,
         }
     }
 
@@ -146,6 +162,14 @@ impl RecordedAction {
             Self::Seclude { years } => Action::Seclude(years),
             Self::ToggleHeirloom { item } => Action::ToggleHeirloom(e(item)),
             Self::SucceedAs { heir } => Action::SucceedAs(heir),
+            Self::Craft { recipe } => Action::Craft(recipe),
+            Self::RefineItem { item } => Action::RefineItem(e(item)),
+            Self::InscribeItem { item, enc } => Action::InscribeItem(e(item), enc),
+            Self::SocketItem { item, gem } => Action::SocketItem(e(item), e(gem)),
+            Self::BloodBind { item } => Action::BloodBind(e(item)),
+            Self::CommuneSpirit { item } => Action::CommuneSpirit(e(item)),
+            Self::HarvestCrop { crop } => Action::HarvestCrop(e(crop)),
+            Self::UseTeleportArray => Action::UseTeleportArray,
         }
     }
 }
@@ -237,6 +261,9 @@ pub struct EntitySave {
     pub physiques: Option<InnatePhysiques>,
     pub three_paths: Option<ThreePaths>,
     pub dao_mastery: Option<DaoMastery>,
+    pub pill_toxicity: Option<PillToxicity>,
+    pub placed_formation: Option<PlacedFormation>,
+    pub spirit_crop: Option<SpiritCrop>,
 }
 
 /// A complete snapshot of a simulation.
@@ -565,6 +592,9 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         physiques: world.get::<InnatePhysiques>(e).cloned(),
         three_paths: world.get::<ThreePaths>(e).copied(),
         dao_mastery: world.get::<DaoMastery>(e).cloned(),
+        pill_toxicity: world.get::<PillToxicity>(e).copied(),
+        placed_formation: world.get::<PlacedFormation>(e).cloned(),
+        spirit_crop: world.get::<SpiritCrop>(e).cloned(),
     }
 }
 
@@ -604,6 +634,9 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.physiques);
     opt!(s.three_paths);
     opt!(s.dao_mastery);
+    opt!(s.pill_toxicity);
+    opt!(s.placed_formation);
+    opt!(s.spirit_crop);
     if s.neutral_ai {
         e.insert(NeutralAi);
     }

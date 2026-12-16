@@ -120,7 +120,7 @@ impl Simulation {
             equipped,
             carried,
             weight: items::carried_weight(world, creature),
-            capacity: inventory.map_or(0.0, |i| i.capacity),
+            capacity: items::effective_capacity(world, creature),
             armor: items::total_armor(world, creature),
             weapon: items::wielded_weapon(world, creature).map(|(_, name, dmg)| (name, dmg)),
         })
@@ -181,6 +181,27 @@ impl Simulation {
         }
         if view.refinement > 0 {
             make.push(format!("refined +{}", view.refinement));
+        }
+        if let Some(inst) = self.world().get::<crate::components::ItemInstance>(item) {
+            let reg = self.content();
+            for eid in &inst.enchantments {
+                if let Some(ed) = reg.enchantments.get(eid) {
+                    make.push(format!("inscribed: {}", ed.name));
+                }
+            }
+            for sid in &inst.sockets {
+                if let Some(sd) = reg.items.get(sid) {
+                    make.push(format!("socketed: {}", sd.name));
+                }
+            }
+            if inst.bound_to.is_some() {
+                make.push("blood-bound".to_string());
+            }
+            if let Some(sp) = inst.spirit_id
+                && let Some(sname) = self.known_name(StableId(sp))
+            {
+                make.push(format!("artifact spirit: {sname}"));
+            }
         }
         if let Some(required) = items::item_def(self.world(), item)
             .and_then(|d| self.content().grade_of(d))

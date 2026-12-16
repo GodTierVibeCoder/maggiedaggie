@@ -1,0 +1,37 @@
+# Deployable Map Formations / Arrays (`[[formation]]`).
+
+[[formation]]
+id = "spirit_gathering_array"
+name = "Spirit-Gathering Array"
+description = "Draws ambient qi inward (+40% meditation qi and cultivation progress within radius)."
+kind = "spirit_gathering"
+radius = 2
+power = 40
+palette_index = 30
+
+[[formation]]
+id = "defensive_ward_array"
+name = "Four-Directions Ward Array"
+description = "Projects shimmering bronze barrier qi (+2 armor to allies standing inside)."
+kind = "defensive_ward"
+radius = 2
+power = 2
+palette_index = 29
+
+[[formation]]
+id = "lightning_trap_array"
+name = "Hidden Thunder Ambush Array"
+description = "Detonates when an enemy steps close, calling down sky-bolts."
+kind = "lightning_trap"
+radius = 1
+power = 12
+palette_index = 27
+
+[[formation]]
+id = "teleport_beacon_array"
+name = "Space-Folding Beacon Array"
+description = "Pair two beacons on a floor to fold distance and teleport between them."
+kind = "teleport_beacon"
+radius = 1
+power = 1
+palette_index = 31
