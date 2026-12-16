@@ -55,6 +55,7 @@ fn main() {
                 input::keyboard_input,
                 input::mouse_input,
                 render::rebuild_terrain,
+                render::update_fog,
                 render::sync_entities,
                 render::follow_player,
                 render::update_tile_cursor,

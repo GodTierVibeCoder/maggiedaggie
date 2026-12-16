@@ -19,6 +19,18 @@ const Z_CURSOR: f32 = 5.0;
 #[derive(Component)]
 pub struct TerrainVisual;
 
+/// A drawn terrain cell; `alt` selects the speckled floor color.
+#[derive(Component, Clone, Copy)]
+pub struct TerrainCell {
+    pub pos: GridPos,
+    pub tile: Tile,
+    pub alt: bool,
+}
+
+/// Glyph drawn on top of terrain (e.g. stairs).
+#[derive(Component)]
+pub struct TerrainGlyph;
+
 #[derive(Component)]
 pub struct EntityGlyph;
 
@@ -63,37 +75,81 @@ pub fn rebuild_terrain(
     clear.0 = palette.role(|r| r.ui_background);
     let map = game.sim.tile_map();
     for (pos, tile) in map.iter() {
-        let color = match tile {
-            Tile::Wall => {
-                // Only draw walls that touch walkable ground; solid rock stays background.
-                let exposed = sim_core::Direction::ALL.iter().any(|d| map.is_walkable(pos.step(*d)));
-                if !exposed {
-                    continue;
-                }
-                palette.role(|r| r.wall)
+        if tile == Tile::Wall {
+            // Only draw walls that touch walkable ground; solid rock stays background.
+            let exposed = sim_core::Direction::ALL.iter().any(|d| map.is_walkable(pos.step(*d)));
+            if !exposed {
+                continue;
             }
-            Tile::Floor | Tile::StairsDown => {
-                // Cheap deterministic speckle so floors aren't flat.
-                let speckle = (pos.x * 7 + pos.y * 13 + pos.x * pos.y) % 9 == 0;
-                if speckle { palette.role(|r| r.floor_alt) } else { palette.role(|r| r.floor) }
-            }
-        };
+        }
+        // Cheap deterministic speckle so floors aren't flat.
+        let alt = (pos.x * 7 + pos.y * 13 + pos.x * pos.y) % 9 == 0;
+        let cell = TerrainCell { pos, tile, alt };
+        // Colors and visibility are assigned by `update_fog`.
         commands.spawn((
             TerrainVisual,
-            Sprite::from_color(color, Vec2::splat(TILE)),
+            cell,
+            Sprite::from_color(Color::NONE, Vec2::splat(TILE)),
             Transform::from_translation(grid_to_world(pos, Z_TERRAIN)),
+            Visibility::Hidden,
         ));
         if tile == Tile::StairsDown {
             commands.spawn((
                 TerrainVisual,
+                TerrainGlyph,
+                cell,
                 Text2d(">".to_string()),
                 TextFont::from_font_size(GLYPH_SIZE),
-                TextColor(palette.role(|r| r.stairs_down)),
+                TextColor(Color::NONE),
                 Transform::from_translation(grid_to_world(pos, Z_TERRAIN_GLYPH)),
+                Visibility::Hidden,
             ));
         }
     }
     commands.insert_resource(palette);
+}
+
+/// Fog of war: visible cells in full color, explored cells in the palette's "remembered"
+/// roles, unexplored cells hidden.
+pub fn update_fog(
+    game: Res<Game>,
+    palette: Option<Res<Palette>>,
+    mut last: Local<(u64, u64)>,
+    mut cells: Query<(&TerrainCell, &mut Sprite, &mut Visibility), Without<TerrainGlyph>>,
+    mut glyphs: Query<(&TerrainCell, &mut TextColor, &mut Visibility), With<TerrainGlyph>>,
+) {
+    let Some(palette) = palette else { return };
+    let key = (game.generation, game.revision);
+    if *last == key && !palette.is_changed() {
+        return;
+    }
+    *last = key;
+    let vision = game.sim.player_vision();
+
+    for (cell, mut sprite, mut visibility) in &mut cells {
+        let seen = vision.is_visible(cell.pos);
+        if !seen && !vision.is_explored(cell.pos) {
+            *visibility = Visibility::Hidden;
+            continue;
+        }
+        sprite.color = match (cell.tile, seen) {
+            (Tile::Wall, true) => palette.role(|r| r.wall),
+            (Tile::Wall, false) => palette.role(|r| r.wall_remembered),
+            (_, true) if cell.alt => palette.role(|r| r.floor_alt),
+            (_, true) => palette.role(|r| r.floor),
+            (_, false) => palette.role(|r| r.floor_remembered),
+        };
+        *visibility = Visibility::Visible;
+    }
+    for (cell, mut color, mut visibility) in &mut glyphs {
+        let seen = vision.is_visible(cell.pos);
+        if !seen && !vision.is_explored(cell.pos) {
+            *visibility = Visibility::Hidden;
+            continue;
+        }
+        color.0 = if seen { palette.role(|r| r.stairs_down) } else { palette.role(|r| r.ui_text_dim) };
+        *visibility = Visibility::Visible;
+    }
 }
 
 /// Respawn creature/item glyphs whenever the simulation changed.
@@ -113,6 +169,10 @@ pub fn sync_entities(
         commands.entity(e).despawn();
     }
     for view in game.sim.entity_views() {
+        // Fog of war: only what the player can currently see (their own corpse always shows).
+        if !view.visible && !view.is_player {
+            continue;
+        }
         let (glyph, color) = if view.dead {
             ('%', palette.role(|r| r.ui_danger))
         } else {

@@ -13,6 +13,7 @@
 pub mod components;
 pub mod content;
 pub mod events;
+pub mod fov;
 pub mod grid;
 pub mod mapgen;
 pub mod rng;

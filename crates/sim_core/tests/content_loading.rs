@@ -50,7 +50,7 @@ creatures_per_room = [0, 1]
 items_per_room = [0, 1]
 spawns = [{{ creature = "rat", weight = 1 }}]
 loot = [{{ item = "pebble", weight = 1 }}]
-roles = {{ floor = 1, floor_alt = 2, wall = 3, stairs_down = 4, ui_background = 0, ui_panel = 1, ui_text = 31, ui_text_dim = 20, ui_highlight = 25, ui_danger = 26 }}
+roles = {{ floor = 1, floor_alt = 2, wall = 3, floor_remembered = 5, wall_remembered = 6, stairs_down = 4, ui_background = 0, ui_panel = 1, ui_text = 31, ui_text_dim = 20, ui_highlight = 25, ui_danger = 26 }}
 map = {{ width = 40, height = 25, max_rooms = 6, room_min_size = 3, room_max_size = 7 }}
 "#,
         palette.join(", ")

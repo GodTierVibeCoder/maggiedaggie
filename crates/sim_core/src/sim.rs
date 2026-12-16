@@ -91,12 +91,15 @@ pub struct EntityView {
     /// Hostile relative to the first player-controlled entity's faction.
     pub hostile: bool,
     pub dead: bool,
+    /// Currently visible to the player's side (always true when nobody is player-controlled).
+    pub visible: bool,
 }
 
 pub struct Simulation {
     world: World,
     turn_schedule: Schedule,
     tick_schedule: Schedule,
+    vision_schedule: Schedule,
 }
 
 impl Simulation {
@@ -152,6 +155,7 @@ impl Simulation {
         world.insert_resource(WorldSeed(seed));
         world.insert_resource(SimRng::derive(seed, streams::GAMEPLAY));
         world.insert_resource(ActiveBiome(biome_id.to_string()));
+        world.insert_resource(PlayerVision::for_map(&map));
         world.insert_resource(map);
         world.insert_resource(GameTime::default());
         world.insert_resource(CurrentActor::default());
@@ -167,7 +171,10 @@ impl Simulation {
         let mut turn_schedule = Schedule::default();
         turn_schedule.add_systems((decide_auto_travel, decide_ai_action, resolve_intent, process_events, despawn_dead).chain());
 
-        Ok(Self { world, turn_schedule, tick_schedule })
+        let mut vision_schedule = Schedule::default();
+        vision_schedule.add_systems(update_vision);
+
+        Ok(Self { world, turn_schedule, tick_schedule, vision_schedule })
     }
 
     fn next_stable_id(&mut self) -> StableId {
@@ -201,7 +208,7 @@ impl Simulation {
                 Faction(def.faction.clone()),
                 Vision { radius: def.sight_radius },
             ),
-            (BlocksMovement, Intent::default(), AutoTravel::default()),
+            (BlocksMovement, Intent::default(), AutoTravel::default(), Viewshed::default()),
         ));
         if player_controlled {
             e.insert(DirectPlayerControl);
@@ -276,6 +283,24 @@ impl Simulation {
         self.world.resource::<WorldSeed>().0
     }
 
+    /// What the player's side currently sees and has explored.
+    pub fn player_vision(&self) -> &PlayerVision {
+        self.world.resource::<PlayerVision>()
+    }
+
+    pub fn is_visible(&self, pos: GridPos) -> bool {
+        self.player_vision().is_visible(pos)
+    }
+
+    pub fn is_explored(&self, pos: GridPos) -> bool {
+        self.player_vision().is_explored(pos)
+    }
+
+    /// Recompute viewsheds and player visibility now (normally done automatically by `advance`).
+    pub fn refresh_vision(&mut self) {
+        self.vision_schedule.run(&mut self.world);
+    }
+
     /// The first (lowest stable id) player-controlled entity, alive or dead.
     pub fn player(&mut self) -> Option<Entity> {
         self.world
@@ -297,6 +322,7 @@ impl Simulation {
     /// Run actor turns until player input is needed (or another stop condition, see [`AdvanceOutcome`]).
     pub fn advance(&mut self) -> AdvanceOutcome {
         for _ in 0..MAX_TURNS_PER_ADVANCE {
+            self.vision_schedule.run(&mut self.world);
             if self.all_players_dead() {
                 self.world.resource_mut::<PlayerCommands>().0.clear();
                 return AdvanceOutcome::PlayerDead;
@@ -378,6 +404,7 @@ impl Simulation {
     /// All positioned entities, items first then creatures, each ordered by stable id.
     pub fn entity_views(&mut self) -> Vec<EntityView> {
         let player_faction = self.player().and_then(|p| self.world.get::<Faction>(p).cloned());
+        let vision = self.world.resource::<PlayerVision>().clone();
         let mut views: Vec<EntityView> = self
             .world
             .query::<(
@@ -409,6 +436,7 @@ impl Simulation {
                     _ => false,
                 },
                 dead,
+                visible: vision.is_visible(*pos),
             })
             .collect();
         views.sort_by_key(|v| (v.is_creature, v.id));
@@ -421,8 +449,15 @@ impl Simulation {
         if !map.in_bounds(pos) {
             return vec!["Nothing but the edge of the world.".to_string()];
         }
+        if !self.is_explored(pos) {
+            return vec!["You haven't explored there.".to_string()];
+        }
         let biome_name = self.biome().name.clone();
-        let mut lines = vec![format!("{} ({biome_name})", capitalize_first(map.get(pos).label()))];
+        let tile_label = capitalize_first(map.get(pos).label());
+        if !self.is_visible(pos) {
+            return vec![format!("{tile_label} ({biome_name}) — remembered; you can't see it right now.")];
+        }
+        let mut lines = vec![format!("{tile_label} ({biome_name})")];
         let content = self.content().clone();
         for view in self.entity_views().into_iter().filter(|v| v.pos == pos) {
             let mut line = view.name.clone();

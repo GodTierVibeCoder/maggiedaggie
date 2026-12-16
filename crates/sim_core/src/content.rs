@@ -253,6 +253,10 @@ pub struct BiomeRoles {
     pub floor: PaletteIndex,
     pub floor_alt: PaletteIndex,
     pub wall: PaletteIndex,
+    /// Explored-but-not-currently-visible floor (fog of war stays inside the palette).
+    pub floor_remembered: PaletteIndex,
+    /// Explored-but-not-currently-visible wall.
+    pub wall_remembered: PaletteIndex,
     pub stairs_down: PaletteIndex,
     pub ui_background: PaletteIndex,
     pub ui_panel: PaletteIndex,

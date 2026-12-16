@@ -3,6 +3,7 @@
 
 use crate::components::*;
 use crate::events::{EventQueue, MessageLog, SimEvent};
+use crate::fov::{TileSet, compute_fov};
 use crate::grid::{Direction, GridPos, TileMap};
 use crate::rng::SimRng;
 use bevy_ecs::prelude::*;
@@ -25,6 +26,62 @@ pub struct TurnOutcome {
     pub spent: bool,
 }
 
+/// What the player's side can see right now, and every cell it has ever seen on this map.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct PlayerVision {
+    pub visible: TileSet,
+    pub explored: TileSet,
+    /// False when no entity has `DirectPlayerControl` (e.g. spectating); callers then treat
+    /// everything as visible.
+    pub has_player: bool,
+}
+
+impl PlayerVision {
+    pub fn for_map(map: &TileMap) -> Self {
+        Self { visible: TileSet::for_map(map), explored: TileSet::for_map(map), has_player: false }
+    }
+
+    pub fn is_visible(&self, pos: GridPos) -> bool {
+        !self.has_player || self.visible.contains(pos)
+    }
+
+    pub fn is_explored(&self, pos: GridPos) -> bool {
+        !self.has_player || self.explored.contains(pos)
+    }
+}
+
+/// Refresh stale viewsheds, then rebuild the player's visible set and grow explored memory.
+/// Creatures don't block sight, so a viewshed only goes stale when its owner moves, its
+/// radius changes, or the terrain changes.
+pub fn update_vision(
+    map: Res<TileMap>,
+    mut seers: Query<(&GridPos, &Vision, &mut Viewshed, Has<DirectPlayerControl>)>,
+    mut player_vision: ResMut<PlayerVision>,
+) {
+    let map_changed = map.is_changed();
+    let PlayerVision { visible, explored, has_player } = &mut *player_vision;
+    if map_changed {
+        *visible = TileSet::for_map(&map);
+        if explored.is_empty() {
+            *explored = TileSet::for_map(&map);
+        }
+    }
+    visible.clear();
+    *has_player = false;
+    for (pos, vision, mut viewshed, is_player) in &mut seers {
+        let key = (*pos, vision.radius);
+        if map_changed || viewshed.computed_for != Some(key) {
+            viewshed.visible = compute_fov(&map, *pos, vision.radius);
+            viewshed.computed_for = Some(key);
+        }
+        if is_player {
+            visible.union_with(&viewshed.visible);
+            *has_player = true;
+        }
+    }
+    explored.union_with(visible);
+}
+
 /// Time passes: every living actor gains energy.
 pub fn grant_energy(mut time: ResMut<GameTime>, mut actors: Query<&mut Energy, Without<Dead>>) {
     time.ticks += 1;
@@ -41,7 +98,7 @@ pub fn decide_auto_travel(
     time: Res<GameTime>,
     mut log: ResMut<MessageLog>,
     mut players: Query<
-        (&GridPos, &Faction, Option<&Vision>, &mut Intent, &mut AutoTravel),
+        (&GridPos, &Faction, Option<&Viewshed>, &mut Intent, &mut AutoTravel),
         (With<DirectPlayerControl>, Without<Dead>),
     >,
     others: Query<
@@ -50,7 +107,7 @@ pub fn decide_auto_travel(
     >,
 ) {
     let Some(actor) = current.0 else { return };
-    let Ok((pos, faction, vision, mut intent, mut travel)) = players.get_mut(actor) else { return };
+    let Ok((pos, faction, viewshed, mut intent, mut travel)) = players.get_mut(actor) else { return };
     if intent.0.is_some() {
         return;
     }
@@ -61,12 +118,10 @@ pub fn decide_auto_travel(
         return;
     }
 
-    let radius = vision.map_or(0, |v| v.radius);
+    let sees = |p: GridPos| viewshed.is_some_and(|v| v.visible.contains(p));
     let spotted = others
         .iter()
-        .filter(|(p, f, _, _, hostile)| {
-            *hostile && f.0 != faction.0 && pos.chebyshev(**p) <= radius && map.line_of_sight(pos, **p)
-        })
+        .filter(|(p, f, _, _, hostile)| *hostile && f.0 != faction.0 && sees(**p))
         .min_by_key(|(p, _, _, id, _)| (pos.chebyshev(**p), **id));
     if let Some((_, _, name, _, _)) = spotted {
         log.push(time.ticks, format!("You stop: you spot the {}.", name.0));
@@ -91,11 +146,11 @@ pub fn decide_ai_action(
     current: Res<CurrentActor>,
     map: Res<TileMap>,
     mut rng: ResMut<SimRng>,
-    mut ai: Query<(&GridPos, &Faction, &Vision, &mut Intent), (With<HostileAi>, Without<Dead>)>,
+    mut ai: Query<(&GridPos, &Faction, &Viewshed, &mut Intent), (With<HostileAi>, Without<Dead>)>,
     others: Query<(Entity, &StableId, &GridPos, &Faction), (With<BlocksMovement>, Without<Dead>)>,
 ) {
     let Some(actor) = current.0 else { return };
-    let Ok((pos, faction, vision, mut intent)) = ai.get_mut(actor) else { return };
+    let Ok((pos, faction, viewshed, mut intent)) = ai.get_mut(actor) else { return };
     if intent.0.is_some() {
         return;
     }
@@ -103,9 +158,7 @@ pub fn decide_ai_action(
 
     let target = others
         .iter()
-        .filter(|(e, _, p, f)| {
-            *e != actor && f.0 != faction.0 && pos.chebyshev(**p) <= vision.radius && map.line_of_sight(pos, **p)
-        })
+        .filter(|(e, _, p, f)| *e != actor && f.0 != faction.0 && viewshed.visible.contains(**p))
         .min_by_key(|(_, id, p, _)| (pos.chebyshev(**p), **id))
         .map(|(e, _, p, _)| (e, *p));
     let occupied: BTreeSet<GridPos> = others.iter().filter(|(e, ..)| *e != actor).map(|(_, _, p, _)| *p).collect();

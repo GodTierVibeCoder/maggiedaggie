@@ -1,6 +1,7 @@
 //! Flat ECS components. No inheritance: behaviour emerges from which components an entity has.
 
 use crate::content::IntRange;
+use crate::fov::TileSet;
 use crate::grid::{Direction, GridPos};
 use bevy_ecs::prelude::*;
 
@@ -59,6 +60,15 @@ pub struct Faction(pub String);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Vision {
     pub radius: i32,
+}
+
+/// Cells this entity can currently see. Recomputed by `update_vision` whenever the entity
+/// moves, its vision radius changes, or the terrain changes.
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
+pub struct Viewshed {
+    pub visible: TileSet,
+    /// Position and radius the cached `visible` set was computed for.
+    pub computed_for: Option<(GridPos, i32)>,
 }
 
 /// Occupies its cell; other blockers cannot move into it.
