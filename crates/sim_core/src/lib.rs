@@ -42,7 +42,7 @@ pub use components::Action;
 pub use content::{ContentErrors, ContentRegistry, load_mods_dir, load_sources};
 pub use grid::{Direction, GridPos, Tile, TileMap};
 pub use inventory_view::{EquipSlotView, InventoryView, ItemView};
-pub use sim::{AdvanceOutcome, EntityView, SimError, Simulation, WorldConfig};
+pub use sim::{AdvanceOutcome, BackgroundPreset, CharacterSpec, EntityView, SimError, Simulation, WorldConfig, character_backgrounds};
 pub use save::{ReplayLog, SaveError, SaveGame};
 
 /// Re-exported so clients can name `Entity` without depending on `bevy_ecs` directly.

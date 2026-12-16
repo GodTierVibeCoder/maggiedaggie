@@ -6,10 +6,13 @@
 
 #![allow(clippy::result_large_err)]
 
-use frontend::{Frontend, Key as FeKey};
+use frontend::{Frontend, Key as FeKey, SpriteIndexLibrary, default_save_path};
 use godot::global::Key as GKey;
 use godot::prelude::*;
-use sim_core::{GridPos, Tile};
+use sim_core::components::Sex;
+use sim_core::content::{BiomeKind, BiomeRoles, ContentRegistry, ModValidationReport, PhysiqueKind, REFERENCE_PALETTE};
+use sim_core::rng::SimRng;
+use sim_core::{CharacterSpec, GridPos, SaveGame, Tile, WorldConfig, character_backgrounds};
 use std::path::Path;
 
 struct XianluExtension;
@@ -25,10 +28,18 @@ mod tile_code {
     pub const STAIRS_UP: u8 = 4;
 }
 
+struct PreloadedMods {
+    mods_dir: String,
+    content: ContentRegistry,
+    mod_report: ModValidationReport,
+    sprites: SpriteIndexLibrary,
+}
+
 #[derive(GodotClass)]
 #[class(base = RefCounted)]
 pub struct XianluSim {
     fe: Option<Frontend>,
+    preloaded: Option<PreloadedMods>,
     #[base]
     base: Base<RefCounted>,
 }
@@ -36,7 +47,7 @@ pub struct XianluSim {
 #[godot_api]
 impl IRefCounted for XianluSim {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { fe: None, base }
+        Self { fe: None, preloaded: None, base }
     }
 }
 
@@ -98,6 +109,7 @@ fn map_godot_key(code: i64) -> Option<FeKey> {
         GKey::KP_9 => FeKey::Kp9,
         GKey::PERIOD => FeKey::Period,
         GKey::COMMA => FeKey::Comma,
+        GKey::SLASH => FeKey::Slash,
         GKey::SPACE => FeKey::Space,
         GKey::ENTER | GKey::KP_ENTER => FeKey::Enter,
         GKey::ESCAPE => FeKey::Escape,
@@ -106,6 +118,7 @@ fn map_godot_key(code: i64) -> Option<FeKey> {
         GKey::PAGEDOWN => FeKey::PageDown,
         GKey::BRACKETLEFT => FeKey::BracketLeft,
         GKey::BRACKETRIGHT => FeKey::BracketRight,
+        GKey::F1 => FeKey::F1,
         GKey::F2 => FeKey::F2,
         GKey::F3 => FeKey::F3,
         GKey::F5 => FeKey::F5,
@@ -115,8 +128,375 @@ fn map_godot_key(code: i64) -> Option<FeKey> {
     })
 }
 
+fn dict_roles(r: BiomeRoles) -> Dictionary {
+    let mut d = Dictionary::new();
+    for (name, slot) in [
+        ("floor", r.floor),
+        ("floor_alt", r.floor_alt),
+        ("wall", r.wall),
+        ("floor_remembered", r.floor_remembered),
+        ("wall_remembered", r.wall_remembered),
+        ("stairs_down", r.stairs_down),
+        ("ui_background", r.ui_background),
+        ("ui_panel", r.ui_panel),
+        ("ui_text", r.ui_text),
+        ("ui_text_dim", r.ui_text_dim),
+        ("ui_highlight", r.ui_highlight),
+        ("ui_danger", r.ui_danger),
+    ] {
+        d.set(name, slot.0 as i64);
+    }
+    d
+}
+
+fn title_palette_and_roles(content: &ContentRegistry) -> Option<(&[sim_core::content::Rgb8], BiomeRoles, &str)> {
+    let biome = content
+        .biomes
+        .values()
+        .find(|b| b.kind == BiomeKind::Settlement)
+        .or_else(|| content.biomes.values().next())?;
+    Some((biome.palette.as_slice(), biome.roles, biome.name.as_str()))
+}
+
+fn title_ui_slots(pre: Option<&PreloadedMods>) -> (u8, u8, u8, u8) {
+    if let Some(p) = pre
+        && let Some((_, r, _)) = title_palette_and_roles(&p.content)
+    {
+        (r.ui_text.0, r.ui_text_dim.0, r.ui_highlight.0, r.ui_danger.0)
+    } else {
+        (31, 10, 29, 26)
+    }
+}
+
+fn dict_str(spec: &Dictionary, key: &str) -> String {
+    spec.get(key)
+        .and_then(|v| v.try_to::<GString>().ok())
+        .map(|s| s.to_string())
+        .unwrap_or_default()
+}
+
+fn dict_bool(spec: &Dictionary, key: &str, default: bool) -> bool {
+    spec.get(key).and_then(|v| v.try_to::<bool>().ok()).unwrap_or(default)
+}
+
+fn dict_i64(spec: &Dictionary, key: &str, default: i64) -> i64 {
+    spec.get(key).and_then(|v| v.try_to::<i64>().ok()).unwrap_or(default)
+}
+
 #[godot_api]
 impl XianluSim {
+    fn ensure_preloaded(&mut self, mods_dir: &str) -> Result<&PreloadedMods, String> {
+        let needs_load = self.preloaded.as_ref().is_none_or(|p| p.mods_dir != mods_dir);
+        if needs_load {
+            let path = Path::new(mods_dir);
+            let (content, mod_report) = sim_core::content::load_mods_dir_resilient(path).map_err(|e| e.to_string())?;
+            let sprites = match content.palettes.get(REFERENCE_PALETTE) {
+                Some(reference) => SpriteIndexLibrary::load(path, &reference.colors),
+                None => SpriteIndexLibrary::default(),
+            };
+            self.preloaded = Some(PreloadedMods {
+                mods_dir: mods_dir.to_string(),
+                content,
+                mod_report,
+                sprites,
+            });
+        }
+        Ok(self.preloaded.as_ref().expect("preloaded just populated"))
+    }
+
+    #[func]
+    fn preload_mods(&mut self, mods_dir: GString) -> GString {
+        match self.ensure_preloaded(&mods_dir.to_string()) {
+            Ok(_) => GString::new(),
+            Err(e) => GString::from(e.as_str()),
+        }
+    }
+
+    #[func]
+    fn title_info(&mut self, mods_dir: GString) -> Dictionary {
+        let mut d = Dictionary::new();
+        let mods_str = mods_dir.to_string();
+        if self.ensure_preloaded(&mods_str).is_err() {
+            return d;
+        }
+        let pre = self.preloaded.as_ref().expect("loaded");
+        if let Some((colors, roles, biome_name)) = title_palette_and_roles(&pre.content) {
+            let pcols: Vec<Color> = colors.iter().map(|c| color(*c)).collect();
+            d.set("palette", PackedColorArray::from(pcols.as_slice()));
+            d.set("roles", dict_roles(roles));
+            d.set("biome_name", GString::from(biome_name));
+        }
+        d.set("mod_count", pre.mod_report.loaded_mods.len() as i64);
+        d.set("mod_errors", pre.mod_report.errors.len() as i64);
+
+        let save_path = default_save_path(Path::new(&mods_str));
+        let mut has_quicksave = false;
+        let mut quicksave_summary = String::new();
+        if save_path.exists()
+            && let Ok(save) = SaveGame::read_from(&save_path)
+        {
+            has_quicksave = true;
+            let pname = save
+                .entities
+                .iter()
+                .find(|e| e.player || e.commander_cursor)
+                .and_then(|e| e.name.as_deref())
+                .unwrap_or("Wanderer");
+            quicksave_summary = format!("{pname} · Turn {} · {}", save.ticks, save.zone_name);
+        }
+        d.set("has_quicksave", has_quicksave);
+        d.set("quicksave_summary", GString::from(quicksave_summary.as_str()));
+        d
+    }
+
+    #[func]
+    fn mod_report_preview(&self) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(pre) = self.preloaded.as_ref() else { return d };
+        let (t, dm, h, dg) = title_ui_slots(Some(pre));
+        let (text, dim, hi, danger) = (t as i64, dm as i64, h as i64, dg as i64);
+        let r = &pre.mod_report;
+        d.set(
+            "title",
+            GString::from(format!("Mod Load & Validation Report ({} loaded, {} error(s))", r.loaded_mods.len(), r.errors.len()).as_str()),
+        );
+        d.set("footer", GString::from("Esc or Close to return"));
+        let mut lines = Array::new();
+        let push_line = |lines: &mut Array<Dictionary>, txt: String, slot: i64| {
+            let mut row = Dictionary::new();
+            row.set("text", GString::from(txt.as_str()));
+            row.set("slot", slot);
+            lines.push(&row);
+        };
+        push_line(&mut lines, "Loaded Mods (in dependency order):".to_string(), hi);
+        for m in &r.loaded_mods {
+            let deps = if m.dependencies.is_empty() {
+                String::new()
+            } else {
+                format!(" [requires: {}]", m.dependencies.join(", "))
+            };
+            let desc = if m.description.is_empty() { String::new() } else { format!(" — {}", m.description) };
+            push_line(&mut lines, format!("  {} v{} ({}){deps}{desc}", m.name, m.version, m.id), text);
+        }
+        if !r.quarantined_mods.is_empty() {
+            push_line(&mut lines, String::new(), text);
+            push_line(&mut lines, format!("Quarantined Mods: {}", r.quarantined_mods.join(", ")), danger);
+        }
+        push_line(&mut lines, String::new(), text);
+        push_line(&mut lines, "Validation Errors:".to_string(), if r.errors.is_empty() { hi } else { danger });
+        if r.errors.is_empty() {
+            push_line(&mut lines, "  All mod files passed validation with 0 errors.".to_string(), text);
+        } else {
+            for e in &r.errors {
+                push_line(&mut lines, format!("  {e}"), danger);
+            }
+        }
+        if !r.overrides.is_empty() {
+            push_line(&mut lines, String::new(), text);
+            push_line(&mut lines, "Definition Overrides:".to_string(), hi);
+            for o in r.overrides.iter().take(12) {
+                push_line(&mut lines, format!("  {o}"), dim);
+            }
+        }
+        d.set("lines", lines);
+        d
+    }
+
+    #[func]
+    fn controls_preview(&self) -> Dictionary {
+        let mut d = Dictionary::new();
+        let (text, dim, hi, _) = title_ui_slots(self.preloaded.as_ref());
+        let m = frontend::ui::build_controls_modal(hi, text, dim);
+        d.set("title", GString::from(m.title.as_str()));
+        d.set("footer", GString::from(m.footer.as_str()));
+        let mut lines = Array::new();
+        for (text, slot) in m.lines {
+            let mut r = Dictionary::new();
+            r.set("text", GString::from(text.as_str()));
+            r.set("slot", slot as i64);
+            lines.push(&r);
+        }
+        d.set("lines", lines);
+        d
+    }
+
+    #[func]
+    fn character_options(&self) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(pre) = self.preloaded.as_ref() else { return d };
+        let reg = &pre.content;
+
+        let mut bgs = Array::new();
+        for bg in character_backgrounds() {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(bg.id));
+            item.set("name", GString::from(bg.name));
+            item.set("description", GString::from(bg.description));
+            bgs.push(&item);
+        }
+        d.set("backgrounds", bgs);
+
+        let mut roots: Vec<_> = reg.spirit_roots.values().filter(|r| r.progress_percent > 0).collect();
+        roots.sort_by_key(|r| (r.progress_percent, r.id.as_str()));
+        let mut root_arr = Array::new();
+        for r in roots {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(r.id.as_str()));
+            item.set("name", GString::from(r.name.as_str()));
+            item.set("description", GString::from(r.description.as_str()));
+            item.set("progress_percent", r.progress_percent as i64);
+            let elems: Vec<&str> = r.elements.iter().map(|e| e.label()).collect();
+            item.set("elements", GString::from(elems.join(", ").as_str()));
+            root_arr.push(&item);
+        }
+        d.set("spirit_roots", root_arr);
+
+        let mut trait_arr = Array::new();
+        for t in reg.traits.values() {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(t.id.as_str()));
+            item.set("name", GString::from(t.name.as_str()));
+            item.set("description", GString::from(t.description.as_str()));
+            item.set("excludes", GString::from(t.excludes.join(",")));
+            trait_arr.push(&item);
+        }
+        d.set("traits", trait_arr);
+
+        let mut phys_arr = Array::new();
+        for p in reg.physiques.values() {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(p.id.as_str()));
+            item.set("name", GString::from(p.name.as_str()));
+            let kind_str = match p.kind {
+                PhysiqueKind::Physique => "physique",
+                PhysiqueKind::Bloodline => "bloodline",
+            };
+            item.set("kind", GString::from(kind_str));
+            item.set("badge", GString::from(p.badge.as_str()));
+            item.set("description", GString::from(p.description.as_str()));
+            phys_arr.push(&item);
+        }
+        d.set("physiques", phys_arr);
+        d
+    }
+
+    #[func]
+    fn roll_random_name(&self, seed: i64) -> GString {
+        let Some(pre) = self.preloaded.as_ref() else { return GString::from("Lin Wei") };
+        let Some(pool) = pre.content.name_pools.get("jianghu_person") else {
+            return GString::from("Lin Wei");
+        };
+        let mut rng = SimRng::derive(seed as u64, 0x4E41_4D45);
+        GString::from(sim_core::names::generate(pool, &mut rng).as_str())
+    }
+
+    #[func]
+    fn preview_character_portrait(&self, world_seed: i64, portrait_seed: i64, sex: GString, age: i32, physique: GString) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(pre) = self.preloaded.as_ref() else { return d };
+        let sex_val = if sex.to_string().eq_ignore_ascii_case("female") { Sex::Female } else { Sex::Male };
+        let phys_s = physique.to_string();
+        let phys_opt = (!phys_s.is_empty() && phys_s != "none").then_some(phys_s.as_str());
+        if let Some((size, rgba)) = sim_core::portrait::preview_rgba(
+            &pre.content,
+            world_seed as u64,
+            portrait_seed as u64,
+            sex_val,
+            age.max(1) as u32,
+            phys_opt,
+        ) {
+            d.set("size", size as i64);
+            d.set("rgba", PackedByteArray::from(rgba.as_slice()));
+        }
+        d
+    }
+
+    #[func]
+    fn start_custom_game(&mut self, mods_dir: GString, spec: Dictionary) -> GString {
+        let mods_str = mods_dir.to_string();
+        if let Err(e) = self.ensure_preloaded(&mods_str) {
+            return GString::from(e.as_str());
+        }
+        let pre = self.preloaded.as_ref().expect("preloaded");
+
+        let seed = dict_i64(&spec, "seed", 1) as u64;
+        let biome_s = dict_str(&spec, "biome");
+        let biome = (!biome_s.is_empty()).then_some(biome_s);
+        let permadeath = dict_bool(&spec, "permadeath", false);
+        let sect_mode = dict_bool(&spec, "sect_mode", false);
+        let load_quicksave = dict_bool(&spec, "load_quicksave", false);
+
+        let custom_char = if load_quicksave {
+            None
+        } else {
+            let name_s = dict_str(&spec, "name");
+            let sex_s = dict_str(&spec, "sex");
+            let sex = if sex_s.eq_ignore_ascii_case("female") {
+                Some(Sex::Female)
+            } else if sex_s.eq_ignore_ascii_case("male") {
+                Some(Sex::Male)
+            } else {
+                None
+            };
+            let age_val = dict_i64(&spec, "age", 0);
+            let age = (age_val > 0).then_some(age_val as u32);
+            let root_s = dict_str(&spec, "spirit_root");
+            let spirit_root = (!root_s.is_empty() && root_s != "random").then_some(root_s);
+            let traits_csv = dict_str(&spec, "traits");
+            let traits: Vec<String> = traits_csv
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect();
+            let phys_s = dict_str(&spec, "physique");
+            let physique = if phys_s.is_empty() || phys_s == "random" {
+                None
+            } else {
+                Some(phys_s)
+            };
+            let portrait_seed = dict_i64(&spec, "portrait_seed", -1);
+            let portrait_seed = (portrait_seed >= 0).then_some(portrait_seed as u64);
+            let bg_s = dict_str(&spec, "background");
+            let background = (!bg_s.is_empty()).then_some(bg_s);
+            Some(CharacterSpec {
+                name: (!name_s.trim().is_empty()).then(|| name_s.trim().to_string()),
+                sex,
+                age,
+                spirit_root,
+                traits,
+                physique,
+                portrait_seed,
+                background,
+            })
+        };
+
+        let config = WorldConfig {
+            seed,
+            biome,
+            protagonist: "wanderer".to_string(),
+            sect_mode,
+            character: custom_char,
+        };
+        let save_path = default_save_path(Path::new(&mods_str));
+        match Frontend::from_preloaded(
+            pre.content.clone(),
+            pre.mod_report.clone(),
+            pre.sprites.clone(),
+            save_path,
+            config,
+            permadeath,
+            load_quicksave,
+            false,
+        ) {
+            Ok(fe) => {
+                self.fe = Some(fe);
+                GString::new()
+            }
+            Err(e) => GString::from(e.as_str()),
+        }
+    }
+
     /// Configure and start a session. Returns "" on success, or an error string.
     #[func]
     fn configure(
@@ -128,12 +508,21 @@ impl XianluSim {
         load_quicksave: bool,
         open_profile: bool,
     ) -> GString {
+        let mods_str = mods_dir.to_string();
+        if let Err(e) = self.ensure_preloaded(&mods_str) {
+            return GString::from(e.as_str());
+        }
+        let pre = self.preloaded.as_ref().expect("preloaded");
         let biome_str = biome.to_string();
         let biome_override = (!biome_str.is_empty()).then_some(biome_str);
-        match Frontend::load(
-            Path::new(&mods_dir.to_string()),
-            seed as u64,
-            biome_override,
+        let config = WorldConfig { seed: seed as u64, biome: biome_override, ..Default::default() };
+        let save_path = default_save_path(Path::new(&mods_str));
+        match Frontend::from_preloaded(
+            pre.content.clone(),
+            pre.mod_report.clone(),
+            pre.sprites.clone(),
+            save_path,
+            config,
             permadeath,
             load_quicksave,
             open_profile,
@@ -149,6 +538,26 @@ impl XianluSim {
     #[func]
     fn revision(&self) -> i64 {
         self.fe.as_ref().map_or(0, |fe| fe.ui_revision() as i64)
+    }
+
+    #[func]
+    fn sim_revision(&self) -> i64 {
+        self.fe.as_ref().map_or(0, |fe| fe.game.revision as i64)
+    }
+
+    #[func]
+    fn trigger_ui_action(&mut self, action: GString) {
+        if let Some(fe) = self.fe.as_mut() {
+            fe.trigger_action(&action.to_string());
+        }
+    }
+
+    #[func]
+    fn hover_summary(&mut self, tx: i32, ty: i32) -> GString {
+        match self.fe.as_mut() {
+            Some(fe) => GString::from(fe.hover_summary(tx, ty).as_str()),
+            None => GString::new(),
+        }
     }
 
     #[func]
@@ -251,7 +660,10 @@ impl XianluSim {
             d.set("palette_index", v.palette_index as i64);
             d.set("is_player", v.is_player);
             d.set("is_creature", v.is_creature);
+            d.set("hostile", v.hostile);
             d.set("dead", v.dead);
+            d.set("hp", v.health.map_or(-1, |(hp, _)| hp));
+            d.set("max_hp", v.health.map_or(-1, |(_, max)| max));
             out.push(&d);
         }
         out
@@ -300,26 +712,8 @@ impl XianluSim {
 
     #[func]
     fn roles(&self) -> Dictionary {
-        let mut d = Dictionary::new();
-        let Some(fe) = self.fe.as_ref() else { return d };
-        let r = fe.game.palette_roles();
-        for (name, slot) in [
-            ("floor", r.floor),
-            ("floor_alt", r.floor_alt),
-            ("wall", r.wall),
-            ("floor_remembered", r.floor_remembered),
-            ("wall_remembered", r.wall_remembered),
-            ("stairs_down", r.stairs_down),
-            ("ui_background", r.ui_background),
-            ("ui_panel", r.ui_panel),
-            ("ui_text", r.ui_text),
-            ("ui_text_dim", r.ui_text_dim),
-            ("ui_highlight", r.ui_highlight),
-            ("ui_danger", r.ui_danger),
-        ] {
-            d.set(name, slot.0 as i64);
-        }
-        d
+        let Some(fe) = self.fe.as_ref() else { return Dictionary::new() };
+        dict_roles(fe.game.palette_roles())
     }
 
     #[func]

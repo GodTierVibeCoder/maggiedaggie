@@ -360,14 +360,17 @@ pub fn step_background_days(world: &mut World, days: u32) {
     if days == 0 {
         return;
     }
-    let reg = world.resource::<ContentRegistry>().clone();
-    let mortal_realms: Vec<(String, u32)> = reg
-        .realm_ladder()
-        .into_iter()
-        .filter(|r| r.tier == Tier::Mortal)
-        .map(|r| (r.name.clone(), r.lifespan))
-        .collect();
-    let name_pool = reg.name_pools.get("jianghu_person").cloned();
+    let (mortal_realms, name_pool) = {
+        let reg = world.resource::<ContentRegistry>();
+        let mortal_realms: Vec<(String, u32)> = reg
+            .realm_ladder()
+            .into_iter()
+            .filter(|r| r.tier == Tier::Mortal)
+            .map(|r| (r.name.clone(), r.lifespan))
+            .collect();
+        let name_pool = reg.name_pools.get("jianghu_person").cloned();
+        (mortal_realms, name_pool)
+    };
     let cur_tick = world.resource::<GameTime>().ticks;
 
     let mut announcements: Vec<String> = Vec::new();

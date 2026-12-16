@@ -1,41 +1,43 @@
-# Playing Xianlu (test build)
+# Playing Xianlu
 
 Double-click **xianlu.exe**, or the **Play Xianlu** shortcut in the project folder.
-The window title shows the build (commit + date), so you can tell which version you're on.
-Your quicksave lives in `saves/` next to the game and is kept when the build updates.
+The window title shows the build (commit + date), and your quicksave lives in `saves/` next to the game and persists across builds.
 
-You start as a young wanderer in a **river village** built over the mouth of a three-floor
-**secret realm**. Talk to the villagers, then take the cave stairs down: explore, fight,
-cultivate, and defeat the guardian on the last floor to conquer the realm.
+## Title Screen, Character Creation & Settings
 
-The game is **unforgiving if you're unprepared**: carry healing, meditate to full before a
-breakthrough, and don't be afraid to retreat up the stairs. Luck can save you, too.
+From the **Title Screen** (`仙 路 · XIANLU`) you can:
+- **Continue Journey** from your latest quicksave (when available).
+- **New Journey — Character Creation**: customize your Name, Sex, Age, 32×32 pixel-art portrait, Starting Origin (e.g. *River Wanderer*, *Fallen Clan Scion*, *Valley Apothecary*, *Sword-Sect Dropout*, *Demonic Cult Escapee*, *Wandering Banner-Bearer*), Spirit Root, two compatible Personality Traits, optional Innate Physique / Bloodline, Starting Mode (*Wanderer* or *Sect Founder*), Death Mode (*Checkpoint & Lineage* vs *Permadeath*), and World Seed.
+- **Found a Sect — Colony Mode**: start immediately in colony-focus management.
+- **Controls & Cultivation Guide (`?` / `F1`)**: view every keybinding and game mechanic at any time, from the Title Screen, the Top Action Bar button **`[Controls (?)]`**, or pressing `?` / `F1` in game.
+- **Settings**: adjust Window Mode, UI Text Size, Default Map Zoom, Key Hold Repeat Speed, Map Health Bars, Top Quick-Action Toolbar, Tile Hover Summary, and Default Permadeath (`user://settings.cfg`).
 
 ## Controls
 
-| Action | Keys | Mouse |
+| Action | Keys | Mouse / Toolbar |
 |---|---|---|
-| Move / attack | WASD + QEZC, arrows, hjklyubn, numpad (bumping peaceful people never attacks) | right-click a tile → Walk here / Attack |
-| Talk / give a gift | look (`x`) at someone adjacent, Enter | right-click an adjacent person → Talk to / Give … |
-| Wait | `.` or Space | own tile → Wait a turn |
-| Pick up | `g` or `,` | own tile → Pick up … |
-| Inventory | `i` (letters pick an item, PgUp/PgDn pages, Esc closes) | own tile → Inventory… |
-| Character profile | `f` | own tile → Character profile… / right-click anyone → Profile of … |
-| Look around | `x` (Enter opens the tile menu, `t` travels) | right-click → Inspect |
-| Meditate (restore qi and HP, then cultivate) | `m` | own tile → Meditate |
-| Cultivation menu (breakthrough, techniques) | `v` | own tile → Cultivation… |
-| Use technique 1-9 | `1`-`9` then aim (Tab cycles targets) | aim with the mouse, left-click |
-| Auto-explore | `o` | own tile → Explore |
-| Auto-collect rules | `p` | own tile → Auto-collect rules… |
-| Stairs down / up | `>` / `<` | stand on stairs → Descend / Climb |
-| Save / load | F2 / F3 | Esc menu |
-| New world | F5 | Esc menu |
-| Menus | 1-9 / 0, or arrows + Enter, PgUp/PgDn, Esc | click, mouse wheel |
+| Move / attack | `WASD+QEZC`, arrows, `hjklyubn`, numpad | Left-click tile to walk; Right-click tile for menu |
+| Wait | `.` or `Space` | Own tile → Wait a turn |
+| Pick up | `g` or `,` | Own tile → Pick up … |
+| Inventory & Relics | `i` (`a-z` picks item, `PgUp`/`PgDn` pages) | `[Inv (i)]` button; Refine/Inscribe/Socket/Blood-Bind in item menu |
+| Character profile & Meridians | `f` | `[Profile (f)]` button or right-click creature |
+| Look / Inspect | `x` (`Enter` menu, `t` travel) | Right-click tile → Inspect; hover tile for quick summary |
+| Meditate / Cultivation | `m` / `v` (breakthrough, 1y/5y Seclusion) | `[Med (m)]` / `[Cult (v)]` buttons |
+| Techniques 1–9 | `1`–`9` then aim (`Tab` cycles targets) | Left-click to cast; Right-click / `Esc` cancels |
+| Crafting & Alchemy | `r` (pills, forging, arrays, herbs, puppets, beast taming) | `[Craft (r)]` button |
+| Family, Romance & Succession | `t` | `[Clan (t)]` button; Right-click adjacent NPC to court, swear bonds, marry |
+| Jianghu Overworld / Chronicles | `Tab` / `F7` | `[Overworld (Tab)]` / `[Chronicles (F7)]` buttons |
+| Sect Mode (Colony) | `F6` (Right-click tiles to designate facilities) | `[Sect (F6)]` button |
+| Heavenly Court & Planes | `]` (Tribulation Ascension, Celestial Exam, Offices, Edicts) | `[Court (])]` button |
+| Auto-explore / Auto-collect | `o` / `p` | Own tile menu |
+| Stairs down / up | `>` / `<` | Stand on stairs → Descend / Climb |
+| Controls Guide | `?` or `F1` | **`[Controls (?)]`** button or Title Screen |
+| Mod Validation Report | `[` | Title Screen or `Esc` System Menu |
+| Save / Load / New World | `F2` / `F3` / `F5` | `[Save (F2)]` / `Esc` System Menu |
+| Zoom Camera | `-` / `+` | Mouse wheel |
 
-## Tips
+## Launch Options
 
-- Meditate when hurt. Kills grant insight toward your next cultivation stage.
-- At the bottleneck of a realm, fill your qi and attempt a breakthrough (`v`). Failure causes a
-  qi deviation: it hurts, halves your progress, and may mutate you, for better or worse.
-- Wear what you find. Heaven-opening pills improve breakthrough odds.
-- Launch options (pass after `--` if launching `xianlu.exe` from terminal): `--seed=<n>`, `--biome=weeping_jade_caverns|fallen_immortal_ruins`, `--permadeath`, `--load`, `--profile`.
+Pass after `--` when launching `xianlu.exe` from terminal:
+- `--seed=<n>`, `--biome=weeping_jade_caverns|fallen_immortal_ruins`, `--permadeath`, `--load`, `--profile`
+- `--skip-title`, `--screen=title|charcreate|settings|controls|game`, `--screenshot=<path.png>`

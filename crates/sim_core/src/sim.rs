@@ -17,6 +17,102 @@ use std::fmt;
 /// Upper bound on actor turns processed by one [`Simulation::advance`] call.
 pub const MAX_TURNS_PER_ADVANCE: u32 = 10_000;
 
+/// Optional protagonist customisation applied deterministically right after spawn.
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct CharacterSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sex: Option<Sex>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spirit_root: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub traits: Vec<String>,
+    /// `None` keeps default roll; `Some("")` or `Some("none")` forces no physique; `Some(id)` grants `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub physique: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portrait_seed: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+}
+
+/// Curated starting origin selectable during character creation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BackgroundPreset {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub description: &'static str,
+    pub replace_weapon: Option<&'static str>,
+    pub equip_armor: &'static [&'static str],
+    pub items: &'static [&'static str],
+    pub method: Option<&'static str>,
+}
+
+const BACKGROUNDS: [BackgroundPreset; 6] = [
+    BackgroundPreset {
+        id: "river_wanderer",
+        name: "River Wanderer",
+        description: "A humble mortal setting out with a rusted jian, copper cash, and a warm meat bun.",
+        replace_weapon: None,
+        equip_armor: &[],
+        items: &["copper_cash", "meat_bun"],
+        method: None,
+    },
+    BackgroundPreset {
+        id: "fallen_clan",
+        name: "Fallen Clan Scion",
+        description: "Carries a family spirit-iron jian, the Weeping Jade Sutra, and a treasured spirit stone.",
+        replace_weapon: Some("spirit_iron_jian"),
+        equip_armor: &[],
+        items: &["weeping_jade_sutra", "spirit_stone"],
+        method: None,
+    },
+    BackgroundPreset {
+        id: "herbalist_disciple",
+        name: "Valley Apothecary",
+        description: "Wears a padded robe and packs healing pills, qi pills, meridian balm, and Breath of Renewal.",
+        replace_weapon: None,
+        equip_armor: &["padded_robe"],
+        items: &["minor_healing_pill", "qi_gathering_pill", "meridian_mending_pill", "renewal_scroll"],
+        method: None,
+    },
+    BackgroundPreset {
+        id: "rogue_swordsman",
+        name: "Sword-Sect Dropout",
+        description: "Wears a bamboo hat and carries scrolls of Sword Qi and Cloud Step plus a whetstone.",
+        replace_weapon: None,
+        equip_armor: &["bamboo_hat"],
+        items: &["sword_qi_scroll", "cloud_step_scroll", "whetstone"],
+        method: None,
+    },
+    BackgroundPreset {
+        id: "blood_cult_escapee",
+        name: "Demonic Cult Escapee",
+        description: "Trained in the forbidden Blood Furnace Art; carries flying needles and a heaven-opening pill.",
+        replace_weapon: None,
+        equip_armor: &[],
+        items: &["blood_furnace_manual", "flying_needle", "heaven_opening_pill"],
+        method: Some("blood_furnace_art"),
+    },
+    BackgroundPreset {
+        id: "sect_founder_heir",
+        name: "Wandering Banner-Bearer",
+        description: "Prepares for sect building with a padded robe, spirit stones, copper cash, and healing pills.",
+        replace_weapon: None,
+        equip_armor: &["padded_robe"],
+        items: &["spirit_stone", "spirit_stone", "copper_cash", "minor_healing_pill"],
+        method: None,
+    },
+];
+
+/// Built-in protagonist backgrounds available in character creation.
+pub fn character_backgrounds() -> &'static [BackgroundPreset] {
+    &BACKGROUNDS
+}
+
 /// World-generation settings.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WorldConfig {
@@ -28,11 +124,14 @@ pub struct WorldConfig {
     /// Start directly in Sect Mode (`CommanderCursor` + `SettlementJobBoard` + `ColonistAi`).
     #[serde(default)]
     pub sect_mode: bool,
+    /// Optional protagonist customisation applied deterministically after spawning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub character: Option<CharacterSpec>,
 }
 
 impl Default for WorldConfig {
     fn default() -> Self {
-        Self { seed: 0, biome: None, protagonist: "wanderer".to_string(), sect_mode: false }
+        Self { seed: 0, biome: None, protagonist: "wanderer".to_string(), sect_mode: false, character: None }
     }
 }
 
@@ -183,7 +282,10 @@ impl Simulation {
             dungeon.biomes = biomes;
             dungeon.zone_names = zone_names;
         }
-        sim.spawn_creature(&config.protagonist, layout.rooms[0].center(), true)?;
+        let player = sim.spawn_creature(&config.protagonist, layout.rooms[0].center(), true)?;
+        if let Some(spec) = &config.character {
+            sim.apply_character_spec(player, config.seed, spec);
+        }
         sim.populate_floor(&biome, &layout, 0, floors)?;
         if config.sect_mode {
             let _ = sim.found_sect(None);
@@ -306,6 +408,136 @@ impl Simulation {
 
     pub(crate) fn alloc_stable_id_pub(&mut self) -> StableId {
         self.next_stable_id()
+    }
+
+    /// Apply deterministic character-creation choices to the protagonist without touching `SimRng`.
+    fn apply_character_spec(&mut self, player: Entity, world_seed: u64, spec: &CharacterSpec) {
+        if let Some(raw_name) = &spec.name {
+            let trimmed = raw_name.trim();
+            if !trimmed.is_empty() {
+                if let Some(mut dn) = self.world.get_mut::<DisplayName>(player) {
+                    dn.0 = trimmed.to_string();
+                }
+                self.world.entity_mut(player).insert(ProperName);
+            }
+        }
+
+        let mut persona = self.world.get::<Persona>(player).copied().unwrap_or(Persona { sex: Sex::Male, age: 18 });
+        let mut regen_portrait = spec.portrait_seed.is_some();
+        if let Some(sex) = spec.sex {
+            persona.sex = sex;
+            regen_portrait = true;
+        }
+        if let Some(age) = spec.age {
+            persona.age = age.max(1);
+            regen_portrait = true;
+        }
+        if let Some(mut p) = self.world.get_mut::<Persona>(player) {
+            *p = persona;
+        }
+        if regen_portrait {
+            let mut char_rng = SimRng::derive(world_seed ^ splitmix64(spec.portrait_seed.unwrap_or(0)), 0x4348_4152);
+            if let Some(portrait) = crate::portrait::generate(self.content(), persona, &mut char_rng) {
+                self.world.entity_mut(player).insert(portrait);
+            }
+        }
+
+        if let Some(root_id) = &spec.spirit_root
+            && let Some(root_id_owned) = self.content().spirit_roots.get(root_id).filter(|r| r.progress_percent > 0).map(|r| r.id.clone())
+        {
+            self.world.entity_mut(player).insert(SpiritRoot(root_id_owned));
+        }
+
+        if !spec.traits.is_empty() {
+            let mut chosen: Vec<String> = Vec::new();
+            for tid in &spec.traits {
+                let Some(tdef) = self.content().traits.get(tid) else { continue };
+                if chosen.contains(&tdef.id) {
+                    continue;
+                }
+                let conflict = chosen.iter().any(|existing| {
+                    tdef.excludes.contains(existing)
+                        || self.content().traits.get(existing).is_some_and(|o| o.excludes.contains(&tdef.id))
+                });
+                if !conflict {
+                    chosen.push(tdef.id.clone());
+                }
+                if chosen.len() >= 2 {
+                    break;
+                }
+            }
+            if !chosen.is_empty() {
+                self.world.entity_mut(player).insert(PersonalityTraits(chosen));
+            }
+        }
+
+        if let Some(phys_id) = &spec.physique {
+            if phys_id.is_empty() || phys_id == "none" {
+                self.world.entity_mut(player).insert(InnatePhysiques::default());
+            } else if let Some(pid) = self.content().physiques.get(phys_id).map(|p| p.id.clone()) {
+                self.world.entity_mut(player).insert(InnatePhysiques(vec![pid]));
+            }
+        }
+
+        if let Some(bg_id) = &spec.background
+            && let Some(bg) = BACKGROUNDS.iter().find(|b| b.id == bg_id)
+        {
+            if let Some(weapon_id) = bg.replace_weapon
+                && self.content().items.contains_key(weapon_id)
+                && let Ok(new_w) = self.spawn_item_entity(weapon_id, None)
+            {
+                let old_item = self.world.get_mut::<Body>(player).and_then(|mut body| {
+                    let slot = body.parts.iter_mut().find(|p| p.kind == "hand" && !p.internal)?;
+                    slot.equipped.replace(new_w)
+                });
+                if let Some(old) = old_item {
+                    if let Ok(ent) = self.world.get_entity_mut(old) {
+                        ent.despawn();
+                    }
+                } else if let Some(mut inv) = self.world.get_mut::<Inventory>(player) {
+                    inv.items.push(new_w);
+                }
+            }
+            for armor_id in bg.equip_armor {
+                if let Some(kind) = self.content().items.get(*armor_id).and_then(|d| d.equip.clone())
+                    && let Ok(item) = self.spawn_item_entity(armor_id, None)
+                {
+                    let equipped = self.world.get_mut::<Body>(player).is_some_and(|mut body| {
+                        if let Some(part) = body.parts.iter_mut().find(|p| p.kind == kind && !p.internal && p.equipped.is_none()) {
+                            part.equipped = Some(item);
+                            true
+                        } else {
+                            false
+                        }
+                    });
+                    if !equipped && let Some(mut inv) = self.world.get_mut::<Inventory>(player) {
+                        inv.items.push(item);
+                    }
+                }
+            }
+            for item_id in bg.items {
+                if self.content().items.contains_key(*item_id)
+                    && let Ok(item) = self.spawn_item_entity(item_id, None)
+                    && let Some(mut inv) = self.world.get_mut::<Inventory>(player)
+                {
+                    inv.items.push(item);
+                }
+            }
+            if let Some(method_id) = bg.method
+                && self.content().methods.contains_key(method_id)
+                && let Some(mut cult) = self.world.get_mut::<Cultivation>(player)
+            {
+                cult.method = Some(method_id.to_string());
+            }
+        }
+
+        cultivation::recompute_stats(&mut self.world, player);
+        if let Some(mut h) = self.world.get_mut::<Health>(player) {
+            h.current = h.max;
+        }
+        if let Some(mut q) = self.world.get_mut::<Qi>(player) {
+            q.current = q.max;
+        }
     }
 
     /// Spawn a creature from its content definition. Starting-gear rolls use the gameplay RNG.
@@ -769,26 +1001,26 @@ impl Simulation {
     pub fn entity_views(&mut self) -> Vec<EntityView> {
         let cursor_e = self.commander_cursor();
         let player_faction = self.player().and_then(|p| self.world.get::<Faction>(p).cloned());
-        let reg = self.world.resource::<ContentRegistry>().clone();
-        let mut views: Vec<EntityView> = self
-            .world
-            .query::<(
-                Entity,
-                &StableId,
-                &GridPos,
-                &DisplayName,
-                &Appearance,
-                Option<&Health>,
-                Option<&Faction>,
-                Has<DirectPlayerControl>,
-                Has<CreatureKind>,
-                Has<Dead>,
-                Option<&CreatureKind>,
-                Option<&ItemKind>,
-                Has<HostileAi>,
-                Option<&Mutations>,
-                Option<&InnatePhysiques>,
-            )>()
+        let mut query = self.world.query::<(
+            Entity,
+            &StableId,
+            &GridPos,
+            &DisplayName,
+            &Appearance,
+            Option<&Health>,
+            Option<&Faction>,
+            Has<DirectPlayerControl>,
+            Has<CreatureKind>,
+            Has<Dead>,
+            Option<&CreatureKind>,
+            Option<&ItemKind>,
+            Has<HostileAi>,
+            Option<&Mutations>,
+            Option<&InnatePhysiques>,
+        )>();
+        let reg = self.world.resource::<ContentRegistry>();
+        let vision = self.world.resource::<PlayerVision>();
+        let mut views: Vec<EntityView> = query
             .iter(&self.world)
             .map(
                 |(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind, hostile_ai, mutations, physiques)| {
@@ -821,16 +1053,12 @@ impl Simulation {
                             _ => false,
                         },
                         dead,
-                        visible: false,
+                        visible: vision.is_visible(*pos),
                         sprite_tags,
                     }
                 },
             )
             .collect();
-        let vision = self.world.resource::<PlayerVision>();
-        for view in &mut views {
-            view.visible = vision.is_visible(view.pos);
-        }
         views.sort_by_key(|v| (v.is_creature, v.id));
         views
     }

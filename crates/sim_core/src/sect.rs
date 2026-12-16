@@ -552,7 +552,6 @@ pub fn tick_sect(world: &mut World) {
 }
 
 pub(crate) fn promote_and_check_politics(world: &mut World) {
-    let reg = world.resource::<ContentRegistry>().clone();
     let rival_fac = world.resource::<SectState>().rival_faction.clone();
     let patriarch_id = world.resource::<SectState>().patriarch_id;
 
@@ -560,33 +559,36 @@ pub(crate) fn promote_and_check_politics(world: &mut World) {
     let mut promotions: Vec<(Entity, String, SectRank)> = Vec::new();
     let mut patriarch_alive = false;
 
-    for e in world.iter_entities() {
-        let Some(c) = e.get::<ColonistAi>() else { continue };
-        let dead = e.contains::<Dead>();
-        if dead {
-            continue;
-        }
-        let sid = e.get::<StableId>().map(|s| s.0);
-        if sid == patriarch_id && c.rank == SectRank::Patriarch {
-            patriarch_alive = true;
-        }
-        let name = e.get::<DisplayName>().map_or_else(|| "A disciple".to_string(), |n| n.0.clone());
-        if c.rank != SectRank::Patriarch && c.loyalty < 20 {
-            betrayers.push((e.id(), name));
-            continue;
-        }
-        if c.rank != SectRank::Patriarch
-            && let Some(cult) = e.get::<Cultivation>()
-            && let Some(order) = reg.realms.get(&cult.realm).map(|r| r.order)
-        {
-            let target_rank = match order {
-                4.. => SectRank::Elder,
-                3 => SectRank::CoreDisciple,
-                2 => SectRank::InnerDisciple,
-                _ => SectRank::OuterDisciple,
-            };
-            if target_rank > c.rank {
-                promotions.push((e.id(), name, target_rank));
+    {
+        let reg = world.resource::<ContentRegistry>();
+        for e in world.iter_entities() {
+            let Some(c) = e.get::<ColonistAi>() else { continue };
+            let dead = e.contains::<Dead>();
+            if dead {
+                continue;
+            }
+            let sid = e.get::<StableId>().map(|s| s.0);
+            if sid == patriarch_id && c.rank == SectRank::Patriarch {
+                patriarch_alive = true;
+            }
+            let name = e.get::<DisplayName>().map_or_else(|| "A disciple".to_string(), |n| n.0.clone());
+            if c.rank != SectRank::Patriarch && c.loyalty < 20 {
+                betrayers.push((e.id(), name));
+                continue;
+            }
+            if c.rank != SectRank::Patriarch
+                && let Some(cult) = e.get::<Cultivation>()
+                && let Some(order) = reg.realms.get(&cult.realm).map(|r| r.order)
+            {
+                let target_rank = match order {
+                    4.. => SectRank::Elder,
+                    3 => SectRank::CoreDisciple,
+                    2 => SectRank::InnerDisciple,
+                    _ => SectRank::OuterDisciple,
+                };
+                if target_rank > c.rank {
+                    promotions.push((e.id(), name, target_rank));
+                }
             }
         }
     }

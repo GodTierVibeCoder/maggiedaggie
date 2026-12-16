@@ -25,6 +25,7 @@ pub enum PanelKind {
     SectOverview,
     HeavenlyCourt,
     ModReport,
+    Controls,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -101,6 +102,7 @@ pub enum MenuCommand {
     PledgeCourtFaction(u8),
     IssueEdict(u8),
     OpenModReport,
+    OpenControls,
     Close,
 }
 
@@ -278,7 +280,7 @@ pub struct ModalSnapshot {
     pub footer: String,
 }
 
-pub const HELP_NORMAL: &str = "Move: WASD+QEZC/arrows   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Overworld: Tab   Sect: F6   Court: ]   Chronicles: F7   Esc: Menu";
+pub const HELP_NORMAL: &str = "Move: WASD+QEZC/arrows   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Overworld: Tab   Sect: F6   Court: ]   Chronicles: F7   Controls: ?/F1   Esc: Menu";
 pub const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 pub const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
 pub const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";
@@ -899,6 +901,55 @@ pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
             }
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::Controls => build_controls_modal(highlight, text, dim),
+    }
+}
+
+/// Complete categorized keyboard, mouse & gameplay controls guide (shared by Title & in-game UI).
+pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
+    let lines = vec![
+        ("1. Movement, Mouse & Exploration".to_string(), highlight),
+        ("  WASD+QEZC / Arrows / Numpad / Vi (hjklyubn) : Step or bump-attack hostiles (bumps never harm peaceful folk)".to_string(), text),
+        ("  Left-click tile / Auto-explore (o)         : Pathfind to clicked tile or auto-explore floor".to_string(), text),
+        ("  Right-click tile or person                 : Open context-sensitive Actions Menu".to_string(), text),
+        ("  . or Space / > or <                        : Wait 1 turn / Descend or Ascend stairs".to_string(), text),
+        ("  x (Enter for menu, t to travel)            : Look / Inspect mode anywhere in view or memory".to_string(), text),
+        ("  p                                          : Configure Auto-Collect loot rules".to_string(), text),
+        (String::new(), text),
+        ("2. Inventory, Relics & Craftsmanship".to_string(), highlight),
+        ("  g or , / i                                 : Pick up item here / Open Inventory panel".to_string(), text),
+        ("  a-z (or click row in Inventory)            : Wield, wear, consume, throw, drop, or inspect item".to_string(), text),
+        ("  Item Menu (grades & relics)                : Refine (+1..+9), Inscribe, Socket core/stone, Blood-Bind, Commune, Heirloom".to_string(), text),
+        ("  PgUp / PgDn (or [ / ])                     : Turn Inventory pages".to_string(), text),
+        (String::new(), text),
+        ("3. Cultivation, Techniques & Crafting".to_string(), highlight),
+        ("  m                                          : Meditate (restore HP/Qi & gather insight; beware qi bottlenecks)".to_string(), text),
+        ("  v                                          : Cultivation menu (breakthroughs, 1y/5y Seclusion, 3 Paths, wounds)".to_string(), text),
+        ("  1-9 then Tab / Left-click or Enter         : Aim & unleash Technique (Tab cycles hostile targets; Esc/Right-click cancels)".to_string(), text),
+        ("  r                                          : Crafting & Alchemy (pills, forging, arrays, herbs, puppets, beast taming)".to_string(), text),
+        (String::new(), text),
+        ("4. Character, Romance & Clan Lineage".to_string(), highlight),
+        ("  f                                          : Character Profile (32x32 portrait, roots, meridians, physics, wounds)".to_string(), text),
+        ("  Right-click adjacent NPC / Look -> Enter   : Chat, Gift, Spar, Train, Recruit, Swear Bonds, Court, Marry, Child".to_string(), text),
+        ("  t                                          : Clan & Family Tree (heirs, heirlooms, ancestral hall & succession on death)".to_string(), text),
+        (String::new(), text),
+        ("5. Jianghu Overworld, Sect Colony & Immortal Realm".to_string(), highlight),
+        ("  Tab / F7                                   : Overworld Travel between sites / Jianghu Chronicles, Factions & Legends".to_string(), text),
+        ("  F6                                         : Sect Hall & Colony Mode (Commander Cursor, Jobs, Facilities, Sect War)".to_string(), text),
+        ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
+        (String::new(), text),
+        ("6. Camera, System & Modding".to_string(), highlight),
+        ("  Mouse Wheel or - / +                       : Zoom camera out / in".to_string(), text),
+        ("  [                                          : Mod Validation Report & Quarantine diagnostics".to_string(), text),
+        ("  F2 / F3 / F5                               : Quicksave / Quickload / New World".to_string(), text),
+        ("  ? or F1 / Esc                              : Toggle Controls Guide / Open System Menu".to_string(), text),
+        (String::new(), text),
+        ("Survival Tip: Carry healing pills & meridian balm, fill Qi before bottlenecks, and retreat upstairs if outnumbered.".to_string(), dim),
+    ];
+    ModalSnapshot {
+        title: "Xianlu Controls & Cultivation Reference (F1 / ? / Esc to close)".to_string(),
+        lines,
+        footer: "Use mouse wheel to scroll long lists   |   Esc or ? / F1 to close".to_string(),
     }
 }
 
@@ -1100,6 +1151,7 @@ pub fn system_menu(game: &mut Game) -> Vec<MenuItem> {
     if !(dead && game.permadeath) {
         items.push(MenuItem::new("Load game (F3)", MenuCommand::Load));
     }
+    items.push(MenuItem::new("Controls & mechanics guide (F1 / ?)", MenuCommand::OpenControls));
     items.push(MenuItem::new("New world (F5)", MenuCommand::NewWorld));
     if !dead {
         items.push(MenuItem::new("Sect command & colony (F6)", MenuCommand::OpenSectMenu));
@@ -1624,6 +1676,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         },
         MenuCommand::OpenModReport => {
             ui.mode = InputMode::Modal(PanelKind::ModReport);
+            ui.menu = None;
+        }
+        MenuCommand::OpenControls => {
+            ui.mode = InputMode::Modal(PanelKind::Controls);
             ui.menu = None;
         }
         MenuCommand::Close => {}

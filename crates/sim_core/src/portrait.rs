@@ -176,3 +176,30 @@ pub fn roll_physique(reg: &ContentRegistry, rng: &mut SimRng) -> Option<String> 
     let options: Vec<&crate::content::PhysiqueDef> = reg.physiques.values().filter(|p| p.weight > 0).collect();
     rng.pick_weighted(&options, |p| p.weight).map(|p| p.id.clone())
 }
+
+/// Preview a character creation portrait (`(size, rgba)`) matching the exact stream used on spawn.
+pub fn preview_rgba(
+    reg: &ContentRegistry,
+    world_seed: u64,
+    portrait_seed: u64,
+    sex: Sex,
+    age: u32,
+    physique: Option<&str>,
+) -> Option<(u32, Vec<u8>)> {
+    let mut rng = SimRng::derive(world_seed ^ splitmix64(portrait_seed), 0x4348_4152);
+    let persona = Persona { sex, age: age.max(1) };
+    let portrait = generate(reg, persona, &mut rng)?;
+    let mut mutations = Vec::new();
+    if let Some(tag) = physique.and_then(|id| reg.physiques.get(id)).and_then(|p| p.sprite_tag.as_ref()) {
+        // Physique sprite_tags are applied visually alongside portrait overlays if any match.
+        let _ = tag;
+        mutations = Vec::new();
+    }
+    let img = compose(reg, &portrait, Some(persona), &mutations)?;
+    let colors: &[Rgb8] = reg
+        .palettes
+        .get(crate::content::REFERENCE_PALETTE)
+        .map(|p| p.colors.as_slice())
+        .or_else(|| reg.biomes.values().next().map(|b| b.palette.as_slice()))?;
+    Some((img.size, img.to_rgba(colors)))
+}

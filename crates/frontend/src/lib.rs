@@ -70,5 +70,17 @@ mod tests {
         let mod_modal = fe.modal_snapshot().unwrap();
         assert!(mod_modal.title.contains("0 error(s)"));
         fe.handle_key(Key::Escape, false);
+
+        // Controls guide opens with F1, `?`, or toolbar `controls` action and toggles off.
+        fe.handle_key(Key::F1, false);
+        let ctrl_modal = fe.modal_snapshot().unwrap();
+        assert!(ctrl_modal.title.contains("Controls"));
+        fe.handle_key(Key::F1, false);
+        assert!(fe.modal_snapshot().is_none());
+
+        fe.handle_key(Key::Slash, true);
+        assert!(fe.modal_snapshot().is_some());
+        fe.trigger_action("controls");
+        assert!(fe.modal_snapshot().is_none());
     }
 }

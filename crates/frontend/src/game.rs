@@ -1,7 +1,7 @@
 //! Engine-agnostic game session wrapper over [`sim_core::Simulation`].
 
 use sim_core::content::{BiomeRoles, Rgb8};
-use sim_core::{Action, AdvanceOutcome, ContentRegistry, SaveGame, SimError, Simulation, WorldConfig};
+use sim_core::{Action, AdvanceOutcome, CharacterSpec, ContentRegistry, SaveGame, SimError, Simulation, WorldConfig};
 use std::path::PathBuf;
 
 /// Running game state plus persistence metadata.
@@ -10,6 +10,8 @@ pub struct Game {
     pub content: ContentRegistry,
     pub seed: u64,
     pub biome_override: Option<String>,
+    pub sect_mode: bool,
+    pub character: Option<CharacterSpec>,
     pub outcome: AdvanceOutcome,
     /// Bumped whenever the active floor or world changes.
     pub generation: u64,
@@ -31,16 +33,29 @@ impl Game {
         save_path: PathBuf,
         permadeath: bool,
     ) -> Result<Self, SimError> {
-        let mut sim = Simulation::new(
-            content.clone(),
-            WorldConfig { seed, biome: biome_override.clone(), ..Default::default() },
-        )?;
+        let config = WorldConfig { seed, biome: biome_override, ..Default::default() };
+        Self::new_with_config(content, config, save_path, permadeath)
+    }
+
+    pub fn new_with_config(
+        content: ContentRegistry,
+        config: WorldConfig,
+        save_path: PathBuf,
+        permadeath: bool,
+    ) -> Result<Self, SimError> {
+        let seed = config.seed;
+        let biome_override = config.biome.clone();
+        let sect_mode = config.sect_mode;
+        let character = config.character.clone();
+        let mut sim = Simulation::new(content.clone(), config)?;
         let outcome = sim.advance_until_input();
         Ok(Self {
             sim,
             content,
             seed,
             biome_override,
+            sect_mode,
+            character,
             outcome,
             generation: 1,
             revision: 1,
@@ -95,7 +110,13 @@ impl Game {
     pub fn restart(&mut self, seed: u64) -> Result<(), SimError> {
         let mut sim = Simulation::new(
             self.content.clone(),
-            WorldConfig { seed, biome: self.biome_override.clone(), ..Default::default() },
+            WorldConfig {
+                seed,
+                biome: self.biome_override.clone(),
+                sect_mode: self.sect_mode,
+                character: self.character.clone(),
+                ..Default::default()
+            },
         )?;
         self.outcome = sim.advance_until_input();
         self.sim = sim;

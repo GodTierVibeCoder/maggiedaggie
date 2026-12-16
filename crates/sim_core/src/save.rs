@@ -211,15 +211,24 @@ pub struct ReplayLog {
     pub commands: Vec<ReplayCommand>,
 }
 
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+fn is_healthy_part(c: &PartCondition) -> bool {
+    *c == PartCondition::Healthy
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BodyPartSave {
     pub id: String,
     pub name: String,
     pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equipped: Option<u64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub internal: bool,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_healthy_part")]
     pub condition: PartCondition,
 }
 
@@ -234,53 +243,99 @@ pub struct InventorySave {
 #[serde(default)]
 pub struct EntitySave {
     pub id: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pos: Option<GridPos>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "is_false")]
     pub proper_name: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub appearance: Option<Appearance>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub creature: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub item: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub energy: Option<Energy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub health: Option<Health>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub combat: Option<Combat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub faction: Option<Faction>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub vision: Option<Vision>,
+    #[serde(skip_serializing_if = "is_false")]
     pub has_viewshed: bool,
+    #[serde(skip_serializing_if = "is_false")]
     pub blocks: bool,
+    #[serde(skip_serializing_if = "is_false")]
     pub player: bool,
+    #[serde(skip_serializing_if = "is_false")]
     pub hostile_ai: bool,
+    #[serde(skip_serializing_if = "is_false")]
     pub dead: bool,
+    #[serde(skip_serializing_if = "is_false")]
     pub meditating: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub intent: Option<RecordedAction>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub travel: Option<GridPos>,
+    #[serde(skip_serializing_if = "is_false")]
     pub has_travel: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<Vec<BodyPartSave>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub inventory: Option<InventorySave>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cultivation: Option<Cultivation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub qi: Option<Qi>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub techniques: Option<Techniques>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub mutations: Option<Mutations>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub charges: Option<Charges>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub instance: Option<ItemInstance>,
     /// Active auto-explore session.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub explore: Option<crate::explore::AutoExplore>,
     /// This creature is the secret realm's guardian.
+    #[serde(skip_serializing_if = "is_false")]
     pub realm_guardian: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub persona: Option<Persona>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub portrait: Option<Portrait>,
+    #[serde(skip_serializing_if = "is_false")]
     pub neutral_ai: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub home: Option<Home>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub traits: Option<PersonalityTraits>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub spirit_root: Option<SpiritRoot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub companion: Option<Companion>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub romance_pref: Option<RomancePref>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub physiques: Option<InnatePhysiques>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub three_paths: Option<ThreePaths>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub dao_mastery: Option<DaoMastery>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pill_toxicity: Option<PillToxicity>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub placed_formation: Option<PlacedFormation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub spirit_crop: Option<SpiritCrop>,
+    #[serde(skip_serializing_if = "is_false")]
     pub commander_cursor: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub colonist_ai: Option<crate::sect::ColonistAi>,
 }
 

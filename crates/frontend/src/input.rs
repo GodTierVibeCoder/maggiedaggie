@@ -4,13 +4,13 @@ use crate::game::{Game, default_save_path};
 use crate::sprites::SpriteIndexLibrary;
 use crate::ui::{
     ContextMenu, EndScreenSnapshot, HudSnapshot, InputMode, InventorySnapshot, MENU_MAX_ROWS, MenuCommand, MenuSnapshot,
-    ModalSnapshot, ProfileSnapshot, TargetPurpose, UiState, build_end_screen, build_hud, build_item_menu,
+    ModalSnapshot, PanelKind, ProfileSnapshot, TargetPurpose, UiState, build_end_screen, build_hud, build_item_menu,
     build_menu_snapshot, build_modal, build_profile, build_tile_menu, execute, inventory_row_at, menu_contains,
     menu_row_at, next_target, pick_up_here, refresh_inventory_cache, system_menu,
 };
-use sim_core::content::REFERENCE_PALETTE;
-use sim_core::{Action, AdvanceOutcome, Direction, GridPos};
-use std::path::Path;
+use sim_core::content::{ModValidationReport, REFERENCE_PALETTE};
+use sim_core::{Action, AdvanceOutcome, ContentRegistry, Direction, GridPos, WorldConfig};
+use std::path::{Path, PathBuf};
 
 /// Renderer-agnostic key events.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,9 +20,9 @@ pub enum Key {
     Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
     Up, Down, Left, Right,
     Kp1, Kp2, Kp3, Kp4, Kp5, Kp6, Kp7, Kp8, Kp9,
-    Period, Comma, Space, Enter, Escape, Tab,
+    Period, Comma, Slash, Space, Enter, Escape, Tab,
     PageUp, PageDown, BracketLeft, BracketRight,
-    F2, F3, F5, F6, F7,
+    F1, F2, F3, F5, F6, F7,
 }
 
 impl Key {
@@ -113,7 +113,21 @@ impl Frontend {
             None => SpriteIndexLibrary::default(),
         };
         let save_path = default_save_path(mods_dir);
-        let mut game = Game::new(content, seed, biome_override, save_path, permadeath).map_err(|e| e.to_string())?;
+        let config = WorldConfig { seed, biome: biome_override, ..Default::default() };
+        Self::from_preloaded(content, mod_report, sprites, save_path, config, permadeath, load_quicksave, open_profile)
+    }
+
+    pub fn from_preloaded(
+        content: ContentRegistry,
+        mod_report: ModValidationReport,
+        sprites: SpriteIndexLibrary,
+        save_path: PathBuf,
+        config: WorldConfig,
+        permadeath: bool,
+        load_quicksave: bool,
+        open_profile: bool,
+    ) -> Result<Self, String> {
+        let mut game = Game::new_with_config(content, config, save_path, permadeath).map_err(|e| e.to_string())?;
         let has_mod_errors = !mod_report.errors.is_empty();
         game.mod_report = mod_report;
         let mut info = Vec::new();
@@ -127,7 +141,7 @@ impl Frontend {
         if open_profile && let Some(player) = game.sim.player() {
             ui.mode = InputMode::Profile(player);
         } else if has_mod_errors {
-            ui.mode = InputMode::Modal(crate::ui::PanelKind::ModReport);
+            ui.mode = InputMode::Modal(PanelKind::ModReport);
         }
         let seen_generation = game.generation;
         Ok(Self { game, sprites, ui, seen_generation, last_cursor: None })
@@ -224,14 +238,20 @@ impl Frontend {
         }
         if let InputMode::Modal(kind) = self.ui.mode {
             if key == Key::Escape
-                || (key == Key::F7 && kind == crate::ui::PanelKind::Chronicles)
-                || (key == Key::F6 && kind == crate::ui::PanelKind::SectOverview)
-                || (key == Key::BracketRight && kind == crate::ui::PanelKind::HeavenlyCourt)
-                || (key == Key::BracketLeft && kind == crate::ui::PanelKind::ModReport)
+                || (key == Key::F7 && kind == PanelKind::Chronicles)
+                || (key == Key::F6 && kind == PanelKind::SectOverview)
+                || (key == Key::BracketRight && kind == PanelKind::HeavenlyCourt)
+                || (key == Key::BracketLeft && kind == PanelKind::ModReport)
+                || ((key == Key::F1 || (shift && key == Key::Slash)) && kind == PanelKind::Controls)
             {
                 self.ui.mode = InputMode::Normal;
                 self.ui.revision += 1;
             }
+            return;
+        }
+        if key == Key::F1 {
+            self.ui.menu = None;
+            execute(&mut self.game, &mut self.ui, MenuCommand::OpenControls);
             return;
         }
         if self.ui.mode == InputMode::Inventory {
@@ -324,6 +344,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenHeavenlyCourtMenu);
                 } else if key == Key::BracketLeft {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenModReport);
+                } else if shift && key == Key::Slash {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenControls);
                 } else if key == Key::F
                     && let Some(player) = self.game.sim.player()
                 {
@@ -510,6 +532,183 @@ impl Frontend {
             InputMode::Modal(kind) => Some(build_modal(&mut self.game, kind)),
             _ => None,
         }
+    }
+
+    /// Concise one-line hover summary for a map tile (returns empty if unexplored or bare terrain).
+    pub fn hover_summary(&mut self, tx: i32, ty: i32) -> String {
+        let pos = GridPos::new(tx, ty);
+        if !self.game.sim.tile_map().in_bounds(pos) || !self.game.sim.is_explored(pos) {
+            return String::new();
+        }
+        let visible = self.game.sim.is_visible(pos);
+        let mut parts: Vec<String> = Vec::new();
+        if visible {
+            let views = self.game.sim.entity_views();
+            let mut creatures: Vec<String> = Vec::new();
+            let mut item_names: Vec<String> = Vec::new();
+            for v in views {
+                if v.pos != pos || !v.visible {
+                    continue;
+                }
+                if v.is_creature {
+                    if v.dead {
+                        creatures.push(format!("{} (corpse)", v.name));
+                    } else if let Some((hp, max)) = v.health {
+                        let tag = if v.is_player {
+                            " [You]"
+                        } else if v.hostile {
+                            " [Hostile]"
+                        } else {
+                            ""
+                        };
+                        creatures.push(format!("{}{tag} HP {hp}/{max}", v.name));
+                    } else {
+                        creatures.push(v.name);
+                    }
+                } else {
+                    item_names.push(v.name);
+                }
+            }
+            parts.extend(creatures);
+            if let Some(first) = item_names.first() {
+                if item_names.len() == 1 {
+                    parts.push(format!("Item: {first}"));
+                } else {
+                    parts.push(format!("Items: {first} (+{} more)", item_names.len() - 1));
+                }
+            }
+        }
+        for o in self.game.sim.overlay_views() {
+            if o.pos == pos {
+                parts.push(o.label);
+            }
+        }
+        match self.game.sim.tile_map().get(pos) {
+            sim_core::Tile::StairsDown => parts.push("Stairs down (>)".to_string()),
+            sim_core::Tile::StairsUp => parts.push("Stairs up (<)".to_string()),
+            _ => {}
+        }
+        if parts.is_empty() {
+            String::new()
+        } else {
+            format!("Hover ({tx},{ty}): {}", parts.join(" · "))
+        }
+    }
+
+    /// Trigger a HUD toolbar action cleanly, toggling matching open modals/panels.
+    pub fn trigger_action(&mut self, action: &str) {
+        self.sync_generation();
+        if self.game.sim.realm_cleared() && !self.ui.victory_dismissed && self.game.outcome != AdvanceOutcome::PlayerDead {
+            self.ui.victory_dismissed = true;
+        }
+        let toggle_off = |ui: &mut UiState| {
+            ui.mode = InputMode::Normal;
+            ui.menu = None;
+            ui.revision += 1;
+        };
+        let cur_mode = self.ui.mode;
+        match action {
+            "inventory" => {
+                if cur_mode == InputMode::Inventory {
+                    toggle_off(&mut self.ui);
+                } else {
+                    self.ui.menu = None;
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenInventory);
+                }
+            }
+            "profile" => {
+                if matches!(cur_mode, InputMode::Profile(_)) {
+                    toggle_off(&mut self.ui);
+                } else if let Some(player) = self.game.sim.player() {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenProfile(player));
+                }
+            }
+            "family" => {
+                if cur_mode == InputMode::Modal(PanelKind::FamilyTree) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenFamilyTree);
+                }
+            }
+            "chronicles" => {
+                if cur_mode == InputMode::Modal(PanelKind::Chronicles) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenChronicles);
+                }
+            }
+            "mod_report" => {
+                if cur_mode == InputMode::Modal(PanelKind::ModReport) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenModReport);
+                }
+            }
+            "controls" => {
+                if cur_mode == InputMode::Modal(PanelKind::Controls) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenControls);
+                }
+            }
+            "cultivation" => {
+                self.ui.mode = InputMode::Normal;
+                execute(&mut self.game, &mut self.ui, MenuCommand::OpenCultivation);
+            }
+            "meditate" => {
+                self.ui.mode = InputMode::Normal;
+                self.ui.menu = None;
+                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Meditate));
+            }
+            "crafting" => {
+                self.ui.mode = InputMode::Normal;
+                execute(&mut self.game, &mut self.ui, MenuCommand::OpenCrafting);
+            }
+            "overworld" => {
+                self.ui.mode = InputMode::Normal;
+                execute(&mut self.game, &mut self.ui, MenuCommand::OpenOverworld);
+            }
+            "sect" => {
+                self.ui.mode = InputMode::Normal;
+                execute(&mut self.game, &mut self.ui, MenuCommand::OpenSectMenu);
+            }
+            "court" => {
+                self.ui.mode = InputMode::Normal;
+                execute(&mut self.game, &mut self.ui, MenuCommand::OpenHeavenlyCourtMenu);
+            }
+            "explore" => {
+                self.ui.mode = InputMode::Normal;
+                self.ui.menu = None;
+                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Explore));
+            }
+            "collect" => {
+                self.ui.mode = InputMode::Normal;
+                execute(&mut self.game, &mut self.ui, MenuCommand::OpenCollectSettings);
+            }
+            "look" => {
+                if cur_mode == InputMode::Look {
+                    toggle_off(&mut self.ui);
+                } else if let Some(pos) = self.game.sim.player_pos() {
+                    self.ui.menu = None;
+                    self.ui.mode = InputMode::Look;
+                    self.ui.look_cursor = pos;
+                    self.ui.info = self.game.sim.describe_tile(pos);
+                    self.ui.revision += 1;
+                }
+            }
+            "system" => {
+                self.ui.mode = InputMode::Normal;
+                execute(&mut self.game, &mut self.ui, MenuCommand::OpenSystem);
+            }
+            "save" => {
+                execute(&mut self.game, &mut self.ui, MenuCommand::Save);
+            }
+            "load" => {
+                execute(&mut self.game, &mut self.ui, MenuCommand::Load);
+            }
+            _ => {}
+        }
+        self.sync_generation();
     }
 }
 
