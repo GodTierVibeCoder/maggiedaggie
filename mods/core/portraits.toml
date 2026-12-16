@@ -6,7 +6,7 @@
 #   M lips      C c A clothing (base/shadow/accent)
 # `legend = { g = 30 }` maps any other character to a fixed palette slot.
 # Slots, back to front: body, hair_back, face, eyes, brows, nose, mouth, beard, mark,
-# hair_front, overlay. Overlays are drawn when the person has the named `mutation`
+# hair_front, headwear, overlay. Overlays are drawn when the person has the named `mutation`
 # (the mutation's badge is always shown too, so overlays are optional).
 # An empty `pixels` is a valid "nothing" option. `sex` = any | male | female; `min_age` gates
 # parts like beards. Hair turns to `elder_hair` from `elder_age`.
@@ -41,13 +41,14 @@ hair_colors = [[10, 11, 12], [10, 11, 12], [13, 14, 15]]
 elder_hair = [16, 17, 18]
 elder_age = 55
 eye_colors = [20, 20, 21, 21, 22]
-cloth_colors = [[24, 25, 26], [27, 28, 26], [29, 13, 26], [17, 10, 23]]
+cloth_colors = [[24, 25, 26], [27, 28, 26], [29, 13, 26], [17, 10, 23], [30, 16, 24], [5, 8, 29], [12, 10, 30], [26, 5, 27]]
 
-# --- Body (cross-collared robe) -------------------------------------------------
+# --- Body / Outfits (wide variety of cultivation robes, peasant tunics & armor) --------
 
 [[portrait_part]]
 id = "robe_cross_collar"
 slot = "body"
+weight = 2
 x = 0
 y = 20
 pixels = '''
@@ -63,6 +64,153 @@ pixels = '''
 .KCCCCCCCcCCCCCCCCCACCcCCCCCCCK.
 KCCCCCCCCcCCCCCCCCCCACcCCCCCCCCK
 KCCCCCCCCcCCCCCCCCCCCAcCCCCCCCCK
+'''
+
+[[portrait_part]]
+id = "outfit_coarse_tunic"
+slot = "body"
+weight = 2
+x = 0
+y = 20
+pixels = '''
+.............KSSSSK.............
+.............KsSSsK.............
+............KKsSSsKK............
+.........KKKCCsSSsCCKKK.........
+......KKCCCCCCcKKcCCCCCCKK......
+....KKCCCCCCCccAAccCCCCCCCKK....
+...KCCcCCCCCCcCCCCcCCCCCCcCCK...
+..KCCCcCCCCCCccAAccCCCCCCcCCCK..
+.KCCCCcCCCCCCcCCCCcCCCCCCcCCCCK.
+.KCCCCCCCCCCCccAAccCCCCCCCCCCCK.
+KCCCCCCCCCCCCcCCCCcCCCCCCCCCCCCK
+KCCCCCCcCCCCCCCCCCCCCCCCcCCCCCCK
+'''
+
+[[portrait_part]]
+id = "outfit_scholar_robe"
+slot = "body"
+weight = 2
+x = 0
+y = 20
+pixels = '''
+.............KSSSSK.............
+............KKsSSsKK............
+...........KCCsSSsCCK...........
+........KKKCCAASSAACCKKK........
+.....KKCCCCcCCCAACCCCcCCCCKK....
+....KCCCCCCcCCCCACCCCcCCCCCCK...
+...KCCcCCCCcCCCCACCCCcCCCCcCCK..
+..KCCCcCCCCcCCCAAcCCCcCCCCcCCCK.
+.KCCCCcCCCCcCCCCCCCCCCcCCCcCCCCK
+.KCCCCCCCCcCCCCCCCCCCcCCCCCCCCCK
+KCCCCCCCCcCCCCCCCCCCCCcCCCCCCCCK
+KCCCCCCCcCCCCCCCCCCCCCCcCCCCCCCK
+'''
+
+[[portrait_part]]
+id = "outfit_sect_uniform"
+slot = "body"
+weight = 2
+x = 0
+y = 20
+pixels = '''
+.............KSSSSK.............
+.............KsSSsK.............
+..........KKKAsSSsAKKK..........
+........KKAAACsSSsCAAAKK........
+.....KKCCcCCCCASSACCCCcCCKK.....
+....KCCCcCCCCccAAccCCCCcCCCK....
+...KCCCCcCCCCcCAACcCCCCcCCCCK...
+..KAAAAAcCCCCcCCCCcCCCCcAAAAAK..
+.KCCCCCCcCCCCCcAAcCCCCCcCCCCCCK.
+.KCCCCCCcCCCCCCCCCCCCCCcCCCCCCK.
+KCCCCCCCcCCCCCCCCCCCCCCcCCCCCCCK
+KCCCCCCCcCCCCCCCCCCCCCCcCCCCCCCK
+'''
+
+[[portrait_part]]
+id = "outfit_martial_brigandine"
+slot = "body"
+weight = 2
+x = 0
+y = 20
+pixels = '''
+.............KSSSSK.............
+.............KsSSsK.............
+..........KKKcsSSscKKK..........
+.......KKKAAccsSSsccAAKKK.......
+....KKKAACCCcKAAAAKcCCCAAAKK....
+...KCCAACCCCcKAKKAKcCCCCAACCK...
+..KCCCccCCAAccccccccAACCccCCCK..
+.KCCCCcCCCcAAccccccAAcCCCcCCCCK.
+.KCCCCcCCCCcAAccccAAcCCCCcCCCCK.
+KCCCCcCCCCCCcAAAAAAcCCCCCCcCCCCK
+KCCCcCCCCCCCCcAAAAcCCCCCCCCcCCCK
+KCCCCCCCCCCCCCcAAcCCCCCCCCCCCCCK
+'''
+
+[[portrait_part]]
+id = "outfit_herbalist_vest"
+slot = "body"
+weight = 2
+x = 0
+y = 20
+pixels = '''
+.............KSSSSK.............
+.............KsSSsK.............
+............KKsSSsKK............
+.........KKKAAKssKAAKKK.........
+......KKccCCACSSSSCAccCCKK......
+....KKccCCCCAACSSCAACCCCccKK....
+...KCCcCCCCcCCAAAAcCcCCCCcCCK...
+..KCCCcCCCCcCCcAAcCCcCCCCcCCCK..
+.KCCCCcCCCCcCCCCCCCCcCCCCcCCCCK.
+.KCCCCcCCCCcCCCCCCCCcCCCCcCCCCK.
+KCCCCCcCCCCcCCCCCCCCcCCCCcCCCCCK
+KCCCCCcCCCCcCCCCCCCCcCCCCcCCCCCK
+'''
+
+[[portrait_part]]
+id = "outfit_noble_brocade"
+slot = "body"
+weight = 1
+x = 0
+y = 20
+pixels = '''
+............KKSSSSKK............
+...........KAAsSSsAAK...........
+..........KAACsSSsCAAK..........
+.......KKKACCCCCACCCCCAKKK......
+....KKAAAACCCCcAACcCCCCAAAAKK...
+...KAAACCCCCCCCAACCCCCCCCAAAK...
+..KCCcACCCCcCAACCCCAACcCCCCAcCCK
+.KCCCcACCCcCAACCCCCCCAAcCCCcCCCK
+.KCCCCcCCcCCAACCCCCCAAcCCCCcCCCK
+KCCCCCcCCCcCAACCCCCAAcCCCCCcCCCK
+KCCCCCCcCCCCCCCCCCCCCCCCCCcCCCCK
+KCCCCCCcCCCCCCCCCCCCCCCCCCcCCCCK
+'''
+
+[[portrait_part]]
+id = "outfit_daoist_vestment"
+slot = "body"
+weight = 1
+x = 0
+y = 20
+pixels = '''
+.............KSSSSK.............
+.............KsSSsK.............
+..........KKKAsSSsAKKK..........
+........KKAAACsSSsCAAAKK........
+.....KKAAcCCCCASSACCCCcAAKK.....
+....KAACCcCCCccAAccCCCcCCAAK....
+...KACCCCcCCCAKccKACCCCcCCCCK...
+..KACCCCCcCCCKAAAAKCCCCcCCCCCK..
+.KACCCCCCcCCCCKAAKCCCCCcCCCCCCK.
+.KCCCCCCCcCCCCCCCCCCCCCcCCCCCCK.
+KCCCCCCCCcCCCCCCCCCCCCCcCCCCCCCK
+KCCCCCCCCcCCCCCCCCCCCCCcCCCCCCCK
 '''
 
 # --- Faces ------------------------------------------------------------------------
@@ -486,6 +634,159 @@ pixels = '''
 H...
 '''
 
+[[portrait_part]]
+id = "hair_braided"
+slot = "hair_front"
+weight = 2
+sex = "female"
+x = 7
+y = 2
+pixels = '''
+......KKKKKK......
+....KKRRRRRRKK....
+...KRRRRhRRRRRK...
+..KRRRRRRRRhRRRK..
+..KRRRRRrrRRRRRK..
+.KRRRRRr..rRRRRRK.
+.KRRrR......RrRRK.
+.KRr..........rRK.
+.KRK..........KRK.
+.KrK..........KrK.
+.KRK..........KRK.
+.KrK..........KrK.
+..K............K..
+'''
+
+[[portrait_part]]
+id = "hair_scholar_bun"
+slot = "hair_front"
+weight = 2
+sex = "male"
+x = 7
+y = 1
+pixels = '''
+.......KKKK.......
+......KRRRRK......
+......KRhRrK......
+.....KKCCCCKK.....
+....KRRRRRRRRK....
+...KRRRRhRRRRRK...
+..KRRRRRRRhRRRRK..
+.KRRRRrrrrrrrrRRK.
+.KRRr........rRRK.
+.KR............RK.
+'''
+
+# --- Headwear (caps, conical bamboo hats, circlets, crowns, headbands) ----------------
+
+[[portrait_part]]
+id = "headwear_none"
+slot = "headwear"
+weight = 7
+
+[[portrait_part]]
+id = "headwear_bamboo_hat"
+slot = "headwear"
+weight = 2
+x = 1
+y = 0
+legend = { y = 26, w = 5, d = 8 }
+pixels = '''
+............KKKKKK............
+.........KKKyyyyyyKKK.........
+.......KKyyyyywwwyyyyKK.......
+.....KKyyywwwyyyyywwwyyKK.....
+...KKyywwwyyywwwwwyyywwwyKK...
+.KKywwwyyywwwwwwwwwwwyyywyyKK.
+KKKKKKKKKKKKKKKKKKKKKKKKKKKKKK
+'''
+
+[[portrait_part]]
+id = "headwear_scholar_cap"
+slot = "headwear"
+weight = 2
+x = 9
+y = 0
+pixels = '''
+....KKKKKK....
+...KCCCCCCK...
+..KCCCAAcCCK..
+.KCCCCCCCcCCK.
+KKCCCCCCCCCCKK
+KCCCCCCCCCCCCK
+'''
+
+[[portrait_part]]
+id = "headwear_cloth_headband"
+slot = "headwear"
+weight = 3
+x = 8
+y = 7
+pixels = '''
+.KKKKKKKKKKKKKK.
+KCCCCCCAAccccccK
+.KKKKKKKKKKKKKK.
+'''
+
+[[portrait_part]]
+id = "headwear_jade_hairpin"
+slot = "headwear"
+weight = 2
+x = 11
+y = 1
+legend = { j = 29, g = 26 }
+pixels = '''
+........KK
+KKKKKKKjjK
+KggggggKK.
+.......K..
+'''
+
+[[portrait_part]]
+id = "headwear_sect_circlet"
+slot = "headwear"
+weight = 2
+x = 8
+y = 7
+legend = { g = 26, j = 29 }
+pixels = '''
+.KKKKKKggKKKKKK.
+KggggggjjggggggK
+.KKKKKKKKKKKKKK.
+'''
+
+[[portrait_part]]
+id = "headwear_straw_brim"
+slot = "headwear"
+weight = 2
+x = 2
+y = 1
+legend = { y = 26, w = 5 }
+pixels = '''
+.........KKKKKKKKKK.........
+.......KKyyyyyyyyyyKK.......
+.....KKyywwwwyyyywwwyKK.....
+...KKyywwwwyyyyyyywwwwyKK...
+..KyyyywwwwwwwwwwwwwwyyyyK..
+.KKKKKKKKKKKKKKKKKKKKKKKKKK.
+'''
+
+[[portrait_part]]
+id = "headwear_daoist_crown"
+slot = "headwear"
+weight = 1
+min_age = 24
+x = 11
+y = 0
+legend = { g = 26, j = 29 }
+pixels = '''
+..K.KK.K..
+.KgKggKgK.
+.KggggggK.
+KggjggjggK
+KKKKKKKKKK
+'''
+
 # --- Beards -----------------------------------------------------------------------------
 
 [[portrait_part]]
@@ -574,6 +875,33 @@ x = 19
 y = 18
 pixels = '''
 K
+'''
+
+[[portrait_part]]
+id = "mark_vermilion_huadian"
+slot = "mark"
+weight = 2
+sex = "female"
+x = 15
+y = 9
+legend = { v = 23 }
+pixels = '''
+.v.
+vvv
+.v.
+'''
+
+[[portrait_part]]
+id = "mark_cheek_scar"
+slot = "mark"
+weight = 1
+x = 11
+y = 16
+legend = { p = 31 }
+pixels = '''
+p..
+.p.
+..p
 '''
 
 # --- Deviation overlays -------------------------------------------------------------

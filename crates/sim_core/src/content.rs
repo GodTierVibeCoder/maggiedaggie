@@ -971,13 +971,14 @@ pub enum PortraitSlot {
     Beard,
     Mark,
     HairFront,
+    Headwear,
     /// Drawn on top when the person has the part's `mutation` (sprite modifier for deviations).
     Overlay,
 }
 
 impl PortraitSlot {
     /// Slots every portrait picks a part for, in drawing order (overlays are added from mutations).
-    pub const GENERATED: [PortraitSlot; 10] = [
+    pub const GENERATED: [PortraitSlot; 11] = [
         PortraitSlot::Body,
         PortraitSlot::HairBack,
         PortraitSlot::Face,
@@ -988,6 +989,7 @@ impl PortraitSlot {
         PortraitSlot::Beard,
         PortraitSlot::Mark,
         PortraitSlot::HairFront,
+        PortraitSlot::Headwear,
     ];
 }
 

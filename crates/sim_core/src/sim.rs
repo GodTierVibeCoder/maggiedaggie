@@ -327,14 +327,14 @@ impl Simulation {
         }
         let creature = e.id();
 
-        // People get a persona (sex, age) and a portrait, from their own RNG stream.
+        // People get a persona, traits, spirit root, and layered portrait from their own RNG stream.
         if def.name_pool.is_some() {
             let mut rng = crate::portrait::persona_rng(self.seed(), id);
             let age = def.age.unwrap_or(crate::content::IntRange { min: 16, max: 60 });
             let persona = crate::portrait::roll_persona(&mut rng, age);
-            let portrait = crate::portrait::generate(self.content(), persona, &mut rng);
             let traits = crate::portrait::roll_traits(self.content(), &mut rng, 2);
             let root = crate::portrait::roll_spirit_root(self.content(), &mut rng, player_controlled);
+            let portrait = crate::portrait::generate(self.content(), persona, &mut rng);
             let mut e = self.world.entity_mut(creature);
             e.insert((persona, PersonalityTraits(traits)));
             if let Some(root) = root {

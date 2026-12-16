@@ -73,6 +73,7 @@ fn wanderer_starts_as_a_mortal_with_a_bad_manual() {
 #[test]
 fn meditation_fills_qi_then_progress_and_stops_at_the_bottleneck() {
     let (mut sim, player) = scenario(2);
+    sim.world_mut().get_mut::<sim_core::components::SpiritRoot>(player).unwrap().0 = "triple_root".to_string();
     sim.world_mut().get_mut::<Qi>(player).unwrap().current = 0;
 
     assert_eq!(act(&mut sim, Action::Meditate), AdvanceOutcome::AwaitingInput);

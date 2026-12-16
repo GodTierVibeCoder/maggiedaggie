@@ -7,7 +7,7 @@ extends Node2D
 ## CLI args after `--`: `--seed=<n>`, `--biome=<id>`, `--mods=<dir>`, `--screenshot=<png>`,
 ## `--permadeath`, `--load`, `--profile`.
 
-const TILE := 32
+const TILE := 48
 const REPEAT_DELAY := 0.28
 const REPEAT_INTERVAL := 0.075
 
@@ -641,7 +641,7 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 				if not (seen and stairs != null):
 					var glyph := ">" if code == 3 else "<"
 					var col := _role("stairs_down") if seen else _role("ui_text_dim")
-					canvas.draw_string(font, rect.position + Vector2(8, 24), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, col)
+					canvas.draw_string(font, rect.position + Vector2(TILE * 0.25, TILE * 0.75), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, int(TILE * 0.72), col)
 
 	for pass_creatures in [false, true]:
 		for e in entities:
@@ -652,7 +652,7 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 				var rect := Rect2(int(e.x) * TILE, int(e.y) * TILE, TILE, TILE)
 				var glyph: String = "%" if bool(e.dead) else str(e.glyph)
 				var col := _role("ui_danger") if bool(e.dead) else _slot_color(int(e.palette_index))
-				canvas.draw_string(font, rect.position + Vector2(8, 24), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, col)
+				canvas.draw_string(font, rect.position + Vector2(TILE * 0.25, TILE * 0.75), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, int(TILE * 0.72), col)
 
 	var c: Dictionary = sim.cursor()
 	if c.has("x"):

@@ -69,7 +69,8 @@ fn render(sprite: &TextSprite, palette: &[Rgb8]) -> RgbaImage {
 
 /// Contact sheet: every sprite scaled ×`scale` on the biome background, in a grid.
 fn preview(sprites: &[TextSprite], palette: &[Rgb8], background: Rgb8, scale: u32) -> RgbaImage {
-    let cell = 16 * scale + 8;
+    let max_dim = sprites.iter().map(|s| s.width.max(s.height)).max().unwrap_or(16);
+    let cell = max_dim * scale + 8;
     let cols = 8u32;
     let rows = (sprites.len() as u32).div_ceil(cols).max(1);
     let mut sheet = RgbaImage::from_pixel(cols * cell + 8, rows * cell + 8, Rgba([background.r, background.g, background.b, 255]));
@@ -154,7 +155,7 @@ fn portrait_sheet(content: &sim_core::ContentRegistry, style: &sim_core::content
     use sim_core::components::StableId;
     use sim_core::content::IntRange;
     const COLS: u32 = 8;
-    const ROWS: u32 = 3;
+    const ROWS: u32 = 4;
     const SCALE: u32 = 4;
     let cell = style.size * SCALE + 8;
     let bg = style.palette.get(12).copied().unwrap_or(Rgb8 { r: 40, g: 40, b: 50 });
