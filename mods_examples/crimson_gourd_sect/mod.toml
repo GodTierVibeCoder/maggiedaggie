@@ -1,0 +1,7 @@
+id = "crimson_gourd_sect"
+name = "Crimson Gourd Wine Sect"
+version = "1.0.0"
+author = "Xianlu Modder"
+description = "Example expansion mod adding the Crimson Gourd Sect, wine-qi pills, and gourd-flame art."
+dependencies = ["core"]
+load_after = []

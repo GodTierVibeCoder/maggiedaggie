@@ -164,7 +164,7 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Heavenly politics: Court factions, rival powers, edicts, purges, celestial wars
 - [x] Ascended ancestors and descendants across worlds
 
-## M9 — Modding Polish
-- [ ] Mod manifest (`mod.toml`) with load order / dependencies
-- [ ] In-game validation report for broken mod files
-- [ ] Modding guide in `docs/`
+## M9 — Modding Polish ✅
+- [x] Mod manifest (`mod.toml`) with load order / dependencies
+- [x] In-game validation report for broken mod files
+- [x] Modding guide in `docs/`

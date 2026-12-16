@@ -24,6 +24,7 @@ pub enum PanelKind {
     Chronicles,
     SectOverview,
     HeavenlyCourt,
+    ModReport,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -99,6 +100,7 @@ pub enum MenuCommand {
     ClaimOffice(u16),
     PledgeCourtFaction(u8),
     IssueEdict(u8),
+    OpenModReport,
     Close,
 }
 
@@ -858,6 +860,45 @@ pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
             }
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::ModReport => {
+            let r = &game.mod_report;
+            let title = format!(
+                "Mod Load & Validation Report ({} loaded, {} error(s)) ([ / Esc to close)",
+                r.loaded_mods.len(),
+                r.errors.len()
+            );
+            let mut lines = vec![("Loaded Mods (in dependency order):".to_string(), highlight)];
+            for m in &r.loaded_mods {
+                let deps = if m.dependencies.is_empty() {
+                    String::new()
+                } else {
+                    format!(" [requires: {}]", m.dependencies.join(", "))
+                };
+                let desc = if m.description.is_empty() { String::new() } else { format!(" — {}", m.description) };
+                lines.push((format!("  {} v{} ({}){deps}{desc}", m.name, m.version, m.id), text));
+            }
+            if !r.quarantined_mods.is_empty() {
+                lines.push((String::new(), text));
+                lines.push((format!("Quarantined Mods: {}", r.quarantined_mods.join(", ")), danger));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Validation Errors:".to_string(), if r.errors.is_empty() { highlight } else { danger }));
+            if r.errors.is_empty() {
+                lines.push(("  All mod files passed validation with 0 errors.".to_string(), text));
+            } else {
+                for e in &r.errors {
+                    lines.push((format!("  {e}"), danger));
+                }
+            }
+            if !r.overrides.is_empty() {
+                lines.push((String::new(), text));
+                lines.push(("Definition Overrides:".to_string(), highlight));
+                for o in r.overrides.iter().take(12) {
+                    lines.push((format!("  {o}"), dim));
+                }
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 
@@ -1067,6 +1108,7 @@ pub fn system_menu(game: &mut Game) -> Vec<MenuItem> {
         items.push(MenuItem::new("Jianghu chronicles & map (F7)", MenuCommand::OpenChronicles));
         items.push(MenuItem::new("Clan & family tree (t)", MenuCommand::OpenFamilyTree));
         items.push(MenuItem::new("Auto-collect settings (p)", MenuCommand::OpenCollectSettings));
+        items.push(MenuItem::new("Mod load & validation report ([)", MenuCommand::OpenModReport));
         items.push(MenuItem::new(
             format!("Romance preference: {} (cycle)", game.sim.romance_pref_label()),
             MenuCommand::CycleRomancePref,
@@ -1580,6 +1622,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
             Err(e) => ui.info = vec![e],
         },
+        MenuCommand::OpenModReport => {
+            ui.mode = InputMode::Modal(PanelKind::ModReport);
+            ui.menu = None;
+        }
         MenuCommand::Close => {}
     }
     ui.revision += 1;

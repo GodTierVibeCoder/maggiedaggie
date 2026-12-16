@@ -1,0 +1,7 @@
+id = "core"
+name = "Xianlu Core"
+version = "1.0.0"
+author = "Xianlu Team"
+description = "Base-game Mortal Jianghu, Sect Mode, and Thirty-Three Heavens content."
+dependencies = []
+load_after = []

@@ -64,5 +64,11 @@ mod tests {
         fe.handle_key(Key::Digit1, false);
         assert!(fe.menu_snapshot().is_some());
         fe.handle_key(Key::Escape, false);
+
+        // Mod Validation Report modal opens with `[` and reports 0 errors.
+        fe.handle_key(Key::BracketLeft, false);
+        let mod_modal = fe.modal_snapshot().unwrap();
+        assert!(mod_modal.title.contains("0 error(s)"));
+        fe.handle_key(Key::Escape, false);
     }
 }

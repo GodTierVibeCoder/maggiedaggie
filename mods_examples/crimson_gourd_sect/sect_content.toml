@@ -1,0 +1,34 @@
+# Example mod content for Crimson Gourd Wine Sect.
+# Copy this folder into `mods/crimson_gourd_sect/` to play with it!
+
+[[faction]]
+id = "crimson_gourd_sect"
+name = "Crimson Gourd Wine Sect"
+description = "Eccentric alchemist-swordmasters who ferment rare spirit wines inside lacquered gourds."
+goal = "secluded_dao"
+initial_power = 60
+initial_wealth = 70
+allies = ["azure_cloud_sect"]
+
+[[item]]
+id = "crimson_wine_gourd"
+name = "lacquered crimson wine gourd"
+sprite = "water_gourd"
+description = "Sloshes with fiery alchemical brew that warms meridians and empowers palm strikes."
+category = "pill"
+grade = "spirit"
+glyph = "!"
+palette_index = 27
+weight = 1.0
+value = 75
+material = "copper"
+pill_toxicity = 6
+on_use = { verb = "sip", qi = 30, heal = 6, breakthrough_bonus = 10, message = "Fiery spirit wine scorches through your meridians!" }
+
+[[recipe]]
+id = "brew_crimson_wine"
+name = "Crimson Spirit Wine"
+discipline = "alchemy"
+output = "crimson_wine_gourd"
+inputs = [{ item = "blood_ginseng", count = 1 }, { item = "lingzhi", count = 1 }]
+min_realm = "mortal"

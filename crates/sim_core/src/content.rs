@@ -1550,6 +1550,8 @@ pub struct ContentRegistry {
     pub rules: GameRules,
     /// Mods in the order they were loaded.
     pub loaded_mods: Vec<String>,
+    /// Metadata manifests (`mod.toml` or synthesized defaults) in load order.
+    pub manifests: Vec<ModManifest>,
     /// Human-readable notes about definitions replaced by later mods.
     pub overrides: Vec<String>,
     /// File that supplied `rules`, if any did.
@@ -1587,6 +1589,190 @@ impl fmt::Display for ContentError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}: {}", self.origin, self.message)
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModManifest {
+    pub id: String,
+    pub name: String,
+    #[serde(default = "default_mod_version")]
+    pub version: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub dependencies: Vec<String>,
+    #[serde(default)]
+    pub load_after: Vec<String>,
+}
+
+fn default_mod_version() -> String {
+    "0.1.0".to_string()
+}
+
+/// Summary produced when loading mods with quarantine / validation reporting.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ModValidationReport {
+    pub loaded_mods: Vec<ModManifest>,
+    pub overrides: Vec<String>,
+    pub quarantined_mods: Vec<String>,
+    pub errors: Vec<ContentError>,
+}
+
+/// All discovered mod folders, resolved in topological dependency order.
+struct DiscoveredMods {
+    ordered: Vec<(ModManifest, std::path::PathBuf)>,
+    quarantined: Vec<String>,
+    errors: Vec<ContentError>,
+}
+
+fn discover_and_order_mods(root: &Path) -> Result<DiscoveredMods, ContentError> {
+    let entries = std::fs::read_dir(root)
+        .map_err(|e| ContentError::new(root.display().to_string(), format!("cannot read mods directory: {e}")))?;
+    let mut mod_dirs: Vec<_> = entries
+        .filter_map(Result::ok)
+        .filter(|e| e.path().is_dir())
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+        .collect();
+    mod_dirs.sort_by(|(a, _), (b, _)| (a != CORE_MOD, a).cmp(&(b != CORE_MOD, b)));
+
+    let has_core = mod_dirs.iter().any(|(name, _)| name == CORE_MOD);
+    let mut errors = Vec::new();
+    let mut quarantined = Vec::new();
+    if !has_core {
+        errors.push(ContentError::new(
+            root.display().to_string(),
+            format!("the `{CORE_MOD}` mod folder is missing"),
+        ));
+    }
+
+    let mut manifests_by_id: BTreeMap<String, (ModManifest, std::path::PathBuf, String)> = BTreeMap::new();
+    for (folder, dir) in mod_dirs {
+        let mpath = dir.join("mod.toml");
+        let origin = format!("mods/{folder}/mod.toml");
+        let manifest = if mpath.is_file() {
+            match std::fs::read_to_string(&mpath) {
+                Ok(text) => match toml::from_str::<ModManifest>(&text) {
+                    Ok(m) if !is_valid_id(&m.id) => {
+                        errors.push(ContentError::new(&origin, format!("mod id `{}` is invalid: use lowercase letters, digits and `_` only", m.id)));
+                        quarantined.push(folder);
+                        continue;
+                    }
+                    Ok(m) => m,
+                    Err(e) => {
+                        errors.push(ContentError::new(&origin, e.to_string().trim_end()));
+                        quarantined.push(folder);
+                        continue;
+                    }
+                },
+                Err(e) => {
+                    errors.push(ContentError::new(&origin, format!("cannot read mod.toml: {e}")));
+                    quarantined.push(folder);
+                    continue;
+                }
+            }
+        } else {
+            ModManifest {
+                id: folder.clone(),
+                name: folder.clone(),
+                version: "0.1.0".to_string(),
+                author: String::new(),
+                description: String::new(),
+                dependencies: if folder != CORE_MOD && has_core {
+                    vec![CORE_MOD.to_string()]
+                } else {
+                    Vec::new()
+                },
+                load_after: Vec::new(),
+            }
+        };
+
+        if let Some((_, _, first_origin)) = manifests_by_id.get(&manifest.id) {
+            errors.push(ContentError::new(
+                &origin,
+                format!("duplicate mod id `{}` (already defined at {first_origin})", manifest.id),
+            ));
+            quarantined.push(manifest.id);
+            continue;
+        }
+        manifests_by_id.insert(manifest.id.clone(), (manifest, dir, origin));
+    }
+
+    // Validate hard dependencies and drop mods with missing deps from the candidate graph.
+    let all_ids: BTreeSet<String> = manifests_by_id.keys().cloned().collect();
+    let mut valid_ids: BTreeSet<String> = BTreeSet::new();
+    for (id, (m, _, origin)) in &manifests_by_id {
+        let mut missing = Vec::new();
+        for dep in &m.dependencies {
+            if dep == id || !all_ids.contains(dep) {
+                missing.push(dep.clone());
+            }
+        }
+        if missing.is_empty() {
+            valid_ids.insert(id.clone());
+        } else {
+            for dep in missing {
+                errors.push(ContentError::new(origin, format!("mod `{id}` requires missing dependency `{dep}`")));
+            }
+            quarantined.push(id.clone());
+        }
+    }
+
+    // Topological sort (Kahn): `core` first when ready, then alphabetical; edges from dependencies + present `load_after`.
+    let mut in_deg: BTreeMap<String, usize> = BTreeMap::new();
+    let mut edges: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for id in &valid_ids {
+        in_deg.insert(id.clone(), 0);
+        edges.insert(id.clone(), BTreeSet::new());
+    }
+    for id in &valid_ids {
+        let (m, _, _) = &manifests_by_id[id];
+        let mut preds = BTreeSet::new();
+        for dep in m.dependencies.iter().chain(&m.load_after) {
+            if dep != id && valid_ids.contains(dep) {
+                preds.insert(dep.clone());
+            }
+        }
+        for p in preds {
+            if edges.get_mut(&p).expect("valid").insert(id.clone()) {
+                *in_deg.get_mut(id).expect("valid") += 1;
+            }
+        }
+    }
+
+    let mut ready: BTreeSet<(bool, String)> = in_deg
+        .iter()
+        .filter(|&(_, &deg)| deg == 0)
+        .map(|(id, _)| (id != CORE_MOD, id.clone()))
+        .collect();
+    let mut ordered = Vec::new();
+    let mut placed: BTreeSet<String> = BTreeSet::new();
+
+    while let Some((_, id)) = ready.pop_first() {
+        placed.insert(id.clone());
+        let (m, path, _) = &manifests_by_id[&id];
+        ordered.push((m.clone(), path.clone()));
+        for succ in &edges[&id] {
+            let deg = in_deg.get_mut(succ).expect("valid");
+            *deg -= 1;
+            if *deg == 0 {
+                ready.insert((succ != CORE_MOD, succ.clone()));
+            }
+        }
+    }
+
+    let cyclic: Vec<String> = valid_ids.difference(&placed).cloned().collect();
+    if !cyclic.is_empty() {
+        errors.push(ContentError::new(
+            root.display().to_string(),
+            format!("dependency cycle involving mod(s): {}", cyclic.join(", ")),
+        ));
+        quarantined.extend(cyclic);
+    }
+
+    Ok(DiscoveredMods { ordered, quarantined, errors })
 }
 
 /// Every problem found while loading content.
@@ -1705,57 +1891,50 @@ impl ContentLoader {
         }
     }
 
-    /// Load every mod folder under `root` (`core` first, then alphabetical).
+    /// Load every mod folder under `root` (`core` first, then dependency-resolved order).
     pub fn add_mods_dir(&mut self, root: &Path) {
-        let entries = match std::fs::read_dir(root) {
-            Ok(entries) => entries,
+        let discovered = match discover_and_order_mods(root) {
+            Ok(d) => d,
+            Err(e) => {
+                self.errors.push(e);
+                return;
+            }
+        };
+        self.errors.extend(discovered.errors);
+        for (manifest, dir) in discovered.ordered {
+            self.load_single_mod_dir(&manifest, &dir);
+        }
+    }
+
+    fn load_single_mod_dir(&mut self, manifest: &ModManifest, dir: &Path) {
+        let mut files: Vec<_> = match std::fs::read_dir(dir) {
+            Ok(entries) => entries
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.is_file()
+                        && p.extension().is_some_and(|ext| ext == "toml")
+                        && p.file_name().is_none_or(|n| n != "mod.toml")
+                })
+                .collect(),
             Err(e) => {
                 self.errors.push(ContentError::new(
-                    root.display().to_string(),
-                    format!("cannot read mods directory: {e}"),
+                    dir.display().to_string(),
+                    format!("cannot read mod folder: {e}"),
                 ));
                 return;
             }
         };
-        let mut mod_dirs: Vec<_> = entries
-            .filter_map(Result::ok)
-            .filter(|e| e.path().is_dir())
-            .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
-            .collect();
-        mod_dirs.sort_by(|(a, _), (b, _)| (a != CORE_MOD, a).cmp(&(b != CORE_MOD, b)));
-
-        if !mod_dirs.iter().any(|(name, _)| name == CORE_MOD) {
-            self.errors.push(ContentError::new(
-                root.display().to_string(),
-                format!("the `{CORE_MOD}` mod folder is missing"),
-            ));
-        }
-
-        for (mod_name, dir) in mod_dirs {
-            let mut files: Vec<_> = match std::fs::read_dir(&dir) {
-                Ok(entries) => entries
-                    .filter_map(Result::ok)
-                    .map(|e| e.path())
-                    .filter(|p| p.is_file() && p.extension().is_some_and(|ext| ext == "toml"))
-                    .collect(),
-                Err(e) => {
-                    self.errors.push(ContentError::new(
-                        dir.display().to_string(),
-                        format!("cannot read mod folder: {e}"),
-                    ));
-                    continue;
-                }
-            };
-            files.sort();
-            for file in files {
-                let origin = format!("mods/{mod_name}/{}", file.file_name().unwrap_or_default().to_string_lossy());
-                match std::fs::read_to_string(&file) {
-                    Ok(text) => self.add_source(&origin, &text),
-                    Err(e) => self.errors.push(ContentError::new(origin, format!("cannot read file: {e}"))),
-                }
+        files.sort();
+        for file in files {
+            let origin = format!("mods/{}/{}", manifest.id, file.file_name().unwrap_or_default().to_string_lossy());
+            match std::fs::read_to_string(&file) {
+                Ok(text) => self.add_source(&origin, &text),
+                Err(e) => self.errors.push(ContentError::new(origin, format!("cannot read file: {e}"))),
             }
-            self.registry.loaded_mods.push(mod_name);
         }
+        self.registry.loaded_mods.push(manifest.id.clone());
+        self.registry.manifests.push(manifest.clone());
     }
 
     fn merge(&mut self, origin: &str, file: ModFile) {
@@ -1819,6 +1998,74 @@ pub fn load_mods_dir(root: &Path) -> Result<ContentRegistry, ContentErrors> {
     let mut loader = ContentLoader::new();
     loader.add_mods_dir(root);
     loader.finish()
+}
+
+/// Load mods with quarantine recovery: if optional user mods contain broken TOML or invalid
+/// references, keep `core` + valid mods loaded and return every error inside [`ModValidationReport`].
+pub fn load_mods_dir_resilient(root: &Path) -> Result<(ContentRegistry, ModValidationReport), ContentErrors> {
+    if let Ok(reg) = load_mods_dir(root) {
+        let report = ModValidationReport {
+            loaded_mods: reg.manifests.clone(),
+            overrides: reg.overrides.clone(),
+            quarantined_mods: Vec::new(),
+            errors: Vec::new(),
+        };
+        return Ok((reg, report));
+    }
+
+    let discovered = discover_and_order_mods(root).map_err(|e| ContentErrors(vec![e]))?;
+    let Some(core_idx) = discovered.ordered.iter().position(|(m, _)| m.id == CORE_MOD) else {
+        return Err(ContentErrors(discovered.errors));
+    };
+
+    let load_subset = |mods: &[(ModManifest, std::path::PathBuf)]| -> Result<ContentRegistry, ContentErrors> {
+        let mut loader = ContentLoader::new();
+        for (m, p) in mods {
+            loader.load_single_mod_dir(m, p);
+        }
+        loader.finish()
+    };
+
+    let mut accepted = vec![discovered.ordered[core_idx].clone()];
+    let mut accepted_ids: BTreeSet<String> = BTreeSet::from([CORE_MOD.to_string()]);
+    let mut current_reg = load_subset(&accepted)?;
+
+    let mut report = ModValidationReport {
+        quarantined_mods: discovered.quarantined,
+        errors: discovered.errors,
+        ..Default::default()
+    };
+
+    for (manifest, path) in discovered.ordered {
+        if manifest.id == CORE_MOD {
+            continue;
+        }
+        if let Some(missing) = manifest.dependencies.iter().find(|d| !accepted_ids.contains(*d)) {
+            report.quarantined_mods.push(manifest.id.clone());
+            report.errors.push(ContentError::new(
+                format!("mods/{}/mod.toml", manifest.id),
+                format!("skipped `{}` because dependency `{missing}` failed to load", manifest.id),
+            ));
+            continue;
+        }
+        let mut candidate = accepted.clone();
+        candidate.push((manifest.clone(), path.clone()));
+        match load_subset(&candidate) {
+            Ok(next_reg) => {
+                accepted.push((manifest.clone(), path));
+                accepted_ids.insert(manifest.id);
+                current_reg = next_reg;
+            }
+            Err(ContentErrors(errs)) => {
+                report.quarantined_mods.push(manifest.id);
+                report.errors.extend(errs);
+            }
+        }
+    }
+
+    report.loaded_mods = current_reg.manifests.clone();
+    report.overrides = current_reg.overrides.clone();
+    Ok((current_reg, report))
 }
 
 /// Convenience: load and validate in-memory sources `(origin, toml_text)`, e.g. for tests.

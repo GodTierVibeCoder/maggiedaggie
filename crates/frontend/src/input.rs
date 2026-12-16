@@ -9,7 +9,7 @@ use crate::ui::{
     menu_row_at, next_target, pick_up_here, refresh_inventory_cache, system_menu,
 };
 use sim_core::content::REFERENCE_PALETTE;
-use sim_core::{Action, AdvanceOutcome, ContentRegistry, Direction, GridPos};
+use sim_core::{Action, AdvanceOutcome, Direction, GridPos};
 use std::path::Path;
 
 /// Renderer-agnostic key events.
@@ -107,13 +107,15 @@ impl Frontend {
         load_quicksave: bool,
         open_profile: bool,
     ) -> Result<Self, String> {
-        let content: ContentRegistry = sim_core::load_mods_dir(mods_dir).map_err(|e| e.to_string())?;
+        let (content, mod_report) = sim_core::content::load_mods_dir_resilient(mods_dir).map_err(|e| e.to_string())?;
         let sprites = match content.palettes.get(REFERENCE_PALETTE) {
             Some(reference) => SpriteIndexLibrary::load(mods_dir, &reference.colors),
             None => SpriteIndexLibrary::default(),
         };
         let save_path = default_save_path(mods_dir);
         let mut game = Game::new(content, seed, biome_override, save_path, permadeath).map_err(|e| e.to_string())?;
+        let has_mod_errors = !mod_report.errors.is_empty();
+        game.mod_report = mod_report;
         let mut info = Vec::new();
         if load_quicksave {
             match game.load() {
@@ -124,6 +126,8 @@ impl Frontend {
         let mut ui = UiState { info, ..Default::default() };
         if open_profile && let Some(player) = game.sim.player() {
             ui.mode = InputMode::Profile(player);
+        } else if has_mod_errors {
+            ui.mode = InputMode::Modal(crate::ui::PanelKind::ModReport);
         }
         let seen_generation = game.generation;
         Ok(Self { game, sprites, ui, seen_generation, last_cursor: None })
@@ -223,6 +227,7 @@ impl Frontend {
                 || (key == Key::F7 && kind == crate::ui::PanelKind::Chronicles)
                 || (key == Key::F6 && kind == crate::ui::PanelKind::SectOverview)
                 || (key == Key::BracketRight && kind == crate::ui::PanelKind::HeavenlyCourt)
+                || (key == Key::BracketLeft && kind == crate::ui::PanelKind::ModReport)
             {
                 self.ui.mode = InputMode::Normal;
                 self.ui.revision += 1;
@@ -317,6 +322,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenChronicles);
                 } else if key == Key::BracketRight {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenHeavenlyCourtMenu);
+                } else if key == Key::BracketLeft {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenModReport);
                 } else if key == Key::F
                     && let Some(player) = self.game.sim.player()
                 {

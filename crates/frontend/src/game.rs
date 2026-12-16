@@ -19,6 +19,8 @@ pub struct Game {
     pub save_path: PathBuf,
     /// Permadeath: deletes quicksave when the protagonist dies.
     pub permadeath: bool,
+    /// Loaded mods, overrides, and any quarantined broken-mod diagnostics.
+    pub mod_report: sim_core::content::ModValidationReport,
 }
 
 impl Game {
@@ -34,7 +36,18 @@ impl Game {
             WorldConfig { seed, biome: biome_override.clone(), ..Default::default() },
         )?;
         let outcome = sim.advance_until_input();
-        Ok(Self { sim, content, seed, biome_override, outcome, generation: 1, revision: 1, save_path, permadeath })
+        Ok(Self {
+            sim,
+            content,
+            seed,
+            biome_override,
+            outcome,
+            generation: 1,
+            revision: 1,
+            save_path,
+            permadeath,
+            mod_report: sim_core::content::ModValidationReport::default(),
+        })
     }
 
     /// Submit a player action and run the world until input is needed again.
