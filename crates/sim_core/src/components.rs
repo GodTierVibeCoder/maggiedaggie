@@ -258,6 +258,10 @@ pub enum Action {
     Ascend,
     /// Auto-explore: walk to unexplored areas and collect items until something interesting happens.
     Explore,
+    /// Talk with an adjacent person.
+    Talk(Entity),
+    /// Give a carried item to an adjacent creature.
+    Give(Entity, Entity),
 }
 
 impl Action {
@@ -270,6 +274,10 @@ impl Action {
 
     pub fn is_cultivation_action(&self) -> bool {
         matches!(self, Action::Meditate | Action::Breakthrough | Action::UseTechnique(..))
+    }
+
+    pub fn is_social_action(&self) -> bool {
+        matches!(self, Action::Talk(_) | Action::Give(..))
     }
 }
 
@@ -352,3 +360,11 @@ pub struct Portrait {
     pub eyes: u8,
     pub cloth: u8,
 }
+
+/// Peaceful AI: lives near [`Home`], never starts fights. Replaced by [`HostileAi`] if attacked.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct NeutralAi;
+
+/// Where a creature lives; neutral AI wanders within a few cells of it.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Home(pub GridPos);

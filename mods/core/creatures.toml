@@ -144,3 +144,88 @@ realm = "body_tempering"
 insight = 40
 inventory = [{ item = "spirit_iron_jian" }, { item = "sword_qi_scroll" }, { item = "heaven_opening_pill" }]
 tags = ["guardian"]
+
+# --- Willow Ford villagers (neutral: they never start fights, but remember everything) ---
+
+[[creature]]
+id = "villager"
+name = "villager"
+description = "A farmer of the river flats, sun-browned and wary of cultivators, who tend to bring trouble."
+glyph = "v"
+palette_index = 28
+max_hp = 14
+speed = 100
+damage = [1, 2]
+accuracy = 60
+sight_radius = 8
+faction = "willow_ford"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+carry_capacity = 30.0
+inventory = [{ item = "meat_bun", chance = 40 }]
+insight = 1
+
+[[creature]]
+id = "village_elder"
+name = "village elder"
+description = "Has buried three husbands, two droughts and one would-be immortal. Remembers the old stories about the realm under the hill."
+glyph = "e"
+sprite = "villager"
+palette_index = 31
+max_hp = 10
+speed = 80
+damage = [1, 1]
+accuracy = 50
+sight_radius = 7
+faction = "willow_ford"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [58, 84]
+carry_capacity = 20.0
+inventory = [{ item = "qi_gathering_pill", chance = 50 }]
+insight = 1
+
+[[creature]]
+id = "herbalist"
+name = "herbalist"
+description = "Smells of bitter roots. Treats villagers for free and cultivators for a great deal of silver."
+glyph = "h"
+sprite = "villager"
+palette_index = 20
+max_hp = 12
+speed = 100
+damage = [1, 2]
+accuracy = 60
+sight_radius = 8
+faction = "willow_ford"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [25, 60]
+carry_capacity = 30.0
+inventory = [{ item = "minor_healing_pill" }, { item = "minor_healing_pill", chance = 50 }, { item = "lingzhi", chance = 50 }]
+insight = 1
+
+[[creature]]
+id = "blacksmith"
+name = "blacksmith"
+description = "Forges plough-blades and the occasional sword, and has opinions about both."
+glyph = "b"
+sprite = "villager"
+palette_index = 27
+max_hp = 20
+speed = 100
+damage = [2, 4]
+accuracy = 70
+sight_radius = 8
+faction = "willow_ford"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [22, 55]
+carry_capacity = 40.0
+equipment = [{ item = "notched_dao", chance = 50 }]
+inventory = [{ item = "whetstone" }]
+insight = 2

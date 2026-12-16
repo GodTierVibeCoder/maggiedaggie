@@ -1,0 +1,75 @@
+# What people say when you talk to them (`[[dialogue]]`).
+# `mood`: how the speaker feels about you — warm (opinion >= 20), neutral, cold (<= -20, or
+# hostile). `speakers` limits lines to creature ids (empty = anyone with a persona).
+# Placeholders: {player} your name, {name} the speaker, {village}, {realm}.
+
+[[dialogue]]
+id = "anyone_neutral"
+mood = "neutral"
+lines = [
+  "Another wanderer with a sword. Mind the paddies.",
+  "Rain's coming. The river always knows first.",
+  "You're not from {village}. Nobody is, at first.",
+  "Folk say {realm} breathes at night. I say it's the wind. Mostly.",
+  "If you're going down there, leave your name with someone. So we know what to carve.",
+  "The last cultivator who came through left in a hurry, and without his left hand.",
+]
+
+[[dialogue]]
+id = "anyone_warm"
+mood = "warm"
+lines = [
+  "{player}! Come back alive this time, will you?",
+  "You've been good to us. Take care down in {realm}.",
+  "If the dead start walking again, you'll be the first we call.",
+  "My grandmother would have liked you. She liked trouble too.",
+]
+
+[[dialogue]]
+id = "anyone_cold"
+mood = "cold"
+lines = [
+  "Keep walking.",
+  "I've nothing to say to you.",
+  "We remember what you did, {player}.",
+  "Go and bother the corpses in {realm}. They can't hold grudges.",
+]
+
+[[dialogue]]
+id = "elder_neutral"
+mood = "neutral"
+speakers = ["village_elder"]
+lines = [
+  "When I was a girl, a sword-immortal fell out of the sky and made that hole under the hill. Or so my father said.",
+  "Every generation, some youngster goes down into {realm} looking for heaven. Most find the bottom.",
+  "Meditate before you break through, child. Full dantian, full belly, clear head. Or your meridians tear like wet paper.",
+]
+
+[[dialogue]]
+id = "elder_warm"
+mood = "warm"
+speakers = ["village_elder"]
+lines = [
+  "The guardian of {realm} wept jade when it was alive, they say. Strike it where the tears grow.",
+  "Here's an old secret: the stairs work both ways. Retreat is not shame.",
+]
+
+[[dialogue]]
+id = "herbalist_neutral"
+mood = "neutral"
+speakers = ["herbalist"]
+lines = [
+  "Lingzhi from the caves is worth more than you are. No offence.",
+  "Torn meridians? Pearl-grey pills. Bitter as regret, but they stitch.",
+  "Don't eat anything that glows. Unless it's lingzhi. Usually.",
+]
+
+[[dialogue]]
+id = "blacksmith_neutral"
+mood = "neutral"
+speakers = ["blacksmith"]
+lines = [
+  "That jian of yours is more rust than sword. Keep a whetstone handy.",
+  "A good blade wears down with every blow. A good fighter knows when to stop swinging.",
+  "Spirit iron? Don't wield what your cultivation can't lift. Half the bite, all the weight.",
+]

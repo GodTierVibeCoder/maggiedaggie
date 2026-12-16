@@ -58,6 +58,8 @@ pub enum MenuCommand {
     OpenSystem,
     /// Open a creature's profile screen.
     OpenProfile(Entity),
+    /// Choose a carried item to give to this creature.
+    BeginGive(Entity),
     Close,
 }
 

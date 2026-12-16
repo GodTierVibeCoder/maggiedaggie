@@ -18,6 +18,7 @@ pub mod events;
 pub mod explore;
 pub mod fov;
 pub mod grid;
+pub mod interact;
 pub mod inventory_view;
 pub mod items;
 pub mod mapgen;

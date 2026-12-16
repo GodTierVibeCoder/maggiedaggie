@@ -46,6 +46,8 @@ pub enum RecordedAction {
     Descend,
     Ascend,
     Explore,
+    Talk { target: u64 },
+    Give { item: u64, target: u64 },
 }
 
 fn stable(world: &World, e: Entity) -> u64 {
@@ -72,6 +74,8 @@ impl RecordedAction {
             Action::Descend => Self::Descend,
             Action::Ascend => Self::Ascend,
             Action::Explore => Self::Explore,
+            Action::Talk(t) => Self::Talk { target: s(t) },
+            Action::Give(i, t) => Self::Give { item: s(i), target: s(t) },
         }
     }
 
@@ -95,6 +99,8 @@ impl RecordedAction {
             Self::Descend => Action::Descend,
             Self::Ascend => Action::Ascend,
             Self::Explore => Action::Explore,
+            Self::Talk { target } => Action::Talk(e(target)),
+            Self::Give { item, target } => Action::Give(e(item), e(target)),
         }
     }
 }
@@ -173,6 +179,8 @@ pub struct EntitySave {
     pub realm_guardian: bool,
     pub persona: Option<Persona>,
     pub portrait: Option<Portrait>,
+    pub neutral_ai: bool,
+    pub home: Option<Home>,
 }
 
 /// A complete snapshot of a simulation.
@@ -468,6 +476,8 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         realm_guardian: world.get::<crate::dungeon::RealmGuardian>(e).is_some(),
         persona: world.get::<Persona>(e).copied(),
         portrait: world.get::<Portrait>(e).cloned(),
+        neutral_ai: world.get::<NeutralAi>(e).is_some(),
+        home: world.get::<Home>(e).copied(),
     }
 }
 
@@ -499,6 +509,10 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.explore);
     opt!(s.persona);
     opt!(s.portrait);
+    opt!(s.home);
+    if s.neutral_ai {
+        e.insert(NeutralAi);
+    }
     if s.realm_guardian {
         e.insert(crate::dungeon::RealmGuardian);
     }

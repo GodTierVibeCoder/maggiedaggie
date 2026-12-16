@@ -102,6 +102,8 @@ pub enum AiKind {
     None,
     /// Chases and attacks visible creatures of other factions; wanders otherwise.
     Hostile,
+    /// Lives its life near home and never starts a fight; turns hostile if attacked.
+    Neutral,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -729,6 +731,54 @@ pub struct MapParams {
     pub max_rooms: u32,
     pub room_min_size: i32,
     pub room_max_size: i32,
+    #[serde(default)]
+    pub style: MapStyle,
+}
+
+/// Map generator used by a biome.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MapStyle {
+    /// Rooms joined by corridors (secret realms).
+    #[default]
+    RoomsAndCorridors,
+    /// Open ground with walled houses (settlements); `max_rooms` is the number of houses.
+    Village,
+}
+
+/// What a biome is for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BiomeKind {
+    /// A secret realm: floors of monsters, loot and a guardian.
+    #[default]
+    Realm,
+    /// A surface settlement where runs begin; its stairs lead down into a realm.
+    Settlement,
+}
+
+/// Lines people say, chosen by speaker and by how they feel about the listener.
+/// Placeholders: `{player}`, `{name}` (speaker), `{realm}`, `{village}`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DialogueDef {
+    pub id: String,
+    pub mood: Mood,
+    /// Creature ids that may say these lines (empty = anyone).
+    #[serde(default)]
+    pub speakers: Vec<String>,
+    pub lines: Vec<String>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+/// How the speaker feels about the listener.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mood {
+    Warm,
+    Neutral,
+    Cold,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -761,6 +811,12 @@ pub struct BiomeDef {
     /// Creature spawned in the last room of the last floor; killing it conquers the realm.
     #[serde(default)]
     pub guardian: Option<String>,
+    #[serde(default)]
+    pub kind: BiomeKind,
+    /// Settlements: realm biomes whose entrance lies here (one is picked per world, weighted by
+    /// the realm's `spawn_weight`).
+    #[serde(default)]
+    pub leads_to: Vec<String>,
     #[serde(skip)]
     pub source: String,
 }
@@ -825,6 +881,8 @@ pub struct ModFile {
     pub portrait_style: Option<PortraitStyleDef>,
     #[serde(default)]
     pub portrait_part: Vec<PortraitPartDef>,
+    #[serde(default)]
+    pub dialogue: Vec<DialogueDef>,
 }
 
 /// Layer slots of a portrait, in drawing order (back to front).
@@ -1063,6 +1121,7 @@ pub struct ContentRegistry {
     pub rules_source: Option<String>,
     pub portrait_style: Option<PortraitStyleDef>,
     pub portrait_parts: BTreeMap<String, PortraitPartDef>,
+    pub dialogue: BTreeMap<String, DialogueDef>,
 }
 
 /// A single problem found while loading content.
@@ -1139,6 +1198,7 @@ impl_content_def!(TechniqueDef, "technique");
 impl_content_def!(GradeDef, "grade");
 impl_content_def!(QualityDef, "quality");
 impl_content_def!(PortraitPartDef, "portrait part");
+impl_content_def!(DialogueDef, "dialogue");
 
 impl ContentRegistry {
     /// Realms from lowest to highest `order`.
@@ -1279,6 +1339,7 @@ impl ContentLoader {
             reg.portrait_style = Some(style);
         }
         insert_defs(&mut reg.portrait_parts, file.portrait_part, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.dialogue, file.dialogue, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -1540,6 +1601,34 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
         }
         if b.floors > 1 && m.max_rooms < 2 {
             err(&b.source, format!("{what} has several floors, so it needs max_rooms >= 2 (one room for each stair)"));
+        }
+        match b.kind {
+            BiomeKind::Settlement => {
+                if b.leads_to.is_empty() {
+                    err(&b.source, format!("{what} is a settlement but `leads_to` names no realm"));
+                }
+                for realm in &b.leads_to {
+                    match reg.biomes.get(realm) {
+                        Some(r) if r.kind == BiomeKind::Realm => {}
+                        Some(_) => err(&b.source, format!("{what} leads to `{realm}`, which is not a realm biome")),
+                        None => err(&b.source, format!("{what} leads to unknown biome `{realm}`")),
+                    }
+                }
+            }
+            BiomeKind::Realm if !b.leads_to.is_empty() => {
+                err(&b.source, format!("{what} is a realm; only settlements have `leads_to`"));
+            }
+            BiomeKind::Realm => {}
+        }
+    }
+    for d in reg.dialogue.values() {
+        if d.lines.is_empty() {
+            err(&d.source, format!("dialogue `{}` has no lines", d.id));
+        }
+        for s in &d.speakers {
+            if !reg.creatures.contains_key(s) {
+                err(&d.source, format!("dialogue `{}` names unknown speaker `{s}`", d.id));
+            }
         }
     }
 

@@ -40,7 +40,8 @@ if (Test-Path $old) {
     if ((Test-Path (Join-Path $old 'saves')) -and -not (Test-Path (Join-Path $dest 'saves'))) {
         Copy-Item -Recurse (Join-Path $old 'saves') (Join-Path $dest 'saves')
     }
-    Remove-Item -Recurse -Force $old
+    # May fail while the old build is still running; it's retried on the next package.
+    Remove-Item -Recurse -Force $old -ErrorAction SilentlyContinue
 }
 Remove-Item (Join-Path $root 'Play maggiedaggie.lnk') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $root 'target\release\xianlu.exe') $dest -Force

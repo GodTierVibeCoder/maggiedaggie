@@ -58,3 +58,11 @@ virtue = [
   "Heavenly Harmony", "Shattered Jade", "Eternal Spring", "the Fallen Star", "Crimson Clouds",
   "Silent Thunder", "Ten Thousand Swords", "the Jade Emperor's Regret",
 ]
+
+[[name_pool]]
+id = "village_place"
+patterns = ["{first^} {second^}", "{first^} {second^}", "{first^}-by-the-{water^}"]
+[name_pool.parts]
+first = ["willow", "reed", "heron", "lotus", "mulberry", "stone", "egret", "plum", "carp", "lantern"]
+second = ["ford", "crossing", "bend", "landing", "hollow", "weir", "terraces", "village"]
+water = ["river", "weir", "shallows", "ferry"]

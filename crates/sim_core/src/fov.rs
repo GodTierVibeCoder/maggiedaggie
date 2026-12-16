@@ -246,7 +246,7 @@ mod tests {
 
     #[test]
     fn visibility_is_symmetric_on_generated_maps() {
-        let params = MapParams { width: 40, height: 28, max_rooms: 8, room_min_size: 3, room_max_size: 8 };
+        let params = MapParams { width: 40, height: 28, max_rooms: 8, room_min_size: 3, room_max_size: 8, style: Default::default() };
         for seed in 0..4 {
             let map = rooms_and_corridors(&params, &mut SimRng::derive(seed, streams::MAPGEN)).map;
             let floors: Vec<GridPos> = map.iter().filter(|(_, t)| t.is_walkable()).map(|(p, _)| p).collect();

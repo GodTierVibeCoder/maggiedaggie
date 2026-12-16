@@ -211,6 +211,33 @@ fn best_step_toward(from: GridPos, target: GridPos, free: impl Fn(GridPos) -> bo
         .map(|(d, _)| d)
 }
 
+/// Neutral AI: potter about near home. Never starts a fight.
+pub fn decide_neutral_action(
+    current: Res<CurrentActor>,
+    map: Res<TileMap>,
+    mut rng: ResMut<SimRng>,
+    mut ai: Query<(&GridPos, Option<&Home>, &mut Intent), (With<NeutralAi>, Without<Dead>)>,
+    blockers: Query<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>,
+) {
+    let Some(actor) = current.0 else { return };
+    let Ok((pos, home, mut intent)) = ai.get_mut(actor) else { return };
+    if intent.0.is_some() {
+        return;
+    }
+    let pos = *pos;
+    let home = home.map_or(pos, |h| h.0);
+    let action = if rng.chance(60) {
+        Action::Wait
+    } else {
+        let dir = Direction::ALL[rng.below(8) as usize];
+        let to = pos.step(dir);
+        let free = map.is_walkable(to) && !blockers.iter().any(|(e, p)| e != actor && *p == to);
+        // Stay within a few cells of home (always allowed to drift back toward it).
+        if free && (to.chebyshev(home) <= 5 || to.chebyshev(home) < pos.chebyshev(home)) { Action::Move(dir) } else { Action::Wait }
+    };
+    intent.0 = Some(action);
+}
+
 /// Reset per-turn bookkeeping. First system of every actor turn.
 pub fn begin_turn(mut outcome: ResMut<TurnOutcome>) {
     outcome.spent = false;
@@ -225,11 +252,11 @@ pub fn resolve_intent(
     mut outcome: ResMut<TurnOutcome>,
     mut log: ResMut<MessageLog>,
     mut pending_floor: ResMut<crate::dungeon::PendingFloorChange>,
-    mut actors: Query<(&GridPos, &Faction, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>), Without<Dead>>,
-    occupants: Query<(Entity, &GridPos, &Faction, &DisplayName), (With<BlocksMovement>, Without<Dead>)>,
+    mut actors: Query<(&GridPos, &Faction, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>, Has<HostileAi>), Without<Dead>>,
+    occupants: Query<(Entity, &GridPos, &Faction, &DisplayName, Has<HostileAi>), (With<BlocksMovement>, Without<Dead>)>,
 ) {
     let Some(actor) = current.0 else { return };
-    let Ok((pos, faction, mut intent, mut travel, is_player)) = actors.get_mut(actor) else { return };
+    let Ok((pos, faction, mut intent, mut travel, is_player, actor_hostile)) = actors.get_mut(actor) else { return };
     let pos = *pos;
     let Some(action) = intent.0.take() else { return };
 
@@ -239,11 +266,14 @@ pub fn resolve_intent(
             let to = pos.step(dir);
             let occupant = occupants.iter().find(|(e, p, ..)| *e != actor && **p == to);
             match occupant {
-                Some((other, _, other_faction, _)) if other_faction.0 != faction.0 => {
+                // Bumping only attacks when one side is hostile (never a peaceful villager).
+                Some((other, _, other_faction, _, other_hostile))
+                    if other_faction.0 != faction.0 && (other_hostile || actor_hostile) =>
+                {
                     queue.push(SimEvent::AttackAttempt { attacker: actor, target: other });
                     outcome.spent = true;
                 }
-                Some((_, _, _, name)) => {
+                Some((_, _, _, name, _)) => {
                     if is_player {
                         log.push(time.ticks, format!("The {} is in the way.", name.0));
                         travel.0 = None;
@@ -302,7 +332,9 @@ pub fn resolve_intent(
         | Action::Meditate
         | Action::Breakthrough
         | Action::UseTechnique(..)
-        | Action::Explore => {}
+        | Action::Explore
+        | Action::Talk(_)
+        | Action::Give(..) => {}
     }
 }
 
@@ -388,9 +420,15 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
         return;
     }
     let Some(combat) = world.get::<Combat>(attacker).copied() else { return };
-    // People remember who attacked them.
+    // People remember who attacked them; peaceful folk fight back.
     if crate::social::has_memory(world, target) {
         crate::social::remember(world, target, attacker, "attacked me", -15, true);
+    }
+    if world.get::<NeutralAi>(target).is_some() {
+        world.entity_mut(target).remove::<NeutralAi>().insert(HostileAi);
+        let (t_name, _) = label(world, target);
+        let (a_name, _) = label(world, attacker);
+        push_log_seen(world, &[target], format!("{} turns on {a_name}!", capitalize(&t_name)));
     }
     let (a_name, a_is_player) = label(world, attacker);
     let (t_name, _) = label(world, target);

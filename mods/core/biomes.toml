@@ -134,3 +134,59 @@ height = 44
 max_rooms = 16
 room_min_size = 4
 room_max_size = 11
+
+# --- Settlements -------------------------------------------------------------------
+# `kind = "settlement"` biomes are where runs begin (when no biome is forced). Their stairs lead
+# down into one of the realms in `leads_to`. `max_rooms` is the number of houses.
+
+[[biome]]
+id = "river_village"
+name = "River Village"
+kind = "settlement"
+description = "A village of reed roofs and rice paddies where the river bends, built over the mouth of a secret realm nobody admits is there."
+leads_to = ["weeping_jade_caverns", "fallen_immortal_ruins"]
+palette = [
+  "#0d1410", "#16201a", "#1f2c23", "#29392d", "#344638", "#3f5443", "#4b634f", "#58735c",
+  "#3b3226", "#4d4231", "#61533d", "#76674b", "#8a7a5b", "#a08f6c", "#b7a581", "#cdbd98",
+  "#2f5a2c", "#3e7337", "#4f8c42", "#64a650", "#7fbf63", "#a3d47f", "#c8e6a4", "#eef7d9",
+  "#6b2f24", "#8f4430", "#b5603c", "#d9824c", "#e6a95c", "#f0cf74", "#8fc9d9", "#fbf3dc",
+]
+spawn_weight = 1
+creatures_per_room = [1, 2]
+items_per_room = [0, 1]
+place_name_pool = "village_place"
+floors = 1
+spawns = [
+  { creature = "villager", weight = 6 },
+  { creature = "herbalist", weight = 1 },
+  { creature = "blacksmith", weight = 1 },
+  { creature = "village_elder", weight = 1 },
+]
+loot = [
+  { item = "meat_bun", weight = 3 },
+  { item = "water_gourd", weight = 2 },
+  { item = "copper_cash", weight = 2 },
+  { item = "throwing_stone", weight = 1 },
+]
+
+[biome.roles]
+floor = 17
+floor_alt = 18
+wall = 11
+floor_remembered = 3
+wall_remembered = 5
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 29
+ui_danger = 26
+
+[biome.map]
+style = "village"
+width = 56
+height = 34
+max_rooms = 7
+room_min_size = 3
+room_max_size = 6

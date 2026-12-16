@@ -417,7 +417,12 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
         if let Some(c) = creature
             && player.pos.chebyshev(tile) == 1
         {
-            items.push(MenuItem::new(format!("Attack {}", c.name), MenuCommand::Act(Action::Attack(c.entity))));
+            if !c.hostile {
+                items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
+                items.push(MenuItem::new(format!("Give {} something...", c.name), MenuCommand::BeginGive(c.entity)));
+            }
+            let label = if c.hostile { format!("Attack {}", c.name) } else { format!("Attack {} (they are peaceful)", c.name) };
+            items.push(MenuItem::new(label, MenuCommand::Act(Action::Attack(c.entity))));
         }
         if let Some(c) = creature {
             items.push(MenuItem::new(format!("Profile of {}", c.name), MenuCommand::OpenProfile(c.entity)));
@@ -649,6 +654,22 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         MenuCommand::OpenProfile(who) => {
             ui.mode = InputMode::Profile(who);
             ui.menu = None;
+        }
+        MenuCommand::BeginGive(target) => {
+            let mut entries: Vec<MenuItem> = Vec::new();
+            if let Some(player) = game.sim.controlled_creature()
+                && let Some(inv) = game.sim.inventory(player)
+            {
+                for item in &inv.carried {
+                    entries.push(MenuItem::new(format!("Give the {}", item.display_name), MenuCommand::Act(Action::Give(item.entity, target))));
+                }
+            }
+            if entries.is_empty() {
+                ui.info = vec!["You carry nothing to give (equipped items must be taken off first).".to_string()];
+                return;
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
         },
         MenuCommand::Close => {}
     }

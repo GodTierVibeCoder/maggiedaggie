@@ -4,14 +4,19 @@ Double-click **xianlu.exe**, or the **Play Xianlu** shortcut in the project fold
 The window title shows the build (commit + date), so you can tell which version you're on.
 Your quicksave lives in `saves/` next to the game and is kept when the build updates.
 
-You start as a young wanderer at the entrance of a three-floor **secret realm**. Explore,
-fight, cultivate, and defeat the guardian on the last floor to conquer the realm.
+You start as a young wanderer in a **river village** built over the mouth of a three-floor
+**secret realm**. Talk to the villagers, then take the cave stairs down: explore, fight,
+cultivate, and defeat the guardian on the last floor to conquer the realm.
+
+The game is **unforgiving if you're unprepared**: carry healing, meditate to full before a
+breakthrough, and don't be afraid to retreat up the stairs. Luck can save you, too.
 
 ## Controls
 
 | Action | Keys | Mouse |
 |---|---|---|
-| Move / attack | WASD + QEZC, arrows, hjklyubn, numpad | right-click a tile → Walk here / Attack |
+| Move / attack | WASD + QEZC, arrows, hjklyubn, numpad (bumping peaceful people never attacks) | right-click a tile → Walk here / Attack |
+| Talk / give a gift | look (`x`) at someone adjacent, Enter | right-click an adjacent person → Talk to / Give … |
 | Wait | `.` or Space | own tile → Wait a turn |
 | Pick up | `g` or `,` | own tile → Pick up … |
 | Inventory | `i` (letters pick an item, PgUp/PgDn pages, Esc closes) | own tile → Inventory… |

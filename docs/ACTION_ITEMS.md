@@ -93,10 +93,12 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Foundations: `StableId` → entity index (component hooks), directed social graph keyed by stable ids (memories with reasons that fade, reciprocal bonds), saved with the game; people remember who attacked them; save-completeness test (every component survives save/load); bandits now have personal names
 - [x] Character profile screen (`f`, or right-click any creature → "Profile of …") with a **detailed pixel-art portrait** (32×32 layered faces, `portraits.toml`, dedicated 32-color portrait palette), identity, cultivation, gear, deviation badges, and relationships with reasons
 - [x] Portrait generator: unique faces for every person from part layers (sex/age-aware parts, skin/hair/eye/cloth ramps, grey hair with age); deviation overlays (ghost sight, withered flesh, bronze skin, cracked meridians); preview sheet via `cargo run -p sprite_tool`
-- [ ] A starting river village with named NPCs (generated names, ages, appearances, traits, spirit roots)
+- [x] A starting river village (settlement biome above the realm, village map generator, timber/grass sprites) with named villagers (villager, elder, herbalist, blacksmith): generated names, ages, portraits; neutral AI near home; turn hostile if attacked; bumping never attacks them
+- [x] Talk (mood-aware `dialogue.toml` lines with {player}/{realm}/{village}) and Give gifts (opinion by value); both feed the social graph
+- [ ] Traits and spirit roots for villagers
 - [ ] Personality traits, values, likes/dislikes (`trait` TOML)
 - [ ] Memory + opinion system: reasons with decay, fully inspectable
-- [ ] Interaction menu: talk, ask about, gift, spar, train, insult, threaten, recruit
+- [ ] Interaction menu: ask about, spar, train, insult, threaten, recruit (talk and gift done)
 - [ ] Relationship types: friend, rival, sworn sibling (oath), master/disciple, enemy, nemesis
 - [ ] Debts of gratitude and grudges; feuds spread to family and sect
 - [ ] Face / reputation per faction; gossip

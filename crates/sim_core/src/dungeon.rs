@@ -40,11 +40,32 @@ pub struct Dungeon {
     pub cleared: bool,
     /// Floors visited and left.
     pub stored: Vec<FloorSnapshot>,
+    /// Biome of each floor (empty = every floor uses the starting biome). A settlement on the
+    /// surface is floor 0, with the realm's floors below it.
+    #[serde(default)]
+    pub biomes: Vec<String>,
+    /// Zone name of each floor (parallel to `biomes`).
+    #[serde(default)]
+    pub zone_names: Vec<String>,
 }
 
 impl Default for Dungeon {
     fn default() -> Self {
-        Self { floor: 0, total: 1, cleared: false, stored: Vec::new() }
+        Self { floor: 0, total: 1, cleared: false, stored: Vec::new(), biomes: Vec::new(), zone_names: Vec::new() }
+    }
+}
+
+impl Dungeon {
+    /// Biome id of `floor`, if floors have their own biomes.
+    pub fn biome_of(&self, floor: u8) -> Option<&str> {
+        self.biomes.get(floor as usize).map(String::as_str)
+    }
+
+    /// How deep `floor` is within its own biome (0 = that biome's first floor).
+    pub fn depth_in_biome(&self, floor: u8) -> u32 {
+        let Some(biome) = self.biome_of(floor) else { return floor as u32 };
+        let first = self.biomes.iter().position(|b| b == biome).unwrap_or(0);
+        floor as u32 - first as u32
     }
 }
 
@@ -67,7 +88,10 @@ pub struct RealmGuardian;
 /// Rooms-and-corridors layout for one floor, with stairs down (unless last) and up (unless first).
 pub fn floor_layout(biome: &BiomeDef, seed: u64, floor: u8, total: u8) -> GeneratedMap {
     let mut rng = SimRng::derive(seed, streams::MAPGEN + FLOOR_STREAM_BASE * (floor as u64 + 1));
-    let mut layout = mapgen::rooms_and_corridors(&biome.map, &mut rng);
+    let mut layout = match biome.map.style {
+        crate::content::MapStyle::RoomsAndCorridors => mapgen::rooms_and_corridors(&biome.map, &mut rng),
+        crate::content::MapStyle::Village => mapgen::village(&biome.map, &mut rng),
+    };
     let last = layout.rooms.len().saturating_sub(1);
     if floor + 1 < total && last > 0 {
         layout.map.set(layout.rooms[last].center(), Tile::StairsDown);
@@ -110,6 +134,17 @@ pub fn on_creature_death(world: &mut World, victim: Entity, killer: Option<Entit
 }
 
 impl Simulation {
+    /// Biome definition of `floor` (falls back to the active biome).
+    pub(crate) fn floor_biome(&self, floor: u8) -> BiomeDef {
+        let reg = self.content();
+        self.world()
+            .resource::<Dungeon>()
+            .biome_of(floor)
+            .and_then(|id| reg.biomes.get(id))
+            .cloned()
+            .unwrap_or_else(|| self.biome().clone())
+    }
+
     pub fn current_floor(&self) -> u8 {
         self.world().resource::<Dungeon>().floor
     }
@@ -131,13 +166,14 @@ impl Simulation {
     pub(crate) fn populate_floor(&mut self, biome: &BiomeDef, layout: &GeneratedMap, floor: u8, total: u8) -> Result<(), SimError> {
         let seed = self.world().resource::<WorldSeed>().0;
         let mut rng = SimRng::derive(seed, streams::SPAWNING + FLOOR_STREAM_BASE * (floor as u64 + 1));
-        let depth = floor as u32;
+        let depth = self.world().resource::<Dungeon>().depth_in_biome(floor);
         let spawns: Vec<_> = biome.spawns.iter().filter(|s| s.min_depth <= depth).cloned().collect();
         let loot: Vec<_> = biome.loot.iter().filter(|l| l.min_depth <= depth).cloned().collect();
-        let max_creatures = biome.creatures_per_room.max + biome.depth_extra_creatures * floor as i32;
+        let max_creatures = biome.creatures_per_room.max + biome.depth_extra_creatures * depth as i32;
 
         for (i, room) in layout.rooms.iter().enumerate() {
-            if i > 0 {
+            // The entry room stays empty in realms; a village square has people in it.
+            if i > 0 || biome.kind == crate::content::BiomeKind::Settlement {
                 let count = rng.range_inclusive(biome.creatures_per_room.min, max_creatures);
                 for _ in 0..count {
                     let Some(entry) = rng.pick_weighted(&spawns, |s| s.weight) else { break };
@@ -260,7 +296,7 @@ impl Simulation {
                 (map, explored)
             }
             None => {
-                let biome = self.biome().clone();
+                let biome = self.floor_biome(target);
                 let seed = self.seed();
                 let layout = floor_layout(&biome, seed, target, total);
                 self.world_mut().insert_resource(layout.map.clone());
@@ -287,6 +323,18 @@ impl Simulation {
             let mut dungeon = world.resource_mut::<Dungeon>();
             dungeon.floor = target;
         }
+        // Floors may belong to different biomes (a settlement above a realm).
+        let (biome_id, zone) = {
+            let d = world.resource::<Dungeon>();
+            (d.biome_of(target).map(str::to_string), d.zone_names.get(target as usize).cloned())
+        };
+        let zone_changed = biome_id.as_ref().is_some_and(|id| *id != world.resource::<crate::sim::ActiveBiome>().0);
+        if let Some(id) = biome_id {
+            world.insert_resource(crate::sim::ActiveBiome(id));
+        }
+        if let Some(zone) = zone {
+            world.insert_resource(crate::sim::ZoneName(zone));
+        }
         {
             let mut stats = world.resource_mut::<RunStats>();
             stats.deepest_floor = stats.deepest_floor.max(target);
@@ -296,10 +344,12 @@ impl Simulation {
             vision.explored = explored;
             vision.visible = TileSet::for_map(&map);
         }
-        let text = if delta > 0 {
-            format!("You descend to floor {} of {total}.", target + 1)
-        } else {
-            format!("You climb back up to floor {} of {total}.", target + 1)
+        let zone = world.resource::<crate::sim::ZoneName>().0.clone();
+        let text = match (delta > 0, zone_changed) {
+            (true, true) => format!("You climb down into {zone}."),
+            (false, true) => format!("You climb back out to {zone}."),
+            (true, false) => format!("You descend to floor {} of {total}.", target + 1),
+            (false, false) => format!("You climb back up to floor {} of {total}.", target + 1),
         };
         push_log(world, text);
         self.refresh_vision();

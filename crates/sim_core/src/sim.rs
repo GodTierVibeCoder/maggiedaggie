@@ -118,13 +118,19 @@ pub struct Simulation {
 
 impl Simulation {
     /// Generate a new world: pick a biome, carve the active chunk, spawn protagonist, creatures and loot.
+    /// Without a forced biome, runs begin in a settlement (if the mods define any) whose stairs
+    /// lead down into one of its realms.
     pub fn new(content: ContentRegistry, config: WorldConfig) -> Result<Self, SimError> {
         let mut mapgen_rng = SimRng::derive(config.seed, streams::MAPGEN);
         let biome = match &config.biome {
             Some(id) => content.biomes.get(id).ok_or_else(|| SimError::UnknownBiome(id.clone()))?,
             None => {
-                let biomes: Vec<&BiomeDef> = content.biomes.values().collect();
-                *mapgen_rng.pick_weighted(&biomes, |b| b.spawn_weight).ok_or(SimError::NoBiomes)?
+                let settlements: Vec<&BiomeDef> =
+                    content.biomes.values().filter(|b| b.kind == crate::content::BiomeKind::Settlement).collect();
+                let realms: Vec<&BiomeDef> =
+                    content.biomes.values().filter(|b| b.kind == crate::content::BiomeKind::Realm).collect();
+                let pool = if settlements.is_empty() { realms } else { settlements };
+                *mapgen_rng.pick_weighted(&pool, |b| b.spawn_weight).ok_or(SimError::NoBiomes)?
             }
         }
         .clone();
@@ -132,14 +138,50 @@ impl Simulation {
             return Err(SimError::UnknownCreature(config.protagonist));
         }
 
-        let floors = biome.floors.max(1);
+        // Floors: a settlement is floor 0 above its realm's floors; a realm is just its floors.
+        let realm = match biome.kind {
+            crate::content::BiomeKind::Settlement => {
+                let options: Vec<&BiomeDef> = biome.leads_to.iter().filter_map(|id| content.biomes.get(id)).collect();
+                Some((*mapgen_rng.pick_weighted(&options, |b| b.spawn_weight.max(1)).ok_or(SimError::NoBiomes)?).clone())
+            }
+            crate::content::BiomeKind::Realm => None,
+        };
+        let mut biomes = vec![biome.id.clone(); if realm.is_some() { 1 } else { biome.floors.max(1) as usize }];
+        if let Some(realm) = &realm {
+            biomes.extend(std::iter::repeat_n(realm.id.clone(), realm.floors.max(1) as usize));
+        }
+        let floors = biomes.len().min(u8::MAX as usize) as u8;
+
         let layout = dungeon::floor_layout(&biome, config.seed, 0, floors);
         let mut sim = Self::with_map(content, config.seed, &biome.id, layout.map.clone())?;
-        sim.world.resource_mut::<dungeon::Dungeon>().total = floors;
+        let mut zone_names = vec![sim.zone_name().to_string(); biomes.len()];
+        if let Some(realm) = &realm {
+            let realm_zone = sim.generate_zone_name(realm);
+            for (name, id) in zone_names.iter_mut().zip(&biomes) {
+                if *id == realm.id {
+                    *name = realm_zone.clone();
+                }
+            }
+        }
+        {
+            let mut dungeon = sim.world.resource_mut::<dungeon::Dungeon>();
+            dungeon.total = floors;
+            dungeon.biomes = biomes;
+            dungeon.zone_names = zone_names;
+        }
         sim.spawn_creature(&config.protagonist, layout.rooms[0].center(), true)?;
         sim.populate_floor(&biome, &layout, 0, floors)?;
         sim.replay = Some(crate::save::ReplayLog { config, commands: Vec::new() });
         Ok(sim)
+    }
+
+    /// A fresh zone name for `biome` from its place-name pool (or the biome's own name).
+    fn generate_zone_name(&mut self, biome: &BiomeDef) -> String {
+        let pool = biome.place_name_pool.as_ref().and_then(|p| self.content().name_pools.get(p)).cloned();
+        match pool {
+            Some(pool) => names::generate(&pool, &mut self.world.resource_mut::<NameRng>().0),
+            None => biome.name.clone(),
+        }
     }
 
     /// Build an empty simulation around a prepared map (for scenarios and tests).
@@ -189,8 +231,10 @@ impl Simulation {
                 cultivation::decide_auto_meditation,
                 crate::explore::decide_auto_explore,
                 decide_ai_action,
+                decide_neutral_action,
                 items::resolve_item_intent,
                 cultivation::resolve_cultivation_intent,
+                crate::interact::resolve_social_intent,
                 crate::explore::resolve_explore_intent,
                 resolve_intent,
                 process_events,
@@ -272,6 +316,8 @@ impl Simulation {
             e.insert(DirectPlayerControl);
         } else if def.ai == AiKind::Hostile {
             e.insert(HostileAi);
+        } else if def.ai == AiKind::Neutral {
+            e.insert((NeutralAi, Home(pos)));
         }
         if personal_name.is_some() {
             e.insert(ProperName);
@@ -625,9 +671,10 @@ impl Simulation {
                 Has<Dead>,
                 Option<&CreatureKind>,
                 Option<&ItemKind>,
+                Has<HostileAi>,
             )>()
             .iter(&self.world)
-            .map(|(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind)| EntityView {
+            .map(|(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind, hostile_ai)| EntityView {
                 entity,
                 id: *id,
                 pos: *pos,
@@ -640,7 +687,7 @@ impl Simulation {
                 is_player,
                 is_creature,
                 hostile: match (faction, &player_faction) {
-                    (Some(f), Some(pf)) => is_creature && !is_player && f != pf,
+                    (Some(f), Some(pf)) => is_creature && !is_player && hostile_ai && f != pf,
                     _ => false,
                 },
                 dead,
