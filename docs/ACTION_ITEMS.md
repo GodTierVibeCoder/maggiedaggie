@@ -3,8 +3,10 @@
 Status legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 **Theme:** cultivation / wuxia → xianxia, *Caves of Qud*-level weird, original Chinese-inspired
-world (see [DESIGN_SPEC.md](DESIGN_SPEC.md)).
-**Direction:** adventurer first; people, romance and family next; sects (colony) after.
+world: a Mortal Realm with a long cultivation ladder, then ascension to a chain of immortal worlds
+ruled (contestedly) by the Heavenly Court (see [DESIGN_SPEC.md](DESIGN_SPEC.md)).
+**Direction:** adventurer first; people, romance and family next; deep cultivation and crafts;
+the jianghu and sects; then ascension and the Immortal Realm.
 **Art:** small agent-generated pixel art, palette-indexed to each biome's 32 colors; glyphs are
 the guaranteed fallback.
 
@@ -51,23 +53,31 @@ to playtest.
 - [x] Client: cultivation HUD line, `m` meditate, `v` cultivation menu, 1-9 techniques with aiming, right-click entries
 - [ ] Meridians as body parts (injury / blocking) — with M4 anatomy depth
 
-### M1.6 Save / load & replay
-- [ ] Serialize full sim state (stable ids, not raw `Entity` bits)
+### M1.6 Item instances & cultivation ladder depth
+Done *before* save/load so the save format is built around them from day one.
+- [ ] Item instances carry their own state: grade + sub-grade, quality, durability, refinement level
+- [ ] `grade` / `quality` TOML tables (stat multipliers, realm needed to wield fully, palette colors)
+- [ ] Durability: wear on use, breaking, repair; grade/quality shown in names and the inventory
+- [ ] Realm **stages** (Early / Middle / Late / Peak or layers) with per-stage progress and small bottlenecks
+- [ ] Realm **tiers** (mortal / immortal) in the ladder data; mortal ladder extended in TOML
+
+### M1.7 Save / load & replay
+- [ ] Serialize full sim state (stable ids, not raw `Entity` bits), including item instances
 - [ ] Seed + command log replay; replay-equality test
 - [ ] Death mode toggle stub: permadeath vs checkpoint
 
-### M1.7 Secret realm floors & guardian
+### M1.8 Secret realm floors & guardian
 - [ ] Stairs; per-floor persistence; depth-scaled spawns and loot
 - [ ] Realm guardian on floor 3; victory and death screens; restart with new seed
 
-### M1.8 Automation / anti-grind
+### M1.9 Automation / anti-grind
 - [ ] Auto-Explore (pauses on hostiles, hazards, POIs)
-- [ ] Auto-Collect rules (category, weight-to-value ratio, liquid type)
+- [ ] Auto-Collect rules (category, grade, quality, weight-to-value ratio, liquid type)
 
 ## M2 — People & Relationships
 - [ ] Character profile screen with a **detailed pixel-art portrait** (layered face parts in TOML, portrait palette)
 - [ ] Portrait generator: unique faces for every NPC from part layers; deviation/injury overlays
-- [ ] A starting river village with named NPCs (generated names, ages, appearances, traits)
+- [ ] A starting river village with named NPCs (generated names, ages, appearances, traits, spirit roots)
 - [ ] Personality traits, values, likes/dislikes (`trait` TOML)
 - [ ] Memory + opinion system: reasons with decay, fully inspectable
 - [ ] Interaction menu: talk, ask about, gift, spar, train, insult, threaten, recruit
@@ -79,33 +89,53 @@ to playtest.
 ## M3 — Romance & Family
 - [ ] Attraction and compatibility; courtship actions; jealousy and rivals in love
 - [ ] Confession → partners → marriage ceremony; dual-cultivation technique unlock
-- [ ] Children: inheritance of appearance (portrait features), physique, bloodline, talent, traits
-- [ ] Time passing / time skip; aging; raising and training children
+- [ ] Children: inheritance of appearance (portrait features), physique, spirit root, bloodline, talent, traits
+- [ ] Time passing / time skip; aging and **lifespan by realm**; raising and training children
 - [ ] Family tree UI; clan name, reputation, heirlooms, ancestral hall
 - [ ] Succession on death (play as heir); generational grudges
 - [ ] Player romance preferences and opt-out
 
-## M4 — Physiques, Deviations, Alchemy
-- [ ] Physiques and bloodlines (inherited); deviations (mutations) from qi accidents and tainted zones
+## M4 — Cultivation Depth: Bodies, Roots & Daos
+- [ ] Spirit roots (`spirit_root` TOML): element affinity, speed, mutated roots; inherited
+- [ ] Physiques and bloodlines (inherited); deviations from qi accidents and tainted zones
 - [ ] Limb and meridian injury, severing, crippling, prosthetics
-- [ ] Alchemy (pills), talismans, artifact forging (`recipe` TOML)
+- [ ] Paths: qi, body, soul (divine sense) cultivation
+- [ ] Dao comprehension (`dao` TOML) and technique mastery levels / evolutions
+- [ ] Heart demons; enlightenment events; heavenly tribulation boss (scales with power and karma)
 - [ ] Five-Phase element interactions; tile materials (fire, water, poison mist)
-- [ ] Enlightenment events; heavenly tribulation boss
 
-## M5 — The Jianghu (overworld & background world)
+## M5 — Cultivation Crafts & Treasures
+- [ ] Alchemy: herbs, beast cores, furnaces, fire control, pill grade/quality, pill toxicity, special flames
+- [ ] Forging / artifact refining: materials → grade, skill → quality; refinement +1…+9
+- [ ] Enchantments & inscriptions (`enchantment` TOML), socketed spirit stones / beast cores
+- [ ] Binding (blood refinement); storage pouches and rings; graded spirit stones as currency
+- [ ] Talismans; formations / arrays (spirit-gathering, defensive, trap, teleport)
+- [ ] Spirit fields & herb farming; spirit beast taming and contracts; puppetry
+- [ ] Artifact spirits: awakened treasures as characters in the relationship system
+
+## M6 — The Jianghu (Mortal Realm overworld & background world)
 - [ ] Overworld map + zones; towns, sects, bandit fortresses, ruins
 - [ ] Factions with goals, resources, grudges (`faction` TOML)
 - [ ] Background sim: NPC lives (cultivate, marry, have children, die), feuds, trade, beast tides
-- [ ] World events: secret realms opening, tournaments, wars
+- [ ] World events: secret realms opening, tournaments, wars, things falling from the heavens
 - [ ] History log and legends
 
-## M6 — Sect Mode (colony)
+## M7 — Sect Mode (colony)
 - [ ] `CommanderCursor` + `SettlementJobBoard`; disciples run `ColonistAI`
 - [ ] Found a sect (from protagonist play) or start in Sect Focus mode
-- [ ] Jobs: cultivate, farm herbs, refine pills, forge, guard, teach
+- [ ] Jobs: cultivate, farm herbs, refine pills, forge, talismans, formations, guard, teach
 - [ ] Sect politics: elders, loyalty, betrayal, succession; sect wars
 
-## M7 — Modding Polish
+## M8 — Ascension & the Immortal Realm
+- [ ] Full mortal ladder to Tribulation Transcendence; ascension tribulation
+- [ ] Multiple worlds (`world` TOML): each with biomes, palettes, factions, qi rules, cultivation realms
+- [ ] Immortal-tier cultivation ladder
+- [ ] Multi-world background simulation with different time flow; links to the Mortal Realm left behind
+- [ ] The Heavenly Court: ministries and offices (`office` TOML), ranks by merit, patronage, exams
+- [ ] Heavenly politics: Court factions, rival powers, edicts, purges, celestial wars
+- [ ] Ascended ancestors and descendants across worlds
+
+## M9 — Modding Polish
 - [ ] Mod manifest (`mod.toml`) with load order / dependencies
 - [ ] In-game validation report for broken mod files
 - [ ] Modding guide in `docs/`
