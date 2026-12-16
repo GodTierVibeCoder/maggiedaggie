@@ -50,6 +50,8 @@ mod stabilization;
 mod v2_2_systems;
 #[path = "suite/v2_3_cultivation.rs"]
 mod v2_3_cultivation;
+#[path = "suite/v2_4_social_oaths.rs"]
+mod v2_4_social_oaths;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

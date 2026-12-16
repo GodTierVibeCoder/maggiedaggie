@@ -227,12 +227,15 @@ fn validate_romance_pair(world: &World, actor: Entity, target: Entity) -> Result
 
 fn court(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
     let score = validate_romance_pair(world, actor, target)?;
+    crate::oaths::check_romance_oath_violation(world, actor, target);
     let (name, _) = label(world, target);
     let gain = if score >= 25 { 18 } else { 12 };
     if has_memory(world, target) {
         remember(world, target, actor, "courted me gently", gain, true);
     }
-    say_topic(world, target, actor, "court");
+    crate::oaths::nudge_obsession(world, target, actor, 15, false);
+    let topic = crate::oaths::dialogue_bleed_topic(world, target, actor).unwrap_or("court");
+    say_topic(world, target, actor, topic);
     push_log_seen(world, &[actor, target], format!("You share quiet poetry and warm words with {name}."));
 
     // Jealousy: any nearby partner or spouse of either party resents the flirtation.
@@ -283,10 +286,12 @@ fn trigger_jealousy(world: &mut World, actor: Entity, target: Entity) {
         let (wname, _) = label(world, watcher);
         push_log_seen(world, &[watcher], format!("{} watches with bitter jealousy!", capitalize(&wname)));
     }
+    crate::oaths::handle_jealousy_obsession(world, actor, target);
 }
 
 fn confess(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
     validate_romance_pair(world, actor, target)?;
+    crate::oaths::check_romance_oath_violation(world, actor, target);
     let (name, _) = label(world, target);
     let op = opinion(world, target, actor);
     let bonds = bonds_between(world, actor, target);
@@ -304,6 +309,7 @@ fn confess(world: &mut World, actor: Entity, target: Entity) -> Result<(), Strin
     note_names(world, &[actor, target]);
     world.resource_mut::<SocialGraph>().bond(aid, tid, Bond::Partner);
     remember(world, target, actor, "pledged affection", 15, false);
+    crate::oaths::nudge_obsession(world, target, actor, 15, false);
     say_topic(world, target, actor, "confess_yes");
     push_log_seen(world, &[actor, target], format!("{} accepts your heart. You are now partners.", capitalize(&name)));
     Ok(())
@@ -311,6 +317,7 @@ fn confess(world: &mut World, actor: Entity, target: Entity) -> Result<(), Strin
 
 fn marry(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
     validate_romance_pair(world, actor, target)?;
+    crate::oaths::check_romance_oath_violation(world, actor, target);
     let (name, _) = label(world, target);
     let bonds = bonds_between(world, actor, target);
     if bonds.contains(&Bond::Spouse) {
@@ -330,6 +337,7 @@ fn marry(world: &mut World, actor: Entity, target: Entity) -> Result<(), String>
         graph.bond(aid, tid, Bond::Spouse);
     }
     remember(world, target, actor, "wed for life", 25, false);
+    crate::oaths::nudge_obsession(world, target, actor, 20, false);
 
     // Establish clan name from protagonist surname if unnamed.
     {

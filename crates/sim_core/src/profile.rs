@@ -77,6 +77,12 @@ pub struct ProfileView {
     pub relations: Vec<(String, RelationView)>,
     /// Faction reputations ("face"), for the protagonist's profile.
     pub reputation: Vec<(String, i32)>,
+    /// Active Heart-Demon Oaths sworn by this person.
+    pub active_oaths: Vec<String>,
+    /// Revealed/slipped obsession view toward the player: `(obsession, concealment, unmasked, resolution_label, stolen_keepsakes)`.
+    pub obsession_view: Option<(u8, u8, bool, Option<String>, Vec<String>)>,
+    /// Living personal inner disciples mentored by this master (`name, stage_label`).
+    pub personal_disciples: Vec<(String, String)>,
 }
 
 impl Simulation {
@@ -207,6 +213,60 @@ impl Simulation {
         let method = cultivation
             .as_ref()
             .and_then(|c| c.method.as_ref().map(|m| (m.clone(), c.element.clone().unwrap_or_else(|| "neutral".to_string()))));
+        let reg = self.content();
+        let inner_known = (knowledge_bits & crate::knowledge::KNOW_INNER_HEART) != 0;
+        let traits = crate::interact::traits_of(world, who)
+            .into_iter()
+            .map(|t| {
+                if let Some(mask_id) = &t.mask_as {
+                    if !inner_known
+                        && let Some(masked) = reg.traits.get(mask_id)
+                    {
+                        return (masked.name.clone(), masked.description.clone());
+                    }
+                    return (format!("{} [Unmasked]", t.name), t.description);
+                }
+                (t.name, t.description)
+            })
+            .collect();
+        let cur_day = world.resource::<crate::systems::GameTime>().day() as u32;
+        let active_oaths = world
+            .resource::<crate::oaths::OathLedger>()
+            .active_summary_for(id.0, cur_day, world.resource::<crate::social::SocialGraph>());
+        let obsession_view = player.filter(|_| !is_player).and_then(|p| {
+            let entry = crate::oaths::obsession_toward(world, who, p)?;
+            (inner_known || entry.mask_slipped).then(|| {
+                let res = entry.resolution.map(|r| match r {
+                    crate::oaths::ObsessionResolution::RideOrDie => "Ride-or-Die Partner".to_string(),
+                    crate::oaths::ObsessionResolution::Tempered => "Tempered".to_string(),
+                    crate::oaths::ObsessionResolution::SecludedFury => "Secluded Fury".to_string(),
+                });
+                (entry.obsession, entry.concealment, entry.mask_slipped, res, entry.stolen_keepsakes)
+            })
+        });
+        let personal_disciples = world
+            .resource::<crate::social::SocialGraph>()
+            .relations
+            .get(&id.0)
+            .map(|rels| {
+                rels.iter()
+                    .filter(|(_, r)| r.bonds.contains(&crate::social::Bond::Disciple))
+                    .filter_map(|(did, _)| {
+                        let de = self.entity_by_id(StableId(*did))?;
+                        if world.get::<Dead>(de).is_some() || world.get::<crate::sect::ColonistAi>(de).is_some() {
+                            return None;
+                        }
+                        let dname = self.known_name(StableId(*did)).unwrap_or_else(|| "disciple".to_string());
+                        let dstage = world
+                            .get::<Cultivation>(de)
+                            .and_then(|c| reg.realms.get(&c.realm).map(|d| d.stage_label(c.stage)))
+                            .unwrap_or_else(|| "Mortal".to_string());
+                        Some((dname, dstage))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
         Some(ProfileView {
             entity: who,
             id,
@@ -231,7 +291,7 @@ impl Simulation {
             external_parts,
             qi_capacity_pct: crate::meridians::qi_capacity_percent(world, who),
             limb_penalties: crate::meridians::limb_penalties(world, who),
-            traits: crate::interact::traits_of(world, who).into_iter().map(|t| (t.name, t.description)).collect(),
+            traits,
             physiques,
             three_paths,
             heart_demon,
@@ -262,6 +322,9 @@ impl Simulation {
             from_player: player_id.filter(|_| !is_player).and_then(|p| self.relation(p, id)),
             relations,
             reputation,
+            active_oaths,
+            obsession_view,
+            personal_disciples,
         })
     }
 }

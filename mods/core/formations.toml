@@ -64,3 +64,12 @@ element = "water"
 radius = 2
 power = 45
 palette_index = 30
+
+[[formation]]
+id = "secluded_love_cage_array"
+name = "Red-Thread Seclusion Array"
+description = "Crimson barrier threads confine anyone trapped inside until broken (3 layers)."
+kind = "sealing_cage"
+radius = 2
+power = 3
+palette_index = 26

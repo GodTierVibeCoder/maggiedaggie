@@ -201,9 +201,9 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Major-Realm Heavenly Tribulations (Core Formation upward, incl. live Ascension): defer promotion until surviving storm; realm-scaled homing elemental lightning, Heart-Demon Inner Clone waves, Scarlet Karma waves, lightning-rod arrays / sacrificial treasures, and **Weaponized Tribulation Surfing** (luring foes into sky-lightning radius)
 
 ### V2.4 — Expanded Personalities, Yandere Obsession Romance, Heart-Demon Oaths & Personal Apprentices
-- [ ] 30+ Personality traits & social masks, plus hidden `Obsession (0..100)` + `Concealment` romantic tracks (eerie dialogue bleed, map/overworld stalking, keepsake theft, rival sabotage/ambush, and secluded-formation kidnapping or ride-or-die partner resolution)
-- [ ] Binding Heart-Demon Oaths & Blood Contracts on conversations, surrenders, and trades with meridian/sky-thunder backlash and literal-wording loopholes
-- [ ] Personal Master-Apprentice Loop (recruit `1–3` personal disciples even as a lone Hermit) & incense-fed Ancestral Spirit Tablets where fallen elders linger as guardian advisors
+- [x] 30+ Personality traits & social masks, plus hidden `Obsession (0..100)` + `Concealment` romantic tracks (eerie dialogue bleed, map/overworld stalking, keepsake theft, rival sabotage/ambush, and secluded-formation kidnapping or ride-or-die partner resolution)
+- [x] Binding Heart-Demon Oaths & Blood Contracts on conversations, surrenders, and trades with meridian/sky-thunder backlash and literal-wording loopholes
+- [x] Personal Master-Apprentice Loop (recruit `1–3` personal disciples even as a lone Hermit) & incense-fed Ancestral Spirit Tablets where fallen elders linger as guardian advisors
 
 ### V2.5 — Full Organ Alchemy, Captivity/Prison Breaks, Auctions & Full Shadow of War Nemesis System
 - [ ] Full *Qud* × Xianxia Organ Alchemy: `Corpse` persistence on named people and extraction of Spirit Roots, Bloodline Essence, Golden Cores, and Nascent Souls from captives or fresh corpses to graft, fuse, puppet, brew into forbidden marrow pills, or sell (heavy Bad Karma + traceable stolen-qi blood-feuds)

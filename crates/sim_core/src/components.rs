@@ -383,6 +383,16 @@ pub enum Action {
     BuyItem(Entity, Entity),
     /// Trade: sell an unequipped carried item to an adjacent merchant NPC (`merchant, item`).
     SellItem(Entity, Entity),
+    /// Swear a binding Heart-Demon Oath with an adjacent person.
+    SwearOath(Entity, crate::oaths::OathKind),
+    /// Personally pass cultivation method/technique and guide a disciple's breakthrough.
+    ImpartDao(Entity),
+    /// Accept an obsessive admirer into permanent Ride-or-Die devotion.
+    EmbraceDevotion(Entity),
+    /// Confront an obsessive admirer (`Tempered` vs. crimson `SecludedFury` trap climax).
+    RebukeObsession(Entity),
+    /// Burn incense / spirit offering at an adjacent Ancestral Spirit Tablet for counsel & protection.
+    OfferIncense(Entity),
 }
 
 impl Action {
@@ -418,6 +428,11 @@ impl Action {
                 | Action::ProposeBond(..)
                 | Action::BuyItem(..)
                 | Action::SellItem(..)
+                | Action::SwearOath(..)
+                | Action::ImpartDao(_)
+                | Action::EmbraceDevotion(_)
+                | Action::RebukeObsession(_)
+                | Action::OfferIncense(_)
         )
     }
 
@@ -522,6 +537,19 @@ pub struct PlacedFormation {
     pub owner_id: u64,
     #[serde(default)]
     pub charges: u8,
+}
+
+/// Enshrined Spirit Tablet anchoring a fallen elder/ancestor's remnant spirit & daily counsel.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpiritTablet {
+    pub ancestor_id: u64,
+    pub ancestor_name: String,
+    pub ancestor_realm: String,
+    pub realm_order: u32,
+    #[serde(default)]
+    pub incense_turns: u32,
+    #[serde(default)]
+    pub last_counsel_day: u32,
 }
 
 /// Planted medicinal herb crop growing in a spirit field or cavern.

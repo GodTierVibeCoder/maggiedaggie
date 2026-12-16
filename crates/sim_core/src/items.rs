@@ -645,6 +645,9 @@ pub fn use_verb(world: &World, item: Entity) -> Option<String> {
     if def.talisman_technique.is_some() {
         return Some("activate".to_string());
     }
+    if def.enshrines_tablet {
+        return Some("enshrine".to_string());
+    }
     let liquid = def.liquid.as_ref()?;
     let drinkable = world.resource::<ContentRegistry>().materials.get(liquid).is_some_and(|m| m.drink.is_some());
     (drinkable && def.charges.is_some()).then(|| "drink".to_string())
@@ -722,6 +725,7 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
         && def.plants_herb.is_none()
         && def.deploys_puppet.is_none()
         && def.talisman_technique.is_none()
+        && !def.enshrines_tablet
         && world.get::<Charges>(item).is_none_or(|c| c.0 == 0)
     {
         return Err(format!("The {name} is empty."));
@@ -915,6 +919,13 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         consume(world, actor, item);
         return;
     }
+    if def.enshrines_tablet
+        && let Ok(anc_name) = crate::oaths::enshrine_spirit_tablet(world, actor)
+    {
+        push_log_seen(world, &[actor], format!("{} enshrines an Ancestral Spirit Tablet for {anc_name}!", capitalize(&who)));
+        consume(world, actor, item);
+        return;
+    }
 
     // Manuals and technique scrolls.
     if def.teaches_method.is_some() || def.teaches_technique.is_some() {
@@ -1055,6 +1066,7 @@ pub fn handle_thrown(world: &mut World, actor: Entity, item: Entity, target: Gri
             place_on_ground(world, item, landing);
             return;
         }
+        crate::oaths::check_direct_harm_oath_violation(world, actor, victim);
         let accuracy = world.get::<Combat>(actor).map_or(50, |c| c.accuracy);
         let damage = def.thrown_damage.unwrap_or(IntRange { min: 0, max: 1 });
         let armor = total_armor(world, victim);

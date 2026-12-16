@@ -101,3 +101,174 @@ name = "Hot-tempered"
 description = "Quick to anger, quick to swing."
 insult_percent = 150
 anger_threshold = -30
+
+[[personality_trait]]
+id = "obsessive"
+name = "Devoted to Fault"
+description = "Never forgets a kindness — nor lets anyone else stand too close to its giver."
+mask_as = "kind"
+concealment = 35
+obsession_tendency = 45
+chat_bonus = 2
+excludes = ["fickle", "aloof"]
+
+[[personality_trait]]
+id = "possessive"
+name = "Jealous-Hearted"
+description = "Regards every rival glance as theft."
+concealment = 20
+obsession_tendency = 30
+insult_percent = 140
+anger_threshold = -25
+excludes = ["magnanimous"]
+
+[[personality_trait]]
+id = "two_faced"
+name = "Smiling Tiger"
+description = "Warm wine on the lips, cold iron behind the sleeve."
+mask_as = "sociable"
+concealment = 75
+chat_bonus = 2
+insult_percent = 180
+excludes = ["honest"]
+
+[[personality_trait]]
+id = "scheming"
+name = "Deep-Water Schemer"
+description = "Reads every vow twice for what it fails to forbid."
+mask_as = "humble"
+concealment = 65
+oath_loophole_savvy = true
+excludes = ["impulsive"]
+
+[[personality_trait]]
+id = "deceitful"
+name = "Silver-Forked Tongue"
+description = "Bends promises by a syllable and walks out unscathed."
+mask_as = "kind"
+concealment = 55
+oath_loophole_savvy = true
+excludes = ["honest"]
+
+[[personality_trait]]
+id = "honest"
+name = "Straight-Bamboo"
+description = "Refuses crooked phrasing; treats every spoken oath as iron."
+oath_honorable = true
+chat_bonus = 1
+excludes = ["two_faced", "deceitful"]
+
+[[personality_trait]]
+id = "magnanimous"
+name = "Broad-Sleeved"
+description = "Does not keep ledger-scores of petty slights."
+insult_percent = 40
+chat_bonus = 2
+excludes = ["possessive", "vengeful"]
+
+[[personality_trait]]
+id = "vengeful"
+name = "Ten-Year Grudge"
+description = "A gentleman takes ten years for revenge, and counts every day."
+insult_percent = 220
+anger_threshold = -35
+excludes = ["magnanimous"]
+
+[[personality_trait]]
+id = "fickle"
+name = "Drifting Cloud"
+description = "Warm at dawn, gone by dusk."
+recruit_bonus = -5
+excludes = ["obsessive", "loyal"]
+
+[[personality_trait]]
+id = "loyal"
+name = "Iron-Sworn"
+description = "Once a bond is sealed, no bribe loosens the grip."
+recruit_bonus = 12
+oath_honorable = true
+excludes = ["fickle", "treacherous"]
+
+[[personality_trait]]
+id = "treacherous"
+name = "Back-Turning"
+description = "Measures loyalty strictly by today's price."
+mask_as = "loyal"
+concealment = 70
+oath_loophole_savvy = true
+excludes = ["loyal"]
+
+[[personality_trait]]
+id = "scholarly"
+name = "Ink-Stained Scholar"
+description = "Treasures bamboo slips and forgotten jade commentaries."
+likes = ["manual"]
+chat_bonus = 1
+excludes = ["impulsive"]
+
+[[personality_trait]]
+id = "impulsive"
+name = "Reckless Flame"
+description = "Acts three breaths before thinking."
+recruit_bonus = 10
+anger_threshold = -25
+excludes = ["scheming", "scholarly"]
+
+[[personality_trait]]
+id = "aloof"
+name = "Frost-Peak Loner"
+description = "Regards idle chatter as noise in clear skies."
+chat_bonus = -3
+recruit_bonus = -15
+gift_percent = 70
+excludes = ["obsessive", "sociable"]
+
+[[personality_trait]]
+id = "superstitious"
+name = "Omen-Watcher"
+description = "Dreads broken vows and unburnt incense above any mortal blade."
+likes = ["trinket"]
+oath_honorable = true
+excludes = ["cynical"]
+
+[[personality_trait]]
+id = "cynical"
+name = "World-Weary"
+description = "Expects salt in every cup of tea."
+chat_bonus = -1
+gift_percent = 85
+excludes = ["superstitious"]
+
+[[personality_trait]]
+id = "ascetic"
+name = "Plain-Robe Ascetic"
+description = "Sees fine meals and trinkets as shackles on the Dao heart."
+gift_percent = 50
+dislikes = ["trinket", "food"]
+excludes = ["greedy", "gluttonous", "hedonist"]
+
+[[personality_trait]]
+id = "hedonist"
+name = "Wine-and-Blossom"
+description = "Cultivates long life partly to drink longer."
+likes = ["food", "liquid_container"]
+chat_bonus = 2
+excludes = ["ascetic"]
+
+[[personality_trait]]
+id = "paranoid"
+name = "Shadow-Startled"
+description = "Counts footsteps twice behind closed doors."
+concealment = 45
+recruit_bonus = -15
+anger_threshold = -30
+excludes = ["trusting"]
+
+[[personality_trait]]
+id = "trusting"
+name = "Open-Handed"
+description = "Meets strangers without a hidden dagger."
+chat_bonus = 2
+recruit_bonus = 12
+insult_percent = 80
+excludes = ["paranoid"]

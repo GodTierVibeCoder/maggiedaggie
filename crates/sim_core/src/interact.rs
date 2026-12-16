@@ -128,6 +128,11 @@ pub fn resolve_social_intent(world: &mut World) {
         Action::ProposeBond(target, bond) => propose_bond(world, actor, target, bond),
         Action::BuyItem(merchant, item) => buy_item(world, actor, merchant, item),
         Action::SellItem(merchant, item) => sell_item(world, actor, merchant, item),
+        Action::SwearOath(target, kind) => crate::oaths::swear_oath(world, actor, target, kind),
+        Action::ImpartDao(target) => crate::oaths::impart_dao(world, actor, target),
+        Action::EmbraceDevotion(target) => crate::oaths::embrace_devotion(world, actor, target),
+        Action::RebukeObsession(target) => crate::oaths::rebuke_obsession(world, actor, target),
+        Action::OfferIncense(tablet) => crate::oaths::offer_incense(world, actor, tablet),
         _ => unreachable!("filtered by is_social_action"),
     };
     match result {
@@ -155,7 +160,12 @@ fn person_in_reach(world: &World, actor: Entity, target: Entity) -> Result<(), S
 fn talk(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
     person_in_reach(world, actor, target)?;
     let mood = mood_toward(world, target, actor);
-    say(world, target, actor, "chat");
+    let topic = if mood != Mood::Cold {
+        crate::oaths::dialogue_bleed_topic(world, target, actor).unwrap_or("chat")
+    } else {
+        "chat"
+    };
+    say(world, target, actor, topic);
     if world.get::<DirectPlayerControl>(actor).is_some() {
         crate::knowledge::reveal_to_player(world, target, crate::knowledge::KNOW_TRAITS);
         crate::skills::practice(world, actor, crate::skills::SkillId::SilverTongue, 1);
@@ -215,7 +225,14 @@ fn recruit(world: &mut World, actor: Entity, target: Entity) -> Result<(), Strin
     if world.get::<NeutralAi>(target).is_none() {
         return Err(format!("{} is in no mood to listen.", capitalize(&name)));
     }
-    if opinion(world, target, actor) < recruit_threshold(world, target) {
+    let bonded_recruit = if let (Some(aid), Some(tid)) = (world.get::<StableId>(actor).copied(), world.get::<StableId>(target).copied()) {
+        world.resource::<crate::social::SocialGraph>().get(tid, aid).is_some_and(|r| {
+            r.bonds.iter().any(|b| matches!(b, crate::social::Bond::Master | crate::social::Bond::Disciple | crate::social::Bond::Spouse | crate::social::Bond::Partner | crate::social::Bond::SwornSibling))
+        })
+    } else {
+        false
+    };
+    if !bonded_recruit && opinion(world, target, actor) < recruit_threshold(world, target) {
         say(world, target, actor, "recruit_no");
         return Ok(());
     }
@@ -299,6 +316,9 @@ fn give(world: &mut World, actor: Entity, item: Entity, target: Entity) -> Resul
                     crate::social::add_reputation(world, &fac, 5);
                 }
             }
+        }
+        if opinion > 0 || rescued {
+            crate::oaths::nudge_obsession(world, target, actor, if rescued { 25 } else { 12 }, false);
         }
         if world.get::<HostileAi>(target).is_none() {
             text.push_str(if rescued {
@@ -517,6 +537,7 @@ fn train(world: &mut World, actor: Entity, target: Entity) -> Result<(), String>
 
 fn threaten(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
     non_hostile_person(world, actor, target)?;
+    crate::oaths::check_threaten_oath_violation(world, actor, target);
     crate::cultivation::add_heart_demon(world, actor, 8, -8);
     let (name, _) = label(world, target);
     let actor_power = combat_power(world, actor);
@@ -604,13 +625,17 @@ fn propose_bond(world: &mut World, actor: Entity, target: Entity, bond: crate::s
         return Err(format!("Bad blood stands between you and {name}."));
     }
 
+    if bond == Bond::Disciple && crate::oaths::count_personal_disciples(world, actor) >= crate::oaths::MAX_PERSONAL_DISCIPLES {
+        return Err(format!("You can personally mentor at most {} inner disciples at once.", crate::oaths::MAX_PERSONAL_DISCIPLES));
+    }
+
     let ok = match bond {
         Bond::Friend => op >= 25,
         Bond::SwornSibling => op >= 55,
         // `actor` asks `target` to be actor's Master (`target` has higher/equal realm).
         Bond::Master => op >= 40 && t_order >= a_order,
-        // `actor` asks `target` to become actor's Disciple (`actor` has higher/equal realm).
-        Bond::Disciple => op >= 40 && a_order >= t_order,
+        // `actor` asks `target` to become actor's Disciple (`actor` has higher/equal realm; lower op threshold if senior).
+        Bond::Disciple => (op >= 30 && a_order > t_order) || (op >= 40 && a_order >= t_order),
         _ => false,
     };
     if !ok {
@@ -701,6 +726,13 @@ fn trade_item_base_value(world: &World, item: Entity) -> Option<u64> {
 
 pub fn buy_price_copper(world: &World, buyer: Entity, merchant: Entity, item: Entity) -> Option<u64> {
     let base = trade_item_base_value(world, item)?;
+    if let (Some(bid), Some(mid)) = (world.get::<StableId>(buyer).map(|s| s.0), world.get::<StableId>(merchant).map(|s| s.0))
+        && world
+            .resource::<crate::oaths::OathLedger>()
+            .has_trade_pact(bid, mid, world.resource::<crate::systems::GameTime>().day() as u32)
+    {
+        return Some(base.max(2));
+    }
     let silver = world
         .get::<crate::skills::LearnedSkills>(buyer)
         .map_or(0, |s| s.level(crate::skills::SkillId::SilverTongue)) as i64;
@@ -711,6 +743,13 @@ pub fn buy_price_copper(world: &World, buyer: Entity, merchant: Entity, item: En
 
 pub fn sell_price_copper(world: &World, seller: Entity, merchant: Entity, item: Entity) -> Option<u64> {
     let base = trade_item_base_value(world, item)?;
+    if let (Some(sid), Some(mid)) = (world.get::<StableId>(seller).map(|s| s.0), world.get::<StableId>(merchant).map(|s| s.0))
+        && world
+            .resource::<crate::oaths::OathLedger>()
+            .has_trade_pact(sid, mid, world.resource::<crate::systems::GameTime>().day() as u32)
+    {
+        return Some(base.max(1));
+    }
     let silver = world
         .get::<crate::skills::LearnedSkills>(seller)
         .map_or(0, |s| s.level(crate::skills::SkillId::SilverTongue)) as i64;

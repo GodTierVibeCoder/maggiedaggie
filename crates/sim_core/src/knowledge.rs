@@ -22,9 +22,10 @@ pub const KNOW_MERIDIANS_WOUNDS: u16 = 1 << 3;
 pub const KNOW_SKILLS_ARTS: u16 = 1 << 4;
 pub const KNOW_GEAR_WALLET: u16 = 1 << 5;
 pub const KNOW_RELATIONS: u16 = 1 << 6;
-pub const KNOW_ALL: u16 = 0x7F;
+pub const KNOW_INNER_HEART: u16 = 1 << 7;
+pub const KNOW_ALL: u16 = 0xFF;
 
-pub const TOTAL_KNOWLEDGE_SECTORS: u8 = 7;
+pub const TOTAL_KNOWLEDGE_SECTORS: u8 = 8;
 
 /// Permanent knowledge bits unlocked by the player's side about each NPC [`StableId`].
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,8 +84,10 @@ pub fn effective_knowledge(world: &World, viewer: Option<Entity>, subject: Entit
     let Some(view_id) = world.get::<StableId>(viewer).copied() else {
         return KNOW_ALL;
     };
+    let concealment = crate::oaths::concealment_of(world, subject) as i32;
+    let inner_mask = if concealment == 0 { KNOW_ALL } else { KNOW_ALL & !KNOW_INNER_HEART };
     if world.get::<Companion>(subject).is_some_and(|c| c.leader == view_id.0) {
-        return KNOW_ALL;
+        return (world.resource::<NpcKnowledge>().bits(sub_id) | inner_mask) & KNOW_ALL;
     }
 
     let mut bits = world.resource::<NpcKnowledge>().bits(sub_id);
@@ -101,7 +104,10 @@ pub fn effective_knowledge(world: &World, viewer: Option<Entity>, subject: Entit
         bits |= KNOW_ROOT_PHYSIQUE | KNOW_MERIDIANS_WOUNDS;
     }
     if diff >= 6 {
-        bits |= KNOW_ALL;
+        bits |= KNOW_ALL & !KNOW_INNER_HEART;
+    }
+    if diff >= 6 + (concealment / 20) {
+        bits |= KNOW_INNER_HEART;
     }
 
     // 2. Relationship trust & social bonds.
@@ -116,7 +122,7 @@ pub fn effective_knowledge(world: &World, viewer: Option<Entity>, subject: Entit
             bits |= KNOW_REALM_HP | KNOW_TRAITS | KNOW_RELATIONS;
         }
         if op >= 60 || rel.bonds.iter().any(|b| matches!(b, Bond::Spouse | Bond::Partner | Bond::SwornSibling)) {
-            bits |= KNOW_ALL;
+            bits |= inner_mask;
         }
     }
 
@@ -128,6 +134,9 @@ pub fn effective_knowledge(world: &World, viewer: Option<Entity>, subject: Entit
     }
     if tongue >= 4 || vig >= 4 {
         bits |= KNOW_TRAITS;
+    }
+    if tongue >= 6 || vig >= 5 {
+        bits |= KNOW_INNER_HEART;
     }
 
     bits & KNOW_ALL

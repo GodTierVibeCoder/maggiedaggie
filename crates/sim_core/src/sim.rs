@@ -354,6 +354,8 @@ impl Simulation {
         );
         world.insert_resource(world_state);
         world.insert_resource(crate::knowledge::NpcKnowledge::default());
+        world.insert_resource(crate::oaths::OathLedger::default());
+        world.insert_resource(crate::oaths::ObsessionLedger::default());
         let rules = world.resource::<ContentRegistry>().auto_collect.clone().unwrap_or_default();
         world.insert_resource(rules);
 
@@ -1349,8 +1351,31 @@ impl Simulation {
         if parts.is_empty() {
             String::new()
         } else {
-            format!("Hover ({},{}): {}", pos.x, pos.y, parts.join(" · "))
+        format!("Hover ({},{}): {}", pos.x, pos.y, parts.join(" · "))
         }
+    }
+
+    /// Ancestral Spirit Tablet located at or adjacent to `pos` (`entity, name, realm, incense_turns`).
+    pub fn nearby_spirit_tablet(&mut self, pos: GridPos) -> Option<(Entity, String, String, u32)> {
+        let mut q = self.world.query::<(Entity, &GridPos, &SpiritTablet)>();
+        q.iter(&self.world)
+            .filter(|(_, tpos, _)| tpos.chebyshev(pos) <= 1)
+            .min_by_key(|(_, tpos, _)| tpos.chebyshev(pos))
+            .map(|(e, _, t)| (e, t.ancestor_name.clone(), t.ancestor_realm.clone(), t.incense_turns))
+    }
+
+    pub fn is_personal_disciple_of(&self, master: Entity, other: Entity) -> bool {
+        crate::oaths::is_personal_disciple(&self.world, master, other)
+    }
+
+    /// Known unresolved obsession level (`Some(obsession)`) when unmasked or `KNOW_INNER_HEART` pierced.
+    pub fn known_obsession(&self, viewer: Entity, target: Entity) -> Option<u8> {
+        let entry = crate::oaths::obsession_toward(&self.world, target, viewer)?;
+        if entry.resolution.is_some() {
+            return None;
+        }
+        let bits = crate::knowledge::effective_knowledge(&self.world, Some(viewer), target);
+        (entry.mask_slipped || (bits & crate::knowledge::KNOW_INNER_HEART) != 0).then_some(entry.obsession)
     }
 
     /// Plain-text description of a cell, for inspect UIs.

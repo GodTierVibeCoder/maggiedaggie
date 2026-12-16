@@ -665,6 +665,9 @@ pub struct ItemDef {
     /// Single-use talisman firing the named `[[technique]]` for 0 qi.
     #[serde(default)]
     pub talisman_technique: Option<String>,
+    /// Enshrines an ancestral/master spirit tablet on the floor when used.
+    #[serde(default)]
+    pub enshrines_tablet: bool,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(skip)]
@@ -899,7 +902,7 @@ fn default_topic() -> String {
 }
 
 /// Topics a `[[dialogue]]` entry can cover.
-pub const DIALOGUE_TOPICS: [&str; 16] = [
+pub const DIALOGUE_TOPICS: [&str; 20] = [
     "chat",
     "realm",
     "insulted",
@@ -916,6 +919,10 @@ pub const DIALOGUE_TOPICS: [&str; 16] = [
     "confess_yes",
     "confess_no",
     "marry",
+    "yandere_subtle",
+    "yandere_unmasked",
+    "oath_blood",
+    "impart_dao",
 ];
 
 /// A personality trait (`[[personality_trait]]`). People get two, rolled at birth.
@@ -951,6 +958,21 @@ pub struct TraitDef {
     /// Trait ids that can't be rolled together with this one.
     #[serde(default)]
     pub excludes: Vec<String>,
+    /// Outer social mask shown before `KNOW_INNER_HEART` is pierced.
+    #[serde(default)]
+    pub mask_as: Option<String>,
+    /// Concealment score (0..=100) masking true traits and obsession.
+    #[serde(default)]
+    pub concealment: u8,
+    /// Inclination (0..=100) toward hidden romantic obsession.
+    #[serde(default)]
+    pub obsession_tendency: u8,
+    /// Strongly respects sworn Heart-Demon Oaths.
+    #[serde(default)]
+    pub oath_honorable: bool,
+    /// Attuned to literal-wording loopholes in vows.
+    #[serde(default)]
+    pub oath_loophole_savvy: bool,
     #[serde(skip)]
     pub source: String,
 }
@@ -1107,6 +1129,7 @@ pub enum FormationKind {
     LightningTrap,
     TeleportBeacon,
     LightningRod,
+    SealingCage,
 }
 
 /// Deployable map formation / array (`[[formation]]`).
@@ -2405,6 +2428,11 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
             if !reg.traits.contains_key(other) {
                 err(&t.source, format!("personality trait `{}` excludes unknown trait `{other}`", t.id));
             }
+        }
+        if let Some(mask) = &t.mask_as
+            && (mask == &t.id || !reg.traits.contains_key(mask))
+        {
+            err(&t.source, format!("personality trait `{}` has invalid mask_as `{mask}`", t.id));
         }
     }
     if !reg.spirit_roots.is_empty() && !reg.spirit_roots.values().any(|r| r.progress_percent > 0 && r.weight > 0) {

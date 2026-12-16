@@ -77,6 +77,11 @@ pub enum RecordedAction {
     WithdrawCurrency { kind: CurrencyKind },
     BuyItem { merchant: u64, item: u64 },
     SellItem { merchant: u64, item: u64 },
+    SwearOath { target: u64, kind: crate::oaths::OathKind },
+    ImpartDao { target: u64 },
+    EmbraceDevotion { target: u64 },
+    RebukeObsession { target: u64 },
+    OfferIncense { tablet: u64 },
 }
 
 fn stable(world: &World, e: Entity) -> u64 {
@@ -134,6 +139,11 @@ impl RecordedAction {
             Action::WithdrawCurrency(kind) => Self::WithdrawCurrency { kind },
             Action::BuyItem(m, i) => Self::BuyItem { merchant: s(m), item: s(i) },
             Action::SellItem(m, i) => Self::SellItem { merchant: s(m), item: s(i) },
+            Action::SwearOath(t, kind) => Self::SwearOath { target: s(t), kind },
+            Action::ImpartDao(t) => Self::ImpartDao { target: s(t) },
+            Action::EmbraceDevotion(t) => Self::EmbraceDevotion { target: s(t) },
+            Action::RebukeObsession(t) => Self::RebukeObsession { target: s(t) },
+            Action::OfferIncense(t) => Self::OfferIncense { tablet: s(t) },
         }
     }
 
@@ -188,6 +198,11 @@ impl RecordedAction {
             Self::WithdrawCurrency { kind } => Action::WithdrawCurrency(kind),
             Self::BuyItem { merchant, item } => Action::BuyItem(e(merchant), e(item)),
             Self::SellItem { merchant, item } => Action::SellItem(e(merchant), e(item)),
+            Self::SwearOath { target, kind } => Action::SwearOath(e(target), kind),
+            Self::ImpartDao { target } => Action::ImpartDao(e(target)),
+            Self::EmbraceDevotion { target } => Action::EmbraceDevotion(e(target)),
+            Self::RebukeObsession { target } => Action::RebukeObsession(e(target)),
+            Self::OfferIncense { tablet } => Action::OfferIncense(e(tablet)),
         }
     }
 }
@@ -354,6 +369,8 @@ pub struct EntitySave {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placed_formation: Option<PlacedFormation>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub spirit_tablet: Option<SpiritTablet>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub spirit_crop: Option<SpiritCrop>,
     #[serde(skip_serializing_if = "is_false")]
     pub commander_cursor: bool,
@@ -418,6 +435,12 @@ pub struct SaveGame {
     /// Player knowledge bits unlocked per NPC [`StableId`].
     #[serde(default)]
     pub knowledge: crate::knowledge::NpcKnowledge,
+    /// Binding Heart-Demon Oaths across parties.
+    #[serde(default)]
+    pub oaths: crate::oaths::OathLedger,
+    /// Hidden Yandere Obsession & Concealment tracks.
+    #[serde(default)]
+    pub obsession: crate::oaths::ObsessionLedger,
 }
 
 #[derive(Debug)]
@@ -520,6 +543,8 @@ impl Simulation {
             job_board: world.resource::<crate::sect::SettlementJobBoard>().clone(),
             immortal: world.resource::<crate::immortal::ImmortalState>().clone(),
             knowledge: world.resource::<crate::knowledge::NpcKnowledge>().clone(),
+            oaths: world.resource::<crate::oaths::OathLedger>().clone(),
+            obsession: world.resource::<crate::oaths::ObsessionLedger>().clone(),
         }
     }
 
@@ -549,6 +574,8 @@ impl Simulation {
         world.insert_resource(save.job_board.clone());
         world.insert_resource(save.immortal.clone());
         world.insert_resource(save.knowledge.clone());
+        world.insert_resource(save.oaths.clone());
+        world.insert_resource(save.obsession.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -768,6 +795,7 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         dao_mastery: world.get::<DaoMastery>(e).cloned(),
         pill_toxicity: world.get::<PillToxicity>(e).copied(),
         placed_formation: world.get::<PlacedFormation>(e).cloned(),
+        spirit_tablet: world.get::<SpiritTablet>(e).cloned(),
         spirit_crop: world.get::<SpiritCrop>(e).cloned(),
         commander_cursor: world.get::<crate::sect::CommanderCursor>(e).is_some(),
         colonist_ai: world.get::<crate::sect::ColonistAi>(e).cloned(),
@@ -814,6 +842,7 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.dao_mastery);
     opt!(s.pill_toxicity);
     opt!(s.placed_formation);
+    opt!(s.spirit_tablet);
     opt!(s.spirit_crop);
     opt!(s.colonist_ai);
     opt!(s.wallet);

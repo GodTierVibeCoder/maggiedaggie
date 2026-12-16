@@ -229,3 +229,43 @@ lines = [
   "One cup of wine under the heaven and earth, and one life shared, {player}.",
   "May our clans prosper and our hearts never cool across ten thousand winters.",
 ]
+
+# --- V2.4 Obsessive Devotion, Heart-Demon Oaths & Master-Disciple Transmission -----------
+
+[[dialogue]]
+id = "yandere_subtle_anyone"
+topic = "yandere_subtle"
+lines = [
+  "You look well today, {player}... though someone in {village} lingered too close to you yesterday.",
+  "Whenever you walk out toward {realm}, I can still count how many steps your boots take.",
+  "Keep that trinket safe. I noticed when you thought nobody saw you drop it.",
+  "Others speak to you lightly, {player}. They don't know how carefully someone watches over you.",
+]
+
+[[dialogue]]
+id = "yandere_unmasked_anyone"
+topic = "yandere_unmasked"
+lines = [
+  "Don't smile at anyone else in {village} like that, {player}. Only my gaze belongs beside yours.",
+  "Where are you running? Even down in {realm}, my footsteps stay three paces behind your shadow.",
+  "If a rival reaches for your sleeve again, I'll sever the hand before you have to frown.",
+  "Everything of mine is yours — so why won't all of you belong to me alone?",
+]
+
+[[dialogue]]
+id = "oath_blood_anyone"
+topic = "oath_blood"
+lines = [
+  "Let a drop of blood seal our Heart-Demon Oath. May sky-thunder split whichever tongue bends first.",
+  "Heaven hears every word spoken cleanly. Beware what your own hand pledges, {player}.",
+  "Word for word, clause for clause — the Dao answers the letter of the vow.",
+]
+
+[[dialogue]]
+id = "impart_dao_anyone"
+topic = "impart_dao"
+lines = [
+  "Steady your dantian, disciple. Listen to where my qi turns before the meridian narrows.",
+  "Today I pass this verse cleanly; tomorrow your own sword must carry it further than mine.",
+  "Do not waste this breath of Dao illumination — strike through your bottleneck now!",
+]

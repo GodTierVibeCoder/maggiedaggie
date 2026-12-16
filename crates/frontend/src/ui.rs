@@ -76,6 +76,7 @@ pub enum MenuCommand {
     BeginGive(Entity),
     BeginBond(Entity),
     BeginRomance(Entity),
+    BeginOath(Entity),
     OpenFamilyTree,
     CycleRomancePref,
     BeginSuccession,
@@ -789,6 +790,12 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                 }
                 lines.push((format!("Pill Toxicity: {} (>=50 dulls healing/qi pills)", profile.pill_toxicity), if profile.pill_toxicity >= 50 { danger } else { dim }));
                 lines.push((format!("Heart Demon: {}   Spiritual Karma: {:+}", profile.heart_demon, profile.karma), if profile.heart_demon >= 25 { danger } else { text }));
+                if !profile.active_oaths.is_empty() {
+                    lines.push(("Bound Heart-Demon Oaths:".to_string(), highlight));
+                    for oath in &profile.active_oaths {
+                        lines.push((format!("  * {oath}"), danger));
+                    }
+                }
             }
         }
         3 => {
@@ -905,6 +912,44 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                 if !standing.is_empty() {
                     lines.push((format!("Faction Standing: {}", standing.join(", ")), highlight));
                 }
+            }
+            if !profile.personal_disciples.is_empty() || profile.is_player {
+                lines.push((
+                    format!(
+                        "Personal Inner Disciples ({}/{}):",
+                        profile.personal_disciples.len(),
+                        sim_core::oaths::MAX_PERSONAL_DISCIPLES
+                    ),
+                    highlight,
+                ));
+                if profile.personal_disciples.is_empty() {
+                    lines.push(("  (none — mentor up to 3 disciples via Propose Bond)".to_string(), dim));
+                } else {
+                    for (dname, dstage) in &profile.personal_disciples {
+                        lines.push((format!("  * {dname} ({dstage})"), text));
+                    }
+                }
+            }
+            if !profile.active_oaths.is_empty() {
+                lines.push(("Heart-Demon Oaths:".to_string(), highlight));
+                for oath in &profile.active_oaths {
+                    lines.push((format!("  * {oath}"), danger));
+                }
+            }
+            if let Some((obs, conc, slipped, res, keepsakes)) = &profile.obsession_view {
+                gauges.push(ProfileGauge {
+                    label: "Obsessive Fixation".to_string(),
+                    value_text: format!("{obs}/100 (conceal {conc})"),
+                    ratio: *obs as f32 / 100.0,
+                    slot: if *slipped { danger } else { highlight },
+                });
+                let state = res.as_deref().unwrap_or(if *slipped { "Unmasked!" } else { "Veiled" });
+                lines.push((format!("Obsessive Devotion: {obs}/100 [{state}]"), danger));
+                if !keepsakes.is_empty() {
+                    lines.push((format!("Pilfered keepsakes: {}", keepsakes.join(", ")), danger));
+                }
+            } else if !profile.is_player && (known & sim_core::knowledge::KNOW_INNER_HEART) == 0 {
+                lines.push(("Hidden motives & true temperament: ??? (pierce veil with Probe or Spirit Tablet)".to_string(), dim));
             }
             if (known & KNOW_RELATIONS) == 0 && !profile.is_player {
                 lines.push(("Third-party ties & faction secrets: ??? (earn trust or Probe)".to_string(), dim));
@@ -1296,6 +1341,9 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 }
                 items.push(MenuItem::new(format!("Spar with {}", c.name), MenuCommand::Act(Action::Spar(c.entity))));
                 items.push(MenuItem::new(format!("Train with {}", c.name), MenuCommand::Act(Action::Train(c.entity))));
+                if game.sim.is_personal_disciple_of(player.entity, c.entity) {
+                    items.push(MenuItem::new(format!("Impart Dao to disciple {} (5 qi)", c.name), MenuCommand::Act(Action::ImpartDao(c.entity))));
+                }
                 items.push(MenuItem::new(format!("Propose bond with {}...", c.name), MenuCommand::BeginBond(c.entity)));
                 items.push(MenuItem::new(format!("Romance & family with {}...", c.name), MenuCommand::BeginRomance(c.entity)));
                 let is_companion = game.sim.profile(c.entity).is_some_and(|p| p.companion);
@@ -1307,6 +1355,7 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 items.push(MenuItem::new(format!("Threaten {}", c.name), MenuCommand::Act(Action::Threaten(c.entity))));
                 items.push(MenuItem::new(format!("Insult {}", c.name), MenuCommand::Act(Action::Insult(c.entity))));
             }
+            items.push(MenuItem::new(format!("Heart-Demon Oaths & Parley with {}...", c.name), MenuCommand::BeginOath(c.entity)));
             let label = if c.hostile { format!("Attack {}", c.name) } else { format!("Attack {} (they are peaceful)", c.name) };
             items.push(MenuItem::new(label, MenuCommand::Act(Action::Attack(c.entity))));
             items.push(MenuItem::new(format!("Aimed strike on {}...", c.name), MenuCommand::BeginAimedAttack(c.entity)));
@@ -1357,6 +1406,17 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
         }
         if game.sim.sect_founded() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
             items.push(MenuItem::new("Designate sect facility...", MenuCommand::OpenDesignate(tile)));
+        }
+        if player.pos.chebyshev(tile) <= 1
+            && let Some((tab_e, anc_name, anc_realm, turns)) = game.sim.nearby_spirit_tablet(tile)
+        {
+            items.insert(
+                0,
+                MenuItem::new(
+                    format!("Offer incense & seek counsel at {anc_name}'s Tablet ({anc_realm}, {turns}t)"),
+                    MenuCommand::Act(Action::OfferIncense(tab_e)),
+                ),
+            );
         }
         if player.pos.chebyshev(tile) <= 1
             && let Some((crop_e, cname, ready)) = game.sim.crop_at(tile)
@@ -1678,11 +1738,46 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.menu = Some(ContextMenu::new(None, None, entries));
         }
         MenuCommand::BeginRomance(target) => {
-            let entries = vec![
+            let mut entries = vec![
                 MenuItem::new("Court warmly", MenuCommand::Act(Action::Court(target))),
                 MenuItem::new("Confess affection", MenuCommand::Act(Action::Confess(target))),
                 MenuItem::new("Propose marriage", MenuCommand::Act(Action::Marry(target))),
                 MenuItem::new("Welcome a child", MenuCommand::Act(Action::HaveChild(target))),
+            ];
+            if let Some(player) = game.sim.controlled_creature()
+                && game.sim.known_obsession(player, target).is_some_and(|obs| obs >= 40)
+            {
+                entries.push(MenuItem::new(
+                    "Embrace obsessive devotion (Ride-or-Die)",
+                    MenuCommand::Act(Action::EmbraceDevotion(target)),
+                ));
+                entries.push(MenuItem::new(
+                    "Confront & rebuke obsession",
+                    MenuCommand::Act(Action::RebukeObsession(target)),
+                ));
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::BeginOath(target) => {
+            use sim_core::oaths::OathKind;
+            let entries = vec![
+                MenuItem::new(
+                    format!("Swear {} — {}", OathKind::NonAggression.label(), OathKind::NonAggression.clause_summary()),
+                    MenuCommand::Act(Action::SwearOath(target, OathKind::NonAggression)),
+                ),
+                MenuItem::new(
+                    format!("Swear {} — {}", OathKind::SpareOnSurrender.label(), OathKind::SpareOnSurrender.clause_summary()),
+                    MenuCommand::Act(Action::SwearOath(target, OathKind::SpareOnSurrender)),
+                ),
+                MenuItem::new(
+                    format!("Swear {} — {}", OathKind::BloodTradePact.label(), OathKind::BloodTradePact.clause_summary()),
+                    MenuCommand::Act(Action::SwearOath(target, OathKind::BloodTradePact)),
+                ),
+                MenuItem::new(
+                    format!("Swear {} — {}", OathKind::FidelityVow.label(), OathKind::FidelityVow.clause_summary()),
+                    MenuCommand::Act(Action::SwearOath(target, OathKind::FidelityVow)),
+                ),
                 MenuItem::new("Cancel", MenuCommand::Close),
             ];
             ui.menu = Some(ContextMenu::new(None, None, entries));

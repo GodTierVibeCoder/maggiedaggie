@@ -824,3 +824,29 @@ value = 160
 material = "leather"
 teaches_method = "crimson_slaughter_canon"
 tags = ["demonic"]
+
+[[item]]
+id = "ancestral_spirit_tablet"
+name = "ancestral spirit tablet"
+sprite = "formation_flag"
+description = "A carved spirit-jade tablet enshrining a fallen master or elder; burns incense for guardian strikes and counsel."
+category = "trinket"
+glyph = "T"
+palette_index = 29
+weight = 1.2
+value = 45
+material = "spirit_jade"
+enshrines_tablet = true
+
+[[item]]
+id = "sealing_cage_flag"
+name = "crimson sealing-array flag"
+sprite = "formation_flag"
+description = "Anchors a Red-Thread Seclusion Array that confines foes inside a 2-tile crimson barrier."
+category = "tool"
+glyph = "F"
+palette_index = 26
+weight = 0.8
+value = 55
+material = "cloth"
+deploys_formation = "secluded_love_cage_array"

@@ -486,7 +486,7 @@ pub fn deploy_formation(world: &mut World, actor: Entity, def_id: &str) -> Resul
     let def = world.resource::<ContentRegistry>().formations.get(def_id).cloned().ok_or("Unknown formation.")?;
     let owner_id = world.get::<StableId>(actor).map_or(0, |s| s.0);
     let sid = alloc_stable_id(world);
-    let charges = if def.kind == FormationKind::LightningRod { 3 } else { 0 };
+    let charges = if matches!(def.kind, FormationKind::LightningRod | FormationKind::SealingCage) { 3 } else { 0 };
     world.spawn((
         sid,
         pos,
@@ -630,6 +630,19 @@ pub fn formation_bonuses_at(world: &World, actor: Entity) -> (i32, i32) {
             }
         }
     }
+    if let Some(tab_id) = world.components().component_id::<SpiritTablet>() {
+        for arch in world.archetypes().iter().filter(|a| a.contains(tab_id)) {
+            for arch_e in arch.entities() {
+                let e = arch_e.id();
+                if let (Some(tpos), Some(tab)) = (world.get::<GridPos>(e), world.get::<SpiritTablet>(e))
+                    && tab.incense_turns > 0
+                    && pos.chebyshev(*tpos) <= 4
+                {
+                    med_pct = med_pct.max(20);
+                }
+            }
+        }
+    }
     (med_pct, ward_armor)
 }
 
@@ -764,6 +777,8 @@ pub fn tick_crafts(world: &mut World) {
             }
         }
     }
+
+    crate::oaths::tick_obsession_and_tablets(world);
 }
 
 /// Immediately ripen all crops (called when a year passes during Seclusion).

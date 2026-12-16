@@ -797,7 +797,17 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
         }
     } else if can_progress(world, actor) {
         let bonus_gain = if crate::family::has_dual_cultivation_partner(world, actor) {
-            (progress_gain * 3 / 2).max(progress_gain + 1)
+            let fidelity = world.get::<StableId>(actor).is_some_and(|sid| {
+                world
+                    .resource::<crate::oaths::OathLedger>()
+                    .active_fidelity_partner(sid.0, world.resource::<crate::systems::GameTime>().day() as u32)
+                    .is_some()
+            });
+            if fidelity {
+                (progress_gain * 7 / 4).max(progress_gain + 2)
+            } else {
+                (progress_gain * 3 / 2).max(progress_gain + 1)
+            }
         } else {
             progress_gain
         };
@@ -1346,6 +1356,14 @@ pub fn tick_tribulation(world: &mut World) {
         let source = if is_trespasser {
             eff_dmg = (eff_dmg * 135 / 100).max(1);
             notes.push("Trespasser Wrath!".to_string());
+            if let (Some(te), Some(vic_sid)) = (target_entity, world.get::<StableId>(*victim).map(|s| s.0))
+                && let Some(te_sid) = world.get::<StableId>(te).map(|s| s.0)
+                && world
+                    .resource::<crate::oaths::OathLedger>()
+                    .has_non_aggression(te_sid, vic_sid, world.resource::<crate::systems::GameTime>().day() as u32)
+            {
+                notes.push("Literal 'own-hand' Oath holds".to_string());
+            }
             target_entity
         } else {
             let karma = world.get::<Cultivation>(*victim).map_or(0, |c| c.karma);
@@ -1598,6 +1616,7 @@ fn technique_power_percent(world: &World, actor: Entity, tech: &crate::content::
 }
 
 fn technique_hit(world: &mut World, actor: Entity, victim: Entity, tech: &crate::content::TechniqueDef) {
+    crate::oaths::check_direct_harm_oath_violation(world, actor, victim);
     let tech_name = technique_display_name(world, actor, tech);
     let damage = tech.damage.expect("validated content");
     let evo = chosen_evolution(world, actor, tech).cloned();
@@ -1757,7 +1776,9 @@ pub fn handle_technique(world: &mut World, actor: Entity, slot: u8, target: Grid
             (6, 2)
         }
         TechniqueEffect::Leap => {
-            if let Some(mut pos) = world.get_mut::<GridPos>(actor) {
+            if !crate::oaths::blocks_sealing_cage(world, actor, from, target)
+                && let Some(mut pos) = world.get_mut::<GridPos>(actor)
+            {
                 *pos = target;
             }
             (6, 2)

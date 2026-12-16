@@ -120,3 +120,20 @@ description = "Bind a beast core into middle-grade jade so it shatters in your s
 inputs = [{ item = "mid_spirit_stone", count = 1 }, { item = "beast_core", count = 1 }]
 output = "tribulation_ward_jade"
 min_realm = "foundation_establishment"
+
+[[recipe]]
+id = "carve_spirit_tablet"
+name = "Carve Ancestral Spirit Tablet"
+discipline = "talisman"
+description = "Engrave a jade tablet with spirit ink to invite a fallen master or ancestor's remnant spirit."
+inputs = [{ item = "spirit_stone", count = 1 }, { item = "lingzhi", count = 1 }]
+output = "ancestral_spirit_tablet"
+
+[[recipe]]
+id = "weave_sealing_cage_flag"
+name = "Weave Crimson Sealing-Array Flag"
+discipline = "talisman"
+description = "Spin spirit silk and beast-core threads into a portable confining formation."
+inputs = [{ item = "spirit_stone", count = 1 }, { item = "beast_core", count = 1 }]
+output = "sealing_cage_flag"
+min_realm = "body_tempering"

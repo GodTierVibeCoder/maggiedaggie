@@ -279,24 +279,25 @@ fn best_step_toward(from: GridPos, target: GridPos, free: impl Fn(GridPos) -> bo
 }
 
 /// Neutral AI: daily routine (potter near home by day, gather toward square at dusk,
-/// return indoors to sleep at night). Never starts a fight.
+/// return indoors to sleep at night). Unresolved obsessives silently shadow their target at range 3..=4.
 pub fn decide_neutral_action(
     current: Res<CurrentActor>,
     map: Res<TileMap>,
     time: Res<GameTime>,
+    obsession: Res<crate::oaths::ObsessionLedger>,
     mut rng: ResMut<SimRng>,
-    mut ai: Query<(&GridPos, Option<&Home>, &mut Intent), (With<NeutralAi>, Without<Dead>)>,
-    blockers: Query<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>,
+    mut ai: Query<(&GridPos, &StableId, Option<&Home>, &mut Intent), (With<NeutralAi>, Without<Dead>)>,
+    blockers: Query<(Entity, &StableId, &GridPos), (With<BlocksMovement>, Without<Dead>)>,
 ) {
     let Some(actor) = current.0 else { return };
-    let Ok((pos, home, mut intent)) = ai.get_mut(actor) else { return };
+    let Ok((pos, sid, home, mut intent)) = ai.get_mut(actor) else { return };
     if intent.0.is_some() {
         return;
     }
     let pos = *pos;
     let home = home.map_or(pos, |h| h.0);
     let square = map.find(Tile::StairsDown).unwrap_or(home);
-    let occupied: BTreeSet<GridPos> = blockers.iter().filter(|(e, _)| *e != actor).map(|(_, p)| *p).collect();
+    let occupied: BTreeSet<GridPos> = blockers.iter().filter(|(e, ..)| *e != actor).map(|(_, _, p)| *p).collect();
     let free = |p: GridPos| map.is_walkable(p) && !occupied.contains(&p);
 
     let path_step = |goal: GridPos| -> Option<Action> {
@@ -304,6 +305,33 @@ pub fn decide_neutral_action(
             .and_then(|path| path.first().copied())
             .and_then(|next| Direction::toward(pos, next).map(Action::Move))
     };
+    let stalk_pos = obsession
+        .0
+        .get(&sid.0)
+        .filter(|e| {
+            e.obsession >= 35
+                && !matches!(
+                    e.resolution,
+                    Some(crate::oaths::ObsessionResolution::Tempered | crate::oaths::ObsessionResolution::RideOrDie)
+                )
+        })
+        .and_then(|e| blockers.iter().find(|(_, id, _)| id.0 == e.target).map(|(_, _, p)| *p));
+    if let Some(tp) = stalk_pos {
+        let d = pos.chebyshev(tp);
+        let action = if d > 4 {
+            path_step(tp).unwrap_or(Action::Wait)
+        } else if d < 3 {
+            Direction::ALL
+                .into_iter()
+                .map(|dir| (dir, pos.step(dir)))
+                .find(|(_, p)| free(*p) && p.chebyshev(tp) >= 3 && p.chebyshev(tp) <= 4)
+                .map_or(Action::Wait, |(dir, _)| Action::Move(dir))
+        } else {
+            Action::Wait
+        };
+        intent.0 = Some(action);
+        return;
+    }
 
     let action = match time.time_of_day() {
         TimeOfDay::Night => {
@@ -402,22 +430,26 @@ pub fn begin_turn(mut outcome: ResMut<TurnOutcome>) {
 }
 
 /// Turn the current actor's [`Intent`] into events.
+#[allow(clippy::too_many_arguments)]
 pub fn resolve_intent(
     current: Res<CurrentActor>,
     map: Res<TileMap>,
+    content: Res<ContentRegistry>,
     time: Res<GameTime>,
+    mut commands: Commands,
     mut queue: ResMut<EventQueue>,
     mut outcome: ResMut<TurnOutcome>,
     mut log: ResMut<MessageLog>,
     mut pending_floor: ResMut<crate::dungeon::PendingFloorChange>,
     mut actors: Query<
-        (&GridPos, &Faction, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>, Has<HostileAi>, Has<crate::sect::CommanderCursor>),
+        (&GridPos, &StableId, &Faction, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>, Has<HostileAi>, Has<crate::sect::CommanderCursor>),
         Without<Dead>,
     >,
     occupants: Query<(Entity, &GridPos, &Faction, &DisplayName, Has<HostileAi>), (With<BlocksMovement>, Without<Dead>)>,
+    mut cages: Query<(Entity, &GridPos, &mut PlacedFormation)>,
 ) {
     let Some(actor) = current.0 else { return };
-    let Ok((pos, faction, mut intent, mut travel, is_player, actor_hostile, is_cursor)) = actors.get_mut(actor) else { return };
+    let Ok((pos, sid, faction, mut intent, mut travel, is_player, actor_hostile, is_cursor)) = actors.get_mut(actor) else { return };
     let pos = *pos;
     let Some(action) = intent.0.take() else { return };
 
@@ -430,6 +462,14 @@ pub fn resolve_intent(
                     queue.push(SimEvent::Moved { entity: actor, from: pos, to });
                     outcome.spent = true;
                 }
+                return;
+            }
+            if let Some(rem) = crate::oaths::check_sealing_cage_step(sid.0, pos, to, &content, &mut cages, &mut commands) {
+                if is_player {
+                    log.push(time.ticks, format!("Crimson barrier threads block your escape! ({rem} layer(s) remaining)"));
+                    travel.0 = None;
+                }
+                outcome.spent = true;
                 return;
             }
             let occupant = occupants.iter().find(|(e, p, ..)| *e != actor && **p == to);
@@ -541,7 +581,12 @@ pub fn resolve_intent(
         | Action::BuyItem(..)
         | Action::SellItem(..)
         | Action::UseTeleportArray
-        | Action::ChooseTechniqueEvolution(..) => {}
+        | Action::ChooseTechniqueEvolution(..)
+        | Action::SwearOath(..)
+        | Action::ImpartDao(_)
+        | Action::EmbraceDevotion(_)
+        | Action::RebukeObsession(_)
+        | Action::OfferIncense(_) => {}
     }
 }
 
@@ -689,6 +734,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     if world.get::<DirectPlayerControl>(attacker).is_some() {
         crate::knowledge::reveal_to_player(world, target, crate::knowledge::KNOW_REALM_HP | crate::knowledge::KNOW_GEAR_WALLET);
     }
+    crate::oaths::check_direct_harm_oath_violation(world, attacker, target);
 
     let (a_name, a_is_player) = label(world, attacker);
     let (t_name, _) = label(world, target);
@@ -759,6 +805,18 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     let armor = items::total_armor(world, target);
     let body_strike = world.get::<ThreePaths>(attacker).map_or(0, |p| p.body_stage as i32);
     let demonic_pct = cultivation::demonic_power_bonus_pct(world, attacker);
+    let ride_or_die = world
+        .get::<Companion>(attacker)
+        .and_then(|c| world.resource::<crate::social::StableIndex>().get(StableId(c.leader)).map(|e| (c, e)))
+        .is_some_and(|(_, leader_e)| {
+            crate::oaths::is_ride_or_die_for(world, attacker, leader_e)
+                && matches!(
+                    (world.get::<GridPos>(attacker), world.get::<GridPos>(leader_e)),
+                    (Some(ap), Some(lp)) if ap.chebyshev(*lp) <= 6
+                )
+        });
+    let fervor_dmg_pct = if ride_or_die { 20 } else { 0 };
+    let fervor_acc = if ride_or_die { 10 } else { 0 };
     let target_max_hp = world.get::<Health>(target).map_or(20, |h| h.max);
     let aim_penalty = aim.map_or(0, AimTarget::acc_penalty);
     let mut dealt_damage = false;
@@ -767,12 +825,12 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
         if !is_alive(world, target) {
             break;
         }
-        let effective_acc = (combat.accuracy as i32 + acc_mod + aim_penalty).clamp(5, 100) as u32;
+        let effective_acc = (combat.accuracy as i32 + acc_mod + aim_penalty + fervor_acc).clamp(5, 100) as u32;
         let (hit, amount, heavy_trauma) = {
             let mut rng = world.resource_mut::<SimRng>();
             let hit = rng.chance(effective_acc);
             let roll = rng.range_inclusive(damage.min, damage.max) + body_strike;
-            let eff_dmg_pct = dmg_pct as i32 + demonic_pct;
+            let eff_dmg_pct = dmg_pct as i32 + demonic_pct + fervor_dmg_pct;
             let scaled = if eff_dmg_pct == 100 { roll } else { (roll * eff_dmg_pct + 50) / 100 };
             let amount = (scaled - armor).max(0);
             let heavy = hit && amount >= (target_max_hp * 35 / 100).max(6) && rng.chance(25);
@@ -971,6 +1029,7 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
             }
         }
     }
+    crate::oaths::record_fallen_elder_ancestor(world, entity);
     crate::dungeon::on_creature_death(world, entity, killer);
     let (name, is_player) = label(world, entity);
     let seen = witnessed(world, &[entity]);
@@ -1029,6 +1088,7 @@ fn grant_rescue_gratitude(world: &mut World, killer: Entity, slain: Entity) {
             continue;
         }
         crate::social::remember(world, witness, killer, "saved my life", 35, false);
+        crate::oaths::nudge_obsession(world, witness, killer, 25, false);
         if killer_is_player {
             crate::social::add_reputation(world, &fac, 5);
         }

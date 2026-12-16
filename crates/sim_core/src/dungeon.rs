@@ -284,8 +284,9 @@ impl Simulation {
             .filter(|(_, c)| Some(c.leader) == leader_id)
             .map(|(e, _)| e)
             .collect();
+        let stalkers = crate::oaths::cross_floor_stalkers(world, player);
         let mut travellers = BTreeSet::from([player]);
-        for member in std::iter::once(player).chain(companions.iter().copied()) {
+        for member in std::iter::once(player).chain(companions.iter().copied()).chain(stalkers.iter().copied()) {
             travellers.insert(member);
             if let Some(inv) = world.get::<Inventory>(member) {
                 travellers.extend(inv.items.iter().copied());
@@ -343,10 +344,13 @@ impl Simulation {
             }
         };
 
-        // 3. Place the player on the matching stairs, companions around them.
+        // 3. Place the player on the matching stairs, companions & any yandere stalkers around them.
         let stairs = if delta > 0 { Tile::StairsUp } else { Tile::StairsDown };
         let landing = map.find(stairs).or_else(|| map.iter().find(|(_, t)| t.is_walkable()).map(|(p, _)| p)).unwrap_or_default();
-        let mut unplaced: Vec<Entity> = std::iter::once(player).chain(companions.iter().copied()).collect();
+        let mut unplaced: Vec<Entity> = std::iter::once(player)
+            .chain(companions.iter().copied())
+            .chain(stalkers.iter().copied())
+            .collect();
         let landing = self.nearest_free_cell_except(landing, &unplaced).unwrap_or(landing);
         unplaced.retain(|e| *e != player);
         let world = self.world_mut();
@@ -361,6 +365,27 @@ impl Simulation {
             if let Ok(mut e) = self.world_mut().get_entity_mut(member) {
                 e.insert((spot, AutoTravel(None), Intent(None)));
             }
+        }
+        let stalker_ring: Vec<GridPos> = self
+            .world()
+            .resource::<TileMap>()
+            .iter()
+            .filter(|(p, t)| t.is_walkable() && p.chebyshev(landing) >= 3 && p.chebyshev(landing) <= 6)
+            .map(|(p, _)| p)
+            .collect();
+        for stalker in &stalkers {
+            let spot = stalker_ring
+                .iter()
+                .copied()
+                .find(|p| self.nearest_free_cell_except(*p, &unplaced) == Some(*p))
+                .unwrap_or_else(|| self.nearest_free_cell_except(landing, &unplaced).unwrap_or(landing));
+            unplaced.retain(|e| *e != *stalker);
+            if let Ok(mut e) = self.world_mut().get_entity_mut(*stalker) {
+                e.insert((spot, AutoTravel(None), Intent(None)));
+            }
+        }
+        if !stalkers.is_empty() {
+            push_log(self.world_mut(), "Faint footsteps echo behind you on the stairs...");
         }
         let world = self.world_mut();
         {
