@@ -21,14 +21,14 @@ fn two_rooms() -> TileMap {
 }
 
 fn scenario(seed: u64, map: TileMap) -> Simulation {
-    Simulation::with_map(content(), seed, "fungal_caves", map).unwrap()
+    Simulation::with_map(content(), seed, "weeping_jade_caverns", map).unwrap()
 }
 
 #[test]
 fn walls_hide_creatures_from_the_player() {
     let mut sim = scenario(1, two_rooms());
     sim.spawn_creature("wanderer", GridPos::new(1, 1), true).unwrap();
-    let hidden = sim.spawn_creature("fungal_shambler", GridPos::new(11, 1), false).unwrap();
+    let hidden = sim.spawn_creature("moss_jiangshi", GridPos::new(11, 1), false).unwrap();
     sim.advance();
 
     assert!(sim.is_visible(GridPos::new(1, 1)));
@@ -70,14 +70,14 @@ fn exploring_grows_memory_and_remembered_tiles_stay_explored() {
 fn monsters_use_their_own_field_of_view() {
     let mut sim = scenario(3, two_rooms());
     let player = sim.spawn_creature("wanderer", GridPos::new(1, 1), true).unwrap();
-    let jaw = sim.spawn_creature("snapjaw", GridPos::new(11, 1), false).unwrap();
+    let jaw = sim.spawn_creature("jackal_bandit", GridPos::new(11, 1), false).unwrap();
     sim.advance();
 
     let player_pos = GridPos::new(1, 1);
     let jaw_view = sim.world().get::<Viewshed>(jaw).unwrap();
-    assert!(!jaw_view.visible.contains(player_pos), "snapjaw can't see through the wall");
+    assert!(!jaw_view.visible.contains(player_pos), "bandit can't see through the wall");
 
-    // FOV is symmetric: the player can't see the snapjaw either.
+    // FOV is symmetric: the player can't see the bandit either.
     let player_view = sim.world().get::<Viewshed>(player).unwrap();
     assert!(!player_view.visible.contains(GridPos::new(11, 1)));
 }

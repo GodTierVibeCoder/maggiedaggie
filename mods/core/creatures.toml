@@ -8,7 +8,7 @@
 [[creature]]
 id = "wanderer"
 name = "wanderer"
-description = "A lone traveller with more curiosity than sense."
+description = "A nameless young mortal with a rusted sword, a bad cultivation manual and too much ambition."
 glyph = "@"
 palette_index = 31
 max_hp = 24
@@ -16,32 +16,32 @@ speed = 100
 damage = [1, 2]
 accuracy = 80
 sight_radius = 10
-faction = "wanderers"
+faction = "jianghu"
 ai = "none"
 body = "humanoid"
 carry_capacity = 40.0
-equipment = [{ item = "rusty_dagger" }]
-inventory = [{ item = "waterskin" }]
+equipment = [{ item = "rusted_jian" }]
+inventory = [{ item = "water_gourd" }]
 
 [[creature]]
-id = "glowfly"
-name = "glowfly"
-description = "A fist-sized insect whose abdomen pulses with cold light. Bites when startled."
-glyph = "f"
+id = "lantern_moth"
+name = "lantern moth"
+description = "A moth the size of a fist, its abdomen swollen with stolen qi. It bites whatever glows brighter than it."
+glyph = "m"
 palette_index = 30
 max_hp = 4
 speed = 140
 damage = [1, 2]
 accuracy = 60
 sight_radius = 6
-faction = "vermin"
+faction = "beasts"
 ai = "hostile"
 body = "insect"
 
 [[creature]]
-id = "snapjaw"
-name = "snapjaw scavenger"
-description = "A hyena-like humanoid with a jaw full of mismatched teeth."
+id = "jackal_bandit"
+name = "jackal-faced bandit"
+description = "One of the Black Wind gang. Whatever cursed qi gave him a jackal's face also gave him its appetite."
 glyph = "j"
 palette_index = 27
 max_hp = 10
@@ -49,44 +49,44 @@ speed = 100
 damage = [1, 3]
 accuracy = 70
 sight_radius = 8
-faction = "snapjaws"
+faction = "black_wind_bandits"
 ai = "hostile"
 body = "humanoid"
 carry_capacity = 30.0
 equipment = [
-  { item = "bone_club", chance = 50 },
-  { item = "leather_cap", chance = 25 },
+  { item = "notched_dao", chance = 50 },
+  { item = "bamboo_hat", chance = 25 },
 ]
 
 [[creature]]
-id = "fungal_shambler"
-name = "fungal shambler"
-description = "A corpse overgrown and puppeted by mycelium. Slow, but it hits hard."
-glyph = "S"
+id = "moss_jiangshi"
+name = "moss-grown jiangshi"
+description = "A hopping corpse in rotted official's robes, puppeted by the lingzhi growing through its ribs. Slow, but it hits hard."
+glyph = "J"
 palette_index = 19
 max_hp = 18
 speed = 70
 damage = [2, 6]
 accuracy = 65
 sight_radius = 5
-faction = "fungi"
+faction = "undead"
 ai = "hostile"
 body = "humanoid"
 armor = 1
-equipment = [{ item = "hide_vest", chance = 30 }]
+equipment = [{ item = "padded_robe", chance = 30 }]
 
 [[creature]]
-id = "rust_mite"
-name = "rust mite"
-description = "A skittering arachnid that feeds on oxidised metal — and on whoever is wearing it."
-glyph = "m"
+id = "bronze_spider"
+name = "bronze-gnawing spider"
+description = "It feeds on the corroded bronze of the fallen Heavenly Court, and on whoever is carrying any."
+glyph = "s"
 palette_index = 28
 max_hp = 6
 speed = 120
 damage = [1, 3]
 accuracy = 70
 sight_radius = 7
-faction = "vermin"
+faction = "beasts"
 ai = "hostile"
 body = "arachnid"
 armor = 1

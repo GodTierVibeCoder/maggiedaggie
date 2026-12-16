@@ -8,9 +8,9 @@
 #   16-23 organics / greens / lights 24-31 warm accents, highlights, UI text
 
 [[biome]]
-id = "fungal_caves"
-name = "Fungal Caves"
-description = "Damp tunnels lit by the soft glow of colonial fungi."
+id = "weeping_jade_caverns"
+name = "Weeping Jade Caverns"
+description = "Damp grottoes where luminous lingzhi grow from the bones of cultivators who meditated here too long."
 palette = [
   "#0b0a12", "#14121f", "#1d1a2c", "#272238", "#332c47", "#3f3657", "#4c4168", "#5a4d7a",
   "#2a2a1f", "#3a3a2a", "#4b4a35", "#5e5c42", "#6e5a7e", "#84709a", "#9d8ab4", "#b9a8cf",
@@ -21,18 +21,19 @@ spawn_weight = 1
 creatures_per_room = [0, 2]
 items_per_room = [0, 1]
 spawns = [
-  { creature = "glowfly", weight = 4 },
-  { creature = "fungal_shambler", weight = 2 },
-  { creature = "snapjaw", weight = 1 },
+  { creature = "lantern_moth", weight = 4 },
+  { creature = "moss_jiangshi", weight = 2 },
+  { creature = "jackal_bandit", weight = 1 },
 ]
 loot = [
-  { item = "spore_pouch", weight = 3 },
-  { item = "waterskin", weight = 2 },
-  { item = "rusty_dagger", weight = 1 },
-  { item = "hide_vest", weight = 1 },
-  { item = "leather_cap", weight = 1 },
-  { item = "glowcap", weight = 4 },
+  { item = "flying_needle", weight = 2 },
+  { item = "water_gourd", weight = 2 },
+  { item = "rusted_jian", weight = 1 },
+  { item = "padded_robe", weight = 1 },
+  { item = "bamboo_hat", weight = 1 },
+  { item = "lingzhi", weight = 4 },
   { item = "throwing_stone", weight = 2 },
+  { item = "spirit_stone", weight = 1 },
 ]
 
 [biome.roles]
@@ -57,9 +58,9 @@ room_min_size = 4
 room_max_size = 10
 
 [[biome]]
-id = "rust_ruins"
-name = "Rust Ruins"
-description = "Collapsed halls of a forgotten machine age, flaking orange with corrosion."
+id = "fallen_immortal_ruins"
+name = "Fallen Immortal Ruins"
+description = "Shattered halls of the old Heavenly Court. The bronze has gone green and the guardians have gone mad."
 palette = [
   "#0d0b09", "#1a1512", "#26201a", "#332a22", "#40352b", "#4f4235", "#5f5040", "#70604c",
   "#2b2d30", "#3a3d41", "#4b4f54", "#5f6469", "#75562f", "#8f6a3a", "#a98146", "#c49a5a",
@@ -70,17 +71,19 @@ spawn_weight = 1
 creatures_per_room = [0, 2]
 items_per_room = [0, 2]
 spawns = [
-  { creature = "rust_mite", weight = 4 },
-  { creature = "snapjaw", weight = 3 },
+  { creature = "bronze_spider", weight = 4 },
+  { creature = "jackal_bandit", weight = 3 },
 ]
 loot = [
-  { item = "copper_nugget", weight = 3 },
-  { item = "rusty_dagger", weight = 2 },
-  { item = "salt_crystal", weight = 1 },
-  { item = "bone_club", weight = 1 },
-  { item = "leather_cap", weight = 1 },
-  { item = "dried_meat", weight = 2 },
-  { item = "throwing_stone", weight = 3 },
+  { item = "copper_cash", weight = 3 },
+  { item = "rusted_jian", weight = 2 },
+  { item = "spirit_stone", weight = 2 },
+  { item = "notched_dao", weight = 1 },
+  { item = "bamboo_hat", weight = 1 },
+  { item = "meat_bun", weight = 2 },
+  { item = "minor_healing_pill", weight = 1 },
+  { item = "flying_needle", weight = 2 },
+  { item = "throwing_stone", weight = 2 },
 ]
 
 [biome.roles]

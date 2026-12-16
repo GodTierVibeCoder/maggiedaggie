@@ -1,47 +1,47 @@
-# Base-game mutations (applied in milestone M2).
+# Physiques, bloodlines and qi deviations (applied in milestone M4).
 # kind: physical | mental
 # `badge` is REQUIRED: it is the guaranteed UI fallback shown in HUD/inspect when no sprite variant exists.
 # `sprite_tag` is optional: the client uses it to pick an overlay/tint sprite if one is available.
 
 [[mutation]]
-id = "carapace"
-name = "Carapace"
-description = "A chitinous shell covers your back and shoulders."
+id = "bronze_skin"
+name = "Bronze Skin"
+description = "A failed body-tempering method left your skin hard, green-tinged and cold to the touch."
 kind = "physical"
-badge = "Carapace"
-sprite_tag = "carapace_overlay"
+badge = "Bronze Skin"
+sprite_tag = "bronze_skin_tint"
 modifiers = { max_hp = 6, speed = -10 }
 
 [[mutation]]
-id = "quick_reflexes"
-name = "Quick Reflexes"
-description = "Your nerves fire faster than they should."
+id = "swift_wind_meridians"
+name = "Swift Wind Meridians"
+description = "Qi races through your leg meridians like wind through a canyon."
 kind = "physical"
-badge = "Quick"
+badge = "Swift Wind"
 modifiers = { speed = 20 }
 
 [[mutation]]
 id = "extra_arm"
-name = "Extra Arm"
-description = "A third arm sprouts from your torso."
+name = "Third Arm"
+description = "A qi deviation forced a third arm out of your ribs. It has opinions about what to hold."
 kind = "physical"
-badge = "Extra Arm"
+badge = "Third Arm"
 sprite_tag = "extra_arm"
 modifiers = { accuracy = 5 }
 
 [[mutation]]
-id = "night_eyes"
-name = "Night Eyes"
-description = "Your pupils swell to swallow the dark."
+id = "ghost_sight"
+name = "Ghost-Sight Eyes"
+description = "Your pupils have gone pale. You see in the dark, and sometimes you see things that aren't there. Yet."
 kind = "physical"
-badge = "Night Eyes"
+badge = "Ghost-Sight"
 sprite_tag = "eye_tint"
 modifiers = { sight_radius = 3 }
 
 [[mutation]]
-id = "precognition"
-name = "Precognition"
-description = "You glimpse the next few seconds before they happen."
+id = "heaven_glimpse"
+name = "Heaven-Glimpse Insight"
+description = "During a breakthrough you glimpsed the Dao for a moment. Now you see the next blow before it lands."
 kind = "mental"
-badge = "Precog"
+badge = "Heaven-Glimpse"
 modifiers = { accuracy = 10 }

@@ -1,17 +1,19 @@
 # Base-game items.
-# category: weapon | armor | tool | food | liquid_container | material | trinket
+# category: weapon | armor | tool | food | pill | liquid_container | material | trinket
 # `material` must reference an id from any loaded `[[material]]` table.
 # `liquid` (optional) must reference a material with `liquid = true`.
 # `equip` (optional) is the body-part kind the item goes on (see bodies.toml).
 # `damage` makes an equipped item a weapon; `armor` is subtracted from incoming damage.
-# `on_use = { verb, heal, consumed = true, message }` makes an item usable (eat, apply, ...).
+# `on_use = { verb, heal, consumed = true, message }` makes an item usable (eat, swallow, ...).
 # `charges` = drams of `liquid` held; drinking uses the liquid material's `drink` effect.
 # Any item can be thrown: `thrown_damage` (default 0-1) up to `throw_range` cells (default 6).
 
+# --- Weapons -----------------------------------------------------------------
+
 [[item]]
-id = "rusty_dagger"
-name = "rusty dagger"
-description = "Pitted and dull, but still pointy."
+id = "rusted_jian"
+name = "rusted jian"
+description = "A straight double-edged sword, pitted with rust. Every wanderer's story starts with one."
 category = "weapon"
 glyph = "/"
 palette_index = 11
@@ -23,119 +25,35 @@ damage = [1, 4]
 thrown_damage = [1, 3]
 
 [[item]]
-id = "waterskin"
-name = "waterskin"
-description = "A stitched leather bladder sloshing with fresh water."
-category = "liquid_container"
-glyph = "!"
-palette_index = 30
-weight = 2.0
-value = 6
-material = "leather"
-liquid = "water"
-charges = 3
-
-[[item]]
-id = "spore_pouch"
-name = "spore pouch"
-description = "A puffball sack. Squeezing it releases a cloud of choking spores."
-category = "tool"
-glyph = "%"
-palette_index = 20
-weight = 0.3
-value = 3
-material = "fungus"
-
-[[item]]
-id = "copper_nugget"
-name = "copper nugget"
-description = "A lump of native copper, green at the edges."
-category = "material"
-glyph = "$"
-palette_index = 28
-weight = 0.5
-value = 10
-material = "copper"
-
-[[item]]
-id = "salt_crystal"
-name = "salt crystal"
-description = "A translucent cube of rock salt. Preserves food; deters slugs."
-category = "trinket"
-glyph = "*"
-palette_index = 23
-weight = 0.2
-value = 2
-material = "salt"
-thrown_damage = [1, 2]
-
-[[item]]
-id = "bone_club"
-name = "bone club"
-description = "A thighbone of something large, worn smooth by a snapjaw's grip."
+id = "notched_dao"
+name = "notched dao"
+description = "A heavy single-edged saber, its blade chipped from too many robberies."
 category = "weapon"
 glyph = "\\"
 palette_index = 22
 weight = 3.0
 value = 3
-material = "bone"
+material = "iron"
 equip = "hand"
 damage = [2, 5]
 
 [[item]]
-id = "leather_cap"
-name = "leather cap"
-description = "Boiled leather, stiff and scuffed. Better than nothing."
-category = "armor"
-glyph = "^"
-palette_index = 13
-weight = 1.0
-value = 5
-material = "leather"
-equip = "head"
-armor = 1
-
-[[item]]
-id = "hide_vest"
-name = "hide vest"
-description = "Layered hides stitched with sinew."
-category = "armor"
-glyph = "["
-palette_index = 12
-weight = 5.0
-value = 8
-material = "leather"
-equip = "body"
-armor = 2
-
-[[item]]
-id = "glowcap"
-name = "glowcap"
-description = "A faintly luminous mushroom. Earthy, a little bitter, oddly restorative."
-category = "food"
-glyph = ","
-palette_index = 21
-weight = 0.2
+id = "flying_needle"
+name = "flying needle"
+description = "A finger-long steel needle balanced for throwing. Hidden-weapon masters carry hundreds."
+category = "weapon"
+glyph = "-"
+palette_index = 23
+weight = 0.1
 value = 2
-material = "fungus"
-on_use = { verb = "eat", heal = 4, message = "Warmth spreads through your limbs." }
-
-[[item]]
-id = "dried_meat"
-name = "strip of dried meat"
-description = "Salted, smoked and tough as boot leather. Nobody asks what it was."
-category = "food"
-glyph = "%"
-palette_index = 25
-weight = 0.5
-value = 4
-material = "leather"
-on_use = { verb = "eat", heal = 7, message = "You chew for a long time. It helps." }
+material = "iron"
+thrown_damage = [1, 3]
+throw_range = 7
 
 [[item]]
 id = "throwing_stone"
 name = "throwing stone"
-description = "A fist-sized river stone, smooth and heavy."
+description = "A smooth river stone. In the right fingers, a pebble can seal an acupoint."
 category = "material"
 glyph = "*"
 palette_index = 11
@@ -144,3 +62,107 @@ value = 0
 material = "stone"
 thrown_damage = [1, 4]
 throw_range = 7
+
+# --- Armor -------------------------------------------------------------------
+
+[[item]]
+id = "bamboo_hat"
+name = "bamboo hat"
+description = "A wide conical douli of woven bamboo. Keeps off rain, sun, and the occasional falling blade."
+category = "armor"
+glyph = "^"
+palette_index = 13
+weight = 1.0
+value = 5
+material = "bamboo"
+equip = "head"
+armor = 1
+
+[[item]]
+id = "padded_robe"
+name = "padded robe"
+description = "A quilted cotton robe stuffed with rags. Unfashionable, but it turns a cut into a bruise."
+category = "armor"
+glyph = "["
+palette_index = 12
+weight = 5.0
+value = 8
+material = "cloth"
+equip = "body"
+armor = 2
+
+# --- Food, pills, drink ------------------------------------------------------
+
+[[item]]
+id = "lingzhi"
+name = "luminous lingzhi"
+description = "A faintly glowing mushroom of immortality. Probably not the real thing, but still restorative."
+category = "food"
+glyph = ","
+palette_index = 21
+weight = 0.2
+value = 2
+material = "spirit_fungus"
+on_use = { verb = "eat", heal = 4, message = "Warmth spreads through your limbs." }
+
+[[item]]
+id = "meat_bun"
+name = "meat bun"
+description = "A steamed baozi from a roadside stall. Still warm, somehow."
+category = "food"
+glyph = "%"
+palette_index = 25
+weight = 0.5
+value = 4
+material = "dough"
+on_use = { verb = "eat", heal = 7, message = "Simple food, honestly made. It helps." }
+
+[[item]]
+id = "minor_healing_pill"
+name = "minor healing pill"
+description = "A bitter brown pill from some sect's outer-disciple furnace. Closes wounds, mostly."
+category = "pill"
+glyph = "o"
+palette_index = 26
+weight = 0.1
+value = 15
+material = "spirit_fungus"
+on_use = { verb = "swallow", heal = 10, message = "Heat blooms in your dantian and your wounds knit." }
+
+[[item]]
+id = "water_gourd"
+name = "water gourd"
+description = "A dried calabash hulu, stoppered with a cork and slung on a cord."
+category = "liquid_container"
+glyph = "!"
+palette_index = 30
+weight = 2.0
+value = 6
+material = "wood"
+liquid = "water"
+charges = 3
+
+# --- Valuables ---------------------------------------------------------------
+
+[[item]]
+id = "copper_cash"
+name = "string of copper cash"
+description = "Square-holed coins threaded on a cord. The jianghu runs on these, and on grudges."
+category = "material"
+glyph = "$"
+palette_index = 28
+weight = 0.5
+value = 10
+material = "copper"
+
+[[item]]
+id = "spirit_stone"
+name = "low-grade spirit stone"
+description = "A cloudy shard of crystallised qi. Cultivators trade them, burn them, and kill for them."
+category = "trinket"
+glyph = "*"
+palette_index = 23
+weight = 0.2
+value = 20
+material = "spirit_jade"
+thrown_damage = [1, 2]

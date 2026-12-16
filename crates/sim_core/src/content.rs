@@ -183,6 +183,7 @@ pub enum ItemCategory {
     Armor,
     Tool,
     Food,
+    Pill,
     LiquidContainer,
     Material,
     Trinket,
@@ -195,6 +196,7 @@ impl ItemCategory {
             Self::Armor => "armor",
             Self::Tool => "tool",
             Self::Food => "food",
+            Self::Pill => "pill",
             Self::LiquidContainer => "liquid container",
             Self::Material => "material",
             Self::Trinket => "trinket",
@@ -229,7 +231,7 @@ pub struct ItemDef {
     /// What happens when the item is used (eaten, applied, ...).
     #[serde(default)]
     pub on_use: Option<UseEffect>,
-    /// Number of uses of a contained liquid (e.g. drams in a waterskin).
+    /// Number of uses of a contained liquid (e.g. drams in a water gourd).
     #[serde(default)]
     pub charges: Option<u32>,
     /// Damage when thrown; items without it do 0-1.

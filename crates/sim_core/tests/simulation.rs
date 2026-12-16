@@ -21,7 +21,7 @@ fn open_room() -> TileMap {
 }
 
 fn scenario(seed: u64, map: TileMap) -> Simulation {
-    Simulation::with_map(content(), seed, "fungal_caves", map).unwrap()
+    Simulation::with_map(content(), seed, "weeping_jade_caverns", map).unwrap()
 }
 
 fn log_text(sim: &Simulation) -> String {
@@ -108,21 +108,21 @@ fn walls_block_movement_and_cost_no_time() {
 fn bump_attacking_kills_a_weak_creature() {
     let mut sim = scenario(42, open_room());
     sim.spawn_creature("wanderer", GridPos::new(2, 2), true).unwrap();
-    let fly = sim.spawn_creature("glowfly", GridPos::new(3, 2), false).unwrap();
+    let fly = sim.spawn_creature("lantern_moth", GridPos::new(3, 2), false).unwrap();
     sim.advance();
 
     for _ in 0..60 {
         let Some(view) = sim.entity_views().into_iter().find(|v| v.entity == fly) else { break };
         let player = sim.player().unwrap();
         let ppos = pos_of(&mut sim, player);
-        // Moving into the glowfly's cell is a bump attack.
+        // Moving into the lantern moth's cell is a bump attack.
         sim.submit(Direction::toward(ppos, view.pos).map_or(Action::Wait, Action::Move));
         assert_ne!(sim.advance(), AdvanceOutcome::PlayerDead);
     }
-    assert!(sim.entity_views().iter().all(|v| v.entity != fly), "glowfly should be dead and despawned");
+    assert!(sim.entity_views().iter().all(|v| v.entity != fly), "lantern moth should be dead and despawned");
     let log = log_text(&sim);
-    assert!(log.contains("The glowfly dies."), "{log}");
-    assert!(log.contains("You hit the glowfly"), "{log}");
+    assert!(log.contains("The lantern moth dies."), "{log}");
+    assert!(log.contains("You hit the lantern moth"), "{log}");
 }
 
 #[test]
@@ -130,18 +130,18 @@ fn hostiles_chase_a_visible_player() {
     let map = TileMap::from_ascii(&["##############", "#............#", "##############"]);
     let mut sim = scenario(5, map);
     let player = sim.spawn_creature("wanderer", GridPos::new(1, 1), true).unwrap();
-    let jaw = sim.spawn_creature("snapjaw", GridPos::new(7, 1), false).unwrap();
+    let jaw = sim.spawn_creature("jackal_bandit", GridPos::new(7, 1), false).unwrap();
     sim.advance();
 
     let start = pos_of(&mut sim, jaw).chebyshev(pos_of(&mut sim, player));
-    // Equal speeds and the player wins ties (lower stable id), so the snapjaw's first
-    // move happens during the second wait: 4 waits => 3 snapjaw moves.
+    // Equal speeds and the player wins ties (lower stable id), so the bandit's first
+    // move happens during the second wait: 4 waits => 3 bandit moves.
     for _ in 0..4 {
         sim.submit(Action::Wait);
         sim.advance();
     }
     let now = pos_of(&mut sim, jaw).chebyshev(pos_of(&mut sim, player));
-    assert_eq!(now, start - 3, "snapjaw closes one cell per turn");
+    assert_eq!(now, start - 3, "bandit closes one cell per turn");
 }
 
 #[test]
@@ -167,21 +167,21 @@ fn travel_stops_when_a_hostile_comes_into_view() {
     ]);
     let mut sim = scenario(11, map);
     let player = sim.spawn_creature("wanderer", GridPos::new(1, 2), true).unwrap();
-    sim.spawn_creature("fungal_shambler", GridPos::new(13, 1), false).unwrap();
+    sim.spawn_creature("moss_jiangshi", GridPos::new(13, 1), false).unwrap();
     sim.advance();
 
     let goal = GridPos::new(14, 3);
     sim.submit(Action::TravelTo(goal));
     assert_eq!(sim.advance(), AdvanceOutcome::AwaitingInput);
     assert_ne!(pos_of(&mut sim, player), goal);
-    assert!(log_text(&sim).contains("You stop: you spot the fungal shambler."));
+    assert!(log_text(&sim).contains("You stop: you spot the moss-grown jiangshi."));
 }
 
 #[test]
 fn player_death_is_reported() {
     let mut sim = scenario(9, open_room());
     let player = sim.spawn_creature("wanderer", GridPos::new(2, 2), true).unwrap();
-    sim.spawn_creature("fungal_shambler", GridPos::new(3, 2), false).unwrap();
+    sim.spawn_creature("moss_jiangshi", GridPos::new(3, 2), false).unwrap();
     sim.world_mut().get_mut::<Health>(player).unwrap().current = 1;
     sim.advance();
 

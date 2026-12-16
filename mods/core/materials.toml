@@ -1,27 +1,28 @@
 # Base-game materials. Used by items now, and by tiles / liquids in later milestones.
+# `drink` (liquids only) is applied once per charge drunk from a container.
 
 [[material]]
 id = "stone"
 name = "stone"
 density = 2.6
-flammable = false
-liquid = false
 palette_index = 10
 
 [[material]]
 id = "iron"
 name = "iron"
 density = 7.8
-flammable = false
-liquid = false
 palette_index = 11
+
+[[material]]
+id = "bronze"
+name = "bronze"
+density = 8.7
+palette_index = 28
 
 [[material]]
 id = "copper"
 name = "copper"
 density = 8.9
-flammable = false
-liquid = false
 palette_index = 28
 
 [[material]]
@@ -29,55 +30,67 @@ id = "wood"
 name = "wood"
 density = 0.7
 flammable = true
-liquid = false
 palette_index = 13
+
+[[material]]
+id = "bamboo"
+name = "bamboo"
+density = 0.6
+flammable = true
+palette_index = 20
+
+[[material]]
+id = "cloth"
+name = "cloth"
+density = 0.4
+flammable = true
+palette_index = 12
 
 [[material]]
 id = "leather"
 name = "leather"
 density = 0.9
 flammable = true
-liquid = false
 palette_index = 12
 
 [[material]]
-id = "fungus"
-name = "fungal flesh"
+id = "bone"
+name = "bone"
+density = 1.9
+palette_index = 22
+
+[[material]]
+id = "dough"
+name = "steamed dough"
+density = 0.6
+flammable = true
+palette_index = 22
+
+[[material]]
+id = "spirit_fungus"
+name = "spirit fungus"
 density = 0.5
 flammable = true
-liquid = false
 palette_index = 19
 
 [[material]]
-id = "salt"
-name = "salt"
-density = 2.2
-flammable = false
-liquid = false
+id = "spirit_jade"
+name = "spirit jade"
+density = 2.9
 palette_index = 23
 
 [[material]]
 id = "water"
 name = "fresh water"
 density = 1.0
-flammable = false
 liquid = true
 palette_index = 30
 drink = { heal = 2, message = "The water is cool and clean." }
 
 [[material]]
-id = "slime"
-name = "slime"
+id = "foul_ichor"
+name = "foul ichor"
 density = 1.2
-flammable = false
 liquid = true
 palette_index = 18
-drink = { heal = -2, message = "It coats your throat. You gag." }
-
-[[material]]
-id = "bone"
-name = "bone"
-density = 1.9
-flammable = false
-liquid = false
-palette_index = 22
+drink = { heal = -2, message = "It tastes of grave-dirt. You gag." }

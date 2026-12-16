@@ -2,6 +2,7 @@
 
 ## Vision
 A systemic 2D top-down pixel-art roguelike in Rust inspired by *Caves of Qud*, *Dwarf Fortress*, and *Elin*. Supports starting as a single protagonist (with optional transition into colony management), or starting directly in colony-focus mode.
+**Theme:** cultivation / wuxia → xianxia mix, *Caves of Qud*-level weird, in an original Chinese-inspired world. Colony mode = founding a sect. Deep relationships, romance, family and lineage are core pillars (see the design spec).
 
 ## Workspace Architecture (Cargo Workspace)
 - `crates/sim_core`: Pure headless deterministic simulation using standalone `bevy_ecs = "0.20"`, `serde`, `toml`, and `rand_chacha`. **ZERO rendering, windowing, audio, or input imports allowed.**
