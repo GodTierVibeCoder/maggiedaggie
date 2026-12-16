@@ -37,6 +37,9 @@ pub struct AutoExplore {
 
 /// Does `item` pass the auto-collect rules?
 pub fn passes_rules(world: &World, rules: &AutoCollectRules, item: Entity) -> bool {
+    if crate::items::currency_kind_of(world, item).is_some() {
+        return true;
+    }
     let Some(def) = item_def(world, item) else { return false };
     if !rules.categories.contains(&def.category) {
         return false;
@@ -164,8 +167,9 @@ pub fn decide_auto_explore(world: &mut World) {
             if session.ignored.contains(&id) || !explored.contains(p) || !passes_rules(world, &rules, e) {
                 continue;
             }
-            let weight = item_def(world, e).map_or(0.0, |d| d.weight);
-            if load + weight > capacity {
+            let is_currency = crate::items::currency_kind_of(world, e).is_some() && world.get::<Wallet>(actor).is_some();
+            let weight = if is_currency { 0.0 } else { item_def(world, e).map_or(0.0, |d| d.weight) };
+            if !is_currency && load + weight > capacity {
                 too_heavy.push(id);
                 continue;
             }

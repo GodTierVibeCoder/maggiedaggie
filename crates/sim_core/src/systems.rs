@@ -525,6 +525,7 @@ pub fn resolve_intent(
         | Action::BloodBind(_)
         | Action::CommuneSpirit(_)
         | Action::HarvestCrop(_)
+        | Action::WithdrawCurrency(_)
         | Action::UseTeleportArray => {}
     }
 }
@@ -537,6 +538,7 @@ pub fn process_events(world: &mut World) {
                 if let Some(mut pos) = world.get_mut::<GridPos>(entity) {
                     *pos = to;
                 }
+                items::absorb_ground_currency(world, entity, to);
             }
             SimEvent::ItemPickedUp { actor, item } => items::handle_picked_up(world, actor, item),
             SimEvent::ItemDropped { actor, item } => items::handle_dropped(world, actor, item),

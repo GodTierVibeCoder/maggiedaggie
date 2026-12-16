@@ -16,6 +16,99 @@ pub fn item_def(world: &World, item: Entity) -> Option<&ItemDef> {
     world.resource::<ContentRegistry>().items.get(&kind.0)
 }
 
+/// Which currency tier this item entity represents, if any.
+pub fn currency_kind_of(world: &World, item: Entity) -> Option<CurrencyKind> {
+    let kind = world.get::<ItemKind>(item)?;
+    CurrencyKind::from_item_id(&kind.0)
+}
+
+/// Build standard-quality `ItemInstance` for a spawned item.
+pub(crate) fn build_standard_instance(reg: &ContentRegistry, def: &ItemDef) -> Option<ItemInstance> {
+    let grade = reg.grade_of(def)?;
+    let quality = reg.standard_quality()?;
+    let durability = def.durability.map(|base| {
+        let max = ((base as u64 * quality.durability_percent as u64) / 100).max(1) as u32;
+        Durability { current: max, max }
+    });
+    Some(ItemInstance {
+        grade: grade.id.clone(),
+        sub_grade: 0,
+        quality: quality.id.clone(),
+        durability,
+        refinement: 0,
+        enchantments: Vec::new(),
+        sockets: Vec::new(),
+        bound_to: None,
+        spirit_id: None,
+    })
+}
+
+/// Spawn one standard-quality item entity (unpositioned).
+pub(crate) fn spawn_standard_item(world: &mut World, item_id: &str) -> Option<Entity> {
+    let (def, instance) = {
+        let reg = world.resource::<ContentRegistry>();
+        let def = reg.items.get(item_id)?.clone();
+        let instance = build_standard_instance(reg, &def);
+        (def, instance)
+    };
+    let id = {
+        let mut next = world.resource_mut::<crate::sim::NextStableId>();
+        next.0 += 1;
+        StableId(next.0)
+    };
+    let mut e = world.spawn((
+        id,
+        ItemKind(def.id.clone()),
+        DisplayName(def.name.clone()),
+        Appearance { glyph: def.glyph, palette_index: def.palette_index.0, sprite: def.sprite.clone() },
+    ));
+    if let Some(inst) = instance {
+        e.insert(inst);
+    }
+    if let Some(charges) = def.charges {
+        e.insert(Charges(charges));
+    }
+    Some(e.id())
+}
+
+/// Automatically sweep any loose currency items on `pos` into `actor`'s weightless [`Wallet`].
+pub fn absorb_ground_currency(world: &mut World, actor: Entity, pos: GridPos) {
+    if world.get::<Wallet>(actor).is_none() || world.get::<Dead>(actor).is_some() {
+        return;
+    }
+    let found: Vec<(Entity, CurrencyKind)> = {
+        let mut q = world.query::<(Entity, &GridPos, &ItemKind)>();
+        q.iter(world)
+            .filter(|(_, p, _)| **p == pos)
+            .filter_map(|(e, _, k)| CurrencyKind::from_item_id(&k.0).map(|ck| (e, ck)))
+            .collect()
+    };
+    if found.is_empty() {
+        return;
+    }
+    let mut counts: [u32; 5] = [0; 5];
+    for (e, ck) in found {
+        if let Some(mut w) = world.get_mut::<Wallet>(actor) {
+            w.add(ck, 1);
+        }
+        let idx = CurrencyKind::ALL.iter().position(|c| *c == ck).unwrap_or(0);
+        counts[idx] += 1;
+        if let Ok(ent) = world.get_entity_mut(e) {
+            ent.despawn();
+        }
+    }
+    let parts: Vec<String> = CurrencyKind::ALL
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| counts[*i] > 0)
+        .map(|(i, ck)| format!("{} {}", counts[i], ck.label()))
+        .collect();
+    let (who, is_player) = label(world, actor);
+    let verb_s = if is_player { "sweep" } else { "sweeps" };
+    let poss = if is_player { "your" } else { "their" };
+    push_log_seen(world, &[actor], format!("{} {verb_s} {} into {poss} pouch.", capitalize(&who), parts.join(", ")));
+}
+
 fn item_name(world: &World, item: Entity) -> String {
     display_name(world, item)
 }
@@ -203,6 +296,23 @@ pub fn resolve_item_intent(world: &mut World) {
     }
     let is_player = world.get::<DirectPlayerControl>(actor).is_some();
 
+    if let Action::WithdrawCurrency(kind) = action {
+        match withdraw_currency_to_inventory(world, actor, kind) {
+            Ok(msg) => {
+                world.resource_mut::<TurnOutcome>().spent = false;
+                if is_player {
+                    push_log(world, msg);
+                }
+            }
+            Err(msg) => {
+                if is_player {
+                    push_log(world, msg);
+                }
+            }
+        }
+        return;
+    }
+
     let result = match action {
         Action::PickUp(item) => validate_pickup(world, actor, item).map(|_| SimEvent::ItemPickedUp { actor, item }),
         Action::Drop(item) => {
@@ -250,6 +360,9 @@ fn validate_pickup(world: &World, actor: Entity, item: Entity) -> Result<(), Str
     if world.get::<Inventory>(actor).is_none() {
         return Err("You can't carry anything.".to_string());
     }
+    if currency_kind_of(world, item).is_some() && world.get::<Wallet>(actor).is_some() {
+        return Ok(());
+    }
     let load = carried_weight(world, actor);
     let cap = effective_capacity(world, actor);
     if load + def.weight > cap {
@@ -259,6 +372,27 @@ fn validate_pickup(world: &World, actor: Entity, item: Entity) -> Result<(), Str
         ));
     }
     Ok(())
+}
+
+fn withdraw_currency_to_inventory(world: &mut World, actor: Entity, kind: CurrencyKind) -> Result<String, String> {
+    let has = world.get::<Wallet>(actor).map_or(0, |w| w.count(kind));
+    if has == 0 {
+        return Err(format!("You carry no {} in your pouch.", kind.label()));
+    }
+    let weight = world.resource::<ContentRegistry>().items.get(kind.item_id()).map_or(0.0, |d| d.weight);
+    let load = carried_weight(world, actor);
+    let cap = effective_capacity(world, actor);
+    if load + weight > cap {
+        return Err(format!("Too encumbered to draw a {} ({load:.1}/{cap:.1}).", kind.label()));
+    }
+    let Some(item) = spawn_standard_item(world, kind.item_id()) else {
+        return Err("Cannot materialise currency.".to_string());
+    };
+    if let Some(mut w) = world.get_mut::<Wallet>(actor) {
+        w.spend(kind, 1);
+    }
+    add_to_inventory(world, actor, item);
+    Ok(format!("You draw 1 {} from your pouch into your pack.", kind.label()))
 }
 
 fn validate_equip(world: &World, actor: Entity, item: Entity) -> Result<usize, String> {
@@ -317,6 +451,20 @@ fn place_on_ground(world: &mut World, item: Entity, pos: GridPos) {
 
 pub fn handle_picked_up(world: &mut World, actor: Entity, item: Entity) {
     if world.get::<GridPos>(item).is_none() {
+        return;
+    }
+    if let Some(ck) = currency_kind_of(world, item)
+        && world.get::<Wallet>(actor).is_some()
+    {
+        if let Some(mut w) = world.get_mut::<Wallet>(actor) {
+            w.add(ck, 1);
+        }
+        if let Ok(ent) = world.get_entity_mut(item) {
+            ent.despawn();
+        }
+        let (who, is_player) = label(world, actor);
+        let verb_s = if is_player { "pocket" } else { "pockets" };
+        push_log_seen(world, &[actor], format!("{} {verb_s} 1 {}.", capitalize(&who), ck.label()));
         return;
     }
     world.entity_mut(item).remove::<GridPos>();
@@ -401,6 +549,20 @@ pub fn drop_everything(world: &mut World, actor: Entity) {
     }
     for item in items {
         place_on_ground(world, item, pos);
+    }
+    if let Some(mut wallet) = world.get_mut::<Wallet>(actor) {
+        let taken = *wallet;
+        *wallet = Wallet::default();
+        if !taken.is_empty() {
+            for ck in CurrencyKind::ALL {
+                let n = taken.count(ck).min(3) as u32;
+                for _ in 0..n {
+                    if let Some(coin) = spawn_standard_item(world, ck.item_id()) {
+                        place_on_ground(world, coin, pos);
+                    }
+                }
+            }
+        }
     }
 }
 

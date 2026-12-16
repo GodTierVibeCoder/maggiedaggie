@@ -127,3 +127,68 @@ fn rules_and_exploration_survive_save_and_replay() {
     let mut replayed = Simulation::replay(content(), a.replay_log().unwrap()).unwrap();
     assert_eq!(replayed.state_hash(), a.state_hash());
 }
+
+#[test]
+fn wallet_auto_collects_on_step_and_supports_withdraw() {
+    use sim_core::components::CurrencyKind;
+    use sim_core::Direction;
+
+    let mut sim = scenario(long_hall(false));
+    let player = sim.player().unwrap();
+    sim.spawn_item("copper_cash", GridPos::new(2, 1)).unwrap();
+    sim.spawn_item("spirit_stone", GridPos::new(3, 1)).unwrap();
+
+    act(&mut sim, Action::Move(Direction::E));
+    act(&mut sim, Action::Move(Direction::E));
+    let wallet = *sim.wallet(player).unwrap();
+    assert_eq!(wallet.copper, 1);
+    assert_eq!(wallet.low_stones, 1);
+    assert!(sim.items_at(GridPos::new(2, 1)).is_empty());
+    assert!(sim.items_at(GridPos::new(3, 1)).is_empty());
+
+    act(&mut sim, Action::WithdrawCurrency(CurrencyKind::SpiritStone));
+    assert_eq!(sim.wallet(player).unwrap().low_stones, 0);
+    assert!(sim.inventory(player).unwrap().carried.iter().any(|i| i.name.contains("spirit stone")));
+
+    let mut loaded = Simulation::load(content(), &SaveGame::from_json(&sim.save().to_json()).unwrap()).unwrap();
+    let loaded_player = loaded.player().unwrap();
+    assert_eq!(loaded.wallet(loaded_player).unwrap().copper, 1);
+    assert_eq!(loaded.wallet(loaded_player).unwrap().low_stones, 0);
+}
+
+#[test]
+fn interactive_auto_explore_steps_and_replays_cleanly() {
+    let mut sim = scenario(long_hall(false));
+    let out = sim.start_interactive_action(Action::Explore);
+    assert_eq!(out, AdvanceOutcome::AutoStepping);
+    assert!(sim.is_auto_running());
+    let x1 = player_x(&mut sim);
+    assert_eq!(x1, 2, "first step moves one tile instead of teleporting");
+
+    for _ in 0..4 {
+        assert_eq!(sim.step_auto_once(), AdvanceOutcome::AutoStepping);
+    }
+    let x5 = player_x(&mut sim);
+    assert_eq!(x5, 6);
+    assert!(x5 < 48, "player stopped mid-hallway rather than finishing instantly");
+
+    sim.cancel_auto();
+    assert!(!sim.is_auto_running());
+
+    // Replay parity on a recorded generated world.
+    let mut world_sim = Simulation::new(content(), WorldConfig { seed: 91, ..Default::default() }).unwrap();
+    world_sim.advance_until_input();
+    let first = world_sim.start_interactive_action(Action::Explore);
+    if first == AdvanceOutcome::AutoStepping {
+        for _ in 0..5 {
+            if world_sim.step_auto_once() != AdvanceOutcome::AutoStepping {
+                break;
+            }
+        }
+        if world_sim.is_auto_running() {
+            world_sim.cancel_auto();
+        }
+    }
+    let mut replayed = Simulation::replay(content(), world_sim.replay_log().unwrap()).unwrap();
+    assert_eq!(replayed.state_hash(), world_sim.state_hash());
+}

@@ -325,6 +325,8 @@ pub enum Action {
     HarvestCrop(Entity),
     /// Step through paired space-folding Teleport Beacon arrays on the floor.
     UseTeleportArray,
+    /// Draw 1 physical currency item out of the creature's pouch into inventory.
+    WithdrawCurrency(CurrencyKind),
 }
 
 impl Action {
@@ -337,6 +339,7 @@ impl Action {
                 | Action::Unequip(_)
                 | Action::Use(_)
                 | Action::Throw(..)
+                | Action::WithdrawCurrency(_)
         )
     }
 
@@ -540,6 +543,142 @@ pub struct PersonalityTraits(pub Vec<String>);
 /// Spirit root id (`[[spirit_root]]`): talent for cultivation.
 #[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpiritRoot(pub String);
+
+/// Spirit-stone & coin denominations tracked automatically inside a creature's [`Wallet`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CurrencyKind {
+    CopperCash,
+    SpiritStone,
+    MidSpiritStone,
+    HighSpiritStone,
+    ImmortalSpiritJade,
+}
+
+impl CurrencyKind {
+    pub const ALL: [CurrencyKind; 5] = [
+        CurrencyKind::CopperCash,
+        CurrencyKind::SpiritStone,
+        CurrencyKind::MidSpiritStone,
+        CurrencyKind::HighSpiritStone,
+        CurrencyKind::ImmortalSpiritJade,
+    ];
+
+    pub fn from_item_id(id: &str) -> Option<Self> {
+        match id {
+            "copper_cash" => Some(Self::CopperCash),
+            "spirit_stone" => Some(Self::SpiritStone),
+            "mid_spirit_stone" => Some(Self::MidSpiritStone),
+            "high_spirit_stone" => Some(Self::HighSpiritStone),
+            "immortal_spirit_jade" => Some(Self::ImmortalSpiritJade),
+            _ => None,
+        }
+    }
+
+    pub fn item_id(self) -> &'static str {
+        match self {
+            Self::CopperCash => "copper_cash",
+            Self::SpiritStone => "spirit_stone",
+            Self::MidSpiritStone => "mid_spirit_stone",
+            Self::HighSpiritStone => "high_spirit_stone",
+            Self::ImmortalSpiritJade => "immortal_spirit_jade",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::CopperCash => "copper cash",
+            Self::SpiritStone => "low-grade spirit stone",
+            Self::MidSpiritStone => "mid-grade spirit stone",
+            Self::HighSpiritStone => "high-grade spirit stone",
+            Self::ImmortalSpiritJade => "immortal spirit jade",
+        }
+    }
+}
+
+fn is_zero_u64(v: &u64) -> bool {
+    *v == 0
+}
+
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
+/// Auto-collected weightless currency pouch attached to creatures.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Wallet {
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub copper: u64,
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub low_stones: u32,
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub mid_stones: u32,
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub high_stones: u32,
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub immortal_jade: u32,
+}
+
+impl Wallet {
+    pub fn is_empty(&self) -> bool {
+        self.copper == 0 && self.low_stones == 0 && self.mid_stones == 0 && self.high_stones == 0 && self.immortal_jade == 0
+    }
+
+    pub fn count(&self, kind: CurrencyKind) -> u64 {
+        match kind {
+            CurrencyKind::CopperCash => self.copper,
+            CurrencyKind::SpiritStone => self.low_stones as u64,
+            CurrencyKind::MidSpiritStone => self.mid_stones as u64,
+            CurrencyKind::HighSpiritStone => self.high_stones as u64,
+            CurrencyKind::ImmortalSpiritJade => self.immortal_jade as u64,
+        }
+    }
+
+    pub fn add(&mut self, kind: CurrencyKind, amount: u32) {
+        match kind {
+            CurrencyKind::CopperCash => self.copper = self.copper.saturating_add(amount as u64),
+            CurrencyKind::SpiritStone => self.low_stones = self.low_stones.saturating_add(amount),
+            CurrencyKind::MidSpiritStone => self.mid_stones = self.mid_stones.saturating_add(amount),
+            CurrencyKind::HighSpiritStone => self.high_stones = self.high_stones.saturating_add(amount),
+            CurrencyKind::ImmortalSpiritJade => self.immortal_jade = self.immortal_jade.saturating_add(amount),
+        }
+    }
+
+    pub fn spend(&mut self, kind: CurrencyKind, amount: u32) -> bool {
+        if self.count(kind) < amount as u64 {
+            return false;
+        }
+        match kind {
+            CurrencyKind::CopperCash => self.copper -= amount as u64,
+            CurrencyKind::SpiritStone => self.low_stones -= amount,
+            CurrencyKind::MidSpiritStone => self.mid_stones -= amount,
+            CurrencyKind::HighSpiritStone => self.high_stones -= amount,
+            CurrencyKind::ImmortalSpiritJade => self.immortal_jade -= amount,
+        }
+        true
+    }
+
+    pub fn short_label(&self) -> String {
+        let mut parts = Vec::new();
+        if self.immortal_jade > 0 {
+            parts.push(format!("{}j", self.immortal_jade));
+        }
+        if self.high_stones > 0 {
+            parts.push(format!("{}H", self.high_stones));
+        }
+        if self.mid_stones > 0 {
+            parts.push(format!("{}M", self.mid_stones));
+        }
+        if self.low_stones > 0 {
+            parts.push(format!("{}S", self.low_stones));
+        }
+        if self.copper > 0 || parts.is_empty() {
+            parts.push(format!("{}c", self.copper));
+        }
+        parts.join(" ")
+    }
+}
 
 /// Travels with and fights for the creature with this stable id.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

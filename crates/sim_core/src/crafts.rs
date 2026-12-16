@@ -31,7 +31,7 @@ fn alloc_stable_id(world: &mut World) -> StableId {
 }
 
 fn count_inventory_item(world: &World, actor: Entity, item_id: &str) -> u32 {
-    world
+    let bag = world
         .get::<Inventory>(actor)
         .map(|inv| {
             inv.items
@@ -39,7 +39,11 @@ fn count_inventory_item(world: &World, actor: Entity, item_id: &str) -> u32 {
                 .filter(|e| world.get::<ItemKind>(**e).is_some_and(|k| k.0 == item_id))
                 .count() as u32
         })
-        .unwrap_or(0)
+        .unwrap_or(0);
+    let pouch = CurrencyKind::from_item_id(item_id)
+        .and_then(|ck| world.get::<Wallet>(actor).map(|w| w.count(ck).min(u32::MAX as u64) as u32))
+        .unwrap_or(0);
+    bag.saturating_add(pouch)
 }
 
 fn consume_inventory_items(world: &mut World, actor: Entity, item_id: &str, count: u32) {
@@ -54,6 +58,7 @@ fn consume_inventory_items(world: &mut World, actor: Entity, item_id: &str, coun
                 .collect()
         })
         .unwrap_or_default();
+    let rem = count.saturating_sub(removed.len() as u32);
     if let Some(mut inv) = world.get_mut::<Inventory>(actor) {
         inv.items.retain(|e| !removed.contains(e));
     }
@@ -61,6 +66,12 @@ fn consume_inventory_items(world: &mut World, actor: Entity, item_id: &str, coun
         if let Ok(ent) = world.get_entity_mut(e) {
             ent.despawn();
         }
+    }
+    if rem > 0
+        && let Some(ck) = CurrencyKind::from_item_id(item_id)
+        && let Some(mut w) = world.get_mut::<Wallet>(actor)
+    {
+        w.spend(ck, rem);
     }
 }
 
@@ -250,12 +261,17 @@ fn refine_item(world: &mut World, actor: Entity, item: Entity) -> Result<(), Str
     if cur >= 9 {
         return Err("That treasure is already refined to +9.".to_string());
     }
-    let (cat_e, _) = find_refinement_catalyst(world, actor).ok_or("Need a low/mid spirit stone or spirit-iron ore to refine.")?;
-    if let Some(mut inv) = world.get_mut::<Inventory>(actor) {
-        inv.items.retain(|e| *e != cat_e);
-    }
-    if let Ok(ent) = world.get_entity_mut(cat_e) {
-        ent.despawn();
+    if let Some((cat_e, _)) = find_refinement_catalyst(world, actor) {
+        if let Some(mut inv) = world.get_mut::<Inventory>(actor) {
+            inv.items.retain(|e| *e != cat_e);
+        }
+        if let Ok(ent) = world.get_entity_mut(cat_e) {
+            ent.despawn();
+        }
+    } else if world.get_mut::<Wallet>(actor).is_some_and(|mut w| w.spend(CurrencyKind::SpiritStone, 1) || w.spend(CurrencyKind::MidSpiritStone, 1)) {
+        // Paid directly from weightless pouch.
+    } else {
+        return Err("Need a low/mid spirit stone or spirit-iron ore to refine.".to_string());
     }
     if let Some(mut inst) = world.get_mut::<ItemInstance>(item) {
         inst.refinement += 1;

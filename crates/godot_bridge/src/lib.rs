@@ -561,6 +561,25 @@ impl XianluSim {
     }
 
     #[func]
+    fn is_auto_running(&mut self) -> bool {
+        self.fe.as_mut().is_some_and(Frontend::is_auto_running)
+    }
+
+    #[func]
+    fn step_auto(&mut self) {
+        if let Some(fe) = self.fe.as_mut() {
+            fe.step_auto();
+        }
+    }
+
+    #[func]
+    fn drain_audio_cues(&mut self) -> PackedStringArray {
+        let Some(fe) = self.fe.as_mut() else { return PackedStringArray::new() };
+        let cues: Vec<GString> = fe.drain_audio_cues().into_iter().map(GString::from).collect();
+        PackedStringArray::from(cues.as_slice())
+    }
+
+    #[func]
     fn map_revision(&self) -> i64 {
         self.fe.as_ref().map_or(0, |fe| fe.map_revision() as i64)
     }

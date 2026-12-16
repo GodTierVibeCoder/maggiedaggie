@@ -65,14 +65,13 @@ impl Game {
         })
     }
 
-    /// Submit a player action and run the world until input is needed again.
+    /// Submit a player action and run the world until input is needed (or 1 interactive auto-step).
     pub fn act(&mut self, action: Action) {
         if self.outcome == AdvanceOutcome::PlayerDead {
             return;
         }
-        self.sim.submit(action);
         let floor_before = self.sim.current_floor();
-        self.outcome = self.sim.advance_until_input();
+        self.outcome = self.sim.start_interactive_action(action);
         if self.sim.current_floor() != floor_before {
             self.generation += 1;
         }
@@ -80,6 +79,33 @@ impl Game {
             let _ = std::fs::remove_file(&self.save_path);
         }
         self.revision += 1;
+    }
+
+    pub fn is_auto_running(&mut self) -> bool {
+        self.outcome != AdvanceOutcome::PlayerDead && self.sim.is_auto_running()
+    }
+
+    pub fn step_auto(&mut self) {
+        if !self.is_auto_running() {
+            return;
+        }
+        let floor_before = self.sim.current_floor();
+        self.outcome = self.sim.step_auto_once();
+        if self.sim.current_floor() != floor_before {
+            self.generation += 1;
+        }
+        if self.outcome == AdvanceOutcome::PlayerDead && self.permadeath {
+            let _ = std::fs::remove_file(&self.save_path);
+        }
+        self.revision += 1;
+    }
+
+    pub fn cancel_auto(&mut self) {
+        if self.is_auto_running() {
+            self.sim.cancel_auto();
+            self.outcome = AdvanceOutcome::AwaitingInput;
+            self.revision += 1;
+        }
     }
 
     /// Write the quicksave. Returns a status line for the UI.

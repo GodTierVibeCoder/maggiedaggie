@@ -14,6 +14,7 @@ const SETTINGS_PATH := "user://settings.cfg"
 const ZOOM_STEPS := [0.5, 0.75, 1.0, 1.5, 2.0]
 const FONT_SCALES := [0.9, 1.0, 1.15]
 const REPEAT_INTERVALS := [0.11, 0.075, 0.045]
+const AUTO_STEP_INTERVALS := [0.055, 0.030, 0.015]
 
 const DIR_KEYCODES := [
 	KEY_W, KEY_UP, KEY_K, KEY_KP_8,
@@ -157,6 +158,7 @@ var settings_win_opt: OptionButton
 var settings_font_opt: OptionButton
 var settings_zoom_opt: OptionButton
 var settings_repeat_opt: OptionButton
+var settings_sfx_opt: OptionButton
 var settings_hp_chk: CheckButton
 var settings_bar_chk: CheckButton
 var settings_hover_chk: CheckButton
@@ -173,17 +175,20 @@ var settings := {
 	"show_toolbar": true,
 	"show_hover_tooltip": true,
 	"default_permadeath": false,
+	"sfx_volume": 2,
 }
 
 # Pre-game modal state (Controls / Mod Report opened from Title Screen)
 var title_modal_kind := ""
 
+var sfx: Node
 var shader_mat: ShaderMaterial
 var screenshot_path := ""
 var frames := 0
 var held_dir_key := -1
 var hold_timer := 0.0
 var repeat_timer := 0.0
+var auto_step_timer := 0.0
 var zoom_idx := 2
 
 
@@ -301,6 +306,9 @@ func _ready() -> void:
 # ---------------------------------------------------------------------------
 
 func _build_layers_and_ui() -> void:
+	sfx = load("res://sfx.gd").new()
+	add_child(sfx)
+
 	shader_mat = ShaderMaterial.new()
 	shader_mat.shader = load("res://palette.gdshader")
 
@@ -901,6 +909,19 @@ func _build_settings_panel() -> void:
 	)
 	r_rep.add_child(settings_repeat_opt)
 
+	var r_sfx := _make_settings_row(svbox, "SFX Volume:")
+	settings_sfx_opt = OptionButton.new()
+	settings_sfx_opt.custom_minimum_size = Vector2(200, 0)
+	settings_sfx_opt.add_item("Muted", 0)
+	settings_sfx_opt.add_item("Quiet", 1)
+	settings_sfx_opt.add_item("Normal", 2)
+	settings_sfx_opt.add_item("Loud", 3)
+	settings_sfx_opt.item_selected.connect(func(i: int) -> void:
+		settings.sfx_volume = i
+		_save_and_apply_settings()
+	)
+	r_sfx.add_child(settings_sfx_opt)
+
 	settings_hp_chk = CheckButton.new()
 	settings_hp_chk.text = "Show creature health bars on map"
 	settings_hp_chk.toggled.connect(func(on: bool) -> void:
@@ -1089,10 +1110,15 @@ func _apply_settings(reapply_visuals: bool) -> void:
 		settings_font_opt.selected = clampi(int(settings.font_scale), 0, 2)
 		settings_zoom_opt.selected = clampi(int(settings.default_zoom_idx), 0, ZOOM_STEPS.size() - 1)
 		settings_repeat_opt.selected = clampi(int(settings.repeat_speed), 0, REPEAT_INTERVALS.size() - 1)
+		if settings_sfx_opt != null:
+			settings_sfx_opt.selected = clampi(int(settings.sfx_volume), 0, 3)
 		settings_hp_chk.set_pressed_no_signal(bool(settings.show_health_bars))
 		settings_bar_chk.set_pressed_no_signal(bool(settings.show_toolbar))
 		settings_hover_chk.set_pressed_no_signal(bool(settings.show_hover_tooltip))
 		settings_perma_chk.set_pressed_no_signal(bool(settings.default_permadeath))
+
+	if sfx != null:
+		sfx.set_volume_level(int(settings.sfx_volume), screenshot_path != "")
 
 	var z: float = ZOOM_STEPS[clampi(zoom_idx, 0, ZOOM_STEPS.size() - 1)]
 	if camera != null:
@@ -1752,8 +1778,21 @@ func _process(delta: float) -> void:
 			hold_timer = 0.0
 			repeat_timer = 0.0
 
+		if not settings_panel.visible and not sim.blocks_movement_repeat() and sim.is_auto_running():
+			var auto_int: float = AUTO_STEP_INTERVALS[clampi(int(settings.repeat_speed), 0, AUTO_STEP_INTERVALS.size() - 1)]
+			auto_step_timer += delta
+			if auto_step_timer >= auto_int:
+				auto_step_timer = 0.0
+				sim.step_auto()
+		else:
+			auto_step_timer = 0.0
+
 		if sim.revision() != drawn_ui_revision:
 			_refresh()
+
+		if sfx != null:
+			for cue in sim.drain_audio_cues():
+				sfx.play_cue(cue)
 
 	if screenshot_path != "":
 		frames += 1

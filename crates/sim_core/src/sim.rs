@@ -161,6 +161,8 @@ impl std::error::Error for SimError {}
 pub enum AdvanceOutcome {
     /// A `DirectPlayerControl` entity is ready and the command queue is empty.
     AwaitingInput,
+    /// Player took 1 step of an active auto-explore / auto-travel / meditation session; call `step_auto_once()`.
+    AutoStepping,
     /// Every player-controlled entity is dead.
     PlayerDead,
     /// No living actors exist.
@@ -516,7 +518,11 @@ impl Simulation {
                 }
             }
             for item_id in bg.items {
-                if self.content().items.contains_key(*item_id)
+                if let Some(ck) = CurrencyKind::from_item_id(item_id) {
+                    if let Some(mut w) = self.world.get_mut::<Wallet>(player) {
+                        w.add(ck, 1);
+                    }
+                } else if self.content().items.contains_key(*item_id)
                     && let Ok(item) = self.spawn_item_entity(item_id, None)
                     && let Some(mut inv) = self.world.get_mut::<Inventory>(player)
                 {
@@ -595,7 +601,7 @@ impl Simulation {
                 Vision { radius: def.sight_radius },
             ),
             (BlocksMovement, Intent::default(), AutoTravel::default(), Viewshed::default()),
-            (body, Inventory { items: Vec::new(), capacity: def.carry_capacity }),
+            (body, Inventory { items: Vec::new(), capacity: def.carry_capacity }, Wallet::default()),
         ));
         if player_controlled {
             e.insert(DirectPlayerControl);
@@ -678,8 +684,14 @@ impl Simulation {
         }
         for start in &def.inventory {
             if self.roll_starting_item(start.chance, rng.as_deref_mut()) {
-                let item = self.spawn_item_entity(&start.item, None)?;
-                self.world.get_mut::<Inventory>(creature).expect("inventory").items.push(item);
+                if let Some(ck) = CurrencyKind::from_item_id(&start.item) {
+                    if let Some(mut w) = self.world.get_mut::<Wallet>(creature) {
+                        w.add(ck, 1);
+                    }
+                } else {
+                    let item = self.spawn_item_entity(&start.item, None)?;
+                    self.world.get_mut::<Inventory>(creature).expect("inventory").items.push(item);
+                }
             }
         }
         cultivation::recompute_stats(&mut self.world, creature);
@@ -850,6 +862,10 @@ impl Simulation {
         self.world.get::<GridPos>(player).copied()
     }
 
+    pub fn wallet(&self, who: Entity) -> Option<&Wallet> {
+        self.world.get::<Wallet>(who)
+    }
+
     // -----------------------------------------------------------------------
     // Turn loop
     // -----------------------------------------------------------------------
@@ -865,8 +881,91 @@ impl Simulation {
         self.world.resource_mut::<PlayerCommands>().0.push_back(action);
     }
 
+    /// Whether the active player/commander currently has an auto-mode running.
+    pub fn is_auto_running(&mut self) -> bool {
+        if self.all_players_dead() {
+            return false;
+        }
+        let Some(p) = self.player() else { return false };
+        let w = self.world();
+        w.get::<AutoTravel>(p).is_some_and(|t| t.0.is_some())
+            || w.get::<Meditating>(p).is_some()
+            || w.get::<crate::explore::AutoExplore>(p).is_some()
+    }
+
+    /// Submit a player action using animated single-step playback for `Explore`/`TravelTo`/`Meditate`.
+    pub fn start_interactive_action(&mut self, action: Action) -> AdvanceOutcome {
+        if matches!(action, Action::Explore | Action::TravelTo(_) | Action::Meditate) {
+            let recorded = crate::save::RecordedAction::from_action(&self.world, action);
+            self.push_replay(crate::save::ReplayCommand::StartAuto(recorded));
+            self.world.resource_mut::<PlayerCommands>().0.push_back(action);
+            self.advance_interactive_cycle()
+        } else {
+            self.submit(action);
+            self.advance_until_input()
+        }
+    }
+
+    /// Advance one single step of an active auto-explore / auto-travel / meditation session.
+    pub fn step_auto_once(&mut self) -> AdvanceOutcome {
+        if !self.is_auto_running() {
+            return if self.all_players_dead() { AdvanceOutcome::PlayerDead } else { AdvanceOutcome::AwaitingInput };
+        }
+        if let Some(log) = self.replay.as_mut() {
+            if let Some(crate::save::ReplayCommand::AutoSteps(n)) = log.commands.last_mut() {
+                *n += 1;
+            } else {
+                log.commands.push(crate::save::ReplayCommand::AutoSteps(1));
+            }
+        }
+        self.advance_interactive_cycle()
+    }
+
+    /// Cancel an active animated auto-mode cleanly and record the interruption.
+    pub fn cancel_auto(&mut self) {
+        if let Some(p) = self.player()
+            && self.is_auto_running()
+        {
+            self.push_replay(crate::save::ReplayCommand::CancelAuto);
+            self.clear_auto_modes(p);
+        }
+    }
+
+    pub(crate) fn replay_start_auto(&mut self, action: Action) {
+        self.world.resource_mut::<PlayerCommands>().0.push_back(action);
+        self.advance_interactive_cycle();
+    }
+
+    pub(crate) fn replay_step_auto(&mut self) {
+        if self.is_auto_running() {
+            self.advance_interactive_cycle();
+        }
+    }
+
+    pub(crate) fn replay_cancel_auto(&mut self) {
+        if let Some(p) = self.player() {
+            self.clear_auto_modes(p);
+        }
+    }
+
+    fn advance_interactive_cycle(&mut self) -> AdvanceOutcome {
+        let mut taken_step = false;
+        for _ in 0..100 {
+            let outcome = self.advance_internal(true, &mut taken_step);
+            if outcome != AdvanceOutcome::BudgetExhausted {
+                return outcome;
+            }
+        }
+        AdvanceOutcome::BudgetExhausted
+    }
+
     /// Run actor turns until player input is needed (or another stop condition, see [`AdvanceOutcome`]).
     pub fn advance(&mut self) -> AdvanceOutcome {
+        let mut ignored = false;
+        self.advance_internal(false, &mut ignored)
+    }
+
+    fn advance_internal(&mut self, stop_after_player_step: bool, taken_step: &mut bool) -> AdvanceOutcome {
         let has_controller = self
             .world
             .iter_entities()
@@ -915,6 +1014,9 @@ impl Simulation {
                         if !travelling && !meditating && !exploring {
                             return AdvanceOutcome::AwaitingInput;
                         }
+                        if stop_after_player_step && *taken_step {
+                            return AdvanceOutcome::AutoStepping;
+                        }
                         auto_turn = true;
                     }
                 }
@@ -945,6 +1047,9 @@ impl Simulation {
             if auto_turn && !spent {
                 self.clear_auto_modes(actor);
                 return AdvanceOutcome::AwaitingInput;
+            }
+            if stop_after_player_step && is_player && spent {
+                *taken_step = true;
             }
         }
         if has_controller { AdvanceOutcome::BudgetExhausted } else { AdvanceOutcome::NoController }

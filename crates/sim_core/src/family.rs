@@ -579,7 +579,7 @@ pub fn spawn_child(world: &mut World, parent_a: Entity, parent_b: Entity, pos: G
             Vision { radius: def.sight_radius },
         ),
         (BlocksMovement, Intent::default(), AutoTravel::default(), Viewshed::default(), ProperName),
-        (body, Inventory { items: Vec::new(), capacity: def.carry_capacity }, persona, portrait),
+        (body, Inventory { items: Vec::new(), capacity: def.carry_capacity }, Wallet::default(), persona, portrait),
         (PersonalityTraits(chosen_traits), RomancePref::default(), Companion { leader: leader_id }),
     ));
     if let Some(root) = root {

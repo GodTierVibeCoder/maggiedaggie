@@ -103,6 +103,8 @@ pub enum MenuCommand {
     IssueEdict(u8),
     OpenModReport,
     OpenControls,
+    WithdrawCurrency(sim_core::components::CurrencyKind),
+    OpenPouchMenu,
     Close,
 }
 
@@ -312,12 +314,16 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
         Some(p) => {
             let (hp, max) = p.health.unwrap_or((0, 0));
             let sect_tag = if game.sim.is_sect_mode() { " [SECT COMMANDER]" } else { "" };
+            let pouch = game
+                .sim
+                .wallet(p.entity)
+                .map_or_else(|| "0c".to_string(), |w| w.short_label());
             let gear = game
                 .sim
                 .inventory(p.entity)
                 .map(|inv| {
                     let weapon = inv.weapon.map_or("bare hands".to_string(), |(name, d)| format!("{name} {}-{}", d.min, d.max));
-                    format!("   {weapon}   Armor {}   Load {:.1}/{:.1}", inv.armor, inv.weight, inv.capacity)
+                    format!("   {weapon}   Armor {}   Load {:.1}/{:.1}   Pouch {pouch}", inv.armor, inv.weight, inv.capacity)
                 })
                 .unwrap_or_default();
             format!(
@@ -436,6 +442,11 @@ pub fn refresh_inventory_cache(game: &mut Game, ui: &mut UiState, window: (f32, 
         }
     }
     rows.push((String::new(), None, false, None));
+    let pouch_str = game
+        .sim
+        .wallet(player)
+        .map_or_else(|| "0c".to_string(), |w| w.short_label());
+    rows.push((format!("POUCH (0.0 wt)   {pouch_str}"), None, true, None));
     rows.push((format!("CARRIED   {:.1} / {:.1}", inv.weight, inv.capacity), None, true, None));
     if inv.carried.is_empty() {
         rows.push(("   (nothing)".to_string(), None, false, None));
@@ -1147,6 +1158,7 @@ pub fn system_menu(game: &mut Game) -> Vec<MenuItem> {
     }
     if !dead {
         items.push(MenuItem::new("Save game (F2)", MenuCommand::Save));
+        items.push(MenuItem::new("Draw currency from pouch...", MenuCommand::OpenPouchMenu));
     }
     if !(dead && game.permadeath) {
         items.push(MenuItem::new("Load game (F3)", MenuCommand::Load));
@@ -1410,21 +1422,37 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         }
         MenuCommand::BeginSocket(item) => {
             let mut entries: Vec<MenuItem> = Vec::new();
-            if let Some(player) = game.sim.controlled_creature()
-                && let Some(inv) = game.sim.inventory(player)
-            {
-                let world = game.sim.world();
-                let reg = game.sim.content();
-                for carried in &inv.carried {
-                    let socketable = world
-                        .get::<sim_core::components::ItemKind>(carried.entity)
-                        .and_then(|k| reg.items.get(&k.0))
-                        .is_some_and(|d| d.socket_bonus_damage > 0 || d.socket_bonus_armor > 0);
-                    if socketable {
-                        entries.push(MenuItem::new(
-                            format!("Socket {}", carried.display_name),
-                            MenuCommand::Act(Action::SocketItem(item, carried.entity)),
-                        ));
+            if let Some(player) = game.sim.controlled_creature() {
+                if let Some(inv) = game.sim.inventory(player) {
+                    let world = game.sim.world();
+                    let reg = game.sim.content();
+                    for carried in &inv.carried {
+                        let socketable = world
+                            .get::<sim_core::components::ItemKind>(carried.entity)
+                            .and_then(|k| reg.items.get(&k.0))
+                            .is_some_and(|d| d.socket_bonus_damage > 0 || d.socket_bonus_armor > 0);
+                        if socketable {
+                            entries.push(MenuItem::new(
+                                format!("Socket {}", carried.display_name),
+                                MenuCommand::Act(Action::SocketItem(item, carried.entity)),
+                            ));
+                        }
+                    }
+                }
+                if let Some(w) = game.sim.wallet(player) {
+                    for ck in [
+                        sim_core::components::CurrencyKind::SpiritStone,
+                        sim_core::components::CurrencyKind::MidSpiritStone,
+                        sim_core::components::CurrencyKind::HighSpiritStone,
+                        sim_core::components::CurrencyKind::ImmortalSpiritJade,
+                    ] {
+                        let cnt = w.count(ck);
+                        if cnt > 0 {
+                            entries.push(MenuItem::new(
+                                format!("Draw 1 {} from pouch ({cnt})", ck.label()),
+                                MenuCommand::WithdrawCurrency(ck),
+                            ));
+                        }
                     }
                 }
             }
@@ -1681,6 +1709,31 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         MenuCommand::OpenControls => {
             ui.mode = InputMode::Modal(PanelKind::Controls);
             ui.menu = None;
+        }
+        MenuCommand::WithdrawCurrency(kind) => {
+            execute(game, ui, MenuCommand::Act(Action::WithdrawCurrency(kind)));
+        }
+        MenuCommand::OpenPouchMenu => {
+            let mut entries = Vec::new();
+            if let Some(player) = game.sim.controlled_creature()
+                && let Some(w) = game.sim.wallet(player)
+            {
+                for ck in sim_core::components::CurrencyKind::ALL {
+                    let cnt = w.count(ck);
+                    if cnt > 0 {
+                        entries.push(MenuItem::new(
+                            format!("Draw 1 {} (have {cnt})", ck.label()),
+                            MenuCommand::WithdrawCurrency(ck),
+                        ));
+                    }
+                }
+            }
+            if entries.is_empty() {
+                ui.info = vec!["Your currency pouch is empty.".to_string()];
+                return;
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
         }
         MenuCommand::Close => {}
     }

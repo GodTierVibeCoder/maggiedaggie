@@ -868,8 +868,10 @@ impl Simulation {
         }
         let cost = 10;
         let stones = self.world().resource::<SectState>().spirit_stones;
-        if stones < cost {
-            return Err(format!("Need {cost} sect spirit stones to recruit an outer disciple."));
+        let payer = self.patriarch_entity().or_else(|| self.player());
+        let pouch_stones = payer.and_then(|e| self.world().get::<Wallet>(e).map(|w| w.low_stones as i32)).unwrap_or(0);
+        if stones + pouch_stones < cost {
+            return Err(format!("Need {cost} spirit stones (sect treasury or pouch) to recruit an outer disciple."));
         }
         let anchor = self
             .patriarch_entity()
@@ -883,7 +885,15 @@ impl Simulation {
             Faction(faction),
             ColonistAi { job: SectJob::FarmHerbs, rank: SectRank::OuterDisciple, loyalty: 75 },
         ));
-        self.world_mut().resource_mut::<SectState>().spirit_stones -= cost;
+        let from_sect = stones.min(cost).max(0);
+        let from_pouch = (cost - from_sect).max(0) as u32;
+        self.world_mut().resource_mut::<SectState>().spirit_stones -= from_sect;
+        if from_pouch > 0
+            && let Some(pe) = payer
+            && let Some(mut w) = self.world_mut().get_mut::<Wallet>(pe)
+        {
+            w.spend(CurrencyKind::SpiritStone, from_pouch);
+        }
         self.push_replay(ReplayCommand::RecruitOuterDisciple);
         let dname = self.world().get::<DisplayName>(d).map_or_else(|| "an outer disciple".to_string(), |n| n.0.clone());
         push_log(self.world_mut(), format!("{dname} joins the sect as an Outer Disciple!"));

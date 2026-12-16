@@ -71,6 +71,7 @@ pub enum RecordedAction {
     CommuneSpirit { item: u64 },
     HarvestCrop { crop: u64 },
     UseTeleportArray,
+    WithdrawCurrency { kind: CurrencyKind },
 }
 
 fn stable(world: &World, e: Entity) -> u64 {
@@ -122,6 +123,7 @@ impl RecordedAction {
             Action::CommuneSpirit(i) => Self::CommuneSpirit { item: s(i) },
             Action::HarvestCrop(c) => Self::HarvestCrop { crop: s(c) },
             Action::UseTeleportArray => Self::UseTeleportArray,
+            Action::WithdrawCurrency(kind) => Self::WithdrawCurrency { kind },
         }
     }
 
@@ -170,6 +172,7 @@ impl RecordedAction {
             Self::CommuneSpirit { item } => Action::CommuneSpirit(e(item)),
             Self::HarvestCrop { crop } => Action::HarvestCrop(e(crop)),
             Self::UseTeleportArray => Action::UseTeleportArray,
+            Self::WithdrawCurrency { kind } => Action::WithdrawCurrency(kind),
         }
     }
 }
@@ -202,6 +205,10 @@ pub enum ReplayCommand {
     ClaimOffice(String),
     PledgeCourtFaction(String),
     IssueEdict(u8),
+    /// Interactive animated auto-explore / auto-travel / meditation stepping.
+    StartAuto(RecordedAction),
+    AutoSteps(u32),
+    CancelAuto,
 }
 
 /// World seed + every command submitted since generation.
@@ -337,6 +344,8 @@ pub struct EntitySave {
     pub commander_cursor: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub colonist_ai: Option<crate::sect::ColonistAi>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wallet: Option<Wallet>,
 }
 
 /// A complete snapshot of a simulation.
@@ -596,6 +605,18 @@ impl Simulation {
                 ReplayCommand::IssueEdict(kind) => {
                     let _ = sim.issue_heavenly_edict(*kind);
                 }
+                ReplayCommand::StartAuto(action) => {
+                    let ids = sim.stable_id_map();
+                    sim.replay_start_auto(action.to_action(&ids));
+                }
+                ReplayCommand::AutoSteps(steps) => {
+                    for _ in 0..*steps {
+                        sim.replay_step_auto();
+                    }
+                }
+                ReplayCommand::CancelAuto => {
+                    sim.replay_cancel_auto();
+                }
             }
         }
         Ok(sim)
@@ -728,6 +749,7 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         spirit_crop: world.get::<SpiritCrop>(e).cloned(),
         commander_cursor: world.get::<crate::sect::CommanderCursor>(e).is_some(),
         colonist_ai: world.get::<crate::sect::ColonistAi>(e).cloned(),
+        wallet: world.get::<Wallet>(e).cloned(),
     }
 }
 
@@ -771,6 +793,7 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.placed_formation);
     opt!(s.spirit_crop);
     opt!(s.colonist_ai);
+    opt!(s.wallet);
     if s.commander_cursor {
         e.insert(crate::sect::CommanderCursor);
     }

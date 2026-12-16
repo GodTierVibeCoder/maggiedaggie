@@ -147,7 +147,63 @@ fn run() -> Result<(), String> {
         save(&portrait_sheet(&content, style), &path)?;
         println!("wrote portrait preview {}", path.display());
     }
+    let icon_txt = root.join("art/icon_32.txt");
+    if icon_txt.exists() {
+        let text = std::fs::read_to_string(&icon_txt).map_err(|e| format!("read {}: {e}", icon_txt.display()))?;
+        let icon_sprite = parse("icon_32", &text)?;
+        let small = render(&icon_sprite, reference);
+        let large = upscale_nearest(&small, 8);
+        let png_path = root.join("godot/xianlu/icon.png");
+        save(&large, &png_path)?;
+        let ico_path = root.join("godot/xianlu/icon.ico");
+        save_ico(&[&small, &large], &ico_path)?;
+        println!("wrote custom game icon {} & {}", png_path.display(), ico_path.display());
+    }
     Ok(())
+}
+
+fn upscale_nearest(src: &RgbaImage, scale: u32) -> RgbaImage {
+    let mut out = RgbaImage::new(src.width() * scale, src.height() * scale);
+    for (x, y, px) in src.enumerate_pixels() {
+        for dy in 0..scale {
+            for dx in 0..scale {
+                out.put_pixel(x * scale + dx, y * scale + dy, *px);
+            }
+        }
+    }
+    out
+}
+
+fn save_ico(images: &[&RgbaImage], path: &Path) -> Result<(), String> {
+    let mut encoded: Vec<(u8, u8, Vec<u8>)> = Vec::with_capacity(images.len());
+    for img in images {
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut cursor, image::ImageFormat::Png)
+            .map_err(|e| format!("encode ico png: {e}"))?;
+        let w = if img.width() >= 256 { 0 } else { img.width() as u8 };
+        let h = if img.height() >= 256 { 0 } else { img.height() as u8 };
+        encoded.push((w, h, cursor.into_inner()));
+    }
+    let count = encoded.len() as u16;
+    let mut out = Vec::new();
+    out.extend_from_slice(&[0, 0, 1, 0]);
+    out.extend_from_slice(&count.to_le_bytes());
+    let mut offset = 6u32 + 16 * encoded.len() as u32;
+    for (w, h, bytes) in &encoded {
+        out.push(*w);
+        out.push(*h);
+        out.push(0);
+        out.push(0);
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&32u16.to_le_bytes());
+        out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        out.extend_from_slice(&offset.to_le_bytes());
+        offset += bytes.len() as u32;
+    }
+    for (_, _, bytes) in encoded {
+        out.extend_from_slice(&bytes);
+    }
+    std::fs::write(path, out).map_err(|e| format!("write {}: {e}", path.display()))
 }
 
 /// 8x3 generated portraits at 4x, ages and sexes varied, a few with deviation overlays.

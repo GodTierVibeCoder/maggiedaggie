@@ -73,9 +73,10 @@ if ($consoleExe) {
 }
 Copy-Item (Join-Path $root "target\$profileDir\godot_bridge.dll") (Join-Path $dest 'godot_bridge.dll') -Force
 
-# Godot project scenes, scripts, shader (strip editor-only MCP plugin/autoload for standalone runtime).
-foreach ($f in @('main.tscn', 'main.gd', 'palette.gdshader', 'icon.svg')) {
-    Copy-Item (Join-Path $root "godot\xianlu\$f") (Join-Path $dest $f) -Force
+# Godot project scenes, scripts, shader, icons (strip editor-only MCP plugin/autoload for standalone runtime).
+foreach ($f in @('main.tscn', 'main.gd', 'sfx.gd', 'palette.gdshader', 'icon.png', 'icon.ico', 'icon.svg')) {
+    $src = Join-Path $root "godot\xianlu\$f"
+    if (Test-Path $src) { Copy-Item $src (Join-Path $dest $f) -Force }
 }
 $gdext = @"
 [configuration]
@@ -112,6 +113,8 @@ if (-not $NoShortcut) {
             $link = $shell.CreateShortcut((Join-Path $dir 'Play Xianlu.lnk'))
             $link.TargetPath = Join-Path $dest 'xianlu.exe'
             $link.WorkingDirectory = $dest
+            $ico = Join-Path $dest 'icon.ico'
+            if (Test-Path $ico) { $link.IconLocation = $ico }
             $link.Description = "Xianlu ($buildLabel)"
             $link.Save()
         }

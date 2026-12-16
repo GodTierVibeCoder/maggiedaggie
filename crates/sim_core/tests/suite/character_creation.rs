@@ -46,7 +46,7 @@ fn custom_character_creation_applies_stats_gear_and_matches_preview_deterministi
     let weapon_name = inv.weapon.map(|(n, _)| n).unwrap_or_default();
     assert!(weapon_name.contains("spirit-iron jian"), "expected spirit-iron jian, got {weapon_name}");
     assert!(inv.carried.iter().any(|i| i.display_name.contains("Weeping Jade Sutra")));
-    assert!(inv.carried.iter().any(|i| i.display_name.contains("spirit stone")));
+    assert_eq!(sim.wallet(player).unwrap().low_stones, 1);
 
     // Portrait preview RGBA must match the spawned protagonist's composed portrait under the reference palette.
     let (psize, preview) = sim_core::portrait::preview_rgba(&reg, 42, 98765, Sex::Female, 21, Some("iron_bone_body")).unwrap();

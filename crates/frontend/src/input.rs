@@ -10,6 +10,7 @@ use crate::ui::{
 };
 use sim_core::content::{ModValidationReport, REFERENCE_PALETTE};
 use sim_core::{Action, AdvanceOutcome, ContentRegistry, Direction, GridPos, WorldConfig};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
 /// Renderer-agnostic key events.
@@ -96,6 +97,8 @@ pub struct Frontend {
     pub ui: UiState,
     seen_generation: u64,
     last_cursor: Option<(f32, f32)>,
+    seen_log_total: u64,
+    audio_cues: VecDeque<&'static str>,
 }
 
 impl Frontend {
@@ -144,7 +147,75 @@ impl Frontend {
             ui.mode = InputMode::Modal(PanelKind::ModReport);
         }
         let seen_generation = game.generation;
-        Ok(Self { game, sprites, ui, seen_generation, last_cursor: None })
+        let seen_log_total = game.sim.log().total();
+        Ok(Self {
+            game,
+            sprites,
+            ui,
+            seen_generation,
+            last_cursor: None,
+            seen_log_total,
+            audio_cues: VecDeque::new(),
+        })
+    }
+
+    pub fn drain_audio_cues(&mut self) -> Vec<&'static str> {
+        self.audio_cues.drain(..).collect()
+    }
+
+    fn record_turn_cues(&mut self, prev_pos: Option<GridPos>) {
+        let total = self.game.sim.log().total();
+        let diff = total.saturating_sub(self.seen_log_total).min(8) as usize;
+        if diff > 0 {
+            let entries: Vec<String> = self
+                .game
+                .sim
+                .log()
+                .entries()
+                .rev()
+                .take(diff)
+                .map(|e| e.text.to_lowercase())
+                .collect();
+            for txt in entries.into_iter().rev() {
+                if txt.contains("break through") || txt.contains("ascend") {
+                    self.audio_cues.push_back("breakthrough");
+                } else if txt.contains("tribulation") || txt.contains("lightning") {
+                    self.audio_cues.push_back("tribulation");
+                } else if txt.contains("pouch") || txt.contains("pocket") {
+                    self.audio_cues.push_back("coin");
+                } else if txt.contains("die") || txt.contains("deviation") || txt.contains("crippled") {
+                    self.audio_cues.push_back("danger");
+                } else if txt.contains("hit") || txt.contains("slays") || txt.contains("strikes") {
+                    self.audio_cues.push_back("hit");
+                } else if txt.contains("unleash") || txt.contains("ray") || txt.contains("palm") || txt.contains("bolt") {
+                    self.audio_cues.push_back("technique");
+                } else if txt.contains("meditat") {
+                    self.audio_cues.push_back("meditate");
+                } else if txt.contains("pick up") || txt.contains("craft") || txt.contains("harvest") {
+                    self.audio_cues.push_back("pickup");
+                }
+            }
+        }
+        self.seen_log_total = total;
+        if let Some(p) = prev_pos
+            && self.game.sim.player_pos().is_some_and(|now| now != p)
+        {
+            self.audio_cues.push_back("step");
+        }
+        while self.audio_cues.len() > 8 {
+            self.audio_cues.pop_front();
+        }
+    }
+
+    pub fn is_auto_running(&mut self) -> bool {
+        self.game.is_auto_running()
+    }
+
+    pub fn step_auto(&mut self) {
+        let prev_pos = self.game.sim.player_pos();
+        self.game.step_auto();
+        self.sync_generation();
+        self.record_turn_cues(prev_pos);
     }
 
     pub fn ui_revision(&self) -> u64 {
@@ -170,6 +241,15 @@ impl Frontend {
 
     pub fn handle_key(&mut self, key: Key, shift: bool) {
         self.sync_generation();
+        if self.game.is_auto_running() {
+            self.game.cancel_auto();
+            self.ui.info = vec!["Interrupted.".to_string()];
+            self.ui.revision += 1;
+            self.audio_cues.push_back("ui_click");
+            return;
+        }
+        let prev_pos = self.game.sim.player_pos();
+        let prev_ui = (self.ui.mode, self.ui.menu.is_some());
         if key == Key::F5 {
             execute(&mut self.game, &mut self.ui, MenuCommand::NewWorld);
             return;
@@ -384,6 +464,10 @@ impl Frontend {
             InputMode::Inventory | InputMode::Profile(_) | InputMode::Modal(_) => {}
         }
         self.sync_generation();
+        self.record_turn_cues(prev_pos);
+        if prev_ui != (self.ui.mode, self.ui.menu.is_some()) && self.audio_cues.is_empty() {
+            self.audio_cues.push_back("ui_open");
+        }
     }
 
     pub fn handle_mouse_move(&mut self, cursor: (f32, f32), world_tile: (i32, i32)) {
@@ -411,6 +495,14 @@ impl Frontend {
 
     pub fn handle_mouse_click(&mut self, left: bool, cursor: (f32, f32), world_tile: (i32, i32), window: (f32, f32)) {
         self.sync_generation();
+        if self.game.is_auto_running() {
+            self.game.cancel_auto();
+            self.ui.info = vec!["Interrupted.".to_string()];
+            self.ui.revision += 1;
+            self.audio_cues.push_back("ui_click");
+            return;
+        }
+        let prev_pos = self.game.sim.player_pos();
         if let Some(menu) = self.ui.menu.as_ref() {
             let picked = menu_row_at(menu, cursor).and_then(|i| menu.items.get(i).cloned());
             self.ui.menu = None;
@@ -476,6 +568,7 @@ impl Frontend {
             self.ui.revision += 1;
         }
         self.sync_generation();
+        self.record_turn_cues(prev_pos);
     }
 
     pub fn handle_mouse_wheel(&mut self, delta_y: f32, cursor: (f32, f32)) -> bool {
@@ -598,6 +691,11 @@ impl Frontend {
     /// Trigger a HUD toolbar action cleanly, toggling matching open modals/panels.
     pub fn trigger_action(&mut self, action: &str) {
         self.sync_generation();
+        if self.game.is_auto_running() {
+            self.game.cancel_auto();
+        }
+        let prev_pos = self.game.sim.player_pos();
+        self.audio_cues.push_back("ui_click");
         if self.game.sim.realm_cleared() && !self.ui.victory_dismissed && self.game.outcome != AdvanceOutcome::PlayerDead {
             self.ui.victory_dismissed = true;
         }
@@ -709,6 +807,7 @@ impl Frontend {
             _ => {}
         }
         self.sync_generation();
+        self.record_turn_cues(prev_pos);
     }
 }
 

@@ -180,32 +180,34 @@ Done *before* save/load so the save format is built around them from day one.
 
 ## V2 Deepening & Expansion Roadmap (Godot 4.8)
 
-### V2.1 — Storage Slimming, Fast Dev Workflow, Wallet, Animated Auto-Explore, Icon & Audio Hooks
+### V2.1 — Storage Slimming, Fast Dev Workflow, Wallet, Animated Auto-Explore, Icon & Procedural Synth SFX
 - [x] Storage & build footprint slimming: `godot` `default-features = false` + `lazy-function-tables`, `opt-level = "s"` release DLL, unified single-binary `sim_core` test harness, `package.ps1 -Fast` / `-PruneTarget` & release export template detection
-- [ ] Modular Godot `.tscn` UI scenes (`TitleScreen.tscn`, `CharCreate.tscn`, `StatusWindow.tscn`, `OverworldMap.tscn`, `HudOverlay.tscn`) + `serde_json` view-model FFI bridge
-- [ ] Auto-collected `Wallet` component (`copper_cash`, Low/Mid/High `spirit_stone`, `immortal_spirit_jade` absorbed at `0` weight / `0` turn cost; integrated into HUD, crafting/refining/socketing, trading, extortion, Sect treasury, and on-demand withdrawal)
-- [ ] Sped-up animated Auto-Explore & Auto-Travel (`advance_interactive` single-turn stepping at ~30 ms/step with camera follow, instant interrupt on hazards/input, and deterministic `ReplayCommand::AutoSteps`)
-- [ ] Custom 32-color pixel-art game icon (`icon.png` + `icon.ico`) & event-driven `AudioCue` queue (`frontend` → Godot `AudioStreamPlayer` buses; `sim_core` stays 100% audio-free)
+- [x] Auto-collected `Wallet` component (`copper_cash`, Low/Mid/High `spirit_stone`, `immortal_spirit_jade` absorbed at `0` weight / `0` turn cost; integrated into HUD, Inventory pouch readout, crafting/refining/socketing, Sect treasury, and on-demand physical withdrawal)
+- [x] Sped-up animated Auto-Explore & Auto-Travel (`advance_interactive` single-turn stepping in Godot with camera tracking, instant interrupt on hazards/input, and deterministic `ReplayCommand::StartAuto`/`AutoSteps`/`CancelAuto`)
+- [x] Custom 32-color pixel-art game icon (`art/icon_32.txt` → `icon.png` + `icon.ico`, wired into `project.godot`, `package.ps1`, and shortcut)
+- [x] Zero-bloat Procedural Synth SFX (`AudioCue` queue in `frontend` → Godot `sfx.gd` synthesizing `AudioStreamWAV` tones in memory on `Settings` SFX Volume bus; `sim_core` stays 100% audio-free)
+- [ ] Modular Godot `.tscn` UI scenes & typed `serde_json` view-model bridge (incremental alongside `V2.2`)
 
-### V2.2 — Elin-Style Multi-Tab Status Window & Progressive NPC Knowledge ("Information Fog")
-- [ ] 6-tab visual *Elin*-style `StatusWindow` (`Character & Stats`, `Body, Paper-Doll & Meridians`, `Cultivation, Feng Shui & Karma`, `Techniques & Daos`, `Inventory & Wallet`, `Social, Clan & Nemeses`) with gauges for HP, Qi, Stage Progress, Pill Toxicity, Heart Demon, and Bipolar Karma
-- [ ] Progressive NPC Knowledge (`NpcKnowledge` bitmask + Divine Sense): strangers hide Realm/HP (when stronger), Spirit Root, Physique, Traits, Meridians, Techniques, Relics, and Loyalty as `???` until revealed by Soul-path Divine Sense (`Action::Probe`), combat/sparring, trust tiers, or appraisal treasures
+### V2.2 — Elin-Style Multi-Tab Status Window & Multi-Vector NPC Information Fog
+- [ ] 6-tab visual *Elin*-style `StatusWindow` (`Character & Stats`, `Body, Paper-Doll & Meridians`, `Cultivation, Feng Shui & Karma`, `Techniques & Dao XP Bars`, `Inventory & Wallet`, `Social, Clan & Nemeses`) with gauges for HP, Qi, Stage Progress, Pill Toxicity, Heart Demon, and Bipolar Karma
+- [ ] Multi-vector Progressive NPC Knowledge (`NpcKnowledge` bitmask + Divine Sense): strangers hide Realm/HP (when stronger), Spirit Root, Physique, Traits, Meridians, Techniques, Relics, and Loyalty as `???` until unlocked via Soul Divine Sense (passive superiority or risky active `Action::Probe`), combat/sparring, trust tiers, teahouse info-brokers, or appraisal relics
 
-### V2.3 — Long & Hard ACS Cultivation, Technique Growth, Karma & Late-Stage Tribulations
-- [ ] Slow, earned cultivation (~15–30 in-game years to Immortal): Five-Element ambient Qi & Feng Shui gathering cycles, split Qi vs Dao Comprehension / Mental-State bottlenecks, rebalanced multi-month Seclusion, spar/train cooldowns, pill resistance, opposing-element law penalties, and permanent **Golden Core Quality Grades (Grade 9 → Grade 1)**
-- [ ] Deep combat-weighted Technique skill growth (`0 → 50 → 200 → 600 → 1,500` XP) with live XP bars and per-tier mechanical evolutions (`+range`, `-% Qi`, pierce/splash, meridian shock, elemental surfaces)
-- [ ] Good Karma vs Bad Karma interlocks: Virtuous Karma (Golden Merit shields, Heavenly Court merit & office favor, orthodox trust, auspicious encounters) vs Demonic Karma (Scarlet Karma Thunder, orthodox bounties, Censorate purges, demonic manuals & blood-relic scaling)
-- [ ] Multi-wave late-stage Heavenly Tribulations: fix off-by-one realm check and defer promotion until surviving the storm; realm-scaled homing elemental lightning, Heart-Demon Inner Clone waves, Scarlet Karma waves, and preparation lightning-rod arrays / sacrificial treasures
+### V2.3 — Hard/Long ACS-Lite Cultivation, Branching Techniques, Karma & Major-Realm Tribulations
+- [ ] Slow, earned cultivation (~15–30 in-game years to Immortal): wild spirit veins, weather & buildable Five-Element gathering arrays, split Qi vs Dao Comprehension / Mental-State bottlenecks, rebalanced multi-month/year Seclusion, spar/train cooldowns, pill resistance, opposing-element penalties, and permanent **Golden Core Quality Grades (Grade 9 → Grade 1)**
+- [ ] Branching Dao Technique mastery (`0 → 50 → 200 → 600 → 1,500` combat-weighted XP) with live XP bars and player choice of 1 of 2–3 specialized evolutions at Peak/Dao mastery
+- [ ] Good Karma vs Bad Karma interlocks: Virtuous Karma (Golden Merit tribulation shields, Heavenly Court merit & office favor, orthodox trust, auspicious encounters) vs Demonic Karma (Scarlet Karma Thunder, orthodox bounties, Censorate purges, demonic manuals & blood-relic scaling)
+- [ ] Major-Realm Heavenly Tribulations (Core Formation upward, incl. live Ascension): defer promotion until surviving storm; realm-scaled homing elemental lightning, Heart-Demon Inner Clone waves, Scarlet Karma waves, and lightning-rod arrays / sacrificial treasures
 
-### V2.4 — Spirit-Root Harvesting & *Shadow of War* Nemesis System
-- [ ] Spirit-Root Harvesting, Implanting & Black Market: `Corpse` persistence on named people and `Action::HarvestRoot` yielding physical `ExtractedRoot` items; transplant to replace/upgrade a root (with severe Demonic Karma, Heart Demons, torn meridians, rejection risk & clan blood-feuds), refine into forbidden marrow pills, or sell on black markets
-- [ ] *Shadow of War* Nemesis System: unified persistent rival roster bridging active chunks and `WorldState` into a ranked **Faction Hierarchy Board**; named foes flee with escape talismans, cheat death with scars/prosthetics, humiliate/capture or pass blood-feuds on defeat, level up off-screen, adapt counter-elements, vie for promotions, and ambush breakthroughs, tribulations & overworld travel
+### V2.4 — Full Organ Alchemy, Underground Auctions & Full Shadow of War Nemesis System
+- [ ] Full *Qud* × Xianxia Organ Alchemy: `Corpse` persistence on named people and extraction of Spirit Roots, Bloodline Essence, Golden Cores, and Nascent Souls from captives or fresh corpses to graft, fuse, puppet, brew into forbidden marrow pills, or sell (heavy Bad Karma + traceable stolen-qi blood-feuds)
+- [ ] Full Jianghu Commerce & Underground Black-Market Auctions: village/market shops, sect merit exchanges, and high-stakes black-market auctions for organs & contraband (with post-auction robbery ambushes)
+- [ ] Full *Shadow of War* Nemesis System: ranked **Faction Hierarchy Board** bridging active chunks and `WorldState`; rivals flee with talismans, cheat death with scars/prosthetics, humiliate/capture or pass blood-feuds on defeat, level up off-screen, adapt counter-elements, vie for promotions, ambush tribulations/travel, and can be broken/turned/puppeted
 
-### V2.5 — 2D Pixel-Art Sprite Overworld & Constrained Procedural World Generation
-- [ ] Walkable/flyable `64×40` **2D Sprite Overworld Map** (`ActiveMapLayer::Overworld`) rendered through `palette.gdshader` with terrain sprites, sword-flight terrain gating, visible roving caravans/patrols/beast tides/Nemeses, and seeded local skirmish encounters
-- [ ] Constrained Procedural Worldgen: deterministic elevation/moisture/qi noise + data-driven `[[site_anchor]]` solver placing consistent major landmarks in varied coordinates under min/max distance, terrain, and A* reachability constraints, plus Poisson-disc procedural wild caves, tombs, herb valleys, spirit springs, and richer local map templates
+### V2.5 — Multi-Region 80×50 2D Sprite Overworld & Constrained Procedural Worldgen
+- [ ] Walkable/flyable `80×50` **Multi-Region 2D Sprite Overworld** (`ActiveMapLayer::Overworld`) rendered through `palette.gdshader` with climate zones, sword-flight/mount terrain gating, visible roving caravans/war-parties/Nemeses, and seeded local skirmish encounters
+- [ ] Constrained Procedural Worldgen: deterministic elevation/moisture/climate/qi noise + data-driven `[[site_anchor]]` solver placing consistent major landmarks in varied coordinates under min/max distance, terrain, and A* reachability constraints, plus Poisson-disc procedural wild caves, tombs, herb valleys, spirit springs & bandit camps
 
-### V2.6 — Full 11-Layer Portrait Creator, Difficulty Scenarios & Optional Village/Dungeon Tutorial
-- [ ] Full Character & Portrait Editor: per-slot `< / >` pickers for all 11 `PortraitSlot` layers + color palette swatches, with Point-Buy default balance and an **Unbound Sandbox** free-edit toggle
+### V2.6 — Point-Buy & Sandbox 11-Layer Creator, Difficulty Scenarios & Village/Cavern Tutorial
+- [ ] Deep Character & Portrait Editor: per-slot `< / >` pickers for all 11 `PortraitSlot` layers + palette swatches, **Destiny Point-Buy** default balance (flaws grant points for perks) plus a one-click **Unbound Sandbox** free-edit toggle
 - [ ] Data-driven `[[scenario]]` TOML starting scenarios tiered by difficulty (*Guided River Village [Easy]*, *Lone Wanderer [Normal]*, *Outer Sect Initiate [Normal]*, *Sect Founding Patriarch [Colony]*, *Severed-Root Ex-Genius [Hard]*, *Hunted Blood-Cult Defector [Brutal]*)
-- [ ] Optional Starting Village + Cavern Tutorial (`TutorialState` ECS resource toggled on scenario selection): non-blocking village & floor-1 cavern objectives teaching dialogue, wallet/trading, equipping, meditation, techniques, and meridian healing
+- [ ] Optional Starting Village + Cavern Tutorial (`TutorialState` ECS resource toggled on scenario selection): non-blocking village elder & floor-1 cavern quest chain teaching dialogue, wallet/commerce, equipping, meditation, techniques, and meridian healing
