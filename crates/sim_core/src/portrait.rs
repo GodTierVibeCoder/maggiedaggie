@@ -143,3 +143,30 @@ impl Simulation {
         compose(self.content(), portrait, persona, &mutations)
     }
 }
+
+/// Roll `count` compatible personality traits.
+pub fn roll_traits(reg: &ContentRegistry, rng: &mut SimRng, count: usize) -> Vec<String> {
+    let mut chosen: Vec<String> = Vec::new();
+    for _ in 0..count {
+        let options: Vec<&crate::content::TraitDef> = reg
+            .traits
+            .values()
+            .filter(|t| {
+                !chosen.contains(&t.id)
+                    && !chosen.iter().any(|c| t.excludes.contains(c) || reg.traits.get(c).is_some_and(|o| o.excludes.contains(&t.id)))
+            })
+            .collect();
+        match rng.pick_weighted(&options, |t| t.weight) {
+            Some(t) => chosen.push(t.id.clone()),
+            None => break,
+        }
+    }
+    chosen
+}
+
+/// Roll a spirit root; cultivators (the protagonist) never roll a root that can't cultivate.
+pub fn roll_spirit_root(reg: &ContentRegistry, rng: &mut SimRng, cultivator: bool) -> Option<String> {
+    let options: Vec<&crate::content::SpiritRootDef> =
+        reg.spirit_roots.values().filter(|r| !cultivator || r.progress_percent > 0).collect();
+    rng.pick_weighted(&options, |r| r.weight).map(|r| r.id.clone())
+}

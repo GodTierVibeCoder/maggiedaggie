@@ -232,6 +232,7 @@ impl Simulation {
                 crate::explore::decide_auto_explore,
                 decide_ai_action,
                 decide_neutral_action,
+                decide_companion_action,
                 items::resolve_item_intent,
                 cultivation::resolve_cultivation_intent,
                 crate::interact::resolve_social_intent,
@@ -330,8 +331,13 @@ impl Simulation {
             let age = def.age.unwrap_or(crate::content::IntRange { min: 16, max: 60 });
             let persona = crate::portrait::roll_persona(&mut rng, age);
             let portrait = crate::portrait::generate(self.content(), persona, &mut rng);
+            let traits = crate::portrait::roll_traits(self.content(), &mut rng, 2);
+            let root = crate::portrait::roll_spirit_root(self.content(), &mut rng, player_controlled);
             let mut e = self.world.entity_mut(creature);
-            e.insert(persona);
+            e.insert((persona, PersonalityTraits(traits)));
+            if let Some(root) = root {
+                e.insert(SpiritRoot(root));
+            }
             if let Some(portrait) = portrait {
                 e.insert(portrait);
             }

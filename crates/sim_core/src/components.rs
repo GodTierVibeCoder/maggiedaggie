@@ -262,6 +262,12 @@ pub enum Action {
     Talk(Entity),
     /// Give a carried item to an adjacent creature.
     Give(Entity, Entity),
+    /// Ask an adjacent person what they know about the realm.
+    AskAbout(Entity),
+    /// Insult an adjacent person.
+    Insult(Entity),
+    /// Ask an adjacent person to travel and fight with you.
+    Recruit(Entity),
 }
 
 impl Action {
@@ -277,7 +283,7 @@ impl Action {
     }
 
     pub fn is_social_action(&self) -> bool {
-        matches!(self, Action::Talk(_) | Action::Give(..))
+        matches!(self, Action::Talk(_) | Action::Give(..) | Action::AskAbout(_) | Action::Insult(_) | Action::Recruit(_))
     }
 }
 
@@ -368,3 +374,17 @@ pub struct NeutralAi;
 /// Where a creature lives; neutral AI wanders within a few cells of it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Home(pub GridPos);
+
+/// Personality trait ids (`[[personality_trait]]`).
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonalityTraits(pub Vec<String>);
+
+/// Spirit root id (`[[spirit_root]]`): talent for cultivation.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpiritRoot(pub String);
+
+/// Travels with and fights for the creature with this stable id.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Companion {
+    pub leader: u64,
+}

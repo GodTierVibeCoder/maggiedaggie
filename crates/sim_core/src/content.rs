@@ -763,11 +763,79 @@ pub enum BiomeKind {
 #[serde(deny_unknown_fields)]
 pub struct DialogueDef {
     pub id: String,
-    pub mood: Mood,
+    /// Required speaker mood (absent = any mood).
+    #[serde(default)]
+    pub mood: Option<Mood>,
+    /// What the lines are about: `chat` (Talk), `realm` (Ask about), `insulted`, `recruit_yes`,
+    /// `recruit_no`.
+    #[serde(default = "default_topic")]
+    pub topic: String,
     /// Creature ids that may say these lines (empty = anyone).
     #[serde(default)]
     pub speakers: Vec<String>,
     pub lines: Vec<String>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+fn default_topic() -> String {
+    "chat".to_string()
+}
+
+/// Topics a `[[dialogue]]` entry can cover.
+pub const DIALOGUE_TOPICS: [&str; 5] = ["chat", "realm", "insulted", "recruit_yes", "recruit_no"];
+
+/// A personality trait (`[[personality_trait]]`). People get two, rolled at birth.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TraitDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default = "default_weight")]
+    pub weight: u32,
+    /// Added to the opinion gained from a friendly chat.
+    #[serde(default)]
+    pub chat_bonus: i32,
+    /// Lowers the opinion they need before agreeing to travel with you.
+    #[serde(default)]
+    pub recruit_bonus: i32,
+    /// Percent of the normal opinion loss from an insult.
+    #[serde(default = "hundred")]
+    pub insult_percent: u32,
+    /// Percent of the normal opinion gain from any gift.
+    #[serde(default = "hundred")]
+    pub gift_percent: u32,
+    /// Gift categories they love (double) or dislike (no gain).
+    #[serde(default)]
+    pub likes: Vec<ItemCategory>,
+    #[serde(default)]
+    pub dislikes: Vec<ItemCategory>,
+    /// Turns hostile once opinion of someone sinks this low (from insults); 0 = never.
+    #[serde(default)]
+    pub anger_threshold: i32,
+    /// Trait ids that can't be rolled together with this one.
+    #[serde(default)]
+    pub excludes: Vec<String>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+/// A spirit root (`[[spirit_root]]`): the talent for cultivation a person is born with.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpiritRootDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub elements: Vec<Element>,
+    /// Percent of normal meditation progress (0 = cannot cultivate at all).
+    pub progress_percent: u32,
+    #[serde(default = "default_weight")]
+    pub weight: u32,
     #[serde(skip)]
     pub source: String,
 }
@@ -883,6 +951,10 @@ pub struct ModFile {
     pub portrait_part: Vec<PortraitPartDef>,
     #[serde(default)]
     pub dialogue: Vec<DialogueDef>,
+    #[serde(default)]
+    pub personality_trait: Vec<TraitDef>,
+    #[serde(default)]
+    pub spirit_root: Vec<SpiritRootDef>,
 }
 
 /// Layer slots of a portrait, in drawing order (back to front).
@@ -1122,6 +1194,8 @@ pub struct ContentRegistry {
     pub portrait_style: Option<PortraitStyleDef>,
     pub portrait_parts: BTreeMap<String, PortraitPartDef>,
     pub dialogue: BTreeMap<String, DialogueDef>,
+    pub traits: BTreeMap<String, TraitDef>,
+    pub spirit_roots: BTreeMap<String, SpiritRootDef>,
 }
 
 /// A single problem found while loading content.
@@ -1199,6 +1273,8 @@ impl_content_def!(GradeDef, "grade");
 impl_content_def!(QualityDef, "quality");
 impl_content_def!(PortraitPartDef, "portrait part");
 impl_content_def!(DialogueDef, "dialogue");
+impl_content_def!(TraitDef, "personality trait");
+impl_content_def!(SpiritRootDef, "spirit root");
 
 impl ContentRegistry {
     /// Realms from lowest to highest `order`.
@@ -1340,6 +1416,8 @@ impl ContentLoader {
         }
         insert_defs(&mut reg.portrait_parts, file.portrait_part, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.dialogue, file.dialogue, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.traits, file.personality_trait, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.spirit_roots, file.spirit_root, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -1625,11 +1703,24 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
         if d.lines.is_empty() {
             err(&d.source, format!("dialogue `{}` has no lines", d.id));
         }
+        if !DIALOGUE_TOPICS.contains(&d.topic.as_str()) {
+            err(&d.source, format!("dialogue `{}` has unknown topic `{}` (expected {})", d.id, d.topic, DIALOGUE_TOPICS.join(", ")));
+        }
         for s in &d.speakers {
             if !reg.creatures.contains_key(s) {
                 err(&d.source, format!("dialogue `{}` names unknown speaker `{s}`", d.id));
             }
         }
+    }
+    for t in reg.traits.values() {
+        for other in &t.excludes {
+            if !reg.traits.contains_key(other) {
+                err(&t.source, format!("personality trait `{}` excludes unknown trait `{other}`", t.id));
+            }
+        }
+    }
+    if !reg.spirit_roots.is_empty() && !reg.spirit_roots.values().any(|r| r.progress_percent > 0 && r.weight > 0) {
+        err("<content>", "at least one spirit root must allow cultivation (progress_percent > 0)".to_string());
     }
 
     let r = &reg.rules;

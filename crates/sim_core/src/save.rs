@@ -48,6 +48,9 @@ pub enum RecordedAction {
     Explore,
     Talk { target: u64 },
     Give { item: u64, target: u64 },
+    AskAbout { target: u64 },
+    Insult { target: u64 },
+    Recruit { target: u64 },
 }
 
 fn stable(world: &World, e: Entity) -> u64 {
@@ -76,6 +79,9 @@ impl RecordedAction {
             Action::Explore => Self::Explore,
             Action::Talk(t) => Self::Talk { target: s(t) },
             Action::Give(i, t) => Self::Give { item: s(i), target: s(t) },
+            Action::AskAbout(t) => Self::AskAbout { target: s(t) },
+            Action::Insult(t) => Self::Insult { target: s(t) },
+            Action::Recruit(t) => Self::Recruit { target: s(t) },
         }
     }
 
@@ -101,6 +107,9 @@ impl RecordedAction {
             Self::Explore => Action::Explore,
             Self::Talk { target } => Action::Talk(e(target)),
             Self::Give { item, target } => Action::Give(e(item), e(target)),
+            Self::AskAbout { target } => Action::AskAbout(e(target)),
+            Self::Insult { target } => Action::Insult(e(target)),
+            Self::Recruit { target } => Action::Recruit(e(target)),
         }
     }
 }
@@ -181,6 +190,9 @@ pub struct EntitySave {
     pub portrait: Option<Portrait>,
     pub neutral_ai: bool,
     pub home: Option<Home>,
+    pub traits: Option<PersonalityTraits>,
+    pub spirit_root: Option<SpiritRoot>,
+    pub companion: Option<Companion>,
 }
 
 /// A complete snapshot of a simulation.
@@ -478,6 +490,9 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         portrait: world.get::<Portrait>(e).cloned(),
         neutral_ai: world.get::<NeutralAi>(e).is_some(),
         home: world.get::<Home>(e).copied(),
+        traits: world.get::<PersonalityTraits>(e).cloned(),
+        spirit_root: world.get::<SpiritRoot>(e).cloned(),
+        companion: world.get::<Companion>(e).copied(),
     }
 }
 
@@ -510,6 +525,9 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.persona);
     opt!(s.portrait);
     opt!(s.home);
+    opt!(s.traits);
+    opt!(s.spirit_root);
+    opt!(s.companion);
     if s.neutral_ai {
         e.insert(NeutralAi);
     }

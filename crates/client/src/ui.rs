@@ -763,6 +763,16 @@ pub fn update_profile_panel(
     if let Some(p) = profile.persona {
         lines.push((format!("A {}-year-old {}", p.age, p.sex.label()), text));
     }
+    if !profile.traits.is_empty() {
+        let names: Vec<&str> = profile.traits.iter().map(|(n, _)| n.as_str()).collect();
+        lines.push((format!("Nature: {}", names.join(", ")), text));
+    }
+    if let Some((root, percent)) = &profile.spirit_root {
+        lines.push((format!("Spirit root: {root} ({percent}% cultivation speed)"), text));
+    }
+    if profile.companion {
+        lines.push(("Travels with you.".to_string(), highlight));
+    }
     if let Some(stage) = &profile.stage {
         lines.push((format!("Cultivation: {stage}"), text));
     }
@@ -799,6 +809,15 @@ pub fn update_profile_panel(
         lines.push((relation_line("Feels toward you", view), highlight));
     } else if !profile.is_player {
         lines.push(("Has no history with you.".to_string(), dim));
+    }
+    if let Some(needed) = profile.recruit_threshold {
+        let now = profile.toward_player.as_ref().map_or(0, |v| v.opinion);
+        let line = if now >= needed {
+            "Would travel with you if asked.".to_string()
+        } else {
+            format!("Would travel with you at opinion {needed:+} (now {now:+}).")
+        };
+        lines.push((line, dim));
     }
     if let Some(view) = &profile.from_player {
         lines.push((relation_line("You feel", view), highlight));

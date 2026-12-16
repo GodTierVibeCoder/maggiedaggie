@@ -1,0 +1,103 @@
+# Personality traits (`[[personality_trait]]`). Every person rolls two compatible ones.
+#   chat_bonus       added to the opinion a friendly chat earns
+#   recruit_bonus    lowers the opinion needed before they'll travel with you
+#   insult_percent   how much insults hurt (100 = normal)
+#   gift_percent     how much gifts please them (100 = normal)
+#   likes / dislikes gift categories loved (x2) or unwanted (no gain)
+#   anger_threshold  they turn hostile when their opinion of you sinks this low (0 = never)
+#   excludes         traits that can't come with this one
+
+[[personality_trait]]
+id = "kind"
+name = "Kind-hearted"
+description = "Gives the benefit of the doubt, and the last bun."
+chat_bonus = 2
+recruit_bonus = 5
+insult_percent = 70
+excludes = ["cruel"]
+
+[[personality_trait]]
+id = "cruel"
+name = "Cruel"
+description = "Enjoys other people's misfortune a little too openly."
+chat_bonus = -1
+anger_threshold = -40
+excludes = ["kind"]
+
+[[personality_trait]]
+id = "proud"
+name = "Proud"
+description = "Remembers every slight, and some that never happened."
+insult_percent = 200
+anger_threshold = -45
+excludes = ["humble"]
+
+[[personality_trait]]
+id = "humble"
+name = "Humble"
+description = "Laughs off insults. Hard to flatter, hard to offend."
+insult_percent = 50
+gift_percent = 80
+excludes = ["proud"]
+
+[[personality_trait]]
+id = "sociable"
+name = "Sociable"
+description = "Will talk to anyone about anything, especially the neighbours."
+chat_bonus = 3
+excludes = ["reserved"]
+
+[[personality_trait]]
+id = "reserved"
+name = "Reserved"
+description = "Says little and means all of it."
+chat_bonus = -2
+excludes = ["sociable"]
+
+[[personality_trait]]
+id = "adventurous"
+name = "Adventurous"
+description = "Has always wanted to see what's down the hole under the hill."
+recruit_bonus = 15
+excludes = ["timid"]
+
+[[personality_trait]]
+id = "timid"
+name = "Timid"
+description = "Jumps at shadows. Would rather not go anywhere, thank you."
+recruit_bonus = -20
+excludes = ["adventurous"]
+
+[[personality_trait]]
+id = "greedy"
+name = "Greedy"
+description = "Weighs every gift and every friendship by its price."
+gift_percent = 150
+chat_bonus = -1
+
+[[personality_trait]]
+id = "gluttonous"
+name = "Gluttonous"
+description = "The way to this heart is obvious."
+likes = ["food"]
+
+[[personality_trait]]
+id = "martial"
+name = "Martial-minded"
+description = "Dreams of the jianghu and swords that sing."
+likes = ["weapon"]
+recruit_bonus = 10
+
+[[personality_trait]]
+id = "medicinal"
+name = "Herb-lover"
+description = "Knows a hundred roots and wants to know a hundred more."
+likes = ["pill"]
+dislikes = ["weapon"]
+
+[[personality_trait]]
+id = "hot_tempered"
+name = "Hot-tempered"
+description = "Quick to anger, quick to swing."
+insult_percent = 150
+anger_threshold = -30

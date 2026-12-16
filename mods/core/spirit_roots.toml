@@ -1,0 +1,67 @@
+# Spirit roots: the talent for cultivation a person is born with (`[[spirit_root]]`).
+# `progress_percent` scales meditation progress. Roots with 0 can't cultivate at all; the
+# protagonist never rolls one, but most villagers do. A poor root is a hard life, a heavenly
+# root is a lucky one.
+
+[[spirit_root]]
+id = "no_root"
+name = "No Spirit Root"
+description = "Qi passes through this body like wind through a sieve. A mortal life, and no shame in it."
+progress_percent = 0
+weight = 40
+
+[[spirit_root]]
+id = "pseudo_root"
+name = "Five-Element Pseudo Root"
+description = "A little of every element and not enough of any. Cultivation is a slow grind uphill."
+progress_percent = 70
+weight = 15
+
+[[spirit_root]]
+id = "quad_root"
+name = "Four-Element Root"
+description = "Muddy and mixed. Workable, with patience and good pills."
+progress_percent = 85
+weight = 20
+
+[[spirit_root]]
+id = "triple_root"
+name = "Three-Element Root"
+description = "An ordinary cultivator's root. Most outer disciples have one."
+progress_percent = 100
+weight = 20
+
+[[spirit_root]]
+id = "dual_root"
+name = "Dual-Element Root"
+description = "Two elements in harmony. Sects would be glad to have you."
+progress_percent = 120
+weight = 10
+
+[[spirit_root]]
+id = "thunder_root"
+name = "Thunder Variant Root"
+description = "A mutated root that crackles. Fast, violent, and loved by the heavens' lightning."
+progress_percent = 140
+weight = 2
+
+[[spirit_root]]
+id = "ice_root"
+name = "Ice Variant Root"
+description = "A mutated water root, cold to the touch. Qi settles in you like snow."
+progress_percent = 140
+weight = 2
+
+[[spirit_root]]
+id = "wind_root"
+name = "Wind Variant Root"
+description = "A mutated wood root. Your qi never stays still, and neither do you."
+progress_percent = 140
+weight = 2
+
+[[spirit_root]]
+id = "heavenly_root"
+name = "Heavenly Spirit Root"
+description = "A single pure element, once in a generation. Elders will kill for you. Others will kill you."
+progress_percent = 160
+weight = 2

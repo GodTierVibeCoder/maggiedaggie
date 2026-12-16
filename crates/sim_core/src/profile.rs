@@ -24,6 +24,14 @@ pub struct ProfileView {
     pub badges: Vec<String>,
     /// Meridians and dantian with their condition.
     pub internal_parts: Vec<(String, PartCondition)>,
+    /// Personality traits: (name, description).
+    pub traits: Vec<(String, String)>,
+    /// Spirit root name and its cultivation speed percent.
+    pub spirit_root: Option<(String, u32)>,
+    /// Travels with the player.
+    pub companion: bool,
+    /// Opinion of the player needed before they'd travel with you (people who could be asked).
+    pub recruit_threshold: Option<i32>,
     /// Wielded weapon (name, damage) and total armor.
     pub weapon: Option<String>,
     pub armor: i32,
@@ -69,6 +77,14 @@ impl Simulation {
             stage: cultivation.as_ref().map(|c| c.stage_label.clone()),
             badges: cultivation.map(|c| c.mutations.into_iter().map(|m| m.badge).collect()).unwrap_or_default(),
             internal_parts: crate::meridians::internal_parts(world, who),
+            traits: crate::interact::traits_of(world, who).into_iter().map(|t| (t.name, t.description)).collect(),
+            spirit_root: world
+                .get::<SpiritRoot>(who)
+                .and_then(|r| self.content().spirit_roots.get(&r.0))
+                .map(|r| (r.name.clone(), r.progress_percent)),
+            companion: world.get::<Companion>(who).is_some_and(|c| Some(c.leader) == player_id.map(|p| p.0)),
+            recruit_threshold: (world.get::<NeutralAi>(who).is_some() && world.get::<Persona>(who).is_some())
+                .then(|| crate::interact::recruit_threshold(world, who)),
             weapon: inventory.as_ref().and_then(|i| i.weapon.as_ref().map(|(n, d)| format!("{n} {}-{}", d.min, d.max))),
             armor: inventory.map_or(0, |i| i.armor),
             is_player,

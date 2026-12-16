@@ -238,6 +238,57 @@ pub fn decide_neutral_action(
     intent.0 = Some(action);
 }
 
+/// Companion AI: fight what threatens the group, otherwise stay close to the leader.
+#[allow(clippy::too_many_arguments)]
+pub fn decide_companion_action(
+    current: Res<CurrentActor>,
+    map: Res<TileMap>,
+    index: Res<crate::social::StableIndex>,
+    mut rng: ResMut<SimRng>,
+    mut me: Query<(&GridPos, &Faction, Option<&Viewshed>, &Companion, &mut Intent), Without<Dead>>,
+    others: Query<(Entity, &StableId, &GridPos, &Faction, Has<HostileAi>), (With<BlocksMovement>, Without<Dead>)>,
+    positions: Query<&GridPos>,
+) {
+    let Some(actor) = current.0 else { return };
+    let Ok((pos, faction, viewshed, companion, mut intent)) = me.get_mut(actor) else { return };
+    if intent.0.is_some() {
+        return;
+    }
+    let pos = *pos;
+    let occupied: BTreeSet<GridPos> = others.iter().filter(|(e, ..)| *e != actor).map(|(_, _, p, ..)| *p).collect();
+    let free = |p: GridPos| map.is_walkable(p) && !occupied.contains(&p);
+
+    // 1. Fight: the nearest visible hostile of another faction within a short leash.
+    let sees = |p: GridPos| viewshed.is_some_and(|v| v.visible.contains(p));
+    let foe = others
+        .iter()
+        .filter(|(e, _, p, f, hostile)| *e != actor && *hostile && f.0 != faction.0 && sees(**p) && pos.chebyshev(**p) <= 6)
+        .min_by_key(|(_, id, p, ..)| (pos.chebyshev(**p), **id))
+        .map(|(e, _, p, ..)| (e, *p));
+    let action = match foe {
+        Some((target, tpos)) if pos.chebyshev(tpos) <= 1 => Action::Attack(target),
+        Some((_, tpos)) => best_step_toward(pos, tpos, free).map_or(Action::Wait, Action::Move),
+        None => {
+            // 2. Follow the leader; 3. otherwise mill about nearby.
+            let leader_pos = index.get(StableId(companion.leader)).and_then(|e| positions.get(e).ok()).copied();
+            match leader_pos {
+                Some(lp) if pos.chebyshev(lp) > 2 => match map.find_path(pos, lp, |p| p != lp && occupied.contains(&p)) {
+                    Some(path) if path.len() > 1 => Direction::toward(pos, path[0]).map_or(Action::Wait, Action::Move),
+                    _ => Action::Wait,
+                },
+                _ if rng.chance(70) => Action::Wait,
+                _ => {
+                    let dir = Direction::ALL[rng.below(8) as usize];
+                    let to = pos.step(dir);
+                    let near_leader = leader_pos.is_none_or(|lp| to.chebyshev(lp) <= 2);
+                    if free(to) && near_leader { Action::Move(dir) } else { Action::Wait }
+                }
+            }
+        }
+    };
+    intent.0 = Some(action);
+}
+
 /// Reset per-turn bookkeeping. First system of every actor turn.
 pub fn begin_turn(mut outcome: ResMut<TurnOutcome>) {
     outcome.spent = false;
@@ -334,7 +385,10 @@ pub fn resolve_intent(
         | Action::UseTechnique(..)
         | Action::Explore
         | Action::Talk(_)
-        | Action::Give(..) => {}
+        | Action::Give(..)
+        | Action::AskAbout(_)
+        | Action::Insult(_)
+        | Action::Recruit(_) => {}
     }
 }
 

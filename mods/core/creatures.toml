@@ -8,7 +8,7 @@
 [[creature]]
 id = "wanderer"
 name = "wanderer"
-description = "A nameless young mortal with a rusted sword, a bad cultivation manual and too much ambition."
+description = "A young mortal from nowhere in particular, with a rusted sword, a bad cultivation manual and too much ambition."
 glyph = "@"
 palette_index = 31
 max_hp = 24

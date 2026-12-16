@@ -73,3 +73,65 @@ lines = [
   "A good blade wears down with every blow. A good fighter knows when to stop swinging.",
   "Spirit iron? Don't wield what your cultivation can't lift. Half the bite, all the weight.",
 ]
+
+# --- Asking about the realm (topic = "realm") ---------------------------------------
+
+[[dialogue]]
+id = "realm_anyone"
+topic = "realm"
+lines = [
+  "{realm}? The cave mouth past the last house. Three levels down, they say, and something old at the bottom.",
+  "Don't go down hungry. Don't go down hurt. Don't go down at all, if you've any sense.",
+  "Moths down there glow like lanterns and bite like dogs. The dead hop. Bring a sword you trust.",
+  "Old Wu went in after his son. Came back with a pocket of spirit stones and no son.",
+  "Whatever guards the bottom of {realm} never comes up. That's the only reason we still live here.",
+]
+
+[[dialogue]]
+id = "realm_elder"
+topic = "realm"
+speakers = ["village_elder"]
+lines = [
+  "The deepest floor holds the realm's heart and its guardian. Kill one, claim the other.",
+  "Stairs carry you down and back up. A floor you leave stays as you left it, wounds and all.",
+]
+
+[[dialogue]]
+id = "realm_herbalist"
+topic = "realm"
+speakers = ["herbalist"]
+lines = [
+  "Lingzhi grows thickest on the first floor. The deeper you go, the better the pills you'll find, and the worse the company.",
+]
+
+# --- Insulted (topic = "insulted") ---------------------------------------------------
+
+[[dialogue]]
+id = "insulted_anyone"
+topic = "insulted"
+lines = [
+  "Say that again, cultivator, and see what happens.",
+  "My mother warned me about your kind.",
+  "...I'll remember that.",
+  "Big words from someone with a rusted sword.",
+]
+
+# --- Recruiting (topics = "recruit_yes" / "recruit_no") ------------------------------
+
+[[dialogue]]
+id = "recruit_yes_anyone"
+topic = "recruit_yes"
+lines = [
+  "Into {realm}? With you? ...Give me a moment to find my good sandals.",
+  "Somebody has to keep you alive. Lead on.",
+  "I've waited my whole life for an excuse. Let's go.",
+]
+
+[[dialogue]]
+id = "recruit_no_anyone"
+topic = "recruit_no"
+lines = [
+  "Follow a stranger into a hole full of corpses? Ask me again when I know you better.",
+  "I have fields to tend. Maybe if you'd done a little more for this village...",
+  "You? I barely know your name.",
+]

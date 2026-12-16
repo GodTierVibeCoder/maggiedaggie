@@ -202,24 +202,29 @@ impl Simulation {
     }
 
     fn find_free_cell_in(&mut self, room: &mapgen::Room, rng: &mut SimRng) -> Option<GridPos> {
-        let occupied = self.occupied_cells(None);
+        let occupied = self.occupied_cells(&[]);
         (0..12).map(|_| room.random_cell(rng)).find(|p| !occupied.contains(p))
     }
 
-    fn occupied_cells(&mut self, except: Option<Entity>) -> BTreeSet<GridPos> {
+    fn occupied_cells(&mut self, except: &[Entity]) -> BTreeSet<GridPos> {
         let world = self.world_mut();
         world
             .query_filtered::<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>()
             .iter(world)
-            .filter(|(e, _)| Some(*e) != except)
+            .filter(|(e, _)| !except.contains(e))
             .map(|(_, p)| *p)
             .collect()
     }
 
     /// Closest walkable, unoccupied cell to `start` (breadth-first).
     fn nearest_free_cell(&mut self, start: GridPos) -> Option<GridPos> {
-        let player = self.player();
-        let occupied = self.occupied_cells(player);
+        let player: Vec<Entity> = self.player().into_iter().collect();
+        self.nearest_free_cell_except(start, &player)
+    }
+
+    /// Closest walkable cell to `start` not occupied by anyone except `except`.
+    fn nearest_free_cell_except(&mut self, start: GridPos, except: &[Entity]) -> Option<GridPos> {
+        let occupied = self.occupied_cells(except);
         let map = self.tile_map().clone();
         let mut seen = BTreeSet::from([start]);
         let mut queue = VecDeque::from([start]);
@@ -253,14 +258,25 @@ impl Simulation {
         }
         let target = target as u8;
 
-        // 1. Freeze the current floor (everything except the travellers).
+        // 1. Freeze the current floor (everything except the travellers: the traveller, their
+        //    living companions, and everything any of them carries).
         let world = self.world_mut();
+        let leader_id = world.get::<StableId>(player).map(|id| id.0);
+        let companions: Vec<Entity> = world
+            .query_filtered::<(Entity, &Companion), Without<Dead>>()
+            .iter(world)
+            .filter(|(_, c)| Some(c.leader) == leader_id)
+            .map(|(e, _)| e)
+            .collect();
         let mut travellers = BTreeSet::from([player]);
-        if let Some(inv) = world.get::<Inventory>(player) {
-            travellers.extend(inv.items.iter().copied());
-        }
-        if let Some(body) = world.get::<Body>(player) {
-            travellers.extend(body.equipped());
+        for member in std::iter::once(player).chain(companions.iter().copied()) {
+            travellers.insert(member);
+            if let Some(inv) = world.get::<Inventory>(member) {
+                travellers.extend(inv.items.iter().copied());
+            }
+            if let Some(body) = world.get::<Body>(member) {
+                travellers.extend(body.equipped());
+            }
         }
         let mut staying: Vec<(u64, Entity)> = world
             .query::<(Entity, &StableId)>()
@@ -309,16 +325,26 @@ impl Simulation {
             }
         };
 
-        // 3. Place the player on the matching stairs.
+        // 3. Place the player on the matching stairs, companions around them.
         let stairs = if delta > 0 { Tile::StairsUp } else { Tile::StairsDown };
         let landing = map.find(stairs).or_else(|| map.iter().find(|(_, t)| t.is_walkable()).map(|(p, _)| p)).unwrap_or_default();
-        let landing = self.nearest_free_cell(landing).unwrap_or(landing);
+        let mut unplaced: Vec<Entity> = std::iter::once(player).chain(companions.iter().copied()).collect();
+        let landing = self.nearest_free_cell_except(landing, &unplaced).unwrap_or(landing);
+        unplaced.retain(|e| *e != player);
         let world = self.world_mut();
         if let Ok(mut e) = world.get_entity_mut(player) {
             e.insert((landing, AutoTravel(None), Intent(None)));
             e.remove::<Meditating>();
             e.remove::<crate::explore::AutoExplore>();
         }
+        for member in companions.clone() {
+            let spot = self.nearest_free_cell_except(landing, &unplaced).unwrap_or(landing);
+            unplaced.retain(|e| *e != member);
+            if let Ok(mut e) = self.world_mut().get_entity_mut(member) {
+                e.insert((spot, AutoTravel(None), Intent(None)));
+            }
+        }
+        let world = self.world_mut();
         {
             let mut dungeon = world.resource_mut::<Dungeon>();
             dungeon.floor = target;

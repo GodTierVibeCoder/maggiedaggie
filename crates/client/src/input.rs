@@ -419,7 +419,10 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
         {
             if !c.hostile {
                 items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
+                items.push(MenuItem::new(format!("Ask {} about the realm", c.name), MenuCommand::Act(Action::AskAbout(c.entity))));
                 items.push(MenuItem::new(format!("Give {} something...", c.name), MenuCommand::BeginGive(c.entity)));
+                items.push(MenuItem::new(format!("Invite {} to travel with you", c.name), MenuCommand::Act(Action::Recruit(c.entity))));
+                items.push(MenuItem::new(format!("Insult {}", c.name), MenuCommand::Act(Action::Insult(c.entity))));
             }
             let label = if c.hostile { format!("Attack {}", c.name) } else { format!("Attack {} (they are peaceful)", c.name) };
             items.push(MenuItem::new(label, MenuCommand::Act(Action::Attack(c.entity))));

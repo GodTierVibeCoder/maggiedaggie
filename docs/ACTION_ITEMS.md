@@ -95,14 +95,16 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Portrait generator: unique faces for every person from part layers (sex/age-aware parts, skin/hair/eye/cloth ramps, grey hair with age); deviation overlays (ghost sight, withered flesh, bronze skin, cracked meridians); preview sheet via `cargo run -p sprite_tool`
 - [x] A starting river village (settlement biome above the realm, village map generator, timber/grass sprites) with named villagers (villager, elder, herbalist, blacksmith): generated names, ages, portraits; neutral AI near home; turn hostile if attacked; bumping never attacks them
 - [x] Talk (mood-aware `dialogue.toml` lines with {player}/{realm}/{village}) and Give gifts (opinion by value); both feed the social graph
-- [ ] Traits and spirit roots for villagers
-- [ ] Personality traits, values, likes/dislikes (`trait` TOML)
-- [ ] Memory + opinion system: reasons with decay, fully inspectable
-- [ ] Interaction menu: ask about, spar, train, insult, threaten, recruit (talk and gift done)
+- [x] Personality traits (`traits.toml`: 13 traits affecting chats, gifts, insults, recruiting, temper) and spirit roots (`spirit_roots.toml`: none / pseudo / quad / triple / dual / variant / heavenly, scaling cultivation speed)
+- [x] Personality traits, likes/dislikes (`personality_trait` TOML)
+- [x] Memory + opinion system: reasons with decay, fully inspectable (profile screen)
+- [x] Interaction menu: talk, ask about the realm, gift, insult, recruit
+- [ ] Interaction menu: spar, train, threaten, dismiss companion
 - [ ] Relationship types: friend, rival, sworn sibling (oath), master/disciple, enemy, nemesis
 - [ ] Debts of gratitude and grudges; feuds spread to family and sect
 - [ ] Face / reputation per faction; gossip
-- [ ] Neutral & friendly AI (daily routines, companions who follow and fight)
+- [x] Companions who follow, fight and travel between floors with you
+- [ ] Daily routines (work, sleep, gather)
 
 ## M3 — Romance & Family
 - [ ] Attraction and compatibility; courtship actions; jealousy and rivals in love

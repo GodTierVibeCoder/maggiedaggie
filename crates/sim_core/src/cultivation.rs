@@ -78,6 +78,14 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
     }
 }
 
+/// Percent of normal cultivation speed from the spirit root (100 without one).
+pub fn root_percent(world: &World, e: Entity) -> u32 {
+    world
+        .get::<SpiritRoot>(e)
+        .and_then(|r| world.resource::<ContentRegistry>().spirit_roots.get(&r.0))
+        .map_or(100, |r| r.progress_percent)
+}
+
 /// Name of the nearest visible hostile creature of another faction, if any.
 pub fn hostile_in_view(world: &mut World, actor: Entity) -> Option<String> {
     let viewshed = world.get::<Viewshed>(actor)?.visible.clone();
@@ -94,6 +102,9 @@ pub fn hostile_in_view(world: &mut World, actor: Entity) -> Option<String> {
 /// Earlier stages always can (with a method); the last stage only if the method can reach the
 /// next realm, and only until it is full (the bottleneck).
 fn can_progress(world: &World, actor: Entity) -> bool {
+    if root_percent(world, actor) == 0 {
+        return false;
+    }
     let Some(cult) = world.get::<Cultivation>(actor) else { return false };
     let reg = world.resource::<ContentRegistry>();
     let Some(realm) = reg.realms.get(&cult.realm) else { return false };
@@ -261,7 +272,9 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
         let method = cult.method.as_ref().and_then(|m| reg.methods.get(m));
         let qi_gain = realm.qi_per_meditation + method.map_or(0, |m| m.qi_bonus);
         let percent = method.map_or(0, |m| m.progress_percent);
-        let progress_gain = (realm.progress_per_meditation.saturating_mul(percent).saturating_add(50) / 100).max(1);
+        let base = (realm.progress_per_meditation.saturating_mul(percent).saturating_add(50) / 100).max(1);
+        // The spirit root scales everything (a poor root crawls, a heavenly root flies).
+        let progress_gain = (base.saturating_mul(root_percent(world, actor)).saturating_add(50) / 100).max(1);
         (qi_gain, progress_gain, realm.meditation_hp_regen)
     };
     let before = meditation_snapshot(world, actor);
