@@ -131,6 +131,8 @@ pub struct LaunchOptions {
     pub screenshot: Option<PathBuf>,
     pub permadeath: bool,
     pub load: bool,
+    /// Open the protagonist's profile screen at startup (for screenshots).
+    pub profile: bool,
 }
 
 impl LaunchOptions {
@@ -141,6 +143,7 @@ impl LaunchOptions {
         let mut screenshot = None;
         let mut permadeath = false;
         let mut load = false;
+        let mut profile = false;
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             let mut value = |name: &str| args.next().ok_or_else(|| format!("{name} needs a value"));
@@ -151,9 +154,10 @@ impl LaunchOptions {
                 "--screenshot" => screenshot = Some(PathBuf::from(value("--screenshot")?)),
                 "--permadeath" => permadeath = true,
                 "--load" => load = true,
+                "--profile" => profile = true,
                 other => {
                     return Err(format!(
-                        "unknown argument `{other}` (expected --seed, --biome, --mods, --screenshot, --permadeath, --load)"
+                        "unknown argument `{other}` (expected --seed, --biome, --mods, --screenshot, --permadeath, --load, --profile)"
                     ));
                 }
             }
@@ -166,7 +170,7 @@ impl LaunchOptions {
             Some(dir) => dir,
             None => find_mods_dir().ok_or("could not find a `mods/core` folder; pass --mods <dir>")?,
         };
-        Ok(Self { seed, biome, mods_dir, screenshot, permadeath, load })
+        Ok(Self { seed, biome, mods_dir, screenshot, permadeath, load, profile })
     }
 
     /// Quicksave path: `saves/quicksave.json` next to the mods folder.

@@ -18,6 +18,8 @@ pub mod streams {
     pub const MAPGEN: u64 = 2;
     pub const SPAWNING: u64 = 3;
     pub const NAMES: u64 = 4;
+    /// Per-person appearance and age; derived per stable id so it never shifts other streams.
+    pub const PERSONA: u64 = 5;
 }
 
 /// Deterministic random number generator resource.

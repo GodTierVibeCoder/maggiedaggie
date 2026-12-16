@@ -144,6 +144,8 @@ impl Relation {
 #[serde(default)]
 pub struct SocialGraph {
     pub relations: BTreeMap<u64, BTreeMap<u64, Relation>>,
+    /// Last known name of everyone in the graph (they may be on another floor, or dead).
+    pub names: BTreeMap<u64, String>,
 }
 
 impl SocialGraph {
@@ -219,7 +221,20 @@ pub(crate) fn has_memory(world: &World, e: Entity) -> bool {
 pub(crate) fn remember(world: &mut World, from: Entity, to: Entity, reason: &str, opinion: i32, fades: bool) {
     let (Some(a), Some(b)) = (world.get::<StableId>(from).copied(), world.get::<StableId>(to).copied()) else { return };
     let tick = world.resource::<GameTime>().ticks;
+    note_names(world, &[from, to]);
     world.resource_mut::<SocialGraph>().remember(a, b, Memory { tick, reason: reason.to_string(), opinion, fades });
+}
+
+/// Remember the current names of these entities in the graph.
+pub(crate) fn note_names(world: &mut World, who: &[Entity]) {
+    let named: Vec<(u64, String)> = who
+        .iter()
+        .filter_map(|e| Some((world.get::<StableId>(*e)?.0, world.get::<crate::components::DisplayName>(*e)?.0.clone())))
+        .collect();
+    let mut graph = world.resource_mut::<SocialGraph>();
+    for (id, name) in named {
+        graph.names.insert(id, name);
+    }
 }
 
 /// Inspectable summary of one relationship, for UIs.
@@ -264,13 +279,37 @@ impl Simulation {
     /// Record a memory (scenario setup, events, future dialogue).
     pub fn remember(&mut self, from: StableId, to: StableId, reason: &str, opinion: i32, fades: bool) {
         let tick = self.time().ticks;
+        self.note_ids(&[from, to]);
         self.world_mut()
             .resource_mut::<SocialGraph>()
             .remember(from, to, Memory { tick, reason: reason.to_string(), opinion, fades });
     }
 
+    fn note_ids(&mut self, ids: &[StableId]) {
+        let entities: Vec<Entity> = ids.iter().filter_map(|id| self.entity_by_id(*id)).collect();
+        note_names(self.world_mut(), &entities);
+    }
+
     /// Form a bond between two people (both sides).
     pub fn bond(&mut self, a: StableId, b: StableId, bond: Bond) {
+        self.note_ids(&[a, b]);
         self.world_mut().resource_mut::<SocialGraph>().bond(a, b, bond);
+    }
+
+    /// Best known name for a stable id (live entity first, then the graph's memory).
+    pub fn known_name(&self, id: StableId) -> Option<String> {
+        self.entity_by_id(id)
+            .and_then(|e| self.world().get::<crate::components::DisplayName>(e).map(|n| n.0.clone()))
+            .or_else(|| self.social().names.get(&id.0).cloned())
+    }
+
+    /// Everyone `who` has history with, strongest feelings first.
+    pub fn relations_of(&self, who: StableId) -> Vec<(StableId, RelationView)> {
+        let targets: Vec<u64> = self.social().relations.get(&who.0).map(|t| t.keys().copied().collect()).unwrap_or_default();
+        let mut out: Vec<(StableId, RelationView)> =
+            targets.into_iter().filter_map(|t| Some((StableId(t), self.relation(who, StableId(t))?))).collect();
+        out.retain(|(_, v)| v.opinion != 0 || !v.bonds.is_empty());
+        out.sort_by_key(|(id, v)| (std::cmp::Reverse(v.bonds.len()), -v.opinion.abs(), *id));
+        out
     }
 }

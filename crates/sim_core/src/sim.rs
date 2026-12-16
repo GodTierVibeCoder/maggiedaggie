@@ -278,6 +278,19 @@ impl Simulation {
         }
         let creature = e.id();
 
+        // People get a persona (sex, age) and a portrait, from their own RNG stream.
+        if def.name_pool.is_some() {
+            let mut rng = crate::portrait::persona_rng(self.seed(), id);
+            let age = def.age.unwrap_or(crate::content::IntRange { min: 16, max: 60 });
+            let persona = crate::portrait::roll_persona(&mut rng, age);
+            let portrait = crate::portrait::generate(self.content(), persona, &mut rng);
+            let mut e = self.world.entity_mut(creature);
+            e.insert(persona);
+            if let Some(portrait) = portrait {
+                e.insert(portrait);
+            }
+        }
+
         // Cultivation (only when the mods define a realm ladder).
         let realm = def
             .realm

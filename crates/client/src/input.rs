@@ -112,9 +112,11 @@ pub fn keyboard_input(
 ) {
     // A new world or floor: drop any mode or menu that referred to the old one.
     if *seen_generation != game.generation {
+        if *seen_generation != 0 {
+            ui.mode = InputMode::Normal;
+            ui.menu = None;
+        }
         *seen_generation = game.generation;
-        ui.mode = InputMode::Normal;
-        ui.menu = None;
     }
     if keys.just_pressed(KeyCode::F5) {
         execute(&mut game, &mut ui, MenuCommand::NewWorld);
@@ -170,6 +172,14 @@ pub fn keyboard_input(
     }
 
     // Inventory: letters open an item's action menu; Escape closes (`i` is an item letter).
+    if let InputMode::Profile(_) = ui.mode {
+        *held = 0.0;
+        *repeat = 0.0;
+        if keys.any_just_pressed([KeyCode::Escape, KeyCode::KeyF]) {
+            ui.mode = InputMode::Normal;
+        }
+        return;
+    }
     if ui.mode == InputMode::Inventory {
         *held = 0.0;
         *repeat = 0.0;
@@ -242,6 +252,10 @@ pub fn keyboard_input(
                 execute(&mut game, &mut ui, MenuCommand::OpenCollectSettings);
             } else if keys.just_pressed(KeyCode::KeyV) {
                 execute(&mut game, &mut ui, MenuCommand::OpenCultivation);
+            } else if keys.just_pressed(KeyCode::KeyF)
+                && let Some(player) = game.sim.player()
+            {
+                execute(&mut game, &mut ui, MenuCommand::OpenProfile(player));
             } else if let Some(slot) = MENU_KEYS.iter().take(9).position(|k| keys.just_pressed(*k)) {
                 execute(&mut game, &mut ui, MenuCommand::BeginTechnique(slot as u8));
             } else if keys.just_pressed(KeyCode::KeyX)
@@ -252,7 +266,7 @@ pub fn keyboard_input(
                 ui.info = game.sim.describe_tile(pos);
             }
         }
-        InputMode::Inventory => {}
+        InputMode::Inventory | InputMode::Profile(_) => {}
         InputMode::Targeting(purpose) => {
             if keys.just_pressed(KeyCode::Escape) {
                 ui.mode = InputMode::Normal;
@@ -328,6 +342,10 @@ pub fn mouse_input(
     }
 
     // Clicking an inventory row opens that item's menu.
+    if matches!(ui.mode, InputMode::Profile(_)) && clicked {
+        ui.mode = InputMode::Normal;
+        return;
+    }
     if ui.mode == InputMode::Inventory && clicked {
         if let Some(item) = inventory_row_at(&ui, window_size, cursor) {
             let items = build_item_menu(&mut game, item);
@@ -399,7 +417,10 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
         if let Some(c) = creature
             && player.pos.chebyshev(tile) == 1
         {
-            items.push(MenuItem::new(format!("Attack the {}", c.name), MenuCommand::Act(Action::Attack(c.entity))));
+            items.push(MenuItem::new(format!("Attack {}", c.name), MenuCommand::Act(Action::Attack(c.entity))));
+        }
+        if let Some(c) = creature {
+            items.push(MenuItem::new(format!("Profile of {}", c.name), MenuCommand::OpenProfile(c.entity)));
         }
         if tile == player.pos {
             for item in game.sim.items_at(tile).into_iter().take(5) {
@@ -413,6 +434,7 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 sim_core::Tile::StairsUp => items.insert(0, MenuItem::new("Climb the stairs", MenuCommand::Act(Action::Ascend))),
                 _ => {}
             }
+            items.push(MenuItem::new("Character profile... (f)", MenuCommand::OpenProfile(player.entity)));
             items.push(MenuItem::new("Inventory... (i)", MenuCommand::OpenInventory));
             items.push(MenuItem::new("Cultivation... (v)", MenuCommand::OpenCultivation));
             items.push(MenuItem::new("Auto-collect rules... (p)", MenuCommand::OpenCollectSettings));
@@ -624,6 +646,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.menu = Some(ContextMenu::new(None, None, items));
         }
         MenuCommand::OpenSystem => ui.menu = Some(ContextMenu::new(None, None, system_menu(game))),
+        MenuCommand::OpenProfile(who) => {
+            ui.mode = InputMode::Profile(who);
+            ui.menu = None;
+        },
         MenuCommand::Close => {}
     }
 }

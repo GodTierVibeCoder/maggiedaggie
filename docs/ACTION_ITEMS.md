@@ -90,8 +90,8 @@ Done *before* save/load so the save format is built around them from day one.
 
 ## M2 — People & Relationships
 - [x] Foundations: `StableId` → entity index (component hooks), directed social graph keyed by stable ids (memories with reasons that fade, reciprocal bonds), saved with the game; people remember who attacked them; save-completeness test (every component survives save/load); bandits now have personal names
-- [ ] Character profile screen with a **detailed pixel-art portrait** (layered face parts in TOML, portrait palette)
-- [ ] Portrait generator: unique faces for every NPC from part layers; deviation/injury overlays
+- [x] Character profile screen (`f`, or right-click any creature → "Profile of …") with a **detailed pixel-art portrait** (32×32 layered faces, `portraits.toml`, dedicated 32-color portrait palette), identity, cultivation, gear, deviation badges, and relationships with reasons
+- [x] Portrait generator: unique faces for every person from part layers (sex/age-aware parts, skin/hair/eye/cloth ramps, grey hair with age); deviation overlays (ghost sight, withered flesh, bronze skin, cracked meridians); preview sheet via `cargo run -p sprite_tool`
 - [ ] A starting river village with named NPCs (generated names, ages, appearances, traits, spirit roots)
 - [ ] Personality traits, values, likes/dislikes (`trait` TOML)
 - [ ] Memory + opinion system: reasons with decay, fully inspectable

@@ -1,0 +1,631 @@
+# Character portraits: layered 32x32 pixel-art faces, shown on the profile screen (`c`).
+#
+# Each [[portrait_part]] is one option for a slot. `pixels` is a text grid placed at (x, y);
+# `.` is transparent and these letters are recolored per person:
+#   K outline   S s H skin (base/shadow/highlight)   R r h hair   E iris   W eye white
+#   M lips      C c A clothing (base/shadow/accent)
+# `legend = { g = 30 }` maps any other character to a fixed palette slot.
+# Slots, back to front: body, hair_back, face, eyes, brows, nose, mouth, beard, mark,
+# hair_front, overlay. Overlays are drawn when the person has the named `mutation`
+# (the mutation's badge is always shown too, so overlays are optional).
+# An empty `pixels` is a valid "nothing" option. `sex` = any | male | female; `min_age` gates
+# parts like beards. Hair turns to `elder_hair` from `elder_age`.
+
+[portrait_style]
+size = 32
+palette = [
+  "#1a1420", # 0 outline
+  "#f2d3b3", "#d9a982", "#fbe6d0", # 1-3 skin: fair
+  "#d9a477", "#b07a50", "#ebc296", # 4-6 skin: tan
+  "#a8714a", "#7d4f31", "#c48e62", # 7-9 skin: brown
+  "#1c1a24", "#0f0d14", "#3a3648", # 10-12 hair: black
+  "#4a2e22", "#2e1b14", "#6e4836", # 13-15 hair: chestnut
+  "#b8b4c0", "#8a8696", "#e0dde6", # 16-18 hair: grey
+  "#f4f1ea", # 19 eye white
+  "#3b2a20", # 20 iris: brown
+  "#1d1d2a", # 21 iris: black
+  "#6a7f8f", # 22 iris: grey-blue
+  "#b5545a", # 23 lips
+  "#3f5f8a", "#2c4366", # 24-25 cloth: indigo
+  "#c9a45a", # 26 cloth accent: gold
+  "#6b3b3b", "#4a2626", # 27-28 cloth: maroon
+  "#5f7a4a", # 29 jade green (bronze skin, cloth)
+  "#e7e9f0", # 30 ghost-pale
+  "#c27a7a", # 31 scar
+]
+outline = 0
+eye_white = 19
+lips = 23
+skin_tones = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+hair_colors = [[10, 11, 12], [10, 11, 12], [13, 14, 15]]
+elder_hair = [16, 17, 18]
+elder_age = 55
+eye_colors = [20, 20, 21, 21, 22]
+cloth_colors = [[24, 25, 26], [27, 28, 26], [29, 13, 26], [17, 10, 23]]
+
+# --- Body (cross-collared robe) -------------------------------------------------
+
+[[portrait_part]]
+id = "robe_cross_collar"
+slot = "body"
+x = 0
+y = 20
+pixels = '''
+.............KSSSSK.............
+.............KsSSsK.............
+............KKsSSsKK............
+.........KKKCAsSSsACKKK.........
+......KKCCCCCCASSACCCCCCKK......
+....KKCCCCCCCCCAACCCCCCCCCKK....
+...KCCCCCcCCCCCCACCCCCcCCCCCK...
+..KCCCCCCcCCCCCCCACCCCcCCCCCCK..
+.KCCCCCCCcCCCCCCCCACCCcCCCCCCCK.
+.KCCCCCCCcCCCCCCCCCACCcCCCCCCCK.
+KCCCCCCCCcCCCCCCCCCCACcCCCCCCCCK
+KCCCCCCCCcCCCCCCCCCCCAcCCCCCCCCK
+'''
+
+# --- Faces ------------------------------------------------------------------------
+
+[[portrait_part]]
+id = "face_oval"
+slot = "face"
+weight = 3
+x = 8
+y = 4
+pixels = '''
+......KKKK......
+....KKSSSSKK....
+...KSSSSSSSSK...
+..KSSSSSSSSSSK..
+..KSSSSSSSSSSK..
+.KSSSSSSSSSSSsK.
+.KSSSSSSSSSSSsK.
+.KSSSSSSSSSSSsK.
+.KSSSSSSSSSSSsK.
+KsSSSSSSSSSSSssK
+KsSSSSSSSSSSSssK
+KsSSSSSSSSSSSssK
+.KSHSSSSSSSSSsK.
+.KSSSSSSSSSSSsK.
+..KSSSSSSSSSsK..
+..KSSSSSSSSSsK..
+...KSSSSSSSsK...
+....KSSSSSsK....
+.....KKKKKK.....
+'''
+
+[[portrait_part]]
+id = "face_square"
+slot = "face"
+weight = 2
+sex = "male"
+x = 8
+y = 4
+pixels = '''
+......KKKK......
+....KKSSSSKK....
+...KSSSSSSSSK...
+..KSSSSSSSSSSK..
+..KSSSSSSSSSSK..
+.KSSSSSSSSSSSsK.
+.KSSSSSSSSSSSsK.
+.KSSSSSSSSSSSsK.
+.KSSSSSSSSSSSsK.
+KsSSSSSSSSSSSssK
+KsSSSSSSSSSSSssK
+KsSSSSSSSSSSSssK
+.KSSSSSSSSSSSsK.
+.KSSSSSSSSSSSsK.
+.KSSSSSSSSSSSsK.
+..KSSSSSSSSSsK..
+..KsSSSSSSSssK..
+...KSSSSSSSsK...
+....KKKKKKKK....
+'''
+
+[[portrait_part]]
+id = "face_heart"
+slot = "face"
+weight = 2
+sex = "female"
+x = 8
+y = 4
+pixels = '''
+......KKKK......
+....KKSSSSKK....
+...KSSSSSSSSK...
+..KSSSSSSSSSSK..
+..KSSSSSSSSSSK..
+.KSSSSSSSSSSSsK.
+.KSSSSSSSSSSSsK.
+.KSSSSSSSSSSSsK.
+.KSSSSSSSSSSSsK.
+KsSSSSSSSSSSSssK
+KsSSSSSSSSSSSssK
+.KSSSSSSSSSSSsK.
+.KSHSSSSSSSHSsK.
+..KSSSSSSSSSsK..
+..KSSSSSSSSSsK..
+...KSSSSSSSsK...
+....KSSSSSsK....
+.....KSSSsK.....
+......KKKK......
+'''
+
+# --- Eyes -------------------------------------------------------------------------
+
+[[portrait_part]]
+id = "eyes_almond"
+slot = "eyes"
+weight = 3
+x = 10
+y = 13
+pixels = '''
+.KKK....KKK.
+.WEE....EEW.
+'''
+
+[[portrait_part]]
+id = "eyes_round"
+slot = "eyes"
+weight = 2
+x = 10
+y = 13
+pixels = '''
+.KKK....KKK.
+.WEW....WEW.
+..K......K..
+'''
+
+[[portrait_part]]
+id = "eyes_narrow"
+slot = "eyes"
+weight = 2
+x = 10
+y = 13
+pixels = '''
+............
+.KEK....KEK.
+'''
+
+[[portrait_part]]
+id = "eyes_heavy_lidded"
+slot = "eyes"
+weight = 1
+x = 10
+y = 13
+pixels = '''
+.KKKK..KKKK.
+..EEW..WEE..
+'''
+
+# --- Brows ------------------------------------------------------------------------
+
+[[portrait_part]]
+id = "brows_straight"
+slot = "brows"
+weight = 3
+x = 10
+y = 11
+pixels = '''
+.RRR....RRR.
+'''
+
+[[portrait_part]]
+id = "brows_arched"
+slot = "brows"
+weight = 2
+x = 10
+y = 10
+pixels = '''
+..RR....RR..
+.R........R.
+'''
+
+[[portrait_part]]
+id = "brows_fierce"
+slot = "brows"
+weight = 2
+x = 10
+y = 10
+pixels = '''
+.RR......RR.
+...R....R...
+'''
+
+[[portrait_part]]
+id = "brows_thick"
+slot = "brows"
+weight = 2
+sex = "male"
+x = 10
+y = 11
+pixels = '''
+.rRRR..RRRr.
+'''
+
+# --- Noses ------------------------------------------------------------------------
+
+[[portrait_part]]
+id = "nose_button"
+slot = "nose"
+weight = 3
+x = 14
+y = 16
+pixels = '''
+....
+.ss.
+'''
+
+[[portrait_part]]
+id = "nose_long"
+slot = "nose"
+weight = 2
+x = 14
+y = 15
+pixels = '''
+.s..
+.s..
+.ss.
+'''
+
+[[portrait_part]]
+id = "nose_broad"
+slot = "nose"
+weight = 1
+x = 13
+y = 16
+pixels = '''
+..s...
+.s..s.
+'''
+
+# --- Mouths -----------------------------------------------------------------------
+
+[[portrait_part]]
+id = "mouth_line"
+slot = "mouth"
+weight = 3
+x = 13
+y = 20
+pixels = '''
+.KKKK.
+'''
+
+[[portrait_part]]
+id = "mouth_smile"
+slot = "mouth"
+weight = 2
+x = 13
+y = 19
+pixels = '''
+K....K
+.KKKK.
+'''
+
+[[portrait_part]]
+id = "mouth_lips"
+slot = "mouth"
+weight = 3
+sex = "female"
+x = 13
+y = 20
+pixels = '''
+.MMMM.
+..MM..
+'''
+
+[[portrait_part]]
+id = "mouth_frown"
+slot = "mouth"
+weight = 1
+x = 13
+y = 20
+pixels = '''
+.KKKK.
+K....K
+'''
+
+# --- Hair (back layer: falls over the shoulders) --------------------------------------
+
+[[portrait_part]]
+id = "hair_back_none"
+slot = "hair_back"
+weight = 3
+
+[[portrait_part]]
+id = "hair_back_long"
+slot = "hair_back"
+weight = 4
+sex = "female"
+x = 6
+y = 9
+pixels = '''
+..KRRRRRRRRRRRRRRK..
+.KRRRRRRRRRRRRRRRRK.
+.KRRRRRRRRRRRRRRRRK.
+.KRRRRRRRRRRRRRRRRK.
+.KRRRRRRRRRRRRRRRRK.
+.KRRRRRRRRRRRRRRRRK.
+.KRRRRRRRRRRRRRRRRK.
+.KRRRRRRRRRRRRRRRRK.
+.KRRRRRRRRRRRRRRRRK.
+.KRRRRRRRRRRRRRRRRK.
+.KRRRRRRRRRRRRRRRRK.
+.KRRRRRRRRRRRRRRRRK.
+.KRRRRRRRRRRRRRRRRK.
+.KRRrRRRRRRRRRRrRRK.
+.KRRr..........rRRK.
+KRRRr..........rRRRK
+KRRr............rRRK
+KRRr............rRRK
+KRr..............rRK
+.Kr..............rK.
+..K..............K..
+'''
+
+[[portrait_part]]
+id = "hair_back_tail"
+slot = "hair_back"
+weight = 2
+x = 22
+y = 10
+pixels = '''
+.KK.
+KRRK
+KRhK
+KRRK
+KRrK
+KRrK
+.KrK
+.KrK
+..K.
+'''
+
+# --- Hair (front layer) ---------------------------------------------------------------
+
+[[portrait_part]]
+id = "hair_topknot"
+slot = "hair_front"
+weight = 3
+x = 7
+y = 1
+pixels = '''
+......KKKKKK......
+......KRhRRK......
+......KRRRrK......
+.....KKAAAAKK.....
+....KRRRRRRRRK....
+...KRRhRRRRRRRRK..
+..KRRRRhRRRRRRRRK.
+..KRRRRRRRRRRRRrK.
+.KRRr........rRRK.
+.KRr..........rRK.
+.KR............RK.
+'''
+
+[[portrait_part]]
+id = "hair_short"
+slot = "hair_front"
+weight = 3
+sex = "male"
+x = 7
+y = 3
+pixels = '''
+......KKKKKK......
+....KKRRRRRRKK....
+...KRRRRhRRRRRK...
+..KRRRRRRRhRRRRK..
+..KRRRRRRRRRRRRK..
+.KRRRRRRRRRRRRRRK.
+.KRRr.r..r.r.rRRK.
+.KR............RK.
+..K............K..
+'''
+
+[[portrait_part]]
+id = "hair_side_swept"
+slot = "hair_front"
+weight = 4
+sex = "female"
+x = 7
+y = 3
+pixels = '''
+......KKKKKK......
+....KKRRRRRRKK....
+...KRRRRRRRRhRK...
+..KRRRRRRRRRRhRK..
+..KRRRRRRRRRRRRK..
+.KRRRRRRRRRRRRRRK.
+.KRRRRRRrr...rRRK.
+.KRRRr.......rRRK.
+.KRRr.........rRK.
+.KRR..........RRK.
+.KR............RK.
+.KR............RK.
+.KR............RK.
+.KR............RK.
+..K............K..
+'''
+
+[[portrait_part]]
+id = "hair_twin_buns"
+slot = "hair_front"
+weight = 2
+sex = "female"
+x = 7
+y = 1
+pixels = '''
+..KKK........KKK..
+.KRRhK......KRhRK.
+.KRRRK......KRRRK.
+..KKKKKRRRRKKKKK..
+...KRRRRhRRRRRK...
+..KRRRRRRRhRRRRK..
+..KRRRRRRRRRRRRK..
+.KRRRRRRRRRRRRRRK.
+.KRRRRRrrrRRRRRRK.
+.KRRrr......rrRRK.
+.KRr..........rRK.
+.KR............RK.
+.KR............RK.
+..K............K..
+'''
+
+[[portrait_part]]
+id = "hair_bald"
+slot = "hair_front"
+weight = 1
+sex = "male"
+min_age = 30
+x = 13
+y = 6
+pixels = '''
+.HH.
+H...
+'''
+
+# --- Beards -----------------------------------------------------------------------------
+
+[[portrait_part]]
+id = "beard_none"
+slot = "beard"
+weight = 6
+
+[[portrait_part]]
+id = "beard_full"
+slot = "beard"
+weight = 2
+sex = "male"
+min_age = 28
+x = 9
+y = 15
+pixels = '''
+RR..........RR
+RR..........RR
+RRR........RRR
+.RRR......RRR.
+.RRRRRRRRRRRR.
+..RRR....RRR..
+..RRRRRRRRRR..
+...RRRRRRRR...
+....RRRRRR....
+.....rRRr.....
+'''
+
+[[portrait_part]]
+id = "beard_goatee"
+slot = "beard"
+weight = 2
+sex = "male"
+min_age = 22
+x = 12
+y = 19
+pixels = '''
+..RRRR..
+........
+...RR...
+...RR...
+....r...
+'''
+
+[[portrait_part]]
+id = "mustache_droop"
+slot = "beard"
+weight = 2
+sex = "male"
+min_age = 20
+x = 12
+y = 19
+pixels = '''
+..RRRR..
+.R....R.
+.R....R.
+'''
+
+# --- Marks ------------------------------------------------------------------------------
+
+[[portrait_part]]
+id = "mark_none"
+slot = "mark"
+weight = 10
+
+[[portrait_part]]
+id = "mark_eye_scar"
+slot = "mark"
+weight = 1
+x = 17
+y = 11
+legend = { p = 31 }
+pixels = '''
+p....
+.p...
+..p..
+...p.
+....p
+'''
+
+[[portrait_part]]
+id = "mark_beauty_spot"
+slot = "mark"
+weight = 1
+x = 19
+y = 18
+pixels = '''
+K
+'''
+
+# --- Deviation overlays -------------------------------------------------------------
+
+[[portrait_part]]
+id = "overlay_ghost_sight"
+slot = "overlay"
+mutation = "ghost_sight"
+x = 10
+y = 14
+legend = { g = 30 }
+pixels = '''
+.ggg....ggg.
+'''
+
+[[portrait_part]]
+id = "overlay_withered_flesh"
+slot = "overlay"
+mutation = "withered_flesh"
+x = 10
+y = 16
+pixels = '''
+ss........ss
+s..........s
+.s........s.
+'''
+
+[[portrait_part]]
+id = "overlay_bronze_skin"
+slot = "overlay"
+mutation = "bronze_skin"
+x = 9
+y = 8
+legend = { b = 29 }
+pixels = '''
+...b..........
+..bb.......b..
+..........bb..
+.b............
+.bb......b....
+'''
+
+[[portrait_part]]
+id = "overlay_cracked_meridians"
+slot = "overlay"
+mutation = "cracked_meridians"
+x = 11
+y = 6
+pixels = '''
+..K.......
+...K......
+...K....K.
+....K..K..
+........K.
+'''

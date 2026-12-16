@@ -167,6 +167,8 @@ pub struct EntitySave {
     pub explore: Option<crate::explore::AutoExplore>,
     /// This creature is the secret realm's guardian.
     pub realm_guardian: bool,
+    pub persona: Option<Persona>,
+    pub portrait: Option<Portrait>,
 }
 
 /// A complete snapshot of a simulation.
@@ -456,6 +458,8 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         instance: world.get::<ItemInstance>(e).cloned(),
         explore: world.get::<crate::explore::AutoExplore>(e).cloned(),
         realm_guardian: world.get::<crate::dungeon::RealmGuardian>(e).is_some(),
+        persona: world.get::<Persona>(e).copied(),
+        portrait: world.get::<Portrait>(e).cloned(),
     }
 }
 
@@ -485,6 +489,8 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.charges);
     opt!(s.instance);
     opt!(s.explore);
+    opt!(s.persona);
+    opt!(s.portrait);
     if s.realm_guardian {
         e.insert(crate::dungeon::RealmGuardian);
     }

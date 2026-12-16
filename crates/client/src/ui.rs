@@ -23,6 +23,8 @@ pub enum InputMode {
     Inventory,
     /// Choosing a cell for a throw or a technique.
     Targeting(TargetPurpose),
+    /// Character profile screen for a creature.
+    Profile(Entity),
 }
 
 /// What a targeting cursor is aiming.
@@ -54,6 +56,8 @@ pub enum MenuCommand {
     OpenCultivation,
     /// Open the system menu (mouse parity for Esc).
     OpenSystem,
+    /// Open a creature's profile screen.
+    OpenProfile(Entity),
     Close,
 }
 
@@ -207,6 +211,8 @@ pub struct MenuRow(pub usize);
 pub struct InventoryPanel;
 #[derive(Component)]
 pub struct EndScreen;
+#[derive(Component)]
+pub struct ProfilePanel;
 
 pub fn setup_ui(mut commands: Commands) {
     let panel = |top: Option<f32>, bottom: Option<f32>| Node {
@@ -231,11 +237,12 @@ pub fn setup_ui(mut commands: Commands) {
     });
 }
 
-const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Get: g   Inventory: i   Look: x   Meditate: m   Cultivation: v   Techniques: 1-9   Stairs: > <   Explore: o   Collect rules: p   Actions: right-click   Save: F2   Load: F3   Menu: Esc";
+const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Get: g   Inventory: i   Look: x   Meditate: m   Cultivation: v   Profile: f   Techniques: 1-9   Stairs: > <   Explore: o   Collect rules: p   Actions: right-click   Save: F2   Load: F3   Menu: Esc";
 const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
 const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";
 const HELP_TARGET: &str = "AIM  direction keys or mouse   Tab: next target   Enter / t / left-click: confirm   Esc / right-click: cancel";
+const HELP_PROFILE: &str = "PROFILE  Esc, f or click: close";
 
 /// Refresh HUD/log/info text and palette colors.
 #[allow(clippy::type_complexity)]
@@ -315,6 +322,8 @@ pub fn update_hud(
             HELP_INVENTORY
         } else if matches!(ui.mode, InputMode::Targeting(_)) {
             HELP_TARGET
+        } else if matches!(ui.mode, InputMode::Profile(_)) {
+            HELP_PROFILE
         } else {
             HELP_NORMAL
         }
@@ -662,4 +671,176 @@ fn stat_suffix(item: &sim_core::ItemView) -> String {
         parts.push(if item.broken { "BROKEN".to_string() } else { format!("{cur}/{max}") });
     }
     if parts.is_empty() { String::new() } else { format!("  [{}]", parts.join(", ")) }
+}
+
+/// Portrait scale on the profile screen (32px faces drawn at 6x).
+const PORTRAIT_SCALE: f32 = 6.0;
+
+fn opinion_word(opinion: i32) -> &'static str {
+    match opinion {
+        o if o >= 60 => "devoted",
+        o if o >= 25 => "warm",
+        o if o > 0 => "friendly",
+        0 => "indifferent",
+        o if o > -25 => "wary",
+        o if o > -60 => "hostile",
+        _ => "hateful",
+    }
+}
+
+fn relation_line(who: &str, view: &sim_core::social::RelationView) -> String {
+    let mut line = format!("{who}: {} ({:+})", opinion_word(view.opinion), view.opinion);
+    if !view.bonds.is_empty() {
+        let bonds: Vec<&str> = view.bonds.iter().map(|b| b.label()).collect();
+        line.push_str(&format!(" [{}]", bonds.join(", ")));
+    }
+    let reasons: Vec<String> = view.reasons.iter().take(3).map(|(r, w)| format!("{r} {w:+}")).collect();
+    if !reasons.is_empty() {
+        line.push_str(&format!(" - {}", reasons.join("; ")));
+    }
+    line
+}
+
+/// Build/refresh the character profile screen while [`InputMode::Profile`] is active.
+#[allow(clippy::too_many_arguments)]
+pub fn update_profile_panel(
+    mut commands: Commands,
+    mut game: ResMut<Game>,
+    ui: Res<UiState>,
+    palette: Option<Res<Palette>>,
+    mut images: ResMut<Assets<Image>>,
+    panels: Query<Entity, With<ProfilePanel>>,
+    mut shown: Local<Option<(Entity, u64)>>,
+    mut portrait_handle: Local<Option<Handle<Image>>>,
+) {
+    let Some(palette) = palette else { return };
+    let target = match ui.mode {
+        InputMode::Profile(e) => Some(e),
+        _ => None,
+    };
+    let key = target.map(|e| (e, game.revision));
+    if key == *shown && !palette.is_changed() {
+        return;
+    }
+    *shown = key;
+    for panel in &panels {
+        commands.entity(panel).despawn();
+    }
+    if let Some(old) = portrait_handle.take() {
+        images.remove(&old);
+    }
+    let Some(target) = target else { return };
+    let Some(profile) = game.sim.profile(target) else { return };
+
+    // Portrait texture (nearest-neighbour so pixels stay crisp).
+    let portrait = game.sim.portrait_image(target).and_then(|img| {
+        let style = game.sim.content().portrait_style.as_ref()?;
+        let data = img.to_rgba(&style.palette);
+        let mut image = Image::new(
+            bevy::render::render_resource::Extent3d { width: img.size, height: img.size, depth_or_array_layers: 1 },
+            bevy::render::render_resource::TextureDimension::D2,
+            data,
+            bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+            bevy::asset::RenderAssetUsages::default(),
+        );
+        image.sampler = bevy::image::ImageSampler::nearest();
+        Some((images.add(image), img.size as f32))
+    });
+    *portrait_handle = portrait.as_ref().map(|(h, _)| h.clone());
+
+    let text = palette.role(|r| r.ui_text);
+    let dim = palette.role(|r| r.ui_text_dim);
+    let highlight = palette.role(|r| r.ui_highlight);
+    let danger = palette.role(|r| r.ui_danger);
+
+    let mut title = capitalize(&profile.name);
+    if profile.name != profile.species {
+        title.push_str(&format!(", {}", profile.species));
+    }
+    let mut lines: Vec<(String, Color)> = Vec::new();
+    if let Some(p) = profile.persona {
+        lines.push((format!("A {}-year-old {}", p.age, p.sex.label()), text));
+    }
+    if let Some(stage) = &profile.stage {
+        lines.push((format!("Cultivation: {stage}"), text));
+    }
+    if let Some((hp, max)) = profile.health {
+        lines.push((format!("Health: {hp}/{max}   Armor: {}", profile.armor), text));
+    }
+    lines.push((format!("Weapon: {}", profile.weapon.clone().unwrap_or_else(|| "bare hands".to_string())), text));
+    lines.push((format!("Allegiance: {}", profile.faction.replace('_', " ")), dim));
+    if !profile.badges.is_empty() {
+        let badges: Vec<String> = profile.badges.iter().map(|b| format!("[{b}]")).collect();
+        lines.push((format!("Marks of deviation: {}", badges.join(" ")), danger));
+    }
+    if !profile.description.is_empty() {
+        lines.push((profile.description.clone(), dim));
+    }
+    lines.push((String::new(), text));
+    if let Some(view) = &profile.toward_player {
+        lines.push((relation_line("Feels toward you", view), highlight));
+    } else if !profile.is_player {
+        lines.push(("Has no history with you.".to_string(), dim));
+    }
+    if let Some(view) = &profile.from_player {
+        lines.push((relation_line("You feel", view), highlight));
+    }
+    if !profile.relations.is_empty() {
+        lines.push((if profile.is_player { "Your history:" } else { "Their history:" }.to_string(), highlight));
+        for (name, view) in &profile.relations {
+            lines.push((format!("  {}", relation_line(name, view)), text));
+        }
+    }
+
+    let portrait_px = 32.0 * PORTRAIT_SCALE;
+    commands
+        .spawn((
+            ProfilePanel,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(12.0),
+                right: Val::Percent(12.0),
+                top: Val::Px(120.0),
+                padding: UiRect::all(Val::Px(16.0)),
+                column_gap: Val::Px(18.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::FlexStart,
+                ..default()
+            },
+            BackgroundColor(palette.role(|r| r.ui_background)),
+            GlobalZIndex(15),
+        ))
+        .with_children(|panel| {
+            // Portrait frame (or a plain frame with the badge-style fallback text).
+            panel
+                .spawn((
+                    Node {
+                        width: Val::Px(portrait_px + 8.0),
+                        height: Val::Px(portrait_px + 8.0),
+                        padding: UiRect::all(Val::Px(4.0)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    BackgroundColor(palette.role(|r| r.ui_panel)),
+                ))
+                .with_children(|frame| match &portrait {
+                    Some((handle, size)) => {
+                        let px = size * PORTRAIT_SCALE;
+                        frame.spawn((ImageNode::new(handle.clone()), Node { width: Val::Px(px), height: Val::Px(px), ..default() }));
+                    }
+                    None => {
+                        frame.spawn((Text::new("(no likeness)"), TextFont::from_font_size(14.0), TextColor(dim)));
+                    }
+                });
+            panel
+                .spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), flex_grow: 1.0, ..default() })
+                .with_children(|col| {
+                    col.spawn((Text::new(title), TextFont::from_font_size(22.0), TextColor(highlight)));
+                    for (line, color) in lines {
+                        col.spawn((Text::new(line), TextFont::from_font_size(14.0), TextColor(color)));
+                    }
+                });
+        });
 }

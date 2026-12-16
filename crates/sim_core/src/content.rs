@@ -159,6 +159,9 @@ pub struct CreatureDef {
     pub insight: u32,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// Age range for people (creatures with a `name_pool`); defaults to 16-60.
+    #[serde(default)]
+    pub age: Option<IntRange>,
     #[serde(skip)]
     pub source: String,
 }
@@ -805,6 +808,124 @@ pub struct ModFile {
     /// Global tuning numbers (a single table; later mods replace earlier ones).
     #[serde(default)]
     pub rules: Option<GameRules>,
+    /// Portrait palette and color ramps (a single table; later mods replace earlier ones).
+    #[serde(default)]
+    pub portrait_style: Option<PortraitStyleDef>,
+    #[serde(default)]
+    pub portrait_part: Vec<PortraitPartDef>,
+}
+
+/// Layer slots of a portrait, in drawing order (back to front).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PortraitSlot {
+    Body,
+    HairBack,
+    Face,
+    Eyes,
+    Brows,
+    Nose,
+    Mouth,
+    Beard,
+    Mark,
+    HairFront,
+    /// Drawn on top when the person has the part's `mutation` (sprite modifier for deviations).
+    Overlay,
+}
+
+impl PortraitSlot {
+    /// Slots every portrait picks a part for, in drawing order (overlays are added from mutations).
+    pub const GENERATED: [PortraitSlot; 10] = [
+        PortraitSlot::Body,
+        PortraitSlot::HairBack,
+        PortraitSlot::Face,
+        PortraitSlot::Eyes,
+        PortraitSlot::Brows,
+        PortraitSlot::Nose,
+        PortraitSlot::Mouth,
+        PortraitSlot::Beard,
+        PortraitSlot::Mark,
+        PortraitSlot::HairFront,
+    ];
+}
+
+/// Which sexes a portrait part suits.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SexFilter {
+    #[default]
+    Any,
+    Male,
+    Female,
+}
+
+/// Portrait palette (32 colors) plus the color ramps people are drawn with. Part pixels use
+/// role letters that are replaced per person: `K` outline, `S`/`s`/`H` skin base/shadow/highlight,
+/// `R`/`r`/`h` hair, `E` iris, `W` eye white, `M` lips, `C`/`c`/`A` clothing base/shadow/accent.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortraitStyleDef {
+    pub palette: Vec<Rgb8>,
+    /// Canvas width and height in pixels.
+    #[serde(default = "default_portrait_size")]
+    pub size: u32,
+    pub outline: u8,
+    pub eye_white: u8,
+    pub lips: u8,
+    /// [base, shadow, highlight] palette slots.
+    pub skin_tones: Vec<[u8; 3]>,
+    pub hair_colors: Vec<[u8; 3]>,
+    /// Hair ramp used from `elder_age` on.
+    pub elder_hair: [u8; 3],
+    pub elder_age: u32,
+    pub eye_colors: Vec<u8>,
+    /// [base, shadow, accent] palette slots.
+    pub cloth_colors: Vec<[u8; 3]>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+fn default_portrait_size() -> u32 {
+    32
+}
+
+/// One layer option for a portrait slot. `pixels` is a text grid placed at (`x`, `y`); `.` is
+/// transparent, role letters are recolored per person, and `legend` maps extra characters to
+/// fixed palette slots. An empty grid is a valid "nothing here" option (e.g. no beard).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortraitPartDef {
+    pub id: String,
+    pub slot: PortraitSlot,
+    #[serde(default = "default_weight")]
+    pub weight: u32,
+    #[serde(default)]
+    pub sex: SexFilter,
+    #[serde(default)]
+    pub min_age: u32,
+    #[serde(default)]
+    pub x: i32,
+    #[serde(default)]
+    pub y: i32,
+    #[serde(default)]
+    pub pixels: String,
+    #[serde(default)]
+    pub legend: BTreeMap<char, u8>,
+    /// Overlay parts: the mutation that shows this layer.
+    #[serde(default)]
+    pub mutation: Option<String>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+/// Role letters usable in portrait part pixels.
+pub const PORTRAIT_ROLES: &str = "KSsHRrhEWMCcA";
+
+impl PortraitPartDef {
+    /// Non-empty pixel rows (leading/trailing blank lines and indentation removed).
+    pub fn rows(&self) -> Vec<&str> {
+        self.pixels.lines().map(str::trim).filter(|l| !l.is_empty()).collect()
+    }
 }
 
 /// Global tuning numbers that aren't tied to one definition.
@@ -909,6 +1030,8 @@ pub struct ContentRegistry {
     pub overrides: Vec<String>,
     /// File that supplied `rules`, if any did.
     pub rules_source: Option<String>,
+    pub portrait_style: Option<PortraitStyleDef>,
+    pub portrait_parts: BTreeMap<String, PortraitPartDef>,
 }
 
 /// A single problem found while loading content.
@@ -984,6 +1107,7 @@ impl_content_def!(CultivationMethodDef, "cultivation method");
 impl_content_def!(TechniqueDef, "technique");
 impl_content_def!(GradeDef, "grade");
 impl_content_def!(QualityDef, "quality");
+impl_content_def!(PortraitPartDef, "portrait part");
 
 impl ContentRegistry {
     /// Realms from lowest to highest `order`.
@@ -1116,6 +1240,14 @@ impl ContentLoader {
             reg.rules = rules;
             reg.rules_source = Some(origin.to_string());
         }
+        if let Some(mut style) = file.portrait_style {
+            if reg.portrait_style.is_some() {
+                reg.overrides.push(format!("portrait_style overridden by {origin}"));
+            }
+            style.source = origin.to_string();
+            reg.portrait_style = Some(style);
+        }
+        insert_defs(&mut reg.portrait_parts, file.portrait_part, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -1314,6 +1446,7 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
     }
 
     validate_cultivation(reg, &mut err);
+    validate_portraits(reg, &mut err);
 
     for palette in reg.palettes.values() {
         if palette.colors.len() != PALETTE_SIZE {
@@ -1508,6 +1641,84 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
         for part in &m.adds_parts {
             if part.kind.trim().is_empty() {
                 err(&m.source, format!("mutation `{}` adds a part with no kind", m.id));
+            }
+        }
+    }
+}
+
+/// Portrait style and parts: palette size, ramp slots, grid shapes and characters, and that every
+/// generated slot has an option for both sexes.
+fn validate_portraits(reg: &ContentRegistry, err: &mut impl FnMut(&str, String)) {
+    let Some(style) = &reg.portrait_style else {
+        if let Some(part) = reg.portrait_parts.values().next() {
+            err(&part.source, "portrait parts are defined but there is no [portrait_style]".to_string());
+        }
+        return;
+    };
+    let origin = style.source.as_str();
+    if style.palette.len() != PALETTE_SIZE {
+        err(origin, format!("portrait_style defines {} colors; exactly {PALETTE_SIZE} are required", style.palette.len()));
+    }
+    if style.size == 0 || style.size > 128 {
+        err(origin, "portrait_style.size must be 1-128".to_string());
+    }
+    let mut slots: Vec<u8> = vec![style.outline, style.eye_white, style.lips];
+    slots.extend(style.elder_hair);
+    slots.extend(style.eye_colors.iter().copied());
+    for ramp in style.skin_tones.iter().chain(&style.hair_colors).chain(&style.cloth_colors) {
+        slots.extend(ramp);
+    }
+    if slots.iter().any(|s| *s as usize >= PALETTE_SIZE) {
+        err(origin, format!("portrait_style uses a palette slot outside 0-{}", PALETTE_SIZE - 1));
+    }
+    if style.skin_tones.is_empty() || style.hair_colors.is_empty() || style.eye_colors.is_empty() || style.cloth_colors.is_empty() {
+        err(origin, "portrait_style needs at least one skin tone, hair color, eye color and cloth color".to_string());
+    }
+
+    let size = style.size as i32;
+    for part in reg.portrait_parts.values() {
+        let what = format!("portrait part `{}`", part.id);
+        let rows = part.rows();
+        if let Some(first) = rows.first() {
+            let width = first.chars().count();
+            if rows.iter().any(|r| r.chars().count() != width) {
+                err(&part.source, format!("{what} has rows of different widths"));
+            }
+            if part.x < 0 || part.y < 0 || part.x + width as i32 > size || part.y + rows.len() as i32 > size {
+                err(&part.source, format!("{what} does not fit the {size}x{size} canvas at ({}, {})", part.x, part.y));
+            }
+            for c in rows.iter().flat_map(|r| r.chars()) {
+                if c != '.' && !PORTRAIT_ROLES.contains(c) && !part.legend.contains_key(&c) {
+                    err(&part.source, format!("{what} uses `{c}`, which is neither a role letter nor in its legend"));
+                    break;
+                }
+            }
+        }
+        for (c, slot) in &part.legend {
+            if PORTRAIT_ROLES.contains(*c) || *c == '.' {
+                err(&part.source, format!("{what} legend redefines reserved character `{c}`"));
+            }
+            if *slot as usize >= PALETTE_SIZE {
+                err(&part.source, format!("{what} legend maps `{c}` outside the palette"));
+            }
+        }
+        match (&part.mutation, part.slot) {
+            (None, PortraitSlot::Overlay) => err(&part.source, format!("{what} is an overlay but names no `mutation`")),
+            (Some(_), slot) if slot != PortraitSlot::Overlay => {
+                err(&part.source, format!("{what} names a mutation but is not in the overlay slot"))
+            }
+            (Some(m), _) if !reg.mutations.contains_key(m) => err(&part.source, format!("{what} names unknown mutation `{m}`")),
+            _ => {}
+        }
+    }
+    for slot in PortraitSlot::GENERATED {
+        for sex in [SexFilter::Male, SexFilter::Female] {
+            let any = reg
+                .portrait_parts
+                .values()
+                .any(|p| p.slot == slot && p.weight > 0 && p.min_age == 0 && (p.sex == SexFilter::Any || p.sex == sex));
+            if !any {
+                err(origin, format!("no portrait part for slot {slot:?} suits a young {sex:?} person"));
             }
         }
     }

@@ -62,6 +62,12 @@ fn main() {
     // Start with the biome's own colors so no default white/black ever flashes on screen.
     let palette = game.palette();
     let clear = palette.role(|r| r.ui_background);
+    let mut ui_state = ui::UiState::default();
+    if options.profile
+        && let Some(player) = game.sim.player()
+    {
+        ui_state.mode = ui::InputMode::Profile(player);
+    }
 
     let mut app = App::new();
     if let Some(path) = options.screenshot.clone() {
@@ -78,7 +84,7 @@ fn main() {
         }))
         .insert_resource(game)
         .insert_resource(library)
-        .insert_resource(ui::UiState::default())
+        .insert_resource(ui_state)
         .insert_resource(palette)
         .insert_resource(ClearColor(clear))
         .add_systems(Startup, (render::setup_camera, ui::setup_ui))
@@ -95,6 +101,7 @@ fn main() {
                 render::update_tile_cursor,
                 ui::update_hud,
                 ui::update_inventory_panel,
+                ui::update_profile_panel,
                 ui::update_menu,
                 ui::update_end_screen,
             )

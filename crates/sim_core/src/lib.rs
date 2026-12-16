@@ -22,6 +22,8 @@ pub mod inventory_view;
 pub mod items;
 pub mod mapgen;
 pub mod names;
+pub mod portrait;
+pub mod profile;
 pub mod rng;
 pub mod save;
 pub mod sim;

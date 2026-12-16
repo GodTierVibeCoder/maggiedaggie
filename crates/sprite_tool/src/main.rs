@@ -141,7 +141,50 @@ fn run() -> Result<(), String> {
         save(&preview(&sprites, &biome.palette, bg, 4), &path)?;
     }
     println!("compiled {} sprites into {}", sprites.len(), out_dir.display());
+    if let Some(style) = &content.portrait_style {
+        let path = root.join("art/preview_portraits.png");
+        save(&portrait_sheet(&content, style), &path)?;
+        println!("wrote portrait preview {}", path.display());
+    }
     Ok(())
+}
+
+/// 8x3 generated portraits at 4x, ages and sexes varied, a few with deviation overlays.
+fn portrait_sheet(content: &sim_core::ContentRegistry, style: &sim_core::content::PortraitStyleDef) -> RgbaImage {
+    use sim_core::components::StableId;
+    use sim_core::content::IntRange;
+    const COLS: u32 = 8;
+    const ROWS: u32 = 3;
+    const SCALE: u32 = 4;
+    let cell = style.size * SCALE + 8;
+    let bg = style.palette.get(12).copied().unwrap_or(Rgb8 { r: 40, g: 40, b: 50 });
+    let mut sheet = RgbaImage::from_pixel(COLS * cell + 8, ROWS * cell + 8, Rgba([bg.r, bg.g, bg.b, 255]));
+    let deviations = ["ghost_sight", "withered_flesh", "bronze_skin", "cracked_meridians"];
+    for i in 0..COLS * ROWS {
+        let mut rng = sim_core::portrait::persona_rng(7, StableId(i as u64 + 1));
+        let persona = sim_core::portrait::roll_persona(&mut rng, IntRange { min: 16, max: 70 });
+        let Some(portrait) = sim_core::portrait::generate(content, persona, &mut rng) else { continue };
+        let mutations: Vec<String> =
+            if i >= COLS * (ROWS - 1) && (i % 2 == 0) { vec![deviations[(i as usize / 2) % 4].to_string()] } else { Vec::new() };
+        let Some(image) = sim_core::portrait::compose(content, &portrait, Some(persona), &mutations) else { continue };
+        let rgba = image.to_rgba(&style.palette);
+        let (ox, oy) = (8 + (i % COLS) * cell, 8 + (i / COLS) * cell);
+        for y in 0..image.size {
+            for x in 0..image.size {
+                let k = ((y * image.size + x) * 4) as usize;
+                if rgba[k + 3] == 0 {
+                    continue;
+                }
+                let px = Rgba([rgba[k], rgba[k + 1], rgba[k + 2], 255]);
+                for dy in 0..SCALE {
+                    for dx in 0..SCALE {
+                        sheet.put_pixel(ox + x * SCALE + dx, oy + y * SCALE + dy, px);
+                    }
+                }
+            }
+        }
+    }
+    sheet
 }
 
 fn save(img: &RgbaImage, path: &Path) -> Result<(), String> {

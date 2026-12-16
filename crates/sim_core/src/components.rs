@@ -258,3 +258,37 @@ pub struct Intent(pub Option<Action>);
 /// Multi-turn travel goal (player click-to-travel today, colonist jobs later).
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AutoTravel(pub Option<GridPos>);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sex {
+    Male,
+    Female,
+}
+
+impl Sex {
+    pub fn label(self) -> &'static str {
+        match self {
+            Sex::Male => "man",
+            Sex::Female => "woman",
+        }
+    }
+}
+
+/// Who a person is, beyond their body: sex and age (people only).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Persona {
+    pub sex: Sex,
+    pub age: u32,
+}
+
+/// A person's face: one portrait part id per slot plus their color ramps (indices into the
+/// portrait style's lists). Pixels are composed on demand by [`crate::portrait::compose`].
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Portrait {
+    pub parts: Vec<String>,
+    pub skin: u8,
+    pub hair: u8,
+    pub eyes: u8,
+    pub cloth: u8,
+}
