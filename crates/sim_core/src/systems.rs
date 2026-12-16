@@ -11,10 +11,54 @@ use crate::rng::SimRng;
 use bevy_ecs::prelude::*;
 use std::collections::BTreeSet;
 
+pub const TICKS_PER_DAY: u64 = 240;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimeOfDay {
+    Dawn,
+    Day,
+    Dusk,
+    Night,
+}
+
+impl TimeOfDay {
+    pub fn label(self) -> &'static str {
+        match self {
+            TimeOfDay::Dawn => "Dawn",
+            TimeOfDay::Day => "Day",
+            TimeOfDay::Dusk => "Dusk",
+            TimeOfDay::Night => "Night",
+        }
+    }
+}
+
 /// Elapsed world time.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GameTime {
     pub ticks: u64,
+}
+
+impl GameTime {
+    pub fn day(self) -> u64 {
+        self.ticks / TICKS_PER_DAY + 1
+    }
+
+    pub fn tick_of_day(self) -> u64 {
+        self.ticks % TICKS_PER_DAY
+    }
+
+    pub fn time_of_day(self) -> TimeOfDay {
+        match self.tick_of_day() {
+            0..=29 => TimeOfDay::Dawn,
+            30..=134 => TimeOfDay::Day,
+            135..=169 => TimeOfDay::Dusk,
+            _ => TimeOfDay::Night,
+        }
+    }
+
+    pub fn is_night(self) -> bool {
+        self.time_of_day() == TimeOfDay::Night
+    }
 }
 
 /// The entity currently taking its turn.
@@ -65,11 +109,18 @@ impl PlayerVision {
 /// radius changes, or the terrain changes.
 pub fn update_vision(
     map: Res<TileMap>,
+    time: Res<GameTime>,
+    active_biome: Res<crate::sim::ActiveBiome>,
     content: Res<ContentRegistry>,
     mut seers: Query<(&GridPos, &Vision, &mut Viewshed, Has<DirectPlayerControl>, Option<&Cultivation>)>,
     mut player_vision: ResMut<PlayerVision>,
 ) {
     let map_changed = map.is_changed();
+    let surface = content
+        .biomes
+        .get(&active_biome.0)
+        .is_some_and(|b| b.kind == crate::content::BiomeKind::Settlement);
+    let night = surface && time.is_night();
     let PlayerVision { visible, explored, has_player, sense } = &mut *player_vision;
     if map_changed {
         *visible = TileSet::for_map(&map);
@@ -81,9 +132,10 @@ pub fn update_vision(
     sense.clear();
     *has_player = false;
     for (pos, vision, mut viewshed, is_player, cultivation) in &mut seers {
-        let key = (*pos, vision.radius);
+        let effective_radius = if night { (vision.radius - 2).max(3) } else { vision.radius };
+        let key = (*pos, effective_radius);
         if map_changed || viewshed.computed_for != Some(key) {
-            viewshed.visible = compute_fov(&map, *pos, vision.radius);
+            viewshed.visible = compute_fov(&map, *pos, effective_radius);
             viewshed.computed_for = Some(key);
         }
         if is_player {
@@ -211,10 +263,12 @@ fn best_step_toward(from: GridPos, target: GridPos, free: impl Fn(GridPos) -> bo
         .map(|(d, _)| d)
 }
 
-/// Neutral AI: potter about near home. Never starts a fight.
+/// Neutral AI: daily routine (potter near home by day, gather toward square at dusk,
+/// return indoors to sleep at night). Never starts a fight.
 pub fn decide_neutral_action(
     current: Res<CurrentActor>,
     map: Res<TileMap>,
+    time: Res<GameTime>,
     mut rng: ResMut<SimRng>,
     mut ai: Query<(&GridPos, Option<&Home>, &mut Intent), (With<NeutralAi>, Without<Dead>)>,
     blockers: Query<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>,
@@ -226,14 +280,52 @@ pub fn decide_neutral_action(
     }
     let pos = *pos;
     let home = home.map_or(pos, |h| h.0);
-    let action = if rng.chance(60) {
-        Action::Wait
-    } else {
-        let dir = Direction::ALL[rng.below(8) as usize];
-        let to = pos.step(dir);
-        let free = map.is_walkable(to) && !blockers.iter().any(|(e, p)| e != actor && *p == to);
-        // Stay within a few cells of home (always allowed to drift back toward it).
-        if free && (to.chebyshev(home) <= 5 || to.chebyshev(home) < pos.chebyshev(home)) { Action::Move(dir) } else { Action::Wait }
+    let square = map.find(Tile::StairsDown).unwrap_or(home);
+    let occupied: BTreeSet<GridPos> = blockers.iter().filter(|(e, _)| *e != actor).map(|(_, p)| *p).collect();
+    let free = |p: GridPos| map.is_walkable(p) && !occupied.contains(&p);
+
+    let path_step = |goal: GridPos| -> Option<Action> {
+        map.find_path(pos, goal, |p| p != goal && occupied.contains(&p))
+            .and_then(|path| path.first().copied())
+            .and_then(|next| Direction::toward(pos, next).map(Action::Move))
+    };
+
+    let action = match time.time_of_day() {
+        TimeOfDay::Night => {
+            if pos.chebyshev(home) <= 1 {
+                Action::Wait
+            } else {
+                path_step(home).unwrap_or(Action::Wait)
+            }
+        }
+        TimeOfDay::Dusk => {
+            if pos.chebyshev(square) > 5 && !rng.chance(30) {
+                path_step(square).unwrap_or(Action::Wait)
+            } else if rng.chance(65) {
+                Action::Wait
+            } else {
+                let dir = Direction::ALL[rng.below(8) as usize];
+                let to = pos.step(dir);
+                if free(to) && (to.chebyshev(square) <= 6 || to.chebyshev(square) < pos.chebyshev(square)) {
+                    Action::Move(dir)
+                } else {
+                    Action::Wait
+                }
+            }
+        }
+        TimeOfDay::Dawn | TimeOfDay::Day => {
+            if rng.chance(60) {
+                Action::Wait
+            } else {
+                let dir = Direction::ALL[rng.below(8) as usize];
+                let to = pos.step(dir);
+                if free(to) && (to.chebyshev(home) <= 5 || to.chebyshev(home) < pos.chebyshev(home)) {
+                    Action::Move(dir)
+                } else {
+                    Action::Wait
+                }
+            }
+        }
     };
     intent.0 = Some(action);
 }
@@ -388,7 +480,12 @@ pub fn resolve_intent(
         | Action::Give(..)
         | Action::AskAbout(_)
         | Action::Insult(_)
-        | Action::Recruit(_) => {}
+        | Action::Recruit(_)
+        | Action::Spar(_)
+        | Action::Train(_)
+        | Action::Threaten(_)
+        | Action::Dismiss(_)
+        | Action::ProposeBond(..) => {}
     }
 }
 
@@ -474,9 +571,26 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
         return;
     }
     let Some(combat) = world.get::<Combat>(attacker).copied() else { return };
-    // People remember who attacked them; peaceful folk fight back.
+    // People remember who attacked them; peaceful folk fight back; betrayal & harm spread.
+    let was_bonded = if let (Some(aid), Some(tid)) = (world.get::<StableId>(attacker).copied(), world.get::<StableId>(target).copied()) {
+        world.resource::<crate::social::SocialGraph>().get(tid, aid).is_some_and(|r| {
+            r.bonds.iter().any(|b| !matches!(b, crate::social::Bond::Enemy | crate::social::Bond::Nemesis | crate::social::Bond::Rival))
+        })
+    } else {
+        false
+    };
+    let target_neutral = world.get::<NeutralAi>(target).is_some();
     if crate::social::has_memory(world, target) {
         crate::social::remember(world, target, attacker, "attacked me", -15, true);
+        if was_bonded && let (Some(aid), Some(tid)) = (world.get::<StableId>(attacker).copied(), world.get::<StableId>(target).copied()) {
+            let mut graph = world.resource_mut::<crate::social::SocialGraph>();
+            graph.break_bond(tid, aid, crate::social::Bond::Friend);
+            graph.break_bond(tid, aid, crate::social::Bond::SwornSibling);
+            graph.bond(tid, aid, crate::social::Bond::Enemy);
+        }
+    }
+    if target_neutral || was_bonded {
+        crate::social::propagate_harm(world, attacker, target, false);
     }
     if world.get::<NeutralAi>(target).is_some() {
         world.entity_mut(target).remove::<NeutralAi>().insert(HostileAi);
@@ -541,6 +655,8 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
         && is_alive(world, killer)
     {
         cultivation::grant_insight(world, killer, entity);
+        crate::social::propagate_harm(world, killer, entity, true);
+        grant_rescue_gratitude(world, killer, entity);
     }
     crate::dungeon::on_creature_death(world, entity, killer);
     let (name, is_player) = label(world, entity);
@@ -553,6 +669,77 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
         push_log(world, "You die...");
     } else if seen {
         push_log(world, format!("{} dies.", capitalize(&name)));
+    }
+}
+
+/// Slaying a hostile creature that had threatened or hurt a nearby person earns a gratitude debt
+/// (`"saved my life"`, permanent) and improves standing with their faction.
+fn grant_rescue_gratitude(world: &mut World, killer: Entity, slain: Entity) {
+    let (Some(slain_pos), Some(slain_id)) = (world.get::<GridPos>(slain).copied(), world.get::<StableId>(slain).copied()) else {
+        return;
+    };
+    if world.get::<HostileAi>(slain).is_none() {
+        return;
+    }
+    let slain_faction = world.get::<Faction>(slain).map(|f| f.0.clone()).unwrap_or_default();
+    let now = world.resource::<GameTime>().ticks;
+    let fade = world.resource::<ContentRegistry>().rules.memory_fade_ticks;
+
+    let witnesses: Vec<(Entity, String, bool)> = {
+        let mut q = world.query_filtered::<(Entity, &StableId, &GridPos, &Faction, &Health), Without<Dead>>();
+        let graph = world.resource::<crate::social::SocialGraph>();
+        q.iter(world)
+            .filter(|(e, wid, pos, fac, hp)| {
+                *e != killer
+                    && *e != slain
+                    && fac.0 != slain_faction
+                    && pos.chebyshev(slain_pos) <= 6
+                    && crate::social::has_memory(world, *e)
+                    && (hp.current < hp.max
+                        || graph
+                            .get(**wid, slain_id)
+                            .is_some_and(|r| r.opinion(now, fade) < 0))
+            })
+            .map(|(e, _, _, fac, _)| (e, fac.0.clone(), world.get::<NeutralAi>(e).is_some() || world.get::<Companion>(e).is_some()))
+            .collect()
+    };
+
+    let killer_is_player = world.get::<DirectPlayerControl>(killer).is_some();
+    for (witness, fac, peaceful) in witnesses {
+        if !peaceful {
+            continue;
+        }
+        crate::social::remember(world, witness, killer, "saved my life", 35, false);
+        if killer_is_player {
+            crate::social::add_reputation(world, &fac, 5);
+        }
+        let (w_name, _) = label(world, witness);
+        push_log_seen(world, &[witness, killer], format!("{} owes you a debt of gratitude.", capitalize(&w_name)));
+    }
+}
+
+/// Trigger village gossip among nearby peaceful NPCs periodically.
+pub(crate) fn tick_settlement_gossip(world: &mut World) {
+    if !world.resource::<GameTime>().tick_of_day().is_multiple_of(10) {
+        return;
+    }
+    let Some(player) = world.query_filtered::<Entity, With<DirectPlayerControl>>().iter(world).next() else { return };
+    let pairs: Vec<(Entity, Entity)> = {
+        let mut q = world.query_filtered::<(Entity, &GridPos, &Faction), (With<NeutralAi>, Without<Dead>)>();
+        let folk: Vec<(Entity, GridPos, String)> = q.iter(world).map(|(e, p, f)| (e, *p, f.0.clone())).collect();
+        let mut out = Vec::new();
+        for (i, (e1, p1, f1)) in folk.iter().enumerate() {
+            for (e2, p2, f2) in folk.iter().skip(i + 1) {
+                if f1 == f2 && p1.chebyshev(*p2) <= 4 {
+                    out.push((*e1, *e2));
+                }
+            }
+        }
+        out
+    };
+    for (a, b) in pairs {
+        crate::social::gossip_between(world, a, b, player);
+        crate::social::gossip_between(world, b, a, player);
     }
 }
 

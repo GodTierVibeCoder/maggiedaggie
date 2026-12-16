@@ -783,7 +783,20 @@ fn default_topic() -> String {
 }
 
 /// Topics a `[[dialogue]]` entry can cover.
-pub const DIALOGUE_TOPICS: [&str; 5] = ["chat", "realm", "insulted", "recruit_yes", "recruit_no"];
+pub const DIALOGUE_TOPICS: [&str; 12] = [
+    "chat",
+    "realm",
+    "insulted",
+    "recruit_yes",
+    "recruit_no",
+    "spar",
+    "train",
+    "threaten_yield",
+    "threaten_defy",
+    "oath_yes",
+    "oath_no",
+    "dismiss",
+];
 
 /// A personality trait (`[[personality_trait]]`). People get two, rolled at birth.
 #[derive(Debug, Clone, Deserialize)]

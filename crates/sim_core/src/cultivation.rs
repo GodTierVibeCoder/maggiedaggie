@@ -101,7 +101,7 @@ pub fn hostile_in_view(world: &mut World, actor: Entity) -> Option<String> {
 /// Can meditation (or insight) still raise this creature's progress?
 /// Earlier stages always can (with a method); the last stage only if the method can reach the
 /// next realm, and only until it is full (the bottleneck).
-fn can_progress(world: &World, actor: Entity) -> bool {
+pub(crate) fn can_progress(world: &World, actor: Entity) -> bool {
     if root_percent(world, actor) == 0 {
         return false;
     }
@@ -118,7 +118,7 @@ fn can_progress(world: &World, actor: Entity) -> bool {
 }
 
 /// Add progress, advancing through stages automatically. Logs stage-ups and the bottleneck.
-fn add_progress(world: &mut World, actor: Entity, amount: u32) {
+pub(crate) fn add_progress(world: &mut World, actor: Entity, amount: u32) {
     let Some(realm) = world
         .get::<Cultivation>(actor)
         .and_then(|c| world.resource::<ContentRegistry>().realms.get(&c.realm).cloned())

@@ -42,6 +42,8 @@ pub struct ProfileView {
     pub from_player: Option<RelationView>,
     /// Other people this person has history with: (name, feelings), strongest first.
     pub relations: Vec<(String, RelationView)>,
+    /// Faction reputations ("face"), for the protagonist's profile.
+    pub reputation: Vec<(String, i32)>,
 }
 
 impl Simulation {
@@ -64,6 +66,11 @@ impl Simulation {
             .take(8)
             .map(|(other, view)| (self.known_name(other).unwrap_or_else(|| "someone".to_string()), view))
             .collect();
+        let reputation = if is_player {
+            world.resource::<crate::social::Reputation>().0.iter().map(|(f, v)| (f.clone(), *v)).collect()
+        } else {
+            Vec::new()
+        };
         Some(ProfileView {
             entity: who,
             id,
@@ -91,6 +98,7 @@ impl Simulation {
             toward_player: player_id.filter(|_| !is_player).and_then(|p| self.relation(id, p)),
             from_player: player_id.filter(|_| !is_player).and_then(|p| self.relation(p, id)),
             relations,
+            reputation,
         })
     }
 }

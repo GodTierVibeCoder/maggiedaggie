@@ -67,6 +67,7 @@ pub enum MenuCommand {
     OpenSystem,
     OpenProfile(Entity),
     BeginGive(Entity),
+    BeginBond(Entity),
     Close,
 }
 
@@ -282,7 +283,14 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
                     format!("   {weapon}   Armor {}   Load {:.1}/{:.1}", inv.armor, inv.weight, inv.capacity)
                 })
                 .unwrap_or_default();
-            format!("{}   HP {hp}/{max}{gear}   Turn {}   {biome}   seed {}", capitalize(&p.name), time.ticks, game.seed)
+            format!(
+                "{}   HP {hp}/{max}{gear}   Day {} ({})   Turn {}   {biome}   seed {}",
+                capitalize(&p.name),
+                time.day(),
+                time.time_of_day().label(),
+                time.ticks,
+                game.seed
+            )
                 + &cultivation_line(game, p.entity)
         }
         None => format!("No one to control.   Turn {}   {biome}", time.ticks),
@@ -507,6 +515,17 @@ pub fn build_profile(game: &mut Game, target: Entity) -> Option<ProfileSnapshot>
     }
     lines.push((format!("Weapon: {}", profile.weapon.clone().unwrap_or_else(|| "bare hands".to_string())), text));
     lines.push((format!("Allegiance: {}", profile.faction.replace('_', " ")), dim));
+    if !profile.reputation.is_empty() {
+        let standing: Vec<String> = profile
+            .reputation
+            .iter()
+            .filter(|(_, v)| *v != 0)
+            .map(|(f, v)| format!("{} {:+}", f.replace('_', " "), v))
+            .collect();
+        if !standing.is_empty() {
+            lines.push((format!("Standing: {}", standing.join(", ")), highlight));
+        }
+    }
     if !profile.badges.is_empty() {
         let badges: Vec<String> = profile.badges.iter().map(|b| format!("[{b}]")).collect();
         lines.push((format!("Marks of deviation: {}", badges.join(" ")), danger));
@@ -629,7 +648,16 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
                 items.push(MenuItem::new(format!("Ask {} about the realm", c.name), MenuCommand::Act(Action::AskAbout(c.entity))));
                 items.push(MenuItem::new(format!("Give {} something...", c.name), MenuCommand::BeginGive(c.entity)));
-                items.push(MenuItem::new(format!("Invite {} to travel with you", c.name), MenuCommand::Act(Action::Recruit(c.entity))));
+                items.push(MenuItem::new(format!("Spar with {}", c.name), MenuCommand::Act(Action::Spar(c.entity))));
+                items.push(MenuItem::new(format!("Train with {}", c.name), MenuCommand::Act(Action::Train(c.entity))));
+                items.push(MenuItem::new(format!("Propose bond with {}...", c.name), MenuCommand::BeginBond(c.entity)));
+                let is_companion = game.sim.profile(c.entity).is_some_and(|p| p.companion);
+                if is_companion {
+                    items.push(MenuItem::new(format!("Part ways with {}", c.name), MenuCommand::Act(Action::Dismiss(c.entity))));
+                } else {
+                    items.push(MenuItem::new(format!("Invite {} to travel with you", c.name), MenuCommand::Act(Action::Recruit(c.entity))));
+                }
+                items.push(MenuItem::new(format!("Threaten {}", c.name), MenuCommand::Act(Action::Threaten(c.entity))));
                 items.push(MenuItem::new(format!("Insult {}", c.name), MenuCommand::Act(Action::Insult(c.entity))));
             }
             let label = if c.hostile { format!("Attack {}", c.name) } else { format!("Attack {} (they are peaceful)", c.name) };
@@ -875,6 +903,17 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 return;
             }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::BeginBond(target) => {
+            use sim_core::social::Bond;
+            let entries = vec![
+                MenuItem::new("Become friends", MenuCommand::Act(Action::ProposeBond(target, Bond::Friend))),
+                MenuItem::new("Swear sibling oath", MenuCommand::Act(Action::ProposeBond(target, Bond::SwornSibling))),
+                MenuItem::new("Ask them to be your master", MenuCommand::Act(Action::ProposeBond(target, Bond::Master))),
+                MenuItem::new("Take them as your disciple", MenuCommand::Act(Action::ProposeBond(target, Bond::Disciple))),
+                MenuItem::new("Cancel", MenuCommand::Close),
+            ];
             ui.menu = Some(ContextMenu::new(None, None, entries));
         }
         MenuCommand::Close => {}

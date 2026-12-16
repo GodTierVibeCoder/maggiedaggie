@@ -39,7 +39,14 @@ fn opinion(world: &World, holder: Entity, about: Entity) -> i32 {
     let (Some(s), Some(l)) = (world.get::<StableId>(holder), world.get::<StableId>(about)) else { return 0 };
     let now = world.resource::<crate::systems::GameTime>().ticks;
     let fade = world.resource::<ContentRegistry>().rules.memory_fade_ticks;
-    world.resource::<crate::social::SocialGraph>().get(*s, *l).map_or(0, |r| r.opinion(now, fade))
+    let personal = world.resource::<crate::social::SocialGraph>().get(*s, *l).map_or(0, |r| r.opinion(now, fade));
+    let rep = if world.get::<DirectPlayerControl>(about).is_some() {
+        let faction = world.get::<Faction>(holder).map(|f| f.0.as_str()).unwrap_or_default();
+        crate::social::reputation_of(world, faction) / 4
+    } else {
+        0
+    };
+    (personal + rep).clamp(-crate::social::OPINION_LIMIT, crate::social::OPINION_LIMIT)
 }
 
 /// How `speaker` feels about `listener`, as a mood.
@@ -108,6 +115,11 @@ pub fn resolve_social_intent(world: &mut World) {
         Action::AskAbout(target) => ask_about(world, actor, target),
         Action::Insult(target) => insult(world, actor, target),
         Action::Recruit(target) => recruit(world, actor, target),
+        Action::Spar(target) => spar(world, actor, target),
+        Action::Train(target) => train(world, actor, target),
+        Action::Threaten(target) => threaten(world, actor, target),
+        Action::Dismiss(target) => dismiss(world, actor, target),
+        Action::ProposeBond(target, bond) => propose_bond(world, actor, target, bond),
         _ => unreachable!("filtered by is_social_action"),
     };
     match result {
@@ -249,14 +261,325 @@ fn give(world: &mut World, actor: Entity, item: Entity, target: Entity) -> Resul
         if opinion > 0 {
             crate::social::remember(world, target, actor, &format!("gave me a {}", def.name), opinion, true);
         }
+        // Injured peaceful people immediately take gifted healing medicine, earning deep gratitude if badly hurt.
+        let mut rescued = false;
+        if let Some(use_eff) = &def.on_use
+            && use_eff.heal > 0
+            && world.get::<HostileAi>(target).is_none()
+            && let Some(mut hp) = world.get_mut::<Health>(target)
+            && hp.current < hp.max
+        {
+            let badly_wounded = hp.current * 2 <= hp.max;
+            hp.current = (hp.current + use_eff.heal).min(hp.max);
+            if use_eff.consumed {
+                if let Some(mut inv) = world.get_mut::<Inventory>(target) {
+                    inv.items.retain(|i| *i != item);
+                }
+                world.despawn(item);
+            }
+            if badly_wounded {
+                rescued = true;
+                crate::social::remember(world, target, actor, "saved my life", 35, false);
+                if world.get::<DirectPlayerControl>(actor).is_some()
+                    && let Some(fac) = world.get::<Faction>(target).map(|f| f.0.clone())
+                {
+                    crate::social::add_reputation(world, &fac, 5);
+                }
+            }
+        }
         if world.get::<HostileAi>(target).is_none() {
-            text.push_str(match opinion {
-                0 => " They don't seem to want it.",
-                1..=9 => " They nod their thanks.",
-                _ => " They look delighted.",
+            text.push_str(if rescued {
+                " They swallow it in relief — you saved their life."
+            } else {
+                match opinion {
+                    0 => " They don't seem to want it.",
+                    1..=9 => " They nod their thanks.",
+                    _ => " They look delighted.",
+                }
             });
         }
     }
     push_log_seen(world, &[actor, target], text);
+    Ok(())
+}
+
+fn realm_order(world: &World, e: Entity) -> u32 {
+    let reg = world.resource::<ContentRegistry>();
+    world.get::<Cultivation>(e).and_then(|c| reg.realms.get(&c.realm)).map_or(0, |r| r.order)
+}
+
+fn combat_power(world: &World, e: Entity) -> i32 {
+    let order = realm_order(world, e) as i32;
+    let max_hp = world.get::<Health>(e).map_or(10, |h| h.max);
+    let weapon_max = items_weapon_max(world, e);
+    order * 25 + max_hp + weapon_max * 2
+}
+
+fn items_weapon_max(world: &World, e: Entity) -> i32 {
+    crate::items::wielded_weapon(world, e)
+        .map(|(_, _, dmg)| dmg.max)
+        .or_else(|| world.get::<Combat>(e).map(|c| c.damage.max))
+        .unwrap_or(2)
+}
+
+fn non_hostile_person(world: &World, actor: Entity, target: Entity) -> Result<(), String> {
+    person_in_reach(world, actor, target)?;
+    if world.get::<HostileAi>(target).is_some() {
+        let (name, _) = label(world, target);
+        return Err(format!("{} wants blood, not words.", capitalize(&name)));
+    }
+    Ok(())
+}
+
+fn spar(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
+    non_hostile_person(world, actor, target)?;
+    let (name, _) = label(world, target);
+    if opinion(world, target, actor) < -10 {
+        return Err(format!("{} refuses to cross blades with you.", capitalize(&name)));
+    }
+    let a_floor = world.get::<Health>(actor).map_or(1, |h| (h.max / 4).max(1));
+    let t_floor = world.get::<Health>(target).map_or(1, |h| (h.max / 4).max(1));
+    if world.get::<Health>(actor).is_some_and(|h| h.current <= a_floor) {
+        return Err("You are too hurt to spar safely.".to_string());
+    }
+    if world.get::<Health>(target).is_some_and(|h| h.current <= t_floor) {
+        return Err(format!("{} is too winded to spar right now.", capitalize(&name)));
+    }
+
+    let a_pow = items_weapon_max(world, actor).max(1);
+    let t_pow = items_weapon_max(world, target).max(1);
+    let a_hit = world.resource_mut::<SimRng>().range_inclusive(1, a_pow);
+    let t_hit = world.resource_mut::<SimRng>().range_inclusive(1, t_pow);
+    if let Some(mut h) = world.get_mut::<Health>(target) {
+        h.current = (h.current - a_hit).max(t_floor);
+    }
+    if let Some(mut h) = world.get_mut::<Health>(actor) {
+        h.current = (h.current - t_hit).max(a_floor);
+    }
+
+    let insight = 6 + realm_order(world, target) * 4;
+    if crate::cultivation::can_progress(world, actor) {
+        crate::cultivation::add_progress(world, actor, insight);
+    }
+    if crate::cultivation::can_progress(world, target) {
+        crate::cultivation::add_progress(world, target, 4);
+    }
+    if crate::social::has_memory(world, target) {
+        crate::social::remember(world, target, actor, "sparred with me", 6, true);
+    }
+    push_log_seen(world, &[actor, target], format!("You exchange guarded blows with {name} and pause cleanly (+{insight} insight)."));
+    say(world, target, actor, "spar");
+
+    // Proud or ambitious sparring partners may claim a rivalry; warm friends bond closer.
+    if let (Some(aid), Some(tid)) = (world.get::<StableId>(actor).copied(), world.get::<StableId>(target).copied()) {
+        let traits = traits_of(world, target);
+        let proud_or_ambitious = traits.iter().any(|t| matches!(t.id.as_str(), "proud" | "ambitious"));
+        let op = opinion(world, target, actor);
+        let has_rival = world
+            .resource::<crate::social::SocialGraph>()
+            .get(tid, aid)
+            .is_some_and(|r| r.bonds.contains(&crate::social::Bond::Rival));
+        if proud_or_ambitious && !has_rival && op < 30 {
+            crate::social::note_names(world, &[actor, target]);
+            world.resource_mut::<crate::social::SocialGraph>().bond(tid, aid, crate::social::Bond::Rival);
+            push_log_seen(world, &[actor, target], format!("{} eyes your sword work and declares you a rival.", capitalize(&name)));
+        }
+    }
+    Ok(())
+}
+
+fn train(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
+    non_hostile_person(world, actor, target)?;
+    let (name, _) = label(world, target);
+    let bonded = if let (Some(aid), Some(tid)) = (world.get::<StableId>(actor).copied(), world.get::<StableId>(target).copied()) {
+        world
+            .resource::<crate::social::SocialGraph>()
+            .get(tid, aid)
+            .is_some_and(|r| !r.bonds.is_empty())
+    } else {
+        false
+    };
+    let companion = world.get::<Companion>(target).is_some();
+    if !bonded && !companion && opinion(world, target, actor) < 25 {
+        return Err(format!("{} won't train closely with a stranger (needs +25 opinion or a bond).", capitalize(&name)));
+    }
+
+    let actor_order = realm_order(world, actor);
+    let target_order = realm_order(world, target);
+    let gain = if target_order >= actor_order {
+        10 + (target_order + 1) * 5
+    } else {
+        8
+    };
+    if crate::cultivation::can_progress(world, actor) {
+        crate::cultivation::add_progress(world, actor, gain);
+    }
+    if crate::cultivation::can_progress(world, target) {
+        crate::cultivation::add_progress(world, target, 8 + actor_order * 2);
+    }
+
+    // Attempt to pass along an unknown technique the partner knows and actor qualifies for.
+    let mut learned: Option<String> = None;
+    let candidates: Vec<(String, String)> = {
+        let reg = world.resource::<ContentRegistry>();
+        let know_a = world.get::<Techniques>(actor).map(|t| t.0.clone()).unwrap_or_default();
+        let know_t = world.get::<Techniques>(target).map(|t| t.0.clone()).unwrap_or_default();
+        know_t
+            .into_iter()
+            .filter(|id| !know_a.contains(id))
+            .filter(|id| {
+                reg.techniques
+                    .get(id)
+                    .and_then(|d| d.min_realm.as_ref())
+                    .and_then(|r| reg.realms.get(r))
+                    .is_none_or(|r| r.order <= actor_order)
+            })
+            .filter_map(|id| reg.techniques.get(&id).map(|d| (id, d.name.clone())))
+            .collect()
+    };
+    if !candidates.is_empty() && world.resource_mut::<SimRng>().chance(35) {
+        let picked = world.resource_mut::<SimRng>().pick_weighted(&candidates, |_| 1).cloned();
+        if let Some((tid, tname)) = picked
+            && let Some(mut tech) = world.get_mut::<Techniques>(actor)
+        {
+            tech.0.push(tid);
+            learned = Some(tname);
+        }
+    }
+
+    if crate::social::has_memory(world, target) {
+        crate::social::remember(world, target, actor, "trained together", 5, true);
+    }
+    say(world, target, actor, "train");
+    if let Some(tname) = learned {
+        push_log_seen(world, &[actor, target], format!("Training with {name} reveals the {tname} technique!"));
+    } else {
+        push_log_seen(world, &[actor, target], format!("You trade cultivation insights with {name} (+{gain} progress)."));
+    }
+    Ok(())
+}
+
+fn threaten(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
+    non_hostile_person(world, actor, target)?;
+    let (name, _) = label(world, target);
+    let actor_power = combat_power(world, actor);
+    let target_power = combat_power(world, target);
+    let traits = traits_of(world, target);
+    let faction = world.get::<Faction>(target).map(|f| f.0.clone()).unwrap_or_default();
+
+    if actor_power >= target_power + 5 {
+        // Surrenders a carried item if they have one.
+        let taken = world.get_mut::<Inventory>(target).and_then(|mut inv| (!inv.items.is_empty()).then(|| inv.items.remove(0)));
+        if let Some(item) = taken {
+            if let Some(mut inv) = world.get_mut::<Inventory>(actor) {
+                inv.items.push(item);
+            }
+            let item_name = crate::items::display_name(world, item);
+            push_log_seen(world, &[actor, target], format!("{} flinches and hands over the {item_name}.", capitalize(&name)));
+        } else {
+            push_log_seen(world, &[actor, target], format!("{} backs down quietly with empty pockets.", capitalize(&name)));
+        }
+        say(world, target, actor, "threaten_yield");
+        if crate::social::has_memory(world, target) {
+            crate::social::remember(world, target, actor, "extorted me", -25, true);
+        }
+        if world.get::<DirectPlayerControl>(actor).is_some() {
+            crate::social::add_reputation(world, &faction, -8);
+        }
+    } else {
+        say(world, target, actor, "threaten_defy");
+        if crate::social::has_memory(world, target) {
+            crate::social::remember(world, target, actor, "tried to intimidate me", -15, true);
+        }
+        if world.get::<DirectPlayerControl>(actor).is_some() {
+            crate::social::add_reputation(world, &faction, -5);
+        }
+        let threshold = traits.iter().filter(|t| t.anger_threshold != 0).map(|t| t.anger_threshold).max().unwrap_or(-20);
+        if opinion(world, target, actor) <= threshold && world.get::<NeutralAi>(target).is_some() {
+            world.entity_mut(target).remove::<NeutralAi>().insert(HostileAi);
+            push_log_seen(world, &[target], format!("{} refuses to be bullied and draws on you!", capitalize(&name)));
+        }
+    }
+    Ok(())
+}
+
+fn dismiss(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
+    if !alive(world, target) || !adjacent(world, actor, target) {
+        return Err("There's no one close enough.".to_string());
+    }
+    let actor_id = world.get::<StableId>(actor).map_or(0, |id| id.0);
+    let is_mine = world.get::<Companion>(target).is_some_and(|c| c.leader == actor_id);
+    if !is_mine {
+        let (name, _) = label(world, target);
+        return Err(format!("{} isn't travelling under your banner.", capitalize(&name)));
+    }
+    let home = *world.get::<GridPos>(target).expect("adjacent entity has pos");
+    let orig_faction = world
+        .get::<CreatureKind>(target)
+        .and_then(|k| world.resource::<ContentRegistry>().creatures.get(&k.0))
+        .map(|d| d.faction.clone());
+    let mut e = world.entity_mut(target);
+    e.remove::<Companion>().insert((NeutralAi, Home(home)));
+    if let Some(f) = orig_faction {
+        e.insert(Faction(f));
+    }
+    say(world, target, actor, "dismiss");
+    let (name, _) = label(world, target);
+    push_log_seen(world, &[actor, target], format!("{} parts ways with you.", capitalize(&name)));
+    Ok(())
+}
+
+fn propose_bond(world: &mut World, actor: Entity, target: Entity, bond: crate::social::Bond) -> Result<(), String> {
+    use crate::social::Bond;
+    non_hostile_person(world, actor, target)?;
+    let (name, _) = label(world, target);
+    let (Some(aid), Some(tid)) = (world.get::<StableId>(actor).copied(), world.get::<StableId>(target).copied()) else {
+        return Err("That bond cannot be sworn.".to_string());
+    };
+    let op = opinion(world, target, actor);
+    let a_order = realm_order(world, actor);
+    let t_order = realm_order(world, target);
+    let hostile_bond = world
+        .resource::<crate::social::SocialGraph>()
+        .get(tid, aid)
+        .is_some_and(|r| r.bonds.contains(&Bond::Enemy) || r.bonds.contains(&Bond::Nemesis));
+    if hostile_bond {
+        return Err(format!("Bad blood stands between you and {name}."));
+    }
+
+    let ok = match bond {
+        Bond::Friend => op >= 25,
+        Bond::SwornSibling => op >= 55,
+        // `actor` asks `target` to be actor's Master (`target` has higher/equal realm).
+        Bond::Master => op >= 40 && t_order >= a_order,
+        // `actor` asks `target` to become actor's Disciple (`actor` has higher/equal realm).
+        Bond::Disciple => op >= 40 && a_order >= t_order,
+        _ => false,
+    };
+    if !ok {
+        say(world, target, actor, "oath_no");
+        let hint = match bond {
+            Bond::Friend => "needs +25 opinion".to_string(),
+            Bond::SwornSibling => "needs +55 opinion".to_string(),
+            Bond::Master => format!("needs +40 opinion and {} at least your realm", name),
+            Bond::Disciple => "needs +40 opinion and your realm at least theirs".to_string(),
+            _ => "not ready".to_string(),
+        };
+        push_log_seen(world, &[actor, target], format!("{} declines for now ({hint}).", capitalize(&name)));
+        return Ok(());
+    }
+
+    crate::social::note_names(world, &[actor, target]);
+    // From actor's view: `bond` (so `a -> b` gets `bond`, `b -> a` gets reciprocal).
+    world.resource_mut::<crate::social::SocialGraph>().bond(aid, tid, bond);
+    let (reason, bonus) = match bond {
+        Bond::SwornSibling => ("swore an oath of kinship", 15),
+        Bond::Master => ("accepted me as their master", 12),
+        Bond::Disciple => ("took me as disciple", 12),
+        _ => ("acknowledged our friendship", 8),
+    };
+    crate::social::remember(world, target, actor, reason, bonus, false);
+    say(world, target, actor, "oath_yes");
+    push_log_seen(world, &[actor, target], format!("{} and you are now bound ({}).", capitalize(&name), bond.label()));
     Ok(())
 }

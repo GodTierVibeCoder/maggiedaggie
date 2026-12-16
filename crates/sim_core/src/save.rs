@@ -24,7 +24,7 @@ use std::fmt;
 use std::path::Path;
 
 /// Bumped whenever the save format changes incompatibly.
-pub const SAVE_VERSION: u32 = 3;
+pub const SAVE_VERSION: u32 = 4;
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +51,11 @@ pub enum RecordedAction {
     AskAbout { target: u64 },
     Insult { target: u64 },
     Recruit { target: u64 },
+    Spar { target: u64 },
+    Train { target: u64 },
+    Threaten { target: u64 },
+    Dismiss { target: u64 },
+    ProposeBond { target: u64, bond: crate::social::Bond },
 }
 
 fn stable(world: &World, e: Entity) -> u64 {
@@ -82,6 +87,11 @@ impl RecordedAction {
             Action::AskAbout(t) => Self::AskAbout { target: s(t) },
             Action::Insult(t) => Self::Insult { target: s(t) },
             Action::Recruit(t) => Self::Recruit { target: s(t) },
+            Action::Spar(t) => Self::Spar { target: s(t) },
+            Action::Train(t) => Self::Train { target: s(t) },
+            Action::Threaten(t) => Self::Threaten { target: s(t) },
+            Action::Dismiss(t) => Self::Dismiss { target: s(t) },
+            Action::ProposeBond(t, bond) => Self::ProposeBond { target: s(t), bond },
         }
     }
 
@@ -110,6 +120,11 @@ impl RecordedAction {
             Self::AskAbout { target } => Action::AskAbout(e(target)),
             Self::Insult { target } => Action::Insult(e(target)),
             Self::Recruit { target } => Action::Recruit(e(target)),
+            Self::Spar { target } => Action::Spar(e(target)),
+            Self::Train { target } => Action::Train(e(target)),
+            Self::Threaten { target } => Action::Threaten(e(target)),
+            Self::Dismiss { target } => Action::Dismiss(e(target)),
+            Self::ProposeBond { target, bond } => Action::ProposeBond(e(target), bond),
         }
     }
 }
@@ -224,6 +239,9 @@ pub struct SaveGame {
     /// Who thinks what of whom.
     #[serde(default)]
     pub social: crate::social::SocialGraph,
+    /// Player faction reputation.
+    #[serde(default)]
+    pub reputation: crate::social::Reputation,
 }
 
 #[derive(Debug)]
@@ -317,6 +335,7 @@ impl Simulation {
             stats: *world.resource::<crate::dungeon::RunStats>(),
             auto_collect: Some(world.resource::<crate::content::AutoCollectRules>().clone()),
             social: world.resource::<crate::social::SocialGraph>().clone(),
+            reputation: world.resource::<crate::social::Reputation>().clone(),
         }
     }
 
@@ -337,6 +356,7 @@ impl Simulation {
         world.insert_resource(save.dungeon.clone());
         world.insert_resource(save.stats);
         world.insert_resource(save.social.clone());
+        world.insert_resource(save.reputation.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }

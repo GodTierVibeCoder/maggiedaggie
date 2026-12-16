@@ -58,7 +58,27 @@ fn index_on_remove(mut world: DeferredWorld, ctx: HookContext) {
 pub(crate) fn install(world: &mut World) {
     world.insert_resource(StableIndex::default());
     world.insert_resource(SocialGraph::default());
+    world.insert_resource(Reputation::default());
     world.register_component_hooks::<StableId>().on_add(index_on_add).on_remove(index_on_remove);
+}
+
+/// Faction "face" / reputation held by the player's side (`-100..=100` per faction id).
+#[derive(Resource, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Reputation(pub BTreeMap<String, i32>);
+
+impl Reputation {
+    pub fn get(&self, faction: &str) -> i32 {
+        self.0.get(faction).copied().unwrap_or(0)
+    }
+
+    pub fn add(&mut self, faction: &str, delta: i32) {
+        if faction.is_empty() || delta == 0 {
+            return;
+        }
+        let next = (self.get(faction) + delta).clamp(-OPINION_LIMIT, OPINION_LIMIT);
+        self.0.insert(faction.to_string(), next);
+    }
 }
 
 /// A lasting kind of relationship, from the holder's point of view
@@ -237,6 +257,142 @@ pub(crate) fn note_names(world: &mut World, who: &[Entity]) {
     }
 }
 
+pub(crate) fn add_reputation(world: &mut World, faction: &str, delta: i32) {
+    world.resource_mut::<Reputation>().add(faction, delta);
+}
+
+pub(crate) fn reputation_of(world: &World, faction: &str) -> i32 {
+    world.resource::<Reputation>().get(faction)
+}
+
+/// Propagate assault or lethal feuds to anyone bonded with `victim` (family, sworn siblings,
+/// master/disciple, friends), and tarnish the offender's standing with `victim`'s faction.
+pub(crate) fn propagate_harm(world: &mut World, attacker: Entity, victim: Entity, fatal: bool) {
+    let (Some(att_id), Some(vic_id)) = (
+        world.get::<StableId>(attacker).copied(),
+        world.get::<StableId>(victim).copied(),
+    ) else {
+        return;
+    };
+    let attacker_is_player = world.get::<DirectPlayerControl>(attacker).is_some();
+    let victim_name = world.get::<crate::components::DisplayName>(victim).map_or_else(|| "someone".to_string(), |n| n.0.clone());
+    let victim_faction = world.get::<crate::components::Faction>(victim).map(|f| f.0.clone()).unwrap_or_default();
+    let victim_peaceful = world.get::<crate::components::NeutralAi>(victim).is_some()
+        || world.get::<crate::components::Companion>(victim).is_some();
+    let tick = world.resource::<GameTime>().ticks;
+
+    note_names(world, &[attacker, victim]);
+    if attacker_is_player && !victim_faction.is_empty() && (victim_peaceful || has_memory(world, victim)) {
+        add_reputation(world, &victim_faction, if fatal { -40 } else { -15 });
+    }
+
+    // Collect every bonded observer who cares about `victim`.
+    let observers: Vec<(StableId, Bond)> = {
+        let graph = world.resource::<SocialGraph>();
+        let mut out = Vec::new();
+        for (&obs_id, targets) in &graph.relations {
+            if obs_id == att_id.0 || obs_id == vic_id.0 {
+                continue;
+            }
+            if let Some(rel) = targets.get(&vic_id.0)
+                && let Some(bond) = rel.bonds.iter().copied().find(|b| !matches!(b, Bond::Enemy | Bond::Nemesis | Bond::Rival))
+            {
+                out.push((StableId(obs_id), bond));
+            }
+        }
+        out
+    };
+
+    let reason = if fatal {
+        format!("slew my {victim_name}")
+    } else {
+        format!("attacked my {victim_name}")
+    };
+    let weight = if fatal { -70 } else { -30 };
+    let mut angered = Vec::new();
+    {
+        let mut graph = world.resource_mut::<SocialGraph>();
+        for (obs_id, bond) in observers {
+            let text = if fatal {
+                format!("slew my {} {victim_name}", bond.label())
+            } else {
+                format!("harmed my {} {victim_name}", bond.label())
+            };
+            let _ = &reason;
+            graph.remember(obs_id, att_id, Memory { tick, reason: text, opinion: weight, fades: !fatal });
+            graph.break_bond(obs_id, att_id, Bond::Friend);
+            graph.break_bond(obs_id, att_id, Bond::SwornSibling);
+            graph.bond(obs_id, att_id, if fatal { Bond::Nemesis } else { Bond::Enemy });
+            angered.push(obs_id);
+        }
+    }
+
+    // Any live neutral relative/friend near the attacker immediately turns hostile on witness.
+    let index_entities: Vec<Entity> = {
+        let idx = world.resource::<StableIndex>();
+        angered.into_iter().filter_map(|id| idx.get(id)).collect()
+    };
+    for obs in index_entities {
+        if world.get::<crate::components::NeutralAi>(obs).is_some()
+            && let (Some(op), Some(ap)) = (
+                world.get::<crate::grid::GridPos>(obs),
+                world.get::<crate::grid::GridPos>(attacker),
+            )
+            && op.chebyshev(*ap) <= 10
+        {
+            world.entity_mut(obs).remove::<crate::components::NeutralAi>().insert(crate::components::HostileAi);
+        }
+    }
+}
+
+/// Share strong opinions about `subject` between two peaceful villagers standing nearby (gossip).
+pub(crate) fn gossip_between(world: &mut World, speaker: Entity, listener: Entity, subject: Entity) {
+    let (Some(sp_id), Some(li_id), Some(sub_id)) = (
+        world.get::<StableId>(speaker).copied(),
+        world.get::<StableId>(listener).copied(),
+        world.get::<StableId>(subject).copied(),
+    ) else {
+        return;
+    };
+    if sp_id == li_id || li_id == sub_id || sp_id == sub_id {
+        return;
+    }
+    let tick = world.resource::<GameTime>().ticks;
+    let fade = world.resource::<ContentRegistry>().rules.memory_fade_ticks;
+    let sub_name = world
+        .get::<crate::components::DisplayName>(subject)
+        .map_or_else(|| "that cultivator".to_string(), |n| n.0.clone());
+    let strongest = {
+        let graph = world.resource::<SocialGraph>();
+        let already = graph
+            .get(li_id, sub_id)
+            .is_some_and(|r| r.memories.iter().any(|m| m.reason.starts_with("heard tales of ")));
+        if already {
+            return;
+        }
+        graph
+            .get(sp_id, sub_id)
+            .and_then(|r| {
+                r.memories
+                    .iter()
+                    .map(|m| m.weight(tick, fade))
+                    .filter(|w| w.abs() >= 15)
+                    .max_by_key(|w| w.abs())
+            })
+    };
+    if let Some(w) = strongest {
+        let share = (w / 2).clamp(-20, 20);
+        if share != 0 {
+            note_names(world, &[speaker, listener, subject]);
+            world.resource_mut::<SocialGraph>().remember(
+                li_id,
+                sub_id,
+                Memory { tick, reason: format!("heard tales of {sub_name}"), opinion: share, fades: true },
+            );
+        }
+    }
+}
+
 /// Inspectable summary of one relationship, for UIs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelationView {
@@ -254,6 +410,10 @@ impl Simulation {
 
     pub fn social(&self) -> &SocialGraph {
         self.world().resource::<SocialGraph>()
+    }
+
+    pub fn reputation(&self) -> &Reputation {
+        self.world().resource::<Reputation>()
     }
 
     fn fade_ticks(&self) -> u64 {

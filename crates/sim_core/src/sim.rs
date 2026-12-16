@@ -223,7 +223,7 @@ impl Simulation {
         world.insert_resource(rules);
 
         let mut tick_schedule = Schedule::default();
-        tick_schedule.add_systems(grant_energy);
+        tick_schedule.add_systems((grant_energy, tick_settlement_gossip).chain());
 
         let mut turn_schedule = Schedule::default();
         turn_schedule.add_systems(

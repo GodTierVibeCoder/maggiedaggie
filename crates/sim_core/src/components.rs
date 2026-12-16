@@ -268,6 +268,16 @@ pub enum Action {
     Insult(Entity),
     /// Ask an adjacent person to travel and fight with you.
     Recruit(Entity),
+    /// Non-lethal martial duel with an adjacent peaceful person (stops at 25% HP).
+    Spar(Entity),
+    /// Train together with an ally/master/disciple (grants cultivation progress & may teach a technique).
+    Train(Entity),
+    /// Intimidate an adjacent peaceful person into surrendering something of value.
+    Threaten(Entity),
+    /// Part ways amicably with an adjacent companion.
+    Dismiss(Entity),
+    /// Propose a lasting bond (Friend, SwornSibling, Master, Disciple).
+    ProposeBond(Entity, crate::social::Bond),
 }
 
 impl Action {
@@ -283,7 +293,19 @@ impl Action {
     }
 
     pub fn is_social_action(&self) -> bool {
-        matches!(self, Action::Talk(_) | Action::Give(..) | Action::AskAbout(_) | Action::Insult(_) | Action::Recruit(_))
+        matches!(
+            self,
+            Action::Talk(_)
+                | Action::Give(..)
+                | Action::AskAbout(_)
+                | Action::Insult(_)
+                | Action::Recruit(_)
+                | Action::Spar(_)
+                | Action::Train(_)
+                | Action::Threaten(_)
+                | Action::Dismiss(_)
+                | Action::ProposeBond(..)
+        )
     }
 }
 

@@ -135,3 +135,63 @@ lines = [
   "I have fields to tend. Maybe if you'd done a little more for this village...",
   "You? I barely know your name.",
 ]
+
+# --- Sparring, Training, Intimidation, Bonds & Dismissal -------------------------------
+
+[[dialogue]]
+id = "spar_anyone"
+topic = "spar"
+lines = [
+  "Your footwork has spirit, {player}. Watch your left flank next time.",
+  "A clean bout teaches more than a month of swinging at air.",
+  "Not bad! Let's stop before either of us ruins good cloth.",
+]
+
+[[dialogue]]
+id = "train_anyone"
+topic = "train"
+lines = [
+  "Breathe through the dantian, let the meridians carry the strike without forcing it.",
+  "Focus your mind, {player}. Qi follows intent like water follows a ditch.",
+  "Again — slower this time, until the stance remembers itself.",
+]
+
+[[dialogue]]
+id = "threaten_yield_anyone"
+topic = "threaten_yield"
+lines = [
+  "Take it! Just keep that iron sheathed!",
+  "Easy, cultivator... nobody wants blood on the stones.",
+]
+
+[[dialogue]]
+id = "threaten_defy_anyone"
+topic = "threaten_defy"
+lines = [
+  "Do you think a rusty blade scares folk around {village}?",
+  "Save your threats for ghosts who care.",
+]
+
+[[dialogue]]
+id = "oath_yes_anyone"
+topic = "oath_yes"
+lines = [
+  "From this day on, my path walks beside yours, {player}.",
+  "By heaven and earth above {village}, I accept this bond.",
+]
+
+[[dialogue]]
+id = "oath_no_anyone"
+topic = "oath_no"
+lines = [
+  "Oaths bind deeper than steel, {player}. Let us earn that trust first.",
+  "Not yet. Time shows what a cultivator is truly made of.",
+]
+
+[[dialogue]]
+id = "dismiss_anyone"
+topic = "dismiss"
+lines = [
+  "Safe roads ahead, {player}. You know where to find me.",
+  "We've shared enough dust together. Until our paths cross again.",
+]

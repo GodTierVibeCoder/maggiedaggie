@@ -97,7 +97,7 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Save/load, end screens, settings; packaging + CI export of the Godot build
 - [x] Retire the Bevy client once at parity
 
-## M2 — People & Relationships
+## M2 — People & Relationships ✅
 - [x] Perception-filtered message log: only events the player can see, or sense with spiritual sense (`sense_radius` per realm), are reported
 - [x] Foundations: `StableId` → entity index (component hooks), directed social graph keyed by stable ids (memories with reasons that fade, reciprocal bonds), saved with the game; people remember who attacked them; save-completeness test (every component survives save/load); bandits now have personal names
 - [x] Character profile screen (`f`, or right-click any creature → "Profile of …") with a **detailed pixel-art portrait** (32×32 layered faces, `portraits.toml`, dedicated 32-color portrait palette), identity, cultivation, gear, deviation badges, and relationships with reasons
@@ -108,12 +108,12 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Personality traits, likes/dislikes (`personality_trait` TOML)
 - [x] Memory + opinion system: reasons with decay, fully inspectable (profile screen)
 - [x] Interaction menu: talk, ask about the realm, gift, insult, recruit
-- [ ] Interaction menu: spar, train, threaten, dismiss companion
-- [ ] Relationship types: friend, rival, sworn sibling (oath), master/disciple, enemy, nemesis
-- [ ] Debts of gratitude and grudges; feuds spread to family and sect
-- [ ] Face / reputation per faction; gossip
+- [x] Interaction menu: spar, train, threaten, dismiss companion
+- [x] Relationship types: friend, rival, sworn sibling (oath), master/disciple, enemy, nemesis
+- [x] Debts of gratitude and grudges; feuds spread to family and sect
+- [x] Face / reputation per faction; gossip
 - [x] Companions who follow, fight and travel between floors with you
-- [ ] Daily routines (work, sleep, gather)
+- [x] Daily routines (work, sleep, gather)
 
 ## M3 — Romance & Family
 - [ ] Attraction and compatibility; courtship actions; jealousy and rivals in love
