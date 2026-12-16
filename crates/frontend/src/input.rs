@@ -159,6 +159,10 @@ impl Frontend {
         })
     }
 
+    pub fn has_audio_cues(&self) -> bool {
+        !self.audio_cues.is_empty()
+    }
+
     pub fn drain_audio_cues(&mut self) -> Vec<&'static str> {
         self.audio_cues.drain(..).collect()
     }
@@ -181,7 +185,7 @@ impl Frontend {
                     self.audio_cues.push_back("breakthrough");
                 } else if txt.contains("tribulation") || txt.contains("lightning") {
                     self.audio_cues.push_back("tribulation");
-                } else if txt.contains("pouch") || txt.contains("pocket") {
+                } else if txt.contains("pouch") || txt.contains("pocket") || txt.contains("buy the ") || txt.contains("sell the ") {
                     self.audio_cues.push_back("coin");
                 } else if txt.contains("die") || txt.contains("deviation") || txt.contains("crippled") {
                     self.audio_cues.push_back("danger");
@@ -647,63 +651,7 @@ impl Frontend {
 
     /// Concise one-line hover summary for a map tile (returns empty if unexplored or bare terrain).
     pub fn hover_summary(&mut self, tx: i32, ty: i32) -> String {
-        let pos = GridPos::new(tx, ty);
-        if !self.game.sim.tile_map().in_bounds(pos) || !self.game.sim.is_explored(pos) {
-            return String::new();
-        }
-        let visible = self.game.sim.is_visible(pos);
-        let mut parts: Vec<String> = Vec::new();
-        if visible {
-            let views = self.game.sim.entity_views();
-            let mut creatures: Vec<String> = Vec::new();
-            let mut item_names: Vec<String> = Vec::new();
-            for v in views {
-                if v.pos != pos || !v.visible {
-                    continue;
-                }
-                if v.is_creature {
-                    if v.dead {
-                        creatures.push(format!("{} (corpse)", v.name));
-                    } else if let Some((hp, max)) = v.health {
-                        let tag = if v.is_player {
-                            " [You]"
-                        } else if v.hostile {
-                            " [Hostile]"
-                        } else {
-                            ""
-                        };
-                        creatures.push(format!("{}{tag} HP {hp}/{max}", v.name));
-                    } else {
-                        creatures.push(v.name);
-                    }
-                } else {
-                    item_names.push(v.name);
-                }
-            }
-            parts.extend(creatures);
-            if let Some(first) = item_names.first() {
-                if item_names.len() == 1 {
-                    parts.push(format!("Item: {first}"));
-                } else {
-                    parts.push(format!("Items: {first} (+{} more)", item_names.len() - 1));
-                }
-            }
-        }
-        for o in self.game.sim.overlay_views() {
-            if o.pos == pos {
-                parts.push(o.label);
-            }
-        }
-        match self.game.sim.tile_map().get(pos) {
-            sim_core::Tile::StairsDown => parts.push("Stairs down (>)".to_string()),
-            sim_core::Tile::StairsUp => parts.push("Stairs up (<)".to_string()),
-            _ => {}
-        }
-        if parts.is_empty() {
-            String::new()
-        } else {
-            format!("Hover ({tx},{ty}): {}", parts.join(" · "))
-        }
+        self.game.sim.hover_tile_summary(GridPos::new(tx, ty))
     }
 
     /// Trigger a HUD toolbar action cleanly, toggling matching open modals/panels.

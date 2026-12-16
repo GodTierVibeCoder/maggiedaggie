@@ -1541,8 +1541,8 @@ pub const REFERENCE_PALETTE: &str = "reference";
 // ---------------------------------------------------------------------------
 
 /// All loaded definitions, keyed by id. `BTreeMap` keeps iteration deterministic.
-#[derive(Resource, Debug, Clone, Default)]
-pub struct ContentRegistry {
+#[derive(Debug, Clone, Default)]
+pub struct ContentRegistryInner {
     pub items: BTreeMap<String, ItemDef>,
     pub creatures: BTreeMap<String, CreatureDef>,
     pub mutations: BTreeMap<String, MutationDef>,
@@ -1579,6 +1579,23 @@ pub struct ContentRegistry {
     pub factions: BTreeMap<String, FactionDef>,
     pub worlds: BTreeMap<String, WorldDef>,
     pub offices: BTreeMap<String, OfficeDef>,
+}
+
+/// Shared copy-on-write handle to loaded content so cloning across systems/worlds is O(1).
+#[derive(Resource, Debug, Clone, Default)]
+pub struct ContentRegistry(std::sync::Arc<ContentRegistryInner>);
+
+impl std::ops::Deref for ContentRegistry {
+    type Target = ContentRegistryInner;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for ContentRegistry {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        std::sync::Arc::make_mut(&mut self.0)
+    }
 }
 
 /// A single problem found while loading content.
@@ -1948,7 +1965,7 @@ impl ContentLoader {
     }
 
     fn merge(&mut self, origin: &str, file: ModFile) {
-        let reg = &mut self.registry;
+        let reg: &mut ContentRegistryInner = &mut self.registry;
         insert_defs(&mut reg.items, file.item, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.creatures, file.creature, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.mutations, file.mutation, origin, &mut reg.overrides, &mut self.errors);

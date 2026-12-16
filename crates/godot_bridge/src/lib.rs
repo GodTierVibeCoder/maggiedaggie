@@ -575,6 +575,9 @@ impl XianluSim {
     #[func]
     fn drain_audio_cues(&mut self) -> PackedStringArray {
         let Some(fe) = self.fe.as_mut() else { return PackedStringArray::new() };
+        if !fe.has_audio_cues() {
+            return PackedStringArray::new();
+        }
         let cues: Vec<GString> = fe.drain_audio_cues().into_iter().map(GString::from).collect();
         PackedStringArray::from(cues.as_slice())
     }

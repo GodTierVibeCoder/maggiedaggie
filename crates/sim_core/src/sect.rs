@@ -648,20 +648,39 @@ impl Simulation {
     }
 
     pub fn is_sect_mode(&self) -> bool {
-        self.world().iter_entities().any(|e| e.contains::<CommanderCursor>())
+        self.commander_cursor().is_some()
     }
 
     pub fn commander_cursor(&self) -> Option<Entity> {
-        self.world().iter_entities().find(|e| e.contains::<CommanderCursor>()).map(|e| e.id())
+        let cid = self.world().components().component_id::<CommanderCursor>()?;
+        self.world()
+            .archetypes()
+            .iter()
+            .filter(|a| a.contains(cid))
+            .flat_map(|a| a.entities().iter())
+            .next()
+            .map(|ae| ae.id())
     }
 
     /// Living entity currently designated Sect Patriarch (whether piloted or under ColonistAI).
     pub fn patriarch_entity(&self) -> Option<Entity> {
         let pid = self.world().resource::<SectState>().patriarch_id?;
-        self.world()
-            .iter_entities()
-            .find(|e| !e.contains::<Dead>() && e.get::<StableId>().is_some_and(|s| s.0 == pid))
-            .map(|e| e.id())
+        let sid_comp = self.world().components().component_id::<StableId>()?;
+        let dead_comp = self.world().components().component_id::<Dead>();
+        for arch in self
+            .world()
+            .archetypes()
+            .iter()
+            .filter(|a| a.contains(sid_comp) && dead_comp.is_none_or(|d| !a.contains(d)))
+        {
+            for ae in arch.entities() {
+                let e = ae.id();
+                if self.world().get::<StableId>(e).is_some_and(|s| s.0 == pid) {
+                    return Some(e);
+                }
+            }
+        }
+        None
     }
 
     /// Found a cultivation sect on the current floor/settlement, converting companions or
@@ -762,11 +781,9 @@ impl Simulation {
             let target = self
                 .patriarch_entity()
                 .or_else(|| {
-                    self.world()
-                        .iter_entities()
-                        .filter(|e| !e.contains::<Dead>() && e.contains::<ColonistAi>())
-                        .min_by_key(|e| e.get::<StableId>().map(|s| s.0))
-                        .map(|e| e.id())
+                    let w = self.world_mut();
+                    let mut q = w.query_filtered::<(Entity, &StableId), (With<ColonistAi>, Without<Dead>)>();
+                    q.iter(w).min_by_key(|(_, id)| **id).map(|(e, _)| e)
                 })
                 .ok_or("No living sect member remains to assume control.")?;
             let sid = self.world().get::<StableId>(target).map(|s| s.0);
@@ -785,12 +802,12 @@ impl Simulation {
             Ok(format!("Protagonist control restored ({name})."))
         } else {
             // Switch into Sect Mode (`CommanderCursor`).
-            let controller = self
-                .world()
-                .iter_entities()
-                .find(|e| e.contains::<DirectPlayerControl>())
-                .map(|e| e.id())
-                .ok_or("No active protagonist to hand to ColonistAI.")?;
+            let controller = {
+                let w = self.world_mut();
+                let mut q = w.query_filtered::<Entity, With<DirectPlayerControl>>();
+                q.iter(w).next()
+            }
+            .ok_or("No active protagonist to hand to ColonistAI.")?;
             let pos = self.world().get::<GridPos>(controller).copied().unwrap_or(GridPos::new(2, 2));
             let fac = self
                 .world()
@@ -933,36 +950,41 @@ impl Simulation {
         Ok(format!("{spawned} raiders spotted on the perimeter!"))
     }
 
-    pub fn sect_overview(&self) -> SectOverviewView {
+    pub fn sect_overview(&mut self) -> SectOverviewView {
         let state = self.world().resource::<SectState>().clone();
-        let jb = self.world().resource::<SettlementJobBoard>();
-        let mut facility_counts = BTreeMap::new();
-        for k in jb.facilities.values() {
-            *facility_counts.entry(k.label().to_string()).or_insert(0) += 1;
-        }
-        let mut disciples: Vec<DiscipleView> = self
-            .world()
-            .iter_entities()
-            .filter(|e| !e.contains::<Dead>())
-            .filter_map(|e| {
-                let c = e.get::<ColonistAi>()?;
-                let id = e.get::<StableId>()?.0;
-                let name = e.get::<DisplayName>().map_or_else(|| "Disciple".to_string(), |n| n.0.clone());
-                let realm = e.get::<Cultivation>().map_or_else(|| "Mortal".to_string(), |cl| cl.realm.clone());
-                let hp = e.get::<Health>().map_or((0, 0), |h| (h.current, h.max));
-                Some(DiscipleView {
-                    id,
-                    entity: e.id(),
-                    name,
+        let in_cursor_mode = self.is_sect_mode();
+        let facility_counts = {
+            let jb = self.world().resource::<SettlementJobBoard>();
+            let mut counts = BTreeMap::new();
+            for k in jb.facilities.values() {
+                *counts.entry(k.label().to_string()).or_insert(0) += 1;
+            }
+            counts
+        };
+        let mut disciples: Vec<DiscipleView> = {
+            let w = self.world_mut();
+            let mut q = w.query_filtered::<(
+                Entity,
+                &ColonistAi,
+                &StableId,
+                Option<&DisplayName>,
+                Option<&Cultivation>,
+                Option<&Health>,
+            ), Without<Dead>>();
+            q.iter(w)
+                .map(|(entity, c, id, dn, cl, hp)| DiscipleView {
+                    id: id.0,
+                    entity,
+                    name: dn.map_or_else(|| "Disciple".to_string(), |n| n.0.clone()),
                     rank: c.rank.label().to_string(),
                     job: c.job,
                     loyalty: c.loyalty,
-                    realm,
-                    hp,
+                    realm: cl.map_or_else(|| "Mortal".to_string(), |v| v.realm.clone()),
+                    hp: hp.map_or((0, 0), |h| (h.current, h.max)),
                 })
-            })
-            .collect();
+                .collect()
+        };
         disciples.sort_by_key(|d| d.id);
-        SectOverviewView { state, in_cursor_mode: self.is_sect_mode(), facility_counts, disciples }
+        SectOverviewView { state, in_cursor_mode, facility_counts, disciples }
     }
 }

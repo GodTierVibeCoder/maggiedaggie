@@ -10,12 +10,17 @@ param(
     [string]$TemplateExe = "",
     [switch]$Fast,
     [switch]$PruneTarget,
-    [switch]$NoShortcut
+    [switch]$NoShortcut,
+    [switch]$Itch
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+
+if ($Itch -and $Fast) {
+    throw "-Itch requires a release build; omit -Fast."
+}
 
 if (-not $GodotExe) { $GodotExe = $env:GODOT_EXE }
 if (-not $GodotExe) {
@@ -74,9 +79,12 @@ if ($consoleExe) {
 Copy-Item (Join-Path $root "target\$profileDir\godot_bridge.dll") (Join-Path $dest 'godot_bridge.dll') -Force
 
 # Godot project scenes, scripts, shader, icons (strip editor-only MCP plugin/autoload for standalone runtime).
-foreach ($f in @('main.tscn', 'main.gd', 'sfx.gd', 'palette.gdshader', 'icon.png', 'icon.ico', 'icon.svg')) {
+foreach ($f in @('main.tscn', 'palette.gdshader', 'icon.png', 'icon.ico', 'icon.svg')) {
     $src = Join-Path $root "godot\xianlu\$f"
     if (Test-Path $src) { Copy-Item $src (Join-Path $dest $f) -Force }
+}
+Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gd' | ForEach-Object {
+    Copy-Item $_.FullName (Join-Path $dest $_.Name) -Force
 }
 $gdext = @"
 [configuration]
@@ -119,6 +127,69 @@ if (-not $NoShortcut) {
             $link.Save()
         }
     }
+}
+
+if ($Itch) {
+    $itchDest = Join-Path $root 'dist\xianlu-itch'
+    $zipPath = Join-Path $root 'dist\xianlu-win64-alpha.zip'
+    $assetsDir = Join-Path $root 'dist\itch_assets'
+    if (Test-Path $itchDest) { Remove-Item $itchDest -Recurse -Force }
+    if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+    New-Item -ItemType Directory -Force -Path $itchDest | Out-Null
+    New-Item -ItemType Directory -Force -Path $assetsDir | Out-Null
+
+    # Clean player-only runtime binary + GDExtension (no console exe, no saves, no dev clutter).
+    Copy-Item $runtimeExe (Join-Path $itchDest 'xianlu.exe') -Force
+    Copy-Item (Join-Path $root "target\$profileDir\godot_bridge.dll") (Join-Path $itchDest 'godot_bridge.dll') -Force
+
+    foreach ($f in @('main.tscn', 'palette.gdshader', 'icon.png', 'icon.ico')) {
+        $src = Join-Path $root "godot\xianlu\$f"
+        if (Test-Path $src) { Copy-Item $src (Join-Path $itchDest $f) -Force }
+    }
+    Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gd' | ForEach-Object {
+        Copy-Item $_.FullName (Join-Path $itchDest $_.Name) -Force
+    }
+
+    $itchGdext = @"
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.1
+reloadable = false
+
+[libraries]
+windows.debug.x86_64 = "res://godot_bridge.dll"
+windows.release.x86_64 = "res://godot_bridge.dll"
+"@
+    [System.IO.File]::WriteAllText((Join-Path $itchDest 'xianlu.gdextension'), $itchGdext, [System.Text.UTF8Encoding]::new($false))
+
+    $itchProj = [System.IO.File]::ReadAllText((Join-Path $root 'godot\xianlu\project.godot'))
+    $itchProj = $itchProj -replace 'config/name="xianlu"', 'config/name="Xianlu"'
+    $itchProj = [System.Text.RegularExpressions.Regex]::Replace($itchProj, '\[autoload\]\r?\n\r?\n?GodotAntigravityRuntime=.*\r?\n?', '')
+    $itchProj = [System.Text.RegularExpressions.Regex]::Replace($itchProj, '\[editor_plugins\]\r?\n\r?\n?enabled=.*\r?\n?', '')
+    [System.IO.File]::WriteAllText((Join-Path $itchDest 'project.godot'), $itchProj, [System.Text.UTF8Encoding]::new($false))
+
+    $itchGodot = Join-Path $itchDest '.godot'
+    New-Item -ItemType Directory -Force -Path $itchGodot | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $itchGodot 'extension_list.cfg'), "res://xianlu.gdextension`n", [System.Text.UTF8Encoding]::new($false))
+
+    robocopy (Join-Path $root 'mods') (Join-Path $itchDest 'mods') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "copying mods to itch package failed ($LASTEXITCODE)" }
+
+    Copy-Item (Join-Path $root 'docs\ITCH_README.txt') (Join-Path $itchDest 'README.txt') -Force
+    Copy-Item (Join-Path $root 'docs\ROADMAP_PUBLIC.md') (Join-Path $itchDest 'ROADMAP.md') -Force
+    Copy-Item (Join-Path $root 'docs\PLAYING.md') (Join-Path $itchDest 'PLAYING.md') -Force
+    Copy-Item (Join-Path $root 'docs\MODDING.md') (Join-Path $itchDest 'MODDING.md') -Force
+    [System.IO.File]::WriteAllText((Join-Path $itchDest 'BUILD.txt'), "Xianlu Early Alpha ($buildLabel)`n", [System.Text.UTF8Encoding]::new($false))
+
+    Compress-Archive -Path (Join-Path $itchDest '*') -DestinationPath $zipPath -CompressionLevel Optimal
+    foreach ($cover in @('itch_cover_630x500.png', 'itch_cover_1260x1000.png')) {
+        $cs = Join-Path $root "art\$cover"
+        if (Test-Path $cs) { Copy-Item $cs (Join-Path $assetsDir $cover) -Force }
+    }
+    $zipInfo = Get-Item $zipPath
+    $zipMb = [Math]::Round($zipInfo.Length / 1MB, 2)
+    Write-Host "Packaged clean itch.io release -> $itchDest"
+    Write-Host "Compressed archive -> $zipPath ($zipMb MB / $($zipInfo.Length) bytes)"
 }
 
 if ($PruneTarget) {

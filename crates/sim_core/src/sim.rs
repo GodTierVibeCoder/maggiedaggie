@@ -632,6 +632,28 @@ impl Simulation {
             };
             let mut e = self.world.entity_mut(creature);
             e.insert((persona, PersonalityTraits(traits), RomancePref::default()));
+            if !player_controlled && def.ai == AiKind::Neutral {
+                let mut purse = Wallet::default();
+                match def.id.as_str() {
+                    "herbalist" | "blacksmith" => {
+                        purse.copper = rng.range_inclusive(35, 75) as u64;
+                        purse.low_stones = rng.range_inclusive(2, 4) as u32;
+                    }
+                    "sect_elder" => {
+                        purse.copper = rng.range_inclusive(50, 90) as u64;
+                        purse.low_stones = rng.range_inclusive(4, 7) as u32;
+                        purse.mid_stones = 1;
+                    }
+                    "village_elder" | "sect_disciple" => {
+                        purse.copper = rng.range_inclusive(25, 55) as u64;
+                        purse.low_stones = rng.range_inclusive(1, 2) as u32;
+                    }
+                    _ => {
+                        purse.copper = rng.range_inclusive(12, 30) as u64;
+                    }
+                }
+                e.insert(purse);
+            }
             if let Some(root) = root {
                 e.insert(SpiritRoot(root));
             }
@@ -868,6 +890,14 @@ impl Simulation {
         self.world.get::<Wallet>(who)
     }
 
+    pub fn can_trade_with(&self, buyer: Entity, merchant: Entity) -> bool {
+        crate::interact::can_trade_entities(&self.world, buyer, merchant)
+    }
+
+    pub fn trade_view(&self, buyer: Entity, merchant: Entity) -> Option<crate::interact::TradeView> {
+        crate::interact::trade_view_for(&self.world, buyer, merchant)
+    }
+
     // -----------------------------------------------------------------------
     // Turn loop
     // -----------------------------------------------------------------------
@@ -970,8 +1000,10 @@ impl Simulation {
     fn advance_internal(&mut self, stop_after_player_step: bool, taken_step: &mut bool) -> AdvanceOutcome {
         let has_controller = self
             .world
-            .iter_entities()
-            .any(|e| e.contains::<DirectPlayerControl>() || e.contains::<crate::sect::CommanderCursor>());
+            .query_filtered::<(), Or<(With<DirectPlayerControl>, With<crate::sect::CommanderCursor>)>>()
+            .iter(&self.world)
+            .next()
+            .is_some();
         for _ in 0..MAX_TURNS_PER_ADVANCE {
             self.vision_schedule.run(&mut self.world);
             if self.all_players_dead() {
@@ -1084,10 +1116,12 @@ impl Simulation {
 
     fn all_players_dead(&mut self) -> bool {
         if self.is_sect_mode() {
-            return !self
+            return self
                 .world
-                .iter_entities()
-                .any(|e| !e.contains::<Dead>() && e.contains::<crate::sect::ColonistAi>());
+                .query_filtered::<(), (With<crate::sect::ColonistAi>, Without<Dead>)>()
+                .iter(&self.world)
+                .next()
+                .is_none();
         }
         let mut players = self.world.query_filtered::<Has<Dead>, With<DirectPlayerControl>>();
         let mut any = false;
@@ -1207,6 +1241,104 @@ impl Simulation {
             }
         }
         out
+    }
+
+    /// Concise one-line hover summary for a map tile (O(tile) without cloning the whole world).
+    pub fn hover_tile_summary(&mut self, pos: GridPos) -> String {
+        if !self.tile_map().in_bounds(pos) || !self.is_explored(pos) {
+            return String::new();
+        }
+        let mut parts: Vec<String> = Vec::new();
+        if self.is_visible(pos) {
+            let cursor_e = self.commander_cursor();
+            let player_faction = self.player().and_then(|p| self.world.get::<Faction>(p).cloned());
+            let mut q = self.world.query::<(
+                Entity,
+                &StableId,
+                &GridPos,
+                &DisplayName,
+                Option<&Health>,
+                Option<&Faction>,
+                Has<DirectPlayerControl>,
+                Has<CreatureKind>,
+                Has<Dead>,
+                Has<HostileAi>,
+            )>();
+            let mut rows: Vec<(bool, StableId, String)> = q
+                .iter(&self.world)
+                .filter(|(_, _, p, ..)| **p == pos)
+                .map(|(e, sid, _, dn, hp, fac, is_p, is_creature, dead, hostile_ai)| {
+                    let is_player = is_p || cursor_e == Some(e);
+                    let summary = if is_creature {
+                        if dead {
+                            format!("{} (corpse)", dn.0)
+                        } else if let Some(h) = hp {
+                            let hostile = match (fac, &player_faction) {
+                                (Some(f), Some(pf)) => !is_p && hostile_ai && f != pf,
+                                _ => false,
+                            };
+                            let tag = if is_player {
+                                " [You]"
+                            } else if hostile {
+                                " [Hostile]"
+                            } else {
+                                ""
+                            };
+                            format!("{}{tag} HP {}/{}", dn.0, h.current, h.max)
+                        } else {
+                            dn.0.clone()
+                        }
+                    } else {
+                        dn.0.clone()
+                    };
+                    (is_creature, *sid, summary)
+                })
+                .collect();
+            rows.sort_by_key(|(is_creature, sid, _)| (*is_creature, *sid));
+            let mut item_names: Vec<String> = Vec::new();
+            for (is_creature, _, summary) in rows {
+                if is_creature {
+                    parts.push(summary);
+                } else {
+                    item_names.push(summary);
+                }
+            }
+            if let Some(first) = item_names.first() {
+                if item_names.len() == 1 {
+                    parts.push(format!("Item: {first}"));
+                } else {
+                    parts.push(format!("Items: {first} (+{} more)", item_names.len() - 1));
+                }
+            }
+        }
+        if let Some(cell) = self.world.resource::<crate::surfaces::SurfaceMap>().get(pos)
+            && (self.is_visible(pos) || cell.kind == crate::surfaces::SurfaceKind::SpiritSpring)
+        {
+            parts.push(cell.kind.label().to_string());
+        }
+        if self.is_visible(pos)
+            && self
+                .world
+                .resource::<cultivation::TribulationState>()
+                .active
+                .as_ref()
+                .is_some_and(|a| a.strikes.contains(&pos))
+        {
+            parts.push("impending tribulation lightning".to_string());
+        }
+        if let Some(kind) = self.world.resource::<crate::sect::SettlementJobBoard>().facilities.get(&pos) {
+            parts.push(kind.label().to_string());
+        }
+        match self.tile_map().get(pos) {
+            crate::grid::Tile::StairsDown => parts.push("Stairs down (>)".to_string()),
+            crate::grid::Tile::StairsUp => parts.push("Stairs up (<)".to_string()),
+            _ => {}
+        }
+        if parts.is_empty() {
+            String::new()
+        } else {
+            format!("Hover ({},{}): {}", pos.x, pos.y, parts.join(" · "))
+        }
     }
 
     /// Plain-text description of a cell, for inspect UIs.

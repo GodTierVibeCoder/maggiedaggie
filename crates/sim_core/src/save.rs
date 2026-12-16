@@ -74,6 +74,8 @@ pub enum RecordedAction {
     HarvestCrop { crop: u64 },
     UseTeleportArray,
     WithdrawCurrency { kind: CurrencyKind },
+    BuyItem { merchant: u64, item: u64 },
+    SellItem { merchant: u64, item: u64 },
 }
 
 fn stable(world: &World, e: Entity) -> u64 {
@@ -128,6 +130,8 @@ impl RecordedAction {
             Action::HarvestCrop(c) => Self::HarvestCrop { crop: s(c) },
             Action::UseTeleportArray => Self::UseTeleportArray,
             Action::WithdrawCurrency(kind) => Self::WithdrawCurrency { kind },
+            Action::BuyItem(m, i) => Self::BuyItem { merchant: s(m), item: s(i) },
+            Action::SellItem(m, i) => Self::SellItem { merchant: s(m), item: s(i) },
         }
     }
 
@@ -179,6 +183,8 @@ impl RecordedAction {
             Self::HarvestCrop { crop } => Action::HarvestCrop(e(crop)),
             Self::UseTeleportArray => Action::UseTeleportArray,
             Self::WithdrawCurrency { kind } => Action::WithdrawCurrency(kind),
+            Self::BuyItem { merchant, item } => Action::BuyItem(e(merchant), e(item)),
+            Self::SellItem { merchant, item } => Action::SellItem(e(merchant), e(item)),
         }
     }
 }

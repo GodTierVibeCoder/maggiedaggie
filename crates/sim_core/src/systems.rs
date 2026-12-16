@@ -538,6 +538,8 @@ pub fn resolve_intent(
         | Action::HarvestCrop(_)
         | Action::WithdrawCurrency(_)
         | Action::Probe(_)
+        | Action::BuyItem(..)
+        | Action::SellItem(..)
         | Action::UseTeleportArray => {}
     }
 }

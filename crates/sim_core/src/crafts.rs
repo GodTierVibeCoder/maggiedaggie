@@ -597,19 +597,22 @@ pub fn try_tame_beast(world: &mut World, thrower: Entity, victim: Entity) -> boo
 /// Armor & meditation bonus granted by nearby allied formations (`SpiritGathering` %, `DefensiveWard` armor).
 pub fn formation_bonuses_at(world: &World, actor: Entity) -> (i32, i32) {
     let Some(pos) = world.get::<GridPos>(actor).copied() else { return (0, 0) };
+    let Some(pf_id) = world.components().component_id::<PlacedFormation>() else { return (0, 0) };
     let reg = world.resource::<ContentRegistry>();
     let mut med_pct = 0i32;
     let mut ward_armor = 0i32;
-    // Unsafe-free readonly iteration using world.iter_entities / component lookups cleanly:
-    for e_ref in world.iter_entities() {
-        if let (Some(fpos), Some(pf)) = (e_ref.get::<GridPos>(), e_ref.get::<PlacedFormation>())
-            && let Some(def) = reg.formations.get(&pf.def_id)
-            && pos.chebyshev(*fpos) <= def.radius
-        {
-            match def.kind {
-                FormationKind::SpiritGathering => med_pct = med_pct.max(def.power),
-                FormationKind::DefensiveWard => ward_armor += def.power,
-                _ => {}
+    for arch in world.archetypes().iter().filter(|a| a.contains(pf_id)) {
+        for arch_e in arch.entities() {
+            let e = arch_e.id();
+            if let (Some(fpos), Some(pf)) = (world.get::<GridPos>(e), world.get::<PlacedFormation>(e))
+                && let Some(def) = reg.formations.get(&pf.def_id)
+                && pos.chebyshev(*fpos) <= def.radius
+            {
+                match def.kind {
+                    FormationKind::SpiritGathering => med_pct = med_pct.max(def.power),
+                    FormationKind::DefensiveWard => ward_armor += def.power,
+                    _ => {}
+                }
             }
         }
     }
@@ -650,37 +653,39 @@ pub fn tick_crafts(world: &mut World) {
 
     // 2. Crops grow every 8 ticks (twice as fast near a SpiritSpring).
     if ticks.is_multiple_of(8) {
-        let springs: Vec<GridPos> = world
-            .resource::<SurfaceMap>()
-            .0
-            .iter()
-            .filter(|(_, c)| c.kind == SurfaceKind::SpiritSpring)
-            .map(|(p, _)| *p)
-            .collect();
         let crop_entities: Vec<(Entity, GridPos, String)> = {
             let mut q = world.query::<(Entity, &GridPos, &SpiritCrop)>();
             q.iter(world).map(|(e, p, s)| (e, *p, s.herb_id.clone())).collect()
         };
-        let reg = world.resource::<ContentRegistry>().clone();
-        for (ce, pos, herb_id) in crop_entities {
-            let near_spring = springs.iter().any(|sp| sp.chebyshev(pos) <= 2);
-            let step = if near_spring { 2 } else { 1 };
-            let matured = if let Some(mut crop) = world.get_mut::<SpiritCrop>(ce) {
-                let was_ready = crop.growth >= MATURE_CROP_GROWTH;
-                crop.growth = (crop.growth + step).min(MATURE_CROP_GROWTH);
-                !was_ready && crop.growth >= MATURE_CROP_GROWTH
-            } else {
-                false
-            };
-            if matured {
-                let hname = reg.items.get(&herb_id).map_or(herb_id.as_str(), |d| d.name.as_str());
-                if let Some(mut dn) = world.get_mut::<DisplayName>(ce) {
-                    dn.0 = format!("ripe {hname}");
+        if !crop_entities.is_empty() {
+            let springs: Vec<GridPos> = world
+                .resource::<SurfaceMap>()
+                .0
+                .iter()
+                .filter(|(_, c)| c.kind == SurfaceKind::SpiritSpring)
+                .map(|(p, _)| *p)
+                .collect();
+            let reg = world.resource::<ContentRegistry>().clone();
+            for (ce, pos, herb_id) in crop_entities {
+                let near_spring = springs.iter().any(|sp| sp.chebyshev(pos) <= 2);
+                let step = if near_spring { 2 } else { 1 };
+                let matured = if let Some(mut crop) = world.get_mut::<SpiritCrop>(ce) {
+                    let was_ready = crop.growth >= MATURE_CROP_GROWTH;
+                    crop.growth = (crop.growth + step).min(MATURE_CROP_GROWTH);
+                    !was_ready && crop.growth >= MATURE_CROP_GROWTH
+                } else {
+                    false
+                };
+                if matured {
+                    let hname = reg.items.get(&herb_id).map_or(herb_id.as_str(), |d| d.name.as_str());
+                    if let Some(mut dn) = world.get_mut::<DisplayName>(ce) {
+                        dn.0 = format!("ripe {hname}");
+                    }
+                    if let Some(mut app) = world.get_mut::<Appearance>(ce) {
+                        app.palette_index = 27;
+                    }
+                    push_log_seen(world, &[ce], format!("Your planted {hname} is ripe for harvest!"));
                 }
-                if let Some(mut app) = world.get_mut::<Appearance>(ce) {
-                    app.palette_index = 27;
-                }
-                push_log_seen(world, &[ce], format!("Your planted {hname} is ripe for harvest!"));
             }
         }
     }

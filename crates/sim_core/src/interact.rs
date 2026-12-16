@@ -120,6 +120,8 @@ pub fn resolve_social_intent(world: &mut World) {
         Action::Threaten(target) => threaten(world, actor, target),
         Action::Dismiss(target) => dismiss(world, actor, target),
         Action::ProposeBond(target, bond) => propose_bond(world, actor, target, bond),
+        Action::BuyItem(merchant, item) => buy_item(world, actor, merchant, item),
+        Action::SellItem(merchant, item) => sell_item(world, actor, merchant, item),
         _ => unreachable!("filtered by is_social_action"),
     };
     match result {
@@ -610,5 +612,206 @@ fn propose_bond(world: &mut World, actor: Entity, target: Entity, bond: crate::s
     crate::social::remember(world, target, actor, reason, bonus, false);
     say(world, target, actor, "oath_yes");
     push_log_seen(world, &[actor, target], format!("{} and you are now bound ({}).", capitalize(&name), bond.label()));
+    Ok(())
+}
+
+/// One buyable or sellable offer shown in a village/sect trade menu.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TradeOfferEntry {
+    pub item: Entity,
+    pub name: String,
+    pub price_copper: u64,
+    pub weight: f32,
+}
+
+/// Complete buy/sell trade snapshot between buyer and merchant.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TradeView {
+    pub merchant_name: String,
+    pub buyer_pouch: String,
+    pub buyer_total_copper: u64,
+    pub merchant_pouch: String,
+    pub merchant_total_copper: u64,
+    pub for_sale: Vec<TradeOfferEntry>,
+    pub can_sell: Vec<TradeOfferEntry>,
+}
+
+/// Whether `merchant` is a peaceful resident willing to buy and sell wares.
+pub fn can_trade_entities(world: &World, actor: Entity, merchant: Entity) -> bool {
+    merchant != actor
+        && alive(world, merchant)
+        && world.get::<Persona>(merchant).is_some()
+        && world.get::<NeutralAi>(merchant).is_some()
+        && world.get::<HostileAi>(merchant).is_none()
+        && world.get::<Companion>(merchant).is_none()
+        && world.get::<crate::sect::ColonistAi>(merchant).is_none()
+}
+
+fn trade_item_base_value(world: &World, item: Entity) -> Option<u64> {
+    if crate::items::currency_kind_of(world, item).is_some() {
+        return None;
+    }
+    if let Some(sid) = world.get::<StableId>(item).map(|s| s.0)
+        && world.resource::<crate::family::ClanState>().heirlooms.contains(&sid)
+    {
+        return None;
+    }
+    if let Some(inst) = world.get::<ItemInstance>(item)
+        && inst.bound_to.is_some()
+    {
+        return None;
+    }
+    let def = item_def(world, item)?;
+    if def.value == 0 {
+        return None;
+    }
+    let pct = crate::items::stat_percent(world, item, None).max(25) as u64;
+    let mut val = (def.value as u64 * pct + 50) / 100;
+    if world.get::<ItemInstance>(item).is_some_and(|i| i.is_broken()) {
+        val = (val / 2).max(1);
+    }
+    Some(val.max(2))
+}
+
+pub fn buy_price_copper(world: &World, buyer: Entity, merchant: Entity, item: Entity) -> Option<u64> {
+    let base = trade_item_base_value(world, item)?;
+    let silver = world
+        .get::<crate::skills::LearnedSkills>(buyer)
+        .map_or(0, |s| s.level(crate::skills::SkillId::SilverTongue)) as i64;
+    let op = opinion(world, merchant, buyer).clamp(-30, 40) as i64;
+    let markup = (130 - silver * 3 - op / 2).clamp(100, 160) as u64;
+    Some((base * markup).div_ceil(100).max(2))
+}
+
+pub fn sell_price_copper(world: &World, seller: Entity, merchant: Entity, item: Entity) -> Option<u64> {
+    let base = trade_item_base_value(world, item)?;
+    let silver = world
+        .get::<crate::skills::LearnedSkills>(seller)
+        .map_or(0, |s| s.level(crate::skills::SkillId::SilverTongue)) as i64;
+    let op = opinion(world, merchant, seller).clamp(-30, 40) as i64;
+    let offer = (55 + silver * 3 + op / 3).clamp(35, 90) as u64;
+    Some(((base * offer) / 100).max(1).min(base))
+}
+
+pub fn trade_view_for(world: &World, buyer: Entity, merchant: Entity) -> Option<TradeView> {
+    if !can_trade_entities(world, buyer, merchant) {
+        return None;
+    }
+    let (mname, _) = label(world, merchant);
+    let bw = world.get::<Wallet>(buyer).copied().unwrap_or_default();
+    let mw = world.get::<Wallet>(merchant).copied().unwrap_or_default();
+
+    let mut for_sale = Vec::new();
+    if let Some(inv) = world.get::<Inventory>(merchant) {
+        for &item in &inv.items {
+            if let (Some(price), Some(def)) = (buy_price_copper(world, buyer, merchant, item), item_def(world, item)) {
+                for_sale.push(TradeOfferEntry {
+                    item,
+                    name: crate::items::display_name(world, item),
+                    price_copper: price,
+                    weight: def.weight,
+                });
+            }
+        }
+    }
+
+    let mut can_sell = Vec::new();
+    if let Some(inv) = world.get::<Inventory>(buyer) {
+        for &item in &inv.items {
+            if let (Some(price), Some(def)) = (sell_price_copper(world, buyer, merchant, item), item_def(world, item)) {
+                can_sell.push(TradeOfferEntry {
+                    item,
+                    name: crate::items::display_name(world, item),
+                    price_copper: price,
+                    weight: def.weight,
+                });
+            }
+        }
+    }
+
+    Some(TradeView {
+        merchant_name: mname,
+        buyer_pouch: bw.short_label(),
+        buyer_total_copper: bw.total_copper_value(),
+        merchant_pouch: mw.short_label(),
+        merchant_total_copper: mw.total_copper_value(),
+        for_sale,
+        can_sell,
+    })
+}
+
+fn buy_item(world: &mut World, actor: Entity, merchant: Entity, item: Entity) -> Result<(), String> {
+    non_hostile_person(world, actor, merchant)?;
+    let (mname, _) = label(world, merchant);
+    if !can_trade_entities(world, actor, merchant) {
+        return Err(format!("{} only trades with unaffiliated visitors.", capitalize(&mname)));
+    }
+    if !world.get::<Inventory>(merchant).is_some_and(|inv| inv.items.contains(&item)) {
+        return Err(format!("{} no longer holds that item.", capitalize(&mname)));
+    }
+    let def = item_def(world, item).cloned().ok_or("That cannot be bought.")?;
+    let price = buy_price_copper(world, actor, merchant, item).ok_or("That item is not for sale.")?;
+    let room = crate::items::effective_capacity(world, actor) - crate::items::carried_weight(world, actor);
+    if room + 1e-4 < def.weight {
+        return Err(format!("Your pack is too heavy for the {}.", def.name));
+    }
+    let have = world.get::<Wallet>(actor).map_or(0, |w| w.total_copper_value());
+    let paid = world.get_mut::<Wallet>(actor).is_some_and(|mut w| w.pay_copper_value(price));
+    if !paid {
+        return Err(format!("Need {price}c worth of coin or spirit stones (you carry {have}c)."));
+    }
+    if let Some(mut mw) = world.get_mut::<Wallet>(merchant) {
+        mw.receive_copper_value(price);
+    }
+    if let Some(mut minv) = world.get_mut::<Inventory>(merchant) {
+        minv.items.retain(|&e| e != item);
+    }
+    if let Some(mut ainv) = world.get_mut::<Inventory>(actor) {
+        ainv.items.push(item);
+    }
+    crate::skills::practice(world, actor, crate::skills::SkillId::SilverTongue, 1);
+    if crate::social::has_memory(world, merchant) {
+        crate::social::remember(world, merchant, actor, "traded fairly with me", 2, false);
+    }
+    let item_name = crate::items::display_name(world, item);
+    push_log_seen(world, &[actor, merchant], format!("You buy the {item_name} from {mname} for {price}c."));
+    Ok(())
+}
+
+fn sell_item(world: &mut World, actor: Entity, merchant: Entity, item: Entity) -> Result<(), String> {
+    non_hostile_person(world, actor, merchant)?;
+    let (mname, _) = label(world, merchant);
+    if !can_trade_entities(world, actor, merchant) {
+        return Err(format!("{} only trades with unaffiliated visitors.", capitalize(&mname)));
+    }
+    if !world.get::<Inventory>(actor).is_some_and(|inv| inv.items.contains(&item)) {
+        return Err("You can only sell unequipped carried items.".to_string());
+    }
+    let def = item_def(world, item).cloned().ok_or("That cannot be sold.")?;
+    let price = sell_price_copper(world, actor, merchant, item).ok_or("They have no interest in buying that.")?;
+    let m_have = world.get::<Wallet>(merchant).map_or(0, |w| w.total_copper_value());
+    if !world.get_mut::<Wallet>(merchant).is_some_and(|mut w| w.pay_copper_value(price)) {
+        return Err(format!("{} only has {m_have}c left in their purse.", capitalize(&mname)));
+    }
+    if let Some(mut aw) = world.get_mut::<Wallet>(actor) {
+        aw.receive_copper_value(price);
+    }
+    if let Some(mut ainv) = world.get_mut::<Inventory>(actor) {
+        ainv.items.retain(|&e| e != item);
+    }
+    let room = crate::items::effective_capacity(world, merchant) - crate::items::carried_weight(world, merchant);
+    if room + 1e-4 >= def.weight {
+        if let Some(mut minv) = world.get_mut::<Inventory>(merchant) {
+            minv.items.push(item);
+        }
+    } else if let Ok(ent) = world.get_entity_mut(item) {
+        ent.despawn();
+    }
+    crate::skills::practice(world, actor, crate::skills::SkillId::SilverTongue, 1);
+    if crate::social::has_memory(world, merchant) {
+        crate::social::remember(world, merchant, actor, "traded fairly with me", 2, false);
+    }
+    let item_name = crate::items::display_name(world, item);
+    push_log_seen(world, &[actor, merchant], format!("You sell the {item_name} to {mname} for {price}c."));
     Ok(())
 }

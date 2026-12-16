@@ -6,18 +6,19 @@
 
 use crate::grid::{GridPos, TileMap};
 
-/// A set of cells on a map-sized grid (bitset; cheap to test and union).
+/// A set of cells on a map-sized grid (packed u64 bitset; cheap to test and union).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TileSet {
     width: i32,
     height: i32,
-    bits: Vec<bool>,
+    words: Vec<u64>,
     count: usize,
 }
 
 impl TileSet {
     pub fn new(width: i32, height: i32) -> Self {
-        Self { width, height, bits: vec![false; (width.max(0) * height.max(0)) as usize], count: 0 }
+        let cells = (width.max(0) as usize).saturating_mul(height.max(0) as usize);
+        Self { width, height, words: vec![0u64; cells.div_ceil(64)], count: 0 }
     }
 
     pub fn for_map(map: &TileMap) -> Self {
@@ -30,35 +31,36 @@ impl TileSet {
     }
 
     pub fn contains(&self, pos: GridPos) -> bool {
-        self.index(pos).is_some_and(|i| self.bits[i])
+        self.index(pos)
+            .is_some_and(|i| (self.words[i >> 6] & (1u64 << (i & 63))) != 0)
     }
 
     /// Returns true if the cell was newly inserted.
     pub fn insert(&mut self, pos: GridPos) -> bool {
-        match self.index(pos) {
-            Some(i) if !self.bits[i] => {
-                self.bits[i] = true;
-                self.count += 1;
-                true
-            }
-            _ => false,
+        let Some(i) = self.index(pos) else { return false };
+        let word = &mut self.words[i >> 6];
+        let mask = 1u64 << (i & 63);
+        if (*word & mask) != 0 {
+            return false;
         }
+        *word |= mask;
+        self.count += 1;
+        true
     }
 
     pub fn clear(&mut self) {
-        self.bits.iter_mut().for_each(|b| *b = false);
+        self.words.fill(0);
         self.count = 0;
     }
 
     /// Add every cell of `other` (must have the same dimensions). Returns cells newly added.
     pub fn union_with(&mut self, other: &TileSet) -> usize {
         debug_assert_eq!((self.width, self.height), (other.width, other.height));
-        let mut added = 0;
-        for (mine, theirs) in self.bits.iter_mut().zip(&other.bits) {
-            if *theirs && !*mine {
-                *mine = true;
-                added += 1;
-            }
+        let mut added = 0usize;
+        for (mine, &theirs) in self.words.iter_mut().zip(&other.words) {
+            let added_bits = theirs & !*mine;
+            *mine |= theirs;
+            added += added_bits.count_ones() as usize;
         }
         self.count += added;
         added
@@ -75,7 +77,35 @@ impl TileSet {
     /// Cells in row-major order.
     pub fn iter(&self) -> impl Iterator<Item = GridPos> + '_ {
         let w = self.width;
-        self.bits.iter().enumerate().filter(|(_, b)| **b).map(move |(i, _)| GridPos::new(i as i32 % w, i as i32 / w))
+        let max_cells = (self.width.max(0) as usize).saturating_mul(self.height.max(0) as usize);
+        self.words.iter().enumerate().flat_map(move |(word_idx, &word)| {
+            TileWordIter { base: word_idx * 64, word, width: w, max_cells }
+        })
+    }
+}
+
+struct TileWordIter {
+    base: usize,
+    word: u64,
+    width: i32,
+    max_cells: usize,
+}
+
+impl Iterator for TileWordIter {
+    type Item = GridPos;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.word == 0 || self.width <= 0 {
+            return None;
+        }
+        let bit = self.word.trailing_zeros() as usize;
+        self.word &= self.word - 1;
+        let idx = self.base + bit;
+        if idx >= self.max_cells {
+            self.word = 0;
+            return None;
+        }
+        Some(GridPos::new(idx as i32 % self.width, idx as i32 / self.width))
     }
 }
 

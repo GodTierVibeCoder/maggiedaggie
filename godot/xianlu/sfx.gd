@@ -9,6 +9,7 @@ var players: Array[AudioStreamPlayer] = []
 var volume_level := 2
 var muted := false
 var next_player := 0
+var _built := false
 
 
 func _ready() -> void:
@@ -16,7 +17,6 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		players.append(p)
-	_build_streams()
 
 
 func set_volume_level(level: int, force_mute := false) -> void:
@@ -25,7 +25,12 @@ func set_volume_level(level: int, force_mute := false) -> void:
 
 
 func play_cue(cue: String) -> void:
-	if muted or not streams.has(cue) or players.is_empty():
+	if muted or players.is_empty():
+		return
+	if not _built:
+		_built = true
+		_build_streams()
+	if not streams.has(cue):
 		return
 	var p := players[next_player % players.size()]
 	next_player += 1

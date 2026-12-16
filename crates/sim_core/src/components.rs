@@ -377,6 +377,10 @@ pub enum Action {
     UseTeleportArray,
     /// Draw 1 physical currency item out of the creature's pouch into inventory.
     WithdrawCurrency(CurrencyKind),
+    /// Trade: buy an unequipped item from an adjacent merchant NPC (`merchant, item`).
+    BuyItem(Entity, Entity),
+    /// Trade: sell an unequipped carried item to an adjacent merchant NPC (`merchant, item`).
+    SellItem(Entity, Entity),
 }
 
 impl Action {
@@ -410,6 +414,8 @@ impl Action {
                 | Action::Threaten(_)
                 | Action::Dismiss(_)
                 | Action::ProposeBond(..)
+                | Action::BuyItem(..)
+                | Action::SellItem(..)
         )
     }
 
@@ -644,6 +650,17 @@ impl CurrencyKind {
             Self::ImmortalSpiritJade => "immortal spirit jade",
         }
     }
+
+    /// Standard exchange value expressed in copper cash.
+    pub fn copper_value(self) -> u64 {
+        match self {
+            Self::CopperCash => 1,
+            Self::SpiritStone => 20,
+            Self::MidSpiritStone => 100,
+            Self::HighSpiritStone => 500,
+            Self::ImmortalSpiritJade => 2500,
+        }
+    }
 }
 
 fn is_zero_u64(v: &u64) -> bool {
@@ -705,6 +722,67 @@ impl Wallet {
             CurrencyKind::MidSpiritStone => self.mid_stones -= amount,
             CurrencyKind::HighSpiritStone => self.high_stones -= amount,
             CurrencyKind::ImmortalSpiritJade => self.immortal_jade -= amount,
+        }
+        true
+    }
+
+    /// Total purchasing power expressed in copper cash.
+    pub fn total_copper_value(&self) -> u64 {
+        self.copper
+            .saturating_add((self.low_stones as u64).saturating_mul(CurrencyKind::SpiritStone.copper_value()))
+            .saturating_add((self.mid_stones as u64).saturating_mul(CurrencyKind::MidSpiritStone.copper_value()))
+            .saturating_add((self.high_stones as u64).saturating_mul(CurrencyKind::HighSpiritStone.copper_value()))
+            .saturating_add((self.immortal_jade as u64).saturating_mul(CurrencyKind::ImmortalSpiritJade.copper_value()))
+    }
+
+    /// Add `amount` copper worth of coinage, promoting whole higher tiers cleanly.
+    pub fn receive_copper_value(&mut self, mut amount: u64) {
+        for tier in [CurrencyKind::HighSpiritStone, CurrencyKind::MidSpiritStone, CurrencyKind::SpiritStone] {
+            let val = tier.copper_value();
+            if amount >= val {
+                let n = (amount / val).min(u32::MAX as u64) as u32;
+                self.add(tier, n);
+                amount -= n as u64 * val;
+            }
+        }
+        self.copper = self.copper.saturating_add(amount);
+    }
+
+    /// Spend `cost` copper worth of currency, consuming smallest denominations first and making change.
+    pub fn pay_copper_value(&mut self, cost: u64) -> bool {
+        if self.total_copper_value() < cost {
+            return false;
+        }
+        let mut rem = cost;
+        let take_c = self.copper.min(rem);
+        self.copper -= take_c;
+        rem -= take_c;
+        for tier in [
+            CurrencyKind::SpiritStone,
+            CurrencyKind::MidSpiritStone,
+            CurrencyKind::HighSpiritStone,
+            CurrencyKind::ImmortalSpiritJade,
+        ] {
+            if rem == 0 {
+                break;
+            }
+            let avail = self.count(tier);
+            if avail == 0 {
+                continue;
+            }
+            let val = tier.copper_value();
+            let take = rem.div_ceil(val).min(avail);
+            self.spend(tier, take as u32);
+            let paid = take * val;
+            if paid >= rem {
+                let change = paid - rem;
+                rem = 0;
+                if change > 0 {
+                    self.receive_copper_value(change);
+                }
+            } else {
+                rem -= paid;
+            }
         }
         true
     }

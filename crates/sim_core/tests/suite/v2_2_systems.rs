@@ -219,3 +219,124 @@ fn npc_knowledge_masks_strangers_and_probe_unlocks_and_saves_cleanly() {
     let mut replayed = Simulation::replay(content(), &log).unwrap();
     assert_eq!(replayed.state_hash(), rec.state_hash());
 }
+
+#[test]
+fn tileset_bitset_and_wallet_change_making_are_exact() {
+    use sim_core::components::{CurrencyKind, Wallet};
+    use sim_core::fov::TileSet;
+
+    let mut a = TileSet::new(20, 12);
+    assert!(a.is_empty());
+    let p1 = GridPos::new(0, 0);
+    let p2 = GridPos::new(19, 6); // beyond word 0 (> 128 cells)
+    let p3 = GridPos::new(19, 11);
+    assert!(a.insert(p1));
+    assert!(!a.insert(p1));
+    assert!(a.insert(p2));
+    assert!(a.insert(p3));
+    assert_eq!(a.len(), 3);
+    assert_eq!(a.iter().collect::<Vec<_>>(), vec![p1, p2, p3]);
+
+    let mut b = TileSet::new(20, 12);
+    b.insert(p2);
+    b.insert(GridPos::new(5, 3));
+    assert_eq!(a.union_with(&b), 1);
+    assert_eq!(a.len(), 4);
+    assert!(a.contains(GridPos::new(5, 3)));
+    a.clear();
+    assert!(a.is_empty());
+    assert_eq!(a.len(), 0);
+
+    let mut w = Wallet { copper: 5, low_stones: 2, mid_stones: 1, high_stones: 0, immortal_jade: 0 };
+    assert_eq!(w.total_copper_value(), 145);
+    assert!(w.pay_copper_value(12));
+    // Paid 5 copper + 1 low stone (20c) -> 13c change added back to copper!
+    assert_eq!(w.total_copper_value(), 133);
+    assert_eq!(w.low_stones, 1);
+    assert_eq!(w.copper, 13);
+    assert!(!w.pay_copper_value(999));
+    w.receive_copper_value(CurrencyKind::MidSpiritStone.copper_value() + 7);
+    assert_eq!(w.total_copper_value(), 240);
+}
+
+#[test]
+fn village_buy_and_sell_updates_pouch_inventory_and_replay_hash() {
+    use sim_core::components::CurrencyKind;
+
+    let mut sim = Simulation::new(content(), WorldConfig { seed: 42, ..Default::default() }).unwrap();
+    assert_eq!(sim.advance_until_input(), AdvanceOutcome::AwaitingInput);
+    let player = sim.player().unwrap();
+    let ppos = sim.player_pos().unwrap();
+
+    let merch_pos = GridPos::new(ppos.x + 1, ppos.y);
+    {
+        let mut edited = sim.tile_map().clone();
+        edited.set(merch_pos, Tile::Floor);
+        *sim.world_mut().resource_mut::<TileMap>() = edited;
+    }
+    let herbalist = sim.spawn_creature("herbalist", merch_pos, false).unwrap();
+    if let Some(mut w) = sim.world_mut().get_mut::<sim_core::components::Wallet>(player) {
+        w.add(CurrencyKind::SpiritStone, 5); // 100c
+    }
+    let player_start = sim.wallet(player).unwrap().total_copper_value();
+    let herb_start = sim.wallet(herbalist).unwrap().total_copper_value();
+    assert!(herb_start > 0, "peaceful merchants should start with coin in their purse");
+
+    let tv = sim.trade_view(player, herbalist).expect("can trade with peaceful herbalist");
+    let buy_offer = tv.for_sale.first().cloned().expect("herbalist carries healing/herbs for sale");
+    act(&mut sim, Action::BuyItem(herbalist, buy_offer.item));
+
+    assert_eq!(sim.wallet(player).unwrap().total_copper_value(), player_start - buy_offer.price_copper);
+    assert_eq!(sim.wallet(herbalist).unwrap().total_copper_value(), herb_start + buy_offer.price_copper);
+    assert!(
+        sim.inventory(player).unwrap().carried.iter().any(|i| i.entity == buy_offer.item),
+        "bought item should enter player inventory"
+    );
+
+    let tv2 = sim.trade_view(player, herbalist).unwrap();
+    let sell_offer = tv2
+        .can_sell
+        .iter()
+        .find(|o| o.item == buy_offer.item)
+        .cloned()
+        .expect("bought item can be sold back");
+    let mid_player = sim.wallet(player).unwrap().total_copper_value();
+    act(&mut sim, Action::SellItem(herbalist, sell_offer.item));
+    assert_eq!(sim.wallet(player).unwrap().total_copper_value(), mid_player + sell_offer.price_copper);
+    assert!(
+        sim.inventory(player).unwrap().carried.iter().all(|i| i.entity != sell_offer.item),
+        "sold item should leave player inventory"
+    );
+
+    let silver_xp = sim
+        .world()
+        .get::<sim_core::skills::LearnedSkills>(player)
+        .map_or(0, |s| {
+            let p = s.progress(SkillId::SilverTongue);
+            p.level as u32 + p.xp
+        });
+    assert!(silver_xp > 0, "trading should awaken or train Silver Tongue");
+
+    // Verify SaveGame round-trip preserves wallets & traded inventory.
+    let saved = sim.save().to_json();
+    let mut loaded = Simulation::load(content(), &SaveGame::from_json(&saved).unwrap()).unwrap();
+    assert_eq!(loaded.state_hash(), sim.state_hash());
+
+    // Verify full ReplayLog determinism if trading with an NPC present on seed 42.
+    let mut rec = Simulation::new(content(), WorldConfig { seed: 42, ..Default::default() }).unwrap();
+    assert_eq!(rec.advance_until_input(), AdvanceOutcome::AwaitingInput);
+    let rplayer = rec.player().unwrap();
+    let rppos = rec.player_pos().unwrap();
+    if let Some(npc) = rec
+        .entity_views()
+        .into_iter()
+        .find(|v| v.is_creature && !v.is_player && v.pos.chebyshev(rppos) <= 1 && rec.can_trade_with(rplayer, v.entity))
+        .map(|v| v.entity)
+        && let Some(item) = rec.trade_view(rplayer, npc).and_then(|t| t.can_sell.into_iter().next())
+    {
+        act(&mut rec, Action::SellItem(npc, item.item));
+    }
+    let rlog = rec.replay_log().unwrap().clone();
+    let mut replayed = Simulation::replay(content(), &rlog).unwrap();
+    assert_eq!(replayed.state_hash(), rec.state_hash());
+}

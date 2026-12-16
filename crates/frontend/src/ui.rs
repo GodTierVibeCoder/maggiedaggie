@@ -106,6 +106,9 @@ pub enum MenuCommand {
     WithdrawCurrency(sim_core::components::CurrencyKind),
     OpenPouchMenu,
     BeginAimedAttack(Entity),
+    BeginTrade(Entity),
+    BeginBuyFrom(Entity),
+    BeginSellTo(Entity),
     Close,
 }
 
@@ -1199,7 +1202,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         (String::new(), text),
         ("4. Character, Romance & Clan Lineage".to_string(), highlight),
         ("  f                                          : Character Profile (32x32 portrait, roots, meridians, physics, wounds)".to_string(), text),
-        ("  Right-click adjacent NPC / Look -> Enter   : Chat, Gift, Spar, Train, Recruit, Swear Bonds, Court, Marry, Child".to_string(), text),
+        ("  Right-click adjacent NPC / Look -> Enter   : Chat, Trade, Gift, Spar, Train, Recruit, Bonds, Court, Marry".to_string(), text),
         ("  t                                          : Clan & Family Tree (heirs, heirlooms, ancestral hall & succession on death)".to_string(), text),
         (String::new(), text),
         ("5. Jianghu Overworld, Sect Colony & Immortal Realm".to_string(), highlight),
@@ -1259,6 +1262,9 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
                 items.push(MenuItem::new(format!("Ask {} about the realm", c.name), MenuCommand::Act(Action::AskAbout(c.entity))));
                 items.push(MenuItem::new(format!("Give {} something...", c.name), MenuCommand::BeginGive(c.entity)));
+                if game.sim.can_trade_with(player.entity, c.entity) {
+                    items.push(MenuItem::new(format!("Trade with {} (buy / sell)...", c.name), MenuCommand::BeginTrade(c.entity)));
+                }
                 items.push(MenuItem::new(format!("Spar with {}", c.name), MenuCommand::Act(Action::Spar(c.entity))));
                 items.push(MenuItem::new(format!("Train with {}", c.name), MenuCommand::Act(Action::Train(c.entity))));
                 items.push(MenuItem::new(format!("Propose bond with {}...", c.name), MenuCommand::BeginBond(c.entity)));
@@ -2006,6 +2012,81 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 MenuItem::new("Shatter Lower Dantian (ruin qi) [4 qi]", MenuCommand::Act(Action::AimedAttack(target, AimTarget::Dantian))),
                 MenuItem::new("Cancel", MenuCommand::Close),
             ];
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::BeginTrade(merchant) => {
+            let Some(player) = game.sim.controlled_creature() else { return };
+            let Some(view) = game.sim.trade_view(player, merchant) else {
+                ui.info = vec!["They have nothing to buy or sell right now.".to_string()];
+                return;
+            };
+            let entries = vec![
+                MenuItem::new(
+                    format!(
+                        "Buy wares from {} ({} stocked | pouch {} = {}c)...",
+                        view.merchant_name,
+                        view.for_sale.len(),
+                        view.buyer_pouch,
+                        view.buyer_total_copper
+                    ),
+                    MenuCommand::BeginBuyFrom(merchant),
+                ),
+                MenuItem::new(
+                    format!(
+                        "Sell carried items to {} ({} sellable | their purse {} = {}c)...",
+                        view.merchant_name,
+                        view.can_sell.len(),
+                        view.merchant_pouch,
+                        view.merchant_total_copper
+                    ),
+                    MenuCommand::BeginSellTo(merchant),
+                ),
+                MenuItem::new("Cancel", MenuCommand::Close),
+            ];
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::BeginBuyFrom(merchant) => {
+            let Some(player) = game.sim.controlled_creature() else { return };
+            let Some(view) = game.sim.trade_view(player, merchant) else {
+                ui.info = vec!["They have nothing to trade right now.".to_string()];
+                return;
+            };
+            let mut entries: Vec<MenuItem> = view
+                .for_sale
+                .into_iter()
+                .map(|offer| {
+                    MenuItem::new(
+                        format!("Buy {} ({:.1} wt) — {}c", offer.name, offer.weight, offer.price_copper),
+                        MenuCommand::Act(Action::BuyItem(merchant, offer.item)),
+                    )
+                })
+                .collect();
+            if entries.is_empty() {
+                entries.push(MenuItem::new(format!("({} has nothing left for sale)", view.merchant_name), MenuCommand::BeginTrade(merchant)));
+            }
+            entries.push(MenuItem::new("Back...", MenuCommand::BeginTrade(merchant)));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::BeginSellTo(merchant) => {
+            let Some(player) = game.sim.controlled_creature() else { return };
+            let Some(view) = game.sim.trade_view(player, merchant) else {
+                ui.info = vec!["They have nothing to trade right now.".to_string()];
+                return;
+            };
+            let mut entries: Vec<MenuItem> = view
+                .can_sell
+                .into_iter()
+                .map(|offer| {
+                    MenuItem::new(
+                        format!("Sell {} ({:.1} wt) — +{}c", offer.name, offer.weight, offer.price_copper),
+                        MenuCommand::Act(Action::SellItem(merchant, offer.item)),
+                    )
+                })
+                .collect();
+            if entries.is_empty() {
+                entries.push(MenuItem::new("(No unequipped tradeable items in pack)", MenuCommand::BeginTrade(merchant)));
+            }
+            entries.push(MenuItem::new("Back...", MenuCommand::BeginTrade(merchant)));
             ui.menu = Some(ContextMenu::new(None, None, entries));
         }
         MenuCommand::Close => {}
