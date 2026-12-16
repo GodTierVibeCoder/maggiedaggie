@@ -78,9 +78,9 @@ fn meditation_fills_qi_then_progress_and_stops_at_the_bottleneck() {
     assert_eq!(act(&mut sim, Action::Meditate), AdvanceOutcome::AwaitingInput);
     let q = qi(&sim, player);
     assert_eq!(q.current, q.max, "qi refilled");
-    assert_eq!(cult(&sim, player).progress, 40, "progress filled to the requirement");
-    // 10 turns of qi (1/turn) + 40 turns of progress (2 x 80% = 1/turn).
-    assert_eq!(sim.time().ticks, 50);
+    assert_eq!(cult(&sim, player).progress, 80, "progress filled to the requirement");
+    // 10 turns of qi (1/turn) + 27 turns of progress (4 x 80% = 3/turn, rounded).
+    assert_eq!(sim.time().ticks, 37);
     let log = log_text(&sim);
     assert!(log.contains("begin to circulate your qi"), "{log}");
     assert!(log.contains("bottleneck of Mortal"), "{log}");
@@ -101,7 +101,7 @@ fn meditation_is_refused_with_enemies_in_view() {
 fn breakthrough_raises_the_realm_and_recomputes_stats() {
     let (mut sim, player) = scenario(4);
     for _ in 0..20 {
-        set_progress_and_fill(&mut sim, player, 40, 100);
+        set_progress_and_fill(&mut sim, player, 80, 100);
         act(&mut sim, Action::Breakthrough);
         if cult(&sim, player).realm == "body_tempering" {
             break;
@@ -124,7 +124,7 @@ fn failed_breakthroughs_cause_qi_deviations() {
     let (mut sim, player) = scenario_with(c, 5);
     let mut failed = false;
     for _ in 0..20 {
-        set_progress_and_fill(&mut sim, player, 40, -100);
+        set_progress_and_fill(&mut sim, player, 80, -100);
         act(&mut sim, Action::Breakthrough);
         if cult(&sim, player).realm == "mortal" {
             failed = true;
@@ -133,7 +133,7 @@ fn failed_breakthroughs_cause_qi_deviations() {
     }
     assert!(failed, "a 5% breakthrough should fail at least once");
     assert_eq!(qi(&sim, player).current, 0);
-    assert_eq!(cult(&sim, player).progress, 20, "progress halved");
+    assert_eq!(cult(&sim, player).progress, 40, "progress halved");
     let hp = *sim.world().get::<Health>(player).unwrap();
     assert_eq!(hp.current, hp.max - hp.max / 4);
     assert_eq!(sim.world().get::<Mutations>(player).unwrap().0, vec!["extra_arm".to_string()]);
@@ -153,7 +153,7 @@ fn a_bad_manual_caps_progress() {
         c.stage = 8; // 9th Layer, the last stage
     }
     sim_core::cultivation::recompute_stats(sim.world_mut(), player);
-    set_progress_and_fill(&mut sim, player, 14, 0);
+    set_progress_and_fill(&mut sim, player, 36, 0);
     act(&mut sim, Action::Breakthrough);
     assert!(log_text(&sim).contains("cannot take you to Qi Condensation"), "{}", log_text(&sim));
     assert_eq!(sim.time().ticks, 0);
@@ -275,7 +275,7 @@ fn pills_restore_qi_and_aid_breakthroughs() {
     learn(&mut sim, "qi_gathering_pill");
     assert_eq!(qi(&sim, player).current, 10, "capped at max");
 
-    set_progress_and_fill(&mut sim, player, 40, 0);
+    set_progress_and_fill(&mut sim, player, 80, 0);
     let before = sim.cultivation(player).unwrap().breakthrough_chance.unwrap();
     learn(&mut sim, "heaven_opening_pill");
     let after = sim.cultivation(player).unwrap().breakthrough_chance.unwrap();

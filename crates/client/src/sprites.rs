@@ -27,7 +27,7 @@ pub struct IndexedSprite {
 pub struct SpriteLibrary {
     sources: BTreeMap<String, IndexedSprite>,
     textures: BTreeMap<String, Handle<Image>>,
-    built_for_generation: Option<u64>,
+    built_for_palette: Option<Vec<Rgb8>>,
     /// Problems found while loading (unreadable files etc.), reported at startup.
     pub problems: Vec<String>,
 }
@@ -84,11 +84,11 @@ impl SpriteLibrary {
     }
 
     /// Repaint all sprites with `palette` (once per world generation).
-    pub fn rebuild(&mut self, generation: u64, palette: &[Rgb8], images: &mut Assets<Image>) {
-        if self.built_for_generation == Some(generation) {
+    pub fn rebuild(&mut self, palette: &[Rgb8], images: &mut Assets<Image>) {
+        if self.built_for_palette.as_deref() == Some(palette) {
             return;
         }
-        self.built_for_generation = Some(generation);
+        self.built_for_palette = Some(palette.to_vec());
         for handle in std::mem::take(&mut self.textures).into_values() {
             images.remove(&handle);
         }
@@ -132,9 +132,8 @@ pub fn rebuild_sprite_textures(
     mut library: ResMut<SpriteLibrary>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let generation = game.generation;
-    let palette = game.sim.biome().palette.clone();
-    library.rebuild(generation, &palette, &mut images);
+    // Textures depend only on the palette, so floor changes within a biome reuse them.
+    library.rebuild(&game.sim.biome().palette, &mut images);
 }
 
 #[cfg(test)]

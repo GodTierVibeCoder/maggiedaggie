@@ -121,7 +121,7 @@ fn add_progress(world: &mut World, actor: Entity, amount: u32) {
         let Some(mut cult) = world.get_mut::<Cultivation>(actor) else { return };
         let per = realm.progress_per_stage.max(1);
         let was_full = cult.stage == realm.last_stage() && cult.progress >= per;
-        cult.progress += amount;
+        cult.progress = cult.progress.saturating_add(amount);
         while cult.progress >= per && cult.stage < realm.last_stage() {
             cult.progress -= per;
             cult.stage += 1;
@@ -232,6 +232,15 @@ fn stop_note(world: &World, actor: Entity) -> Option<String> {
     }
 }
 
+/// Everything a turn of meditation can change, to detect a session that has stalled.
+fn meditation_snapshot(world: &World, actor: Entity) -> (Option<Qi>, Option<Health>, Option<(String, u8, u32)>) {
+    (
+        world.get::<Qi>(actor).copied(),
+        world.get::<Health>(actor).copied(),
+        world.get::<Cultivation>(actor).map(|c| (c.realm.clone(), c.stage, c.progress)),
+    )
+}
+
 pub fn handle_meditated(world: &mut World, actor: Entity) {
     let is_player = world.get::<DirectPlayerControl>(actor).is_some();
     if world.get::<Meditating>(actor).is_none() {
@@ -240,30 +249,33 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
             push_log(world, "You sit cross-legged and begin to circulate your qi.");
         }
     }
-    let (qi_gain, progress_gain) = {
+    let (qi_gain, progress_gain, hp_regen) = {
         let Some(cult) = world.get::<Cultivation>(actor) else { return };
         let reg = world.resource::<ContentRegistry>();
         let Some(realm) = reg.realms.get(&cult.realm) else { return };
         let method = cult.method.as_ref().and_then(|m| reg.methods.get(m));
         let qi_gain = realm.qi_per_meditation + method.map_or(0, |m| m.qi_bonus);
         let percent = method.map_or(0, |m| m.progress_percent);
-        let progress_gain = (realm.progress_per_meditation * percent / 100).max(1);
-        (qi_gain, progress_gain)
+        let progress_gain = (realm.progress_per_meditation.saturating_mul(percent).saturating_add(50) / 100).max(1);
+        (qi_gain, progress_gain, realm.meditation_hp_regen)
     };
+    let before = meditation_snapshot(world, actor);
 
     let qi_full = world.get::<Qi>(actor).is_none_or(|q| q.current >= q.max);
     if !qi_full {
         if let Some(mut qi) = world.get_mut::<Qi>(actor) {
-            qi.current = (qi.current + qi_gain).min(qi.max);
+            qi.current = (qi.current.saturating_add(qi_gain.max(0))).min(qi.max);
         }
     } else if can_progress(world, actor) {
         add_progress(world, actor, progress_gain);
     }
     if let Some(mut hp) = world.get_mut::<Health>(actor) {
-        hp.current = (hp.current + 1).min(hp.max);
+        hp.current = (hp.current.saturating_add(hp_regen)).min(hp.max);
     }
 
-    if meditation_done(world, actor) {
+    // A turn of meditation that changed nothing would repeat forever: stop.
+    let stalled = meditation_snapshot(world, actor) == before;
+    if stalled || meditation_done(world, actor) {
         world.entity_mut(actor).remove::<Meditating>();
         if is_player {
             let mut text = "You open your eyes, refreshed.".to_string();
@@ -276,10 +288,10 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
     }
 }
 
-/// Keeps a meditation session going on the player's turns (like auto-travel).
+/// Keeps a meditation session going on the meditator's turns (like auto-travel).
 pub fn decide_auto_meditation(
     current: Res<CurrentActor>,
-    mut meditators: Query<&mut Intent, (With<Meditating>, With<DirectPlayerControl>, Without<Dead>)>,
+    mut meditators: Query<&mut Intent, (With<Meditating>, Without<Dead>)>,
 ) {
     let Some(actor) = current.0 else { return };
     if let Ok(mut intent) = meditators.get_mut(actor)
@@ -300,7 +312,7 @@ pub fn breakthrough_chance(world: &World, actor: Entity) -> Option<u32> {
     let realm = reg.realms.get(&cult.realm)?;
     let method = cult.method.as_ref().and_then(|m| reg.methods.get(m))?;
     let chance = realm.breakthrough_chance as i32 + method.breakthrough_bonus + cult.breakthrough_aid;
-    Some(chance.clamp(5, 95) as u32)
+    Some(chance.clamp(reg.rules.breakthrough_min_chance, reg.rules.breakthrough_max_chance) as u32)
 }
 
 fn validate_breakthrough(world: &mut World, actor: Entity) -> Result<(), String> {
@@ -386,7 +398,8 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
     if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
         cult.progress /= 2;
     }
-    let damage = world.get::<Health>(actor).map_or(1, |h| (h.max / 4).max(1));
+    // A deviation hurts badly but never kills outright.
+    let divisor = world.resource::<ContentRegistry>().rules.deviation_damage_divisor.max(1);
     push_log(
         world,
         if is_player {
@@ -401,7 +414,10 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
     if let Some(mutation) = picked {
         apply_mutation(world, actor, &mutation);
     }
-    world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: actor, source: None, amount: damage });
+    let damage = world.get::<Health>(actor).map_or(0, |h| (h.max / divisor).max(1).min(h.current - 1));
+    if damage > 0 {
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: actor, source: None, amount: damage });
+    }
 }
 
 /// Give a creature a mutation: stat modifiers, extra body parts, and a log line with its badge.

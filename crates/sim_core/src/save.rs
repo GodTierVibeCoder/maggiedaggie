@@ -24,7 +24,7 @@ use std::fmt;
 use std::path::Path;
 
 /// Bumped whenever the save format changes incompatibly.
-pub const SAVE_VERSION: u32 = 2;
+pub const SAVE_VERSION: u32 = 3;
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,11 +99,21 @@ impl RecordedAction {
     }
 }
 
+/// One entry of a [`ReplayLog`]: anything the human did that affects the simulation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplayCommand {
+    /// A command submitted for the next player-controlled turn.
+    Action(RecordedAction),
+    /// The auto-collect settings were changed.
+    SetAutoCollect(crate::content::AutoCollectRules),
+}
+
 /// World seed + every command submitted since generation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReplayLog {
     pub config: WorldConfig,
-    pub commands: Vec<RecordedAction>,
+    pub commands: Vec<ReplayCommand>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -153,6 +163,10 @@ pub struct EntitySave {
     pub mutations: Option<Mutations>,
     pub charges: Option<Charges>,
     pub instance: Option<ItemInstance>,
+    /// Active auto-explore session.
+    pub explore: Option<crate::explore::AutoExplore>,
+    /// This creature is the secret realm's guardian.
+    pub realm_guardian: bool,
 }
 
 /// A complete snapshot of a simulation.
@@ -318,9 +332,14 @@ impl Simulation {
         let mut sim = Simulation::new(content, log.config.clone())?;
         sim.advance_until_input();
         for command in &log.commands {
-            let ids = sim.stable_id_map();
-            sim.submit(command.to_action(&ids));
-            sim.advance_until_input();
+            match command {
+                ReplayCommand::Action(action) => {
+                    let ids = sim.stable_id_map();
+                    sim.submit(action.to_action(&ids));
+                    sim.advance_until_input();
+                }
+                ReplayCommand::SetAutoCollect(rules) => sim.set_auto_collect_rules(rules.clone()),
+            }
         }
         Ok(sim)
     }
@@ -330,14 +349,18 @@ impl Simulation {
         self.replay.as_ref()
     }
 
-    /// `advance` repeatedly while the per-call turn budget is exhausted.
+    /// `advance` repeatedly while the per-call turn budget is exhausted (bounded, so a world that
+    /// never needs input can't hang the caller).
     pub fn advance_until_input(&mut self) -> AdvanceOutcome {
-        loop {
-            let outcome = self.advance();
+        const MAX_ADVANCES: u32 = 100;
+        let mut outcome = AdvanceOutcome::BudgetExhausted;
+        for _ in 0..MAX_ADVANCES {
+            outcome = self.advance();
             if outcome != AdvanceOutcome::BudgetExhausted {
-                return outcome;
+                break;
             }
         }
+        outcome
     }
 
     fn stable_id_map(&mut self) -> BTreeMap<u64, Entity> {
@@ -426,6 +449,8 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         mutations: world.get::<Mutations>(e).cloned(),
         charges: world.get::<Charges>(e).copied(),
         instance: world.get::<ItemInstance>(e).cloned(),
+        explore: world.get::<crate::explore::AutoExplore>(e).cloned(),
+        realm_guardian: world.get::<crate::dungeon::RealmGuardian>(e).is_some(),
     }
 }
 
@@ -454,6 +479,10 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.mutations);
     opt!(s.charges);
     opt!(s.instance);
+    opt!(s.explore);
+    if s.realm_guardian {
+        e.insert(crate::dungeon::RealmGuardian);
+    }
     if s.has_travel {
         e.insert(AutoTravel(s.travel));
     }

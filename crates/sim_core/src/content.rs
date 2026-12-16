@@ -204,8 +204,15 @@ pub struct RealmDef {
     /// Total stat bonuses of this realm relative to a mortal body.
     #[serde(default)]
     pub bonuses: StatModifiers,
+    /// HP restored per turn of meditation.
+    #[serde(default = "default_meditation_hp_regen")]
+    pub meditation_hp_regen: i32,
     #[serde(skip)]
     pub source: String,
+}
+
+fn default_meditation_hp_regen() -> i32 {
+    1
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -795,6 +802,42 @@ pub struct ModFile {
     /// Default auto-collect rules (a single table; later mods replace earlier ones).
     #[serde(default)]
     pub auto_collect: Option<AutoCollectRules>,
+    /// Global tuning numbers (a single table; later mods replace earlier ones).
+    #[serde(default)]
+    pub rules: Option<GameRules>,
+}
+
+/// Global tuning numbers that aren't tied to one definition.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GameRules {
+    /// Auto-explore refuses to start / stops below this HP percent.
+    pub explore_low_hp_percent: i32,
+    /// Chance (percent) an idle hostile waits instead of wandering.
+    pub ai_idle_wait_percent: u32,
+    /// Breakthrough success chance is clamped to this range (percent).
+    pub breakthrough_min_chance: i32,
+    pub breakthrough_max_chance: i32,
+    /// A failed breakthrough deals max HP / this (never lethal).
+    pub deviation_damage_divisor: i32,
+    /// Stat percent gained per refinement level.
+    pub refinement_percent: u32,
+    /// Stat percent kept when wielding gear above your realm.
+    pub underleveled_wield_percent: u32,
+}
+
+impl Default for GameRules {
+    fn default() -> Self {
+        Self {
+            explore_low_hp_percent: 50,
+            ai_idle_wait_percent: 50,
+            breakthrough_min_chance: 5,
+            breakthrough_max_chance: 95,
+            deviation_damage_divisor: 4,
+            refinement_percent: 10,
+            underleveled_wield_percent: 50,
+        }
+    }
 }
 
 /// Which items auto-explore picks up on its own.
@@ -856,10 +899,13 @@ pub struct ContentRegistry {
     pub grades: BTreeMap<String, GradeDef>,
     pub qualities: BTreeMap<String, QualityDef>,
     pub auto_collect: Option<AutoCollectRules>,
+    pub rules: GameRules,
     /// Mods in the order they were loaded.
     pub loaded_mods: Vec<String>,
     /// Human-readable notes about definitions replaced by later mods.
     pub overrides: Vec<String>,
+    /// File that supplied `rules`, if any did.
+    pub rules_source: Option<String>,
 }
 
 /// A single problem found while loading content.
@@ -1060,6 +1106,13 @@ impl ContentLoader {
             }
             reg.auto_collect = Some(rules);
         }
+        if let Some(rules) = file.rules {
+            if reg.rules_source.is_some() {
+                reg.overrides.push(format!("rules overridden by {origin}"));
+            }
+            reg.rules = rules;
+            reg.rules_source = Some(origin.to_string());
+        }
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -1160,8 +1213,8 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
         {
             err(&c.source, format!("{who} uses unknown name pool `{pool}`"));
         }
-        if c.carry_capacity < 0.0 {
-            err(&c.source, format!("{who} cannot have negative carry_capacity"));
+        if c.carry_capacity < 0.0 || !c.carry_capacity.is_finite() {
+            err(&c.source, format!("{who} must have a finite, non-negative carry_capacity"));
         }
         for start in c.equipment.iter().chain(&c.inventory) {
             if !reg.items.contains_key(&start.item) {
@@ -1204,8 +1257,8 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
                 _ => {}
             }
         }
-        if i.weight < 0.0 {
-            err(&i.source, format!("{what} cannot have negative weight"));
+        if i.weight < 0.0 || !i.weight.is_finite() {
+            err(&i.source, format!("{what} must have a finite, non-negative weight"));
         }
         if i.damage.is_some_and(|d| d.min < 0) {
             err(&i.source, format!("{what} cannot have negative damage"));
@@ -1318,6 +1371,21 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
         if m.max_rooms == 0 {
             err(&b.source, format!("{what} must allow at least one room"));
         }
+        if b.floors > 1 && m.max_rooms < 2 {
+            err(&b.source, format!("{what} has several floors, so it needs max_rooms >= 2 (one room for each stair)"));
+        }
+    }
+
+    let r = &reg.rules;
+    let rules_origin = reg.rules_source.as_deref().unwrap_or("<rules>");
+    if !(0..=100).contains(&r.explore_low_hp_percent) || r.ai_idle_wait_percent > 100 {
+        err(rules_origin, "rules percentages must be 0-100".to_string());
+    }
+    if r.breakthrough_min_chance < 0 || r.breakthrough_min_chance > r.breakthrough_max_chance || r.breakthrough_max_chance > 100 {
+        err(rules_origin, "rules need 0 <= breakthrough_min_chance <= breakthrough_max_chance <= 100".to_string());
+    }
+    if r.deviation_damage_divisor < 1 {
+        err(rules_origin, "rules.deviation_damage_divisor must be >= 1".to_string());
     }
 
     errors
@@ -1331,8 +1399,8 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
         if let Some(other) = orders.insert(realm.order, realm.id.clone()) {
             err(&realm.source, format!("{what} has the same order {} as realm `{other}`", realm.order));
         }
-        if realm.max_qi < 0 || realm.qi_per_meditation < 0 {
-            err(&realm.source, format!("{what} cannot have negative qi values"));
+        if realm.max_qi < 0 || realm.qi_per_meditation < 0 || realm.meditation_hp_regen < 0 {
+            err(&realm.source, format!("{what} cannot have negative qi or regeneration values"));
         }
         if realm.breakthrough_chance > 100 || realm.deviation_chance > 100 {
             err(&realm.source, format!("{what} chances must be 0-100"));
@@ -1351,6 +1419,15 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
     for method in reg.methods.values() {
         if !reg.realms.contains_key(&method.max_realm) {
             err(&method.source, format!("cultivation method `{}` has unknown max_realm `{}`", method.id, method.max_realm));
+        }
+        // Meditation must be able to fill qi, or a meditation session could never finish.
+        for realm in reg.realms.values() {
+            if realm.max_qi > 0 && realm.qi_per_meditation + method.qi_bonus <= 0 {
+                err(
+                    &method.source,
+                    format!("cultivation method `{}` leaves realm `{}` with no qi gain from meditation", method.id, realm.id),
+                );
+            }
         }
     }
     for t in reg.techniques.values() {
@@ -1409,6 +1486,9 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
         err("<content>", "more than one quality is marked `standard = true`".to_string());
     }
     if let Some(rules) = &reg.auto_collect {
+        if !rules.min_value_per_weight.is_finite() || rules.min_value_per_weight < 0.0 {
+            err("<auto_collect>", "auto_collect.min_value_per_weight must be a finite, non-negative number".to_string());
+        }
         if rules.min_quality.as_ref().is_some_and(|q| !reg.qualities.contains_key(q)) {
             err("<auto_collect>", "auto_collect.min_quality names an unknown quality".to_string());
         }

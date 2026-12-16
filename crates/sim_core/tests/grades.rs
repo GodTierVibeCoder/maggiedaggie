@@ -43,7 +43,7 @@ fn starting_gear_is_common_mortal_low() {
     let view = sim.item_view(starting_jian(&sim, player)).unwrap();
     assert_eq!(view.grade, Some(("Mortal".to_string(), "Low".to_string())));
     assert_eq!(view.quality.as_deref(), Some("Common"));
-    assert_eq!(view.durability, Some((40, 40)));
+    assert_eq!(view.durability, Some((60, 60)));
     assert_eq!(view.display_name, "rusted jian", "common quality isn't shown in names");
     assert_eq!(view.damage.map(|d| (d.min, d.max)), Some((1, 4)));
 }
@@ -126,7 +126,7 @@ fn repair_kits_restore_durability() {
     let kit = sim.spawn_item("whetstone", GridPos::new(2, 2)).unwrap();
     act(&mut sim, Action::PickUp(kit));
     act(&mut sim, Action::Use(kit));
-    assert_eq!(sim.item_view(jian).unwrap().durability, Some((25, 40)));
+    assert_eq!(sim.item_view(jian).unwrap().durability, Some((25, 60)));
     assert!(sim.inventory(player).unwrap().weapon.is_some());
     assert!(log_text(&sim).contains("+25 durability"), "{}", log_text(&sim));
 }

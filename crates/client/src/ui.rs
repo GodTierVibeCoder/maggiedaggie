@@ -5,9 +5,12 @@ use crate::game::{Game, Palette};
 use bevy::prelude::*;
 use sim_core::{Action, AdvanceOutcome, Entity, GridPos};
 
-const MENU_WIDTH: f32 = 240.0;
+const MENU_MIN_WIDTH: f32 = 240.0;
+const MENU_MAX_WIDTH: f32 = 520.0;
 const MENU_ROW_HEIGHT: f32 = 24.0;
 const MENU_PADDING: f32 = 4.0;
+/// Rows shown at once; longer menus scroll (arrow keys, PgUp/PgDn, mouse wheel).
+pub const MENU_MAX_ROWS: usize = 12;
 const LOG_LINES: usize = 8;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -45,6 +48,12 @@ pub enum MenuCommand {
     /// Cycle the auto-collect minimum value per weight (menu stays open).
     CycleCollectRatio,
     OpenCollectSettings,
+    /// Open the inventory panel (mouse parity for `i`).
+    OpenInventory,
+    /// Open the cultivation menu (mouse parity for `v`).
+    OpenCultivation,
+    /// Open the system menu (mouse parity for Esc).
+    OpenSystem,
     Close,
 }
 
@@ -67,32 +76,81 @@ pub struct ContextMenu {
     /// Top-left corner in logical window pixels.
     pub origin: Vec2,
     pub items: Vec<MenuItem>,
+    /// Selected row (mouse hover or arrow keys).
     pub hovered: Option<usize>,
+    /// Width in pixels, sized to the longest label.
+    pub width: f32,
+    /// First visible row.
+    pub scroll: usize,
 }
 
 impl ContextMenu {
     /// `anchor`: cursor position and window size; `None` places the menu at a fixed spot (keyboard use).
     pub fn new(tile: Option<GridPos>, anchor: Option<(Vec2, Vec2)>, items: Vec<MenuItem>) -> Self {
-        let height = items.len() as f32 * MENU_ROW_HEIGHT + MENU_PADDING * 2.0;
+        let longest = items.iter().map(|i| i.label.chars().count()).max().unwrap_or(0);
+        let width = (longest as f32 * 7.6 + 48.0).clamp(MENU_MIN_WIDTH, MENU_MAX_WIDTH);
+        let rows = items.len().min(MENU_MAX_ROWS) + usize::from(items.len() > MENU_MAX_ROWS);
+        let height = rows as f32 * MENU_ROW_HEIGHT + MENU_PADDING * 2.0;
         let origin = match anchor {
-            Some((cursor, window)) => Vec2::new(
-                cursor.x.min(window.x - MENU_WIDTH).max(0.0),
-                cursor.y.min(window.y - height).max(0.0),
-            ),
+            Some((cursor, window)) => {
+                Vec2::new(cursor.x.min(window.x - width).max(0.0), cursor.y.min(window.y - height).max(0.0))
+            }
             None => Vec2::new(24.0, 96.0),
         };
-        Self { tile, origin, items, hovered: None }
+        Self { tile, origin, items, hovered: None, width, scroll: 0 }
+    }
+
+    /// Indices of the rows currently shown.
+    pub fn visible(&self) -> std::ops::Range<usize> {
+        self.scroll..(self.scroll + MENU_MAX_ROWS).min(self.items.len())
+    }
+
+    /// Move the selection by `delta` rows (wrapping) and keep it in view.
+    pub fn move_selection(&mut self, delta: i32) {
+        let n = self.items.len() as i32;
+        if n == 0 {
+            return;
+        }
+        let next = match self.hovered {
+            Some(i) => (i as i32 + delta).rem_euclid(n),
+            None if delta >= 0 => 0,
+            None => n - 1,
+        } as usize;
+        self.hovered = Some(next);
+        self.reveal(next);
+    }
+
+    /// Scroll by `delta` rows.
+    pub fn scroll_by(&mut self, delta: i32) {
+        let max = self.items.len().saturating_sub(MENU_MAX_ROWS) as i32;
+        self.scroll = (self.scroll as i32 + delta).clamp(0, max) as usize;
+    }
+
+    fn reveal(&mut self, row: usize) {
+        if row < self.scroll {
+            self.scroll = row;
+        } else if row >= self.scroll + MENU_MAX_ROWS {
+            self.scroll = row + 1 - MENU_MAX_ROWS;
+        }
     }
 }
 
 /// Which menu row (if any) is under a window-space point.
 pub fn menu_row_at(menu: &ContextMenu, point: Vec2) -> Option<usize> {
     let local = point - menu.origin - Vec2::splat(MENU_PADDING);
-    if local.x < 0.0 || local.x > MENU_WIDTH - MENU_PADDING * 2.0 || local.y < 0.0 {
+    if local.x < 0.0 || local.x > menu.width - MENU_PADDING * 2.0 || local.y < 0.0 {
         return None;
     }
-    let row = (local.y / MENU_ROW_HEIGHT) as usize;
-    (row < menu.items.len()).then_some(row)
+    let row = menu.scroll + (local.y / MENU_ROW_HEIGHT) as usize;
+    menu.visible().contains(&row).then_some(row)
+}
+
+/// Whether a window-space point is inside the menu's box (rows or footer).
+pub fn menu_contains(menu: &ContextMenu, point: Vec2) -> bool {
+    let rows = menu.visible().len() + usize::from(menu.items.len() > MENU_MAX_ROWS);
+    let size = Vec2::new(menu.width, rows as f32 * MENU_ROW_HEIGHT + MENU_PADDING * 2.0);
+    let local = point - menu.origin;
+    local.x >= 0.0 && local.y >= 0.0 && local.x <= size.x && local.y <= size.y
 }
 
 #[derive(Resource, Debug, Default)]
@@ -104,8 +162,11 @@ pub struct UiState {
     pub menu: Option<ContextMenu>,
     /// Item shown on each inventory panel row (`None` for headers/blank rows), for mouse hit-testing.
     pub inventory_rows: Vec<Option<Entity>>,
-    /// Item selected by each letter `a`, `b`, ... in the inventory panel.
+    /// Item selected by each letter `a`, `b`, ... on the current inventory page.
     pub inventory_letters: Vec<Entity>,
+    /// Inventory page (26 letters per page) and the number of pages.
+    pub inventory_page: usize,
+    pub inventory_pages: usize,
     /// The "realm conquered" banner has been dismissed.
     pub victory_dismissed: bool,
 }
@@ -172,8 +233,8 @@ pub fn setup_ui(mut commands: Commands) {
 
 const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Get: g   Inventory: i   Look: x   Meditate: m   Cultivation: v   Techniques: 1-9   Stairs: > <   Explore: o   Collect rules: p   Actions: right-click   Save: F2   Load: F3   Menu: Esc";
 const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
-const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Esc: close";
-const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   Esc / i: close";
+const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
+const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";
 const HELP_TARGET: &str = "AIM  direction keys or mouse   Tab: next target   Enter / t / left-click: confirm   Esc / right-click: cancel";
 
 /// Refresh HUD/log/info text and palette colors.
@@ -189,8 +250,14 @@ pub fn update_hud(
         Single<(&mut Text, &mut TextColor), With<InfoText>>,
     )>,
     mut panels: Query<&mut BackgroundColor, With<UiPanel>>,
+    mut drawn: Local<Option<u64>>,
 ) {
     let Some(palette) = palette else { return };
+    // Only rebuild text when the simulation, the UI state or the palette changed.
+    if *drawn == Some(game.revision) && !ui.is_changed() && !palette.is_changed() {
+        return;
+    }
+    *drawn = Some(game.revision);
     let text_color = palette.role(|r| r.ui_text);
     let dim = palette.role(|r| r.ui_text_dim);
     let danger = palette.role(|r| r.ui_danger);
@@ -211,7 +278,8 @@ pub fn update_hud(
     let player_dead = game.outcome == AdvanceOutcome::PlayerDead || player.is_some_and(|p| p.dead);
     let status = match player {
         Some(p) if player_dead => {
-            format!("The {} has died on turn {}.  Press F3 to load your last save, or F5 for a new world.", p.name, time.ticks)
+            let next = if game.permadeath { "Press F5 for a new world." } else { "Press F3 to load your last save, or F5 for a new world." };
+            format!("The {} has died on turn {}.  {next}", p.name, time.ticks)
         }
         Some(p) => {
             let (hp, max) = p.health.unwrap_or((0, 0));
@@ -274,10 +342,10 @@ pub fn update_menu(
     palette: Option<Res<Palette>>,
     roots: Query<Entity, With<MenuRoot>>,
     mut rows: Query<(&MenuRow, &mut BackgroundColor)>,
-    mut shown_for: Local<Option<(Vec2, Vec<String>)>>,
+    mut shown_for: Local<Option<(Vec2, usize, Vec<String>)>>,
 ) {
     let Some(palette) = palette else { return };
-    let key = ui.menu.as_ref().map(|m| (m.origin, m.items.iter().map(|i| i.label.clone()).collect::<Vec<_>>()));
+    let key = ui.menu.as_ref().map(|m| (m.origin, m.scroll, m.items.iter().map(|i| i.label.clone()).collect::<Vec<_>>()));
     if key != *shown_for {
         *shown_for = key;
         for root in &roots {
@@ -292,7 +360,7 @@ pub fn update_menu(
                         position_type: PositionType::Absolute,
                         left: Val::Px(menu.origin.x),
                         top: Val::Px(menu.origin.y),
-                        width: Val::Px(MENU_WIDTH),
+                        width: Val::Px(menu.width),
                         padding: UiRect::all(Val::Px(MENU_PADDING)),
                         flex_direction: FlexDirection::Column,
                         ..default()
@@ -301,7 +369,8 @@ pub fn update_menu(
                     GlobalZIndex(10),
                 ))
                 .with_children(|parent| {
-                    for (i, item) in menu.items.iter().enumerate() {
+                    for i in menu.visible() {
+                        let item = &menu.items[i];
                         parent
                             .spawn((
                                 MenuRow(i),
@@ -315,9 +384,31 @@ pub fn update_menu(
                             ))
                             .with_children(|row| {
                                 row.spawn((
-                                    Text::new(format!("{}. {}", (i + 1) % 10, item.label)),
+                                    Text::new(format!("{}. {}", (i - menu.scroll + 1) % 10, item.label)),
                                     TextFont::from_font_size(14.0),
                                     TextColor(text_color),
+                                ));
+                            });
+                    }
+                    if menu.items.len() > MENU_MAX_ROWS {
+                        let shown = menu.visible();
+                        parent
+                            .spawn(Node {
+                                height: Val::Px(MENU_ROW_HEIGHT),
+                                padding: UiRect::horizontal(Val::Px(6.0)),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|row| {
+                                row.spawn((
+                                    Text::new(format!(
+                                        "{}-{} of {}  (scroll for more)",
+                                        shown.start + 1,
+                                        shown.end,
+                                        menu.items.len()
+                                    )),
+                                    TextFont::from_font_size(12.0),
+                                    TextColor(palette.role(|r| r.ui_text_dim)),
                                 ));
                             });
                     }
@@ -367,9 +458,14 @@ pub fn update_end_screen(
     let stage = player.as_ref().and_then(|p| game.sim.cultivation(p.entity)).map(|c| c.stage_label).unwrap_or_default();
     let name = player.as_ref().map(|p| p.name.clone()).unwrap_or_default();
     let (title, title_color, footer) = if dead {
-        ("YOU HAVE DIED", palette.role(|r| r.ui_danger), "F3: load your last save     F5: new world")
+        let footer = if game.permadeath {
+            "Permadeath: this life is over.     F5 or click: new world"
+        } else {
+            "F3: load your last save     F5: new world     click: menu"
+        };
+        ("YOU HAVE DIED", palette.role(|r| r.ui_danger), footer)
     } else {
-        ("SECRET REALM CONQUERED", palette.role(|r| r.ui_highlight), "Press any key to keep exploring     F5: new world")
+        ("SECRET REALM CONQUERED", palette.role(|r| r.ui_highlight), "Press any key or click to keep exploring     F5: new world")
     };
     let lines = [
         format!("{name}, {stage}"),
@@ -438,11 +534,11 @@ pub fn update_inventory_panel(
     palette: Option<Res<Palette>>,
     window: Single<&Window>,
     panels: Query<Entity, With<InventoryPanel>>,
-    mut shown: Local<Option<(u64, f32)>>,
+    mut shown: Local<Option<(u64, f32, usize)>>,
 ) {
     let Some(palette) = palette else { return };
     let open = ui.mode == InputMode::Inventory;
-    let key = open.then_some((game.revision, window.width()));
+    let key = open.then_some((game.revision, window.width(), ui.inventory_page));
     if key == *shown {
         return;
     }
@@ -458,27 +554,40 @@ pub fn update_inventory_panel(
     let Some(player) = game.sim.controlled_creature() else { return };
     let Some(inv) = game.sim.inventory(player) else { return };
 
-    // (text, item, is_header, name color slot)
+    // (text, item, is_header, name color slot). Letters a-z cover one page of 26 items.
+    let total = inv.equipped.iter().filter(|s| s.item.is_some()).count() + inv.carried.len();
+    let pages = total.div_ceil(26).max(1);
+    let page = ui.inventory_page.min(pages - 1);
+    ui.inventory_page = page;
+    ui.inventory_pages = pages;
+    let on_page = |index: usize| index / 26 == page;
     let mut rows: Vec<(String, Option<Entity>, bool, Option<u8>)> = Vec::new();
     let mut letters: Vec<Entity> = Vec::new();
-    let mut next_letter = |item: Entity| {
-        let letter = (b'a' + letters.len().min(25) as u8) as char;
-        letters.push(item);
-        letter
+    let mut index = 0usize;
+    let mut next_letter = |item: Entity| -> Option<char> {
+        let i = index;
+        index += 1;
+        on_page(i).then(|| {
+            letters.push(item);
+            (b'a' + (i % 26) as u8) as char
+        })
     };
-    rows.push((format!("EQUIPMENT   armor {}", inv.armor), None, true, None));
+    let page_note = if pages > 1 { format!("   page {}/{} (PgUp/PgDn)", page + 1, pages) } else { String::new() };
+    rows.push((format!("EQUIPMENT   armor {}{page_note}", inv.armor), None, true, None));
     for slot in &inv.equipped {
         match &slot.item {
             Some(item) => {
-                let letter = next_letter(item.entity);
-                rows.push((
-                    format!("{letter}) {}: {}{}", slot.part_name, item.display_name, stat_suffix(item)),
-                    Some(item.entity),
-                    false,
-                    item.name_palette,
-                ));
+                if let Some(letter) = next_letter(item.entity) {
+                    rows.push((
+                        format!("{letter}) {}: {}{}", slot.part_name, item.display_name, stat_suffix(item)),
+                        Some(item.entity),
+                        false,
+                        item.name_palette,
+                    ));
+                }
             }
-            None => rows.push((format!("   {}: -", slot.part_name), None, false, None)),
+            None if page == 0 => rows.push((format!("   {}: -", slot.part_name), None, false, None)),
+            None => {}
         }
     }
     rows.push((String::new(), None, false, None));
@@ -487,15 +596,16 @@ pub fn update_inventory_panel(
         rows.push(("   (nothing)".to_string(), None, false, None));
     }
     for item in &inv.carried {
-        let letter = next_letter(item.entity);
-        rows.push((
-            format!("{letter}) {}{}  ({:.1})", item.display_name, stat_suffix(item), item.weight),
-            Some(item.entity),
-            false,
-            item.name_palette,
-        ));
+        if let Some(letter) = next_letter(item.entity) {
+            rows.push((
+                format!("{letter}) {}{}  ({:.1})", item.display_name, stat_suffix(item), item.weight),
+                Some(item.entity),
+                false,
+                item.name_palette,
+            ));
+        }
     }
-    ui.inventory_letters = letters.into_iter().take(26).collect();
+    ui.inventory_letters = letters;
     ui.inventory_rows = rows.iter().map(|(_, item, _, _)| *item).collect();
 
     let origin = inventory_origin(Vec2::new(window.width(), window.height()));

@@ -6,7 +6,7 @@
 //! never visited before is generated from its own deterministic RNG streams.
 
 use crate::components::*;
-use crate::content::{BiomeDef, ContentRegistry};
+use crate::content::BiomeDef;
 use crate::fov::TileSet;
 use crate::grid::{Direction, GridPos, Tile, TileMap};
 use crate::mapgen::{self, GeneratedMap};
@@ -55,9 +55,14 @@ pub struct RunStats {
     pub deepest_floor: u8,
 }
 
-/// Set by `resolve_intent` when the player takes the stairs; applied after the turn.
+/// Set by `resolve_intent` when someone takes the stairs: the traveller and the floor delta.
+/// Applied after the turn.
 #[derive(Resource, Debug, Default)]
-pub struct PendingFloorChange(pub Option<i8>);
+pub struct PendingFloorChange(pub Option<(Entity, i8)>);
+
+/// Marks the secret realm's guardian; its death clears the realm.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct RealmGuardian;
 
 /// Rooms-and-corridors layout for one floor, with stairs down (unless last) and up (unless first).
 pub fn floor_layout(biome: &BiomeDef, seed: u64, floor: u8, total: u8) -> GeneratedMap {
@@ -96,13 +101,7 @@ pub fn on_creature_death(world: &mut World, victim: Entity, killer: Option<Entit
     if killer.is_some_and(|k| world.get::<DirectPlayerControl>(k).is_some()) {
         world.resource_mut::<RunStats>().kills += 1;
     }
-    let is_guardian = {
-        let reg = world.resource::<ContentRegistry>();
-        world
-            .get::<CreatureKind>(victim)
-            .and_then(|k| reg.creatures.get(&k.0))
-            .is_some_and(|d| d.tags.iter().any(|t| t == "guardian"))
-    };
+    let is_guardian = world.get::<RealmGuardian>(victim).is_some();
     if is_guardian && !world.resource::<Dungeon>().cleared {
         world.resource_mut::<Dungeon>().cleared = true;
         let (name, _) = label(world, victim);
@@ -143,7 +142,7 @@ impl Simulation {
                 for _ in 0..count {
                     let Some(entry) = rng.pick_weighted(&spawns, |s| s.weight) else { break };
                     if let Some(pos) = self.find_free_cell_in(room, &mut rng) {
-                        self.spawn_creature(&entry.creature, pos, false)?;
+                        self.spawn_creature_with_rng(&entry.creature, pos, false, Some(&mut rng))?;
                     }
                 }
             }
@@ -160,7 +159,8 @@ impl Simulation {
             && let Some(room) = layout.rooms.last().filter(|_| layout.rooms.len() > 1)
         {
             let pos = self.nearest_free_cell(room.center()).unwrap_or(room.center());
-            self.spawn_creature(guardian, pos, false)?;
+            let guardian = self.spawn_creature_with_rng(guardian, pos, false, Some(&mut rng))?;
+            self.world_mut().entity_mut(guardian).insert(RealmGuardian);
         }
         Ok(())
     }
@@ -201,9 +201,12 @@ impl Simulation {
         None
     }
 
-    /// Move the player (and everything they carry) `delta` floors.
-    pub(crate) fn change_floor(&mut self, delta: i8) {
-        let Some(player) = self.player() else { return };
+    /// Move `traveller` (and everything it carries) `delta` floors. The active floor follows it.
+    pub(crate) fn change_floor(&mut self, traveller: Entity, delta: i8) {
+        if self.world().get_entity(traveller).is_err() {
+            return;
+        }
+        let player = traveller;
         let (floor, total) = {
             let d = self.world().resource::<Dungeon>();
             (d.floor, d.total)
@@ -278,6 +281,7 @@ impl Simulation {
         if let Ok(mut e) = world.get_entity_mut(player) {
             e.insert((landing, AutoTravel(None), Intent(None)));
             e.remove::<Meditating>();
+            e.remove::<crate::explore::AutoExplore>();
         }
         {
             let mut dungeon = world.resource_mut::<Dungeon>();

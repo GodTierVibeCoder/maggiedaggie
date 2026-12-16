@@ -79,6 +79,15 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Auto-Explore (`o`): nearest frontier first; stops for enemies in sight, low HP, newly found stairs, or when done
 - [x] Auto-Collect rules (`auto_collect` TOML: categories, value-per-weight, min quality, liquid types); in-game toggles (`p`); saved with the game
 
+### M1.10 Stabilization & balance ✅
+- [x] Turn loop can't spin: `AdvanceOutcome::NoController`, bounded `advance_until_input`, auto-mode turns that spend no time end the mode, stalled meditation / exploration stop
+- [x] Replays record auto-collect changes; `state_hash` covers the whole save (RNG streams, floors, explored map)
+- [x] Stairs move the actor that took them; auto-travel / meditation / explore work for any entity (not just the player)
+- [x] Floor generation uses the floor's own RNG stream for creature gear; guardians carry a saved `RealmGuardian` marker
+- [x] `[rules]` TOML table for global tuning numbers; per-realm meditation HP regen; content validation for NaN weights, qi-less meditation, single-room multi-floor realms
+- [x] Balance pass: harmful qi deviations, non-lethal breakthrough backlash, rounded progress, guardian/jiangshi retune, better auto-collect defaults. Balance bot (`cargo run -p sim_core --example balance_probe --release -- 80`) clears ~45% of realms
+- [x] Client: keyboard menu selection (arrows + Enter), scrolling menus sized to their labels, inventory paging, mouse-only parity (Inventory / Cultivation / System entries, clickable end screens), permadeath-aware death text, cached HUD and sprite rebuilds, palette-colored startup
+
 ## M2 — People & Relationships
 - [ ] Character profile screen with a **detailed pixel-art portrait** (layered face parts in TOML, portrait palette)
 - [ ] Portrait generator: unique faces for every NPC from part layers; deviation/injury overlays

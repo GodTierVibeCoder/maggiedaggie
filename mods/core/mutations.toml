@@ -49,3 +49,38 @@ description = "During a breakthrough you glimpsed the Dao for a moment. Now you 
 kind = "mental"
 badge = "Heaven-Glimpse"
 modifiers = { accuracy = 10 }
+
+# --- Harmful qi deviations -----------------------------------------------------
+
+[[mutation]]
+id = "cracked_meridians"
+name = "Cracked Meridians"
+description = "Your qi tore through a meridian it couldn't hold. Your aim wavers whenever it flows."
+kind = "physical"
+badge = "Cracked Meridians"
+modifiers = { accuracy = -5 }
+
+[[mutation]]
+id = "withered_flesh"
+name = "Withered Flesh"
+description = "Backlashing qi drank from your own body. Your arms are thin as kindling."
+kind = "physical"
+badge = "Withered"
+sprite_tag = "withered_tint"
+modifiers = { max_hp = -4 }
+
+[[mutation]]
+id = "qi_leak"
+name = "Leaking Dantian"
+description = "Your dantian has a hairline crack. You feel slow and heavy, as if wading through your own spilled qi."
+kind = "physical"
+badge = "Qi Leak"
+modifiers = { speed = -10 }
+
+[[mutation]]
+id = "tremoring_hands"
+name = "Tremoring Hands"
+description = "Your hands shake with stray qi. Sometimes they shake when no one is watching."
+kind = "mental"
+badge = "Tremors"
+modifiers = { accuracy = -8, sight_radius = 1 }

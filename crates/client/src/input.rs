@@ -4,10 +4,13 @@
 
 use crate::game::Game;
 use crate::render::tile_at_world;
-use crate::ui::{ContextMenu, InputMode, MenuCommand, MenuItem, TargetPurpose, UiState, inventory_row_at, menu_row_at};
+use crate::ui::{
+    ContextMenu, InputMode, MenuCommand, MenuItem, TargetPurpose, UiState, inventory_row_at, menu_contains, menu_row_at,
+};
+use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
 use sim_core::content::TechniqueEffect;
-use sim_core::{Action, Direction, Entity, GridPos};
+use sim_core::{Action, AdvanceOutcome, Direction, Entity, GridPos};
 
 const REPEAT_DELAY: f32 = 0.28;
 const REPEAT_INTERVAL: f32 = 0.075;
@@ -105,7 +108,14 @@ pub fn keyboard_input(
     mut ui: ResMut<UiState>,
     mut held: Local<f32>,
     mut repeat: Local<f32>,
+    mut seen_generation: Local<u64>,
 ) {
+    // A new world or floor: drop any mode or menu that referred to the old one.
+    if *seen_generation != game.generation {
+        *seen_generation = game.generation;
+        ui.mode = InputMode::Normal;
+        ui.menu = None;
+    }
     if keys.just_pressed(KeyCode::F5) {
         execute(&mut game, &mut ui, MenuCommand::NewWorld);
         return;
@@ -124,13 +134,34 @@ pub fn keyboard_input(
         return;
     }
 
-    // Context menu: number keys pick an entry, Escape closes.
-    if let Some(menu) = ui.menu.as_ref() {
+    // Context menu: number keys pick a visible entry, arrows + Enter select, Escape closes.
+    if let Some(menu) = ui.menu.as_mut() {
+        // Held movement keys must not auto-repeat the moment the menu closes.
+        *held = 0.0;
+        *repeat = 0.0;
         if keys.just_pressed(KeyCode::Escape) {
             ui.menu = None;
             return;
         }
-        let picked = MENU_KEYS.iter().position(|k| keys.just_pressed(*k)).and_then(|i| menu.items.get(i).cloned());
+        if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::Numpad2]) {
+            menu.move_selection(1);
+        } else if keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::Numpad8]) {
+            menu.move_selection(-1);
+        } else if keys.just_pressed(KeyCode::PageDown) {
+            menu.scroll_by(crate::ui::MENU_MAX_ROWS as i32);
+        } else if keys.just_pressed(KeyCode::PageUp) {
+            menu.scroll_by(-(crate::ui::MENU_MAX_ROWS as i32));
+        }
+        let picked = if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
+            menu.hovered.and_then(|i| menu.items.get(i).cloned())
+        } else {
+            let scroll = menu.scroll;
+            MENU_KEYS
+                .iter()
+                .position(|k| keys.just_pressed(*k))
+                .filter(|i| scroll + i < menu.visible().end)
+                .and_then(|i| menu.items.get(scroll + i).cloned())
+        };
         if let Some(item) = picked {
             ui.menu = None;
             execute(&mut game, &mut ui, item.command);
@@ -138,10 +169,21 @@ pub fn keyboard_input(
         return;
     }
 
-    // Inventory: letters open an item's action menu.
+    // Inventory: letters open an item's action menu; Escape closes (`i` is an item letter).
     if ui.mode == InputMode::Inventory {
-        if keys.any_just_pressed([KeyCode::Escape, KeyCode::KeyI]) {
+        *held = 0.0;
+        *repeat = 0.0;
+        if keys.just_pressed(KeyCode::Escape) {
             ui.mode = InputMode::Normal;
+            return;
+        }
+        let pages = ui.inventory_pages.max(1);
+        if keys.any_just_pressed([KeyCode::PageDown, KeyCode::BracketRight]) {
+            ui.inventory_page = (ui.inventory_page + 1) % pages;
+            return;
+        }
+        if keys.any_just_pressed([KeyCode::PageUp, KeyCode::BracketLeft]) {
+            ui.inventory_page = (ui.inventory_page + pages - 1) % pages;
             return;
         }
         let picked = LETTER_KEYS.iter().position(|k| keys.just_pressed(*k)).and_then(|i| ui.inventory_letters.get(i).copied());
@@ -189,9 +231,9 @@ pub fn keyboard_input(
             } else if keys.any_just_pressed(PICKUP_KEYS) {
                 pick_up_here(&mut game, &mut ui);
             } else if keys.just_pressed(KeyCode::Escape) {
-                ui.menu = Some(ContextMenu::new(None, None, system_menu(&game)));
+                execute(&mut game, &mut ui, MenuCommand::OpenSystem);
             } else if keys.just_pressed(KeyCode::KeyI) {
-                ui.mode = InputMode::Inventory;
+                execute(&mut game, &mut ui, MenuCommand::OpenInventory);
             } else if keys.just_pressed(KeyCode::KeyM) {
                 execute(&mut game, &mut ui, MenuCommand::Act(Action::Meditate));
             } else if keys.just_pressed(KeyCode::KeyO) {
@@ -199,8 +241,7 @@ pub fn keyboard_input(
             } else if keys.just_pressed(KeyCode::KeyP) {
                 execute(&mut game, &mut ui, MenuCommand::OpenCollectSettings);
             } else if keys.just_pressed(KeyCode::KeyV) {
-                let items = build_cultivation_menu(&mut game);
-                ui.menu = Some(ContextMenu::new(None, None, items));
+                execute(&mut game, &mut ui, MenuCommand::OpenCultivation);
             } else if let Some(slot) = MENU_KEYS.iter().take(9).position(|k| keys.just_pressed(*k)) {
                 execute(&mut game, &mut ui, MenuCommand::BeginTechnique(slot as u8));
             } else if keys.just_pressed(KeyCode::KeyX)
@@ -241,20 +282,31 @@ fn aimed_action(purpose: TargetPurpose, target: GridPos) -> Action {
 
 pub fn mouse_input(
     buttons: Res<ButtonInput<MouseButton>>,
+    scroll: Res<AccumulatedMouseScroll>,
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform)>,
     mut game: ResMut<Game>,
     mut ui: ResMut<UiState>,
+    mut last_cursor: Local<Option<Vec2>>,
 ) {
     let Some(cursor) = window.cursor_position() else { return };
+    let moved = *last_cursor != Some(cursor);
+    *last_cursor = Some(cursor);
     let (camera, camera_transform) = *camera;
     let window_size = Vec2::new(window.width(), window.height());
+    let clicked = buttons.any_just_pressed([MouseButton::Left, MouseButton::Right]);
 
-    // Hover / click on an open menu.
+    // Hover / wheel / click on an open menu. Hover only follows the mouse when it moves, so
+    // a still mouse doesn't fight the arrow keys.
     if let Some(menu) = ui.menu.as_mut() {
+        if scroll.delta.y != 0.0 && menu_contains(menu, cursor) {
+            menu.scroll_by(if scroll.delta.y > 0.0 { -1 } else { 1 });
+        }
         let row = menu_row_at(menu, cursor);
-        menu.hovered = row;
-        if buttons.any_just_pressed([MouseButton::Left, MouseButton::Right]) {
+        if moved {
+            menu.hovered = row;
+        }
+        if clicked {
             let picked = row.and_then(|i| menu.items.get(i).cloned());
             ui.menu = None;
             if let Some(item) = picked {
@@ -264,8 +316,19 @@ pub fn mouse_input(
         }
     }
 
+    // End screens are clickable: the victory banner dismisses, the death screen offers the
+    // system menu (load / new world).
+    if clicked && game.sim.realm_cleared() && !ui.victory_dismissed && game.outcome != AdvanceOutcome::PlayerDead {
+        ui.victory_dismissed = true;
+        return;
+    }
+    if clicked && game.outcome == AdvanceOutcome::PlayerDead {
+        ui.menu = Some(ContextMenu::new(None, Some((cursor, window_size)), system_menu(&game)));
+        return;
+    }
+
     // Clicking an inventory row opens that item's menu.
-    if ui.mode == InputMode::Inventory && buttons.any_just_pressed([MouseButton::Left, MouseButton::Right]) {
+    if ui.mode == InputMode::Inventory && clicked {
         if let Some(item) = inventory_row_at(&ui, window_size, cursor) {
             let items = build_item_menu(&mut game, item);
             ui.menu = Some(ContextMenu::new(None, Some((cursor, window_size)), items));
@@ -273,11 +336,11 @@ pub fn mouse_input(
         return;
     }
 
-    // Targeting: the mouse aims, left-click confirms, right-click cancels.
+    // Targeting: the mouse aims (when it moves), left-click confirms, right-click cancels.
     if let InputMode::Targeting(purpose) = ui.mode {
         let Ok(world) = camera.viewport_to_world_2d(camera_transform, cursor) else { return };
         let tile = tile_at_world(world);
-        if game.sim.tile_map().in_bounds(tile) {
+        if moved && game.sim.tile_map().in_bounds(tile) {
             ui.look_cursor = tile;
         }
         if buttons.just_pressed(MouseButton::Left) {
@@ -303,8 +366,7 @@ pub fn mouse_input(
 }
 
 fn player_pos(game: &mut Game) -> Option<GridPos> {
-    let views = game.sim.entity_views();
-    views.into_iter().find(|v| v.is_player).map(|v| v.pos)
+    game.sim.player_pos()
 }
 
 /// `g` / `,`: pick up the only item here, or offer a menu when there are several.
@@ -351,6 +413,10 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 sim_core::Tile::StairsUp => items.insert(0, MenuItem::new("Climb the stairs", MenuCommand::Act(Action::Ascend))),
                 _ => {}
             }
+            items.push(MenuItem::new("Inventory... (i)", MenuCommand::OpenInventory));
+            items.push(MenuItem::new("Cultivation... (v)", MenuCommand::OpenCultivation));
+            items.push(MenuItem::new("Auto-collect rules... (p)", MenuCommand::OpenCollectSettings));
+            items.push(MenuItem::new("System... (Esc)", MenuCommand::OpenSystem));
         } else if creature.is_none() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
             let label = if player.pos.chebyshev(tile) == 1 { "Step here" } else { "Walk here" };
             items.push(MenuItem::new(label, MenuCommand::Act(Action::TravelTo(tile))));
@@ -422,17 +488,24 @@ pub fn collect_settings_menu(game: &Game) -> Vec<MenuItem> {
     items
 }
 
-/// Esc menu: save, load, new world.
+/// Esc menu: save, load, new world. Under permadeath there is nothing to load after death.
 pub fn system_menu(game: &Game) -> Vec<MenuItem> {
     let mode = if game.permadeath { "permadeath" } else { "checkpoint" };
-    vec![
-        MenuItem::new("Save game (F2)", MenuCommand::Save),
-        MenuItem::new("Load game (F3)", MenuCommand::Load),
-        MenuItem::new("New world (F5)", MenuCommand::NewWorld),
-        MenuItem::new("Auto-collect settings (p)", MenuCommand::OpenCollectSettings),
-        MenuItem::new(format!("Death mode: {mode}"), MenuCommand::Close),
-        MenuItem::new("Cancel", MenuCommand::Close),
-    ]
+    let dead = game.outcome == AdvanceOutcome::PlayerDead;
+    let mut items = Vec::new();
+    if !dead {
+        items.push(MenuItem::new("Save game (F2)", MenuCommand::Save));
+    }
+    if !(dead && game.permadeath) {
+        items.push(MenuItem::new("Load game (F3)", MenuCommand::Load));
+    }
+    items.push(MenuItem::new("New world (F5)", MenuCommand::NewWorld));
+    if !dead {
+        items.push(MenuItem::new("Auto-collect settings (p)", MenuCommand::OpenCollectSettings));
+    }
+    items.push(MenuItem::new(format!("Death mode: {mode}"), MenuCommand::Close));
+    items.push(MenuItem::new("Cancel", MenuCommand::Close));
+    items
 }
 
 /// The `v` cultivation menu: meditate, break through, and every known technique.
@@ -449,7 +522,7 @@ pub fn build_cultivation_menu(game: &mut Game) -> Vec<MenuItem> {
             (None, Some(reason)) => items.push(MenuItem::new(format!("Breakthrough: {reason}"), MenuCommand::Close)),
             _ => {}
         }
-        for t in view.techniques.iter().take(6) {
+        for t in view.techniques.iter() {
             let label = match &t.blocked {
                 None => format!("{} ({} qi)", t.name, t.qi_cost),
                 Some(reason) => format!("{} - {reason}", t.name),
@@ -468,6 +541,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             game.act(action);
             if !matches!(action, Action::Wait) {
                 ui.info.clear();
+            }
+            // Acting from look mode's menu ends look mode.
+            if ui.mode == InputMode::Look {
+                ui.mode = InputMode::Normal;
             }
         }
         MenuCommand::Inspect(tile) => ui.info = game.sim.describe_tile(tile),
@@ -538,6 +615,15 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             game.sim.set_auto_collect_rules(rules);
             ui.menu = Some(ContextMenu::new(None, None, collect_settings_menu(game)));
         }
+        MenuCommand::OpenInventory => {
+            ui.mode = InputMode::Inventory;
+            ui.inventory_page = 0;
+        }
+        MenuCommand::OpenCultivation => {
+            let items = build_cultivation_menu(game);
+            ui.menu = Some(ContextMenu::new(None, None, items));
+        }
+        MenuCommand::OpenSystem => ui.menu = Some(ContextMenu::new(None, None, system_menu(game))),
         MenuCommand::Close => {}
     }
 }

@@ -71,7 +71,7 @@ name = "moss-grown jiangshi"
 description = "A hopping corpse in rotted official's robes, puppeted by the lingzhi growing through its ribs. Slow, but it hits hard."
 glyph = "J"
 palette_index = 19
-max_hp = 18
+max_hp = 14
 speed = 70
 damage = [2, 6]
 accuracy = 65
@@ -79,8 +79,8 @@ sight_radius = 5
 faction = "undead"
 ai = "hostile"
 body = "humanoid"
-armor = 1
-equipment = [{ item = "padded_robe", chance = 30 }]
+armor = 0
+inventory = [{ item = "padded_robe", chance = 30 }]
 realm = "body_tempering"
 insight = 8
 
@@ -109,9 +109,9 @@ name = "Weeping Corpse King"
 description = "A cultivator who meditated in the caverns for three hundred years and refused to stop when he died. Jade tears have grown through his face."
 glyph = "K"
 palette_index = 21
-max_hp = 60
-speed = 90
-damage = [3, 8]
+max_hp = 48
+speed = 100
+damage = [2, 7]
 accuracy = 75
 sight_radius = 8
 faction = "undead"
@@ -129,9 +129,9 @@ name = "Mad Sword Spirit"
 description = "The awakened spirit of a fallen court guard's sword, still walking its rounds in a body of rusted bronze plates. It has forgotten who it serves."
 glyph = "G"
 palette_index = 30
-max_hp = 40
+max_hp = 60
 speed = 115
-damage = [3, 6]
+damage = [3, 7]
 accuracy = 80
 sight_radius = 9
 faction = "relics"
@@ -140,6 +140,5 @@ body = "humanoid"
 armor = 1
 realm = "body_tempering"
 insight = 40
-equipment = [{ item = "spirit_iron_jian" }]
-inventory = [{ item = "sword_qi_scroll" }, { item = "heaven_opening_pill" }]
+inventory = [{ item = "spirit_iron_jian" }, { item = "sword_qi_scroll" }, { item = "heaven_opening_pill" }]
 tags = ["guardian"]

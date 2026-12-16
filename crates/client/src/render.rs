@@ -249,9 +249,11 @@ pub fn sync_entities(
 
 /// Keep the camera centred on the player.
 pub fn follow_player(mut game: ResMut<Game>, mut camera: Single<&mut Transform, With<Camera2d>>) {
-    if let Some(player) = game.sim.entity_views().into_iter().find(|v| v.is_player) {
-        let target = grid_to_world(player.pos, camera.translation.z);
-        camera.translation = target;
+    if let Some(pos) = game.sim.player_pos() {
+        let target = grid_to_world(pos, camera.translation.z);
+        if camera.translation != target {
+            camera.translation = target;
+        }
     }
 }
 

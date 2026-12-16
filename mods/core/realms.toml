@@ -18,11 +18,11 @@ order = 0
 description = "Flesh and blood, with a trickle of qi that most people never notice."
 max_qi = 10
 qi_per_meditation = 1
-progress_per_meditation = 2
-progress_per_stage = 40
+progress_per_meditation = 4
+progress_per_stage = 80
 breakthrough_chance = 70
 deviation_chance = 25
-deviation_mutations = ["bronze_skin", "ghost_sight"]
+deviation_mutations = ["bronze_skin", "ghost_sight", "cracked_meridians", "withered_flesh"]
 
 [[realm]]
 id = "body_tempering"
@@ -32,12 +32,12 @@ description = "Qi hammered into sinew and bone, layer by layer. You hit harder a
 stages = ["1st Layer", "2nd Layer", "3rd Layer", "4th Layer", "5th Layer", "6th Layer", "7th Layer", "8th Layer", "9th Layer"]
 max_qi = 25
 qi_per_meditation = 2
-progress_per_meditation = 3
-progress_per_stage = 14
+progress_per_meditation = 4
+progress_per_stage = 36
 stage_bonus = { max_hp = 1 }
 breakthrough_chance = 55
 deviation_chance = 35
-deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "swift_wind_meridians"]
+deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "swift_wind_meridians", "cracked_meridians", "withered_flesh", "qi_leak", "tremoring_hands"]
 bonuses = { max_hp = 8, accuracy = 5 }
 
 [[realm]]

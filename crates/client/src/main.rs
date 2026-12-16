@@ -59,6 +59,10 @@ fn main() {
         }
     }
 
+    // Start with the biome's own colors so no default white/black ever flashes on screen.
+    let palette = game.palette();
+    let clear = palette.role(|r| r.ui_background);
+
     let mut app = App::new();
     if let Some(path) = options.screenshot.clone() {
         app.insert_resource(ScreenshotRequest { path, frame: 0 }).add_systems(Update, screenshot_and_exit);
@@ -75,7 +79,8 @@ fn main() {
         .insert_resource(game)
         .insert_resource(library)
         .insert_resource(ui::UiState::default())
-        .insert_resource(ClearColor(Color::BLACK))
+        .insert_resource(palette)
+        .insert_resource(ClearColor(clear))
         .add_systems(Startup, (render::setup_camera, ui::setup_ui))
         .add_systems(
             Update,

@@ -63,6 +63,9 @@ pub enum AdvanceOutcome {
     PlayerDead,
     /// No living actors exist.
     NoActors,
+    /// Hit [`MAX_TURNS_PER_ADVANCE`] while nobody is player-controlled (spectating): the world
+    /// ran a full budget of turns and will never wait for input on its own.
+    NoController,
     /// Hit [`MAX_TURNS_PER_ADVANCE`]; call again to keep simulating.
     BudgetExhausted,
 }
@@ -207,8 +210,20 @@ impl Simulation {
         StableId(next.0)
     }
 
-    /// Spawn a creature from its content definition.
+    /// Spawn a creature from its content definition. Starting-gear rolls use the gameplay RNG.
     pub fn spawn_creature(&mut self, creature_id: &str, pos: GridPos, player_controlled: bool) -> Result<Entity, SimError> {
+        self.spawn_creature_with_rng(creature_id, pos, player_controlled, None)
+    }
+
+    /// Spawn a creature, rolling starting gear with `rng` when given (floor generation passes the
+    /// floor's own spawn stream so populating a floor never consumes gameplay randomness).
+    pub(crate) fn spawn_creature_with_rng(
+        &mut self,
+        creature_id: &str,
+        pos: GridPos,
+        player_controlled: bool,
+        mut rng: Option<&mut SimRng>,
+    ) -> Result<Entity, SimError> {
         let def: CreatureDef = self
             .content()
             .creatures
@@ -280,7 +295,7 @@ impl Simulation {
 
         // Starting gear. Rolls use the gameplay RNG only for chances below 100%.
         for start in &def.equipment {
-            if self.roll_starting_item(start.chance) {
+            if self.roll_starting_item(start.chance, rng.as_deref_mut()) {
                 let item = self.spawn_item_entity(&start.item, None)?;
                 let kind = self.content().items[&start.item].equip.clone().unwrap_or_default();
                 let mut body = self.world.get_mut::<Body>(creature).expect("creature has a body");
@@ -292,7 +307,7 @@ impl Simulation {
             }
         }
         for start in &def.inventory {
-            if self.roll_starting_item(start.chance) {
+            if self.roll_starting_item(start.chance, rng.as_deref_mut()) {
                 let item = self.spawn_item_entity(&start.item, None)?;
                 self.world.get_mut::<Inventory>(creature).expect("inventory").items.push(item);
             }
@@ -301,8 +316,14 @@ impl Simulation {
         Ok(creature)
     }
 
-    fn roll_starting_item(&mut self, chance: u32) -> bool {
-        chance >= 100 || self.world.resource_mut::<SimRng>().chance(chance)
+    fn roll_starting_item(&mut self, chance: u32, rng: Option<&mut SimRng>) -> bool {
+        if chance >= 100 {
+            return true;
+        }
+        match rng {
+            Some(rng) => rng.chance(chance),
+            None => self.world.resource_mut::<SimRng>().chance(chance),
+        }
     }
 
     /// Spawn an item entity with no position (to be carried or placed). With `roll`, quality and
@@ -435,6 +456,12 @@ impl Simulation {
             .map(|(e, _)| e)
     }
 
+    /// Position of [`Simulation::player`], if it has one.
+    pub fn player_pos(&mut self) -> Option<GridPos> {
+        let player = self.player()?;
+        self.world.get::<GridPos>(player).copied()
+    }
+
     // -----------------------------------------------------------------------
     // Turn loop
     // -----------------------------------------------------------------------
@@ -444,7 +471,7 @@ impl Simulation {
         if self.replay.is_some() {
             let recorded = crate::save::RecordedAction::from_action(&self.world, action);
             if let Some(log) = self.replay.as_mut() {
-                log.commands.push(recorded);
+                log.commands.push(crate::save::ReplayCommand::Action(recorded));
             }
         }
         self.world.resource_mut::<PlayerCommands>().0.push_back(action);
@@ -452,6 +479,8 @@ impl Simulation {
 
     /// Run actor turns until player input is needed (or another stop condition, see [`AdvanceOutcome`]).
     pub fn advance(&mut self) -> AdvanceOutcome {
+        let has_controller =
+            self.world.query_filtered::<(), With<DirectPlayerControl>>().iter(&self.world).next().is_some();
         for _ in 0..MAX_TURNS_PER_ADVANCE {
             self.vision_schedule.run(&mut self.world);
             if self.all_players_dead() {
@@ -467,6 +496,8 @@ impl Simulation {
             };
 
             let is_player = self.world.get::<DirectPlayerControl>(actor).is_some();
+            // True when the player's turn is being driven by an auto-mode rather than a command.
+            let mut auto_turn = false;
             if is_player && self.world.get::<Intent>(actor).is_some_and(|i| i.0.is_none()) {
                 let command = self.world.resource_mut::<PlayerCommands>().0.pop_front();
                 match command {
@@ -493,6 +524,7 @@ impl Simulation {
                         if !travelling && !meditating && !exploring {
                             return AdvanceOutcome::AwaitingInput;
                         }
+                        auto_turn = true;
                     }
                 }
             }
@@ -500,18 +532,35 @@ impl Simulation {
             self.world.resource_mut::<CurrentActor>().0 = Some(actor);
             self.turn_schedule.run(&mut self.world);
             self.world.resource_mut::<CurrentActor>().0 = None;
-            if let Some(delta) = self.world.resource_mut::<dungeon::PendingFloorChange>().0.take() {
-                self.change_floor(delta);
+            if let Some((traveller, delta)) = self.world.resource_mut::<dungeon::PendingFloorChange>().0.take() {
+                self.change_floor(traveller, delta);
             }
 
             let spent = self.world.resource::<TurnOutcome>().spent;
             if (spent || !is_player)
                 && let Some(mut energy) = self.world.get_mut::<Energy>(actor)
             {
-                energy.current -= ACTION_COST;
+                energy.current = energy.current.saturating_sub(ACTION_COST);
+            }
+            // An auto-mode turn that spent no time would repeat forever: end every auto-mode
+            // and hand control back.
+            if auto_turn && !spent {
+                self.clear_auto_modes(actor);
+                return AdvanceOutcome::AwaitingInput;
             }
         }
-        AdvanceOutcome::BudgetExhausted
+        if has_controller { AdvanceOutcome::BudgetExhausted } else { AdvanceOutcome::NoController }
+    }
+
+    /// Stop auto-travel, meditation and auto-explore for `actor`.
+    pub(crate) fn clear_auto_modes(&mut self, actor: Entity) {
+        if let Ok(mut e) = self.world.get_entity_mut(actor) {
+            if let Some(mut travel) = e.get_mut::<AutoTravel>() {
+                travel.0 = None;
+            }
+            e.remove::<Meditating>();
+            e.remove::<crate::explore::AutoExplore>();
+        }
     }
 
     /// Ready actor with the most energy; ties go to the lowest stable id.
@@ -547,7 +596,6 @@ impl Simulation {
     /// All positioned entities, items first then creatures, each ordered by stable id.
     pub fn entity_views(&mut self) -> Vec<EntityView> {
         let player_faction = self.player().and_then(|p| self.world.get::<Faction>(p).cloned());
-        let vision = self.world.resource::<PlayerVision>().clone();
         let mut views: Vec<EntityView> = self
             .world
             .query::<(
@@ -582,9 +630,13 @@ impl Simulation {
                     _ => false,
                 },
                 dead,
-                visible: vision.is_visible(*pos),
+                visible: false,
             })
             .collect();
+        let vision = self.world.resource::<PlayerVision>();
+        for view in &mut views {
+            view.visible = vision.is_visible(view.pos);
+        }
         views.sort_by_key(|v| (v.is_creature, v.id));
         views
     }
@@ -604,8 +656,9 @@ impl Simulation {
             return vec![format!("{tile_label} ({biome_name}) — remembered; you can't see it right now.")];
         }
         let mut lines = vec![format!("{tile_label} ({biome_name})")];
-        let content = self.content().clone();
-        for view in self.entity_views().into_iter().filter(|v| v.pos == pos) {
+        let here: Vec<EntityView> = self.entity_views().into_iter().filter(|v| v.pos == pos).collect();
+        for view in here {
+            let content = self.world.resource::<ContentRegistry>();
             let mut line = view.name.clone();
             let entity = view.entity;
             if self.world.get::<ProperName>(entity).is_some()
@@ -647,44 +700,15 @@ impl Simulation {
         lines
     }
 
-    /// Order-independent fingerprint of the simulation state, for determinism checks.
+    /// Fingerprint of the complete simulation state (everything a save captures, including RNG
+    /// positions, stored floors and the explored map, but not the replay log), for determinism
+    /// checks.
     pub fn state_hash(&mut self) -> u64 {
+        let mut save = self.save();
+        save.replay = None;
         let mut h = Fnv64::default();
-        h.write(self.time().ticks);
-        for view in self.entity_views() {
-            h.write(view.id.0);
-            h.write(view.pos.x as u64);
-            h.write(view.pos.y as u64);
-            if let Some(inv) = self.inventory(view.entity) {
-                for slot in &inv.equipped {
-                    h.write(slot.item.as_ref().map_or(0, |i| i.id.0));
-                }
-                for item in &inv.carried {
-                    h.write(item.id.0);
-                    h.write(item.charges.map_or(u64::MAX, u64::from));
-                }
-            }
-            if let Some((hp, max)) = view.health {
-                h.write(hp as u64);
-                h.write(max as u64);
-            }
-            h.write(view.dead as u64);
-            if let Some(energy) = self.world.get::<Energy>(view.entity) {
-                h.write(energy.current as u64);
-            }
-            if let Some(qi) = self.world.get::<Qi>(view.entity) {
-                h.write(qi.current as u64);
-            }
-            if let Some(cult) = self.world.get::<Cultivation>(view.entity) {
-                h.write(cult.progress as u64);
-                h.write(cult.realm.len() as u64);
-            }
-        }
-        for entry in self.log().entries() {
-            h.write(entry.tick);
-            for b in entry.text.bytes() {
-                h.write(b as u64);
-            }
+        for b in save.to_json().bytes() {
+            h.write_byte(b);
         }
         splitmix64(h.0)
     }
@@ -705,10 +729,8 @@ impl Default for Fnv64 {
 }
 
 impl Fnv64 {
-    fn write(&mut self, v: u64) {
-        for b in v.to_le_bytes() {
-            self.0 ^= b as u64;
-            self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
-        }
+    fn write_byte(&mut self, b: u8) {
+        self.0 ^= b as u64;
+        self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
     }
 }

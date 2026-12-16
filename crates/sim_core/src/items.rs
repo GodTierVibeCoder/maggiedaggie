@@ -49,12 +49,12 @@ pub fn stat_percent(world: &World, item: Entity, wielder: Option<Entity>) -> u32
     let quality = reg.qualities.get(&inst.quality);
     let mut pct = grade.map_or(100, |g| g.stat_percent + inst.sub_grade as u32 * g.sub_grade_step) as i64
         + quality.map_or(0, |q| q.stat_percent as i64 - 100)
-        + 10 * inst.refinement as i64;
+        + reg.rules.refinement_percent as i64 * inst.refinement as i64;
     if let (Some(wielder), Some(required)) = (wielder, grade.and_then(|g| g.wield_realm.as_ref())) {
         let have = world.get::<Cultivation>(wielder).and_then(|c| reg.realms.get(&c.realm)).map_or(0, |r| r.order);
         let need = reg.realms.get(required).map_or(0, |r| r.order);
         if have < need {
-            pct /= 2;
+            pct = pct * reg.rules.underleveled_wield_percent as i64 / 100;
         }
     }
     pct.max(0) as u32
@@ -390,13 +390,21 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
     let def = item_def(world, item).expect("use_verb implies a definition");
     if let Some(method) = &def.teaches_method
         && world.get::<Cultivation>(actor).is_some_and(|c| c.method.as_ref() == Some(method))
+        && def.teaches_technique.is_none()
     {
         return Err(format!("You already practise the method in the {name}."));
     }
     if let Some(technique) = &def.teaches_technique
         && world.get::<Techniques>(actor).is_some_and(|t| t.0.contains(technique))
+        && def.teaches_method.is_none()
     {
         return Err(format!("You already know the technique in the {name}."));
+    }
+    if let (Some(method), Some(technique)) = (&def.teaches_method, &def.teaches_technique)
+        && world.get::<Cultivation>(actor).is_some_and(|c| c.method.as_ref() == Some(method))
+        && world.get::<Techniques>(actor).is_some_and(|t| t.0.contains(technique))
+    {
+        return Err(format!("You have already learned everything in the {name}."));
     }
     if (def.teaches_method.is_some() || def.teaches_technique.is_some()) && world.get::<Cultivation>(actor).is_none() {
         return Err(format!("The {name} is gibberish to you."));
@@ -493,20 +501,30 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         let reg = world.resource::<ContentRegistry>();
         let method = def.teaches_method.as_ref().and_then(|m| reg.methods.get(m)).cloned();
         let technique = def.teaches_technique.as_ref().and_then(|t| reg.techniques.get(t)).cloned();
-        if let Some(method) = method {
+        let study = if is_player { "study" } else { "studies" };
+        let who = capitalize(&who);
+        if let Some(method) = method
+            && world.get::<Cultivation>(actor).is_some_and(|c| c.method.as_ref() != Some(&method.id))
+        {
             if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
                 cult.method = Some(method.id.clone());
             }
-            push_log(world, format!("You study the {name}. Its {} replaces your old breathing ({} element).", method.name, method.element.label()));
+            push_log(
+                world,
+                format!("{who} {study} the {name}. Its {} replaces the old breathing ({} element).", method.name, method.element.label()),
+            );
         }
-        if let Some(technique) = technique {
+        if let Some(technique) = technique
+            && !world.get::<Techniques>(actor).is_some_and(|t| t.0.contains(&technique.id))
+        {
             match world.get_mut::<Techniques>(actor) {
                 Some(mut known) => known.0.push(technique.id.clone()),
                 None => {
                     world.entity_mut(actor).insert(Techniques(vec![technique.id.clone()]));
                 }
             }
-            push_log(world, format!("You study the {name} and learn {}!", technique.name));
+            let learn = if is_player { "learn" } else { "learns" };
+            push_log(world, format!("{who} {study} the {name} and {learn} {}!", technique.name));
         }
         return;
     }

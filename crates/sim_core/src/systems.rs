@@ -2,6 +2,7 @@
 //! `decide_auto_travel` → `decide_ai_action` → `resolve_intent` → `process_events` → `despawn_dead`.
 
 use crate::components::*;
+use crate::content::ContentRegistry;
 use crate::events::{EventQueue, MessageLog, SimEvent};
 use crate::fov::{TileSet, compute_fov};
 use crate::grid::{Direction, GridPos, Tile, TileMap};
@@ -87,28 +88,28 @@ pub fn update_vision(
 pub fn grant_energy(mut time: ResMut<GameTime>, mut actors: Query<&mut Energy, Without<Dead>>) {
     time.ticks += 1;
     for mut energy in &mut actors {
-        energy.current += energy.speed;
+        energy.current = energy.current.saturating_add(energy.speed);
     }
 }
 
-/// Player-controlled actors with a travel goal take one path step per turn,
-/// stopping when a hostile comes into view, the goal is reached, or no path exists.
+/// Actors with a travel goal take one path step per turn, stopping when a hostile comes into
+/// view, the goal is reached, or no path exists. Any actor can travel; only players get messages.
 pub fn decide_auto_travel(
     current: Res<CurrentActor>,
     map: Res<TileMap>,
     time: Res<GameTime>,
     mut log: ResMut<MessageLog>,
-    mut players: Query<
-        (&GridPos, &Faction, Option<&Viewshed>, &mut Intent, &mut AutoTravel),
-        (With<DirectPlayerControl>, Without<Dead>),
+    mut travellers: Query<
+        (&GridPos, &Faction, Option<&Viewshed>, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>),
+        Without<Dead>,
     >,
     others: Query<
-        (&GridPos, &Faction, &DisplayName, &StableId, Has<HostileAi>),
-        (With<BlocksMovement>, Without<Dead>, Without<DirectPlayerControl>),
+        (Entity, &GridPos, &Faction, &DisplayName, &StableId, Has<HostileAi>),
+        (With<BlocksMovement>, Without<Dead>),
     >,
 ) {
     let Some(actor) = current.0 else { return };
-    let Ok((pos, faction, viewshed, mut intent, mut travel)) = players.get_mut(actor) else { return };
+    let Ok((pos, faction, viewshed, mut intent, mut travel, is_player)) = travellers.get_mut(actor) else { return };
     if intent.0.is_some() {
         return;
     }
@@ -122,21 +123,25 @@ pub fn decide_auto_travel(
     let sees = |p: GridPos| viewshed.is_some_and(|v| v.visible.contains(p));
     let spotted = others
         .iter()
-        .filter(|(p, f, _, _, hostile)| *hostile && f.0 != faction.0 && sees(**p))
-        .min_by_key(|(p, _, _, id, _)| (pos.chebyshev(**p), **id));
-    if let Some((_, _, name, _, _)) = spotted {
-        log.push(time.ticks, format!("You stop: you spot the {}.", name.0));
+        .filter(|(e, p, f, _, _, hostile)| *e != actor && *hostile && f.0 != faction.0 && sees(**p))
+        .min_by_key(|(_, p, _, _, id, _)| (pos.chebyshev(**p), **id));
+    if let Some((_, _, _, name, _, _)) = spotted {
+        if is_player {
+            log.push(time.ticks, format!("You stop: you spot the {}.", name.0));
+        }
         travel.0 = None;
         return;
     }
 
-    let occupied: BTreeSet<GridPos> = others.iter().map(|(p, ..)| *p).collect();
+    let occupied: BTreeSet<GridPos> = others.iter().filter(|(e, ..)| *e != actor).map(|(_, p, ..)| *p).collect();
     match map.find_path(pos, goal, |p| occupied.contains(&p)) {
         Some(path) if !path.is_empty() => {
             intent.0 = Direction::toward(pos, path[0]).map(Action::Move);
         }
         _ => {
-            log.push(time.ticks, "You can't find a way there.");
+            if is_player {
+                log.push(time.ticks, "You can't find a way there.");
+            }
             travel.0 = None;
         }
     }
@@ -146,6 +151,7 @@ pub fn decide_auto_travel(
 pub fn decide_ai_action(
     current: Res<CurrentActor>,
     map: Res<TileMap>,
+    content: Res<ContentRegistry>,
     mut rng: ResMut<SimRng>,
     mut ai: Query<(&GridPos, &Faction, &Viewshed, &mut Intent), (With<HostileAi>, Without<Dead>)>,
     others: Query<(Entity, &StableId, &GridPos, &Faction), (With<BlocksMovement>, Without<Dead>)>,
@@ -169,7 +175,7 @@ pub fn decide_ai_action(
         Some((target, tpos)) if pos.chebyshev(tpos) <= 1 => Action::Attack(target),
         Some((_, tpos)) => best_step_toward(pos, tpos, free).map_or(Action::Wait, Action::Move),
         None => {
-            if rng.chance(50) {
+            if rng.chance(content.rules.ai_idle_wait_percent) {
                 Action::Wait
             } else {
                 let dir = Direction::ALL[rng.below(8) as usize];
@@ -270,7 +276,7 @@ pub fn resolve_intent(
                 let what = if delta > 0 { "down" } else { "up" };
                 log.push(time.ticks, format!("There are no stairs leading {what} here."));
             } else {
-                pending_floor.0 = Some(delta);
+                pending_floor.0 = Some((actor, delta));
                 outcome.spent = true;
             }
         }

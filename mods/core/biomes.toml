@@ -25,7 +25,7 @@ floors = 3
 guardian = "corpse_king"
 spawns = [
   { creature = "lantern_moth", weight = 4 },
-  { creature = "moss_jiangshi", weight = 2 },
+  { creature = "moss_jiangshi", weight = 1 },
   { creature = "jackal_bandit", weight = 1 },
   { creature = "moss_jiangshi", weight = 2, min_depth = 1 },
   { creature = "jackal_bandit", weight = 2, min_depth = 2 },
@@ -43,9 +43,9 @@ loot = [
   { item = "weeping_jade_sutra", weight = 1, min_depth = 1 },
   { item = "renewal_scroll", weight = 1 },
   { item = "cloud_step_scroll", weight = 1, min_depth = 1 },
-  { item = "whetstone", weight = 2 },
+  { item = "whetstone", weight = 3 },
   { item = "heaven_opening_pill", weight = 1, min_depth = 1 },
-  { item = "minor_healing_pill", weight = 2, min_depth = 1 },
+  { item = "minor_healing_pill", weight = 2 },
   { item = "spirit_iron_jian", weight = 1, min_depth = 2 },
 ]
 
@@ -97,6 +97,7 @@ loot = [
   { item = "rusted_jian", weight = 2 },
   { item = "spirit_stone", weight = 2 },
   { item = "notched_dao", weight = 1 },
+  { item = "padded_robe", weight = 1 },
   { item = "bamboo_hat", weight = 1 },
   { item = "meat_bun", weight = 2 },
   { item = "minor_healing_pill", weight = 1 },

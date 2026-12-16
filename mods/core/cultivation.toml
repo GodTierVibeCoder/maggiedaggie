@@ -27,9 +27,9 @@ id = "blood_furnace_art"
 name = "Blood Furnace Art"
 description = "Fast. Forbidden. The previous owner's handwriting gets worse toward the end."
 element = "fire"
-qi_bonus = 2
-progress_percent = 175
-breakthrough_bonus = -20
+qi_bonus = 1
+progress_percent = 150
+breakthrough_bonus = -25
 max_realm = "qi_condensation"
 
 # --- Techniques ----------------------------------------------------------------

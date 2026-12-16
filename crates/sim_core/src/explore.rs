@@ -12,18 +12,27 @@ use crate::grid::{Direction, GridPos, Tile, TileMap};
 use crate::items::{carried_weight, item_def};
 use crate::systems::{CurrentActor, PlayerVision, push_log};
 use bevy_ecs::prelude::*;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-/// Exploration stops when HP falls below this percentage of max.
-const LOW_HP_PERCENT: i32 = 50;
+/// Exploration stops when HP falls below this percentage of max (default for `[rules]`).
+pub const LOW_HP_PERCENT: i32 = 50;
+
+/// Exploration stops after this many steps in a row that reveal nothing new.
+const MAX_IDLE_STEPS: u32 = 200;
 
 /// An active auto-explore session.
-#[derive(Component, Debug, Clone, Default)]
+#[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AutoExplore {
     /// Stairs already reported (new ones pause exploration).
     pub announced_stairs: BTreeSet<GridPos>,
-    /// Items not to path to or pick up again (too heavy, or already attempted).
-    pub ignored: BTreeSet<Entity>,
+    /// Stable ids of items not to path to or pick up again (too heavy, or already attempted).
+    pub ignored: BTreeSet<u64>,
+    /// Explored-cell count when the session last made headway.
+    pub last_explored: usize,
+    /// Consecutive steps that revealed nothing and picked nothing up.
+    pub idle_steps: u32,
 }
 
 /// Does `item` pass the auto-collect rules?
@@ -36,7 +45,9 @@ pub fn passes_rules(world: &World, rules: &AutoCollectRules, item: Entity) -> bo
         return false;
     }
     let reg = world.resource::<ContentRegistry>();
-    if let Some(min) = rules.min_quality.as_ref().and_then(|q| reg.qualities.get(q)) {
+    // Quality only matters for gear (things with damage, armor or durability).
+    let is_gear = def.damage.is_some() || def.armor != 0 || def.durability.is_some();
+    if is_gear && let Some(min) = rules.min_quality.as_ref().and_then(|q| reg.qualities.get(q)) {
         let quality = world.get::<ItemInstance>(item).and_then(|i| reg.qualities.get(&i.quality));
         if quality.is_some_and(|q| q.order < min.order) {
             return false;
@@ -61,7 +72,12 @@ fn explored_stairs(world: &World) -> BTreeSet<GridPos> {
 }
 
 fn hp_too_low(world: &World, actor: Entity) -> bool {
-    world.get::<Health>(actor).is_some_and(|h| h.current * 100 < h.max * LOW_HP_PERCENT)
+    let percent = world.resource::<ContentRegistry>().rules.explore_low_hp_percent;
+    world.get::<Health>(actor).is_some_and(|h| h.current * 100 < h.max * percent)
+}
+
+fn is_player(world: &World, actor: Entity) -> bool {
+    world.get::<DirectPlayerControl>(actor).is_some()
 }
 
 /// Start an exploration session (costs no time; the first step happens immediately).
@@ -73,24 +89,29 @@ pub fn resolve_explore_intent(world: &mut World) {
     if let Some(mut intent) = world.get_mut::<Intent>(actor) {
         intent.0 = None;
     }
-    if world.get::<DirectPlayerControl>(actor).is_none() {
-        return;
-    }
+    let player = is_player(world, actor);
     if let Some(enemy) = hostile_in_view(world, actor) {
-        push_log(world, format!("Not with the {enemy} in sight."));
+        if player {
+            push_log(world, format!("Not with the {enemy} in sight."));
+        }
         return;
     }
     if hp_too_low(world, actor) {
-        push_log(world, "You are too badly hurt to explore. Rest first (m).");
+        if player {
+            push_log(world, "You are too badly hurt to explore. Rest first (m).");
+        }
         return;
     }
     let announced_stairs = explored_stairs(world);
-    world.entity_mut(actor).insert(AutoExplore { announced_stairs, ignored: BTreeSet::new() });
+    let last_explored = world.resource::<PlayerVision>().explored.len();
+    world.entity_mut(actor).insert(AutoExplore { announced_stairs, last_explored, ..Default::default() });
 }
 
 fn stop(world: &mut World, actor: Entity, reason: impl Into<String>) {
     world.entity_mut(actor).remove::<AutoExplore>();
-    push_log(world, reason);
+    if is_player(world, actor) {
+        push_log(world, reason);
+    }
 }
 
 /// Choose this turn's exploration step for the current actor, or end the session.
@@ -115,6 +136,18 @@ pub fn decide_auto_explore(world: &mut World) {
         return stop(world, actor, format!("You stop exploring: you found stairs leading {what}."));
     }
 
+    // Give up if many steps in a row have revealed nothing (e.g. an unreachable item).
+    let explored_now = world.resource::<PlayerVision>().explored.len();
+    if explored_now > session.last_explored {
+        session.last_explored = explored_now;
+        session.idle_steps = 0;
+    } else {
+        session.idle_steps += 1;
+        if session.idle_steps > MAX_IDLE_STEPS {
+            return stop(world, actor, "You stop exploring: you are going in circles.");
+        }
+    }
+
     let Some(pos) = world.get::<GridPos>(actor).copied() else { return stop(world, actor, "You can't explore from here.") };
     let rules = world.resource::<AutoCollectRules>().clone();
     let capacity = world.get::<Inventory>(actor).map_or(0.0, |i| i.capacity);
@@ -128,12 +161,12 @@ pub fn decide_auto_explore(world: &mut World) {
         let mut q = world.query::<(Entity, &GridPos, &StableId, &ItemKind)>();
         let candidates: Vec<(Entity, GridPos, u64)> = q.iter(world).map(|(e, p, id, _)| (e, *p, id.0)).collect();
         for (e, p, id) in candidates {
-            if session.ignored.contains(&e) || !explored.contains(p) || !passes_rules(world, &rules, e) {
+            if session.ignored.contains(&id) || !explored.contains(p) || !passes_rules(world, &rules, e) {
                 continue;
             }
             let weight = item_def(world, e).map_or(0.0, |d| d.weight);
             if load + weight > capacity {
-                too_heavy.push(e);
+                too_heavy.push(id);
                 continue;
             }
             collectable.entry(p).or_default().push((id, e));
@@ -145,8 +178,9 @@ pub fn decide_auto_explore(world: &mut World) {
     session.ignored.extend(too_heavy);
 
     // Pick up something underfoot first.
-    if let Some(&(_, item)) = collectable.get(&pos).and_then(|v| v.first()) {
-        session.ignored.insert(item); // never retry the same item, even if the pickup fails
+    if let Some(&(id, item)) = collectable.get(&pos).and_then(|v| v.first()) {
+        session.ignored.insert(id); // never retry the same item, even if the pickup fails
+        session.idle_steps = 0;
         world.entity_mut(actor).insert(session);
         world.get_mut::<Intent>(actor).expect("actors have intents").0 = Some(Action::PickUp(item));
         return;
@@ -211,6 +245,9 @@ impl crate::sim::Simulation {
     }
 
     pub fn set_auto_collect_rules(&mut self, rules: AutoCollectRules) {
+        if let Some(log) = self.replay.as_mut() {
+            log.commands.push(crate::save::ReplayCommand::SetAutoCollect(rules.clone()));
+        }
         self.world_mut().insert_resource(rules);
     }
 

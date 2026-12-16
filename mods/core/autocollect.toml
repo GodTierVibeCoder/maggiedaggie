@@ -3,11 +3,11 @@
 #
 # categories:            weapon | armor | tool | food | pill | liquid_container | material | trinket | manual
 # min_value_per_weight:  skip items worth less than this per unit of weight (weightless items always pass)
-# min_quality:           skip items below this quality (see grades.toml)
+# min_quality:           skip weapons/armor/tools below this quality (see grades.toml)
 # liquids:               liquid containers are only collected if they hold one of these (empty = any)
 
 [auto_collect]
 categories = ["weapon", "armor", "food", "pill", "manual", "trinket", "material", "liquid_container", "tool"]
-min_value_per_weight = 2.0
-min_quality = "common"
+min_value_per_weight = 1.0
+# min_quality = "common"   # uncomment to skip crude weapons and armor
 liquids = ["water"]
