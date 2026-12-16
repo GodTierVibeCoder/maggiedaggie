@@ -51,11 +51,29 @@ pub enum TargetPurpose {
     Technique(u8),
 }
 
+/// Subcategories inside right-click tile context menus so options stay uncluttered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TileSubcategory {
+    NpcInteract(Entity),
+    NpcBonds(Entity),
+    NpcCombat(Entity),
+    NpcStatus(Entity),
+    TileTechniques(GridPos),
+    GroundItems(GridPos),
+    SelfActions(GridPos),
+    SelfPanels(GridPos),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuCommand {
     Act(Action),
     Inspect(GridPos),
     InspectItem(Entity),
+    OpenTileMenu(GridPos),
+    OpenTileSubmenu(GridPos, TileSubcategory),
+    OpenItemMenu(Entity),
+    OpenItemSubmenu(Entity),
+    WalkOverland(i32, i32),
     BeginThrow(Entity),
     /// Use technique slot: immediately for self-targeted ones, otherwise start aiming.
     BeginTechnique(u8),
@@ -151,6 +169,14 @@ impl ContextMenu {
         Self { tile, origin, items, hovered: None, width, scroll: 0 }
     }
 
+    /// Anchor a submenu at the previous menu's screen position when opened from a right-click menu.
+    pub fn sub(ui: &UiState, fallback_tile: Option<GridPos>, items: Vec<MenuItem>) -> Self {
+        match ui.last_menu_anchor {
+            Some((prev_tile, origin)) => Self::new(fallback_tile.or(prev_tile), Some((origin, ui.last_window)), items),
+            None => Self::new(fallback_tile, None, items),
+        }
+    }
+
     pub fn visible(&self) -> std::ops::Range<usize> {
         self.scroll..(self.scroll + MENU_MAX_ROWS).min(self.items.len())
     }
@@ -217,7 +243,7 @@ pub fn inventory_row_at(ui: &UiState, window: (f32, f32), point: (f32, f32)) -> 
     ui.inventory_rows.get((ly / INV_ROW_HEIGHT) as usize).copied().flatten()
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct UiState {
     pub mode: InputMode,
     pub look_cursor: GridPos,
@@ -230,13 +256,36 @@ pub struct UiState {
     pub profile_tab: usize,
     pub victory_dismissed: bool,
     pub revision: u64,
+    pub last_window: (f32, f32),
+    pub last_menu_anchor: Option<(Option<GridPos>, (f32, f32))>,
+}
+
+impl Default for UiState {
+    fn default() -> Self {
+        Self {
+            mode: InputMode::Normal,
+            look_cursor: GridPos::default(),
+            info: Vec::new(),
+            menu: None,
+            inventory_rows: Vec::new(),
+            inventory_letters: Vec::new(),
+            inventory_page: 0,
+            inventory_pages: 0,
+            profile_tab: 0,
+            victory_dismissed: false,
+            revision: 0,
+            last_window: (1280.0, 720.0),
+            last_menu_anchor: None,
+        }
+    }
 }
 
 impl UiState {
     /// Reset transient UI state while preserving monotonic `revision` so Godot never skips a refresh.
     pub fn reset_with_info(&mut self, info: Vec<String>) {
         let next_rev = self.revision.saturating_add(1);
-        *self = Self { info, revision: next_rev, ..Default::default() };
+        let last_window = self.last_window;
+        *self = Self { info, revision: next_rev, last_window, ..Default::default() };
     }
 }
 
@@ -1265,7 +1314,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("1. Movement, Mouse & Exploration".to_string(), highlight),
         ("  WASD+QEZC / Arrows / Numpad / Vi (hjklyubn) : Step or bump-attack hostiles (bumps never harm peaceful folk)".to_string(), text),
         ("  Left-click tile / Auto-explore (o)         : Pathfind to clicked tile or auto-explore floor".to_string(), text),
-        ("  Right-click tile or person                 : Open context-sensitive Actions Menu".to_string(), text),
+        ("  Right-click tile or person                 : Open subcategorized Actions Menu (`▸` expands, `← Back` returns)".to_string(), text),
         ("  . or Space / > or <                        : Wait 1 turn / Descend or Ascend stairs".to_string(), text),
         ("  x (Enter for menu, t to travel)            : Look / Inspect mode anywhere in view or memory".to_string(), text),
         ("  p                                          : Configure Auto-Collect loot rules".to_string(), text),
@@ -1289,6 +1338,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         (String::new(), text),
         ("5. Jianghu Overworld, Sect Colony & Immortal Realm".to_string(), highlight),
         ("  Tab / F7                                   : Overworld Travel between sites / Jianghu Chronicles, Factions & Legends".to_string(), text),
+        ("  Walk into N/S/E/W map border               : Hike tile-by-tile onto neighboring overland wilderness & towns".to_string(), text),
         ("  F6                                         : Sect Hall & Colony Mode (Commander Cursor, Jobs, Facilities, Sect War)".to_string(), text),
         ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
         (String::new(), text),
@@ -1329,7 +1379,7 @@ pub fn build_menu_snapshot(menu: &ContextMenu) -> MenuSnapshot {
     }
 }
 
-/// Context-sensitive actions for a tile.
+/// Context-sensitive root actions for a tile, organized into clean expandable subcategories.
 pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
     let views = game.sim.entity_views();
     let player = views.iter().find(|v| v.is_player && !v.dead);
@@ -1337,126 +1387,293 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
 
     if let Some(player) = player {
         let creature = views.iter().find(|v| v.pos == tile && v.is_creature && !v.dead && !v.is_player && v.visible);
-        if let Some(c) = creature
-            && player.pos.chebyshev(tile) == 1
-        {
-            if !c.hostile {
-                items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
-                items.push(MenuItem::new(format!("Ask {} about the realm", c.name), MenuCommand::Act(Action::AskAbout(c.entity))));
-                items.push(MenuItem::new(format!("Give {} something...", c.name), MenuCommand::BeginGive(c.entity)));
-                if game.sim.can_trade_with(player.entity, c.entity) {
-                    items.push(MenuItem::new(format!("Trade with {} (buy / sell)...", c.name), MenuCommand::BeginTrade(c.entity)));
-                }
-                items.push(MenuItem::new(format!("Spar with {}", c.name), MenuCommand::Act(Action::Spar(c.entity))));
-                items.push(MenuItem::new(format!("Train with {}", c.name), MenuCommand::Act(Action::Train(c.entity))));
-                if game.sim.is_personal_disciple_of(player.entity, c.entity) {
-                    items.push(MenuItem::new(format!("Impart Dao to disciple {} (5 qi)", c.name), MenuCommand::Act(Action::ImpartDao(c.entity))));
-                }
-                items.push(MenuItem::new(format!("Propose bond with {}...", c.name), MenuCommand::BeginBond(c.entity)));
-                items.push(MenuItem::new(format!("Romance & family with {}...", c.name), MenuCommand::BeginRomance(c.entity)));
-                let is_companion = game.sim.profile(c.entity).is_some_and(|p| p.companion);
-                if is_companion {
-                    items.push(MenuItem::new(format!("Part ways with {}", c.name), MenuCommand::Act(Action::Dismiss(c.entity))));
-                } else {
-                    items.push(MenuItem::new(format!("Invite {} to travel with you", c.name), MenuCommand::Act(Action::Recruit(c.entity))));
-                }
-                items.push(MenuItem::new(format!("Threaten {}", c.name), MenuCommand::Act(Action::Threaten(c.entity))));
-                items.push(MenuItem::new(format!("Insult {}", c.name), MenuCommand::Act(Action::Insult(c.entity))));
-            }
-            items.push(MenuItem::new(format!("Heart-Demon Oaths & Parley with {}...", c.name), MenuCommand::BeginOath(c.entity)));
-            let label = if c.hostile { format!("Attack {}", c.name) } else { format!("Attack {} (they are peaceful)", c.name) };
-            items.push(MenuItem::new(label, MenuCommand::Act(Action::Attack(c.entity))));
-            items.push(MenuItem::new(format!("Aimed strike on {}...", c.name), MenuCommand::BeginAimedAttack(c.entity)));
-        }
         if let Some(c) = creature {
-            if !c.is_player && !c.dead {
-                items.push(MenuItem::new(format!("Probe aura of {} (Divine Sense)", c.name), MenuCommand::Act(Action::Probe(c.entity))));
+            let adj = player.pos.chebyshev(tile) == 1;
+            if !c.hostile {
+                if adj {
+                    items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
+                    if game.sim.can_trade_with(player.entity, c.entity) {
+                        items.push(MenuItem::new(format!("Trade with {} ▸", c.name), MenuCommand::BeginTrade(c.entity)));
+                    }
+                    items.push(MenuItem::new(
+                        "Interact & Train ▸",
+                        MenuCommand::OpenTileSubmenu(tile, TileSubcategory::NpcInteract(c.entity)),
+                    ));
+                    items.push(MenuItem::new(
+                        "Bonds, Romance & Oaths ▸",
+                        MenuCommand::OpenTileSubmenu(tile, TileSubcategory::NpcBonds(c.entity)),
+                    ));
+                    items.push(MenuItem::new(
+                        "Combat & Provoke ▸",
+                        MenuCommand::OpenTileSubmenu(tile, TileSubcategory::NpcCombat(c.entity)),
+                    ));
+                } else {
+                    if let Some(ai) = game.sim.world().get::<sim_core::sect::ColonistAi>(c.entity) {
+                        items.push(MenuItem::new(
+                            format!("Cycle disciple job ({} -> {})", ai.job.label(), ai.job.next().label()),
+                            MenuCommand::CycleDiscipleJob(c.id.0),
+                        ));
+                    }
+                    let techs = usable_tile_techniques(game, player.entity, tile, Some(c.name.as_str()));
+                    if techs.len() == 1 {
+                        items.push(techs.into_iter().next().unwrap());
+                    } else if techs.len() > 1 {
+                        items.push(MenuItem::new(
+                            format!("Techniques ({}) ▸", techs.len()),
+                            MenuCommand::OpenTileSubmenu(tile, TileSubcategory::TileTechniques(tile)),
+                        ));
+                    }
+                }
+            } else {
+                if adj {
+                    items.push(MenuItem::new(format!("Attack {}", c.name), MenuCommand::Act(Action::Attack(c.entity))));
+                    items.push(MenuItem::new("Aimed strike ▸", MenuCommand::BeginAimedAttack(c.entity)));
+                }
+                let techs = usable_tile_techniques(game, player.entity, tile, Some(c.name.as_str()));
+                if techs.len() == 1 {
+                    items.push(techs.into_iter().next().unwrap());
+                } else if techs.len() > 1 {
+                    items.push(MenuItem::new(
+                        format!("Techniques ({}) ▸", techs.len()),
+                        MenuCommand::OpenTileSubmenu(tile, TileSubcategory::TileTechniques(tile)),
+                    ));
+                }
+                if adj {
+                    items.push(MenuItem::new("Parley & Oaths ▸", MenuCommand::BeginOath(c.entity)));
+                }
             }
-            items.push(MenuItem::new(format!("Status window of {}", c.name), MenuCommand::OpenProfile(c.entity)));
-        }
-        if tile == player.pos {
-            for item in game.sim.items_at(tile).into_iter().take(5) {
-                items.push(MenuItem::new(format!("Pick up the {}", item.display_name), MenuCommand::Act(Action::PickUp(item.entity))));
-            }
-            if game.sim.on_teleport_beacon(tile) {
-                items.push(MenuItem::new("Step through Space-Folding Beacon", MenuCommand::Act(Action::UseTeleportArray)));
-            }
-            items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
-            items.push(MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate)));
-            items.push(MenuItem::new("Explore", MenuCommand::Act(Action::Explore)));
+            items.push(MenuItem::new(
+                "Status & Aura ▸",
+                MenuCommand::OpenTileSubmenu(tile, TileSubcategory::NpcStatus(c.entity)),
+            ));
+        } else if tile == player.pos {
             match game.sim.tile_map().get(tile) {
-                sim_core::Tile::StairsDown => items.insert(0, MenuItem::new("Descend the stairs", MenuCommand::Act(Action::Descend))),
-                sim_core::Tile::StairsUp => items.insert(0, MenuItem::new("Climb the stairs", MenuCommand::Act(Action::Ascend))),
+                sim_core::Tile::StairsDown => items.push(MenuItem::new("Descend the stairs", MenuCommand::Act(Action::Descend))),
+                sim_core::Tile::StairsUp => items.push(MenuItem::new("Climb the stairs", MenuCommand::Act(Action::Ascend))),
                 _ => {}
             }
-            items.push(MenuItem::new("Character profile... (f)", MenuCommand::OpenProfile(player.entity)));
-            items.push(MenuItem::new("Clan & family tree... (t)", MenuCommand::OpenFamilyTree));
-            items.push(MenuItem::new("Sect command & colony... (F6)", MenuCommand::OpenSectMenu));
-            items.push(MenuItem::new("Heavenly Court & planes... (])", MenuCommand::OpenHeavenlyCourtMenu));
-            items.push(MenuItem::new("Jianghu overworld... (Tab)", MenuCommand::OpenOverworld));
-            items.push(MenuItem::new("Jianghu chronicles & map... (F7)", MenuCommand::OpenChronicles));
-            items.push(MenuItem::new("Inventory... (i)", MenuCommand::OpenInventory));
-            items.push(MenuItem::new("Cultivation... (v)", MenuCommand::OpenCultivation));
-            items.push(MenuItem::new("Craft & refine... (r)", MenuCommand::OpenCrafting));
-            items.push(MenuItem::new("Auto-collect rules... (p)", MenuCommand::OpenCollectSettings));
-            items.push(MenuItem::new("System... (Esc)", MenuCommand::OpenSystem));
-        } else if creature.is_none() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
-            let label = if player.pos.chebyshev(tile) == 1 { "Step here" } else { "Walk here" };
-            items.push(MenuItem::new(label, MenuCommand::Act(Action::TravelTo(tile))));
-        }
-        if let Some(c) = creature
-            && let Some(ai) = game.sim.world().get::<sim_core::sect::ColonistAi>(c.entity)
-        {
-            items.push(MenuItem::new(
-                format!("Cycle disciple job ({} -> {})", ai.job.label(), ai.job.next().label()),
-                MenuCommand::CycleDiscipleJob(c.id.0),
-            ));
-        }
-        if game.sim.sect_founded() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
-            items.push(MenuItem::new("Designate sect facility...", MenuCommand::OpenDesignate(tile)));
-        }
-        if player.pos.chebyshev(tile) <= 1
-            && let Some((tab_e, anc_name, anc_realm, turns)) = game.sim.nearby_spirit_tablet(tile)
-        {
-            items.insert(
-                0,
-                MenuItem::new(
-                    format!("Offer incense & seek counsel at {anc_name}'s Tablet ({anc_realm}, {turns}t)"),
+            if let Some((tab_e, anc_name, anc_realm, turns)) = game.sim.nearby_spirit_tablet(tile) {
+                items.push(MenuItem::new(
+                    format!("Offer incense at {anc_name}'s Tablet ({anc_realm}, {turns}t)"),
                     MenuCommand::Act(Action::OfferIncense(tab_e)),
-                ),
-            );
-        }
-        if player.pos.chebyshev(tile) <= 1
-            && let Some((crop_e, cname, ready)) = game.sim.crop_at(tile)
-        {
-            let lbl = if ready { format!("Harvest {cname}") } else { format!("Inspect {cname} (growing)") };
-            let cmd = if ready { MenuCommand::Act(Action::HarvestCrop(crop_e)) } else { MenuCommand::Inspect(tile) };
-            items.insert(0, MenuItem::new(lbl, cmd));
-        }
-        let player_entity = player.entity;
-        if let Some(view) = game.sim.cultivation(player_entity) {
-            if tile == player.pos
-                && let Some(chance) = view.breakthrough_chance
-            {
-                items.push(MenuItem::new(format!("Attempt breakthrough ({chance}%)"), MenuCommand::Act(Action::Breakthrough)));
+                ));
             }
-            for t in &view.techniques {
-                if game.sim.technique_usable(player_entity, t.slot, tile).is_ok() {
-                    let label = match creature {
-                        Some(c) => format!("{} the {}", t.name, c.name),
-                        None => t.name.clone(),
-                    };
-                    items.push(MenuItem::new(label, MenuCommand::Act(Action::UseTechnique(t.slot, tile))));
+            if let Some((crop_e, cname, ready)) = game.sim.crop_at(tile) {
+                let lbl = if ready { format!("Harvest {cname}") } else { format!("Inspect {cname} (growing)") };
+                let cmd = if ready { MenuCommand::Act(Action::HarvestCrop(crop_e)) } else { MenuCommand::Inspect(tile) };
+                items.push(MenuItem::new(lbl, cmd));
+            }
+            let ground = game.sim.items_at(tile);
+            if ground.len() == 1 {
+                items.push(MenuItem::new(
+                    format!("Pick up the {}", ground[0].display_name),
+                    MenuCommand::Act(Action::PickUp(ground[0].entity)),
+                ));
+            } else if ground.len() > 1 {
+                items.push(MenuItem::new(
+                    format!("Pick up items ({}) ▸", ground.len()),
+                    MenuCommand::OpenTileSubmenu(tile, TileSubcategory::GroundItems(tile)),
+                ));
+            }
+            items.push(MenuItem::new(
+                "Actions & Meditation ▸",
+                MenuCommand::OpenTileSubmenu(tile, TileSubcategory::SelfActions(tile)),
+            ));
+            items.push(MenuItem::new("Character profile... (f)", MenuCommand::OpenProfile(player.entity)));
+            items.push(MenuItem::new(
+                "Menus & Panels ▸",
+                MenuCommand::OpenTileSubmenu(tile, TileSubcategory::SelfPanels(tile)),
+            ));
+            if game.sim.sect_founded() && game.sim.tile_map().is_walkable(tile) {
+                items.push(MenuItem::new("Sect facility ▸", MenuCommand::OpenDesignate(tile)));
+            }
+            items.push(MenuItem::new("Inspect", MenuCommand::Inspect(tile)));
+        } else {
+            if let Some((dx, dy, dir_word, dest)) = game.sim.border_overland_exit(tile) {
+                if player.pos.chebyshev(tile) == 1 {
+                    items.push(MenuItem::new(
+                        format!("Cross overland {dir_word} -> {dest}"),
+                        MenuCommand::WalkOverland(dx, dy),
+                    ));
+                } else {
+                    let (w, h) = (game.sim.tile_map().width(), game.sim.tile_map().height());
+                    let goal = GridPos::new(tile.x.clamp(1, (w - 2).max(1)), tile.y.clamp(1, (h - 2).max(1)));
+                    if game.sim.tile_map().is_walkable(goal) && game.sim.is_explored(goal) {
+                        items.push(MenuItem::new(
+                            format!("Walk to {dir_word} border (toward {dest})"),
+                            MenuCommand::Act(Action::TravelTo(goal)),
+                        ));
+                    }
                 }
             }
+            if player.pos.chebyshev(tile) <= 1
+                && let Some((tab_e, anc_name, anc_realm, turns)) = game.sim.nearby_spirit_tablet(tile)
+            {
+                items.push(MenuItem::new(
+                    format!("Offer incense at {anc_name}'s Tablet ({anc_realm}, {turns}t)"),
+                    MenuCommand::Act(Action::OfferIncense(tab_e)),
+                ));
+            }
+            if player.pos.chebyshev(tile) <= 1
+                && let Some((crop_e, cname, ready)) = game.sim.crop_at(tile)
+            {
+                let lbl = if ready { format!("Harvest {cname}") } else { format!("Inspect {cname} (growing)") };
+                let cmd = if ready { MenuCommand::Act(Action::HarvestCrop(crop_e)) } else { MenuCommand::Inspect(tile) };
+                items.push(MenuItem::new(lbl, cmd));
+            }
+            if game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
+                let label = if player.pos.chebyshev(tile) == 1 { "Step here" } else { "Walk here" };
+                items.push(MenuItem::new(label, MenuCommand::Act(Action::TravelTo(tile))));
+            }
+            let techs = usable_tile_techniques(game, player.entity, tile, None);
+            if techs.len() == 1 {
+                items.push(techs.into_iter().next().unwrap());
+            } else if techs.len() > 1 {
+                items.push(MenuItem::new(
+                    format!("Techniques ({}) ▸", techs.len()),
+                    MenuCommand::OpenTileSubmenu(tile, TileSubcategory::TileTechniques(tile)),
+                ));
+            }
+            if game.sim.sect_founded() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
+                items.push(MenuItem::new("Sect facility ▸", MenuCommand::OpenDesignate(tile)));
+            }
+            items.push(MenuItem::new("Inspect", MenuCommand::Inspect(tile)));
         }
+    } else {
+        items.push(MenuItem::new("Inspect", MenuCommand::Inspect(tile)));
     }
-    items.push(MenuItem::new("Inspect", MenuCommand::Inspect(tile)));
     items.push(MenuItem::new("Cancel", MenuCommand::Close));
     items
 }
 
-/// Actions for an item in the player's inventory or equipment.
+fn usable_tile_techniques(game: &mut Game, player: Entity, tile: GridPos, target_name: Option<&str>) -> Vec<MenuItem> {
+    let mut out = Vec::new();
+    if let Some(view) = game.sim.cultivation(player) {
+        for t in &view.techniques {
+            if game.sim.technique_usable(player, t.slot, tile).is_ok() {
+                let label = match target_name {
+                    Some(name) => format!("{} the {name} ({} qi)", t.name, t.qi_cost),
+                    None => format!("{} ({} qi)", t.name, t.qi_cost),
+                };
+                out.push(MenuItem::new(label, MenuCommand::Act(Action::UseTechnique(t.slot, tile))));
+            }
+        }
+    }
+    out
+}
+
+pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) -> Vec<MenuItem> {
+    let views = game.sim.entity_views();
+    let player = views.iter().find(|v| v.is_player && !v.dead).map(|v| v.entity);
+    let creature_name = |ent: Entity| -> String {
+        views.iter().find(|v| v.entity == ent).map_or_else(|| "them".to_string(), |v| v.name.clone())
+    };
+    let mut items = Vec::new();
+
+    match sub {
+        TileSubcategory::NpcInteract(npc) => {
+            let name = creature_name(npc);
+            items.push(MenuItem::new(format!("Ask {name} about the realm"), MenuCommand::Act(Action::AskAbout(npc))));
+            items.push(MenuItem::new(format!("Give {name} something ▸"), MenuCommand::BeginGive(npc)));
+            items.push(MenuItem::new(format!("Spar with {name}"), MenuCommand::Act(Action::Spar(npc))));
+            items.push(MenuItem::new(format!("Train with {name}"), MenuCommand::Act(Action::Train(npc))));
+            if player.is_some_and(|p| game.sim.is_personal_disciple_of(p, npc)) {
+                items.push(MenuItem::new(format!("Impart Dao to {name} (5 qi)"), MenuCommand::Act(Action::ImpartDao(npc))));
+            }
+            let is_companion = game.sim.profile(npc).is_some_and(|p| p.companion);
+            if is_companion {
+                items.push(MenuItem::new(format!("Part ways with {name}"), MenuCommand::Act(Action::Dismiss(npc))));
+            } else {
+                items.push(MenuItem::new(format!("Invite {name} to travel with you"), MenuCommand::Act(Action::Recruit(npc))));
+            }
+        }
+        TileSubcategory::NpcBonds(npc) => {
+            let name = creature_name(npc);
+            items.push(MenuItem::new(format!("Propose bond with {name} ▸"), MenuCommand::BeginBond(npc)));
+            items.push(MenuItem::new(format!("Romance & family with {name} ▸"), MenuCommand::BeginRomance(npc)));
+            items.push(MenuItem::new("Heart-Demon Oaths & parley ▸", MenuCommand::BeginOath(npc)));
+            if let Some(ai) = game.sim.world().get::<sim_core::sect::ColonistAi>(npc)
+                && let Some(sid) = game.sim.world().get::<sim_core::components::StableId>(npc)
+            {
+                items.push(MenuItem::new(
+                    format!("Cycle disciple job ({} -> {})", ai.job.label(), ai.job.next().label()),
+                    MenuCommand::CycleDiscipleJob(sid.0),
+                ));
+            }
+        }
+        TileSubcategory::NpcCombat(npc) => {
+            let name = creature_name(npc);
+            items.push(MenuItem::new(format!("Attack {name} (peaceful)"), MenuCommand::Act(Action::Attack(npc))));
+            items.push(MenuItem::new(format!("Aimed strike on {name} ▸"), MenuCommand::BeginAimedAttack(npc)));
+            if let Some(p) = player {
+                items.extend(usable_tile_techniques(game, p, tile, Some(name.as_str())));
+            }
+            items.push(MenuItem::new(format!("Threaten {name}"), MenuCommand::Act(Action::Threaten(npc))));
+            items.push(MenuItem::new(format!("Insult {name}"), MenuCommand::Act(Action::Insult(npc))));
+        }
+        TileSubcategory::NpcStatus(npc) => {
+            let name = creature_name(npc);
+            items.push(MenuItem::new(format!("Status window of {name}"), MenuCommand::OpenProfile(npc)));
+            items.push(MenuItem::new(format!("Probe aura of {name} (Divine Sense)"), MenuCommand::Act(Action::Probe(npc))));
+            items.push(MenuItem::new("Inspect tile", MenuCommand::Inspect(tile)));
+        }
+        TileSubcategory::TileTechniques(target_tile) => {
+            let tname = views
+                .iter()
+                .find(|v| v.pos == target_tile && v.is_creature && !v.dead && !v.is_player && v.visible)
+                .map(|v| v.name.clone());
+            if let Some(p) = player {
+                items.extend(usable_tile_techniques(game, p, target_tile, tname.as_deref()));
+            }
+        }
+        TileSubcategory::GroundItems(pos) => {
+            for item in game.sim.items_at(pos).into_iter().take(9) {
+                items.push(MenuItem::new(
+                    format!("Pick up the {}", item.display_name),
+                    MenuCommand::Act(Action::PickUp(item.entity)),
+                ));
+            }
+        }
+        TileSubcategory::SelfActions(pos) => {
+            items.push(MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate)));
+            if let Some(p) = player
+                && let Some(view) = game.sim.cultivation(p)
+                && let Some(chance) = view.breakthrough_chance
+            {
+                items.push(MenuItem::new(
+                    format!("Attempt breakthrough ({chance}%)"),
+                    MenuCommand::Act(Action::Breakthrough),
+                ));
+            }
+            if game.sim.on_teleport_beacon(pos) {
+                items.push(MenuItem::new("Step through Space-Folding Beacon", MenuCommand::Act(Action::UseTeleportArray)));
+            }
+            items.push(MenuItem::new("Explore (auto)", MenuCommand::Act(Action::Explore)));
+            items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
+            if let Some(p) = player {
+                items.extend(usable_tile_techniques(game, p, pos, None));
+            }
+        }
+        TileSubcategory::SelfPanels(_) => {
+            items.push(MenuItem::new("Inventory... (i)", MenuCommand::OpenInventory));
+            items.push(MenuItem::new("Cultivation... (v)", MenuCommand::OpenCultivation));
+            items.push(MenuItem::new("Craft & refine... (r)", MenuCommand::OpenCrafting));
+            items.push(MenuItem::new("Clan & family tree... (t)", MenuCommand::OpenFamilyTree));
+            items.push(MenuItem::new("Jianghu overworld... (Tab)", MenuCommand::OpenOverworld));
+            items.push(MenuItem::new("Jianghu chronicles & map... (F7)", MenuCommand::OpenChronicles));
+            items.push(MenuItem::new("Sect command & colony... (F6)", MenuCommand::OpenSectMenu));
+            items.push(MenuItem::new("Heavenly Court & planes... (])", MenuCommand::OpenHeavenlyCourtMenu));
+            items.push(MenuItem::new("Auto-collect rules... (p)", MenuCommand::OpenCollectSettings));
+            items.push(MenuItem::new("System... (Esc)", MenuCommand::OpenSystem));
+        }
+    }
+
+    items.push(MenuItem::new("← Back", MenuCommand::OpenTileMenu(tile)));
+    items.push(MenuItem::new("Cancel", MenuCommand::Close));
+    items
+}
+
+/// Actions for an item in the player's inventory or equipment (root options + Treasure Arts subcategory).
 pub fn build_item_menu(game: &mut Game, item: Entity) -> Vec<MenuItem> {
     let mut items = Vec::new();
     if let Some(player) = game.sim.controlled_creature()
@@ -1475,22 +1692,30 @@ pub fn build_item_menu(game: &mut Game, item: Entity) -> Vec<MenuItem> {
             items.push(MenuItem::new(capitalize(&verb), MenuCommand::Act(Action::Use(item))));
         }
         items.push(MenuItem::new("Throw", MenuCommand::BeginThrow(item)));
-        if let Some(iv) = game.sim.item_view(item)
-            && iv.grade.is_some()
-            && iv.equip.is_some()
-        {
-            items.push(MenuItem::new("Refine (+1)", MenuCommand::Act(Action::RefineItem(item))));
-            items.push(MenuItem::new("Inscribe enchantment...", MenuCommand::BeginInscribe(item)));
-            items.push(MenuItem::new("Socket beast core / spirit stone...", MenuCommand::BeginSocket(item)));
-            items.push(MenuItem::new("Blood-bind treasure (-4 HP)", MenuCommand::Act(Action::BloodBind(item))));
-            if iv.display_name.contains("[Spirit]") {
-                items.push(MenuItem::new("Commune with artifact spirit", MenuCommand::Act(Action::CommuneSpirit(item))));
-            }
-        }
-        items.push(MenuItem::new("Toggle heirloom mark", MenuCommand::Act(Action::ToggleHeirloom(item))));
+        items.push(MenuItem::new("Forge & Treasure Arts ▸", MenuCommand::OpenItemSubmenu(item)));
         items.push(MenuItem::new("Drop", MenuCommand::Act(Action::Drop(item))));
     }
     items.push(MenuItem::new("Inspect", MenuCommand::InspectItem(item)));
+    items.push(MenuItem::new("Cancel", MenuCommand::Close));
+    items
+}
+
+pub fn build_item_submenu(game: &mut Game, item: Entity) -> Vec<MenuItem> {
+    let mut items = Vec::new();
+    if let Some(iv) = game.sim.item_view(item)
+        && iv.grade.is_some()
+        && iv.equip.is_some()
+    {
+        items.push(MenuItem::new("Refine (+1)", MenuCommand::Act(Action::RefineItem(item))));
+        items.push(MenuItem::new("Inscribe enchantment ▸", MenuCommand::BeginInscribe(item)));
+        items.push(MenuItem::new("Socket beast core / spirit stone ▸", MenuCommand::BeginSocket(item)));
+        items.push(MenuItem::new("Blood-bind treasure (-4 HP)", MenuCommand::Act(Action::BloodBind(item))));
+        if iv.display_name.contains("[Spirit]") {
+            items.push(MenuItem::new("Commune with artifact spirit", MenuCommand::Act(Action::CommuneSpirit(item))));
+        }
+    }
+    items.push(MenuItem::new("Toggle heirloom mark", MenuCommand::Act(Action::ToggleHeirloom(item))));
+    items.push(MenuItem::new("← Back", MenuCommand::OpenItemMenu(item)));
     items.push(MenuItem::new("Cancel", MenuCommand::Close));
     items
 }
@@ -1619,6 +1844,27 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         }
         MenuCommand::Inspect(tile) => ui.info = game.sim.describe_tile(tile),
         MenuCommand::InspectItem(item) => ui.info = game.sim.describe_item(item),
+        MenuCommand::OpenTileMenu(tile) => {
+            ui.menu = Some(ContextMenu::sub(ui, Some(tile), build_tile_menu(game, tile)));
+        }
+        MenuCommand::OpenTileSubmenu(tile, sub) => {
+            ui.menu = Some(ContextMenu::sub(ui, Some(tile), build_tile_submenu(game, tile, sub)));
+        }
+        MenuCommand::OpenItemMenu(item) => {
+            ui.menu = Some(ContextMenu::sub(ui, None, build_item_menu(game, item)));
+        }
+        MenuCommand::OpenItemSubmenu(item) => {
+            ui.menu = Some(ContextMenu::sub(ui, None, build_item_submenu(game, item)));
+        }
+        MenuCommand::WalkOverland(dx, dy) => match game.sim.walk_overland(dx, dy) {
+            Ok(msg) => {
+                game.outcome = game.sim.advance_until_input();
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
         MenuCommand::BeginThrow(item) => {
             let Some(start) = game.sim.player_pos() else { return };
             ui.mode = InputMode::Targeting(TargetPurpose::Throw(item));
@@ -1728,19 +1974,25 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 ui.info = vec!["You carry nothing to give (equipped items must be taken off first).".to_string()];
                 return;
             }
+            if let Some(tile) = ui.last_menu_anchor.and_then(|(t, _)| t) {
+                entries.push(MenuItem::new("← Back", MenuCommand::OpenTileMenu(tile)));
+            }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::BeginBond(target) => {
             use sim_core::social::Bond;
-            let entries = vec![
+            let mut entries = vec![
                 MenuItem::new("Become friends", MenuCommand::Act(Action::ProposeBond(target, Bond::Friend))),
                 MenuItem::new("Swear sibling oath", MenuCommand::Act(Action::ProposeBond(target, Bond::SwornSibling))),
                 MenuItem::new("Ask them to be your master", MenuCommand::Act(Action::ProposeBond(target, Bond::Master))),
                 MenuItem::new("Take them as your disciple", MenuCommand::Act(Action::ProposeBond(target, Bond::Disciple))),
-                MenuItem::new("Cancel", MenuCommand::Close),
             ];
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            if let Some(tile) = ui.last_menu_anchor.and_then(|(t, _)| t) {
+                entries.push(MenuItem::new("← Back", MenuCommand::OpenTileMenu(tile)));
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::BeginRomance(target) => {
             let mut entries = vec![
@@ -1761,12 +2013,15 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                     MenuCommand::Act(Action::RebukeObsession(target)),
                 ));
             }
+            if let Some(tile) = ui.last_menu_anchor.and_then(|(t, _)| t) {
+                entries.push(MenuItem::new("← Back", MenuCommand::OpenTileMenu(tile)));
+            }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::BeginOath(target) => {
             use sim_core::oaths::OathKind;
-            let entries = vec![
+            let mut entries = vec![
                 MenuItem::new(
                     format!("Swear {} — {}", OathKind::NonAggression.label(), OathKind::NonAggression.clause_summary()),
                     MenuCommand::Act(Action::SwearOath(target, OathKind::NonAggression)),
@@ -1783,9 +2038,12 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                     format!("Swear {} — {}", OathKind::FidelityVow.label(), OathKind::FidelityVow.clause_summary()),
                     MenuCommand::Act(Action::SwearOath(target, OathKind::FidelityVow)),
                 ),
-                MenuItem::new("Cancel", MenuCommand::Close),
             ];
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            if let Some(tile) = ui.last_menu_anchor.and_then(|(t, _)| t) {
+                entries.push(MenuItem::new("← Back", MenuCommand::OpenTileMenu(tile)));
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::OpenFamilyTree => {
             ui.mode = InputMode::Modal(PanelKind::FamilyTree);
@@ -1850,8 +2108,9 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                     MenuItem::new(format!("{} — {}{tag}", e.name, e.summary), cmd)
                 })
                 .collect();
+            entries.push(MenuItem::new("← Back", MenuCommand::OpenItemSubmenu(item)));
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::BeginSocket(item) => {
             let mut entries: Vec<MenuItem> = Vec::new();
@@ -1893,18 +2152,20 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 ui.info = vec!["Carry a spirit stone or beast core to socket.".to_string()];
                 return;
             }
+            entries.push(MenuItem::new("← Back", MenuCommand::OpenItemSubmenu(item)));
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::OpenOverworld => {
             let ws = game.sim.world_state();
-            let cur = ws.sites.get(ws.current_site as usize).map(|s| (s.x, s.y)).unwrap_or((0, 0));
+            let cur = ws.player_overworld_pos();
+            let in_wilds = ws.overworld_pos.is_some();
             let mut entries: Vec<MenuItem> = ws
                 .sites
                 .iter()
                 .map(|s| {
                     let dist = (cur.0 - s.x).abs().max((cur.1 - s.y).abs()).max(1);
-                    let here = if s.id == ws.current_site { " [Here]" } else { "" };
+                    let here = if !in_wilds && s.id == ws.current_site { " [Here]" } else { "" };
                     let ev = s.active_event.as_deref().map_or(String::new(), |e| format!(" <{e}>"));
                     let clr = if s.cleared { " (Conquered)" } else { "" };
                     let label = format!(
@@ -1914,7 +2175,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                         s.x,
                         s.y
                     );
-                    let cmd = if s.id == ws.current_site {
+                    let cmd = if !in_wilds && s.id == ws.current_site {
                         MenuCommand::Close
                     } else {
                         MenuCommand::TravelSite(s.id)
@@ -2006,8 +2267,11 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 .map(|&k| MenuItem::new(format!("Designate {} ({})", k.label(), k.glyph()), MenuCommand::Designate(pos, Some(k))))
                 .collect();
             entries.push(MenuItem::new("Clear facility designation", MenuCommand::Designate(pos, None)));
+            if ui.last_menu_anchor.and_then(|(t, _)| t).is_some() {
+                entries.push(MenuItem::new("← Back", MenuCommand::OpenTileMenu(pos)));
+            }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(Some(pos), None, entries));
+            ui.menu = Some(ContextMenu::sub(ui, Some(pos), entries));
         }
         MenuCommand::Designate(pos, kind) => match game.sim.designate_facility(pos, kind) {
             Ok(msg) => {
@@ -2170,14 +2434,17 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         }
         MenuCommand::BeginAimedAttack(target) => {
             use sim_core::components::AimTarget;
-            let entries = vec![
+            let mut entries = vec![
                 MenuItem::new("Strike Arm (disarm / cripple) [2 qi]", MenuCommand::Act(Action::AimedAttack(target, AimTarget::Arm))),
                 MenuItem::new("Sweep Legs (cripple movement) [2 qi]", MenuCommand::Act(Action::AimedAttack(target, AimTarget::Legs))),
                 MenuItem::new("Crack Skull (daze + wall knockback) [2 qi]", MenuCommand::Act(Action::AimedAttack(target, AimTarget::Head))),
                 MenuItem::new("Shatter Lower Dantian (ruin qi) [4 qi]", MenuCommand::Act(Action::AimedAttack(target, AimTarget::Dantian))),
-                MenuItem::new("Cancel", MenuCommand::Close),
             ];
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            if let Some(tile) = ui.last_menu_anchor.and_then(|(t, _)| t) {
+                entries.push(MenuItem::new("← Back", MenuCommand::OpenTileMenu(tile)));
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::BeginTrade(merchant) => {
             let Some(player) = game.sim.controlled_creature() else { return };
@@ -2185,7 +2452,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 ui.info = vec!["They have nothing to buy or sell right now.".to_string()];
                 return;
             };
-            let entries = vec![
+            let mut entries = vec![
                 MenuItem::new(
                     format!(
                         "Buy wares from {} ({} stocked | pouch {} = {}c)...",
@@ -2206,9 +2473,12 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                     ),
                     MenuCommand::BeginSellTo(merchant),
                 ),
-                MenuItem::new("Cancel", MenuCommand::Close),
             ];
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            if let Some(tile) = ui.last_menu_anchor.and_then(|(t, _)| t) {
+                entries.push(MenuItem::new("← Back", MenuCommand::OpenTileMenu(tile)));
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::BeginBuyFrom(merchant) => {
             let Some(player) = game.sim.controlled_creature() else { return };
@@ -2229,8 +2499,8 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             if entries.is_empty() {
                 entries.push(MenuItem::new(format!("({} has nothing left for sale)", view.merchant_name), MenuCommand::BeginTrade(merchant)));
             }
-            entries.push(MenuItem::new("Back...", MenuCommand::BeginTrade(merchant)));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            entries.push(MenuItem::new("← Back", MenuCommand::BeginTrade(merchant)));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::BeginSellTo(merchant) => {
             let Some(player) = game.sim.controlled_creature() else { return };
@@ -2251,8 +2521,8 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             if entries.is_empty() {
                 entries.push(MenuItem::new("(No unequipped tradeable items in pack)", MenuCommand::BeginTrade(merchant)));
             }
-            entries.push(MenuItem::new("Back...", MenuCommand::BeginTrade(merchant)));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            entries.push(MenuItem::new("← Back", MenuCommand::BeginTrade(merchant)));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::Close => {}
     }
@@ -2316,5 +2586,90 @@ mod tests {
         let rev2 = fe.ui_revision();
         assert!(rev2 > rev1, "traveling to site 1 must keep ui_revision monotonic: {rev1} -> {rev2}");
         assert_eq!(fe.game.sim.biome().id, "market_town");
+    }
+
+    #[test]
+    fn right_click_menus_use_compact_subcategories_in_place_and_navigate_back() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 42, None, false, false, false).unwrap();
+
+        // Right-click on the player's own tile keeps root menu compact (`<= 8` items) with `▸` subcategories.
+        let ppos = fe.game.sim.player_pos().unwrap();
+        fe.handle_mouse_click(false, (480.0, 320.0), (ppos.x, ppos.y), (1280.0, 720.0));
+        let self_root = fe.menu_snapshot().unwrap();
+        assert!(self_root.rows.len() <= 8, "self root menu too cluttered: {:?}", self_root.rows);
+        assert!(self_root.x > 400.0, "expected click anchoring near cursor: {:?}", self_root);
+        let panels_row = self_root.rows.iter().position(|(l, _)| l.contains("Menus & Panels ▸")).unwrap();
+        fe.handle_mouse_click(
+            true,
+            (self_root.x + 20.0, self_root.y + self_root.padding + panels_row as f32 * self_root.row_height + 4.0),
+            (ppos.x, ppos.y),
+            (1280.0, 720.0),
+        );
+        let panels_sub = fe.menu_snapshot().unwrap();
+        assert!(panels_sub.rows.iter().any(|(l, _)| l.contains("Inventory")));
+        assert!(panels_sub.rows.iter().any(|(l, _)| l.contains("← Back")));
+        assert_eq!(panels_sub.x, self_root.x, "submenu should open in-place at same X");
+
+        // Navigate `← Back` to root, then Esc to close.
+        let back_row = panels_sub.rows.iter().position(|(l, _)| l.contains("← Back")).unwrap();
+        fe.handle_mouse_click(
+            true,
+            (panels_sub.x + 20.0, panels_sub.y + panels_sub.padding + back_row as f32 * panels_sub.row_height + 4.0),
+            (ppos.x, ppos.y),
+            (1280.0, 720.0),
+        );
+        let restored = fe.menu_snapshot().unwrap();
+        assert!(restored.rows.iter().any(|(l, _)| l.contains("Actions & Meditation ▸")));
+        fe.handle_key(Key::Escape, false);
+
+        // Adjacent friendly NPC right-click uses compact NPC subcategories.
+        let v_pos = fe
+            .game
+            .sim
+            .entity_views()
+            .into_iter()
+            .find(|v| v.is_creature && !v.is_player && !v.hostile)
+            .unwrap()
+            .pos;
+        if let Some(p) = fe.game.sim.player() {
+            *fe.game.sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(v_pos.x - 1, v_pos.y);
+            fe.game.sim.refresh_vision();
+        }
+        fe.handle_mouse_click(false, (500.0, 340.0), (v_pos.x, v_pos.y), (1280.0, 720.0));
+        let npc_root = fe.menu_snapshot().unwrap();
+        assert!(npc_root.rows.len() <= 8, "NPC root menu too cluttered: {:?}", npc_root.rows);
+        assert!(npc_root.rows.iter().any(|(l, _)| l.contains("Talk to")));
+        assert!(npc_root.rows.iter().any(|(l, _)| l.contains("Bonds, Romance & Oaths ▸")));
+        fe.handle_key(Key::Escape, false);
+
+        // Explore western outer border, step back inside, and verify both `Walk to ... border` and `Cross overland ...`.
+        let h_mid = fe.game.sim.tile_map().height() / 2;
+        if let Some(p) = fe.game.sim.player() {
+            *fe.game.sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(1, h_mid);
+            fe.game.sim.refresh_vision();
+            *fe.game.sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(5, h_mid);
+            fe.game.sim.refresh_vision();
+        }
+        fe.handle_mouse_click(false, (200.0, 200.0), (0, h_mid), (1280.0, 720.0));
+        let edge_walk_menu = fe.menu_snapshot().unwrap();
+        assert!(
+            edge_walk_menu.rows.iter().any(|(l, _)| l.contains("Walk to west border")),
+            "expected explored overland border walk prompt, got {:?}",
+            edge_walk_menu.rows
+        );
+        fe.handle_key(Key::Escape, false);
+
+        if let Some(p) = fe.game.sim.player() {
+            *fe.game.sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(1, h_mid);
+            fe.game.sim.refresh_vision();
+        }
+        fe.handle_mouse_click(false, (200.0, 200.0), (0, h_mid), (1280.0, 720.0));
+        let edge_cross_menu = fe.menu_snapshot().unwrap();
+        assert!(
+            edge_cross_menu.rows.iter().any(|(l, _)| l.contains("Cross overland west")),
+            "expected adjacent overland border cross prompt, got {:?}",
+            edge_cross_menu.rows
+        );
     }
 }

@@ -221,6 +221,8 @@ pub enum ReplayCommand {
     SucceedAs(u64),
     /// Player travelled to another overworld site.
     TravelSite(u16),
+    /// Player walked off a surface border into the neighboring overland cell.
+    StepOverland { dx: i32, dy: i32 },
     /// Sect operations & colony commands.
     FoundSect,
     ToggleSectControl,
@@ -617,6 +619,10 @@ impl Simulation {
                 }
                 ReplayCommand::TravelSite(site) => {
                     let _ = sim.travel_to_site(*site);
+                }
+                ReplayCommand::StepOverland { dx, dy } => {
+                    let departure = sim.player_pos();
+                    let _ = sim.step_overland(*dx, *dy, departure, false);
                 }
                 ReplayCommand::FoundSect => {
                     let _ = sim.found_sect(None);

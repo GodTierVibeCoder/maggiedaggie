@@ -71,8 +71,13 @@ impl Game {
             return;
         }
         let floor_before = self.sim.current_floor();
+        let ow_before = self.sim.world_state().player_overworld_pos();
+        let zone_before = self.sim.zone_name().to_string();
         self.outcome = self.sim.start_interactive_action(action);
-        if self.sim.current_floor() != floor_before {
+        if self.sim.current_floor() != floor_before
+            || self.sim.world_state().player_overworld_pos() != ow_before
+            || self.sim.zone_name() != zone_before
+        {
             self.generation += 1;
         }
         if self.outcome == AdvanceOutcome::PlayerDead && self.permadeath {
@@ -90,8 +95,13 @@ impl Game {
             return;
         }
         let floor_before = self.sim.current_floor();
+        let ow_before = self.sim.world_state().player_overworld_pos();
+        let zone_before = self.sim.zone_name().to_string();
         self.outcome = self.sim.step_auto_once();
-        if self.sim.current_floor() != floor_before {
+        if self.sim.current_floor() != floor_before
+            || self.sim.world_state().player_overworld_pos() != ow_before
+            || self.sim.zone_name() != zone_before
+        {
             self.generation += 1;
         }
         if self.outcome == AdvanceOutcome::PlayerDead && self.permadeath {

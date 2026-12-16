@@ -397,6 +397,9 @@ fn build_world_state_for_plane(seed: u64, world_id: &str, reg: &ContentRegistry)
     WorldState {
         rng: rng.state(),
         current_site: 0,
+        overland_active: true,
+        overworld_pos: None,
+        wilderness_snapshots: Vec::new(),
         last_simulated_day: 0,
         next_npc_id: 2_000_100,
         day_age_accum: 0,

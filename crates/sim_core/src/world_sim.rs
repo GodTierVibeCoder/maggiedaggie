@@ -69,6 +69,16 @@ pub struct SiteSnapshot {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WildernessCellSnapshot {
+    pub x: i32,
+    pub y: i32,
+    pub snapshot: SiteSnapshot,
+}
+
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct PendingOverlandStep(pub Option<(i32, i32, GridPos)>);
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OverworldSite {
     pub id: u16,
     pub name: String,
@@ -123,6 +133,12 @@ pub struct ChronicleEntry {
 pub struct WorldState {
     pub rng: RngState,
     pub current_site: u16,
+    #[serde(default)]
+    pub overland_active: bool,
+    #[serde(default)]
+    pub overworld_pos: Option<(i32, i32)>,
+    #[serde(default)]
+    pub wilderness_snapshots: Vec<WildernessCellSnapshot>,
     pub last_simulated_day: u32,
     pub next_npc_id: u64,
     pub day_age_accum: u32,
@@ -140,6 +156,9 @@ impl Default for WorldState {
         Self {
             rng: rng.state(),
             current_site: 0,
+            overland_active: false,
+            overworld_pos: None,
+            wilderness_snapshots: Vec::new(),
             last_simulated_day: 0,
             next_npc_id: 1_000_000,
             day_age_accum: 0,
@@ -292,6 +311,9 @@ impl WorldState {
         Self {
             rng: rng.state(),
             current_site: 0,
+            overland_active: false,
+            overworld_pos: None,
+            wilderness_snapshots: Vec::new(),
             last_simulated_day: 0,
             next_npc_id,
             day_age_accum: 0,
@@ -312,13 +334,68 @@ impl WorldState {
         }
     }
 
-    /// 9x5 ASCII regional map for the UI modal (`@` marks player's current site).
+    pub fn player_overworld_pos(&self) -> (i32, i32) {
+        self.overworld_pos
+            .unwrap_or_else(|| self.sites.get(self.current_site as usize).map_or((0, 0), |s| (s.x, s.y)))
+    }
+
+    pub fn site_at(&self, x: i32, y: i32) -> Option<&OverworldSite> {
+        self.sites.iter().find(|s| s.x == x && s.y == y)
+    }
+
+    pub fn upsert_wilderness_snapshot(&mut self, x: i32, y: i32, snapshot: SiteSnapshot) {
+        if let Some(cell) = self.wilderness_snapshots.iter_mut().find(|c| c.x == x && c.y == y) {
+            cell.snapshot = snapshot;
+        } else {
+            self.wilderness_snapshots.push(WildernessCellSnapshot { x, y, snapshot });
+            self.wilderness_snapshots.sort_by_key(|c| (c.x, c.y));
+        }
+    }
+
+    pub fn take_wilderness_snapshot(&mut self, x: i32, y: i32) -> Option<SiteSnapshot> {
+        self.wilderness_snapshots
+            .iter()
+            .position(|c| c.x == x && c.y == y)
+            .map(|idx| self.wilderness_snapshots.remove(idx).snapshot)
+    }
+
+    pub fn wilderness_name(cur_world: &str, x: i32, y: i32) -> String {
+        if cur_world != "mortal_jianghu" {
+            return format!("Astral Cloud-Drift [{x},{y}]");
+        }
+        const NAMES: [&str; 6] = [
+            "Emerald River Wilds",
+            "Misty Bamboo Road",
+            "Cloud-Ridge Pass",
+            "Weeping Willow Flats",
+            "Stone-Lantern Trail",
+            "Old Post Road",
+        ];
+        let idx = (x * 7 + y * 13).rem_euclid(NAMES.len() as i32) as usize;
+        format!("{} [{x},{y}]", NAMES[idx])
+    }
+
+    pub fn overland_destination_label(&self, cur_world: &str, x: i32, y: i32) -> Option<String> {
+        if !(0..OVERWORLD_W).contains(&x) || !(0..OVERWORLD_H).contains(&y) {
+            return None;
+        }
+        Some(match self.site_at(x, y) {
+            Some(s) => format!("{} ({})", s.name, s.kind.label()),
+            None => Self::wilderness_name(cur_world, x, y),
+        })
+    }
+
+    /// 9x5 ASCII regional map for the UI modal (`@` marks player's current cell).
     pub fn overworld_ascii_map(&self) -> Vec<String> {
         let mut grid = vec![vec!['.'; OVERWORLD_W as usize]; OVERWORLD_H as usize];
         for s in &self.sites {
-            if s.x >= 0 && s.x < OVERWORLD_W && s.y >= 0 && s.y < OVERWORLD_H {
-                grid[s.y as usize][s.x as usize] = if s.id == self.current_site { '@' } else { s.kind.symbol() };
+            if (0..OVERWORLD_W).contains(&s.x) && (0..OVERWORLD_H).contains(&s.y) {
+                grid[s.y as usize][s.x as usize] = s.kind.symbol();
             }
+        }
+        let (px, py) = self.player_overworld_pos();
+        if (0..OVERWORLD_W).contains(&px) && (0..OVERWORLD_H).contains(&py) {
+            grid[py as usize][px as usize] = '@';
         }
         grid.into_iter()
             .map(|row| row.into_iter().map(|c| format!("{c} ")).collect::<String>().trim_end().to_string())
@@ -685,20 +762,19 @@ impl Simulation {
         if let Some(hostile) = self.player().and_then(|p| crate::cultivation::hostile_in_view(self.world_mut(), p)) {
             return Err(format!("Cannot travel the Jianghu with {hostile} nearby!"));
         }
-        let (cur_id, dist_days, target_exists, site_name, biome_id, realm_biome, kind) = {
+        let (cur_id, dist_days, _target_exists, site_name, biome_id, realm_biome, kind) = {
             let ws = self.world().resource::<WorldState>();
             let cur_id = ws.current_site;
-            if cur_id == site_id {
+            if ws.overworld_pos.is_none() && cur_id == site_id {
                 return Err("You are already here.".to_string());
             }
             let Some(dst) = ws.sites.get(site_id as usize) else {
                 return Err("Unknown Jianghu destination.".to_string());
             };
-            let cur = &ws.sites[cur_id as usize];
-            let dist = (cur.x - dst.x).abs().max((cur.y - dst.y).abs()).max(1) as u32;
+            let (cx, cy) = ws.player_overworld_pos();
+            let dist = (cx - dst.x).abs().max((cy - dst.y).abs()).max(1) as u32;
             (cur_id, dist, true, dst.name.clone(), dst.biome_id.clone(), dst.realm_biome.clone(), dst.kind)
         };
-        let _ = target_exists;
 
         // 1. Freeze current site (all non-traveller entities + Dungeon + active floor).
         let world = self.world_mut();
@@ -752,8 +828,14 @@ impl Simulation {
         };
         let restored = {
             let mut ws = world.resource_mut::<WorldState>();
-            ws.sites[cur_id as usize].snapshot = Some(snap);
+            if let Some((wx, wy)) = ws.overworld_pos.take() {
+                ws.upsert_wilderness_snapshot(wx, wy, snap);
+            } else {
+                ws.sites[cur_id as usize].snapshot = Some(snap);
+            }
             ws.current_site = site_id;
+            ws.overland_active = true;
+            ws.overworld_pos = None;
             ws.sites[site_id as usize].snapshot.take()
         };
 
@@ -796,7 +878,10 @@ impl Simulation {
                 let total = biomes.len().min(u8::MAX as usize) as u8;
                 let site_offset = (site_id as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
                 let site_seed = self.seed() ^ site_offset;
-                let layout = floor_layout(&biome, site_seed, 0, total);
+                let mut layout = floor_layout(&biome, site_seed, 0, total);
+                if biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
+                    crate::mapgen::carve_surface_edge_trails(&mut layout.map);
+                }
                 {
                     let w = self.world_mut();
                     w.insert_resource(ActiveBiome(biome_id.clone()));
@@ -873,6 +958,380 @@ impl Simulation {
             "After {dist_days} day(s) on the road, you arrive at {site_name} ({}).",
             kind.label()
         );
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// If `pos` lies on an outer border tile of a surface overland map (`floor == 0`),
+    /// returns `(dx, dy, direction_word, destination_label)`.
+    pub fn border_overland_exit(&self, pos: GridPos) -> Option<(i32, i32, &'static str, String)> {
+        if self.current_floor() != 0 {
+            return None;
+        }
+        let ws = self.world_state();
+        if !ws.overland_active || ws.sites.is_empty() {
+            return None;
+        }
+        let map = self.tile_map();
+        if !map.in_bounds(pos) {
+            return None;
+        }
+        let (w, h) = (map.width(), map.height());
+        let dx = if pos.x == 0 {
+            -1
+        } else if pos.x == w - 1 {
+            1
+        } else {
+            0
+        };
+        let dy = if pos.y == 0 {
+            -1
+        } else if pos.y == h - 1 {
+            1
+        } else {
+            0
+        };
+        if dx == 0 && dy == 0 {
+            return None;
+        }
+        let (cx, cy) = ws.player_overworld_pos();
+        let (nx, ny) = (cx + dx, cy + dy);
+        let cur_world = &self.immortal_state().current_world;
+        let dest = ws.overland_destination_label(cur_world, nx, ny)?;
+        let dir_word = match (dx, dy) {
+            (0, -1) => "north",
+            (0, 1) => "south",
+            (1, 0) => "east",
+            (-1, 0) => "west",
+            (1, -1) => "northeast",
+            (-1, -1) => "northwest",
+            (1, 1) => "southeast",
+            _ => "southwest",
+        };
+        Some((dx, dy, dir_word, dest))
+    }
+
+    /// Walk tile-by-tile off the current surface map edge onto an adjacent overworld tile.
+    pub fn walk_overland(&mut self, dx: i32, dy: i32) -> Result<String, String> {
+        let departure = self.player_pos();
+        self.step_overland(dx, dy, departure, true)
+    }
+
+    pub(crate) fn step_overland(
+        &mut self,
+        dx: i32,
+        dy: i32,
+        departure: Option<GridPos>,
+        record_replay: bool,
+    ) -> Result<String, String> {
+        if dx.abs() > 1 || dy.abs() > 1 || (dx == 0 && dy == 0) {
+            return Err("Invalid overland direction.".to_string());
+        }
+        if self.is_sect_mode() {
+            return Err("Return to embodied control (F6) before hiking across borders.".to_string());
+        }
+        if self.current_floor() != 0 {
+            return Err("Climb back to the surface before walking across overland borders.".to_string());
+        }
+        if let Some(hostile) = self.player().and_then(|p| crate::cultivation::hostile_in_view(self.world_mut(), p)) {
+            return Err(format!("Cannot leave the area while {hostile} is in sight!"));
+        }
+        let (cx, cy, cur_site, cur_world) = {
+            let ws = self.world().resource::<WorldState>();
+            if !ws.overland_active || ws.sites.is_empty() {
+                return Err("No overland regions exist here.".to_string());
+            }
+            let (cx, cy) = ws.player_overworld_pos();
+            (cx, cy, ws.current_site, self.immortal_state().current_world.clone())
+        };
+        let (nx, ny) = (cx + dx, cy + dy);
+        if !(0..OVERWORLD_W).contains(&nx) || !(0..OVERWORLD_H).contains(&ny) {
+            return Err("Impassable border peaks and sea-mists bar the way further.".to_string());
+        }
+        let dir_word = match (dx, dy) {
+            (0, -1) => "north",
+            (0, 1) => "south",
+            (1, 0) => "east",
+            (-1, 0) => "west",
+            (1, -1) => "northeast",
+            (-1, -1) => "northwest",
+            (1, 1) => "southeast",
+            _ => "southwest",
+        };
+        let dest_label = self
+            .world()
+            .resource::<WorldState>()
+            .overland_destination_label(&cur_world, nx, ny)
+            .ok_or("Impassable border.")?;
+
+        // 1. Capture departure ratio along border & freeze current surface zone or wilderness chunk.
+        let (frac_x, frac_y) = {
+            let old_map = self.tile_map();
+            let (ow, oh) = (old_map.width().max(2) as f32, old_map.height().max(2) as f32);
+            let p = departure.unwrap_or(GridPos::new(old_map.width() / 2, old_map.height() / 2));
+            (p.x as f32 / (ow - 1.0), p.y as f32 / (oh - 1.0))
+        };
+
+        let world = self.world_mut();
+        let player = world
+            .query_filtered::<(Entity, &StableId), With<DirectPlayerControl>>()
+            .iter(world)
+            .min_by_key(|(_, id)| **id)
+            .map(|(e, _)| e)
+            .ok_or("No traveller under your control.")?;
+        let leader_id = world.get::<StableId>(player).map(|id| id.0);
+        let companions: Vec<Entity> = world
+            .query_filtered::<(Entity, &Companion), Without<Dead>>()
+            .iter(world)
+            .filter(|(_, c)| Some(c.leader) == leader_id)
+            .map(|(e, _)| e)
+            .collect();
+
+        let mut travellers = BTreeSet::from([player]);
+        for member in std::iter::once(player).chain(companions.iter().copied()) {
+            travellers.insert(member);
+            if let Some(inv) = world.get::<Inventory>(member) {
+                travellers.extend(inv.items.iter().copied());
+            }
+            if let Some(body) = world.get::<Body>(member) {
+                travellers.extend(body.equipped());
+            }
+        }
+        let travellers_vec: Vec<Entity> = travellers.iter().copied().collect();
+        let mut staying: Vec<(u64, Entity)> = world
+            .query::<(Entity, &StableId)>()
+            .iter(world)
+            .filter(|(e, _)| !travellers.contains(e))
+            .map(|(e, id)| (id.0, e))
+            .collect();
+        staying.sort();
+        let active_entities: Vec<EntitySave> = staying.iter().map(|(id, e)| save_entity(world, *id, *e)).collect();
+        for (_, e) in &staying {
+            world.despawn(*e);
+        }
+        let old_map = world.resource::<TileMap>().clone();
+        let active_explored = tileset_rows(&world.resource::<PlayerVision>().explored, &old_map);
+        let active_surfaces = std::mem::take(&mut *world.resource_mut::<SurfaceMap>());
+        let old_dungeon = world.resource::<Dungeon>().clone();
+        let snap = SiteSnapshot {
+            biome: world.resource::<ActiveBiome>().0.clone(),
+            zone_name: world.resource::<ZoneName>().0.clone(),
+            dungeon: old_dungeon,
+            active_map: old_map.to_ascii(),
+            active_explored,
+            active_entities,
+            active_surfaces,
+        };
+
+        enum OverlandTarget {
+            Site { site_id: u16, site_name: String, biome_id: String, realm_biome: Option<String>, restored: Option<SiteSnapshot> },
+            Wilderness { x: i32, y: i32, restored: Option<SiteSnapshot> },
+        }
+
+        let target = {
+            let mut ws = world.resource_mut::<WorldState>();
+            ws.overland_active = true;
+            if let Some((wx, wy)) = ws.overworld_pos.take() {
+                ws.upsert_wilderness_snapshot(wx, wy, snap);
+            } else {
+                ws.sites[cur_site as usize].snapshot = Some(snap);
+            }
+            if let Some(idx) = ws.sites.iter().position(|s| s.x == nx && s.y == ny) {
+                let sid = ws.sites[idx].id;
+                let sname = ws.sites[idx].name.clone();
+                let biome_id = ws.sites[idx].biome_id.clone();
+                let realm_biome = ws.sites[idx].realm_biome.clone();
+                let restored = ws.sites[idx].snapshot.take();
+                ws.current_site = sid;
+                ws.overworld_pos = None;
+                OverlandTarget::Site { site_id: sid, site_name: sname, biome_id, realm_biome, restored }
+            } else {
+                ws.overworld_pos = Some((nx, ny));
+                let restored = ws.take_wilderness_snapshot(nx, ny);
+                OverlandTarget::Wilderness { x: nx, y: ny, restored }
+            }
+        };
+
+        // 2. Advance half a day on foot and step off-screen world life when crossing into new day.
+        self.world_mut().resource_mut::<GameTime>().ticks += TICKS_PER_DAY / 2;
+        tick_world_sim(self.world_mut());
+
+        // 3. Restore or generate destination tile/site.
+        let mut arrived_site_id: Option<u16> = None;
+        let (map, explored) = match target {
+            OverlandTarget::Site { site_id, site_name, biome_id, realm_biome, restored } => {
+                arrived_site_id = Some(site_id);
+                match restored {
+                    Some(snap) => {
+                        let need_floor_zero = snap.dungeon.floor != 0;
+                        let rows: Vec<&str> = snap.active_map.iter().map(String::as_str).collect();
+                        let map = TileMap::from_ascii(&rows);
+                        let explored = rows_to_tileset(&snap.active_explored, &map);
+                        let w = self.world_mut();
+                        w.insert_resource(ActiveBiome(snap.biome));
+                        w.insert_resource(ZoneName(snap.zone_name));
+                        w.insert_resource(snap.dungeon);
+                        w.insert_resource(map.clone());
+                        w.insert_resource(snap.active_surfaces);
+                        spawn_entities(w, &snap.active_entities);
+                        if need_floor_zero {
+                            self.switch_floor_preserving(0, &travellers_vec);
+                            (self.tile_map().clone(), self.player_vision().explored.clone())
+                        } else {
+                            (map, explored)
+                        }
+                    }
+                    None => {
+                        let reg = self.content().clone();
+                        let biome = reg
+                            .biomes
+                            .get(&biome_id)
+                            .cloned()
+                            .ok_or_else(|| format!("Unknown biome `{biome_id}`"))?;
+                        let mut biomes = vec![biome_id.clone(); if realm_biome.is_some() { 1 } else { biome.floors.max(1) as usize }];
+                        let mut zone_names = vec![site_name.clone(); biomes.len()];
+                        if let Some(rb_id) = &realm_biome
+                            && let Some(rb) = reg.biomes.get(rb_id)
+                        {
+                            let n = rb.floors.max(1) as usize;
+                            biomes.extend(std::iter::repeat_n(rb_id.clone(), n));
+                            zone_names.extend(std::iter::repeat_n(rb.name.clone(), n));
+                        }
+                        let total = biomes.len().min(u8::MAX as usize) as u8;
+                        let site_offset = (site_id as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                        let site_seed = self.seed() ^ site_offset;
+                        let mut layout = floor_layout(&biome, site_seed, 0, total);
+                        if biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
+                            crate::mapgen::carve_surface_edge_trails(&mut layout.map);
+                        }
+                        {
+                            let w = self.world_mut();
+                            w.insert_resource(ActiveBiome(biome_id));
+                            w.insert_resource(ZoneName(site_name));
+                            w.insert_resource(Dungeon {
+                                floor: 0,
+                                total,
+                                cleared: false,
+                                stored: Vec::new(),
+                                biomes,
+                                zone_names,
+                                seed_offset: site_offset,
+                            });
+                            w.insert_resource(layout.map.clone());
+                        }
+                        self.populate_floor(&biome, &layout, 0, total).map_err(|e| format!("{e}"))?;
+                        let explored = TileSet::for_map(&layout.map);
+                        (layout.map, explored)
+                    }
+                }
+            }
+            OverlandTarget::Wilderness { x, y, restored } => match restored {
+                Some(snap) => {
+                    let rows: Vec<&str> = snap.active_map.iter().map(String::as_str).collect();
+                    let map = TileMap::from_ascii(&rows);
+                    let explored = rows_to_tileset(&snap.active_explored, &map);
+                    let w = self.world_mut();
+                    w.insert_resource(ActiveBiome(snap.biome));
+                    w.insert_resource(ZoneName(snap.zone_name));
+                    w.insert_resource(snap.dungeon);
+                    w.insert_resource(map.clone());
+                    w.insert_resource(snap.active_surfaces);
+                    spawn_entities(w, &snap.active_entities);
+                    (map, explored)
+                }
+                None => {
+                    let reg = self.content().clone();
+                    let preferred = if cur_world != "mortal_jianghu" { "star_ruin_abyss" } else { "misty_bamboo_forest" };
+                    let mut biome = reg
+                        .biomes
+                        .get(preferred)
+                        .or_else(|| reg.biomes.values().next())
+                        .cloned()
+                        .ok_or("No biomes loaded.")?;
+                    biome.floors = 1;
+                    biome.guardian = None;
+                    let zone_name = WorldState::wilderness_name(&cur_world, x, y);
+                    let cell_offset = ((x as u64).wrapping_mul(31) ^ (y as u64).wrapping_mul(997) ^ 0xA5A5_5A5A)
+                        .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                    let cell_seed = self.seed() ^ cell_offset;
+                    let layout = crate::mapgen::wilderness(&biome.map, &mut SimRng::derive(cell_seed, streams::MAPGEN + 100));
+                    {
+                        let w = self.world_mut();
+                        w.insert_resource(ActiveBiome(biome.id.clone()));
+                        w.insert_resource(ZoneName(zone_name.clone()));
+                        w.insert_resource(Dungeon {
+                            floor: 0,
+                            total: 1,
+                            cleared: false,
+                            stored: Vec::new(),
+                            biomes: vec![biome.id.clone()],
+                            zone_names: vec![zone_name],
+                            seed_offset: cell_offset,
+                        });
+                        w.insert_resource(layout.map.clone());
+                    }
+                    self.populate_floor(&biome, &layout, 0, 1).map_err(|e| format!("{e}"))?;
+                    let explored = TileSet::for_map(&layout.map);
+                    (layout.map, explored)
+                }
+            },
+        };
+
+        // 4. Land player & companions on the arrival edge opposite the direction walked.
+        let (new_w, new_h) = (map.width(), map.height());
+        let sx = ((frac_x * (new_w - 1) as f32).round() as i32).clamp(1, (new_w - 2).max(1));
+        let sy = ((frac_y * (new_h - 1) as f32).round() as i32).clamp(1, (new_h - 2).max(1));
+        let ex = if dx > 0 { 1 } else if dx < 0 { (new_w - 2).max(1) } else { sx };
+        let ey = if dy > 0 { 1 } else if dy < 0 { (new_h - 2).max(1) } else { sy };
+        let target_edge = GridPos::new(ex, ey);
+        let mut unplaced: Vec<Entity> = std::iter::once(player).chain(companions.iter().copied()).collect();
+        let landing = self.nearest_free_cell_except(target_edge, &unplaced).unwrap_or(target_edge);
+        unplaced.retain(|e| *e != player);
+        if let Ok(mut e) = self.world_mut().get_entity_mut(player) {
+            e.insert((landing, AutoTravel(None), Intent(None)));
+            e.remove::<Meditating>();
+            e.remove::<crate::explore::AutoExplore>();
+        }
+        for member in companions {
+            let spot = self.nearest_free_cell_except(landing, &unplaced).unwrap_or(landing);
+            unplaced.retain(|e| *e != member);
+            if let Ok(mut e) = self.world_mut().get_entity_mut(member) {
+                e.insert((spot, AutoTravel(None), Intent(None)));
+            }
+        }
+        {
+            let mut vision = self.world_mut().resource_mut::<PlayerVision>();
+            vision.explored = explored;
+            vision.visible = TileSet::for_map(&map);
+        }
+
+        if let Some(site_id) = arrived_site_id {
+            let heavenfall_here = {
+                let mut ws = self.world_mut().resource_mut::<WorldState>();
+                if ws.pending_heavenfall_site == Some(site_id) {
+                    ws.pending_heavenfall_site = None;
+                    ws.sites[site_id as usize].active_event = None;
+                    true
+                } else {
+                    false
+                }
+            };
+            if heavenfall_here {
+                let _ = self.spawn_item("spirit_iron_ore", landing);
+                let _ = self.spawn_item("earth_fire_essence", landing);
+                let _ = self.spawn_item("mid_spirit_stone", landing);
+                push_log(
+                    self.world_mut(),
+                    "A smoking star-iron crater lies nearby — fallen heavenly ore glitters in the ash!",
+                );
+            }
+        }
+
+        self.refresh_vision();
+        if record_replay {
+            self.push_replay(crate::save::ReplayCommand::StepOverland { dx, dy });
+        }
+        let msg = format!("You hike {dir_word} across the border into {dest_label}.");
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

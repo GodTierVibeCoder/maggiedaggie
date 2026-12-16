@@ -267,8 +267,12 @@ impl Simulation {
         }
         let floors = biomes.len().min(u8::MAX as usize) as u8;
 
-        let layout = dungeon::floor_layout(&biome, config.seed, 0, floors);
+        let mut layout = dungeon::floor_layout(&biome, config.seed, 0, floors);
+        if config.character.is_some() && biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
+            crate::mapgen::carve_surface_edge_trails(&mut layout.map);
+        }
         let mut sim = Self::with_map(content, config.seed, &biome.id, layout.map.clone())?;
+        sim.world.resource_mut::<crate::world_sim::WorldState>().overland_active = true;
         let mut zone_names = vec![sim.zone_name().to_string(); biomes.len()];
         if let Some(realm) = &realm {
             let realm_zone = sim.generate_zone_name(realm);
@@ -339,6 +343,7 @@ impl Simulation {
         world.insert_resource(dungeon::Dungeon::default());
         world.insert_resource(dungeon::RunStats::default());
         world.insert_resource(dungeon::PendingFloorChange::default());
+        world.insert_resource(crate::world_sim::PendingOverlandStep::default());
         world.insert_resource(cultivation::TribulationState::default());
         world.insert_resource(cultivation::PendingTribulationSpawn::default());
         world.insert_resource(crate::surfaces::SurfaceMap::default());
@@ -1072,6 +1077,16 @@ impl Simulation {
             if let Some((traveller, delta)) = self.world.resource_mut::<dungeon::PendingFloorChange>().0.take() {
                 self.change_floor(traveller, delta);
             }
+            if let Some((dx, dy, from_pos)) = self.world.resource_mut::<crate::world_sim::PendingOverlandStep>().0.take() {
+                match self.step_overland(dx, dy, Some(from_pos), false) {
+                    Ok(_) => self.world.resource_mut::<TurnOutcome>().spent = true,
+                    Err(msg) => {
+                        let tick = self.world.resource::<GameTime>().ticks;
+                        self.world.resource_mut::<MessageLog>().push(tick, msg);
+                        self.world.resource_mut::<TurnOutcome>().spent = false;
+                    }
+                }
+            }
             if let Some((spot, creature_id)) = self.world.resource_mut::<cultivation::PendingTribulationSpawn>().0.take()
                 && self.content().creatures.contains_key(&creature_id)
                 && let Ok(avatar) = self.spawn_creature(&creature_id, spot, false)
@@ -1253,6 +1268,22 @@ impl Simulation {
                 });
             }
         }
+        if self.current_floor() == 0 && self.world_state().overland_active && !self.world_state().sites.is_empty() {
+            let (w, h) = (self.tile_map().width(), self.tile_map().height());
+            for (x, y, glyph) in [(w / 2, 0, '^'), (w / 2, h - 1, 'v'), (0, h / 2, '<'), (w - 1, h / 2, '>')] {
+                let pos = GridPos::new(x, y);
+                if vision.is_explored(pos)
+                    && let Some((_, _, dir_word, dest)) = self.border_overland_exit(pos)
+                {
+                    out.push(OverlayCellView {
+                        pos,
+                        glyph,
+                        palette_index: 29,
+                        label: format!("overland road {dir_word} to {dest}"),
+                    });
+                }
+            }
+        }
         out
     }
 
@@ -1348,6 +1379,9 @@ impl Simulation {
             crate::grid::Tile::StairsUp => parts.push("Stairs up (<)".to_string()),
             _ => {}
         }
+        if let Some((_, _, dir_word, dest)) = self.border_overland_exit(pos) {
+            parts.push(format!("Overland road {dir_word} -> {dest}"));
+        }
         if parts.is_empty() {
             String::new()
         } else {
@@ -1393,6 +1427,9 @@ impl Simulation {
             return vec![format!("{tile_label} ({biome_name}) — remembered; you can't see it right now.")];
         }
         let mut lines = vec![format!("{tile_label} ({biome_name})")];
+        if let Some((_, _, dir_word, dest)) = self.border_overland_exit(pos) {
+            lines.push(format!("Overland border {dir_word}: leads to {dest} (walk into border edge to cross)"));
+        }
         if let Some(surf) = self.world.resource::<crate::surfaces::SurfaceMap>().get(pos) {
             lines.push(format!("Surface: {}", surf.kind.label()));
         }

@@ -162,9 +162,10 @@ fn healing_injured_villager_earns_gratitude_and_gossip_spreads() {
 fn villagers_follow_dusk_square_and_night_home_routines() {
     let (mut sim, _player, v1, _v2) = village_scene(7);
     *sim.world_mut().get_mut::<GridPos>(v1).unwrap() = GridPos::new(11, 2);
-    // Advance into Dusk (tick 140) -> moves toward stairs at (3, 1).
+    // Advance into Dusk (~60% of day) -> moves toward stairs at (3, 1).
     let start_dist = GridPos::new(11, 2).chebyshev(GridPos::new(3, 1));
-    sim.world_mut().resource_mut::<sim_core::systems::GameTime>().ticks = 140;
+    sim.world_mut().resource_mut::<sim_core::systems::GameTime>().ticks =
+        sim_core::systems::TICKS_PER_DAY * 60 / 100;
     assert_eq!(sim.time().time_of_day(), TimeOfDay::Dusk);
     for _ in 0..6 {
         act(&mut sim, Action::Wait);
@@ -172,9 +173,10 @@ fn villagers_follow_dusk_square_and_night_home_routines() {
     let dusk_pos = *sim.world().get::<GridPos>(v1).unwrap();
     assert!(dusk_pos.chebyshev(GridPos::new(3, 1)) < start_dist, "moved toward dusk square: {dusk_pos:?}");
 
-    // Advance into Night (tick 190) -> moves back toward Home(10, 4).
+    // Advance into Night (~80% of day) -> moves back toward Home(10, 4).
     let night_start = dusk_pos.chebyshev(GridPos::new(10, 4));
-    sim.world_mut().resource_mut::<sim_core::systems::GameTime>().ticks = 190;
+    sim.world_mut().resource_mut::<sim_core::systems::GameTime>().ticks =
+        sim_core::systems::TICKS_PER_DAY * 80 / 100;
     assert_eq!(sim.time().time_of_day(), TimeOfDay::Night);
     for _ in 0..8 {
         act(&mut sim, Action::Wait);

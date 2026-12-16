@@ -388,6 +388,73 @@ fn build_house(map: &mut TileMap, interior: &Room, rng: &mut SimRng) {
     map.set(door, Tile::Floor);
 }
 
+/// Open overland wilderness tile with clear 3-tile perimeter roads, central cross-trails,
+/// five open glades for spawns/herbs/springs, and scattered natural boulder/grove clusters.
+pub fn wilderness(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
+    let (w, h) = (params.width.max(24), params.height.max(18));
+    let mut map = TileMap::new(w, h, Tile::Wall);
+    carve_room(&mut map, &Room { x: 1, y: 1, w: w - 2, h: h - 2 });
+
+    let (cx, cy) = (w / 2, h / 2);
+    let rooms = vec![
+        Room { x: cx - 2, y: cy - 2, w: 5, h: 5 },
+        Room { x: (w / 4 - 2).max(4), y: (h / 4 - 2).max(4), w: 5, h: 5 },
+        Room { x: (w * 3 / 4 - 2).min(w - 9), y: (h / 4 - 2).max(4), w: 5, h: 5 },
+        Room { x: (w / 4 - 2).max(4), y: (h * 3 / 4 - 2).min(h - 9), w: 5, h: 5 },
+        Room { x: (w * 3 / 4 - 2).min(w - 9), y: (h * 3 / 4 - 2).min(h - 9), w: 5, h: 5 },
+    ];
+
+    let clusters = rng.range_inclusive(10, 16);
+    for _ in 0..clusters {
+        let cw = rng.range_inclusive(2, 3);
+        let ch = rng.range_inclusive(2, 3);
+        let bx = rng.range_inclusive(4, (w - cw - 4).max(4));
+        let by = rng.range_inclusive(4, (h - ch - 4).max(4));
+        let block = Room { x: bx, y: by, w: cw, h: ch };
+        let padded = Room { x: bx - 1, y: by - 1, w: cw + 2, h: ch + 2 };
+        let hits_trail = padded.intersects(&Room { x: cx - 1, y: 1, w: 3, h: h - 2 })
+            || padded.intersects(&Room { x: 1, y: cy - 1, w: w - 2, h: 3 });
+        if hits_trail || rooms.iter().any(|r| r.intersects(&padded)) {
+            continue;
+        }
+        for py in block.y..block.y + block.h {
+            for px in block.x..block.x + block.w {
+                map.set(GridPos::new(px, py), Tile::Wall);
+            }
+        }
+    }
+    GeneratedMap { map, rooms }
+}
+
+/// Carve narrow footpaths from existing interior rooms out to the 4 cardinal interior road heads
+/// so even enclosed ruins or strongholds can be exited on foot across the overland border.
+pub fn carve_surface_edge_trails(map: &mut TileMap) {
+    let (w, h) = (map.width(), map.height());
+    if w < 5 || h < 5 {
+        return;
+    }
+    let road_heads = [
+        GridPos::new(1, h / 2),
+        GridPos::new(w - 2, h / 2),
+        GridPos::new(w / 2, 1),
+        GridPos::new(w / 2, h - 2),
+    ];
+    for head in road_heads {
+        if map.is_walkable(head) {
+            continue;
+        }
+        let nearest = map
+            .iter()
+            .filter(|(p, t)| t.is_walkable() && p.x > 0 && p.x < w - 1 && p.y > 0 && p.y < h - 1)
+            .min_by_key(|(p, _)| (p.distance_sq(head), p.y, p.x))
+            .map(|(p, _)| p);
+        if let Some(src) = nearest {
+            carve_h(map, src.x, head.x, src.y);
+            carve_v(map, src.y, head.y, head.x);
+        }
+    }
+}
+
 fn carve_room(map: &mut TileMap, room: &Room) {
     for y in room.y..room.y + room.h {
         for x in room.x..room.x + room.w {
@@ -462,6 +529,38 @@ mod tests {
                 if pos.x == 0 || pos.y == 0 || pos.x == g.map.width() - 1 || pos.y == g.map.height() - 1 {
                     assert_eq!(tile, Tile::Wall, "seed {seed}: open border at {pos:?}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn wilderness_and_surface_edge_trails_connect_all_four_borders() {
+        let p = MapParams { width: 60, height: 38, max_rooms: 10, room_min_size: 4, room_max_size: 9, style: Default::default() };
+        for seed in 0..10 {
+            let g = wilderness(&p, &mut SimRng::derive(seed, streams::MAPGEN));
+            assert_eq!(g.rooms.len(), 5);
+            let start = g.rooms[0].center();
+            for head in [
+                GridPos::new(1, g.map.height() / 2),
+                GridPos::new(g.map.width() - 2, g.map.height() / 2),
+                GridPos::new(g.map.width() / 2, 1),
+                GridPos::new(g.map.width() / 2, g.map.height() - 2),
+            ] {
+                assert!(g.map.is_walkable(head), "wilderness head {head:?} blocked");
+                assert!(g.map.find_path(start, head, |_| false).is_some());
+            }
+
+            let mut dun = rooms_and_corridors(&p, &mut SimRng::derive(seed + 100, streams::MAPGEN));
+            carve_surface_edge_trails(&mut dun.map);
+            let dstart = dun.rooms[0].center();
+            for head in [
+                GridPos::new(1, dun.map.height() / 2),
+                GridPos::new(dun.map.width() - 2, dun.map.height() / 2),
+                GridPos::new(dun.map.width() / 2, 1),
+                GridPos::new(dun.map.width() / 2, dun.map.height() - 2),
+            ] {
+                assert!(dun.map.is_walkable(head), "carved trail head {head:?} blocked");
+                assert!(dun.map.find_path(dstart, head, |_| false).is_some());
             }
         }
     }

@@ -275,6 +275,7 @@ impl Frontend {
         if let Some(menu) = self.ui.menu.as_mut() {
             if key == Key::Escape {
                 self.ui.menu = None;
+                self.ui.last_menu_anchor = None;
                 self.ui.revision += 1;
                 return;
             }
@@ -307,8 +308,13 @@ impl Frontend {
                     .and_then(|i| menu.items.get(scroll + i).cloned())
             };
             if let Some(item) = picked {
+                let anchor = (menu.tile, menu.origin);
                 self.ui.menu = None;
+                self.ui.last_menu_anchor = Some(anchor);
                 execute(&mut self.game, &mut self.ui, item.command);
+                if self.ui.menu.is_none() {
+                    self.ui.last_menu_anchor = None;
+                }
             }
             return;
         }
@@ -517,6 +523,7 @@ impl Frontend {
 
     pub fn handle_mouse_click(&mut self, left: bool, cursor: (f32, f32), world_tile: (i32, i32), window: (f32, f32)) {
         self.sync_generation();
+        self.ui.last_window = window;
         if self.game.is_auto_running() {
             self.game.cancel_auto();
             self.ui.info = vec!["Interrupted.".to_string()];
@@ -527,10 +534,16 @@ impl Frontend {
         let prev_pos = self.game.sim.player_pos();
         if let Some(menu) = self.ui.menu.as_ref() {
             let picked = menu_row_at(menu, cursor).and_then(|i| menu.items.get(i).cloned());
+            let anchor = (menu.tile, menu.origin);
             self.ui.menu = None;
             if let Some(item) = picked {
+                self.ui.last_menu_anchor = Some(anchor);
                 execute(&mut self.game, &mut self.ui, item.command);
+                if self.ui.menu.is_none() {
+                    self.ui.last_menu_anchor = None;
+                }
             } else {
+                self.ui.last_menu_anchor = None;
                 self.ui.revision += 1;
             }
             return;
@@ -554,6 +567,7 @@ impl Frontend {
             if let Some(item) = inventory_row_at(&self.ui, window, cursor) {
                 let items = build_item_menu(&mut self.game, item);
                 self.ui.menu = Some(ContextMenu::new(None, Some((cursor, window)), items));
+                self.ui.last_menu_anchor = self.ui.menu.as_ref().map(|m| (m.tile, m.origin));
                 self.ui.revision += 1;
             } else if !left {
                 self.ui.mode = InputMode::Normal;
@@ -586,7 +600,9 @@ impl Frontend {
             }
         } else {
             let items = build_tile_menu(&mut self.game, tile);
-            self.ui.menu = Some(ContextMenu::new(Some(tile), Some((cursor, window)), items));
+            let menu = ContextMenu::new(Some(tile), Some((cursor, window)), items);
+            self.ui.last_menu_anchor = Some((menu.tile, menu.origin));
+            self.ui.menu = Some(menu);
             self.ui.revision += 1;
         }
         self.sync_generation();

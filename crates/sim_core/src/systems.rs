@@ -11,7 +11,7 @@ use crate::rng::SimRng;
 use bevy_ecs::prelude::*;
 use std::collections::BTreeSet;
 
-pub const TICKS_PER_DAY: u64 = 240;
+pub const TICKS_PER_DAY: u64 = 960;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimeOfDay {
@@ -49,9 +49,9 @@ impl GameTime {
 
     pub fn time_of_day(self) -> TimeOfDay {
         match self.tick_of_day() {
-            0..=29 => TimeOfDay::Dawn,
-            30..=134 => TimeOfDay::Day,
-            135..=169 => TimeOfDay::Dusk,
+            0..=119 => TimeOfDay::Dawn,
+            120..=539 => TimeOfDay::Day,
+            540..=679 => TimeOfDay::Dusk,
             _ => TimeOfDay::Night,
         }
     }
@@ -436,11 +436,14 @@ pub fn resolve_intent(
     map: Res<TileMap>,
     content: Res<ContentRegistry>,
     time: Res<GameTime>,
+    dungeon: Res<crate::dungeon::Dungeon>,
+    world_state: Res<crate::world_sim::WorldState>,
     mut commands: Commands,
     mut queue: ResMut<EventQueue>,
     mut outcome: ResMut<TurnOutcome>,
     mut log: ResMut<MessageLog>,
     mut pending_floor: ResMut<crate::dungeon::PendingFloorChange>,
+    mut pending_overland: ResMut<crate::world_sim::PendingOverlandStep>,
     mut actors: Query<
         (&GridPos, &StableId, &Faction, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>, Has<HostileAi>, Has<crate::sect::CommanderCursor>),
         Without<Dead>,
@@ -492,6 +495,35 @@ pub fn resolve_intent(
                     outcome.spent = true;
                 }
                 None => {
+                    if is_player
+                        && !is_cursor
+                        && dungeon.floor == 0
+                        && world_state.overland_active
+                        && !world_state.sites.is_empty()
+                        && pos.x > 0
+                        && pos.x < map.width() - 1
+                        && pos.y > 0
+                        && pos.y < map.height() - 1
+                        && (to.x == 0 || to.x == map.width() - 1 || to.y == 0 || to.y == map.height() - 1)
+                    {
+                        let dx = if to.x == 0 {
+                            -1
+                        } else if to.x == map.width() - 1 {
+                            1
+                        } else {
+                            0
+                        };
+                        let dy = if to.y == 0 {
+                            -1
+                        } else if to.y == map.height() - 1 {
+                            1
+                        } else {
+                            0
+                        };
+                        pending_overland.0 = Some((dx, dy, pos));
+                        travel.0 = None;
+                        return;
+                    }
                     if is_player {
                         log.push(time.ticks, format!("You bump into the {}.", map.get(to).label()));
                         travel.0 = None;
