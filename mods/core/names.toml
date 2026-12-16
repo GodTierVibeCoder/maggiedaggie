@@ -1,0 +1,60 @@
+# Name pools. Patterns use `{part}` placeholders filled from `parts`; `{part^}` capitalises.
+# Repeat a pattern to make it more likely. Creatures opt in with `name_pool = "<id>"`;
+# biomes name their zones with `place_name_pool = "<id>"`.
+
+[[name_pool]]
+id = "jianghu_person"
+patterns = [
+  "{family^} {given^}{given}",
+  "{family^} {given^}{given}",
+  "{family^} {given^}{given}",
+  "{family^} {given^}",
+  "{compound^} {given^}{given}",
+]
+[name_pool.parts]
+family = [
+  "lin", "bai", "mo", "shen", "gu", "lu", "su", "qin", "xie", "yan", "han", "wei", "ye", "jiang",
+  "luo", "tang", "cui", "hua", "ling", "duan", "fang", "he", "jin", "kong", "lan", "meng", "ning",
+  "pei", "qiao", "rong", "song", "tao", "wen", "xiao", "yin", "zhuo",
+]
+compound = ["ouyang", "murong", "shangguan", "zhuge", "situ", "dongfang", "ximen", "nangong", "linghu"]
+given = [
+  "yun", "feng", "xue", "yue", "lan", "qing", "han", "ming", "rui", "jian", "hao", "zhi", "wen",
+  "xin", "yu", "chen", "an", "ning", "shan", "he", "ye", "lian", "mo", "xiao", "bai", "ying",
+  "tian", "ling", "huan", "shuang", "jing", "wu", "yao", "zhen", "qiu", "song", "luo", "yi",
+]
+
+[[name_pool]]
+id = "jianghu_epithet"
+patterns = ["{adjective^} {noun^}", "{adjective^} {noun^}", "{noun^} of the {place^}"]
+[name_pool.parts]
+adjective = [
+  "drunken", "iron", "nine-fingered", "weeping", "laughing", "jade-faced", "one-eyed", "ghostly",
+  "wandering", "hundred-poison", "cold-blooded", "silver-haired", "mad", "smiling", "barefoot",
+]
+noun = [
+  "crane", "saber", "sage", "demon", "beggar", "fox", "dragon", "monk", "scholar", "ghost",
+  "tigress", "lotus", "butcher", "swordsman", "abbess",
+]
+place = ["east sea", "western peaks", "bamboo grove", "black river", "nine provinces", "southern marsh"]
+
+[[name_pool]]
+id = "cavern_zone"
+patterns = ["{place^} of {thing}", "{place^} of {thing}", "The {thing2} {place^}"]
+[name_pool.parts]
+place = ["grotto", "cavern", "hollow", "sepulchre", "warren", "deep"]
+thing = [
+  "the Weeping Jade", "Nine Sorrows", "the Drowned Lantern", "Pale Moss", "the Silent Elder",
+  "Ten Thousand Bones", "the Last Meditation", "Glowing Spores",
+]
+thing2 = ["Dripping", "Luminous", "Whispering", "Forgotten", "Hungry", "Jade-Veined"]
+
+[[name_pool]]
+id = "ruin_zone"
+patterns = ["{hall^} of {virtue}", "{hall^} of {virtue}", "The Fallen {hall^} of {virtue}"]
+[name_pool.parts]
+hall = ["hall", "palace", "pavilion", "terrace", "court", "archive", "observatory"]
+virtue = [
+  "Heavenly Harmony", "Shattered Jade", "Eternal Spring", "the Fallen Star", "Crimson Clouds",
+  "Silent Thunder", "Ten Thousand Swords", "the Jade Emperor's Regret",
+]

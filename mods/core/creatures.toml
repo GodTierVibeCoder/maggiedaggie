@@ -19,6 +19,7 @@ sight_radius = 10
 faction = "jianghu"
 ai = "none"
 body = "humanoid"
+name_pool = "jianghu_person"
 carry_capacity = 40.0
 equipment = [{ item = "rusted_jian" }]
 inventory = [{ item = "water_gourd" }]

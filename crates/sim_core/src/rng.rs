@@ -17,6 +17,7 @@ pub mod streams {
     pub const GAMEPLAY: u64 = 1;
     pub const MAPGEN: u64 = 2;
     pub const SPAWNING: u64 = 3;
+    pub const NAMES: u64 = 4;
 }
 
 /// Deterministic random number generator resource.

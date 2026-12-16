@@ -124,6 +124,9 @@ pub struct CreatureDef {
     /// Body plan id (`[[body_plan]]`). Creatures without one can't equip items.
     #[serde(default)]
     pub body: Option<String>,
+    /// Name pool for individual names (`[[name_pool]]`); unnamed creatures use `name`.
+    #[serde(default)]
+    pub name_pool: Option<String>,
     /// Natural armor; subtracted from incoming damage.
     #[serde(default)]
     pub armor: i32,
@@ -174,6 +177,43 @@ pub struct BodyPlanDef {
     pub parts: Vec<BodyPartDef>,
     #[serde(skip)]
     pub source: String,
+}
+
+/// Pattern-based name generator. Patterns contain `{part}` placeholders filled with a random
+/// entry from `parts[part]`; `{part^}` capitalises the entry's first letter.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamePoolDef {
+    pub id: String,
+    /// Picked uniformly; repeat a pattern to make it more common.
+    pub patterns: Vec<String>,
+    pub parts: BTreeMap<String, Vec<String>>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+/// Placeholder names (`part` and whether it is capitalised) in a pattern, or an error message.
+pub fn pattern_placeholders(pattern: &str) -> Result<Vec<(String, bool)>, String> {
+    let mut out = Vec::new();
+    let mut rest = pattern;
+    while let Some(open) = rest.find(['{', '}']) {
+        if rest.as_bytes()[open] == b'}' {
+            return Err(format!("pattern `{pattern}` has an unmatched `}}`"));
+        }
+        let after = &rest[open + 1..];
+        let close = after.find('}').ok_or_else(|| format!("pattern `{pattern}` has an unclosed `{{`"))?;
+        let key = &after[..close];
+        let (name, cap) = match key.strip_suffix('^') {
+            Some(k) => (k, true),
+            None => (key, false),
+        };
+        if name.is_empty() || name.contains('{') {
+            return Err(format!("pattern `{pattern}` has an empty or nested placeholder"));
+        }
+        out.push((name.to_string(), cap));
+        rest = &after[close + 1..];
+    }
+    Ok(out)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -402,6 +442,9 @@ pub struct BiomeDef {
     pub loot: Vec<LootEntry>,
     pub roles: BiomeRoles,
     pub map: MapParams,
+    /// Name pool used to name each generated zone of this biome.
+    #[serde(default)]
+    pub place_name_pool: Option<String>,
     #[serde(skip)]
     pub source: String,
 }
@@ -433,6 +476,8 @@ pub struct ModFile {
     pub biome: Vec<BiomeDef>,
     #[serde(default)]
     pub body_plan: Vec<BodyPlanDef>,
+    #[serde(default)]
+    pub name_pool: Vec<NamePoolDef>,
 }
 
 // ---------------------------------------------------------------------------
@@ -448,6 +493,7 @@ pub struct ContentRegistry {
     pub materials: BTreeMap<String, MaterialDef>,
     pub biomes: BTreeMap<String, BiomeDef>,
     pub body_plans: BTreeMap<String, BodyPlanDef>,
+    pub name_pools: BTreeMap<String, NamePoolDef>,
     /// Mods in the order they were loaded.
     pub loaded_mods: Vec<String>,
     /// Human-readable notes about definitions replaced by later mods.
@@ -520,6 +566,7 @@ impl_content_def!(MutationDef, "mutation");
 impl_content_def!(MaterialDef, "material");
 impl_content_def!(BiomeDef, "biome");
 impl_content_def!(BodyPlanDef, "body plan");
+impl_content_def!(NamePoolDef, "name pool");
 
 /// Incrementally loads mod sources, then validates cross-references in [`finish`](Self::finish).
 #[derive(Debug, Default)]
@@ -602,6 +649,7 @@ impl ContentLoader {
         insert_defs(&mut reg.materials, file.material, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.biomes, file.biome, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.body_plans, file.body_plan, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.name_pools, file.name_pool, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -697,6 +745,11 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
         {
             err(&c.source, format!("{who} uses unknown body plan `{body}`"));
         }
+        if let Some(pool) = &c.name_pool
+            && !reg.name_pools.contains_key(pool)
+        {
+            err(&c.source, format!("{who} uses unknown name pool `{pool}`"));
+        }
         if c.carry_capacity < 0.0 {
             err(&c.source, format!("{who} cannot have negative carry_capacity"));
         }
@@ -773,11 +826,37 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
         }
     }
 
+    for pool in reg.name_pools.values() {
+        let what = format!("name pool `{}`", pool.id);
+        if pool.patterns.is_empty() {
+            err(&pool.source, format!("{what} needs at least one pattern"));
+        }
+        for pattern in &pool.patterns {
+            match pattern_placeholders(pattern) {
+                Err(msg) => err(&pool.source, format!("{what}: {msg}")),
+                Ok(keys) => {
+                    for (key, _) in keys {
+                        match pool.parts.get(&key) {
+                            None => err(&pool.source, format!("{what}: pattern `{pattern}` uses unknown part `{key}`")),
+                            Some(list) if list.is_empty() => err(&pool.source, format!("{what}: part `{key}` is empty")),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if reg.biomes.is_empty() {
         err("<content>", "no biomes are defined; at least one `[[biome]]` is required".to_string());
     }
     for b in reg.biomes.values() {
         let what = format!("biome `{}`", b.id);
+        if let Some(pool) = &b.place_name_pool
+            && !reg.name_pools.contains_key(pool)
+        {
+            err(&b.source, format!("{what} uses unknown name pool `{pool}`"));
+        }
         if b.palette.len() != PALETTE_SIZE {
             err(
                 &b.source,

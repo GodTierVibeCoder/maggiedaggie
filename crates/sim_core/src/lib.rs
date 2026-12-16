@@ -18,6 +18,7 @@ pub mod grid;
 pub mod inventory_view;
 pub mod items;
 pub mod mapgen;
+pub mod names;
 pub mod rng;
 pub mod sim;
 pub mod systems;

@@ -191,3 +191,19 @@ parts = [{ id = "mass", name = "mass", kind = "body" }, { id = "mass", name = "m
     assert!(text.contains("`pebble` under equipment, but that item has no `equip` slot"), "{text}");
     assert!(text.contains("repeats part id `mass`"), "{text}");
 }
+
+#[test]
+fn broken_name_pools_are_reported() {
+    let b = biome("cave", 32);
+    let bad = r#"
+[[name_pool]]
+id = "broken"
+patterns = ["{family^} {missing}", "Unclosed {family"]
+[name_pool.parts]
+family = ["lin"]
+"#;
+    let err = load_sources(&[("base.toml", MINIMAL), ("biome.toml", &b), ("names.toml", bad)]).unwrap_err();
+    let text = err.to_string();
+    assert!(text.contains("unknown part `missing`"), "{text}");
+    assert!(text.contains("unclosed"), "{text}");
+}

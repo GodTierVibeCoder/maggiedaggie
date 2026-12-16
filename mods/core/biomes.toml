@@ -20,6 +20,7 @@ palette = [
 spawn_weight = 1
 creatures_per_room = [0, 2]
 items_per_room = [0, 1]
+place_name_pool = "cavern_zone"
 spawns = [
   { creature = "lantern_moth", weight = 4 },
   { creature = "moss_jiangshi", weight = 2 },
@@ -70,6 +71,7 @@ palette = [
 spawn_weight = 1
 creatures_per_room = [0, 2]
 items_per_room = [0, 2]
+place_name_pool = "ruin_zone"
 spawns = [
   { creature = "bronze_spider", weight = 4 },
   { creature = "jackal_bandit", weight = 3 },

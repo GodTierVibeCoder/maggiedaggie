@@ -180,7 +180,7 @@ pub fn update_hud(
     let views = game.sim.entity_views();
     let player = views.iter().find(|v| v.is_player);
     let time = game.sim.time();
-    let biome = game.sim.biome().name.clone();
+    let biome = format!("{} ({})", game.sim.zone_name(), game.sim.biome().name);
     let player_dead = game.outcome == AdvanceOutcome::PlayerDead || player.is_some_and(|p| p.dead);
     let status = match player {
         Some(p) if player_dead => {

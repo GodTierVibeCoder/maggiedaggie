@@ -5,6 +5,7 @@ use crate::content::{AiKind, BiomeDef, ContentRegistry, CreatureDef, ItemDef};
 use crate::events::{EventQueue, MessageLog};
 use crate::grid::{GridPos, TileMap};
 use crate::mapgen;
+use crate::names::{self, NameRng};
 use crate::items;
 use crate::rng::{SimRng, WorldSeed, splitmix64, streams};
 use crate::systems::*;
@@ -68,6 +69,10 @@ pub enum AdvanceOutcome {
 /// Id of the biome the active chunk belongs to.
 #[derive(Resource, Debug, Clone, PartialEq, Eq)]
 pub struct ActiveBiome(pub String);
+
+/// Generated name of the active zone (e.g. "Hall of Shattered Jade").
+#[derive(Resource, Debug, Clone, PartialEq, Eq)]
+pub struct ZoneName(pub String);
 
 /// Commands queued by the human for whichever `DirectPlayerControl` entity acts next.
 #[derive(Resource, Debug, Default)]
@@ -152,6 +157,16 @@ impl Simulation {
             return Err(SimError::UnknownBiome(biome_id.to_string()));
         }
         let mut world = World::new();
+        let mut name_rng = NameRng(SimRng::derive(seed, streams::NAMES));
+        let biome = &content.biomes[biome_id];
+        let zone_name = biome
+            .place_name_pool
+            .as_ref()
+            .and_then(|pool| content.name_pools.get(pool))
+            .map(|pool| names::generate(pool, &mut name_rng.0))
+            .unwrap_or_else(|| biome.name.clone());
+        world.insert_resource(ZoneName(zone_name));
+        world.insert_resource(name_rng);
         world.insert_resource(content);
         world.insert_resource(WorldSeed(seed));
         world.insert_resource(SimRng::derive(seed, streams::GAMEPLAY));
@@ -205,6 +220,10 @@ impl Simulation {
             .ok_or_else(|| SimError::UnknownCreature(creature_id.to_string()))?;
         let id = self.next_stable_id();
         let start_energy = if player_controlled { ACTION_COST } else { 0 };
+        let personal_name = def.name_pool.as_ref().and_then(|pool_id| {
+            let pool = self.content().name_pools.get(pool_id)?.clone();
+            Some(names::generate(&pool, &mut self.world.resource_mut::<NameRng>().0))
+        });
         let body = Body {
             parts: def
                 .body
@@ -222,7 +241,7 @@ impl Simulation {
             (
                 id,
                 CreatureKind(def.id.clone()),
-                DisplayName(def.name.clone()),
+                DisplayName(personal_name.clone().unwrap_or_else(|| def.name.clone())),
                 Appearance { glyph: def.glyph, palette_index: def.palette_index.0, sprite: def.sprite.clone() },
                 pos,
             ),
@@ -240,6 +259,9 @@ impl Simulation {
             e.insert(DirectPlayerControl);
         } else if def.ai == AiKind::Hostile {
             e.insert(HostileAi);
+        }
+        if personal_name.is_some() {
+            e.insert(ProperName);
         }
         let creature = e.id();
 
@@ -327,6 +349,11 @@ impl Simulation {
     pub fn biome(&self) -> &BiomeDef {
         let id = &self.world.resource::<ActiveBiome>().0;
         &self.content().biomes[id]
+    }
+
+    /// Generated name of the active zone.
+    pub fn zone_name(&self) -> &str {
+        &self.world.resource::<ZoneName>().0
     }
 
     pub fn log(&self) -> &MessageLog {
@@ -519,6 +546,13 @@ impl Simulation {
         let content = self.content().clone();
         for view in self.entity_views().into_iter().filter(|v| v.pos == pos) {
             let mut line = view.name.clone();
+            let entity = view.entity;
+            if self.world.get::<ProperName>(entity).is_some()
+                && let Some(kind) = self.world.get::<CreatureKind>(entity)
+                && let Some(species) = content.creatures.get(&kind.0)
+            {
+                line.push_str(&format!(", {}", species.name));
+            }
             if let Some((hp, max)) = view.health {
                 line.push_str(&format!(" [{hp}/{max} HP]"));
             }

@@ -16,6 +16,10 @@ pub struct StableId(pub u64);
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct DisplayName(pub String);
 
+/// The `DisplayName` is a personal name ("Lin Yunfeng"), so messages don't prefix "the".
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct ProperName;
+
 /// Renderer-agnostic presentation hints taken from content definitions.
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct Appearance {

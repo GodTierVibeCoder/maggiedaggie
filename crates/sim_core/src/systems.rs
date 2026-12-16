@@ -297,13 +297,17 @@ fn is_alive(world: &World, e: Entity) -> bool {
     world.get_entity(e).is_ok() && world.get::<Dead>(e).is_none()
 }
 
-/// "you" for player-controlled entities, "the <name>" otherwise.
+/// "you" for player-controlled entities, "Lin Yunfeng" for named people, "the <name>" otherwise.
 pub(crate) fn label(world: &World, e: Entity) -> (String, bool) {
     if world.get::<DirectPlayerControl>(e).is_some() {
         ("you".to_string(), true)
     } else {
         let name = world.get::<DisplayName>(e).map_or("something", |n| n.0.as_str());
-        (format!("the {name}"), false)
+        if world.get::<ProperName>(e).is_some() {
+            (name.to_string(), false)
+        } else {
+            (format!("the {name}"), false)
+        }
     }
 }
 

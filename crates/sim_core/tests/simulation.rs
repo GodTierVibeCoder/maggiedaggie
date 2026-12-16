@@ -214,3 +214,44 @@ fn control_is_just_a_component() {
     assert_eq!(sim.advance(), AdvanceOutcome::AwaitingInput);
     assert_eq!(pos_of(&mut sim, second), GridPos::new(6, 3));
 }
+
+#[test]
+fn protagonists_and_zones_get_generated_names() {
+    let make = |seed| Simulation::new(content(), WorldConfig { seed, ..Default::default() }).unwrap();
+    let mut a = make(31);
+    let mut b = make(31);
+    let name_of_player = |sim: &mut Simulation| sim.entity_views().into_iter().find(|v| v.is_player).unwrap().name;
+
+    let name = name_of_player(&mut a);
+    assert_ne!(name, "wanderer", "the wanderer gets a personal name");
+    assert!(name.contains(' ') && name.chars().next().unwrap().is_uppercase(), "{name}");
+    assert_eq!(name, name_of_player(&mut b), "names are deterministic per seed");
+    assert_eq!(a.zone_name(), b.zone_name());
+    assert!(!a.zone_name().contains('{'), "{}", a.zone_name());
+
+    let player_pos = a.entity_views().into_iter().find(|v| v.is_player).unwrap().pos;
+    assert!(a.describe_tile(player_pos).iter().any(|l| l.starts_with(&format!("{name}, wanderer"))));
+
+    let names: std::collections::BTreeSet<String> = (40..60).map(|s| name_of_player(&mut make(s))).collect();
+    assert!(names.len() > 10, "names vary across seeds: {names:?}");
+}
+
+#[test]
+fn named_people_are_not_called_the() {
+    let mut sim = scenario(32, open_room());
+    sim.spawn_creature("wanderer", GridPos::new(1, 1), true).unwrap();
+    // A second, hostile-faction-free wanderer would never fight; instead name a bandit by hand.
+    let bandit = sim.spawn_creature("jackal_bandit", GridPos::new(2, 1), false).unwrap();
+    sim.world_mut().entity_mut(bandit).insert((
+        sim_core::components::DisplayName("Mo Shan".into()),
+        sim_core::components::ProperName,
+    ));
+    sim.advance();
+    for _ in 0..10 {
+        sim.submit(Action::Wait);
+        sim.advance();
+    }
+    let log = log_text(&sim);
+    assert!(log.contains("Mo Shan hits you") || log.contains("Mo Shan misses you"), "{log}");
+    assert!(!log.contains("the Mo Shan"), "{log}");
+}

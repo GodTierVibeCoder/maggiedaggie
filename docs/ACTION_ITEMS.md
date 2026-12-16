@@ -27,10 +27,10 @@ to playtest.
 - [x] Body plans → equipment slots; pickup/drop/equip; weapons and armor in combat
 - [x] Eating, drinking by charges, throwing with targeting
 
-### M1.3 Theme reskin
+### M1.3 Theme reskin ✅
 - [x] Design spec and roadmap rewritten for cultivation / wuxia
 - [x] Base content reskinned: creatures, items, materials, biomes, mutations → physiques/deviations
-- [ ] Name generator (`name_pool` TOML) for people and places
+- [x] Name generator (`name_pool` TOML): personal names, epithets, zone names
 
 ### M1.4 Pixel-art pipeline
 - [ ] Palette-indexed sprite format (one sprite recolours per biome)
