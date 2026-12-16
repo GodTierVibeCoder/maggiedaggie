@@ -91,6 +91,11 @@ pub enum Bond {
     SwornSibling,
     Master,
     Disciple,
+    Partner,
+    Spouse,
+    Parent,
+    Child,
+    Sibling,
     Enemy,
     Nemesis,
 }
@@ -103,6 +108,11 @@ impl Bond {
             Bond::SwornSibling => "sworn sibling",
             Bond::Master => "master",
             Bond::Disciple => "disciple",
+            Bond::Partner => "partner",
+            Bond::Spouse => "spouse",
+            Bond::Parent => "parent",
+            Bond::Child => "child",
+            Bond::Sibling => "sibling",
             Bond::Enemy => "enemy",
             Bond::Nemesis => "nemesis",
         }
@@ -113,6 +123,8 @@ impl Bond {
         match self {
             Bond::Master => Bond::Disciple,
             Bond::Disciple => Bond::Master,
+            Bond::Parent => Bond::Child,
+            Bond::Child => Bond::Parent,
             other => other,
         }
     }

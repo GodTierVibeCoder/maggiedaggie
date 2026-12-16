@@ -24,7 +24,7 @@ use std::fmt;
 use std::path::Path;
 
 /// Bumped whenever the save format changes incompatibly.
-pub const SAVE_VERSION: u32 = 4;
+pub const SAVE_VERSION: u32 = 5;
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +56,13 @@ pub enum RecordedAction {
     Threaten { target: u64 },
     Dismiss { target: u64 },
     ProposeBond { target: u64, bond: crate::social::Bond },
+    Court { target: u64 },
+    Confess { target: u64 },
+    Marry { target: u64 },
+    HaveChild { target: u64 },
+    Seclude { years: u8 },
+    ToggleHeirloom { item: u64 },
+    SucceedAs { heir: u64 },
 }
 
 fn stable(world: &World, e: Entity) -> u64 {
@@ -92,6 +99,13 @@ impl RecordedAction {
             Action::Threaten(t) => Self::Threaten { target: s(t) },
             Action::Dismiss(t) => Self::Dismiss { target: s(t) },
             Action::ProposeBond(t, bond) => Self::ProposeBond { target: s(t), bond },
+            Action::Court(t) => Self::Court { target: s(t) },
+            Action::Confess(t) => Self::Confess { target: s(t) },
+            Action::Marry(t) => Self::Marry { target: s(t) },
+            Action::HaveChild(t) => Self::HaveChild { target: s(t) },
+            Action::Seclude(years) => Self::Seclude { years },
+            Action::ToggleHeirloom(i) => Self::ToggleHeirloom { item: s(i) },
+            Action::SucceedAs(heir) => Self::SucceedAs { heir },
         }
     }
 
@@ -125,6 +139,13 @@ impl RecordedAction {
             Self::Threaten { target } => Action::Threaten(e(target)),
             Self::Dismiss { target } => Action::Dismiss(e(target)),
             Self::ProposeBond { target, bond } => Action::ProposeBond(e(target), bond),
+            Self::Court { target } => Action::Court(e(target)),
+            Self::Confess { target } => Action::Confess(e(target)),
+            Self::Marry { target } => Action::Marry(e(target)),
+            Self::HaveChild { target } => Action::HaveChild(e(target)),
+            Self::Seclude { years } => Action::Seclude(years),
+            Self::ToggleHeirloom { item } => Action::ToggleHeirloom(e(item)),
+            Self::SucceedAs { heir } => Action::SucceedAs(heir),
         }
     }
 }
@@ -137,6 +158,10 @@ pub enum ReplayCommand {
     Action(RecordedAction),
     /// The auto-collect settings were changed.
     SetAutoCollect(crate::content::AutoCollectRules),
+    /// The player's romance preference was cycled.
+    CycleRomancePref,
+    /// Player continued lineage as an heir.
+    SucceedAs(u64),
 }
 
 /// World seed + every command submitted since generation.
@@ -208,6 +233,7 @@ pub struct EntitySave {
     pub traits: Option<PersonalityTraits>,
     pub spirit_root: Option<SpiritRoot>,
     pub companion: Option<Companion>,
+    pub romance_pref: Option<RomancePref>,
 }
 
 /// A complete snapshot of a simulation.
@@ -242,6 +268,9 @@ pub struct SaveGame {
     /// Player faction reputation.
     #[serde(default)]
     pub reputation: crate::social::Reputation,
+    /// Clan, heirlooms & ancestors across generations.
+    #[serde(default)]
+    pub clan: crate::family::ClanState,
 }
 
 #[derive(Debug)]
@@ -336,6 +365,7 @@ impl Simulation {
             auto_collect: Some(world.resource::<crate::content::AutoCollectRules>().clone()),
             social: world.resource::<crate::social::SocialGraph>().clone(),
             reputation: world.resource::<crate::social::Reputation>().clone(),
+            clan: world.resource::<crate::family::ClanState>().clone(),
         }
     }
 
@@ -357,6 +387,7 @@ impl Simulation {
         world.insert_resource(save.stats);
         world.insert_resource(save.social.clone());
         world.insert_resource(save.reputation.clone());
+        world.insert_resource(save.clan.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -390,6 +421,12 @@ impl Simulation {
                     sim.advance_until_input();
                 }
                 ReplayCommand::SetAutoCollect(rules) => sim.set_auto_collect_rules(rules.clone()),
+                ReplayCommand::CycleRomancePref => {
+                    sim.cycle_romance_pref();
+                }
+                ReplayCommand::SucceedAs(heir) => {
+                    let _ = sim.succeed_as(*heir);
+                }
             }
         }
         Ok(sim)
@@ -513,6 +550,7 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         traits: world.get::<PersonalityTraits>(e).cloned(),
         spirit_root: world.get::<SpiritRoot>(e).cloned(),
         companion: world.get::<Companion>(e).copied(),
+        romance_pref: world.get::<RomancePref>(e).copied(),
     }
 }
 
@@ -548,6 +586,7 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.traits);
     opt!(s.spirit_root);
     opt!(s.companion);
+    opt!(s.romance_pref);
     if s.neutral_ai {
         e.insert(NeutralAi);
     }

@@ -215,8 +215,15 @@ pub struct RealmDef {
     /// Spiritual sense: events within this many cells are perceived even when unseen.
     #[serde(default)]
     pub sense_radius: i32,
+    /// Natural lifespan in years at this realm.
+    #[serde(default = "default_lifespan")]
+    pub lifespan: u32,
     #[serde(skip)]
     pub source: String,
+}
+
+fn default_lifespan() -> u32 {
+    75
 }
 
 fn default_meditation_hp_regen() -> i32 {
@@ -783,7 +790,7 @@ fn default_topic() -> String {
 }
 
 /// Topics a `[[dialogue]]` entry can cover.
-pub const DIALOGUE_TOPICS: [&str; 12] = [
+pub const DIALOGUE_TOPICS: [&str; 16] = [
     "chat",
     "realm",
     "insulted",
@@ -796,6 +803,10 @@ pub const DIALOGUE_TOPICS: [&str; 12] = [
     "oath_yes",
     "oath_no",
     "dismiss",
+    "court",
+    "confess_yes",
+    "confess_no",
+    "marry",
 ];
 
 /// A personality trait (`[[personality_trait]]`). People get two, rolled at birth.

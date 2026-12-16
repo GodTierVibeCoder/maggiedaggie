@@ -78,3 +78,13 @@ qi_cost = 5
 range = 4
 min_realm = "body_tempering"
 element = "wood"
+
+[[technique]]
+id = "dual_harmony"
+meridian = "ren_vessel"
+name = "Twin Lotus Harmony"
+description = "Married cultivators circulate yin and yang qi together, knitting deep wounds swiftly."
+effect = "heal"
+qi_cost = 5
+heal = 12
+element = "water"

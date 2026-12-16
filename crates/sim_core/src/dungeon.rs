@@ -380,4 +380,57 @@ impl Simulation {
         push_log(world, text);
         self.refresh_vision();
     }
+
+    /// Switch to stored floor `target`, carrying `carry_items` across floors cleanly.
+    pub(crate) fn switch_floor_preserving(&mut self, target: u8, carry_items: &[Entity]) {
+        let floor = self.current_floor();
+        if floor == target {
+            return;
+        }
+        let carry_set: BTreeSet<Entity> = carry_items.iter().copied().collect();
+        let world = self.world_mut();
+        let mut staying: Vec<(u64, Entity)> = world
+            .query::<(Entity, &StableId)>()
+            .iter(world)
+            .filter(|(e, _)| !carry_set.contains(e))
+            .map(|(e, id)| (id.0, e))
+            .collect();
+        staying.sort();
+        let entities: Vec<EntitySave> = staying.iter().map(|(id, e)| save_entity(world, *id, *e)).collect();
+        for (_, e) in &staying {
+            world.despawn(*e);
+        }
+        let old_map = world.resource::<TileMap>().clone();
+        let explored = tileset_rows(&world.resource::<PlayerVision>().explored, &old_map);
+        let snapshot = FloorSnapshot { floor, map: old_map.to_ascii(), explored, entities };
+        let restored = {
+            let mut dungeon = world.resource_mut::<Dungeon>();
+            dungeon.stored.retain(|s| s.floor != floor);
+            dungeon.stored.push(snapshot);
+            dungeon.stored.iter().position(|s| s.floor == target).map(|i| dungeon.stored.remove(i))
+        };
+        if let Some(snap) = restored {
+            let rows: Vec<&str> = snap.map.iter().map(String::as_str).collect();
+            let map = TileMap::from_ascii(&rows);
+            let explored = rows_to_tileset(&snap.explored, &map);
+            let world = self.world_mut();
+            world.insert_resource(map.clone());
+            spawn_entities(world, &snap.entities);
+            let mut dungeon = world.resource_mut::<Dungeon>();
+            dungeon.floor = target;
+            let (biome_id, zone) = (
+                dungeon.biome_of(target).map(str::to_string),
+                dungeon.zone_names.get(target as usize).cloned(),
+            );
+            if let Some(id) = biome_id {
+                world.insert_resource(crate::sim::ActiveBiome(id));
+            }
+            if let Some(zone) = zone {
+                world.insert_resource(crate::sim::ZoneName(zone));
+            }
+            let mut vision = world.resource_mut::<PlayerVision>();
+            vision.explored = explored;
+            vision.visible = TileSet::for_map(&map);
+        }
+    }
 }

@@ -20,7 +20,7 @@ pub const INV_PADDING: f32 = 10.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelKind {
-    Custom,
+    FamilyTree,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -68,6 +68,11 @@ pub enum MenuCommand {
     OpenProfile(Entity),
     BeginGive(Entity),
     BeginBond(Entity),
+    BeginRomance(Entity),
+    OpenFamilyTree,
+    CycleRomancePref,
+    BeginSuccession,
+    SucceedAs(u64),
     Close,
 }
 
@@ -245,12 +250,13 @@ pub struct ModalSnapshot {
     pub footer: String,
 }
 
-pub const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . / Space   Get: g   Inventory: i   Look: x   Meditate: m   Cultivation: v   Profile: f   Techniques: 1-9   Stairs: > <   Explore: o   Collect: p   Menu: Esc   Actions: right-click";
+pub const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjkl / numpad   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Profile: f   Family: t   Tech: 1-9   Stairs: > <   Explore: o   Collect: p   Menu: Esc";
 pub const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 pub const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
 pub const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";
 pub const HELP_TARGET: &str = "AIM  direction keys or mouse   Tab: next target   Enter / t / left-click: confirm   Esc / right-click: cancel";
 pub const HELP_PROFILE: &str = "PROFILE  Esc, f or click: close";
+pub const HELP_MODAL: &str = "PANEL  Esc or click: close";
 
 pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
     let views = game.sim.entity_views();
@@ -305,6 +311,8 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
         HELP_TARGET
     } else if matches!(ui.mode, InputMode::Profile(_)) {
         HELP_PROFILE
+    } else if matches!(ui.mode, InputMode::Modal(_)) {
+        HELP_MODAL
     } else {
         HELP_NORMAL
     }
@@ -495,7 +503,8 @@ pub fn build_profile(game: &mut Game, target: Entity) -> Option<ProfileSnapshot>
     }
     let mut lines: Vec<(String, u8)> = Vec::new();
     if let Some(p) = profile.persona {
-        lines.push((format!("A {}-year-old {}", p.age, p.sex.label()), text));
+        let span = profile.lifespan.map_or(String::new(), |l| format!(" (lifespan {l} yrs)"));
+        lines.push((format!("A {}-year-old {}{span}", p.age, p.sex.label()), text));
     }
     if !profile.traits.is_empty() {
         let names: Vec<&str> = profile.traits.iter().map(|(n, _)| n.as_str()).collect();
@@ -503,6 +512,10 @@ pub fn build_profile(game: &mut Game, target: Entity) -> Option<ProfileSnapshot>
     }
     if let Some((root, percent)) = &profile.spirit_root {
         lines.push((format!("Spirit root: {root} ({percent}% cultivation speed)"), text));
+    }
+    let clan = game.sim.clan();
+    if !clan.name.is_empty() && profile.is_player {
+        lines.push((format!("Lineage: {} (Gen {})", clan.name, clan.generation), highlight));
     }
     if profile.companion {
         lines.push(("Travels with you.".to_string(), highlight));
@@ -611,6 +624,57 @@ pub fn build_end_screen(game: &mut Game, ui: &UiState) -> Option<EndScreenSnapsh
     Some(EndScreenSnapshot { title, title_slot, lines, footer })
 }
 
+pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
+    let roles = game.palette_roles();
+    let text = roles.ui_text.0;
+    let dim = roles.ui_text_dim.0;
+    let highlight = roles.ui_highlight.0;
+    let danger = roles.ui_danger.0;
+
+    match kind {
+        PanelKind::FamilyTree => {
+            let tree = game.sim.family_tree_view();
+            let title = format!("{} (Generation {})", tree.clan_name, tree.generation);
+            let mut lines = vec![(format!("Clan reputation: {:+}", tree.clan_reputation), highlight)];
+            lines.push((String::new(), text));
+            lines.push(("Family & Sworn Kin:".to_string(), highlight));
+            if tree.members.is_empty() {
+                lines.push(("  No spouse, children, or sworn kin yet.".to_string(), dim));
+            } else {
+                for m in &tree.members {
+                    let age = m.age.map_or(String::new(), |a| format!(", {a} yrs"));
+                    let state = if !m.alive {
+                        "deceased"
+                    } else if m.can_succeed {
+                        "heir"
+                    } else {
+                        "living"
+                    };
+                    let slot = if m.alive { text } else { danger };
+                    lines.push((format!("  {} [{}]{age} - {} ({state})", m.name, m.bond, m.stage), slot));
+                }
+            }
+            lines.push((String::new(), text));
+            lines.push(("Heirlooms:".to_string(), highlight));
+            if tree.heirlooms.is_empty() {
+                lines.push(("  (None marked — toggle via inventory item menu.)".to_string(), dim));
+            } else {
+                for h in &tree.heirlooms {
+                    lines.push((format!("  * {h}"), highlight));
+                }
+            }
+            if !tree.ancestors.is_empty() {
+                lines.push((String::new(), text));
+                lines.push(("Ancestral Hall:".to_string(), highlight));
+                for a in &tree.ancestors {
+                    lines.push((format!("  {} — {}, age {} ({})", a.name, a.realm, a.age, a.cause), dim));
+                }
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
+    }
+}
+
 pub fn build_menu_snapshot(menu: &ContextMenu) -> MenuSnapshot {
     let visible = menu.visible();
     let mut rows = Vec::with_capacity(visible.len());
@@ -651,6 +715,7 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 items.push(MenuItem::new(format!("Spar with {}", c.name), MenuCommand::Act(Action::Spar(c.entity))));
                 items.push(MenuItem::new(format!("Train with {}", c.name), MenuCommand::Act(Action::Train(c.entity))));
                 items.push(MenuItem::new(format!("Propose bond with {}...", c.name), MenuCommand::BeginBond(c.entity)));
+                items.push(MenuItem::new(format!("Romance & family with {}...", c.name), MenuCommand::BeginRomance(c.entity)));
                 let is_companion = game.sim.profile(c.entity).is_some_and(|p| p.companion);
                 if is_companion {
                     items.push(MenuItem::new(format!("Part ways with {}", c.name), MenuCommand::Act(Action::Dismiss(c.entity))));
@@ -679,6 +744,7 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 _ => {}
             }
             items.push(MenuItem::new("Character profile... (f)", MenuCommand::OpenProfile(player.entity)));
+            items.push(MenuItem::new("Clan & family tree... (t)", MenuCommand::OpenFamilyTree));
             items.push(MenuItem::new("Inventory... (i)", MenuCommand::OpenInventory));
             items.push(MenuItem::new("Cultivation... (v)", MenuCommand::OpenCultivation));
             items.push(MenuItem::new("Auto-collect rules... (p)", MenuCommand::OpenCollectSettings));
@@ -729,6 +795,7 @@ pub fn build_item_menu(game: &mut Game, item: Entity) -> Vec<MenuItem> {
             items.push(MenuItem::new(capitalize(&verb), MenuCommand::Act(Action::Use(item))));
         }
         items.push(MenuItem::new("Throw", MenuCommand::BeginThrow(item)));
+        items.push(MenuItem::new("Toggle heirloom mark", MenuCommand::Act(Action::ToggleHeirloom(item))));
         items.push(MenuItem::new("Drop", MenuCommand::Act(Action::Drop(item))));
     }
     items.push(MenuItem::new("Inspect", MenuCommand::InspectItem(item)));
@@ -752,10 +819,16 @@ pub fn collect_settings_menu(game: &Game) -> Vec<MenuItem> {
     items
 }
 
-pub fn system_menu(game: &Game) -> Vec<MenuItem> {
+pub fn system_menu(game: &mut Game) -> Vec<MenuItem> {
     let mode = if game.permadeath { "permadeath" } else { "checkpoint" };
     let dead = game.outcome == AdvanceOutcome::PlayerDead;
     let mut items = Vec::new();
+    if dead && !game.permadeath {
+        let has_heirs = game.sim.family_tree_view().members.iter().any(|m| m.can_succeed);
+        if has_heirs {
+            items.push(MenuItem::new("Continue lineage as heir...", MenuCommand::BeginSuccession));
+        }
+    }
     if !dead {
         items.push(MenuItem::new("Save game (F2)", MenuCommand::Save));
     }
@@ -764,7 +837,12 @@ pub fn system_menu(game: &Game) -> Vec<MenuItem> {
     }
     items.push(MenuItem::new("New world (F5)", MenuCommand::NewWorld));
     if !dead {
+        items.push(MenuItem::new("Clan & family tree (t)", MenuCommand::OpenFamilyTree));
         items.push(MenuItem::new("Auto-collect settings (p)", MenuCommand::OpenCollectSettings));
+        items.push(MenuItem::new(
+            format!("Romance preference: {} (cycle)", game.sim.romance_pref_label()),
+            MenuCommand::CycleRomancePref,
+        ));
     }
     items.push(MenuItem::new(format!("Death mode: {mode}"), MenuCommand::Close));
     items.push(MenuItem::new("Cancel", MenuCommand::Close));
@@ -772,7 +850,11 @@ pub fn system_menu(game: &Game) -> Vec<MenuItem> {
 }
 
 pub fn build_cultivation_menu(game: &mut Game) -> Vec<MenuItem> {
-    let mut items = vec![MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate))];
+    let mut items = vec![
+        MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate)),
+        MenuItem::new("Enter seclusion (1 year)", MenuCommand::Act(Action::Seclude(1))),
+        MenuItem::new("Enter seclusion (5 years)", MenuCommand::Act(Action::Seclude(5))),
+    ];
     if let Some(player) = game.sim.controlled_creature()
         && let Some(view) = game.sim.cultivation(player)
     {
@@ -916,6 +998,56 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ];
             ui.menu = Some(ContextMenu::new(None, None, entries));
         }
+        MenuCommand::BeginRomance(target) => {
+            let entries = vec![
+                MenuItem::new("Court warmly", MenuCommand::Act(Action::Court(target))),
+                MenuItem::new("Confess affection", MenuCommand::Act(Action::Confess(target))),
+                MenuItem::new("Propose marriage", MenuCommand::Act(Action::Marry(target))),
+                MenuItem::new("Welcome a child", MenuCommand::Act(Action::HaveChild(target))),
+                MenuItem::new("Cancel", MenuCommand::Close),
+            ];
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::OpenFamilyTree => {
+            ui.mode = InputMode::Modal(PanelKind::FamilyTree);
+            ui.menu = None;
+        }
+        MenuCommand::CycleRomancePref => {
+            if let Some(msg) = game.sim.cycle_romance_pref() {
+                ui.info = vec![msg];
+            }
+            ui.menu = Some(ContextMenu::new(None, None, system_menu(game)));
+        }
+        MenuCommand::BeginSuccession => {
+            let view = game.sim.family_tree_view();
+            let mut entries: Vec<MenuItem> = view
+                .members
+                .into_iter()
+                .filter(|m| m.can_succeed)
+                .map(|m| {
+                    let age = m.age.map_or(String::new(), |a| format!(", {a} yrs"));
+                    MenuItem::new(
+                        format!("Continue as {} ({}{age}, {})", m.name, m.bond, m.stage),
+                        MenuCommand::SucceedAs(m.id),
+                    )
+                })
+                .collect();
+            if entries.is_empty() {
+                ui.info = vec!["You have no living heir or sworn kin to inherit your path.".to_string()];
+                return;
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::SucceedAs(heir_id) => match game.sim.succeed_as(heir_id) {
+            Ok(msg) => {
+                game.outcome = game.sim.advance_until_input();
+                game.generation += 1;
+                game.revision += 1;
+                *ui = UiState { info: vec![msg], ..Default::default() };
+            }
+            Err(e) => ui.info = vec![format!("Succession failed: {e}")],
+        },
         MenuCommand::Close => {}
     }
     ui.revision += 1;

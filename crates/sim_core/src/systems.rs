@@ -485,7 +485,14 @@ pub fn resolve_intent(
         | Action::Train(_)
         | Action::Threaten(_)
         | Action::Dismiss(_)
-        | Action::ProposeBond(..) => {}
+        | Action::ProposeBond(..)
+        | Action::Court(_)
+        | Action::Confess(_)
+        | Action::Marry(_)
+        | Action::HaveChild(_)
+        | Action::Seclude(_)
+        | Action::ToggleHeirloom(_)
+        | Action::SucceedAs(_) => {}
     }
 }
 

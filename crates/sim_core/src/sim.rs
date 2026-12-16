@@ -219,6 +219,7 @@ impl Simulation {
         world.insert_resource(dungeon::Dungeon::default());
         world.insert_resource(dungeon::RunStats::default());
         world.insert_resource(dungeon::PendingFloorChange::default());
+        world.insert_resource(crate::family::ClanState::default());
         let rules = world.resource::<ContentRegistry>().auto_collect.clone().unwrap_or_default();
         world.insert_resource(rules);
 
@@ -238,6 +239,7 @@ impl Simulation {
                 items::resolve_item_intent,
                 cultivation::resolve_cultivation_intent,
                 crate::interact::resolve_social_intent,
+                crate::family::resolve_family_intent,
                 crate::explore::resolve_explore_intent,
                 resolve_intent,
                 process_events,
@@ -336,7 +338,7 @@ impl Simulation {
             let root = crate::portrait::roll_spirit_root(self.content(), &mut rng, player_controlled);
             let portrait = crate::portrait::generate(self.content(), persona, &mut rng);
             let mut e = self.world.entity_mut(creature);
-            e.insert((persona, PersonalityTraits(traits)));
+            e.insert((persona, PersonalityTraits(traits), RomancePref::default()));
             if let Some(root) = root {
                 e.insert(SpiritRoot(root));
             }

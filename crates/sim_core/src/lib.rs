@@ -16,6 +16,7 @@ pub mod cultivation;
 pub mod dungeon;
 pub mod events;
 pub mod explore;
+pub mod family;
 pub mod fov;
 pub mod grid;
 pub mod interact;

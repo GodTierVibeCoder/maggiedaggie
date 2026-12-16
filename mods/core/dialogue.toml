@@ -195,3 +195,37 @@ lines = [
   "Safe roads ahead, {player}. You know where to find me.",
   "We've shared enough dust together. Until our paths cross again.",
 ]
+
+# --- Romance & Marriage (court, confess_yes, confess_no, marry) -------------------------
+
+[[dialogue]]
+id = "court_anyone"
+topic = "court"
+lines = [
+  "You know how to make a quiet evening in {village} feel less ordinary, {player}.",
+  "If you keep bringing such gentle words, I might start looking for your shadow on the road.",
+]
+
+[[dialogue]]
+id = "confess_yes_anyone"
+topic = "confess_yes"
+lines = [
+  "My heart beat ahead of my tongue — yes, {player}, I feel the same.",
+  "Then let both of us walk the road ahead together.",
+]
+
+[[dialogue]]
+id = "confess_no_anyone"
+topic = "confess_no"
+lines = [
+  "Affection isn't forced like qi through a meridian, {player}. Give it time.",
+  "We don't know each other's hearts well enough for that yet.",
+]
+
+[[dialogue]]
+id = "marry_anyone"
+topic = "marry"
+lines = [
+  "One cup of wine under the heaven and earth, and one life shared, {player}.",
+  "May our clans prosper and our hearts never cool across ten thousand winters.",
+]

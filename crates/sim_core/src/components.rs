@@ -278,13 +278,32 @@ pub enum Action {
     Dismiss(Entity),
     /// Propose a lasting bond (Friend, SwornSibling, Master, Disciple).
     ProposeBond(Entity, crate::social::Bond),
+    /// Romantic courtship with an adjacent compatible person.
+    Court(Entity),
+    /// Confess romantic devotion (becomes Partner if reciprocated).
+    Confess(Entity),
+    /// Marry an adjacent Partner (becomes Spouse, unlocks Dual Harmony).
+    Marry(Entity),
+    /// Welcome a child with an adjacent Spouse.
+    HaveChild(Entity),
+    /// Secluded cultivation / time-skip (`years` = 1 or 5): ages people, advances qi, checks lifespan.
+    Seclude(u8),
+    /// Mark/unmark an item as a clan heirloom.
+    ToggleHeirloom(Entity),
+    /// Continue the lineage as a living heir (`StableId` u64).
+    SucceedAs(u64),
 }
 
 impl Action {
     pub fn is_item_action(&self) -> bool {
         matches!(
             self,
-            Action::PickUp(_) | Action::Drop(_) | Action::Equip(_) | Action::Unequip(_) | Action::Use(_) | Action::Throw(..)
+            Action::PickUp(_)
+                | Action::Drop(_)
+                | Action::Equip(_)
+                | Action::Unequip(_)
+                | Action::Use(_)
+                | Action::Throw(..)
         )
     }
 
@@ -305,6 +324,19 @@ impl Action {
                 | Action::Threaten(_)
                 | Action::Dismiss(_)
                 | Action::ProposeBond(..)
+        )
+    }
+
+    pub fn is_family_action(&self) -> bool {
+        matches!(
+            self,
+            Action::Court(_)
+                | Action::Confess(_)
+                | Action::Marry(_)
+                | Action::HaveChild(_)
+                | Action::Seclude(_)
+                | Action::ToggleHeirloom(_)
+                | Action::SucceedAs(_)
         )
     }
 }
@@ -368,6 +400,19 @@ impl Sex {
             Sex::Male => "man",
             Sex::Female => "woman",
         }
+    }
+}
+
+/// Romantic preference (whether romance is enabled and who attracts this person).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RomancePref {
+    pub enabled: bool,
+    pub target: crate::content::SexFilter,
+}
+
+impl Default for RomancePref {
+    fn default() -> Self {
+        Self { enabled: true, target: crate::content::SexFilter::Any }
     }
 }
 

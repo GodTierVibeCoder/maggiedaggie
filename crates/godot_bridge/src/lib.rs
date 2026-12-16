@@ -429,9 +429,9 @@ impl XianluSim {
     }
 
     #[func]
-    fn modal_panel(&self) -> Dictionary {
+    fn modal_panel(&mut self) -> Dictionary {
         let mut d = Dictionary::new();
-        let Some(fe) = self.fe.as_ref() else { return d };
+        let Some(fe) = self.fe.as_mut() else { return d };
         if let Some(m) = fe.modal_snapshot() {
             d.set("title", GString::from(m.title.as_str()));
             d.set("footer", GString::from(m.footer.as_str()));

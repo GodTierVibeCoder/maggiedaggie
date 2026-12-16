@@ -5,8 +5,8 @@ use crate::sprites::SpriteIndexLibrary;
 use crate::ui::{
     ContextMenu, EndScreenSnapshot, HudSnapshot, InputMode, InventorySnapshot, MENU_MAX_ROWS, MenuCommand, MenuSnapshot,
     ModalSnapshot, ProfileSnapshot, TargetPurpose, UiState, build_end_screen, build_hud, build_item_menu,
-    build_menu_snapshot, build_profile, build_tile_menu, execute, inventory_row_at, menu_contains, menu_row_at,
-    next_target, pick_up_here, refresh_inventory_cache, system_menu,
+    build_menu_snapshot, build_modal, build_profile, build_tile_menu, execute, inventory_row_at, menu_contains,
+    menu_row_at, next_target, pick_up_here, refresh_inventory_cache, system_menu,
 };
 use sim_core::content::REFERENCE_PALETTE;
 use sim_core::{Action, AdvanceOutcome, ContentRegistry, Direction, GridPos};
@@ -301,6 +301,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenCollectSettings);
                 } else if key == Key::V {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenCultivation);
+                } else if key == Key::T {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenFamilyTree);
                 } else if key == Key::F
                     && let Some(player) = self.game.sim.player()
                 {
@@ -382,7 +384,7 @@ impl Frontend {
             return;
         }
         if self.game.outcome == AdvanceOutcome::PlayerDead {
-            self.ui.menu = Some(ContextMenu::new(None, Some((cursor, window)), system_menu(&self.game)));
+            self.ui.menu = Some(ContextMenu::new(None, Some((cursor, window)), system_menu(&mut self.game)));
             self.ui.revision += 1;
             return;
         }
@@ -482,8 +484,11 @@ impl Frontend {
         build_end_screen(&mut self.game, &self.ui)
     }
 
-    pub fn modal_snapshot(&self) -> Option<ModalSnapshot> {
-        None
+    pub fn modal_snapshot(&mut self) -> Option<ModalSnapshot> {
+        match self.ui.mode {
+            InputMode::Modal(kind) => Some(build_modal(&mut self.game, kind)),
+            _ => None,
+        }
     }
 }
 

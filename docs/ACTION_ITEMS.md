@@ -115,14 +115,14 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Companions who follow, fight and travel between floors with you
 - [x] Daily routines (work, sleep, gather)
 
-## M3 — Romance & Family
-- [ ] Attraction and compatibility; courtship actions; jealousy and rivals in love
-- [ ] Confession → partners → marriage ceremony; dual-cultivation technique unlock
-- [ ] Children: inheritance of appearance (portrait features), physique, spirit root, bloodline, talent, traits
-- [ ] Time passing / time skip; aging and **lifespan by realm**; raising and training children
-- [ ] Family tree UI; clan name, reputation, heirlooms, ancestral hall
-- [ ] Succession on death (play as heir); generational grudges
-- [ ] Player romance preferences and opt-out
+## M3 — Romance & Family ✅
+- [x] Attraction and compatibility; courtship actions; jealousy and rivals in love
+- [x] Confession → partners → marriage ceremony; dual-cultivation technique unlock
+- [x] Children: inheritance of appearance (portrait features), physique, spirit root, bloodline, talent, traits
+- [x] Time passing / time skip; aging and **lifespan by realm**; raising and training children
+- [x] Family tree UI; clan name, reputation, heirlooms, ancestral hall
+- [x] Succession on death (play as heir); generational grudges
+- [x] Player romance preferences and opt-out
 
 ## M4 — Cultivation Depth: Bodies, Roots & Daos
 - [ ] Spirit roots (`spirit_root` TOML): element affinity, speed, mutated roots; inherited

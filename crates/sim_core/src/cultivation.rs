@@ -285,7 +285,12 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
             qi.current = (qi.current.saturating_add(qi_gain.max(0))).min(qi.max);
         }
     } else if can_progress(world, actor) {
-        add_progress(world, actor, progress_gain);
+        let bonus_gain = if crate::family::has_dual_cultivation_partner(world, actor) {
+            (progress_gain * 3 / 2).max(progress_gain + 1)
+        } else {
+            progress_gain
+        };
+        add_progress(world, actor, bonus_gain);
     }
     if let Some(mut hp) = world.get_mut::<Health>(actor) {
         hp.current = (hp.current.saturating_add(hp_regen)).min(hp.max);
