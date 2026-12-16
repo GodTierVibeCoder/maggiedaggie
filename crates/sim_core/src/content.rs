@@ -457,7 +457,7 @@ pub fn pattern_placeholders(pattern: &str) -> Result<Vec<(String, bool)>, String
     Ok(out)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemCategory {
     Weapon,
@@ -472,6 +472,18 @@ pub enum ItemCategory {
 }
 
 impl ItemCategory {
+    pub const ALL: [ItemCategory; 9] = [
+        Self::Weapon,
+        Self::Armor,
+        Self::Tool,
+        Self::Food,
+        Self::Pill,
+        Self::LiquidContainer,
+        Self::Material,
+        Self::Trinket,
+        Self::Manual,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Weapon => "weapon",
@@ -780,6 +792,32 @@ pub struct ModFile {
     pub grade: Vec<GradeDef>,
     #[serde(default)]
     pub quality: Vec<QualityDef>,
+    /// Default auto-collect rules (a single table; later mods replace earlier ones).
+    #[serde(default)]
+    pub auto_collect: Option<AutoCollectRules>,
+}
+
+/// Which items auto-explore picks up on its own.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, bevy_ecs::prelude::Resource)]
+#[serde(deny_unknown_fields)]
+pub struct AutoCollectRules {
+    /// Item categories to collect.
+    pub categories: Vec<ItemCategory>,
+    /// Skip items worth less than this per unit of weight (weightless items always pass).
+    #[serde(default)]
+    pub min_value_per_weight: f32,
+    /// Skip items below this quality (by quality `order`).
+    #[serde(default)]
+    pub min_quality: Option<String>,
+    /// Liquid containers are only collected if they hold one of these liquids (empty = any).
+    #[serde(default)]
+    pub liquids: Vec<String>,
+}
+
+impl Default for AutoCollectRules {
+    fn default() -> Self {
+        Self { categories: ItemCategory::ALL.to_vec(), min_value_per_weight: 0.0, min_quality: None, liquids: Vec::new() }
+    }
 }
 
 /// A standalone 32-color palette. The `reference` palette defines what each slot "means"
@@ -817,6 +855,7 @@ pub struct ContentRegistry {
     pub techniques: BTreeMap<String, TechniqueDef>,
     pub grades: BTreeMap<String, GradeDef>,
     pub qualities: BTreeMap<String, QualityDef>,
+    pub auto_collect: Option<AutoCollectRules>,
     /// Mods in the order they were loaded.
     pub loaded_mods: Vec<String>,
     /// Human-readable notes about definitions replaced by later mods.
@@ -1015,6 +1054,12 @@ impl ContentLoader {
         insert_defs(&mut reg.techniques, file.technique, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.grades, file.grade, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.qualities, file.quality, origin, &mut reg.overrides, &mut self.errors);
+        if let Some(rules) = file.auto_collect {
+            if reg.auto_collect.is_some() {
+                reg.overrides.push(format!("auto_collect rules overridden by {origin}"));
+            }
+            reg.auto_collect = Some(rules);
+        }
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -1362,6 +1407,16 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
     }
     if reg.qualities.values().filter(|q| q.standard).count() > 1 {
         err("<content>", "more than one quality is marked `standard = true`".to_string());
+    }
+    if let Some(rules) = &reg.auto_collect {
+        if rules.min_quality.as_ref().is_some_and(|q| !reg.qualities.contains_key(q)) {
+            err("<auto_collect>", "auto_collect.min_quality names an unknown quality".to_string());
+        }
+        for liquid in &rules.liquids {
+            if !reg.materials.get(liquid).is_some_and(|m| m.liquid) {
+                err("<auto_collect>", format!("auto_collect.liquids lists `{liquid}`, which is not a liquid material"));
+            }
+        }
     }
     if !reg.qualities.is_empty() && reg.qualities.values().all(|q| q.spawn_weight == 0) {
         err("<content>", "every quality has spawn_weight 0".to_string());

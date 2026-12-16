@@ -1,0 +1,13 @@
+# Default auto-collect rules: what auto-explore (`o`) picks up on its own.
+# Players can change these in-game (`p`); their choices are saved with the game.
+#
+# categories:            weapon | armor | tool | food | pill | liquid_container | material | trinket | manual
+# min_value_per_weight:  skip items worth less than this per unit of weight (weightless items always pass)
+# min_quality:           skip items below this quality (see grades.toml)
+# liquids:               liquid containers are only collected if they hold one of these (empty = any)
+
+[auto_collect]
+categories = ["weapon", "armor", "food", "pill", "manual", "trinket", "material", "liquid_container", "tool"]
+min_value_per_weight = 2.0
+min_quality = "common"
+liquids = ["water"]

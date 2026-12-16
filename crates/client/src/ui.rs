@@ -40,6 +40,11 @@ pub enum MenuCommand {
     Save,
     Load,
     NewWorld,
+    /// Toggle an item category in the auto-collect rules (menu stays open).
+    ToggleCollect(sim_core::content::ItemCategory),
+    /// Cycle the auto-collect minimum value per weight (menu stays open).
+    CycleCollectRatio,
+    OpenCollectSettings,
     Close,
 }
 
@@ -165,9 +170,9 @@ pub fn setup_ui(mut commands: Commands) {
     });
 }
 
-const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Get: g   Inventory: i   Look: x   Meditate: m   Cultivation: v   Techniques: 1-9   Stairs: > <   Actions: right-click   Save: F2   Load: F3   Menu: Esc";
+const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Get: g   Inventory: i   Look: x   Meditate: m   Cultivation: v   Techniques: 1-9   Stairs: > <   Explore: o   Collect rules: p   Actions: right-click   Save: F2   Load: F3   Menu: Esc";
 const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
-const HELP_MENU: &str = "MENU  1-9 or click: choose   Esc: close";
+const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Esc: close";
 const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   Esc / i: close";
 const HELP_TARGET: &str = "AIM  direction keys or mouse   Tab: next target   Enter / t / left-click: confirm   Esc / right-click: cancel";
 
@@ -310,7 +315,7 @@ pub fn update_menu(
                             ))
                             .with_children(|row| {
                                 row.spawn((
-                                    Text::new(format!("{}. {}", i + 1, item.label)),
+                                    Text::new(format!("{}. {}", (i + 1) % 10, item.label)),
                                     TextFont::from_font_size(14.0),
                                     TextColor(text_color),
                                 ));

@@ -171,6 +171,8 @@ impl Simulation {
         world.insert_resource(dungeon::Dungeon::default());
         world.insert_resource(dungeon::RunStats::default());
         world.insert_resource(dungeon::PendingFloorChange::default());
+        let rules = world.resource::<ContentRegistry>().auto_collect.clone().unwrap_or_default();
+        world.insert_resource(rules);
 
         let mut tick_schedule = Schedule::default();
         tick_schedule.add_systems(grant_energy);
@@ -181,9 +183,11 @@ impl Simulation {
                 begin_turn,
                 decide_auto_travel,
                 cultivation::decide_auto_meditation,
+                crate::explore::decide_auto_explore,
                 decide_ai_action,
                 items::resolve_item_intent,
                 cultivation::resolve_cultivation_intent,
+                crate::explore::resolve_explore_intent,
                 resolve_intent,
                 process_events,
                 despawn_dead,
@@ -475,6 +479,9 @@ impl Simulation {
                         if !matches!(action, Action::Meditate) {
                             self.world.entity_mut(actor).remove::<Meditating>();
                         }
+                        if !matches!(action, Action::Explore) {
+                            self.world.entity_mut(actor).remove::<crate::explore::AutoExplore>();
+                        }
                         if let Some(mut intent) = self.world.get_mut::<Intent>(actor) {
                             intent.0 = Some(action);
                         }
@@ -482,7 +489,8 @@ impl Simulation {
                     None => {
                         let travelling = self.world.get::<AutoTravel>(actor).is_some_and(|t| t.0.is_some());
                         let meditating = self.world.get::<Meditating>(actor).is_some();
-                        if !travelling && !meditating {
+                        let exploring = self.world.get::<crate::explore::AutoExplore>(actor).is_some();
+                        if !travelling && !meditating && !exploring {
                             return AdvanceOutcome::AwaitingInput;
                         }
                     }

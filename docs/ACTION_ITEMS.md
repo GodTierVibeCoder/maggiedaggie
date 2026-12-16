@@ -17,7 +17,7 @@ the guaranteed fallback.
 - [x] Seeded rooms-and-corridors generator; energy-based turns; priority-ordered events; message log
 - [x] Hostile AI, travel, palette-constrained client, keyboard + right-click menus
 
-## M1 — Playable Secret Realm Run (adventurer vertical slice)
+## M1 — Playable Secret Realm Run (adventurer vertical slice) ✅ ready to playtest
 **Exit criteria:** enter a 3-floor secret realm as a mortal, find loot and a cultivation manual,
 reach Qi Condensation, use a technique, beat the realm guardian (or die and restart). Fun enough
 to playtest.
@@ -75,9 +75,9 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Guardians on the last floor (Weeping Corpse King, Mad Sword Spirit); killing one conquers the realm
 - [x] Death and victory screens with a run summary (stage, deepest floor, turns, kills); saves carry every floor
 
-### M1.9 Automation / anti-grind
-- [ ] Auto-Explore (pauses on hostiles, hazards, POIs)
-- [ ] Auto-Collect rules (category, grade, quality, weight-to-value ratio, liquid type)
+### M1.9 Automation / anti-grind ✅
+- [x] Auto-Explore (`o`): nearest frontier first; stops for enemies in sight, low HP, newly found stairs, or when done
+- [x] Auto-Collect rules (`auto_collect` TOML: categories, value-per-weight, min quality, liquid types); in-game toggles (`p`); saved with the game
 
 ## M2 — People & Relationships
 - [ ] Character profile screen with a **detailed pixel-art portrait** (layered face parts in TOML, portrait palette)

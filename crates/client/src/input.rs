@@ -26,7 +26,7 @@ const DIRECTION_KEYS: [(Direction, [KeyCode; 4]); 8] = [
 const WAIT_KEYS: [KeyCode; 3] = [KeyCode::Period, KeyCode::Numpad5, KeyCode::Space];
 const PICKUP_KEYS: [KeyCode; 2] = [KeyCode::KeyG, KeyCode::Comma];
 
-const MENU_KEYS: [KeyCode; 9] = [
+const MENU_KEYS: [KeyCode; 10] = [
     KeyCode::Digit1,
     KeyCode::Digit2,
     KeyCode::Digit3,
@@ -36,6 +36,7 @@ const MENU_KEYS: [KeyCode; 9] = [
     KeyCode::Digit7,
     KeyCode::Digit8,
     KeyCode::Digit9,
+    KeyCode::Digit0,
 ];
 
 /// Inventory selection letters, `a` to `z`.
@@ -193,10 +194,14 @@ pub fn keyboard_input(
                 ui.mode = InputMode::Inventory;
             } else if keys.just_pressed(KeyCode::KeyM) {
                 execute(&mut game, &mut ui, MenuCommand::Act(Action::Meditate));
+            } else if keys.just_pressed(KeyCode::KeyO) {
+                execute(&mut game, &mut ui, MenuCommand::Act(Action::Explore));
+            } else if keys.just_pressed(KeyCode::KeyP) {
+                execute(&mut game, &mut ui, MenuCommand::OpenCollectSettings);
             } else if keys.just_pressed(KeyCode::KeyV) {
                 let items = build_cultivation_menu(&mut game);
                 ui.menu = Some(ContextMenu::new(None, None, items));
-            } else if let Some(slot) = MENU_KEYS.iter().position(|k| keys.just_pressed(*k)) {
+            } else if let Some(slot) = MENU_KEYS.iter().take(9).position(|k| keys.just_pressed(*k)) {
                 execute(&mut game, &mut ui, MenuCommand::BeginTechnique(slot as u8));
             } else if keys.just_pressed(KeyCode::KeyX)
                 && let Some(pos) = player_pos(&mut game)
@@ -340,6 +345,7 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             }
             items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
             items.push(MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate)));
+            items.push(MenuItem::new("Explore", MenuCommand::Act(Action::Explore)));
             match game.sim.tile_map().get(tile) {
                 sim_core::Tile::StairsDown => items.insert(0, MenuItem::new("Descend the stairs", MenuCommand::Act(Action::Descend))),
                 sim_core::Tile::StairsUp => items.insert(0, MenuItem::new("Climb the stairs", MenuCommand::Act(Action::Ascend))),
@@ -399,6 +405,23 @@ pub fn build_item_menu(game: &mut Game, item: Entity) -> Vec<MenuItem> {
     items
 }
 
+/// Auto-collect settings: one toggle per category plus the value-per-weight threshold.
+pub fn collect_settings_menu(game: &Game) -> Vec<MenuItem> {
+    let rules = game.sim.auto_collect_rules();
+    let mut items: Vec<MenuItem> = sim_core::content::ItemCategory::ALL
+        .iter()
+        .map(|c| {
+            let mark = if rules.categories.contains(c) { "[x]" } else { "[ ]" };
+            MenuItem::new(format!("{mark} {}", c.label()), MenuCommand::ToggleCollect(*c))
+        })
+        .collect();
+    items.push(MenuItem::new(
+        format!("Min value per weight: {:.0} (cycle)", rules.min_value_per_weight),
+        MenuCommand::CycleCollectRatio,
+    ));
+    items
+}
+
 /// Esc menu: save, load, new world.
 pub fn system_menu(game: &Game) -> Vec<MenuItem> {
     let mode = if game.permadeath { "permadeath" } else { "checkpoint" };
@@ -406,6 +429,7 @@ pub fn system_menu(game: &Game) -> Vec<MenuItem> {
         MenuItem::new("Save game (F2)", MenuCommand::Save),
         MenuItem::new("Load game (F3)", MenuCommand::Load),
         MenuItem::new("New world (F5)", MenuCommand::NewWorld),
+        MenuItem::new("Auto-collect settings (p)", MenuCommand::OpenCollectSettings),
         MenuItem::new(format!("Death mode: {mode}"), MenuCommand::Close),
         MenuItem::new("Cancel", MenuCommand::Close),
     ]
@@ -491,6 +515,28 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 Ok(()) => *ui = UiState::default(),
                 Err(e) => ui.info = vec![format!("Could not generate world: {e}")],
             }
+        }
+        MenuCommand::OpenCollectSettings => {
+            ui.menu = Some(ContextMenu::new(None, None, collect_settings_menu(game)));
+            ui.info = vec!["Auto-explore (o) picks up items that pass these rules.".to_string()];
+        }
+        MenuCommand::ToggleCollect(category) => {
+            let mut rules = game.sim.auto_collect_rules().clone();
+            if let Some(i) = rules.categories.iter().position(|c| *c == category) {
+                rules.categories.remove(i);
+            } else {
+                rules.categories.push(category);
+            }
+            game.sim.set_auto_collect_rules(rules);
+            ui.menu = Some(ContextMenu::new(None, None, collect_settings_menu(game)));
+        }
+        MenuCommand::CycleCollectRatio => {
+            let mut rules = game.sim.auto_collect_rules().clone();
+            const STEPS: [f32; 5] = [0.0, 1.0, 2.0, 5.0, 10.0];
+            let next = STEPS.iter().position(|s| *s > rules.min_value_per_weight).unwrap_or(0);
+            rules.min_value_per_weight = STEPS[next];
+            game.sim.set_auto_collect_rules(rules);
+            ui.menu = Some(ContextMenu::new(None, None, collect_settings_menu(game)));
         }
         MenuCommand::Close => {}
     }

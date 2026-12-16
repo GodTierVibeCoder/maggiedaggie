@@ -45,6 +45,7 @@ pub enum RecordedAction {
     UseTechnique { slot: u8, to: GridPos },
     Descend,
     Ascend,
+    Explore,
 }
 
 fn stable(world: &World, e: Entity) -> u64 {
@@ -70,6 +71,7 @@ impl RecordedAction {
             Action::UseTechnique(slot, to) => Self::UseTechnique { slot, to },
             Action::Descend => Self::Descend,
             Action::Ascend => Self::Ascend,
+            Action::Explore => Self::Explore,
         }
     }
 
@@ -92,6 +94,7 @@ impl RecordedAction {
             Self::UseTechnique { slot, to } => Action::UseTechnique(slot, to),
             Self::Descend => Action::Descend,
             Self::Ascend => Action::Ascend,
+            Self::Explore => Action::Explore,
         }
     }
 }
@@ -175,6 +178,9 @@ pub struct SaveGame {
     /// Floors of the secret realm, including snapshots of floors not currently active.
     pub dungeon: crate::dungeon::Dungeon,
     pub stats: crate::dungeon::RunStats,
+    /// The player's auto-collect settings.
+    #[serde(default)]
+    pub auto_collect: Option<crate::content::AutoCollectRules>,
 }
 
 #[derive(Debug)]
@@ -266,6 +272,7 @@ impl Simulation {
             replay,
             dungeon: world.resource::<crate::dungeon::Dungeon>().clone(),
             stats: *world.resource::<crate::dungeon::RunStats>(),
+            auto_collect: Some(world.resource::<crate::content::AutoCollectRules>().clone()),
         }
     }
 
@@ -285,6 +292,9 @@ impl Simulation {
         world.resource_mut::<GameTime>().ticks = save.ticks;
         world.insert_resource(save.dungeon.clone());
         world.insert_resource(save.stats);
+        if let Some(rules) = &save.auto_collect {
+            world.insert_resource(rules.clone());
+        }
         world.insert_resource(ZoneName(save.zone_name.clone()));
         world.insert_resource(SimRng::from_state(save.rng));
         world.insert_resource(NameRng(SimRng::from_state(save.name_rng)));

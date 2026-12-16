@@ -283,7 +283,8 @@ pub fn resolve_intent(
         | Action::Throw(..)
         | Action::Meditate
         | Action::Breakthrough
-        | Action::UseTechnique(..) => {}
+        | Action::UseTechnique(..)
+        | Action::Explore => {}
     }
 }
 

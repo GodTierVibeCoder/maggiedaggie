@@ -196,6 +196,8 @@ pub enum Action {
     Descend,
     /// Go up the stairs the actor is standing on.
     Ascend,
+    /// Auto-explore: walk to unexplored areas and collect items until something interesting happens.
+    Explore,
 }
 
 impl Action {

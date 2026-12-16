@@ -23,7 +23,8 @@ cargo run -p client -- --biome rust_ruins
 ```
 
 Controls: move with WASD + Q/E/Z/C, arrows, vi-keys (hjklyubn) or numpad; wait with `.` / Space;
-`g` pick up, `i` inventory, `m` meditate, `v` cultivation menu, `1`-`9` techniques, `>` / `<` stairs;
+`g` pick up, `i` inventory, `m` meditate, `v` cultivation menu, `1`-`9` techniques, `>` / `<` stairs,
+`o` auto-explore, `p` auto-collect rules;
 `x` enters look mode (`x` inspect, `t` travel, Enter opens the action menu); right-click any tile for
 its context menu; F2 save, F3 load, Esc system menu, F5 new world.
 
