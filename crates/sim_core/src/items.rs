@@ -759,6 +759,7 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
 
     if let Some(effect) = def.on_use {
         let mut dulled = false;
+        let mut resist_pct = 100i32;
         if def.pill_toxicity > 0 && world.get::<Cultivation>(actor).is_some() {
             let tox_now = world.get::<PillToxicity>(actor).map_or(0, |t| t.0);
             if tox_now >= 50 {
@@ -773,10 +774,31 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
                     world.entity_mut(actor).insert(PillToxicity(new_tox));
                 }
             }
+            if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
+                let prior = cult.pill_repeats.get(&def.id).copied().unwrap_or(0);
+                resist_pct = match prior {
+                    0 | 1 => 100,
+                    2 | 3 => 75,
+                    4..=6 => 50,
+                    _ => 25,
+                };
+                cult.pill_repeats.insert(def.id.clone(), prior.saturating_add(1));
+            }
             crate::skills::practice(world, actor, crate::skills::SkillId::PoisonStomach, 1);
         }
-        let eff_heal = if dulled && effect.heal > 0 { (effect.heal / 2).max(1) } else { effect.heal };
-        let eff_qi = if dulled && effect.qi > 0 { (effect.qi / 2).max(1) } else { effect.qi };
+        let scale_pill = |val: i32| -> i32 {
+            if val <= 0 {
+                val
+            } else {
+                let pct = if dulled { resist_pct / 2 } else { resist_pct };
+                ((val * pct + 50) / 100).max(1)
+            }
+        };
+        let eff_heal = scale_pill(effect.heal);
+        let eff_qi = scale_pill(effect.qi);
+        let eff_bt = scale_pill(effect.breakthrough_bonus);
+        let eff_body = scale_pill(effect.body_exp as i32).max(0) as u32;
+        let eff_soul = scale_pill(effect.soul_exp as i32).max(0) as u32;
         let change = adjust_health(world, actor, eff_heal);
         let qi_gained = if eff_qi != 0 {
             world.get_mut::<Qi>(actor).map_or(0, |mut q| {
@@ -787,10 +809,10 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         } else {
             0
         };
-        if effect.breakthrough_bonus != 0
+        if eff_bt != 0
             && let Some(mut cult) = world.get_mut::<Cultivation>(actor)
         {
-            cult.breakthrough_aid += effect.breakthrough_bonus;
+            cult.breakthrough_aid += eff_bt;
         }
         let mut repaired = 0;
         if effect.repair > 0 {
@@ -848,11 +870,14 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
                 text.push_str(&format!(" (-{cleared} heart demon)"));
             }
         }
-        if effect.body_exp > 0 {
-            crate::cultivation::gain_body_exp(world, actor, effect.body_exp);
+        if eff_body > 0 {
+            crate::cultivation::gain_body_exp(world, actor, eff_body);
         }
-        if effect.soul_exp > 0 {
-            crate::cultivation::gain_soul_exp(world, actor, effect.soul_exp);
+        if eff_soul > 0 {
+            crate::cultivation::gain_soul_exp(world, actor, eff_soul);
+        }
+        if resist_pct < 100 {
+            text.push_str(&format!(" (Pill resistance: {resist_pct}% efficacy)"));
         }
         if dulled {
             text.push_str(" (Pill toxicity halves its potency!)");

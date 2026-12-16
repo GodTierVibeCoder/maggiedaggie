@@ -684,6 +684,10 @@ impl Simulation {
                     breakthrough_aid: 0,
                     heart_demon: 0,
                     karma: 0,
+                    golden_core_grade: None,
+                    pill_repeats: Default::default(),
+                    last_spar_day: 0,
+                    last_train_day: 0,
                 },
                 Qi { current: realm.max_qi, max: realm.max_qi },
                 Techniques(def.techniques.clone()),
@@ -849,6 +853,10 @@ impl Simulation {
 
     pub fn seed(&self) -> u64 {
         self.world.resource::<WorldSeed>().0
+    }
+
+    pub fn weather_label(&self) -> &'static str {
+        cultivation::current_weather(&self.world).label()
     }
 
     /// What the player's side currently sees and has explored.
@@ -1062,9 +1070,9 @@ impl Simulation {
             if let Some((traveller, delta)) = self.world.resource_mut::<dungeon::PendingFloorChange>().0.take() {
                 self.change_floor(traveller, delta);
             }
-            if let Some(spot) = self.world.resource_mut::<cultivation::PendingTribulationSpawn>().0.take()
-                && self.content().creatures.contains_key("tribulation_lightning_spirit")
-                && let Ok(avatar) = self.spawn_creature("tribulation_lightning_spirit", spot, false)
+            if let Some((spot, creature_id)) = self.world.resource_mut::<cultivation::PendingTribulationSpawn>().0.take()
+                && self.content().creatures.contains_key(&creature_id)
+                && let Ok(avatar) = self.spawn_creature(&creature_id, spot, false)
             {
                 let (aname, _) = label(&self.world, avatar);
                 push_log_seen(&mut self.world, &[avatar], format!("{} materialises from the dying storm!", capitalize_first(&aname)));
@@ -1209,7 +1217,10 @@ impl Simulation {
         let vision = self.player_vision();
         let mut out = Vec::new();
         for (&pos, cell) in &self.world.resource::<crate::surfaces::SurfaceMap>().0 {
-            if vision.is_visible(pos) || (vision.is_explored(pos) && cell.kind == crate::surfaces::SurfaceKind::SpiritSpring) {
+            if vision.is_visible(pos)
+                || (vision.is_explored(pos)
+                    && matches!(cell.kind, crate::surfaces::SurfaceKind::SpiritSpring | crate::surfaces::SurfaceKind::SpiritVein))
+            {
                 out.push(OverlayCellView {
                     pos,
                     glyph: cell.kind.glyph(),
@@ -1312,7 +1323,8 @@ impl Simulation {
             }
         }
         if let Some(cell) = self.world.resource::<crate::surfaces::SurfaceMap>().get(pos)
-            && (self.is_visible(pos) || cell.kind == crate::surfaces::SurfaceKind::SpiritSpring)
+            && (self.is_visible(pos)
+                || matches!(cell.kind, crate::surfaces::SurfaceKind::SpiritSpring | crate::surfaces::SurfaceKind::SpiritVein))
         {
             parts.push(cell.kind.label().to_string());
         }

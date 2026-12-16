@@ -183,10 +183,10 @@ fn three_paths_and_dao_mastery_evolve_techniques_and_boost_sense() {
     assert_eq!(sim.world().get::<Health>(player).unwrap().max, 29);
     assert_eq!(sim.player_vision().sense.first().map(|s| s.1), Some(2));
 
-    // Push Iron Palm past Perfect (65 -> -1 qi cost) and Dao (100 -> evolved name).
+    // Push Iron Palm past Perfect (600 -> -1 qi cost) and Dao (1500 -> evolved name).
     {
         let mut dm = sim.world_mut().get_mut::<DaoMastery>(player).unwrap();
-        dm.techniques.insert("iron_palm".into(), 100);
+        dm.techniques.insert("iron_palm".into(), 1500);
         dm.daos.insert("earth".into(), 50);
     }
     let view = sim.cultivation(player).unwrap();
@@ -207,7 +207,7 @@ fn heart_demons_enlightenment_and_heavenly_tribulation_lightning_work() {
         let mut c = sim.world_mut().get_mut::<Cultivation>(player).unwrap();
         c.realm = "foundation_establishment".into();
         c.stage = 3;
-        c.progress = 120;
+        c.progress = 360;
         c.method = Some("azure_cloud_sutra".into());
         c.heart_demon = 40;
     }
@@ -218,13 +218,17 @@ fn heart_demons_enlightenment_and_heavenly_tribulation_lightning_work() {
     let cleansed = sim.cultivation(player).unwrap().breakthrough_chance.unwrap();
     assert!(cleansed > penalized, "incense cleared heart demons: before={penalized} after={cleansed}");
 
-    // Break through into Core Formation -> triggers 1 wave of Heavenly Tribulation!
+    // Break through into Core Formation -> triggers deferred Wave 1 of Heavenly Tribulation!
     sim.world_mut().get_mut::<Cultivation>(player).unwrap().breakthrough_aid = 100;
     act(&mut sim, Action::Breakthrough);
-    assert_eq!(sim.world().get::<Cultivation>(player).unwrap().realm, "core_formation");
+    assert_eq!(
+        sim.world().get::<Cultivation>(player).unwrap().realm,
+        "foundation_establishment",
+        "realm promotion is deferred until tribulation completes"
+    );
     assert!(sim.overlay_views().iter().any(|o| o.glyph == '!'), "lightning tiles telegraphed");
 
-    // Step onto a non-telegraphed tile and wait: bolt hits old tile, places fire, and completes tribulation with tempering bonus!
+    // Step onto a non-telegraphed tile and wait: bolt hits old tile, completes tribulation, condenses Golden Core!
     let hp_before = sim.world().get::<Health>(player).unwrap().current;
     let strike_cells: Vec<GridPos> = sim.overlay_views().into_iter().filter(|o| o.glyph == '!').map(|o| o.pos).collect();
     let safe_dir = sim_core::Direction::ALL
@@ -237,9 +241,11 @@ fn heart_demons_enlightenment_and_heavenly_tribulation_lightning_work() {
     act(&mut sim, Action::Move(safe_dir));
     act(&mut sim, Action::Wait);
     let log = log_text(&sim);
+    assert_eq!(sim.world().get::<Cultivation>(player).unwrap().realm, "core_formation");
+    assert!(sim.world().get::<Cultivation>(player).unwrap().golden_core_grade.is_some());
     assert!(
-        log.contains("lightning") && sim.world().get::<Health>(player).unwrap().current == hp_before,
-        "stepping out of telegraphed tile avoids lightning damage! log={log}"
+        log.contains("lightning") && sim.world().get::<Health>(player).unwrap().current >= hp_before,
+        "stepping out of telegraphed tile avoids lightning damage and completes promotion! log={log}"
     );
     let saved = sim.save().to_json();
     let mut loaded = Simulation::load(content(), &SaveGame::from_json(&saved).unwrap()).unwrap();

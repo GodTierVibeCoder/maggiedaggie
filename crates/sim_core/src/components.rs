@@ -319,6 +319,8 @@ pub enum Action {
     Breakthrough,
     /// Use the technique in slot `n` of the actor's [`Techniques`], aimed at a cell.
     UseTechnique(u8, GridPos),
+    /// Choose a branching specialized Dao evolution for the technique in `slot` (`choice` index).
+    ChooseTechniqueEvolution(u8, u8),
     /// Go down the stairs the actor is standing on.
     Descend,
     /// Go up the stairs the actor is standing on.
@@ -398,7 +400,7 @@ impl Action {
     }
 
     pub fn is_cultivation_action(&self) -> bool {
-        matches!(self, Action::Meditate | Action::Breakthrough | Action::UseTechnique(..))
+        matches!(self, Action::Meditate | Action::Breakthrough | Action::UseTechnique(..) | Action::ChooseTechniqueEvolution(..))
     }
 
     pub fn is_social_action(&self) -> bool {
@@ -473,6 +475,18 @@ pub struct Cultivation {
     /// Spiritual karma (positive from heroic rescue, negative from cruelty/murder).
     #[serde(default)]
     pub karma: i32,
+    /// Permanent Golden Core quality grade (`1..=9`, where `1` is flawless).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub golden_core_grade: Option<u8>,
+    /// Lifetime dose count per pill item id (drives diminishing efficacy).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pill_repeats: BTreeMap<String, u16>,
+    /// Last day index on which sparring yielded insight.
+    #[serde(default)]
+    pub last_spar_day: u32,
+    /// Last day index on which guided training succeeded.
+    #[serde(default)]
+    pub last_train_day: u32,
 }
 
 /// Innate physiques and bloodline ids (`[[physique]]`).
@@ -493,6 +507,8 @@ pub struct ThreePaths {
 pub struct DaoMastery {
     pub daos: BTreeMap<String, u32>,
     pub techniques: BTreeMap<String, u32>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub evolutions: BTreeMap<String, String>,
 }
 
 /// Accumulated pill toxicity on a cultivator (decays over time; high toxicity dulls pills).
@@ -504,6 +520,8 @@ pub struct PillToxicity(pub u32);
 pub struct PlacedFormation {
     pub def_id: String,
     pub owner_id: u64,
+    #[serde(default)]
+    pub charges: u8,
 }
 
 /// Planted medicinal herb crop growing in a spirit field or cavern.

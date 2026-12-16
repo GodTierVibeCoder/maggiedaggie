@@ -649,6 +649,20 @@ pub fn step_background_days(world: &mut World, days: u32) {
     }
 
     // Cap noisy spam in real-time log while keeping recent rumors visible.
+    let cur_day = world.resource::<WorldState>().last_simulated_day;
+    let player_karma_info: Option<(String, i32)> = {
+        let mut q = world.query_filtered::<(Option<&DisplayName>, Option<&Cultivation>), With<DirectPlayerControl>>();
+        q.iter(world).next().and_then(|(dn, c)| Some((dn?.0.clone(), c?.karma)))
+    };
+    if let Some((pname, karma)) = player_karma_info
+        && karma <= -35
+        && (cur_day + 1).is_multiple_of(15)
+    {
+        crate::social::add_reputation(world, "azure_cloud_sect", -4);
+        let msg = format!("Righteous sects posted a Scarlet-Jade Bounty on {pname} for demonic karma!");
+        world.resource_mut::<WorldState>().push_chronicle(cur_day + 1, "Bounty", msg.clone());
+        announcements.push(msg);
+    }
     if let Some(note) = announcements.into_iter().last() {
         push_log(world, note);
     } else {

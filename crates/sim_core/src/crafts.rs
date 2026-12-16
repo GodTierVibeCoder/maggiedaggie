@@ -486,12 +486,13 @@ pub fn deploy_formation(world: &mut World, actor: Entity, def_id: &str) -> Resul
     let def = world.resource::<ContentRegistry>().formations.get(def_id).cloned().ok_or("Unknown formation.")?;
     let owner_id = world.get::<StableId>(actor).map_or(0, |s| s.0);
     let sid = alloc_stable_id(world);
+    let charges = if def.kind == FormationKind::LightningRod { 3 } else { 0 };
     world.spawn((
         sid,
         pos,
         DisplayName(def.name.clone()),
         Appearance { glyph: '^', palette_index: def.palette_index.0, sprite: Some("formation_flag".to_string()) },
-        PlacedFormation { def_id: def.id.clone(), owner_id },
+        PlacedFormation { def_id: def.id.clone(), owner_id, charges },
     ));
     Ok(def.name)
 }
@@ -599,6 +600,11 @@ pub fn formation_bonuses_at(world: &World, actor: Entity) -> (i32, i32) {
     let Some(pos) = world.get::<GridPos>(actor).copied() else { return (0, 0) };
     let Some(pf_id) = world.components().component_id::<PlacedFormation>() else { return (0, 0) };
     let reg = world.resource::<ContentRegistry>();
+    let actor_elem = world
+        .get::<Cultivation>(actor)
+        .and_then(|c| c.method.as_ref())
+        .and_then(|m| reg.methods.get(m))
+        .map(|m| m.element);
     let mut med_pct = 0i32;
     let mut ward_armor = 0i32;
     for arch in world.archetypes().iter().filter(|a| a.contains(pf_id)) {
@@ -609,7 +615,15 @@ pub fn formation_bonuses_at(world: &World, actor: Entity) -> (i32, i32) {
                 && pos.chebyshev(*fpos) <= def.radius
             {
                 match def.kind {
-                    FormationKind::SpiritGathering => med_pct = med_pct.max(def.power),
+                    FormationKind::SpiritGathering => {
+                        let eff = match (def.element, actor_elem) {
+                            (Some(fe), Some(ae)) if fe == ae => def.power + 20,
+                            (Some(fe), Some(ae)) if fe.generates() == ae => def.power + 10,
+                            (Some(fe), Some(ae)) if fe.overcomes() == ae || ae.overcomes() == fe => (def.power - 15).max(5),
+                            _ => def.power,
+                        };
+                        med_pct = med_pct.max(eff);
+                    }
                     FormationKind::DefensiveWard => ward_armor += def.power,
                     _ => {}
                 }
@@ -617,6 +631,37 @@ pub fn formation_bonuses_at(world: &World, actor: Entity) -> (i32, i32) {
         }
     }
     (med_pct, ward_armor)
+}
+
+/// Draw one charge from the strongest nearby Heaven-Grounding Rod Array within radius, returning mitigation percent.
+pub fn absorb_lightning_rod_at(world: &mut World, pos: GridPos) -> i32 {
+    let candidates: Vec<(Entity, i32)> = {
+        let mut q = world.query::<(Entity, &GridPos, &PlacedFormation)>();
+        let reg = world.resource::<ContentRegistry>();
+        q.iter(world)
+            .filter_map(|(e, p, pf)| {
+                let def = reg.formations.get(&pf.def_id)?;
+                (def.kind == FormationKind::LightningRod && pos.chebyshev(*p) <= def.radius).then_some((e, def.power))
+            })
+            .collect()
+    };
+    let Some((rod_e, pct)) = candidates.into_iter().max_by_key(|(_, power)| *power) else {
+        return 0;
+    };
+    let despawn = if let Some(mut pf) = world.get_mut::<PlacedFormation>(rod_e) {
+        if pf.charges > 1 {
+            pf.charges -= 1;
+            false
+        } else {
+            true
+        }
+    } else {
+        false
+    };
+    if despawn && let Ok(ent) = world.get_entity_mut(rod_e) {
+        ent.despawn();
+    }
+    pct.clamp(0, 75)
 }
 
 /// Total enchantment + socket bonuses for an [`ItemInstance`].

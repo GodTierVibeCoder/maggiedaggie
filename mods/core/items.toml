@@ -252,6 +252,7 @@ weight = 0.5
 value = 80
 material = "leather"
 teaches_method = "blood_furnace_art"
+tags = ["demonic"]
 
 [[item]]
 id = "sword_qi_scroll"
@@ -755,3 +756,71 @@ value = 260
 material = "spirit_jade"
 pill_toxicity = 14
 on_use = { verb = "swallow", heal = 18, mend_meridians = 2, regrow_limb = true, message = "emerald lotus warmth floods your broken vessels." }
+
+[[item]]
+id = "lightning_rod_flag"
+name = "heaven-grounding rod flag"
+sprite = "formation_flag"
+description = "Plant beside your meditation mat before calling down a Tribulation to divert sky-lightning."
+category = "tool"
+glyph = "^"
+palette_index = 30
+weight = 1.0
+value = 95
+material = "iron"
+deploys_formation = "lightning_rod_array"
+
+[[item]]
+id = "fire_array_flag"
+name = "cinnabar fire-array flag"
+sprite = "formation_flag"
+description = "Anchors a Fire-aligned Spirit-Gathering Array."
+category = "tool"
+glyph = "^"
+palette_index = 28
+weight = 0.6
+value = 90
+material = "wood"
+deploys_formation = "fire_gathering_array"
+
+[[item]]
+id = "water_array_flag"
+name = "tide-spring array flag"
+sprite = "formation_flag"
+description = "Anchors a Water-aligned Spirit-Gathering Array."
+category = "tool"
+glyph = "^"
+palette_index = 30
+weight = 0.6
+value = 90
+material = "wood"
+deploys_formation = "water_gathering_array"
+
+[[item]]
+id = "tribulation_ward_jade"
+name = "substitute soul-ward jade"
+sprite = "spirit_stone"
+description = "Carved protective jade that shatters automatically to absorb 75% of a lethal Heavenly Tribulation bolt."
+category = "trinket"
+grade = "spirit"
+glyph = "*"
+palette_index = 31
+weight = 0.2
+value = 140
+material = "spirit_jade"
+tags = ["sacrificial_tribulation"]
+
+[[item]]
+id = "crimson_slaughter_manual"
+name = "Crimson-Lotus Slaughter Canon"
+sprite = "blood_furnace_manual"
+description = "An iron-ink demonic scripture sealed with blood-lotus clasps; surges with demonic karma."
+category = "manual"
+grade = "spirit"
+glyph = "?"
+palette_index = 27
+weight = 0.5
+value = 160
+material = "leather"
+teaches_method = "crimson_slaughter_canon"
+tags = ["demonic"]

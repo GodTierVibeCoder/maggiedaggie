@@ -188,14 +188,21 @@ pub fn tick_immortal(world: &mut World) {
         .and_then(|id| world.resource::<ContentRegistry>().offices.get(id).map(|o| o.rank))
         .unwrap_or(0);
 
+    let player_karma = world
+        .query_filtered::<&Cultivation, With<DirectPlayerControl>>()
+        .iter(world)
+        .next()
+        .map_or(0, |c| c.karma);
+
     if cur_world != "mortal_jianghu" {
+        let karma_heat = if player_karma <= -30 { 8 * delta_days as i32 } else { 0 };
         let heat_delta = if faction_id.as_deref() == Some("void_rebel_host") {
             6 * delta_days as i32
         } else if office_rank >= 6 {
             -(2 * delta_days as i32)
         } else {
             2 * delta_days as i32
-        };
+        } + karma_heat;
         let triggered_purge = {
             let mut imm = world.resource_mut::<ImmortalState>();
             imm.purge_heat = (imm.purge_heat + heat_delta).clamp(0, 100);
@@ -549,8 +556,10 @@ impl Simulation {
             let mut ws = self.world_mut().resource_mut::<WorldState>();
             ws.legends.push(format!("Day {day}: {p_name} shattered the sky and ascended into the Immortal Realm!"));
         }
+        let player_karma = self.world().get::<Cultivation>(player).map_or(0, |c| c.karma);
+        let karma_merit = (player_karma.max(0) / 2).min(50);
         self.world_mut().resource_mut::<ImmortalState>().ascended = true;
-        self.world_mut().resource_mut::<ImmortalState>().merit += 25;
+        self.world_mut().resource_mut::<ImmortalState>().merit += 25 + karma_merit;
 
         self.switch_plane("jade_cloud_heaven")?;
         self.push_replay(ReplayCommand::AscendImmortal);
@@ -773,9 +782,12 @@ impl Simulation {
         if my_order < req_order {
             return Err(format!("Requires {} realm for {}.", self.content().realms[&odef.min_realm].name, odef.name));
         }
+        let karma = self.world().get::<Cultivation>(player).map_or(0, |c| c.karma);
+        let discount = (karma.max(0) / 4).min(25);
+        let req_merit = (odef.merit_required - discount).max(0);
         let merit = self.immortal_state().merit;
-        if merit < odef.merit_required {
-            return Err(format!("Requires {} merit (have {merit}).", odef.merit_required));
+        if merit < req_merit {
+            return Err(format!("Requires {req_merit} merit (have {merit})."));
         }
         self.world_mut().resource_mut::<ImmortalState>().office = Some(office_id.to_string());
         self.push_replay(ReplayCommand::ClaimOffice(office_id.to_string()));

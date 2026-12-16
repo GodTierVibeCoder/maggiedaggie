@@ -52,6 +52,16 @@ progress_percent = 200
 breakthrough_bonus = 20
 max_realm = "immortal_monarch"
 
+[[cultivation_method]]
+id = "crimson_slaughter_canon"
+name = "Crimson-Lotus Slaughter Canon"
+description = "A forbidden demonic scripture that drinks bitter qi and bloody karma to accelerate advancement while drawing Scarlet Karma Thunder."
+element = "fire"
+qi_bonus = 3
+progress_percent = 165
+breakthrough_bonus = -12
+max_realm = "nascent_soul"
+
 # --- Techniques ----------------------------------------------------------------
 # effect: strike (adjacent) | bolt (first creature along a line, `range`) | heal (self) | leap (`range`)
 
@@ -67,6 +77,10 @@ damage = [3, 6]
 accuracy_bonus = 10
 element = "earth"
 dao = "earth"
+evolutions = [
+  { id = "mountain_shatter", name = "Mountain-Shattering Palm", description = "+30% force and drives foes backward through stone.", power_bonus_pct = 30, special = "knockback" },
+  { id = "vajra_seal", name = "Vajra Armor-Piercing Seal", description = "+15% power, +12 accuracy, halves target armor.", power_bonus_pct = 15, accuracy_bonus = 12, special = "pierce_armor" }
+]
 
 [[technique]]
 id = "breath_of_renewal"
@@ -79,6 +93,10 @@ qi_cost = 6
 heal = 8
 element = "wood"
 dao = "wood"
+evolutions = [
+  { id = "evergreen_revival", name = "Evergreen Revival Breath", description = "+35% healing and -1 qi cost.", power_bonus_pct = 35, qi_discount = 1 },
+  { id = "jade_detox", name = "Jade Marrow Cleansing Breath", description = "+15% healing and purges Heart Demons & pill toxicity.", power_bonus_pct = 15, special = "cleanse" }
+]
 
 [[technique]]
 id = "sword_qi"
@@ -93,6 +111,11 @@ range = 6
 min_realm = "body_tempering"
 element = "metal"
 dao = "sword"
+evolutions = [
+  { id = "heaven_cleaver", name = "Heaven-Cleaving Sword Ray", description = "+35% sword power and +2 bolt reach.", power_bonus_pct = 35, range_bonus = 2 },
+  { id = "myriad_phantoms", name = "Myriad Returning Phantoms", description = "-2 qi, +15 accuracy, halves target armor.", qi_discount = 2, accuracy_bonus = 15, special = "pierce_armor" },
+  { id = "sun_flare_ray", name = "Scorching Sun Sword Bolt", description = "+25% power and ignites ground beneath the target.", power_bonus_pct = 25, special = "burn" }
+]
 
 [[technique]]
 id = "cloud_step"
@@ -106,6 +129,10 @@ range = 4
 min_realm = "body_tempering"
 element = "wood"
 dao = "void"
+evolutions = [
+  { id = "void_stride", name = "Nine-Heavens Void Stride", description = "Step +3 tiles farther across space.", range_bonus = 3 },
+  { id = "gale_blink", name = "Gale-Feather Shadow Blink", description = "-2 qi cost and +1 leap distance.", qi_discount = 2, range_bonus = 1 }
+]
 
 [[technique]]
 id = "dual_harmony"
@@ -118,6 +145,10 @@ qi_cost = 5
 heal = 12
 element = "water"
 dao = "life"
+evolutions = [
+  { id = "immortal_resonance", name = "Immortal Pair Resonance", description = "+35% healing and cleanses heart demons & toxicity.", power_bonus_pct = 35, special = "cleanse" },
+  { id = "yin_yang_conduit", name = "Yin-Yang Spirit Conduit", description = "-2 qi cost and +20% healing.", qi_discount = 2, power_bonus_pct = 20 }
+]
 
 [[technique]]
 id = "thunder_palm"
@@ -132,6 +163,10 @@ accuracy_bonus = 12
 min_realm = "body_tempering"
 element = "metal"
 dao = "thunder"
+evolutions = [
+  { id = "ninefold_judgement", name = "Ninefold Judgement Palm", description = "+35% thunder power and halves enemy armor.", power_bonus_pct = 35, special = "pierce_armor" },
+  { id = "blazing_thunderclap", name = "Blazing Thunderclap Seal", description = "+20% thunder power and scorches the ground.", power_bonus_pct = 20, special = "burn" }
+]
 
 [[technique]]
 id = "frost_needle"
@@ -146,3 +181,7 @@ range = 7
 min_realm = "body_tempering"
 element = "water"
 dao = "water"
+evolutions = [
+  { id = "glacier_lance", name = "Glacier-Sealing Ice Lance", description = "+30% power, +2 range, freezes foe energy & wets ground.", power_bonus_pct = 30, range_bonus = 2, special = "freeze" },
+  { id = "silent_icicle", name = "Heart-Piercing Frost Needle", description = "-2 qi cost, +15 accuracy, halves enemy armor.", qi_discount = 2, accuracy_bonus = 15, special = "pierce_armor" }
+]

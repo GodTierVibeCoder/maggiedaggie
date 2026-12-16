@@ -426,3 +426,21 @@ tags = ["guardian"]
 realm = "golden_immortal"
 inventory = [{ item = "immortal_spirit_jade" }, { item = "empyrean_canon_manual", chance = 60 }]
 insight = 90
+
+[[creature]]
+id = "heart_demon_shadow"
+name = "Heart-Demon Inner Shadow"
+sprite = "wanderer"
+description = "An obsidian manifestation of every broken vow and buried terror, condensed from tribulation lightning."
+glyph = "S"
+palette_index = 26
+max_hp = 38
+speed = 115
+damage = [4, 9]
+accuracy = 84
+sight_radius = 10
+faction = "heart_demons"
+ai = "hostile"
+armor = 1
+realm = "foundation_establishment"
+insight = 45

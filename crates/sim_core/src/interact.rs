@@ -42,7 +42,13 @@ fn opinion(world: &World, holder: Entity, about: Entity) -> i32 {
     let personal = world.resource::<crate::social::SocialGraph>().get(*s, *l).map_or(0, |r| r.opinion(now, fade));
     let rep = if world.get::<DirectPlayerControl>(about).is_some() {
         let faction = world.get::<Faction>(holder).map(|f| f.0.as_str()).unwrap_or_default();
-        crate::social::reputation_of(world, faction) / 4
+        let karmic_favor = if !matches!(faction, "bandits" | "blood_saber_cult") {
+            let k = world.get::<Cultivation>(about).map_or(0, |c| c.karma);
+            if k >= 20 { (k / 10).clamp(0, 10) } else { 0 }
+        } else {
+            0
+        };
+        crate::social::reputation_of(world, faction) / 4 + karmic_favor
     } else {
         0
     };
@@ -286,6 +292,7 @@ fn give(world: &mut World, actor: Entity, item: Entity, target: Entity) -> Resul
             if badly_wounded {
                 rescued = true;
                 crate::social::remember(world, target, actor, "saved my life", 35, false);
+                crate::cultivation::add_heart_demon(world, actor, 0, 10);
                 if world.get::<DirectPlayerControl>(actor).is_some()
                     && let Some(fac) = world.get::<Faction>(target).map(|f| f.0.clone())
                 {
@@ -367,9 +374,16 @@ fn spar(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> 
         h.current = (h.current - t_hit).max(a_floor);
     }
 
-    let insight = 6 + realm_order(world, target) * 4;
-    if crate::cultivation::can_progress(world, actor) {
-        crate::cultivation::add_progress(world, actor, insight);
+    let cur_day = world.resource::<crate::systems::GameTime>().day() as u32;
+    let already_sparred = world.get::<Cultivation>(actor).is_some_and(|c| c.last_spar_day == cur_day);
+    let insight = if already_sparred { 0 } else { 6 + realm_order(world, target) * 4 };
+    if insight > 0 {
+        if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
+            cult.last_spar_day = cur_day;
+        }
+        if crate::cultivation::can_progress(world, actor) {
+            crate::cultivation::add_progress(world, actor, insight);
+        }
     }
     if crate::cultivation::can_progress(world, target) {
         crate::cultivation::add_progress(world, target, 4);
@@ -377,7 +391,12 @@ fn spar(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> 
     if crate::social::has_memory(world, target) {
         crate::social::remember(world, target, actor, "sparred with me", 6, true);
     }
-    push_log_seen(world, &[actor, target], format!("You exchange guarded blows with {name} and pause cleanly (+{insight} insight)."));
+    let note = if already_sparred {
+        " (0 insight — spar again tomorrow)".to_string()
+    } else {
+        format!(" (+{insight} insight)")
+    };
+    push_log_seen(world, &[actor, target], format!("You exchange guarded blows with {name} and pause cleanly{note}."));
     say(world, target, actor, "spar");
     if world.get::<DirectPlayerControl>(actor).is_some() {
         crate::knowledge::reveal_to_player(
@@ -420,8 +439,15 @@ fn train(world: &mut World, actor: Entity, target: Entity) -> Result<(), String>
         false
     };
     let companion = world.get::<Companion>(target).is_some();
+    let cur_day = world.resource::<crate::systems::GameTime>().day() as u32;
+    if world.get::<Cultivation>(actor).is_some_and(|c| c.last_train_day == cur_day) {
+        return Err("You must let today's teachings settle until tomorrow before training again.".to_string());
+    }
     if !bonded && !companion && opinion(world, target, actor) < 25 {
         return Err(format!("{} won't train closely with a stranger (needs +25 opinion or a bond).", capitalize(&name)));
+    }
+    if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
+        cult.last_train_day = cur_day;
     }
 
     let actor_order = realm_order(world, actor);

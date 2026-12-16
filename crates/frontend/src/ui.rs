@@ -59,6 +59,8 @@ pub enum MenuCommand {
     BeginThrow(Entity),
     /// Use technique slot: immediately for self-targeted ones, otherwise start aiming.
     BeginTechnique(u8),
+    /// Open branching Dao evolution picker for technique `slot`.
+    BeginEvolveTechnique(u8),
     Save,
     Load,
     NewWorld,
@@ -352,8 +354,14 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
                     format!("   {weapon}   Armor {}   Load {:.1}/{:.1}   Pouch {pouch}", inv.armor, inv.weight, inv.capacity)
                 })
                 .unwrap_or_default();
+            let weather = game.sim.weather_label();
+            let weather_tag = if weather == "Clear" {
+                String::new()
+            } else {
+                format!(" · {weather}")
+            };
             format!(
-                "{}{sect_tag}   HP {hp}/{max}{gear}   Day {} ({})   Turn {}   {biome}   seed {}",
+                "{}{sect_tag}   HP {hp}/{max}{gear}   Day {} ({}{weather_tag})   Turn {}   {biome}   seed {}",
                 capitalize(&p.name),
                 time.day(),
                 time.time_of_day().label(),
@@ -650,6 +658,12 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                 if let Some(stage) = &profile.stage {
                     lines.push((format!("Cultivation: {stage}"), text));
                 }
+                if let Some(core) = &profile.golden_core {
+                    lines.push((format!("Golden Core: {core}"), highlight));
+                }
+                if let Some(trib) = &profile.pending_tribulation {
+                    lines.push((format!("Pending Tribulation: {trib}"), danger));
+                }
                 if let Some((hp, max)) = profile.health {
                     lines.push((format!("Health: {hp}/{max}   Armor: {}   Speed: {}", profile.armor, profile.speed.unwrap_or(100)), text));
                 }
@@ -753,6 +767,12 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                 if let Some(stage) = &profile.stage {
                     lines.push((format!("Qi Path Realm: {stage}"), highlight));
                 }
+                if let Some(core) = &profile.golden_core {
+                    lines.push((format!("Golden Core: {core}"), highlight));
+                }
+                if let Some(trib) = &profile.pending_tribulation {
+                    lines.push((format!("Pending Tribulation: {trib}"), danger));
+                }
                 if let Some((m_name, elem)) = &profile.method {
                     lines.push((format!("Cultivation Method: {m_name} ({elem})"), text));
                 }
@@ -778,6 +798,15 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                 for (dao_name, pts) in &profile.daos {
                     let lv = (*pts / 25).min(10);
                     gauges.push(gauge(&format!("Dao: {dao_name}"), format!("{pts} pts (+{}%)", lv * 3), (*pts % 100) as f32, 100.0, highlight));
+                }
+                for (tname, texp, tnext, mlabel) in &profile.technique_bars {
+                    gauges.push(gauge(
+                        &format!("Art: {tname}"),
+                        format!("{mlabel} ({texp}/{tnext})"),
+                        *texp as f32,
+                        (*tnext).max(1) as f32,
+                        highlight,
+                    ));
                 }
                 for (sname, lv, xp, next_xp, _) in &profile.skills {
                     gauges.push(gauge(
@@ -1455,7 +1484,9 @@ pub fn build_cultivation_menu(game: &mut Game) -> Vec<MenuItem> {
     let mut items = vec![
         MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate)),
         MenuItem::new("Enter seclusion (1 year)", MenuCommand::Act(Action::Seclude(1))),
+        MenuItem::new("Enter seclusion (3 years)", MenuCommand::Act(Action::Seclude(3))),
         MenuItem::new("Enter seclusion (5 years)", MenuCommand::Act(Action::Seclude(5))),
+        MenuItem::new("Enter seclusion (10 years)", MenuCommand::Act(Action::Seclude(10))),
     ];
     if let Some(player) = game.sim.controlled_creature()
         && let Some(view) = game.sim.cultivation(player)
@@ -1464,6 +1495,12 @@ pub fn build_cultivation_menu(game: &mut Game) -> Vec<MenuItem> {
             format!("Body: {} | Soul: {} | Heart demon: {} | Karma: {:+}", view.body_stage_label, view.soul_stage_label, view.heart_demon, view.karma),
             MenuCommand::Close,
         ));
+        if let Some(gc) = &view.golden_core_label {
+            items.push(MenuItem::new(format!("Golden Core: {gc}"), MenuCommand::Close));
+        }
+        if let Some(pt) = &view.pending_tribulation {
+            items.push(MenuItem::new(format!("Tribulation Descending -> {pt}"), MenuCommand::Close));
+        }
         if !view.wounds.is_empty() {
             items.push(MenuItem::new(format!("Wounds: {}", view.wounds.join(", ")), MenuCommand::Close));
         }
@@ -1476,10 +1513,12 @@ pub fn build_cultivation_menu(game: &mut Game) -> Vec<MenuItem> {
             _ => {}
         }
         for t in view.techniques.iter() {
-            let tag = if t.mastery_label == "Initial" {
-                String::new()
+            let tag = if let Some(evo) = &t.chosen_evolution {
+                format!(" [{evo}]")
+            } else if t.mastery_label == "Dao" {
+                " [Dao]".to_string()
             } else {
-                format!(" [{}]", t.mastery_label)
+                format!(" [{} {}/{}]", t.mastery_label, t.exp, t.next_exp)
             };
             let label = match &t.blocked {
                 None => format!("{}{tag} ({} qi)", t.name, t.qi_cost),
@@ -1487,6 +1526,12 @@ pub fn build_cultivation_menu(game: &mut Game) -> Vec<MenuItem> {
             };
             let command = if t.blocked.is_none() { MenuCommand::BeginTechnique(t.slot) } else { MenuCommand::Close };
             items.push(MenuItem::new(label, command));
+            if !t.available_evolutions.is_empty() {
+                items.push(MenuItem::new(
+                    format!("* Evolve {} (Dao Metamorphosis)...", t.name),
+                    MenuCommand::BeginEvolveTechnique(t.slot),
+                ));
+            }
         }
     }
     items.push(MenuItem::new("Cancel", MenuCommand::Close));
@@ -1532,6 +1577,26 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                     ui.info = vec![format!("{} (range {}, {} qi): choose a target.", technique.name, technique.range, technique.qi_cost)];
                 }
             }
+        }
+        MenuCommand::BeginEvolveTechnique(slot) => {
+            let Some(player) = game.sim.controlled_creature() else { return };
+            let Some(tech) = game.sim.cultivation(player).and_then(|c| c.techniques.into_iter().find(|t| t.slot == slot))
+            else {
+                ui.info = vec!["No technique found in that slot.".to_string()];
+                return;
+            };
+            let mut items: Vec<MenuItem> = tech
+                .available_evolutions
+                .into_iter()
+                .map(|(idx, name, desc)| {
+                    MenuItem::new(
+                        format!("{name} — {desc}"),
+                        MenuCommand::Act(Action::ChooseTechniqueEvolution(slot, idx)),
+                    )
+                })
+                .collect();
+            items.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, items));
         }
         MenuCommand::Save => {
             ui.info = vec![game.save().unwrap_or_else(|e| format!("Save failed: {e}"))];

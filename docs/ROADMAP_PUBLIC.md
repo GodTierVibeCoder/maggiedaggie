@@ -4,28 +4,27 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Playable Right Now (Alpha V2.2)
+## Playable Right Now (Alpha V2.3)
 
 - **Title Screen, Character Creation & Settings**: Customize portrait, sex, age, origin story, Spirit Root, personality traits, innate Physique, Wanderer vs. Sect Founder start, and Checkpoint vs. Permadeath.
 - **Tactical Turn-Based Exploration & Combat**:
   - 32-color biome palettes, pixel-art sprites & procedural synth SFX.
   - **Aimed Strikes & Limbs**: Target Arms, Legs, Head, or Lower Dantian; severe wounds cripple stats or sever limbs; smash foes through interior walls. Fit bronze/spirit-wood prosthetics or regrow limbs with high-grade rebirth elixirs.
-  - **Learn-by-Doing Skills**: 13 practical proficiencies (including Dual Wielding, Iron Fist, One-Armed Balance, Furnace Taming, Medicine, Silver Tongue) that awaken organically from what you actually do.
+  - **Learn-by-Doing Skills & Branching Dao Arts**: 13 practical proficiencies plus combat-weighted Technique Mastery (`Initial -> Minor -> Major -> Perfect -> Dao`) with live XP gauges (`Skills & Arts` tab) and player-chosen branching Dao evolutions at Tier 4.
   - **6-Tab Status Window (`f`) & Aura Fog**: NPC stats and secrets are masked behind Divine Sense / trust; earn trust or **Probe (`p`)** to pierce their veil.
-- **Cultivation, Alchemy & Relics**:
-  - Mortal & Immortal realm ladders, qi bottlenecks, Pill Toxicity, Heart Demons, Karma, Body/Soul paths, item Grades/Qualities, Refinement `+1..+9`, Inscriptions, Gem/Core Socketing, Blood-Binding, and Artifact Spirits.
-- **Living World, Trade & Lineage**:
+- **Earned Cultivation, Golden Cores, Karma & Tribulations**:
+  - Multi-year Mortal & Immortal progression arcs across wild **Dragon Spirit Veins**, deterministic daily Jianghu weather, buildable Five-Element gathering & **Lightning Rod Arrays**, pill tolerance, daily Spar/Train limits, **Grade 9 -> Grade 1 Golden Core Condensation**, and Dao/Heart-Demon bottlenecks.
+  - **Virtuous vs. Demonic Karma Interlocks**: Virtuous cultivators earn Golden Merit tribulation shields and Court/orthodox favor; demonic cultivators unleash stronger forbidden arts, trigger Scarlet Karma Thunder & righteous Scarlet-Jade Bounties, and attract Censorate purges.
+  - **Deferred Major-Realm Tribulations & Tribulation Surfing**: Surviving Core Formation+ sky-thunder waves (including Heart-Demon Inner Shadows, sacrificial ward jades, and luring nearby enemies into homing bolts for **Trespasser Wrath**) seals each realm breakthrough.
+- **Alchemy, Relics & Living World**:
+  - Item Grades/Qualities, Refinement `+1..+9`, Inscriptions, Gem/Core Socketing, Blood-Binding, and Artifact Spirits.
   - Auto-collected weightless Currency Pouch (copper cash through Immortal Spirit Jade) and **Village/Sect NPC Buy & Sell Trade**.
   - Romance, sworn oaths, marriage, children, heirlooms, and multi-generation clan succession (`t`), plus Sect Colony Mode (`F6`) and Heavenly Court Ascension (`]`).
 - **Full Open Modding**: All content lives in `mods/core/*.toml` (see `MODDING.md`).
 
 ---
 
-## Planned Upcoming Updates (V2.3 – V2.8)
-
-### V2.3 — Deeper Cultivation, Golden Core Grades & Tribulation Surfing
-- Slower, multi-year cultivation arcs across Foundation, Golden Core (`Grade 9 → Grade 1` based on preparation, karma & Heart Demons), Nascent Soul, and beyond.
-- Multi-wave sky-lightning **Heavenly Tribulations** with lightning-rod arrays, sacrificial talismans, and weaponized **"Tribulation Surfing"** (luring enemies or jealous rivals under your descending sky-thunder).
+## Planned Upcoming Updates (V2.4 – V2.8)
 
 ### V2.4 — Procedural Jianghu World, Overworld Map & Dynamic Nemesis System
 - Distance-constrained procedural Jianghu world generation + stylized Fog-of-War overworld map.

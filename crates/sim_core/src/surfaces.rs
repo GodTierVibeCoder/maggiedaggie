@@ -18,6 +18,7 @@ pub enum SurfaceKind {
     Water,
     PoisonMist,
     SpiritSpring,
+    SpiritVein,
 }
 
 impl SurfaceKind {
@@ -27,6 +28,7 @@ impl SurfaceKind {
             SurfaceKind::Water => "shallow water",
             SurfaceKind::PoisonMist => "miasma mist",
             SurfaceKind::SpiritSpring => "spirit spring",
+            SurfaceKind::SpiritVein => "dragon-vein spirit node",
         }
     }
 
@@ -36,6 +38,7 @@ impl SurfaceKind {
             SurfaceKind::Water => '~',
             SurfaceKind::PoisonMist => '%',
             SurfaceKind::SpiritSpring => '*',
+            SurfaceKind::SpiritVein => '*',
         }
     }
 
@@ -45,6 +48,7 @@ impl SurfaceKind {
             SurfaceKind::Water => 30,
             SurfaceKind::PoisonMist => 20,
             SurfaceKind::SpiritSpring => 31,
+            SurfaceKind::SpiritVein => 29,
         }
     }
 }
@@ -89,8 +93,8 @@ pub fn place_surface(world: &mut World, pos: GridPos, kind: SurfaceKind, ttl: Op
         (Some(SurfaceKind::Fire), SurfaceKind::Water) => {
             world.resource_mut::<SurfaceMap>().0.insert(pos, SurfaceCell { kind: SurfaceKind::Water, ttl });
         }
-        // Permanent spirit springs aren't overwritten by temporary water.
-        (Some(SurfaceKind::SpiritSpring), _) => {}
+        // Permanent spirit springs and dragon veins aren't overwritten by temporary surfaces.
+        (Some(SurfaceKind::SpiritSpring | SurfaceKind::SpiritVein), _) => {}
         _ => {
             world.resource_mut::<SurfaceMap>().0.insert(pos, SurfaceCell { kind, ttl });
         }
@@ -155,6 +159,12 @@ pub fn seed_floor_surfaces(world: &mut World, biome: &BiomeDef, layout: &Generat
                 SurfaceKind::Water
             };
             surfaces.0.insert(p, SurfaceCell { kind, ttl: None });
+        }
+    }
+    if floor >= 1 && layout.rooms.len() >= 3 {
+        let vp = layout.rooms[layout.rooms.len() - 1].center();
+        if !matches!(layout.map.get(vp), Tile::StairsDown | Tile::StairsUp) && !occupied.contains(&vp) {
+            surfaces.0.insert(vp, SurfaceCell { kind: SurfaceKind::SpiritVein, ttl: None });
         }
     }
     world.insert_resource(surfaces);

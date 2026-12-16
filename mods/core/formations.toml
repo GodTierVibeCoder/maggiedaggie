@@ -35,3 +35,32 @@ kind = "teleport_beacon"
 radius = 1
 power = 1
 palette_index = 31
+
+[[formation]]
+id = "lightning_rod_array"
+name = "Heaven-Grounding Rod Array"
+description = "Draws descending tribulation bolts into iron spires (-45% lightning damage within radius 3, up to 3 surges)."
+kind = "lightning_rod"
+radius = 3
+power = 45
+palette_index = 30
+
+[[formation]]
+id = "fire_gathering_array"
+name = "Cinnabar Flame-Gathering Array"
+description = "Condenses ambient fire qi (+65% for fire arts, +55% earth, dampens opposing water)."
+kind = "spirit_gathering"
+element = "fire"
+radius = 2
+power = 45
+palette_index = 28
+
+[[formation]]
+id = "water_gathering_array"
+name = "Deep-Spring Tide Array"
+description = "Draws water vein mist inward (+65% for water arts, +55% wood, dampens opposing fire)."
+kind = "spirit_gathering"
+element = "water"
+radius = 2
+power = 45
+palette_index = 30

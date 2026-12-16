@@ -47,6 +47,10 @@ pub struct ProfileView {
     pub daos: Vec<(String, u32)>,
     /// Known techniques: `(display_name, qi_cost, notes)`.
     pub techniques: Vec<(String, i32, String)>,
+    /// Technique mastery progress bars: `(display_name, tier_exp, tier_span, mastery_label)`.
+    pub technique_bars: Vec<(String, u32, u32, String)>,
+    pub golden_core: Option<String>,
+    pub pending_tribulation: Option<String>,
     /// Awakened learn-by-doing skills: `(name, level, xp, xp_next, description)`.
     pub skills: Vec<(String, u8, u32, u32, String)>,
     pub unawakened_skills: usize,
@@ -128,12 +132,30 @@ impl Simulation {
                     .iter()
                     .map(|t| {
                         let exp = tech_exp.and_then(|d| d.techniques.get(&t.id).copied()).unwrap_or(0);
-                        let note = format!("{}  ({exp}xp)", t.mastery_label);
+                        let evo_note = if let Some(evo) = &t.chosen_evolution {
+                            format!(" [Evolved: {evo}]")
+                        } else if !t.available_evolutions.is_empty() {
+                            " [Evolve Ready!]".to_string()
+                        } else {
+                            String::new()
+                        };
+                        let note = format!("{}  ({exp}xp){evo_note}", t.mastery_label);
                         (t.name.clone(), t.qi_cost, note)
                     })
                     .collect()
             })
             .unwrap_or_default();
+        let technique_bars = cultivation
+            .as_ref()
+            .map(|c| {
+                c.techniques
+                    .iter()
+                    .map(|t| (t.name.clone(), t.exp, t.next_exp, t.mastery_label.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let golden_core = cultivation.as_ref().and_then(|c| c.golden_core_label.clone());
+        let pending_tribulation = cultivation.as_ref().and_then(|c| c.pending_tribulation.clone());
         let external_parts = world
             .get::<Body>(who)
             .map(|b| {
@@ -216,6 +238,9 @@ impl Simulation {
             karma,
             daos,
             techniques,
+            technique_bars,
+            golden_core,
+            pending_tribulation,
             skills,
             unawakened_skills,
             spirit_root: world

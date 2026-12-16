@@ -54,7 +54,7 @@ stages = ["1st Layer", "2nd Layer", "3rd Layer", "4th Layer", "5th Layer", "6th 
 max_qi = 50
 qi_per_meditation = 3
 progress_per_meditation = 4
-progress_per_stage = 34
+progress_per_stage = 90
 stage_bonus = { max_hp = 2 }
 breakthrough_chance = 45
 deviation_chance = 40
@@ -72,7 +72,7 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 100
 qi_per_meditation = 5
 progress_per_meditation = 5
-progress_per_stage = 120
+progress_per_stage = 360
 stage_bonus = { max_hp = 4, accuracy = 1 }
 breakthrough_chance = 35
 tribulation_waves = 1
@@ -91,7 +91,7 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 200
 qi_per_meditation = 8
 progress_per_meditation = 6
-progress_per_stage = 250
+progress_per_stage = 900
 stage_bonus = { max_hp = 8, accuracy = 1 }
 breakthrough_chance = 30
 tribulation_waves = 2
@@ -110,10 +110,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 400
 qi_per_meditation = 12
 progress_per_meditation = 7
-progress_per_stage = 500
+progress_per_stage = 1800
 stage_bonus = { max_hp = 15, accuracy = 1 }
 breakthrough_chance = 25
-tribulation_waves = 2
+tribulation_waves = 3
 deviation_chance = 55
 deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "heaven_glimpse"]
 bonuses = { max_hp = 110, accuracy = 25, speed = 40, sight_radius = 3 }
@@ -129,10 +129,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 800
 qi_per_meditation = 18
 progress_per_meditation = 8
-progress_per_stage = 900
+progress_per_stage = 3200
 stage_bonus = { max_hp = 25 }
 breakthrough_chance = 20
-tribulation_waves = 2
+tribulation_waves = 3
 deviation_chance = 60
 bonuses = { max_hp = 200, accuracy = 30, speed = 50, sight_radius = 3 }
 
@@ -147,10 +147,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 1500
 qi_per_meditation = 25
 progress_per_meditation = 9
-progress_per_stage = 1500
+progress_per_stage = 5200
 stage_bonus = { max_hp = 40 }
 breakthrough_chance = 18
-tribulation_waves = 2
+tribulation_waves = 4
 deviation_chance = 60
 bonuses = { max_hp = 350, accuracy = 35, speed = 60, sight_radius = 4 }
 
@@ -165,10 +165,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 2500
 qi_per_meditation = 35
 progress_per_meditation = 10
-progress_per_stage = 2400
+progress_per_stage = 8000
 stage_bonus = { max_hp = 60 }
 breakthrough_chance = 15
-tribulation_waves = 2
+tribulation_waves = 4
 deviation_chance = 65
 bonuses = { max_hp = 550, accuracy = 40, speed = 70, sight_radius = 4 }
 
@@ -183,10 +183,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 4000
 qi_per_meditation = 50
 progress_per_meditation = 11
-progress_per_stage = 3600
+progress_per_stage = 12000
 stage_bonus = { max_hp = 90 }
 breakthrough_chance = 12
-tribulation_waves = 2
+tribulation_waves = 5
 deviation_chance = 70
 bonuses = { max_hp = 850, accuracy = 45, speed = 80, sight_radius = 5 }
 
@@ -201,10 +201,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 6000
 qi_per_meditation = 70
 progress_per_meditation = 12
-progress_per_stage = 5000
+progress_per_stage = 18000
 stage_bonus = { max_hp = 120 }
 breakthrough_chance = 10
-tribulation_waves = 3
+tribulation_waves = 5
 deviation_chance = 75
 bonuses = { max_hp = 1300, accuracy = 50, speed = 90, sight_radius = 5 }
 
@@ -222,9 +222,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 10000
 qi_per_meditation = 100
 progress_per_meditation = 13
-progress_per_stage = 8000
+progress_per_stage = 24000
 stage_bonus = { max_hp = 200 }
 breakthrough_chance = 20
+tribulation_waves = 2
 deviation_chance = 50
 bonuses = { max_hp = 2000, accuracy = 55, speed = 100, sight_radius = 6 }
 
@@ -238,9 +239,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 16000
 qi_per_meditation = 140
 progress_per_meditation = 14
-progress_per_stage = 12000
+progress_per_stage = 36000
 stage_bonus = { max_hp = 300 }
 breakthrough_chance = 18
+tribulation_waves = 2
 deviation_chance = 50
 bonuses = { max_hp = 3000, accuracy = 60, speed = 110, sight_radius = 6 }
 
@@ -254,9 +256,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 25000
 qi_per_meditation = 200
 progress_per_meditation = 15
-progress_per_stage = 18000
+progress_per_stage = 52000
 stage_bonus = { max_hp = 450 }
 breakthrough_chance = 16
+tribulation_waves = 2
 deviation_chance = 50
 bonuses = { max_hp = 4500, accuracy = 65, speed = 120, sight_radius = 7 }
 
@@ -270,9 +273,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 40000
 qi_per_meditation = 280
 progress_per_meditation = 16
-progress_per_stage = 26000
+progress_per_stage = 75000
 stage_bonus = { max_hp = 650 }
 breakthrough_chance = 14
+tribulation_waves = 2
 deviation_chance = 50
 bonuses = { max_hp = 6500, accuracy = 70, speed = 130, sight_radius = 7 }
 
@@ -286,9 +290,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 60000
 qi_per_meditation = 400
 progress_per_meditation = 17
-progress_per_stage = 38000
+progress_per_stage = 110000
 stage_bonus = { max_hp = 900 }
 breakthrough_chance = 12
+tribulation_waves = 2
 deviation_chance = 50
 bonuses = { max_hp = 9000, accuracy = 75, speed = 140, sight_radius = 8 }
 
@@ -302,9 +307,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 90000
 qi_per_meditation = 550
 progress_per_meditation = 18
-progress_per_stage = 55000
+progress_per_stage = 155000
 stage_bonus = { max_hp = 1300 }
 breakthrough_chance = 10
+tribulation_waves = 2
 deviation_chance = 50
 bonuses = { max_hp = 13000, accuracy = 80, speed = 150, sight_radius = 8 }
 
@@ -318,9 +324,10 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 140000
 qi_per_meditation = 800
 progress_per_meditation = 19
-progress_per_stage = 80000
+progress_per_stage = 210000
 stage_bonus = { max_hp = 1900 }
 breakthrough_chance = 8
+tribulation_waves = 2
 deviation_chance = 50
 bonuses = { max_hp = 19000, accuracy = 85, speed = 160, sight_radius = 9 }
 
@@ -336,7 +343,7 @@ stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 220000
 qi_per_meditation = 1200
 progress_per_meditation = 20
-progress_per_stage = 120000
+progress_per_stage = 300000
 stage_bonus = { max_hp = 2800 }
 breakthrough_chance = 0
 bonuses = { max_hp = 28000, accuracy = 90, speed = 170, sight_radius = 10 }

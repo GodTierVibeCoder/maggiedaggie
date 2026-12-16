@@ -103,3 +103,20 @@ inputs = [{ item = "thousand_year_lotus", count = 1 }, { item = "blood_ginseng",
 output = "jade_lotus_rebirth_pill"
 station = "bronze_pill_furnace"
 min_realm = "core_formation"
+
+[[recipe]]
+id = "forge_lightning_rod_flag"
+name = "Forge Heaven-Grounding Rod Flag"
+discipline = "forging"
+description = "Hammer spirit-iron spires around a spirit stone to ground tribulation thunder."
+inputs = [{ item = "spirit_iron_ore", count = 2 }, { item = "spirit_stone", count = 1 }]
+output = "lightning_rod_flag"
+
+[[recipe]]
+id = "carve_tribulation_ward_jade"
+name = "Carve Substitute Soul-Ward Jade"
+discipline = "talisman"
+description = "Bind a beast core into middle-grade jade so it shatters in your stead during a Heavenly Tribulation."
+inputs = [{ item = "mid_spirit_stone", count = 1 }, { item = "beast_core", count = 1 }]
+output = "tribulation_ward_jade"
+min_realm = "foundation_establishment"

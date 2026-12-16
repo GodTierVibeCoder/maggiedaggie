@@ -540,7 +540,8 @@ pub fn resolve_intent(
         | Action::Probe(_)
         | Action::BuyItem(..)
         | Action::SellItem(..)
-        | Action::UseTeleportArray => {}
+        | Action::UseTeleportArray
+        | Action::ChooseTechniqueEvolution(..) => {}
     }
 }
 
@@ -757,6 +758,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
 
     let armor = items::total_armor(world, target);
     let body_strike = world.get::<ThreePaths>(attacker).map_or(0, |p| p.body_stage as i32);
+    let demonic_pct = cultivation::demonic_power_bonus_pct(world, attacker);
     let target_max_hp = world.get::<Health>(target).map_or(20, |h| h.max);
     let aim_penalty = aim.map_or(0, AimTarget::acc_penalty);
     let mut dealt_damage = false;
@@ -770,7 +772,8 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
             let mut rng = world.resource_mut::<SimRng>();
             let hit = rng.chance(effective_acc);
             let roll = rng.range_inclusive(damage.min, damage.max) + body_strike;
-            let scaled = if dmg_pct == 100 { roll } else { (roll * dmg_pct as i32 + 50) / 100 };
+            let eff_dmg_pct = dmg_pct as i32 + demonic_pct;
+            let scaled = if eff_dmg_pct == 100 { roll } else { (roll * eff_dmg_pct + 50) / 100 };
             let amount = (scaled - armor).max(0);
             let heavy = hit && amount >= (target_max_hp * 35 / 100).max(6) && rng.chance(25);
             (hit, amount, heavy)
@@ -954,6 +957,18 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
             || world.get::<crate::dungeon::RealmGuardian>(entity).is_some();
         if is_beast_or_guardian {
             crate::skills::practice(world, killer, crate::skills::SkillId::OrganButchery, 1);
+        }
+        if world.get::<Faction>(entity).is_some_and(|f| matches!(f.0.as_str(), "bandits" | "blood_saber_cult" | "heart_demons")) {
+            cultivation::add_heart_demon(world, killer, 0, 2);
+        }
+        if world.get::<CreatureKind>(entity).is_some_and(|k| k.0 == "heart_demon_shadow")
+            && let Some(mut cult) = world.get_mut::<Cultivation>(killer)
+        {
+            let before = cult.heart_demon;
+            cult.heart_demon = cult.heart_demon.saturating_sub(20);
+            if before > cult.heart_demon {
+                push_log_seen(world, &[killer], "Shattering your Heart-Demon Shadow clears your Dao heart (-20 heart demon)!");
+            }
         }
     }
     crate::dungeon::on_creature_death(world, entity, killer);

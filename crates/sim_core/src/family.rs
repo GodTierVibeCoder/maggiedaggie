@@ -596,6 +596,10 @@ pub fn spawn_child(world: &mut World, parent_a: Entity, parent_b: Entity, pos: G
                 breakthrough_aid: 0,
                 heart_demon: 0,
                 karma: 0,
+                golden_core_grade: None,
+                pill_repeats: Default::default(),
+                last_spar_day: 0,
+                last_train_day: 0,
             },
             Qi { current: realm.max_qi, max: realm.max_qi },
             Techniques::default(),
@@ -691,10 +695,35 @@ fn seclude(world: &mut World, actor: Entity, years: u8) -> Result<(), String> {
         }
     }
 
-    // Grant secluded meditation progress to actor before checking mortality.
+    // Grant secluded meditation progress, Dao insight, and cleanse pill toxicity.
+    let per_turn = crate::cultivation::meditation_progress_rate(world, actor);
     if crate::cultivation::can_progress(world, actor) {
-        let gain = years * 25;
+        let gain = per_turn.max(4) * years * 45;
         crate::cultivation::add_progress(world, actor, gain);
+    }
+    if let Some(mut tox) = world.get_mut::<PillToxicity>(actor) {
+        tox.0 = 0;
+    }
+    let dao_id = {
+        let reg = world.resource::<ContentRegistry>();
+        world
+            .get::<Cultivation>(actor)
+            .and_then(|c| c.method.as_ref())
+            .and_then(|m| reg.methods.get(m))
+            .and_then(|m| reg.daos.values().find(|d| d.element == Some(m.element)).map(|d| d.id.clone()))
+            .or_else(|| reg.daos.keys().next().cloned())
+    };
+    if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
+        cult.heart_demon = cult.heart_demon.saturating_sub(years * 4);
+    }
+    if let Some(dao) = dao_id {
+        if world.get::<DaoMastery>(actor).is_none() {
+            world.entity_mut(actor).insert(DaoMastery::default());
+        }
+        if let Some(mut dm) = world.get_mut::<DaoMastery>(actor) {
+            let e = dm.daos.entry(dao).or_insert(0);
+            *e = e.saturating_add(years * 6);
+        }
     }
     push_log_seen(world, &[actor], format!("{years} year(s) pass in quiet seclusion."));
 

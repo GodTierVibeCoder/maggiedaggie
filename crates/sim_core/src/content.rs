@@ -402,6 +402,27 @@ pub enum TechniqueEffect {
     Leap,
 }
 
+/// Specialized technique evolution unlocked at Dao mastery (tier 4).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TechniqueEvolutionDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub power_bonus_pct: i32,
+    #[serde(default)]
+    pub qi_discount: i32,
+    #[serde(default)]
+    pub range_bonus: i32,
+    #[serde(default)]
+    pub accuracy_bonus: i32,
+    /// Optional special tag: `"burn"`, `"freeze"`, `"pierce_armor"`, `"cleanse"`, `"knockback"`.
+    #[serde(default)]
+    pub special: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TechniqueDef {
@@ -431,6 +452,9 @@ pub struct TechniqueDef {
     /// Name displayed once the technique reaches Dao mastery (tier 4).
     #[serde(default)]
     pub evolved_name: Option<String>,
+    /// Branching specialized evolutions offered at Dao mastery.
+    #[serde(default)]
+    pub evolutions: Vec<TechniqueEvolutionDef>,
     /// Body part id of the meridian it flows through: blocked = costlier, damaged = unusable.
     #[serde(default)]
     pub meridian: Option<String>,
@@ -1082,6 +1106,7 @@ pub enum FormationKind {
     DefensiveWard,
     LightningTrap,
     TeleportBeacon,
+    LightningRod,
 }
 
 /// Deployable map formation / array (`[[formation]]`).
@@ -1093,6 +1118,8 @@ pub struct FormationDef {
     #[serde(default)]
     pub description: String,
     pub kind: FormationKind,
+    #[serde(default)]
+    pub element: Option<Element>,
     #[serde(default = "two_i32")]
     pub radius: i32,
     #[serde(default = "four_i32")]
@@ -2465,6 +2492,17 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
             }
             TechniqueEffect::Heal if t.heal <= 0 => err(&t.source, format!("{what} heals but has no positive `heal`")),
             _ => {}
+        }
+        let mut evo_ids = BTreeSet::new();
+        for evo in &t.evolutions {
+            if evo.id.trim().is_empty() || !evo_ids.insert(evo.id.as_str()) {
+                err(&t.source, format!("{what} has empty or duplicate evolution id `{}`", evo.id));
+            }
+            if let Some(sp) = &evo.special
+                && !matches!(sp.as_str(), "burn" | "freeze" | "pierce_armor" | "cleanse" | "knockback")
+            {
+                err(&t.source, format!("{what} evolution `{}` has unknown special `{sp}`", evo.id));
+            }
         }
     }
     for c in reg.creatures.values() {
