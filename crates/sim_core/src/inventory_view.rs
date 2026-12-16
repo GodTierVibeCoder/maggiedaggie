@@ -20,6 +20,12 @@ pub struct ItemView {
     pub equip: Option<String>,
     pub damage: Option<IntRange>,
     pub armor: i32,
+    /// Verb for using it ("eat", "drink", ...), if usable.
+    pub use_verb: Option<String>,
+    /// Remaining liquid charges, for containers.
+    pub charges: Option<u32>,
+    pub thrown_damage: Option<IntRange>,
+    pub throw_range: i32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,6 +63,10 @@ impl Simulation {
             equip: def.equip.clone(),
             damage: def.damage,
             armor: def.armor,
+            use_verb: items::use_verb(world, item),
+            charges: world.get::<crate::components::Charges>(item).map(|c| c.0),
+            thrown_damage: def.thrown_damage,
+            throw_range: def.throw_range,
         })
     }
 
@@ -122,6 +132,16 @@ impl Simulation {
         }
         if let Some(kind) = &view.equip {
             stats.push(format!("worn on: {kind}"));
+        }
+        if let (Some(charges), Some(liquid)) = (view.charges, &def.liquid) {
+            let liquid_name = self.content().materials.get(liquid).map_or(liquid.as_str(), |m| m.name.as_str());
+            stats.push(format!("{charges} {} of {liquid_name}", if charges == 1 { "dram" } else { "drams" }));
+        }
+        if let Some(t) = view.thrown_damage {
+            stats.push(format!("thrown {}-{}", t.min, t.max));
+        }
+        if let Some(verb) = &view.use_verb {
+            stats.push(format!("can {verb}"));
         }
         let mut lines = vec![format!("{} ({})", view.name, stats.join(", "))];
         if !def.description.is_empty() {

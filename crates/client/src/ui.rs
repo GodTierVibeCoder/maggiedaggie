@@ -18,6 +18,8 @@ pub enum InputMode {
     Look,
     /// Inventory / equipment panel open; letters or clicks open item menus.
     Inventory,
+    /// Choosing a cell to throw the given item at.
+    Targeting(Entity),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +27,7 @@ pub enum MenuCommand {
     Act(Action),
     Inspect(GridPos),
     InspectItem(Entity),
+    BeginThrow(Entity),
     Close,
 }
 
@@ -150,6 +153,7 @@ const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: 
 const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 const HELP_MENU: &str = "MENU  1-9 or click: choose   Esc: close";
 const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   Esc / i: close";
+const HELP_TARGET: &str = "THROW  aim: direction keys or mouse   Tab: next target   Enter / t / left-click: throw   Esc / right-click: cancel";
 
 /// Refresh HUD/log/info text and palette colors.
 #[allow(clippy::type_complexity)]
@@ -214,6 +218,8 @@ pub fn update_hud(
             HELP_LOOK
         } else if ui.mode == InputMode::Inventory {
             HELP_INVENTORY
+        } else if matches!(ui.mode, InputMode::Targeting(_)) {
+            HELP_TARGET
         } else {
             HELP_NORMAL
         }

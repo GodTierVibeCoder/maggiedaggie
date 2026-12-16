@@ -207,6 +207,30 @@ impl TileMap {
         }
     }
 
+    /// Cells on the Bresenham line from `from` to `to`, excluding `from`, including `to`.
+    pub fn line(from: GridPos, to: GridPos) -> Vec<GridPos> {
+        let mut cells = Vec::new();
+        let (mut x, mut y) = (from.x, from.y);
+        let dx = (to.x - from.x).abs();
+        let dy = -(to.y - from.y).abs();
+        let sx = if from.x < to.x { 1 } else { -1 };
+        let sy = if from.y < to.y { 1 } else { -1 };
+        let mut err = dx + dy;
+        while (x, y) != (to.x, to.y) {
+            let e2 = 2 * err;
+            if e2 >= dy {
+                err += dy;
+                x += sx;
+            }
+            if e2 <= dx {
+                err += dx;
+                y += sy;
+            }
+            cells.push(GridPos::new(x, y));
+        }
+        cells
+    }
+
     /// Breadth-first 8-way path from `start` to `goal`, excluding `start`, including `goal`.
     /// `is_blocked` marks dynamic obstacles (creatures); the goal itself is always enterable
     /// if its terrain is walkable. Returns `None` when unreachable.

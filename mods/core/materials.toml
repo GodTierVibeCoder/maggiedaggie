@@ -63,6 +63,7 @@ density = 1.0
 flammable = false
 liquid = true
 palette_index = 30
+drink = { heal = 2, message = "The water is cool and clean." }
 
 [[material]]
 id = "slime"
@@ -71,6 +72,7 @@ density = 1.2
 flammable = false
 liquid = true
 palette_index = 18
+drink = { heal = -2, message = "It coats your throat. You gag." }
 
 [[material]]
 id = "bone"

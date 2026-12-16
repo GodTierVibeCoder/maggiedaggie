@@ -187,3 +187,143 @@ fn dead_creatures_drop_their_belongings() {
     assert!(sim.entity_views().iter().all(|v| v.entity != jaw), "snapjaw should be dead");
     assert!(sim.items_at(jaw_pos).iter().any(|i| i.entity == club), "its club lies where it fell");
 }
+
+// ---------------------------------------------------------------------------
+// Using and throwing
+// ---------------------------------------------------------------------------
+
+fn hp(sim: &Simulation, who: Entity) -> i32 {
+    sim.world().get::<Health>(who).unwrap().current
+}
+
+fn set_hp(sim: &mut Simulation, who: Entity, value: i32) {
+    sim.world_mut().get_mut::<Health>(who).unwrap().current = value;
+}
+
+#[test]
+fn eating_food_heals_and_uses_it_up() {
+    let (mut sim, player) = scenario(11);
+    let here = GridPos::new(2, 2);
+    let cap = sim.spawn_item("glowcap", here).unwrap();
+    act(&mut sim, Action::PickUp(cap));
+    set_hp(&mut sim, player, 10);
+
+    assert_eq!(sim.item_view(cap).unwrap().use_verb.as_deref(), Some("eat"));
+    act(&mut sim, Action::Use(cap));
+    assert_eq!(hp(&sim, player), 14, "glowcap heals 4");
+    assert!(sim.item_view(cap).is_none(), "eaten food is gone");
+    assert!(log_text(&sim).contains("You eat the glowcap. Warmth spreads through your limbs. (+4 HP)"), "{}", log_text(&sim));
+}
+
+#[test]
+fn healing_never_exceeds_max_hp() {
+    let (mut sim, player) = scenario(12);
+    let meat = sim.spawn_item("dried_meat", GridPos::new(2, 2)).unwrap();
+    act(&mut sim, Action::PickUp(meat));
+    set_hp(&mut sim, player, 22);
+    act(&mut sim, Action::Use(meat));
+    assert_eq!(hp(&sim, player), 24);
+    assert!(log_text(&sim).contains("(+2 HP)"));
+}
+
+#[test]
+fn drinking_uses_charges_until_empty() {
+    let (mut sim, player) = scenario(13);
+    let skin = sim.inventory(player).unwrap().carried[0].entity;
+    assert_eq!(sim.item_view(skin).unwrap().charges, Some(3));
+    assert_eq!(sim.item_view(skin).unwrap().use_verb.as_deref(), Some("drink"));
+    set_hp(&mut sim, player, 10);
+
+    for _ in 0..3 {
+        act(&mut sim, Action::Use(skin));
+    }
+    assert_eq!(hp(&sim, player), 16, "three drams of water heal 2 each");
+    assert_eq!(sim.item_view(skin).unwrap().charges, Some(0));
+    let ticks = sim.time().ticks;
+
+    act(&mut sim, Action::Use(skin));
+    assert!(log_text(&sim).contains("The waterskin is empty."));
+    assert_eq!(sim.time().ticks, ticks, "failing to drink costs no time");
+    assert!(sim.item_view(skin).is_some(), "the empty waterskin is kept");
+}
+
+#[test]
+fn unusable_items_are_refused() {
+    let (mut sim, _player) = scenario(14);
+    let club = sim.spawn_item("bone_club", GridPos::new(2, 2)).unwrap();
+    act(&mut sim, Action::PickUp(club));
+    act(&mut sim, Action::Use(club));
+    assert!(log_text(&sim).contains("You can't use the bone club."));
+}
+
+#[test]
+fn thrown_items_strike_the_first_creature_in_line() {
+    let (mut sim, player) = scenario(15);
+    let stone = sim.spawn_item("throwing_stone", GridPos::new(2, 2)).unwrap();
+    act(&mut sim, Action::PickUp(stone));
+    let jaw = sim.spawn_creature("snapjaw", GridPos::new(5, 2), false).unwrap();
+    sim.refresh_vision();
+
+    // Aim past the snapjaw: the stone stops at it.
+    act(&mut sim, Action::Throw(stone, GridPos::new(8, 2)));
+    let log = log_text(&sim);
+    assert!(log.contains("You throw the throwing stone."), "{log}");
+    assert!(
+        log.contains("hits the snapjaw scavenger") || log.contains("misses the snapjaw scavenger") || log.contains("bounces off"),
+        "{log}"
+    );
+    let jaw_pos = sim.entity_views().into_iter().find(|v| v.entity == jaw).map(|v| v.pos).unwrap_or(GridPos::new(5, 2));
+    assert!(sim.items_at(jaw_pos).iter().any(|i| i.entity == stone) || sim.items_at(GridPos::new(5, 2)).iter().any(|i| i.entity == stone));
+    assert!(sim.inventory(player).unwrap().carried.iter().all(|i| i.entity != stone));
+}
+
+#[test]
+fn thrown_items_land_before_walls() {
+    let (mut sim, _player) = scenario(16);
+    let stone = sim.spawn_item("throwing_stone", GridPos::new(2, 2)).unwrap();
+    act(&mut sim, Action::PickUp(stone));
+    act(&mut sim, Action::Throw(stone, GridPos::new(9, 2)));
+    assert!(sim.items_at(GridPos::new(8, 2)).iter().any(|i| i.entity == stone), "stops on the last floor cell before the wall");
+}
+
+#[test]
+fn throws_must_be_visible_and_in_range() {
+    let map = TileMap::from_ascii(&[
+        "################",
+        "#.....#........#",
+        "#.....#........#",
+        "################",
+    ]);
+    let mut sim = Simulation::with_map(content(), 17, "fungal_caves", map).unwrap();
+    sim.spawn_creature("wanderer", GridPos::new(1, 1), true).unwrap();
+    sim.advance();
+    let stone = sim.spawn_item("throwing_stone", GridPos::new(1, 1)).unwrap();
+    act(&mut sim, Action::PickUp(stone));
+    let ticks = sim.time().ticks;
+
+    act(&mut sim, Action::Throw(stone, GridPos::new(14, 1)));
+    assert!(log_text(&sim).contains("too far"), "{}", log_text(&sim));
+    // (8, 1) is within range 7 but hidden behind the wall at x = 6.
+    act(&mut sim, Action::Throw(stone, GridPos::new(8, 1)));
+    assert!(log_text(&sim).contains("can't see that spot"), "{}", log_text(&sim));
+    assert_eq!(sim.time().ticks, ticks, "refused throws cost no time");
+}
+
+#[test]
+fn use_and_throw_are_deterministic() {
+    let run = || {
+        let (mut sim, player) = scenario(18);
+        let stone = sim.spawn_item("throwing_stone", GridPos::new(2, 2)).unwrap();
+        act(&mut sim, Action::PickUp(stone));
+        sim.spawn_creature("glowfly", GridPos::new(6, 2), false).unwrap();
+        sim.refresh_vision();
+        act(&mut sim, Action::Throw(stone, GridPos::new(6, 2)));
+        let skin = sim.inventory(player).unwrap().carried[0].entity;
+        act(&mut sim, Action::Use(skin));
+        for _ in 0..10 {
+            act(&mut sim, Action::Wait);
+        }
+        (sim.state_hash(), log_text(&sim))
+    };
+    assert_eq!(run(), run());
+}

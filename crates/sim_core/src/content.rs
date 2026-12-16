@@ -226,6 +226,18 @@ pub struct ItemDef {
     /// Armor granted while equipped.
     #[serde(default)]
     pub armor: i32,
+    /// What happens when the item is used (eaten, applied, ...).
+    #[serde(default)]
+    pub on_use: Option<UseEffect>,
+    /// Number of uses of a contained liquid (e.g. drams in a waterskin).
+    #[serde(default)]
+    pub charges: Option<u32>,
+    /// Damage when thrown; items without it do 0-1.
+    #[serde(default)]
+    pub thrown_damage: Option<IntRange>,
+    /// Maximum throwing distance in cells.
+    #[serde(default = "default_throw_range")]
+    pub throw_range: i32,
     /// Liquid contained (must reference a material with `liquid = true`).
     #[serde(default)]
     pub liquid: Option<String>,
@@ -246,8 +258,45 @@ pub struct MaterialDef {
     #[serde(default)]
     pub liquid: bool,
     pub palette_index: PaletteIndex,
+    /// Effect of drinking this material (liquids only).
+    #[serde(default)]
+    pub drink: Option<DrinkEffect>,
     #[serde(skip)]
     pub source: String,
+}
+
+fn default_throw_range() -> i32 {
+    6
+}
+
+/// Effect of using an item directly (food, salves, ...).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UseEffect {
+    /// Shown in menus and messages: "eat", "apply", ...
+    pub verb: String,
+    /// HP restored (negative hurts).
+    #[serde(default)]
+    pub heal: i32,
+    /// Whether the item is used up (default true).
+    #[serde(default = "yes")]
+    pub consumed: bool,
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// Effect of drinking one charge of a liquid.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DrinkEffect {
+    #[serde(default)]
+    pub heal: i32,
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -616,6 +665,9 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
         if m.density <= 0.0 {
             err(&m.source, format!("material `{}` must have density > 0", m.id));
         }
+        if m.drink.is_some() && !m.liquid {
+            err(&m.source, format!("material `{}` has a `drink` effect but liquid = false", m.id));
+        }
     }
 
     for c in reg.creatures.values() {
@@ -698,6 +750,18 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
         }
         if (i.damage.is_some() || i.armor != 0) && i.equip.is_none() {
             err(&i.source, format!("{what} has damage/armor but no `equip` slot, so it can never be used"));
+        }
+        if i.on_use.as_ref().is_some_and(|u| u.verb.trim().is_empty()) {
+            err(&i.source, format!("{what} has an `on_use` with an empty `verb`"));
+        }
+        if i.charges.is_some() && i.liquid.is_none() {
+            err(&i.source, format!("{what} has `charges` but no `liquid` to hold"));
+        }
+        if i.thrown_damage.is_some_and(|d| d.min < 0) {
+            err(&i.source, format!("{what} cannot have negative thrown_damage"));
+        }
+        if i.throw_range < 1 {
+            err(&i.source, format!("{what} must have throw_range >= 1"));
         }
     }
 

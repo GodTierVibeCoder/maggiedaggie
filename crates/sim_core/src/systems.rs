@@ -261,7 +261,12 @@ pub fn resolve_intent(
             }
         }
         // Handled earlier by `items::resolve_item_intent`.
-        Action::PickUp(_) | Action::Drop(_) | Action::Equip(_) | Action::Unequip(_) => {}
+        Action::PickUp(_)
+        | Action::Drop(_)
+        | Action::Equip(_)
+        | Action::Unequip(_)
+        | Action::Use(_)
+        | Action::Throw(..) => {}
     }
 }
 
@@ -278,6 +283,8 @@ pub fn process_events(world: &mut World) {
             SimEvent::ItemDropped { actor, item } => items::handle_dropped(world, actor, item),
             SimEvent::ItemEquipped { actor, item, part } => items::handle_equipped(world, actor, item, part),
             SimEvent::ItemUnequipped { actor, item } => items::handle_unequipped(world, actor, item),
+            SimEvent::ItemUsed { actor, item } => items::handle_used(world, actor, item),
+            SimEvent::ItemThrown { actor, item, target } => items::handle_thrown(world, actor, item, target),
             SimEvent::AttackAttempt { attacker, target } => handle_attack(world, attacker, target),
             SimEvent::Damage { target, source, amount } => handle_damage(world, target, source, amount),
             SimEvent::Died { entity, killer } => handle_death(world, entity, killer),

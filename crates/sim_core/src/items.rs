@@ -78,6 +78,10 @@ pub fn resolve_item_intent(world: &mut World) {
             Some(_) => Ok(SimEvent::ItemUnequipped { actor, item }),
             None => Err("That isn't equipped.".to_string()),
         },
+        Action::Use(item) => validate_use(world, actor, item).map(|_| SimEvent::ItemUsed { actor, item }),
+        Action::Throw(item, target) => {
+            validate_throw(world, actor, item, target).map(|_| SimEvent::ItemThrown { actor, item, target })
+        }
         _ => unreachable!("filtered by is_item_action"),
     };
 
@@ -258,4 +262,195 @@ pub fn drop_everything(world: &mut World, actor: Entity) {
     for item in items {
         place_on_ground(world, item, pos);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Using items (eat / drink / apply)
+// ---------------------------------------------------------------------------
+
+/// The verb for using an item, if it can be used: its `on_use` verb, or "drink" for a
+/// container holding a drinkable liquid.
+pub fn use_verb(world: &World, item: Entity) -> Option<String> {
+    let def = item_def(world, item)?;
+    if let Some(effect) = &def.on_use {
+        return Some(effect.verb.clone());
+    }
+    let liquid = def.liquid.as_ref()?;
+    let drinkable = world.resource::<ContentRegistry>().materials.get(liquid).is_some_and(|m| m.drink.is_some());
+    (drinkable && def.charges.is_some()).then(|| "drink".to_string())
+}
+
+fn holds(world: &World, actor: Entity, item: Entity) -> bool {
+    owns_in_inventory(world, actor, item) || equipped_on(world, actor, item).is_some()
+}
+
+fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String> {
+    let name = item_name(world, item);
+    if !holds(world, actor, item) {
+        return Err("You don't have that.".to_string());
+    }
+    if use_verb(world, item).is_none() {
+        return Err(format!("You can't use the {name}."));
+    }
+    let def = item_def(world, item).expect("use_verb implies a definition");
+    if def.on_use.is_none() && world.get::<Charges>(item).is_none_or(|c| c.0 == 0) {
+        return Err(format!("The {name} is empty."));
+    }
+    Ok(())
+}
+
+/// Change HP by `amount` (clamped to 0..=max). Returns the actual change.
+fn adjust_health(world: &mut World, actor: Entity, amount: i32) -> i32 {
+    let Some(mut health) = world.get_mut::<Health>(actor) else { return 0 };
+    let before = health.current;
+    health.current = (health.current + amount).min(health.max);
+    let change = health.current - before;
+    if health.current <= 0 {
+        world.resource_mut::<EventQueue>().push(SimEvent::Died { entity: actor, killer: None });
+    }
+    change
+}
+
+fn health_note(change: i32) -> String {
+    match change {
+        0 => String::new(),
+        c if c > 0 => format!(" (+{c} HP)"),
+        c => format!(" ({c} HP)"),
+    }
+}
+
+pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
+    if validate_use(world, actor, item).is_err() {
+        return;
+    }
+    let def = item_def(world, item).cloned().expect("validated");
+    let (who, is_player) = label(world, actor);
+    let name = def.name.clone();
+
+    if let Some(effect) = def.on_use {
+        let change = adjust_health(world, actor, effect.heal);
+        let verb_text = if is_player { effect.verb.clone() } else { format!("{}s", effect.verb) };
+        let mut text = format!("{} {verb_text} the {name}.", capitalize(&who));
+        if is_player && let Some(msg) = &effect.message {
+            text.push(' ');
+            text.push_str(msg);
+        }
+        text.push_str(&health_note(change));
+        push_log(world, text);
+        if effect.consumed {
+            consume(world, actor, item);
+        }
+        return;
+    }
+
+    // Drinking one charge of the contained liquid.
+    let liquid_id = def.liquid.clone().expect("validated container");
+    let liquid = world.resource::<ContentRegistry>().materials.get(&liquid_id).cloned().expect("validated liquid");
+    let drink = liquid.drink.clone().expect("validated drinkable");
+    if let Some(mut charges) = world.get_mut::<Charges>(item) {
+        charges.0 -= 1;
+    }
+    let change = adjust_health(world, actor, drink.heal);
+    let verb_text = if is_player { "drink" } else { "drinks" };
+    let mut text = format!("{} {verb_text} {} from the {name}.", capitalize(&who), liquid.name);
+    if is_player && let Some(msg) = &drink.message {
+        text.push(' ');
+        text.push_str(msg);
+    }
+    text.push_str(&health_note(change));
+    push_log(world, text);
+}
+
+/// Remove a used-up item from its holder and the world.
+fn consume(world: &mut World, actor: Entity, item: Entity) {
+    if let Some(part) = equipped_on(world, actor, item)
+        && let Some(mut body) = world.get_mut::<Body>(actor)
+    {
+        body.parts[part].equipped = None;
+    }
+    remove_from_inventory(world, actor, item);
+    if let Ok(e) = world.get_entity_mut(item) {
+        e.despawn();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Throwing
+// ---------------------------------------------------------------------------
+
+fn validate_throw(world: &World, actor: Entity, item: Entity, target: GridPos) -> Result<(), String> {
+    let name = item_name(world, item);
+    if !holds(world, actor, item) {
+        return Err("You don't have that.".to_string());
+    }
+    let Some(from) = world.get::<GridPos>(actor).copied() else { return Err("You can't throw from here.".to_string()) };
+    if target == from {
+        return Err("You need to throw it somewhere else.".to_string());
+    }
+    let range = item_def(world, item).map_or(1, |d| d.throw_range);
+    if from.chebyshev(target) > range {
+        return Err(format!("That's too far to throw the {name} (range {range})."));
+    }
+    let sees = world.get::<Viewshed>(actor).is_some_and(|v| v.visible.contains(target));
+    if !sees {
+        return Err("You can't see that spot.".to_string());
+    }
+    Ok(())
+}
+
+/// Fly along the line toward `target`; stop at the first creature (attempting a hit) or wall.
+pub fn handle_thrown(world: &mut World, actor: Entity, item: Entity, target: GridPos) {
+    if validate_throw(world, actor, item, target).is_err() {
+        return;
+    }
+    let from = world.get::<GridPos>(actor).copied().expect("validated");
+    // Detach from the thrower.
+    if let Some(part) = equipped_on(world, actor, item)
+        && let Some(mut body) = world.get_mut::<Body>(actor)
+    {
+        body.parts[part].equipped = None;
+    }
+    remove_from_inventory(world, actor, item);
+
+    let def = item_def(world, item).cloned().expect("validated");
+    let (who, is_player) = label(world, actor);
+    let blockers: Vec<(Entity, GridPos)> = {
+        let mut q = world.query_filtered::<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>();
+        q.iter(world).filter(|(e, _)| *e != actor).map(|(e, p)| (e, *p)).collect()
+    };
+
+    let mut landing = from;
+    let mut struck = None;
+    for cell in crate::grid::TileMap::line(from, target) {
+        if !world.resource::<crate::grid::TileMap>().is_walkable(cell) {
+            break;
+        }
+        landing = cell;
+        if let Some((victim, _)) = blockers.iter().find(|(_, p)| *p == cell) {
+            struck = Some(*victim);
+            break;
+        }
+    }
+
+    let verb = if is_player { "throw" } else { "throws" };
+    push_log(world, format!("{} {verb} the {}.", capitalize(&who), def.name));
+
+    if let Some(victim) = struck {
+        let accuracy = world.get::<Combat>(actor).map_or(50, |c| c.accuracy);
+        let damage = def.thrown_damage.unwrap_or(IntRange { min: 0, max: 1 });
+        let armor = total_armor(world, victim);
+        let mut rng = world.resource_mut::<crate::rng::SimRng>();
+        let hit = rng.chance(accuracy);
+        let amount = (rng.range_inclusive(damage.min, damage.max) - armor).max(0);
+        let (victim_name, _) = label(world, victim);
+        if !hit {
+            push_log(world, format!("The {} misses {victim_name}.", def.name));
+        } else if amount == 0 {
+            push_log(world, format!("The {} bounces off {victim_name}.", def.name));
+        } else {
+            push_log(world, format!("The {} hits {victim_name} for {amount} damage.", def.name));
+            world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: victim, source: Some(actor), amount });
+        }
+    }
+    place_on_ground(world, item, landing);
 }

@@ -184,6 +184,23 @@ pub fn keyboard_input(
             }
         }
         InputMode::Inventory => {}
+        InputMode::Targeting(item) => {
+            if keys.just_pressed(KeyCode::Escape) {
+                ui.mode = InputMode::Normal;
+                ui.info.clear();
+            } else if let Some(dir) = dir {
+                let next = ui.look_cursor.step(dir);
+                if game.sim.tile_map().in_bounds(next) {
+                    ui.look_cursor = next;
+                }
+            } else if keys.just_pressed(KeyCode::Tab) {
+                ui.look_cursor = next_target(&mut game, ui.look_cursor).unwrap_or(ui.look_cursor);
+            } else if keys.any_just_pressed([KeyCode::Enter, KeyCode::KeyT, KeyCode::KeyF]) {
+                let target = ui.look_cursor;
+                ui.mode = InputMode::Normal;
+                execute(&mut game, &mut ui, MenuCommand::Act(Action::Throw(item, target)));
+            }
+        }
     }
 }
 
@@ -217,6 +234,23 @@ pub fn mouse_input(
         if let Some(item) = inventory_row_at(&ui, window_size, cursor) {
             let items = build_item_menu(&mut game, item);
             ui.menu = Some(ContextMenu::new(None, Some((cursor, window_size)), items));
+        }
+        return;
+    }
+
+    // Throw targeting: the mouse aims, left-click throws, right-click cancels.
+    if let InputMode::Targeting(item) = ui.mode {
+        let Ok(world) = camera.viewport_to_world_2d(camera_transform, cursor) else { return };
+        let tile = tile_at_world(world);
+        if game.sim.tile_map().in_bounds(tile) {
+            ui.look_cursor = tile;
+        }
+        if buttons.just_pressed(MouseButton::Left) {
+            ui.mode = InputMode::Normal;
+            execute(&mut game, &mut ui, MenuCommand::Act(Action::Throw(item, tile)));
+        } else if buttons.just_pressed(MouseButton::Right) {
+            ui.mode = InputMode::Normal;
+            ui.info.clear();
         }
         return;
     }
@@ -300,6 +334,10 @@ pub fn build_item_menu(game: &mut Game, item: Entity) -> Vec<MenuItem> {
             let label = if is_weapon { "Wield" } else { "Wear" };
             items.push(MenuItem::new(label, MenuCommand::Act(Action::Equip(item))));
         }
+        if let Some(verb) = game.sim.item_view(item).and_then(|v| v.use_verb) {
+            items.push(MenuItem::new(capitalize(&verb), MenuCommand::Act(Action::Use(item))));
+        }
+        items.push(MenuItem::new("Throw", MenuCommand::BeginThrow(item)));
         items.push(MenuItem::new("Drop", MenuCommand::Act(Action::Drop(item))));
     }
     items.push(MenuItem::new("Inspect", MenuCommand::InspectItem(item)));
@@ -317,6 +355,32 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         }
         MenuCommand::Inspect(tile) => ui.info = game.sim.describe_tile(tile),
         MenuCommand::InspectItem(item) => ui.info = game.sim.describe_item(item),
+        MenuCommand::BeginThrow(item) => {
+            let Some(start) = player_pos(game) else { return };
+            ui.mode = InputMode::Targeting(item);
+            ui.look_cursor = next_target(game, start).unwrap_or(start);
+            let name = game.sim.item_view(item).map_or("item".to_string(), |v| v.name);
+            ui.info = vec![format!("Throw the {name} where?")];
+        }
         MenuCommand::Close => {}
     }
+}
+
+/// The next visible hostile after `from` (ordered by distance from the player), for Tab cycling.
+fn next_target(game: &mut Game, from: GridPos) -> Option<GridPos> {
+    let views = game.sim.entity_views();
+    let player = views.iter().find(|v| v.is_player)?.pos;
+    let mut targets: Vec<GridPos> =
+        views.iter().filter(|v| v.hostile && v.visible && !v.dead).map(|v| v.pos).collect();
+    targets.sort_by_key(|p| (player.chebyshev(*p), p.y, p.x));
+    let current = targets.iter().position(|p| *p == from);
+    match current {
+        Some(i) => targets.get((i + 1) % targets.len()).copied(),
+        None => targets.first().copied(),
+    }
+}
+
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }

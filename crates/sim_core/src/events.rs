@@ -28,6 +28,8 @@ pub enum SimEvent {
     /// Equip `item` on body part index `part` of `actor`.
     ItemEquipped { actor: Entity, item: Entity, part: usize },
     ItemUnequipped { actor: Entity, item: Entity },
+    ItemUsed { actor: Entity, item: Entity },
+    ItemThrown { actor: Entity, item: Entity, target: GridPos },
     AttackAttempt { attacker: Entity, target: Entity },
     Damage { target: Entity, source: Option<Entity>, amount: i32 },
     Died { entity: Entity, killer: Option<Entity> },
@@ -42,7 +44,9 @@ impl SimEvent {
             SimEvent::ItemPickedUp { .. }
             | SimEvent::ItemDropped { .. }
             | SimEvent::ItemEquipped { .. }
-            | SimEvent::ItemUnequipped { .. } => EventPriority::Inventory,
+            | SimEvent::ItemUnequipped { .. }
+            | SimEvent::ItemUsed { .. } => EventPriority::Inventory,
+            SimEvent::ItemThrown { .. } => EventPriority::Attack,
             SimEvent::AttackAttempt { .. } => EventPriority::Attack,
             SimEvent::Damage { .. } => EventPriority::Damage,
             SimEvent::Died { .. } => EventPriority::Death,

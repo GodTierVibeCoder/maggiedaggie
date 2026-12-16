@@ -31,6 +31,8 @@ loot = [
   { item = "rusty_dagger", weight = 1 },
   { item = "hide_vest", weight = 1 },
   { item = "leather_cap", weight = 1 },
+  { item = "glowcap", weight = 4 },
+  { item = "throwing_stone", weight = 2 },
 ]
 
 [biome.roles]
@@ -77,6 +79,8 @@ loot = [
   { item = "salt_crystal", weight = 1 },
   { item = "bone_club", weight = 1 },
   { item = "leather_cap", weight = 1 },
+  { item = "dried_meat", weight = 2 },
+  { item = "throwing_stone", weight = 3 },
 ]
 
 [biome.roles]

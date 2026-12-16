@@ -27,12 +27,12 @@ death, and restart with a new seed — fun enough to playtest.
 - [x] AI targeting, travel interruption and inspect all use the same FOV
 - [x] Client fog of war: only visible creatures/items drawn
 
-### M1.2 Anatomy-lite → items, inventory, equipment
+### M1.2 Anatomy-lite → items, inventory, equipment ✅
 - [x] Body plans in `bodies.toml`; creatures reference one with `body = "<id>"`
 - [x] Equipment slots derived from body parts (two hands → two weapon slots; extra arm → extra slot)
 - [x] Pick up / drop / inventory UI (keyboard + right-click parity), carry-weight limits
 - [x] Equipping weapons/armor changes damage and armor; starting gear from TOML; death drops belongings
-- [ ] Item use: food, liquids (drink from waterskin), thrown items
+- [x] Item use: food (`on_use`), drinking liquids by charges (material `drink` effects), throwing with targeting
 
 ### M1.3 Pixel-art pipeline
 - [ ] Palette-indexed sprite format: sprite pixels reference palette slots/ramps, so one sprite recolors per biome

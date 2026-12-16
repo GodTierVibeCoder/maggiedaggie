@@ -274,15 +274,16 @@ impl Simulation {
         let def: ItemDef =
             self.content().items.get(item_id).cloned().ok_or_else(|| SimError::UnknownItem(item_id.to_string()))?;
         let id = self.next_stable_id();
-        Ok(self
-            .world
-            .spawn((
-                id,
-                ItemKind(def.id.clone()),
-                DisplayName(def.name.clone()),
-                Appearance { glyph: def.glyph, palette_index: def.palette_index.0, sprite: def.sprite.clone() },
-            ))
-            .id())
+        let mut e = self.world.spawn((
+            id,
+            ItemKind(def.id.clone()),
+            DisplayName(def.name.clone()),
+            Appearance { glyph: def.glyph, palette_index: def.palette_index.0, sprite: def.sprite.clone() },
+        ));
+        if let Some(charges) = def.charges {
+            e.insert(Charges(charges));
+        }
+        Ok(e.id())
     }
 
     /// Spawn an item lying on the ground.
@@ -565,6 +566,7 @@ impl Simulation {
                 }
                 for item in &inv.carried {
                     h.write(item.id.0);
+                    h.write(item.charges.map_or(u64::MAX, u64::from));
                 }
             }
             if let Some((hp, max)) = view.health {

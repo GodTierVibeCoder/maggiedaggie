@@ -208,13 +208,18 @@ pub fn update_tile_cursor(
     let (transform, sprite, visibility) = &mut *cursor;
     let tile = match (&ui.menu, ui.mode) {
         (Some(menu), _) => menu.tile,
-        (None, InputMode::Look) => Some(ui.look_cursor),
+        (None, InputMode::Look | InputMode::Targeting(_)) => Some(ui.look_cursor),
         _ => None,
+    };
+    let role_color = if matches!(ui.mode, InputMode::Targeting(_)) {
+        palette.role(|r| r.ui_danger)
+    } else {
+        palette.role(|r| r.ui_highlight)
     };
     match tile {
         Some(tile) => {
             transform.translation = grid_to_world(tile, Z_CURSOR);
-            sprite.color = palette.role(|r| r.ui_highlight).with_alpha(0.45);
+            sprite.color = role_color.with_alpha(0.45);
             **visibility = Visibility::Visible;
         }
         None => **visibility = Visibility::Hidden,

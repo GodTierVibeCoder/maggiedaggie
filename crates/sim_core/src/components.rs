@@ -152,13 +152,24 @@ pub enum Action {
     Equip(Entity),
     /// Move an equipped item back into the inventory.
     Unequip(Entity),
+    /// Use a carried item: eat food, drink from a container, apply a salve...
+    Use(Entity),
+    /// Throw a carried or equipped item at a visible cell within the item's range.
+    Throw(Entity, GridPos),
 }
 
 impl Action {
     pub fn is_item_action(&self) -> bool {
-        matches!(self, Action::PickUp(_) | Action::Drop(_) | Action::Equip(_) | Action::Unequip(_))
+        matches!(
+            self,
+            Action::PickUp(_) | Action::Drop(_) | Action::Equip(_) | Action::Unequip(_) | Action::Use(_) | Action::Throw(..)
+        )
     }
 }
+
+/// Remaining uses of an item's contained liquid (per item instance).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Charges(pub u32);
 
 /// The action an actor has chosen for its current turn.
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]

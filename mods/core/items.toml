@@ -4,6 +4,9 @@
 # `liquid` (optional) must reference a material with `liquid = true`.
 # `equip` (optional) is the body-part kind the item goes on (see bodies.toml).
 # `damage` makes an equipped item a weapon; `armor` is subtracted from incoming damage.
+# `on_use = { verb, heal, consumed = true, message }` makes an item usable (eat, apply, ...).
+# `charges` = drams of `liquid` held; drinking uses the liquid material's `drink` effect.
+# Any item can be thrown: `thrown_damage` (default 0-1) up to `throw_range` cells (default 6).
 
 [[item]]
 id = "rusty_dagger"
@@ -17,6 +20,7 @@ value = 4
 material = "iron"
 equip = "hand"
 damage = [1, 4]
+thrown_damage = [1, 3]
 
 [[item]]
 id = "waterskin"
@@ -29,6 +33,7 @@ weight = 2.0
 value = 6
 material = "leather"
 liquid = "water"
+charges = 3
 
 [[item]]
 id = "spore_pouch"
@@ -62,6 +67,7 @@ palette_index = 23
 weight = 0.2
 value = 2
 material = "salt"
+thrown_damage = [1, 2]
 
 [[item]]
 id = "bone_club"
@@ -101,3 +107,40 @@ value = 8
 material = "leather"
 equip = "body"
 armor = 2
+
+[[item]]
+id = "glowcap"
+name = "glowcap"
+description = "A faintly luminous mushroom. Earthy, a little bitter, oddly restorative."
+category = "food"
+glyph = ","
+palette_index = 21
+weight = 0.2
+value = 2
+material = "fungus"
+on_use = { verb = "eat", heal = 4, message = "Warmth spreads through your limbs." }
+
+[[item]]
+id = "dried_meat"
+name = "strip of dried meat"
+description = "Salted, smoked and tough as boot leather. Nobody asks what it was."
+category = "food"
+glyph = "%"
+palette_index = 25
+weight = 0.5
+value = 4
+material = "leather"
+on_use = { verb = "eat", heal = 7, message = "You chew for a long time. It helps." }
+
+[[item]]
+id = "throwing_stone"
+name = "throwing stone"
+description = "A fist-sized river stone, smooth and heavy."
+category = "material"
+glyph = "*"
+palette_index = 11
+weight = 1.0
+value = 0
+material = "stone"
+thrown_damage = [1, 4]
+throw_range = 7
