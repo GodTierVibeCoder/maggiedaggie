@@ -7,6 +7,9 @@
 
 param(
     [string]$GodotExe = "",
+    [string]$TemplateExe = "",
+    [switch]$Fast,
+    [switch]$PruneTarget,
     [switch]$NoShortcut
 )
 
@@ -19,8 +22,16 @@ if (-not $GodotExe) {
     $candidate = 'C:\Users\tqt12\Downloads\Godot_v4.8-stable_win64.exe\Godot_v4.8-stable_win64.exe'
     if (Test-Path $candidate) { $GodotExe = $candidate }
 }
-if (-not $GodotExe -or -not (Test-Path $GodotExe)) {
-    throw "Could not locate Godot 4.8 executable; pass -GodotExe <path> or set GODOT_EXE."
+
+if (-not $TemplateExe) { $TemplateExe = $env:GODOT_RELEASE_TEMPLATE }
+if (-not $TemplateExe) {
+    $tplCandidate = Join-Path $env:APPDATA 'Godot\export_templates\4.8.stable\windows_release_x86_64.exe'
+    if (Test-Path $tplCandidate) { $TemplateExe = $tplCandidate }
+}
+
+$runtimeExe = if ($TemplateExe -and (Test-Path $TemplateExe)) { $TemplateExe } else { $GodotExe }
+if (-not $runtimeExe -or -not (Test-Path $runtimeExe)) {
+    throw "Could not locate Godot 4.8 executable or export template; pass -GodotExe / -TemplateExe or set GODOT_EXE."
 }
 
 $hash = (git rev-parse --short HEAD 2>$null)
@@ -31,7 +42,8 @@ $buildLabel = "$hash $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
 $env:XIANLU_BUILD = $buildLabel
 
 # Use the MSVC environment if the linker isn't already on PATH.
-$build = 'cargo build --release -p godot_bridge'
+$profileDir = if ($Fast) { 'debug' } else { 'release' }
+$build = if ($Fast) { 'cargo build -p godot_bridge' } else { 'cargo build --release -p godot_bridge' }
 if (-not (Get-Command link.exe -ErrorAction SilentlyContinue)) {
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $vcvars = $null
@@ -50,13 +62,16 @@ $dest = Join-Path $root 'dist\xianlu'
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 
 # Runtime executables + GDExtension library.
-Copy-Item $GodotExe (Join-Path $dest 'xianlu.exe') -Force
-$godotDir = Split-Path -Parent $GodotExe
-$consoleExe = Get-ChildItem -Path $godotDir -Filter '*console*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+Copy-Item $runtimeExe (Join-Path $dest 'xianlu.exe') -Force
+$runtimeDir = Split-Path -Parent $runtimeExe
+$consoleExe = Get-ChildItem -Path $runtimeDir -Filter '*console*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $consoleExe -and $GodotExe -and (Test-Path $GodotExe)) {
+    $consoleExe = Get-ChildItem -Path (Split-Path -Parent $GodotExe) -Filter '*console*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+}
 if ($consoleExe) {
     Copy-Item $consoleExe.FullName (Join-Path $dest 'xianlu_console.exe') -Force
 }
-Copy-Item (Join-Path $root 'target\release\godot_bridge.dll') (Join-Path $dest 'godot_bridge.dll') -Force
+Copy-Item (Join-Path $root "target\$profileDir\godot_bridge.dll") (Join-Path $dest 'godot_bridge.dll') -Force
 
 # Godot project scenes, scripts, shader (strip editor-only MCP plugin/autoload for standalone runtime).
 foreach ($f in @('main.tscn', 'main.gd', 'palette.gdshader', 'icon.svg')) {
@@ -100,6 +115,13 @@ if (-not $NoShortcut) {
             $link.Description = "Xianlu ($buildLabel)"
             $link.Save()
         }
+    }
+}
+
+if ($PruneTarget) {
+    foreach ($inc in @('target\debug\incremental', 'target\release\incremental')) {
+        $p = Join-Path $root $inc
+        if (Test-Path $p) { Remove-Item $p -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
 

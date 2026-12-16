@@ -1,0 +1,52 @@
+//! Unified integration test harness for `sim_core` (compiles & links once instead of 25 separate binaries).
+
+#[path = "suite/character_creation.rs"]
+mod character_creation;
+#[path = "suite/companions.rs"]
+mod companions;
+#[path = "suite/content_loading.rs"]
+mod content_loading;
+#[path = "suite/crafts.rs"]
+mod crafts;
+#[path = "suite/cultivation.rs"]
+mod cultivation;
+#[path = "suite/cultivation_depth.rs"]
+mod cultivation_depth;
+#[path = "suite/dungeon.rs"]
+mod dungeon;
+#[path = "suite/explore.rs"]
+mod explore;
+#[path = "suite/grades.rs"]
+mod grades;
+#[path = "suite/immortal.rs"]
+mod immortal;
+#[path = "suite/items.rs"]
+mod items;
+#[path = "suite/jianghu.rs"]
+mod jianghu;
+#[path = "suite/meridians.rs"]
+mod meridians;
+#[path = "suite/modding.rs"]
+mod modding;
+#[path = "suite/perception.rs"]
+mod perception;
+#[path = "suite/portraits.rs"]
+mod portraits;
+#[path = "suite/relationships.rs"]
+mod relationships;
+#[path = "suite/romance_family.rs"]
+mod romance_family;
+#[path = "suite/save.rs"]
+mod save;
+#[path = "suite/sect.rs"]
+mod sect;
+#[path = "suite/simulation.rs"]
+mod simulation;
+#[path = "suite/social.rs"]
+mod social;
+#[path = "suite/stabilization.rs"]
+mod stabilization;
+#[path = "suite/village.rs"]
+mod village;
+#[path = "suite/vision.rs"]
+mod vision;
