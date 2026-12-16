@@ -1,0 +1,76 @@
+# Cultivation methods (learned by studying manuals) and techniques (learned from scrolls).
+
+# --- Cultivation methods -------------------------------------------------------
+# element: wood | fire | earth | metal | water
+# progress_percent scales meditation progress; max_realm caps how far the method can take you.
+
+[[cultivation_method]]
+id = "rustic_breathing"
+name = "Rustic Breathing Method"
+description = "A dog-eared pamphlet sold at every village market. It works, slowly, and only so far."
+element = "earth"
+progress_percent = 80
+max_realm = "body_tempering"
+
+[[cultivation_method]]
+id = "weeping_jade_sutra"
+name = "Weeping Jade Sutra"
+description = "Verses carved by a cultivator who meditated in the caverns until the jade wept for him."
+element = "water"
+qi_bonus = 1
+progress_percent = 125
+breakthrough_bonus = 10
+max_realm = "foundation_establishment"
+
+[[cultivation_method]]
+id = "blood_furnace_art"
+name = "Blood Furnace Art"
+description = "Fast. Forbidden. The previous owner's handwriting gets worse toward the end."
+element = "fire"
+qi_bonus = 2
+progress_percent = 175
+breakthrough_bonus = -20
+max_realm = "qi_condensation"
+
+# --- Techniques ----------------------------------------------------------------
+# effect: strike (adjacent) | bolt (first creature along a line, `range`) | heal (self) | leap (`range`)
+
+[[technique]]
+id = "iron_palm"
+name = "Iron Palm"
+description = "Drive internal force through an open palm. Crude, honest, painful."
+effect = "strike"
+qi_cost = 4
+damage = [3, 6]
+accuracy_bonus = 10
+element = "earth"
+
+[[technique]]
+id = "breath_of_renewal"
+name = "Breath of Renewal"
+description = "Circulate qi through the wounded meridians and knit flesh back together."
+effect = "heal"
+qi_cost = 6
+heal = 8
+element = "wood"
+
+[[technique]]
+id = "sword_qi"
+name = "Sword Qi"
+description = "Flick a blade of condensed qi across the room."
+effect = "bolt"
+qi_cost = 8
+damage = [3, 7]
+range = 6
+min_realm = "body_tempering"
+element = "metal"
+
+[[technique]]
+id = "cloud_step"
+name = "Cloud Step"
+description = "Qinggong: step onto the air itself and land several paces away."
+effect = "leap"
+qi_cost = 5
+range = 4
+min_realm = "body_tempering"
+element = "wood"

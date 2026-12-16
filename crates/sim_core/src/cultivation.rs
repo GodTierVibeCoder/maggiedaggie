@@ -1,0 +1,655 @@
+//! Cultivation: qi, meditation, realm breakthroughs (and qi deviations), techniques.
+//!
+//! Derived stats (max HP, speed, accuracy, sight, max qi) are always recomputed from the
+//! creature definition + current realm bonuses + mutation modifiers, so breakthroughs and
+//! deviations can never drift out of sync.
+
+use crate::components::*;
+use crate::content::{ContentRegistry, IntRange, StatModifiers, TechniqueEffect};
+use crate::events::{EventQueue, SimEvent};
+use crate::grid::{GridPos, TileMap};
+use crate::items::total_armor;
+use crate::rng::SimRng;
+use crate::systems::{CurrentActor, TurnOutcome, capitalize, label, push_log};
+use bevy_ecs::prelude::*;
+
+fn add_mods(a: StatModifiers, b: StatModifiers) -> StatModifiers {
+    StatModifiers {
+        max_hp: a.max_hp + b.max_hp,
+        speed: a.speed + b.speed,
+        accuracy: a.accuracy + b.accuracy,
+        sight_radius: a.sight_radius + b.sight_radius,
+    }
+}
+
+/// Recompute derived stats from definition, realm and mutations.
+/// Gains in max HP / qi are added to the current values; losses clamp them.
+pub fn recompute_stats(world: &mut World, e: Entity) {
+    let (max_hp, speed, accuracy, sight, max_qi) = {
+        let Some(kind) = world.get::<CreatureKind>(e) else { return };
+        let reg = world.resource::<ContentRegistry>();
+        let Some(def) = reg.creatures.get(&kind.0) else { return };
+        let realm = world.get::<Cultivation>(e).and_then(|c| reg.realms.get(&c.realm));
+        let mut mods = realm.map(|r| r.bonuses).unwrap_or_default();
+        if let Some(muts) = world.get::<Mutations>(e) {
+            for m in muts.0.iter().filter_map(|id| reg.mutations.get(id)) {
+                mods = add_mods(mods, m.modifiers);
+            }
+        }
+        (
+            (def.max_hp + mods.max_hp).max(1),
+            (def.speed + mods.speed).max(10),
+            (def.accuracy as i32 + mods.accuracy).clamp(0, 100) as u32,
+            (def.sight_radius + mods.sight_radius).max(0),
+            realm.map(|r| r.max_qi),
+        )
+    };
+    if let Some(mut h) = world.get_mut::<Health>(e) {
+        let gained = (max_hp - h.max).max(0);
+        h.max = max_hp;
+        h.current = (h.current + gained).min(max_hp);
+    }
+    if let Some(mut energy) = world.get_mut::<Energy>(e) {
+        energy.speed = speed;
+    }
+    if let Some(mut combat) = world.get_mut::<Combat>(e) {
+        combat.accuracy = accuracy;
+    }
+    if let Some(mut vision) = world.get_mut::<Vision>(e) {
+        vision.radius = sight;
+    }
+    if let (Some(max_qi), Some(mut qi)) = (max_qi, world.get_mut::<Qi>(e)) {
+        let gained = (max_qi - qi.max).max(0);
+        qi.max = max_qi;
+        qi.current = (qi.current + gained).min(max_qi);
+    }
+}
+
+/// Name of the nearest visible hostile creature of another faction, if any.
+pub fn hostile_in_view(world: &mut World, actor: Entity) -> Option<String> {
+    let viewshed = world.get::<Viewshed>(actor)?.visible.clone();
+    let faction = world.get::<Faction>(actor)?.0.clone();
+    let pos = *world.get::<GridPos>(actor)?;
+    let mut q = world.query_filtered::<(&GridPos, &Faction, &DisplayName, &StableId), (With<HostileAi>, Without<Dead>)>();
+    q.iter(world)
+        .filter(|(p, f, ..)| f.0 != faction && viewshed.contains(**p))
+        .min_by_key(|(p, _, _, id)| (pos.chebyshev(**p), **id))
+        .map(|(_, _, name, _)| name.0.clone())
+}
+
+/// Can meditation still raise this creature's progress?
+fn can_progress(world: &World, actor: Entity) -> bool {
+    let Some(cult) = world.get::<Cultivation>(actor) else { return false };
+    let reg = world.resource::<ContentRegistry>();
+    let (Some(realm), Some(next)) = (reg.realms.get(&cult.realm), reg.next_realm(&cult.realm)) else { return false };
+    let Some(method) = cult.method.as_ref().and_then(|m| reg.methods.get(m)) else { return false };
+    let cap = reg.realms.get(&method.max_realm).map_or(0, |r| r.order);
+    next.order <= cap && cult.progress < realm.progress_required
+}
+
+fn meditation_done(world: &World, actor: Entity) -> bool {
+    let qi_full = world.get::<Qi>(actor).is_none_or(|q| q.current >= q.max);
+    let hp_full = world.get::<Health>(actor).is_none_or(|h| h.current >= h.max);
+    qi_full && hp_full && !can_progress(world, actor)
+}
+
+/// Validate the current actor's cultivation action and turn it into an event.
+pub fn resolve_cultivation_intent(world: &mut World) {
+    let Some(actor) = world.resource::<CurrentActor>().0 else { return };
+    let Some(action) = world.get::<Intent>(actor).and_then(|i| i.0) else { return };
+    if !action.is_cultivation_action() {
+        return;
+    }
+    if let Some(mut intent) = world.get_mut::<Intent>(actor) {
+        intent.0 = None;
+    }
+    let is_player = world.get::<DirectPlayerControl>(actor).is_some();
+    let result = match action {
+        Action::Meditate => validate_meditate(world, actor).map(|_| SimEvent::Meditated { actor }),
+        Action::Breakthrough => validate_breakthrough(world, actor).map(|_| SimEvent::BreakthroughAttempted { actor }),
+        Action::UseTechnique(slot, target) => {
+            validate_technique(world, actor, slot, target).map(|_| SimEvent::TechniqueUsed { actor, slot, target })
+        }
+        _ => unreachable!("filtered by is_cultivation_action"),
+    };
+    match result {
+        Ok(event) => {
+            world.resource_mut::<EventQueue>().push(event);
+            world.resource_mut::<TurnOutcome>().spent = true;
+        }
+        Err(message) => {
+            if matches!(action, Action::Meditate) {
+                world.entity_mut(actor).remove::<Meditating>();
+            }
+            if is_player {
+                push_log(world, message);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Meditation
+// ---------------------------------------------------------------------------
+
+fn validate_meditate(world: &mut World, actor: Entity) -> Result<(), String> {
+    if world.get::<Cultivation>(actor).is_none() {
+        return Err("You don't know how to cultivate.".to_string());
+    }
+    let already = world.get::<Meditating>(actor).is_some();
+    if let Some(enemy) = hostile_in_view(world, actor) {
+        return Err(if already {
+            format!("Your meditation is broken: you sense the {enemy}.")
+        } else {
+            format!("You can't meditate with the {enemy} nearby.")
+        });
+    }
+    if !already && meditation_done(world, actor) {
+        return Err(stop_note(world, actor).unwrap_or_else(|| "Your qi is full and your body is whole.".to_string()));
+    }
+    Ok(())
+}
+
+/// Why meditation can't progress further, if it's for a reason worth telling the player.
+fn stop_note(world: &World, actor: Entity) -> Option<String> {
+    let cult = world.get::<Cultivation>(actor)?;
+    let reg = world.resource::<ContentRegistry>();
+    let realm = reg.realms.get(&cult.realm)?;
+    let next = reg.next_realm(&cult.realm)?;
+    let method = cult.method.as_ref().and_then(|m| reg.methods.get(m));
+    match method {
+        None => Some("You have no cultivation method; your qi has nowhere to go.".to_string()),
+        Some(m) if reg.realms.get(&m.max_realm).is_some_and(|cap| next.order > cap.order) => {
+            Some(format!("Your {} can take you no further than {}. Find a better manual.", m.name, realm.name))
+        }
+        _ if cult.progress >= realm.progress_required => {
+            Some(format!("You stand at the bottleneck of {}. Attempt a breakthrough.", realm.name))
+        }
+        _ => None,
+    }
+}
+
+pub fn handle_meditated(world: &mut World, actor: Entity) {
+    let is_player = world.get::<DirectPlayerControl>(actor).is_some();
+    if world.get::<Meditating>(actor).is_none() {
+        world.entity_mut(actor).insert(Meditating);
+        if is_player {
+            push_log(world, "You sit cross-legged and begin to circulate your qi.");
+        }
+    }
+    let (qi_gain, progress_gain, required, realm_name) = {
+        let Some(cult) = world.get::<Cultivation>(actor) else { return };
+        let reg = world.resource::<ContentRegistry>();
+        let Some(realm) = reg.realms.get(&cult.realm) else { return };
+        let method = cult.method.as_ref().and_then(|m| reg.methods.get(m));
+        let qi_gain = realm.qi_per_meditation + method.map_or(0, |m| m.qi_bonus);
+        let percent = method.map_or(0, |m| m.progress_percent);
+        let progress_gain = (realm.progress_per_meditation * percent / 100).max(1);
+        (qi_gain, progress_gain, realm.progress_required, realm.name.clone())
+    };
+
+    let qi_full = world.get::<Qi>(actor).is_none_or(|q| q.current >= q.max);
+    if !qi_full {
+        if let Some(mut qi) = world.get_mut::<Qi>(actor) {
+            qi.current = (qi.current + qi_gain).min(qi.max);
+        }
+    } else if can_progress(world, actor) {
+        let reached = {
+            let mut cult = world.get_mut::<Cultivation>(actor).expect("checked above");
+            cult.progress = (cult.progress + progress_gain).min(required);
+            cult.progress >= required
+        };
+        if reached && is_player {
+            push_log(world, format!("Your qi presses against the bottleneck of {realm_name}. You are ready to break through."));
+        }
+    }
+    if let Some(mut hp) = world.get_mut::<Health>(actor) {
+        hp.current = (hp.current + 1).min(hp.max);
+    }
+
+    if meditation_done(world, actor) {
+        world.entity_mut(actor).remove::<Meditating>();
+        if is_player {
+            let mut text = "You open your eyes, refreshed.".to_string();
+            if let Some(note) = stop_note(world, actor) {
+                text.push(' ');
+                text.push_str(&note);
+            }
+            push_log(world, text);
+        }
+    }
+}
+
+/// Keeps a meditation session going on the player's turns (like auto-travel).
+pub fn decide_auto_meditation(
+    current: Res<CurrentActor>,
+    mut meditators: Query<&mut Intent, (With<Meditating>, With<DirectPlayerControl>, Without<Dead>)>,
+) {
+    let Some(actor) = current.0 else { return };
+    if let Ok(mut intent) = meditators.get_mut(actor)
+        && intent.0.is_none()
+    {
+        intent.0 = Some(Action::Meditate);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Breakthroughs and deviations
+// ---------------------------------------------------------------------------
+
+/// Success chance (percent) of a breakthrough attempt right now, if one is possible at all.
+pub fn breakthrough_chance(world: &World, actor: Entity) -> Option<u32> {
+    let cult = world.get::<Cultivation>(actor)?;
+    let reg = world.resource::<ContentRegistry>();
+    let realm = reg.realms.get(&cult.realm)?;
+    let method = cult.method.as_ref().and_then(|m| reg.methods.get(m))?;
+    let chance = realm.breakthrough_chance as i32 + method.breakthrough_bonus + cult.breakthrough_aid;
+    Some(chance.clamp(5, 95) as u32)
+}
+
+fn validate_breakthrough(world: &mut World, actor: Entity) -> Result<(), String> {
+    let cult = world.get::<Cultivation>(actor).ok_or("You don't know how to cultivate.")?.clone();
+    let realm = {
+        let reg = world.resource::<ContentRegistry>();
+        let realm = reg.realms.get(&cult.realm).cloned().ok_or("Your realm is unknown.")?;
+        let next = reg.next_realm(&cult.realm).ok_or("There is no higher realm known to you.")?;
+        let method = cult.method.as_ref().and_then(|m| reg.methods.get(m));
+        let cap = method.and_then(|m| reg.realms.get(&m.max_realm)).map_or(0, |r| r.order);
+        match method {
+            None => return Err("You need a cultivation method to break through.".to_string()),
+            Some(m) if next.order > cap => {
+                return Err(format!("Your {} cannot take you to {}. Find a better manual.", m.name, next.name));
+            }
+            _ => {}
+        }
+        realm
+    };
+    if cult.progress < realm.progress_required {
+        return Err(format!("You are not ready: progress {}/{}.", cult.progress, realm.progress_required));
+    }
+    if world.get::<Qi>(actor).is_some_and(|q| q.current < q.max) {
+        return Err("Your dantian must be full of qi before you break through.".to_string());
+    }
+    if let Some(enemy) = hostile_in_view(world, actor) {
+        return Err(format!("Not with the {enemy} watching!"));
+    }
+    Ok(())
+}
+
+pub fn handle_breakthrough(world: &mut World, actor: Entity) {
+    if validate_breakthrough(world, actor).is_err() {
+        return;
+    }
+    let chance = breakthrough_chance(world, actor).unwrap_or(5);
+    let (next_id, next_name, deviation_chance, deviation_pool) = {
+        let cult = world.get::<Cultivation>(actor).expect("validated");
+        let reg = world.resource::<ContentRegistry>();
+        let realm = &reg.realms[&cult.realm];
+        let next = reg.next_realm(&cult.realm).expect("validated");
+        let owned = world.get::<Mutations>(actor).map(|m| m.0.clone()).unwrap_or_default();
+        let pool: Vec<String> = realm.deviation_mutations.iter().filter(|m| !owned.contains(m)).cloned().collect();
+        (next.id.clone(), next.name.clone(), realm.deviation_chance, pool)
+    };
+    let (who, is_player) = label(world, actor);
+    let success = world.resource_mut::<SimRng>().chance(chance);
+    if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
+        cult.breakthrough_aid = 0;
+    }
+
+    if success {
+        if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
+            cult.realm = next_id;
+            cult.progress = 0;
+        }
+        recompute_stats(world, actor);
+        if let Some(mut h) = world.get_mut::<Health>(actor) {
+            h.current = h.max;
+        }
+        if let Some(mut q) = world.get_mut::<Qi>(actor) {
+            q.current = q.max;
+        }
+        let text = if is_player {
+            format!("Heaven and earth qi floods your meridians. You have broken through to {next_name}!")
+        } else {
+            format!("{} breaks through to {next_name}!", capitalize(&who))
+        };
+        push_log(world, text);
+        return;
+    }
+
+    // Failure: qi deviation.
+    if let Some(mut q) = world.get_mut::<Qi>(actor) {
+        q.current = 0;
+    }
+    if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
+        cult.progress /= 2;
+    }
+    let damage = world.get::<Health>(actor).map_or(1, |h| (h.max / 4).max(1));
+    push_log(
+        world,
+        if is_player {
+            "Your qi runs wild through your meridians - a qi deviation!".to_string()
+        } else {
+            format!("{}'s qi runs wild!", capitalize(&who))
+        },
+    );
+    let mut rng = world.resource_mut::<SimRng>();
+    let mutate = !deviation_pool.is_empty() && rng.chance(deviation_chance);
+    let picked = if mutate { rng.pick_weighted(&deviation_pool, |_| 1).cloned() } else { None };
+    if let Some(mutation) = picked {
+        apply_mutation(world, actor, &mutation);
+    }
+    world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: actor, source: None, amount: damage });
+}
+
+/// Give a creature a mutation: stat modifiers, extra body parts, and a log line with its badge.
+pub fn apply_mutation(world: &mut World, actor: Entity, mutation_id: &str) {
+    let Some(def) = world.resource::<ContentRegistry>().mutations.get(mutation_id).cloned() else { return };
+    let has = world.get::<Mutations>(actor).map(|m| m.0.iter().any(|x| x == mutation_id));
+    match has {
+        Some(true) => return,
+        Some(false) => {
+            if let Some(mut m) = world.get_mut::<Mutations>(actor) {
+                m.0.push(mutation_id.to_string());
+            }
+        }
+        None => {
+            world.entity_mut(actor).insert(Mutations(vec![mutation_id.to_string()]));
+        }
+    }
+    if let Some(mut body) = world.get_mut::<Body>(actor) {
+        for part in &def.adds_parts {
+            body.parts.push(BodyPart { id: part.id.clone(), name: part.name.clone(), kind: part.kind.clone(), equipped: None });
+        }
+    }
+    recompute_stats(world, actor);
+    let (who, is_player) = label(world, actor);
+    let text = if is_player {
+        format!("{} [{}]", def.description, def.badge)
+    } else {
+        format!("{} is twisted by its qi. [{}]", capitalize(&who), def.badge)
+    };
+    push_log(world, text);
+}
+
+/// Kills feed cultivation: the killer gains the victim's `insight` as progress.
+pub fn grant_insight(world: &mut World, killer: Entity, victim: Entity) {
+    if !can_progress(world, killer) {
+        return;
+    }
+    let insight = {
+        let reg = world.resource::<ContentRegistry>();
+        world.get::<CreatureKind>(victim).and_then(|k| reg.creatures.get(&k.0)).map_or(0, |d| d.insight)
+    };
+    let (required, realm_name) = {
+        let reg = world.resource::<ContentRegistry>();
+        let Some(cult) = world.get::<Cultivation>(killer) else { return };
+        let Some(realm) = reg.realms.get(&cult.realm) else { return };
+        (realm.progress_required, realm.name.clone())
+    };
+    let reached = {
+        let Some(mut cult) = world.get_mut::<Cultivation>(killer) else { return };
+        let before = cult.progress;
+        cult.progress = (cult.progress + insight).min(required);
+        before < required && cult.progress >= required
+    };
+    if reached && world.get::<DirectPlayerControl>(killer).is_some() {
+        push_log(world, format!("The fight sharpens your understanding. You stand at the bottleneck of {realm_name}."));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Techniques
+// ---------------------------------------------------------------------------
+
+fn technique_at(world: &World, actor: Entity, slot: u8) -> Option<crate::content::TechniqueDef> {
+    let id = world.get::<Techniques>(actor)?.0.get(slot as usize)?.clone();
+    world.resource::<ContentRegistry>().techniques.get(&id).cloned()
+}
+
+fn realm_order(world: &World, actor: Entity) -> u32 {
+    let reg = world.resource::<ContentRegistry>();
+    world.get::<Cultivation>(actor).and_then(|c| reg.realms.get(&c.realm)).map_or(0, |r| r.order)
+}
+
+fn living_blocker_at(world: &mut World, pos: GridPos, except: Entity) -> Option<Entity> {
+    let mut q = world.query_filtered::<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>();
+    q.iter(world).find(|(e, p)| **p == pos && *e != except).map(|(e, _)| e)
+}
+
+/// Why `actor` can't use technique `slot` on `target` right now (`Ok` if it can).
+pub fn technique_usable(world: &mut World, actor: Entity, slot: u8, target: GridPos) -> Result<(), String> {
+    let tech = technique_at(world, actor, slot).ok_or("You don't know that technique.")?;
+    if let Some(min) = &tech.min_realm {
+        let reg = world.resource::<ContentRegistry>();
+        let needed = reg.realms.get(min).map_or(0, |r| r.order);
+        if realm_order(world, actor) < needed {
+            let name = reg.realms.get(min).map_or(min.as_str(), |r| r.name.as_str()).to_string();
+            return Err(format!("{} requires {name}.", tech.name));
+        }
+    }
+    let qi = world.get::<Qi>(actor).map_or(0, |q| q.current);
+    if qi < tech.qi_cost {
+        return Err(format!("Not enough qi for {} ({qi}/{}).", tech.name, tech.qi_cost));
+    }
+    let pos = *world.get::<GridPos>(actor).ok_or("You are nowhere.")?;
+    let sees = world.get::<Viewshed>(actor).is_some_and(|v| v.visible.contains(target));
+    match tech.effect {
+        TechniqueEffect::Heal => {
+            if world.get::<Health>(actor).is_some_and(|h| h.current >= h.max) {
+                return Err("You are not wounded.".to_string());
+            }
+        }
+        TechniqueEffect::Strike => {
+            if pos.chebyshev(target) != 1 || living_blocker_at(world, target, actor).is_none() {
+                return Err(format!("{} needs an adjacent target.", tech.name));
+            }
+        }
+        TechniqueEffect::Bolt => {
+            if target == pos || pos.chebyshev(target) > tech.range {
+                return Err(format!("{} reaches {} cells.", tech.name, tech.range));
+            }
+            if !sees {
+                return Err("You can't see that spot.".to_string());
+            }
+        }
+        TechniqueEffect::Leap => {
+            if target == pos || pos.chebyshev(target) > tech.range {
+                return Err(format!("{} reaches {} cells.", tech.name, tech.range));
+            }
+            if !sees || !world.resource::<TileMap>().is_walkable(target) || living_blocker_at(world, target, actor).is_some() {
+                return Err("You can't land there.".to_string());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_technique(world: &mut World, actor: Entity, slot: u8, target: GridPos) -> Result<(), String> {
+    technique_usable(world, actor, slot, target)
+}
+
+fn technique_hit(world: &mut World, actor: Entity, victim: Entity, tech_name: &str, damage: IntRange, bonus: i32) {
+    let accuracy = (world.get::<Combat>(actor).map_or(50, |c| c.accuracy) as i32 + bonus).clamp(5, 100) as u32;
+    let armor = total_armor(world, victim);
+    let mut rng = world.resource_mut::<SimRng>();
+    let hit = rng.chance(accuracy);
+    let amount = (rng.range_inclusive(damage.min, damage.max) - armor).max(0);
+    let (victim_name, _) = label(world, victim);
+    if !hit {
+        push_log(world, format!("{tech_name} misses {victim_name}."));
+    } else if amount == 0 {
+        push_log(world, format!("{tech_name} glances off {victim_name}."));
+    } else {
+        push_log(world, format!("{tech_name} hits {victim_name} for {amount} damage!"));
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: victim, source: Some(actor), amount });
+    }
+}
+
+pub fn handle_technique(world: &mut World, actor: Entity, slot: u8, target: GridPos) {
+    if technique_usable(world, actor, slot, target).is_err() {
+        return;
+    }
+    let tech = technique_at(world, actor, slot).expect("validated");
+    if let Some(mut qi) = world.get_mut::<Qi>(actor) {
+        qi.current -= tech.qi_cost;
+    }
+    let (who, is_player) = label(world, actor);
+    let verb = if is_player { "use" } else { "uses" };
+    push_log(world, format!("{} {verb} {}.", capitalize(&who), tech.name));
+    let from = *world.get::<GridPos>(actor).expect("validated");
+
+    match tech.effect {
+        TechniqueEffect::Strike => {
+            if let Some(victim) = living_blocker_at(world, target, actor) {
+                technique_hit(world, actor, victim, &tech.name, tech.damage.expect("validated content"), tech.accuracy_bonus);
+            }
+        }
+        TechniqueEffect::Bolt => {
+            let mut struck = None;
+            for cell in TileMap::line(from, target) {
+                if !world.resource::<TileMap>().is_walkable(cell) {
+                    break;
+                }
+                if let Some(victim) = living_blocker_at(world, cell, actor) {
+                    struck = Some(victim);
+                    break;
+                }
+            }
+            match struck {
+                Some(victim) => {
+                    technique_hit(world, actor, victim, &tech.name, tech.damage.expect("validated content"), tech.accuracy_bonus)
+                }
+                None => push_log(world, format!("{} dissipates into the air.", tech.name)),
+            }
+        }
+        TechniqueEffect::Heal => {
+            let healed = if let Some(mut h) = world.get_mut::<Health>(actor) {
+                let before = h.current;
+                h.current = (h.current + tech.heal).min(h.max);
+                h.current - before
+            } else {
+                0
+            };
+            push_log(world, format!("Wounds close (+{healed} HP)."));
+        }
+        TechniqueEffect::Leap => {
+            if let Some(mut pos) = world.get_mut::<GridPos>(actor) {
+                *pos = target;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Views
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TechniqueView {
+    pub slot: u8,
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub effect: TechniqueEffect,
+    pub qi_cost: i32,
+    pub range: i32,
+    /// Why it can't be used at all right now (realm too low, not enough qi), if so.
+    pub blocked: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MutationView {
+    pub name: String,
+    pub badge: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CultivationView {
+    pub realm: String,
+    pub next_realm: Option<String>,
+    pub qi: i32,
+    pub max_qi: i32,
+    pub progress: u32,
+    pub progress_required: u32,
+    pub method: Option<String>,
+    pub element: Option<String>,
+    /// Breakthrough success chance if an attempt is possible right now.
+    pub breakthrough_chance: Option<u32>,
+    /// Reason a breakthrough isn't possible right now.
+    pub breakthrough_blocked: Option<String>,
+    pub techniques: Vec<TechniqueView>,
+    pub mutations: Vec<MutationView>,
+    pub meditating: bool,
+}
+
+impl crate::sim::Simulation {
+    /// Cultivation state of a creature, for UIs.
+    pub fn cultivation(&mut self, creature: Entity) -> Option<CultivationView> {
+        let world = self.world_mut();
+        let breakthrough_blocked = validate_breakthrough(world, creature).err();
+        let world: &World = world;
+        let cult = world.get::<Cultivation>(creature)?.clone();
+        let qi = world.get::<Qi>(creature).copied().unwrap_or(Qi { current: 0, max: 0 });
+        let reg = world.resource::<ContentRegistry>();
+        let realm = reg.realms.get(&cult.realm)?;
+        let method = cult.method.as_ref().and_then(|m| reg.methods.get(m));
+        let breakthrough_chance =
+            if breakthrough_blocked.is_none() { breakthrough_chance(world, creature) } else { None };
+        let known = world.get::<Techniques>(creature).map(|t| t.0.clone()).unwrap_or_default();
+        let order = realm.order;
+        let techniques = known
+            .iter()
+            .enumerate()
+            .filter_map(|(i, id)| {
+                let t = reg.techniques.get(id)?;
+                let needed = t.min_realm.as_ref().and_then(|r| reg.realms.get(r));
+                let blocked = match needed {
+                    Some(r) if r.order > order => Some(format!("requires {}", r.name)),
+                    _ if qi.current < t.qi_cost => Some(format!("needs {} qi", t.qi_cost)),
+                    _ => None,
+                };
+                Some(TechniqueView {
+                    slot: i as u8,
+                    id: id.clone(),
+                    name: t.name.clone(),
+                    description: t.description.clone(),
+                    effect: t.effect,
+                    qi_cost: t.qi_cost,
+                    range: t.range,
+                    blocked,
+                })
+            })
+            .collect();
+        let mutations = world
+            .get::<Mutations>(creature)
+            .map(|m| {
+                m.0.iter()
+                    .filter_map(|id| reg.mutations.get(id))
+                    .map(|d| MutationView { name: d.name.clone(), badge: d.badge.clone(), description: d.description.clone() })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Some(CultivationView {
+            realm: realm.name.clone(),
+            next_realm: reg.next_realm(&cult.realm).map(|r| r.name.clone()),
+            qi: qi.current,
+            max_qi: qi.max,
+            progress: cult.progress,
+            progress_required: realm.progress_required,
+            method: method.map(|m| m.name.clone()),
+            element: method.map(|m| m.element.label().to_string()),
+            breakthrough_chance,
+            breakthrough_blocked,
+            techniques,
+            mutations,
+            meditating: world.get::<Meditating>(creature).is_some(),
+        })
+    }
+
+    /// Whether `creature` could use technique `slot` on `target` right now.
+    pub fn technique_usable(&mut self, creature: Entity, slot: u8, target: GridPos) -> Result<(), String> {
+        technique_usable(self.world_mut(), creature, slot, target)
+    }
+}

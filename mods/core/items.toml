@@ -166,3 +166,104 @@ weight = 0.2
 value = 20
 material = "spirit_jade"
 thrown_damage = [1, 2]
+
+# --- Cultivation: pills, manuals, scrolls -----------------------------------------
+
+[[item]]
+id = "qi_gathering_pill"
+name = "qi gathering pill"
+description = "A grey pill that smells of rain. Refills a dantian in moments."
+category = "pill"
+glyph = "o"
+palette_index = 30
+weight = 0.1
+value = 20
+material = "spirit_fungus"
+on_use = { verb = "swallow", qi = 15, heal = 0, message = "Cool qi pours into your dantian." }
+
+[[item]]
+id = "heaven_opening_pill"
+name = "heaven-opening pill"
+description = "A gold-flecked pill said to loosen the bottleneck before a breakthrough."
+category = "pill"
+glyph = "o"
+palette_index = 29
+weight = 0.1
+value = 60
+material = "spirit_fungus"
+on_use = { verb = "swallow", breakthrough_bonus = 20, message = "Your meridians feel wide open. Now is the time to break through." }
+
+[[item]]
+id = "rustic_breathing_manual"
+name = "Rustic Breathing Method manual"
+description = "A dog-eared market pamphlet. Every wanderer starts with one."
+category = "manual"
+glyph = "?"
+palette_index = 13
+weight = 0.3
+value = 2
+material = "cloth"
+teaches_method = "rustic_breathing"
+
+[[item]]
+id = "weeping_jade_sutra"
+name = "Weeping Jade Sutra"
+description = "Jade slips threaded on silk, the characters still damp to the touch."
+category = "manual"
+glyph = "?"
+palette_index = 21
+weight = 1.0
+value = 120
+material = "spirit_jade"
+teaches_method = "weeping_jade_sutra"
+
+[[item]]
+id = "blood_furnace_manual"
+name = "Blood Furnace Art manual"
+description = "Bound in something that is not leather. Promises power quickly."
+category = "manual"
+glyph = "?"
+palette_index = 26
+weight = 0.5
+value = 80
+material = "leather"
+teaches_method = "blood_furnace_art"
+
+[[item]]
+id = "sword_qi_scroll"
+sprite = "technique_scroll"
+name = "scroll of Sword Qi"
+description = "A technique scroll; a single brushstroke on it has cut the paper."
+category = "manual"
+glyph = "?"
+palette_index = 31
+weight = 0.2
+value = 50
+material = "cloth"
+teaches_technique = "sword_qi"
+
+[[item]]
+id = "cloud_step_scroll"
+sprite = "technique_scroll"
+name = "scroll of Cloud Step"
+description = "A technique scroll illustrated with footprints on clouds."
+category = "manual"
+glyph = "?"
+palette_index = 30
+weight = 0.2
+value = 50
+material = "cloth"
+teaches_technique = "cloud_step"
+
+[[item]]
+id = "renewal_scroll"
+sprite = "technique_scroll"
+name = "scroll of Breath of Renewal"
+description = "A technique scroll in a physician's careful hand."
+category = "manual"
+glyph = "?"
+palette_index = 20
+weight = 0.2
+value = 40
+material = "cloth"
+teaches_technique = "breath_of_renewal"

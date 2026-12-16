@@ -139,10 +139,151 @@ pub struct CreatureDef {
     /// Items spawned in the inventory.
     #[serde(default)]
     pub inventory: Vec<StartingItem>,
+    /// Cultivation realm id (`[[realm]]`); defaults to the lowest realm.
+    #[serde(default)]
+    pub realm: Option<String>,
+    /// Cultivation method id (`[[cultivation_method]]`) the creature starts with.
+    #[serde(default)]
+    pub method: Option<String>,
+    /// Technique ids (`[[technique]]`) the creature starts knowing.
+    #[serde(default)]
+    pub techniques: Vec<String>,
+    /// Cultivation progress granted to whoever kills it.
+    #[serde(default = "default_insight")]
+    pub insight: u32,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(skip)]
     pub source: String,
+}
+
+fn default_insight() -> u32 {
+    2
+}
+
+/// One step of the cultivation ladder. Realms are ordered by `order` (lowest = start).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RealmDef {
+    pub id: String,
+    pub name: String,
+    pub order: u32,
+    #[serde(default)]
+    pub description: String,
+    pub max_qi: i32,
+    /// Qi gathered per turn of meditation.
+    pub qi_per_meditation: i32,
+    /// Progress gained per turn of meditation once qi is full.
+    pub progress_per_meditation: u32,
+    /// Progress needed before attempting a breakthrough to the next realm.
+    pub progress_required: u32,
+    /// Base breakthrough success chance (percent) when leaving this realm.
+    pub breakthrough_chance: u32,
+    /// Chance (percent) that a failed breakthrough causes a deviation mutation.
+    #[serde(default)]
+    pub deviation_chance: u32,
+    /// Mutation ids a failed breakthrough from this realm can cause.
+    #[serde(default)]
+    pub deviation_mutations: Vec<String>,
+    /// Total stat bonuses of this realm relative to a mortal body.
+    #[serde(default)]
+    pub bonuses: StatModifiers,
+    #[serde(skip)]
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Element {
+    Wood,
+    Fire,
+    Earth,
+    Metal,
+    Water,
+}
+
+impl Element {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Wood => "wood",
+            Self::Fire => "fire",
+            Self::Earth => "earth",
+            Self::Metal => "metal",
+            Self::Water => "water",
+        }
+    }
+}
+
+/// A cultivation manual's method: how fast you progress and how far it can take you.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CultivationMethodDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub element: Element,
+    /// Extra qi gathered per meditation turn.
+    #[serde(default)]
+    pub qi_bonus: i32,
+    /// Progress multiplier in percent (100 = normal).
+    #[serde(default = "hundred")]
+    pub progress_percent: u32,
+    /// Added to breakthrough success chance (may be negative).
+    #[serde(default)]
+    pub breakthrough_bonus: i32,
+    /// Highest realm this method can reach.
+    pub max_realm: String,
+    #[serde(skip)]
+    pub source: String,
+}
+
+fn hundred() -> u32 {
+    100
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TechniqueEffect {
+    /// Melee blow against an adjacent creature.
+    Strike,
+    /// Projectile of qi that hits the first creature along a line.
+    Bolt,
+    /// Restore your own HP.
+    Heal,
+    /// Qinggong: leap to a visible, empty cell within range.
+    Leap,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TechniqueDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub effect: TechniqueEffect,
+    pub qi_cost: i32,
+    #[serde(default)]
+    pub damage: Option<IntRange>,
+    #[serde(default)]
+    pub heal: i32,
+    /// Range in cells for `bolt` and `leap`.
+    #[serde(default = "one")]
+    pub range: i32,
+    #[serde(default)]
+    pub accuracy_bonus: i32,
+    /// Lowest realm that can use it (default: any).
+    #[serde(default)]
+    pub min_realm: Option<String>,
+    #[serde(default)]
+    pub element: Option<Element>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+fn one() -> i32 {
+    1
 }
 
 /// An item a creature may spawn with.
@@ -227,6 +368,7 @@ pub enum ItemCategory {
     LiquidContainer,
     Material,
     Trinket,
+    Manual,
 }
 
 impl ItemCategory {
@@ -240,6 +382,7 @@ impl ItemCategory {
             Self::LiquidContainer => "liquid container",
             Self::Material => "material",
             Self::Trinket => "trinket",
+            Self::Manual => "manual",
         }
     }
 }
@@ -283,6 +426,12 @@ pub struct ItemDef {
     /// Liquid contained (must reference a material with `liquid = true`).
     #[serde(default)]
     pub liquid: Option<String>,
+    /// Studying this item adopts the given cultivation method (manuals).
+    #[serde(default)]
+    pub teaches_method: Option<String>,
+    /// Studying this item teaches the given technique (scrolls).
+    #[serde(default)]
+    pub teaches_technique: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(skip)]
@@ -323,6 +472,12 @@ pub struct UseEffect {
     /// Whether the item is used up (default true).
     #[serde(default = "yes")]
     pub consumed: bool,
+    /// Qi restored.
+    #[serde(default)]
+    pub qi: i32,
+    /// Added to the user's next breakthrough chance (percent points).
+    #[serde(default)]
+    pub breakthrough_bonus: i32,
     #[serde(default)]
     pub message: Option<String>,
 }
@@ -376,6 +531,9 @@ pub struct MutationDef {
     pub sprite_tag: Option<String>,
     #[serde(default)]
     pub modifiers: StatModifiers,
+    /// Body parts the mutation grows (e.g. a third arm and hand → an extra equipment slot).
+    #[serde(default)]
+    pub adds_parts: Vec<BodyPartDef>,
     #[serde(skip)]
     pub source: String,
 }
@@ -480,6 +638,12 @@ pub struct ModFile {
     pub name_pool: Vec<NamePoolDef>,
     #[serde(default)]
     pub palette: Vec<PaletteDef>,
+    #[serde(default)]
+    pub realm: Vec<RealmDef>,
+    #[serde(default)]
+    pub cultivation_method: Vec<CultivationMethodDef>,
+    #[serde(default)]
+    pub technique: Vec<TechniqueDef>,
 }
 
 /// A standalone 32-color palette. The `reference` palette defines what each slot "means"
@@ -512,6 +676,9 @@ pub struct ContentRegistry {
     pub body_plans: BTreeMap<String, BodyPlanDef>,
     pub name_pools: BTreeMap<String, NamePoolDef>,
     pub palettes: BTreeMap<String, PaletteDef>,
+    pub realms: BTreeMap<String, RealmDef>,
+    pub methods: BTreeMap<String, CultivationMethodDef>,
+    pub techniques: BTreeMap<String, TechniqueDef>,
     /// Mods in the order they were loaded.
     pub loaded_mods: Vec<String>,
     /// Human-readable notes about definitions replaced by later mods.
@@ -586,6 +753,29 @@ impl_content_def!(BiomeDef, "biome");
 impl_content_def!(BodyPlanDef, "body plan");
 impl_content_def!(NamePoolDef, "name pool");
 impl_content_def!(PaletteDef, "palette");
+impl_content_def!(RealmDef, "realm");
+impl_content_def!(CultivationMethodDef, "cultivation method");
+impl_content_def!(TechniqueDef, "technique");
+
+impl ContentRegistry {
+    /// Realms from lowest to highest `order`.
+    pub fn realm_ladder(&self) -> Vec<&RealmDef> {
+        let mut ladder: Vec<&RealmDef> = self.realms.values().collect();
+        ladder.sort_by_key(|r| (r.order, r.id.clone()));
+        ladder
+    }
+
+    /// The starting (lowest) realm, if any realms are defined.
+    pub fn lowest_realm(&self) -> Option<&RealmDef> {
+        self.realm_ladder().into_iter().next()
+    }
+
+    /// The realm directly above `id`.
+    pub fn next_realm(&self, id: &str) -> Option<&RealmDef> {
+        let order = self.realms.get(id)?.order;
+        self.realm_ladder().into_iter().find(|r| r.order > order)
+    }
+}
 
 /// Incrementally loads mod sources, then validates cross-references in [`finish`](Self::finish).
 #[derive(Debug, Default)]
@@ -670,6 +860,9 @@ impl ContentLoader {
         insert_defs(&mut reg.body_plans, file.body_plan, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.name_pools, file.name_pool, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.palettes, file.palette, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.realms, file.realm, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.methods, file.cultivation_method, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.techniques, file.technique, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -867,6 +1060,8 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
         }
     }
 
+    validate_cultivation(reg, &mut err);
+
     for palette in reg.palettes.values() {
         if palette.colors.len() != PALETTE_SIZE {
             err(
@@ -921,4 +1116,78 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
     }
 
     errors
+}
+
+/// Cross-checks for realms, methods, techniques and the content that references them.
+fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String)) {
+    let mut orders = BTreeMap::new();
+    for realm in reg.realms.values() {
+        let what = format!("realm `{}`", realm.id);
+        if let Some(other) = orders.insert(realm.order, realm.id.clone()) {
+            err(&realm.source, format!("{what} has the same order {} as realm `{other}`", realm.order));
+        }
+        if realm.max_qi < 0 || realm.qi_per_meditation < 0 {
+            err(&realm.source, format!("{what} cannot have negative qi values"));
+        }
+        if realm.breakthrough_chance > 100 || realm.deviation_chance > 100 {
+            err(&realm.source, format!("{what} chances must be 0-100"));
+        }
+        for m in &realm.deviation_mutations {
+            if !reg.mutations.contains_key(m) {
+                err(&realm.source, format!("{what} lists unknown deviation mutation `{m}`"));
+            }
+        }
+    }
+    let realm_ref = |id: &Option<String>| id.as_ref().is_none_or(|r| reg.realms.contains_key(r));
+
+    for method in reg.methods.values() {
+        if !reg.realms.contains_key(&method.max_realm) {
+            err(&method.source, format!("cultivation method `{}` has unknown max_realm `{}`", method.id, method.max_realm));
+        }
+    }
+    for t in reg.techniques.values() {
+        let what = format!("technique `{}`", t.id);
+        if !realm_ref(&t.min_realm) {
+            err(&t.source, format!("{what} has unknown min_realm"));
+        }
+        if t.qi_cost < 0 || t.range < 1 {
+            err(&t.source, format!("{what} needs qi_cost >= 0 and range >= 1"));
+        }
+        match t.effect {
+            TechniqueEffect::Strike | TechniqueEffect::Bolt if t.damage.is_none() => {
+                err(&t.source, format!("{what} is an attack but has no `damage`"));
+            }
+            TechniqueEffect::Heal if t.heal <= 0 => err(&t.source, format!("{what} heals but has no positive `heal`")),
+            _ => {}
+        }
+    }
+    for c in reg.creatures.values() {
+        let who = format!("creature `{}`", c.id);
+        if !realm_ref(&c.realm) {
+            err(&c.source, format!("{who} has unknown realm"));
+        }
+        if c.method.as_ref().is_some_and(|m| !reg.methods.contains_key(m)) {
+            err(&c.source, format!("{who} has unknown cultivation method"));
+        }
+        for t in &c.techniques {
+            if !reg.techniques.contains_key(t) {
+                err(&c.source, format!("{who} knows unknown technique `{t}`"));
+            }
+        }
+    }
+    for i in reg.items.values() {
+        if i.teaches_method.as_ref().is_some_and(|m| !reg.methods.contains_key(m)) {
+            err(&i.source, format!("item `{}` teaches unknown cultivation method", i.id));
+        }
+        if i.teaches_technique.as_ref().is_some_and(|t| !reg.techniques.contains_key(t)) {
+            err(&i.source, format!("item `{}` teaches unknown technique", i.id));
+        }
+    }
+    for m in reg.mutations.values() {
+        for part in &m.adds_parts {
+            if part.kind.trim().is_empty() {
+                err(&m.source, format!("mutation `{}` adds a part with no kind", m.id));
+            }
+        }
+    }
 }

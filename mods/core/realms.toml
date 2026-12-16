@@ -1,0 +1,62 @@
+# The cultivation ladder. Realms are ordered by `order`; creatures start in the lowest unless
+# they set `realm = "<id>"`.
+#
+# Meditation gathers `qi_per_meditation` qi per turn; once qi is full, each turn adds
+# `progress_per_meditation` progress (scaled by the cultivation method). With
+# `progress_required` progress and full qi you may attempt a breakthrough to the next realm:
+# success = `breakthrough_chance` + method bonus + pill bonus. Failure empties your qi, wounds you,
+# halves your progress and has `deviation_chance` to cause one of `deviation_mutations`.
+# `bonuses` are total stat bonuses relative to a mortal body.
+
+[[realm]]
+id = "mortal"
+name = "Mortal"
+order = 0
+description = "Flesh and blood, with a trickle of qi that most people never notice."
+max_qi = 10
+qi_per_meditation = 1
+progress_per_meditation = 2
+progress_required = 40
+breakthrough_chance = 70
+deviation_chance = 25
+deviation_mutations = ["bronze_skin", "ghost_sight"]
+
+[[realm]]
+id = "body_tempering"
+name = "Body Tempering"
+order = 1
+description = "Qi hammered into sinew and bone. You hit harder and bleed slower."
+max_qi = 25
+qi_per_meditation = 2
+progress_per_meditation = 3
+progress_required = 120
+breakthrough_chance = 55
+deviation_chance = 35
+deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "swift_wind_meridians"]
+bonuses = { max_hp = 8, accuracy = 5 }
+
+[[realm]]
+id = "qi_condensation"
+name = "Qi Condensation"
+order = 2
+description = "Your dantian holds a dense pool of qi. Techniques flow; the world feels thinner."
+max_qi = 50
+qi_per_meditation = 3
+progress_per_meditation = 4
+progress_required = 300
+breakthrough_chance = 45
+deviation_chance = 40
+deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "swift_wind_meridians", "heaven_glimpse"]
+bonuses = { max_hp = 16, accuracy = 10, speed = 10 }
+
+[[realm]]
+id = "foundation_establishment"
+name = "Foundation Establishment"
+order = 3
+description = "A true cultivator. Mortals bow; sects send invitations; enemies send assassins."
+max_qi = 100
+qi_per_meditation = 5
+progress_per_meditation = 5
+progress_required = 0
+breakthrough_chance = 0
+bonuses = { max_hp = 30, accuracy = 15, speed = 20, sight_radius = 1 }

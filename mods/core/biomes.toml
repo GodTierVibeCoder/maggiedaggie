@@ -35,6 +35,10 @@ loot = [
   { item = "lingzhi", weight = 4 },
   { item = "throwing_stone", weight = 2 },
   { item = "spirit_stone", weight = 1 },
+  { item = "qi_gathering_pill", weight = 1 },
+  { item = "weeping_jade_sutra", weight = 1 },
+  { item = "renewal_scroll", weight = 1 },
+  { item = "cloud_step_scroll", weight = 1 },
 ]
 
 [biome.roles]
@@ -86,6 +90,11 @@ loot = [
   { item = "minor_healing_pill", weight = 1 },
   { item = "flying_needle", weight = 2 },
   { item = "throwing_stone", weight = 2 },
+  { item = "qi_gathering_pill", weight = 1 },
+  { item = "heaven_opening_pill", weight = 1 },
+  { item = "sword_qi_scroll", weight = 1 },
+  { item = "blood_furnace_manual", weight = 1 },
+  { item = "weeping_jade_sutra", weight = 1 },
 ]
 
 [biome.roles]

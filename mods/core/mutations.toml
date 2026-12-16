@@ -28,6 +28,10 @@ kind = "physical"
 badge = "Third Arm"
 sprite_tag = "extra_arm"
 modifiers = { accuracy = 5 }
+adds_parts = [
+  { id = "third_arm", name = "third arm", kind = "arm" },
+  { id = "third_hand", name = "third hand", kind = "hand" },
+]
 
 [[mutation]]
 id = "ghost_sight"

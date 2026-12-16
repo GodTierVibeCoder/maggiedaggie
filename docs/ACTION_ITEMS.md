@@ -40,13 +40,16 @@ to playtest.
 - [x] `--screenshot <png>` client flag for automated visual checks
 - [ ] Sprite modifier hooks (overlay / tint / hide-layer) with HUD badge fallback (lands with M4 deviations)
 
-### M1.5 Qi & cultivation core
-- [ ] Qi pool + dantian; meridians as body parts
-- [ ] `realm` ladder in TOML (Mortal → Body Tempering → Qi Condensation for the slice)
-- [ ] Meditation, qi saturation, breakthrough with deviation risk
-- [ ] Cultivation manuals (`cultivation_method` TOML) with Five-Phase affinity
-- [ ] Techniques (`technique` TOML): qi cost, range/shape, effects; 3 starter techniques
-- [ ] Qi recovery / breakthrough pills
+### M1.5 Qi & cultivation core ✅
+- [x] Qi pool; `realm` ladder in TOML (Mortal → Body Tempering → Qi Condensation → Foundation Establishment)
+- [x] Derived stats recomputed from creature + realm bonuses + mutations
+- [x] Meditation (auto-continues, interrupted by enemies): fills qi, then progress; heals slowly
+- [x] Breakthroughs with success chance; failure = qi deviation (wound, halved progress, mutation that can grow body parts)
+- [x] Cultivation methods from manuals (`cultivation_method` TOML), Five-Phase element, realm caps
+- [x] Techniques (`technique` TOML): strike, bolt, heal, leap; 4 starters; learned from scrolls
+- [x] Qi gathering and heaven-opening pills; kills grant insight
+- [x] Client: cultivation HUD line, `m` meditate, `v` cultivation menu, 1-9 techniques with aiming, right-click entries
+- [ ] Meridians as body parts (injury / blocking) — with M4 anatomy depth
 
 ### M1.6 Save / load & replay
 - [ ] Serialize full sim state (stable ids, not raw `Entity` bits)

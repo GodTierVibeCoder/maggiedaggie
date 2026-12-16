@@ -18,8 +18,15 @@ pub enum InputMode {
     Look,
     /// Inventory / equipment panel open; letters or clicks open item menus.
     Inventory,
-    /// Choosing a cell to throw the given item at.
-    Targeting(Entity),
+    /// Choosing a cell for a throw or a technique.
+    Targeting(TargetPurpose),
+}
+
+/// What a targeting cursor is aiming.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetPurpose {
+    Throw(Entity),
+    Technique(u8),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +35,8 @@ pub enum MenuCommand {
     Inspect(GridPos),
     InspectItem(Entity),
     BeginThrow(Entity),
+    /// Use technique slot: immediately for self-targeted ones, otherwise start aiming.
+    BeginTechnique(u8),
     Close,
 }
 
@@ -149,11 +158,11 @@ pub fn setup_ui(mut commands: Commands) {
     });
 }
 
-const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Get: g   Inventory: i   Look: x   Actions: right-click   New world: F5";
+const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Get: g   Inventory: i   Look: x   Meditate: m   Cultivation: v   Techniques: 1-9   Actions: right-click   New world: F5";
 const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 const HELP_MENU: &str = "MENU  1-9 or click: choose   Esc: close";
 const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   Esc / i: close";
-const HELP_TARGET: &str = "THROW  aim: direction keys or mouse   Tab: next target   Enter / t / left-click: throw   Esc / right-click: cancel";
+const HELP_TARGET: &str = "AIM  direction keys or mouse   Tab: next target   Enter / t / left-click: confirm   Esc / right-click: cancel";
 
 /// Refresh HUD/log/info text and palette colors.
 #[allow(clippy::type_complexity)]
@@ -201,7 +210,7 @@ pub fn update_hud(
                 capitalize(&p.name),
                 time.ticks,
                 game.seed
-            )
+            ) + &cultivation_line(&mut game, p.entity)
         }
         None => format!("No one to control.   Turn {}   {biome}", time.ticks),
     };
@@ -308,6 +317,31 @@ pub fn update_menu(
 fn capitalize(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// Second HUD line: realm, qi, progress, techniques and deviation badges (the guaranteed
+/// text fallback for mutations without sprite overlays).
+fn cultivation_line(game: &mut Game, player: Entity) -> String {
+    let Some(c) = game.sim.cultivation(player) else { return String::new() };
+    let mut line = format!("\n{}   Qi {}/{}   Progress {}/{}", c.realm, c.qi, c.max_qi, c.progress, c.progress_required);
+    if let Some(method) = &c.method {
+        line.push_str(&format!("   {method} ({})", c.element.clone().unwrap_or_default()));
+    }
+    if let Some(chance) = c.breakthrough_chance {
+        line.push_str(&format!("   READY: breakthrough {chance}%"));
+    }
+    if c.meditating {
+        line.push_str("   (meditating)");
+    }
+    if !c.techniques.is_empty() {
+        let list: Vec<String> = c.techniques.iter().map(|t| format!("{} {} ({})", t.slot + 1, t.name, t.qi_cost)).collect();
+        line.push_str(&format!("\n{}", list.join("   ")));
+    }
+    if !c.mutations.is_empty() {
+        let badges: Vec<String> = c.mutations.iter().map(|m| format!("[{}]", m.badge)).collect();
+        line.push_str(&format!("   {}", badges.join(" ")));
+    }
+    line
 }
 
 /// Build/refresh the inventory panel while [`InputMode::Inventory`] is active.

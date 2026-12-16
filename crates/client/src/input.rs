@@ -4,8 +4,9 @@
 
 use crate::game::Game;
 use crate::render::tile_at_world;
-use crate::ui::{ContextMenu, InputMode, MenuCommand, MenuItem, UiState, inventory_row_at, menu_row_at};
+use crate::ui::{ContextMenu, InputMode, MenuCommand, MenuItem, TargetPurpose, UiState, inventory_row_at, menu_row_at};
 use bevy::prelude::*;
+use sim_core::content::TechniqueEffect;
 use sim_core::{Action, Direction, Entity, GridPos};
 
 const REPEAT_DELAY: f32 = 0.28;
@@ -175,6 +176,13 @@ pub fn keyboard_input(
                 pick_up_here(&mut game, &mut ui);
             } else if keys.just_pressed(KeyCode::KeyI) {
                 ui.mode = InputMode::Inventory;
+            } else if keys.just_pressed(KeyCode::KeyM) {
+                execute(&mut game, &mut ui, MenuCommand::Act(Action::Meditate));
+            } else if keys.just_pressed(KeyCode::KeyV) {
+                let items = build_cultivation_menu(&mut game);
+                ui.menu = Some(ContextMenu::new(None, None, items));
+            } else if let Some(slot) = MENU_KEYS.iter().position(|k| keys.just_pressed(*k)) {
+                execute(&mut game, &mut ui, MenuCommand::BeginTechnique(slot as u8));
             } else if keys.just_pressed(KeyCode::KeyX)
                 && let Some(pos) = player_pos(&mut game)
             {
@@ -184,7 +192,7 @@ pub fn keyboard_input(
             }
         }
         InputMode::Inventory => {}
-        InputMode::Targeting(item) => {
+        InputMode::Targeting(purpose) => {
             if keys.just_pressed(KeyCode::Escape) {
                 ui.mode = InputMode::Normal;
                 ui.info.clear();
@@ -198,9 +206,16 @@ pub fn keyboard_input(
             } else if keys.any_just_pressed([KeyCode::Enter, KeyCode::KeyT, KeyCode::KeyF]) {
                 let target = ui.look_cursor;
                 ui.mode = InputMode::Normal;
-                execute(&mut game, &mut ui, MenuCommand::Act(Action::Throw(item, target)));
+                execute(&mut game, &mut ui, MenuCommand::Act(aimed_action(purpose, target)));
             }
         }
+    }
+}
+
+fn aimed_action(purpose: TargetPurpose, target: GridPos) -> Action {
+    match purpose {
+        TargetPurpose::Throw(item) => Action::Throw(item, target),
+        TargetPurpose::Technique(slot) => Action::UseTechnique(slot, target),
     }
 }
 
@@ -238,8 +253,8 @@ pub fn mouse_input(
         return;
     }
 
-    // Throw targeting: the mouse aims, left-click throws, right-click cancels.
-    if let InputMode::Targeting(item) = ui.mode {
+    // Targeting: the mouse aims, left-click confirms, right-click cancels.
+    if let InputMode::Targeting(purpose) = ui.mode {
         let Ok(world) = camera.viewport_to_world_2d(camera_transform, cursor) else { return };
         let tile = tile_at_world(world);
         if game.sim.tile_map().in_bounds(tile) {
@@ -247,7 +262,7 @@ pub fn mouse_input(
         }
         if buttons.just_pressed(MouseButton::Left) {
             ui.mode = InputMode::Normal;
-            execute(&mut game, &mut ui, MenuCommand::Act(Action::Throw(item, tile)));
+            execute(&mut game, &mut ui, MenuCommand::Act(aimed_action(purpose, tile)));
         } else if buttons.just_pressed(MouseButton::Right) {
             ui.mode = InputMode::Normal;
             ui.info.clear();
@@ -309,9 +324,28 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 items.push(MenuItem::new(format!("Pick up the {}", item.name), MenuCommand::Act(Action::PickUp(item.entity))));
             }
             items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
+            items.push(MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate)));
         } else if creature.is_none() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
             let label = if player.pos.chebyshev(tile) == 1 { "Step here" } else { "Walk here" };
             items.push(MenuItem::new(label, MenuCommand::Act(Action::TravelTo(tile))));
+        }
+        // Techniques that can be aimed at this exact tile right now.
+        let player_entity = player.entity;
+        if let Some(view) = game.sim.cultivation(player_entity) {
+            if tile == player.pos
+                && let Some(chance) = view.breakthrough_chance
+            {
+                items.push(MenuItem::new(format!("Attempt breakthrough ({chance}%)"), MenuCommand::Act(Action::Breakthrough)));
+            }
+            for t in &view.techniques {
+                if game.sim.technique_usable(player_entity, t.slot, tile).is_ok() {
+                    let label = match creature {
+                        Some(c) => format!("{} the {}", t.name, c.name),
+                        None => t.name.clone(),
+                    };
+                    items.push(MenuItem::new(label, MenuCommand::Act(Action::UseTechnique(t.slot, tile))));
+                }
+            }
         }
     }
     items.push(MenuItem::new("Inspect", MenuCommand::Inspect(tile)));
@@ -345,6 +379,33 @@ pub fn build_item_menu(game: &mut Game, item: Entity) -> Vec<MenuItem> {
     items
 }
 
+/// The `v` cultivation menu: meditate, break through, and every known technique.
+pub fn build_cultivation_menu(game: &mut Game) -> Vec<MenuItem> {
+    let mut items = vec![MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate))];
+    if let Some(player) = game.sim.controlled_creature()
+        && let Some(view) = game.sim.cultivation(player)
+    {
+        match (view.breakthrough_chance, &view.breakthrough_blocked) {
+            (Some(chance), _) => items.push(MenuItem::new(
+                format!("Attempt breakthrough to {} ({chance}%)", view.next_realm.clone().unwrap_or_default()),
+                MenuCommand::Act(Action::Breakthrough),
+            )),
+            (None, Some(reason)) => items.push(MenuItem::new(format!("Breakthrough: {reason}"), MenuCommand::Close)),
+            _ => {}
+        }
+        for t in view.techniques.iter().take(6) {
+            let label = match &t.blocked {
+                None => format!("{} ({} qi)", t.name, t.qi_cost),
+                Some(reason) => format!("{} - {reason}", t.name),
+            };
+            let command = if t.blocked.is_none() { MenuCommand::BeginTechnique(t.slot) } else { MenuCommand::Close };
+            items.push(MenuItem::new(label, command));
+        }
+    }
+    items.push(MenuItem::new("Cancel", MenuCommand::Close));
+    items
+}
+
 pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
     match command {
         MenuCommand::Act(action) => {
@@ -357,10 +418,30 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         MenuCommand::InspectItem(item) => ui.info = game.sim.describe_item(item),
         MenuCommand::BeginThrow(item) => {
             let Some(start) = player_pos(game) else { return };
-            ui.mode = InputMode::Targeting(item);
+            ui.mode = InputMode::Targeting(TargetPurpose::Throw(item));
             ui.look_cursor = next_target(game, start).unwrap_or(start);
             let name = game.sim.item_view(item).map_or("item".to_string(), |v| v.name);
             ui.info = vec![format!("Throw the {name} where?")];
+        }
+        MenuCommand::BeginTechnique(slot) => {
+            let Some(player) = game.sim.controlled_creature() else { return };
+            let Some(start) = player_pos(game) else { return };
+            let Some(technique) = game.sim.cultivation(player).and_then(|c| c.techniques.into_iter().find(|t| t.slot == slot))
+            else {
+                ui.info = vec![format!("You know no technique in slot {}.", slot + 1)];
+                return;
+            };
+            match technique.effect {
+                TechniqueEffect::Heal => execute(game, ui, MenuCommand::Act(Action::UseTechnique(slot, start))),
+                effect => {
+                    ui.mode = InputMode::Targeting(TargetPurpose::Technique(slot));
+                    ui.look_cursor = match effect {
+                        TechniqueEffect::Leap => start,
+                        _ => next_target(game, start).unwrap_or(start),
+                    };
+                    ui.info = vec![format!("{} (range {}, {} qi): choose a target.", technique.name, technique.range, technique.qi_cost)];
+                }
+            }
         }
         MenuCommand::Close => {}
     }

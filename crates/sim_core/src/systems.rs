@@ -5,7 +5,7 @@ use crate::components::*;
 use crate::events::{EventQueue, MessageLog, SimEvent};
 use crate::fov::{TileSet, compute_fov};
 use crate::grid::{Direction, GridPos, TileMap};
-use crate::items;
+use crate::{cultivation, items};
 use crate::rng::SimRng;
 use bevy_ecs::prelude::*;
 use std::collections::BTreeSet;
@@ -266,7 +266,10 @@ pub fn resolve_intent(
         | Action::Equip(_)
         | Action::Unequip(_)
         | Action::Use(_)
-        | Action::Throw(..) => {}
+        | Action::Throw(..)
+        | Action::Meditate
+        | Action::Breakthrough
+        | Action::UseTechnique(..) => {}
     }
 }
 
@@ -285,6 +288,9 @@ pub fn process_events(world: &mut World) {
             SimEvent::ItemUnequipped { actor, item } => items::handle_unequipped(world, actor, item),
             SimEvent::ItemUsed { actor, item } => items::handle_used(world, actor, item),
             SimEvent::ItemThrown { actor, item, target } => items::handle_thrown(world, actor, item, target),
+            SimEvent::Meditated { actor } => cultivation::handle_meditated(world, actor),
+            SimEvent::BreakthroughAttempted { actor } => cultivation::handle_breakthrough(world, actor),
+            SimEvent::TechniqueUsed { actor, slot, target } => cultivation::handle_technique(world, actor, slot, target),
             SimEvent::AttackAttempt { attacker, target } => handle_attack(world, attacker, target),
             SimEvent::Damage { target, source, amount } => handle_damage(world, target, source, amount),
             SimEvent::Died { entity, killer } => handle_death(world, entity, killer),
@@ -369,9 +375,14 @@ fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amou
     }
 }
 
-fn handle_death(world: &mut World, entity: Entity, _killer: Option<Entity>) {
+fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
     if !is_alive(world, entity) {
         return;
+    }
+    if let Some(killer) = killer
+        && is_alive(world, killer)
+    {
+        cultivation::grant_insight(world, killer, entity);
     }
     let (name, is_player) = label(world, entity);
     let mut e = world.entity_mut(entity);

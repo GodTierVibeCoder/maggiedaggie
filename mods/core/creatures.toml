@@ -23,6 +23,9 @@ name_pool = "jianghu_person"
 carry_capacity = 40.0
 equipment = [{ item = "rusted_jian" }]
 inventory = [{ item = "water_gourd" }]
+realm = "mortal"
+method = "rustic_breathing"
+techniques = ["iron_palm"]
 
 [[creature]]
 id = "lantern_moth"
@@ -38,6 +41,7 @@ sight_radius = 6
 faction = "beasts"
 ai = "hostile"
 body = "insect"
+insight = 2
 
 [[creature]]
 id = "jackal_bandit"
@@ -58,6 +62,8 @@ equipment = [
   { item = "notched_dao", chance = 50 },
   { item = "bamboo_hat", chance = 25 },
 ]
+inventory = [{ item = "qi_gathering_pill", chance = 15 }]
+insight = 4
 
 [[creature]]
 id = "moss_jiangshi"
@@ -75,6 +81,8 @@ ai = "hostile"
 body = "humanoid"
 armor = 1
 equipment = [{ item = "padded_robe", chance = 30 }]
+realm = "body_tempering"
+insight = 8
 
 [[creature]]
 id = "bronze_spider"
@@ -91,3 +99,4 @@ faction = "beasts"
 ai = "hostile"
 body = "arachnid"
 armor = 1
+insight = 3

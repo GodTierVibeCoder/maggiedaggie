@@ -14,6 +14,7 @@ use std::collections::{BinaryHeap, VecDeque};
 pub enum EventPriority {
     Movement = 10,
     Inventory = 15,
+    Cultivation = 16,
     Attack = 20,
     Damage = 30,
     Death = 40,
@@ -30,6 +31,9 @@ pub enum SimEvent {
     ItemUnequipped { actor: Entity, item: Entity },
     ItemUsed { actor: Entity, item: Entity },
     ItemThrown { actor: Entity, item: Entity, target: GridPos },
+    Meditated { actor: Entity },
+    BreakthroughAttempted { actor: Entity },
+    TechniqueUsed { actor: Entity, slot: u8, target: GridPos },
     AttackAttempt { attacker: Entity, target: Entity },
     Damage { target: Entity, source: Option<Entity>, amount: i32 },
     Died { entity: Entity, killer: Option<Entity> },
@@ -47,6 +51,8 @@ impl SimEvent {
             | SimEvent::ItemUnequipped { .. }
             | SimEvent::ItemUsed { .. } => EventPriority::Inventory,
             SimEvent::ItemThrown { .. } => EventPriority::Attack,
+            SimEvent::Meditated { .. } | SimEvent::BreakthroughAttempted { .. } => EventPriority::Cultivation,
+            SimEvent::TechniqueUsed { .. } => EventPriority::Attack,
             SimEvent::AttackAttempt { .. } => EventPriority::Attack,
             SimEvent::Damage { .. } => EventPriority::Damage,
             SimEvent::Died { .. } => EventPriority::Death,

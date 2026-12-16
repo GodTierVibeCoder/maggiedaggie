@@ -5,6 +5,7 @@ use crate::content::{AiKind, BiomeDef, ContentRegistry, CreatureDef, ItemDef};
 use crate::events::{EventQueue, MessageLog};
 use crate::grid::{GridPos, TileMap};
 use crate::mapgen;
+use crate::cultivation;
 use crate::names::{self, NameRng};
 use crate::items;
 use crate::rng::{SimRng, WorldSeed, splitmix64, streams};
@@ -191,8 +192,10 @@ impl Simulation {
             (
                 begin_turn,
                 decide_auto_travel,
+                cultivation::decide_auto_meditation,
                 decide_ai_action,
                 items::resolve_item_intent,
+                cultivation::resolve_cultivation_intent,
                 resolve_intent,
                 process_events,
                 despawn_dead,
@@ -267,6 +270,22 @@ impl Simulation {
         }
         let creature = e.id();
 
+        // Cultivation (only when the mods define a realm ladder).
+        let realm = def
+            .realm
+            .as_ref()
+            .and_then(|r| self.content().realms.get(r))
+            .or_else(|| self.content().lowest_realm())
+            .cloned();
+        if let Some(realm) = realm {
+            self.world.entity_mut(creature).insert((
+                Cultivation { realm: realm.id.clone(), progress: 0, method: def.method.clone(), breakthrough_aid: 0 },
+                Qi { current: realm.max_qi, max: realm.max_qi },
+                Techniques(def.techniques.clone()),
+                Mutations::default(),
+            ));
+        }
+
         // Starting gear. Rolls use the gameplay RNG only for chances below 100%.
         for start in &def.equipment {
             if self.roll_starting_item(start.chance) {
@@ -286,6 +305,7 @@ impl Simulation {
                 self.world.get_mut::<Inventory>(creature).expect("inventory").items.push(item);
             }
         }
+        cultivation::recompute_stats(&mut self.world, creature);
         Ok(creature)
     }
 
@@ -432,12 +452,17 @@ impl Simulation {
                         {
                             travel.0 = None;
                         }
+                        if !matches!(action, Action::Meditate) {
+                            self.world.entity_mut(actor).remove::<Meditating>();
+                        }
                         if let Some(mut intent) = self.world.get_mut::<Intent>(actor) {
                             intent.0 = Some(action);
                         }
                     }
                     None => {
-                        if self.world.get::<AutoTravel>(actor).is_none_or(|t| t.0.is_none()) {
+                        let travelling = self.world.get::<AutoTravel>(actor).is_some_and(|t| t.0.is_some());
+                        let meditating = self.world.get::<Meditating>(actor).is_some();
+                        if !travelling && !meditating {
                             return AdvanceOutcome::AwaitingInput;
                         }
                     }
@@ -615,6 +640,13 @@ impl Simulation {
             h.write(view.dead as u64);
             if let Some(energy) = self.world.get::<Energy>(view.entity) {
                 h.write(energy.current as u64);
+            }
+            if let Some(qi) = self.world.get::<Qi>(view.entity) {
+                h.write(qi.current as u64);
+            }
+            if let Some(cult) = self.world.get::<Cultivation>(view.entity) {
+                h.write(cult.progress as u64);
+                h.write(cult.realm.len() as u64);
             }
         }
         for entry in self.log().entries() {

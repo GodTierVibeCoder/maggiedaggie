@@ -12,6 +12,7 @@
 
 pub mod components;
 pub mod content;
+pub mod cultivation;
 pub mod events;
 pub mod fov;
 pub mod grid;

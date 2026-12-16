@@ -160,6 +160,12 @@ pub enum Action {
     Use(Entity),
     /// Throw a carried or equipped item at a visible cell within the item's range.
     Throw(Entity, GridPos),
+    /// Sit and circulate qi; continues automatically until done or interrupted.
+    Meditate,
+    /// Attempt to break through to the next cultivation realm.
+    Breakthrough,
+    /// Use the technique in slot `n` of the actor's [`Techniques`], aimed at a cell.
+    UseTechnique(u8, GridPos),
 }
 
 impl Action {
@@ -169,7 +175,43 @@ impl Action {
             Action::PickUp(_) | Action::Drop(_) | Action::Equip(_) | Action::Unequip(_) | Action::Use(_) | Action::Throw(..)
         )
     }
+
+    pub fn is_cultivation_action(&self) -> bool {
+        matches!(self, Action::Meditate | Action::Breakthrough | Action::UseTechnique(..))
+    }
 }
+
+/// Qi stored in the dantian.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Qi {
+    pub current: i32,
+    pub max: i32,
+}
+
+/// Where a creature stands on the cultivation ladder.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct Cultivation {
+    /// Current realm id.
+    pub realm: String,
+    /// Progress toward the next breakthrough.
+    pub progress: u32,
+    /// Cultivation method id, if any.
+    pub method: Option<String>,
+    /// Bonus (percent points) to the next breakthrough attempt, from pills.
+    pub breakthrough_aid: i32,
+}
+
+/// Known techniques; `Action::UseTechnique(slot, ..)` indexes this list.
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
+pub struct Techniques(pub Vec<String>);
+
+/// Mutation ids (physiques, bloodlines, deviations) the creature has.
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
+pub struct Mutations(pub Vec<String>);
+
+/// The creature is in a meditation session (auto-continues like travel).
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct Meditating;
 
 /// Remaining uses of an item's contained liquid (per item instance).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]

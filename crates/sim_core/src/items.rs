@@ -275,6 +275,9 @@ pub fn use_verb(world: &World, item: Entity) -> Option<String> {
     if let Some(effect) = &def.on_use {
         return Some(effect.verb.clone());
     }
+    if def.teaches_method.is_some() || def.teaches_technique.is_some() {
+        return Some("study".to_string());
+    }
     let liquid = def.liquid.as_ref()?;
     let drinkable = world.resource::<ContentRegistry>().materials.get(liquid).is_some_and(|m| m.drink.is_some());
     (drinkable && def.charges.is_some()).then(|| "drink".to_string())
@@ -293,7 +296,24 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
         return Err(format!("You can't use the {name}."));
     }
     let def = item_def(world, item).expect("use_verb implies a definition");
-    if def.on_use.is_none() && world.get::<Charges>(item).is_none_or(|c| c.0 == 0) {
+    if let Some(method) = &def.teaches_method
+        && world.get::<Cultivation>(actor).is_some_and(|c| c.method.as_ref() == Some(method))
+    {
+        return Err(format!("You already practise the method in the {name}."));
+    }
+    if let Some(technique) = &def.teaches_technique
+        && world.get::<Techniques>(actor).is_some_and(|t| t.0.contains(technique))
+    {
+        return Err(format!("You already know the technique in the {name}."));
+    }
+    if (def.teaches_method.is_some() || def.teaches_technique.is_some()) && world.get::<Cultivation>(actor).is_none() {
+        return Err(format!("The {name} is gibberish to you."));
+    }
+    if def.on_use.is_none()
+        && def.teaches_method.is_none()
+        && def.teaches_technique.is_none()
+        && world.get::<Charges>(item).is_none_or(|c| c.0 == 0)
+    {
         return Err(format!("The {name} is empty."));
     }
     Ok(())
@@ -329,6 +349,20 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
 
     if let Some(effect) = def.on_use {
         let change = adjust_health(world, actor, effect.heal);
+        let qi_gained = if effect.qi != 0 {
+            world.get_mut::<Qi>(actor).map_or(0, |mut q| {
+                let before = q.current;
+                q.current = (q.current + effect.qi).clamp(0, q.max);
+                q.current - before
+            })
+        } else {
+            0
+        };
+        if effect.breakthrough_bonus != 0
+            && let Some(mut cult) = world.get_mut::<Cultivation>(actor)
+        {
+            cult.breakthrough_aid += effect.breakthrough_bonus;
+        }
         let verb_text = if is_player { effect.verb.clone() } else { format!("{}s", effect.verb) };
         let mut text = format!("{} {verb_text} the {name}.", capitalize(&who));
         if is_player && let Some(msg) = &effect.message {
@@ -336,9 +370,35 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             text.push_str(msg);
         }
         text.push_str(&health_note(change));
+        if qi_gained > 0 {
+            text.push_str(&format!(" (+{qi_gained} qi)"));
+        }
         push_log(world, text);
         if effect.consumed {
             consume(world, actor, item);
+        }
+        return;
+    }
+
+    // Manuals and technique scrolls.
+    if def.teaches_method.is_some() || def.teaches_technique.is_some() {
+        let reg = world.resource::<ContentRegistry>();
+        let method = def.teaches_method.as_ref().and_then(|m| reg.methods.get(m)).cloned();
+        let technique = def.teaches_technique.as_ref().and_then(|t| reg.techniques.get(t)).cloned();
+        if let Some(method) = method {
+            if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
+                cult.method = Some(method.id.clone());
+            }
+            push_log(world, format!("You study the {name}. Its {} replaces your old breathing ({} element).", method.name, method.element.label()));
+        }
+        if let Some(technique) = technique {
+            match world.get_mut::<Techniques>(actor) {
+                Some(mut known) => known.0.push(technique.id.clone()),
+                None => {
+                    world.entity_mut(actor).insert(Techniques(vec![technique.id.clone()]));
+                }
+            }
+            push_log(world, format!("You study the {name} and learn {}!", technique.name));
         }
         return;
     }
