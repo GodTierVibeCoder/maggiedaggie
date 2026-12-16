@@ -35,6 +35,7 @@ pub enum SimEvent {
     BreakthroughAttempted { actor: Entity },
     TechniqueUsed { actor: Entity, slot: u8, target: GridPos },
     AttackAttempt { attacker: Entity, target: Entity },
+    AimedAttackAttempt { attacker: Entity, target: Entity, aim: crate::components::AimTarget },
     Damage { target: Entity, source: Option<Entity>, amount: i32 },
     Died { entity: Entity, killer: Option<Entity> },
     /// Free-form narrative line appended to the log after all mechanical events resolve.
@@ -53,7 +54,7 @@ impl SimEvent {
             SimEvent::ItemThrown { .. } => EventPriority::Attack,
             SimEvent::Meditated { .. } | SimEvent::BreakthroughAttempted { .. } => EventPriority::Cultivation,
             SimEvent::TechniqueUsed { .. } => EventPriority::Attack,
-            SimEvent::AttackAttempt { .. } => EventPriority::Attack,
+            SimEvent::AttackAttempt { .. } | SimEvent::AimedAttackAttempt { .. } => EventPriority::Attack,
             SimEvent::Damage { .. } => EventPriority::Damage,
             SimEvent::Died { .. } => EventPriority::Death,
             SimEvent::Message(_) => EventPriority::Narrative,

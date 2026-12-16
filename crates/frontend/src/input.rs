@@ -309,8 +309,26 @@ impl Frontend {
             return;
         }
 
-        if matches!(self.ui.mode, InputMode::Profile(_)) {
-            if matches!(key, Key::Escape | Key::F) {
+        if let InputMode::Profile(who) = self.ui.mode {
+            let num_tabs = crate::ui::PROFILE_TABS.len();
+            if let Some(slot) = key.menu_slot()
+                && slot < num_tabs
+            {
+                self.ui.profile_tab = slot;
+                self.ui.revision += 1;
+            } else if matches!(key, Key::Tab | Key::Right | Key::BracketRight) && !shift {
+                self.ui.profile_tab = (self.ui.profile_tab + 1) % num_tabs;
+                self.ui.revision += 1;
+            } else if (key == Key::Tab && shift) || matches!(key, Key::Left | Key::BracketLeft) {
+                self.ui.profile_tab = (self.ui.profile_tab + num_tabs - 1) % num_tabs;
+                self.ui.revision += 1;
+            } else if key == Key::P && self.game.sim.player() != Some(who) {
+                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Probe(who)));
+                self.ui.mode = InputMode::Profile(who);
+                self.ui.revision += 1;
+                self.sync_generation();
+                self.record_turn_cues(prev_pos);
+            } else if matches!(key, Key::Escape | Key::F) {
                 self.ui.mode = InputMode::Normal;
                 self.ui.revision += 1;
             }
@@ -611,7 +629,7 @@ impl Frontend {
 
     pub fn profile_snapshot(&mut self) -> Option<ProfileSnapshot> {
         match self.ui.mode {
-            InputMode::Profile(who) => build_profile(&mut self.game, who),
+            InputMode::Profile(who) => build_profile(&mut self.game, who, self.ui.profile_tab),
             _ => None,
         }
     }
@@ -803,6 +821,21 @@ impl Frontend {
             }
             "load" => {
                 execute(&mut self.game, &mut self.ui, MenuCommand::Load);
+            }
+            "profile_probe" => {
+                if let InputMode::Profile(who) = cur_mode
+                    && self.game.sim.player() != Some(who)
+                {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Probe(who)));
+                    self.ui.mode = InputMode::Profile(who);
+                    self.ui.revision += 1;
+                }
+            }
+            other if other.starts_with("profile_tab:") => {
+                if let Ok(idx) = other.trim_start_matches("profile_tab:").parse::<usize>() {
+                    self.ui.profile_tab = idx.min(crate::ui::PROFILE_TABS.len() - 1);
+                    self.ui.revision += 1;
+                }
             }
             _ => {}
         }

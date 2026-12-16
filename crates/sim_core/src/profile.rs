@@ -6,7 +6,7 @@ use crate::social::RelationView;
 use crate::sim::Simulation;
 use bevy_ecs::prelude::*;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ProfileView {
     pub entity: Entity,
     pub id: StableId,
@@ -20,12 +20,22 @@ pub struct ProfileView {
     pub has_portrait: bool,
     pub faction: String,
     pub health: Option<(i32, i32)>,
+    pub qi: Option<(i32, i32)>,
+    pub progress: Option<(u32, u32)>,
+    pub method: Option<(String, String)>,
+    pub pill_toxicity: u32,
+    pub speed: Option<i32>,
+    pub damage_range: Option<(i32, i32)>,
     /// Realm and stage, e.g. "Body Tempering (3rd Layer)".
     pub stage: Option<String>,
     /// Mutation badges: the guaranteed text fallback for deviation overlays.
     pub badges: Vec<String>,
     /// Meridians and dantian with their condition.
     pub internal_parts: Vec<(String, PartCondition)>,
+    /// External paper-doll parts (`name, condition, equipped_item_display`).
+    pub external_parts: Vec<(String, PartCondition, Option<String>)>,
+    pub qi_capacity_pct: u32,
+    pub limb_penalties: (i32, i32),
     /// Personality traits: (name, description).
     pub traits: Vec<(String, String)>,
     /// Innate physiques and bloodlines: (name, description).
@@ -35,15 +45,25 @@ pub struct ProfileView {
     pub heart_demon: u32,
     pub karma: i32,
     pub daos: Vec<(String, u32)>,
+    /// Known techniques: `(display_name, qi_cost, notes)`.
+    pub techniques: Vec<(String, i32, String)>,
+    /// Awakened learn-by-doing skills: `(name, level, xp, xp_next, description)`.
+    pub skills: Vec<(String, u8, u32, u32, String)>,
+    pub unawakened_skills: usize,
     /// Spirit root name and its cultivation speed percent.
     pub spirit_root: Option<(String, u32)>,
     /// Travels with the player.
     pub companion: bool,
     /// Opinion of the player needed before they'd travel with you (people who could be asked).
     pub recruit_threshold: Option<i32>,
-    /// Wielded weapon (name, damage) and total armor.
+    /// Wielded weapon summary (name, damage) and total armor.
     pub weapon: Option<String>,
     pub armor: i32,
+    pub wallet_short: String,
+    pub wallet_detail: Vec<(String, u64)>,
+    pub carry_load: Option<(f32, f32)>,
+    pub carried_items: Vec<String>,
+    pub knowledge_bits: u16,
     pub is_player: bool,
     /// How this person feels about the player, if the player isn't them.
     pub toward_player: Option<RelationView>,
@@ -56,7 +76,7 @@ pub struct ProfileView {
 }
 
 impl Simulation {
-    /// Profile of any creature (people get persona, portrait and relationships).
+    /// Profile of any creature (people get persona, portrait, knowledge masking, skills, body paper-doll, and relationships).
     pub fn profile(&mut self, who: Entity) -> Option<ProfileView> {
         let id = *self.world().get::<StableId>(who)?;
         let kind = self.world().get::<CreatureKind>(who)?.0.clone();
@@ -68,6 +88,8 @@ impl Simulation {
         let cultivation = self.cultivation(who);
         let inventory = self.inventory(who);
         let world = self.world();
+        let knowledge_bits = crate::knowledge::effective_knowledge(world, player, who);
+
         let relations = self
             .relations_of(id)
             .into_iter()
@@ -98,6 +120,71 @@ impl Simulation {
         let heart_demon = cultivation.as_ref().map_or(0, |c| c.heart_demon);
         let karma = cultivation.as_ref().map_or(0, |c| c.karma);
         let daos = cultivation.as_ref().map(|c| c.daos.clone()).unwrap_or_default();
+        let techniques = cultivation
+            .as_ref()
+            .map(|c| {
+                let tech_exp = world.get::<DaoMastery>(who);
+                c.techniques
+                    .iter()
+                    .map(|t| {
+                        let exp = tech_exp.and_then(|d| d.techniques.get(&t.id).copied()).unwrap_or(0);
+                        let note = format!("{}  ({exp}xp)", t.mastery_label);
+                        (t.name.clone(), t.qi_cost, note)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let external_parts = world
+            .get::<Body>(who)
+            .map(|b| {
+                b.parts
+                    .iter()
+                    .filter(|p| !p.internal)
+                    .map(|p| (p.name.clone(), p.condition, p.equipped.map(|item| crate::items::display_name(world, item))))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut skills = Vec::new();
+        let mut awakened = 0usize;
+        if let Some(learned) = world.get::<crate::skills::LearnedSkills>(who) {
+            for sid in crate::skills::SkillId::ALL {
+                let p = learned.progress(sid);
+                if p.level > 0 {
+                    awakened += 1;
+                    skills.push((
+                        sid.name().to_string(),
+                        p.level,
+                        p.xp,
+                        sid.xp_for_next(p.level),
+                        sid.description().to_string(),
+                    ));
+                }
+            }
+        }
+        let unawakened_skills = crate::skills::SkillId::ALL.len().saturating_sub(awakened);
+        let wallet_comp = world.get::<Wallet>(who).copied().unwrap_or_default();
+        let wallet_short = wallet_comp.short_label();
+        let wallet_detail = CurrencyKind::ALL
+            .iter()
+            .filter_map(|ck| {
+                let cnt = wallet_comp.count(*ck);
+                (cnt > 0).then(|| (ck.label().to_string(), cnt))
+            })
+            .collect();
+        let carry_load = inventory.as_ref().map(|i| (i.weight, i.capacity));
+        let carried_items = inventory
+            .as_ref()
+            .map(|i| i.carried.iter().take(18).map(|item| item.display_name.clone()).collect())
+            .unwrap_or_default();
+        let pill_toxicity = world.get::<PillToxicity>(who).map_or(0, |t| t.0);
+        let speed = world.get::<Energy>(who).map(|e| e.speed);
+        let damage_range = inventory
+            .as_ref()
+            .and_then(|i| i.weapon.as_ref().map(|(_, d)| (d.min, d.max)))
+            .or_else(|| world.get::<Combat>(who).map(|c| (c.damage.min, c.damage.max)));
+        let method = cultivation
+            .as_ref()
+            .and_then(|c| c.method.as_ref().map(|m| (m.clone(), c.element.clone().unwrap_or_else(|| "neutral".to_string()))));
         Some(ProfileView {
             entity: who,
             id,
@@ -110,15 +197,27 @@ impl Simulation {
             has_portrait: world.get::<Portrait>(who).is_some(),
             faction: world.get::<Faction>(who).map(|f| f.0.clone()).unwrap_or_default(),
             health: world.get::<Health>(who).map(|h| (h.current, h.max)),
+            qi: cultivation.as_ref().map(|c| (c.qi, c.max_qi)),
+            progress: cultivation.as_ref().map(|c| (c.progress, c.progress_required)),
+            method,
+            pill_toxicity,
+            speed,
+            damage_range,
             stage: cultivation.as_ref().map(|c| c.stage_label.clone()),
             badges,
             internal_parts: crate::meridians::internal_parts(world, who),
+            external_parts,
+            qi_capacity_pct: crate::meridians::qi_capacity_percent(world, who),
+            limb_penalties: crate::meridians::limb_penalties(world, who),
             traits: crate::interact::traits_of(world, who).into_iter().map(|t| (t.name, t.description)).collect(),
             physiques,
             three_paths,
             heart_demon,
             karma,
             daos,
+            techniques,
+            skills,
+            unawakened_skills,
             spirit_root: world
                 .get::<SpiritRoot>(who)
                 .and_then(|r| self.content().spirit_roots.get(&r.0))
@@ -128,6 +227,11 @@ impl Simulation {
                 .then(|| crate::interact::recruit_threshold(world, who)),
             weapon: inventory.as_ref().and_then(|i| i.weapon.as_ref().map(|(n, d)| format!("{n} {}-{}", d.min, d.max))),
             armor: inventory.map_or(0, |i| i.armor),
+            wallet_short,
+            wallet_detail,
+            carry_load,
+            carried_items,
+            knowledge_bits,
             is_player,
             toward_player: player_id.filter(|_| !is_player).and_then(|p| self.relation(id, p)),
             from_player: player_id.filter(|_| !is_player).and_then(|p| self.relation(p, id)),

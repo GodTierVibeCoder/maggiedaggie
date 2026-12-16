@@ -11,7 +11,7 @@ pub mod ui;
 pub use game::{Game, default_save_path};
 pub use input::{Frontend, Key};
 pub use sprites::SpriteIndexLibrary;
-pub use ui::{EndScreenSnapshot, HudSnapshot, InventorySnapshot, MenuSnapshot, ModalSnapshot, ProfileSnapshot};
+pub use ui::{EndScreenSnapshot, HudSnapshot, InventorySnapshot, MenuSnapshot, ModalSnapshot, ProfileGauge, ProfileSnapshot};
 
 #[cfg(test)]
 mod tests {
@@ -41,15 +41,20 @@ mod tests {
         assert!(fe.cursor_snapshot().is_some());
         fe.handle_key(Key::Enter, false);
         let menu = fe.menu_snapshot().unwrap();
-        assert!(menu.rows.iter().any(|(label, _)| label.contains("Character profile")));
+        assert!(menu.rows.iter().any(|(label, _)| label.contains("Character profile") || label.contains("Status window")));
         fe.handle_key(Key::Escape, false);
         fe.handle_key(Key::Escape, false);
 
-        // Profile screen exposes 32x32 RGBA portrait.
+        // Profile screen exposes 32x32 RGBA portrait & 6 switchable status tabs.
         fe.handle_key(Key::F, false);
         let prof = fe.profile_snapshot().unwrap();
         assert_eq!(prof.portrait_size, 32);
         assert_eq!(prof.portrait_rgba.len(), 32 * 32 * 4);
+        assert_eq!(prof.tabs.len(), 6);
+        assert_eq!(prof.active_tab, 0);
+        fe.handle_key(Key::Digit4, false);
+        let skills_tab = fe.profile_snapshot().unwrap();
+        assert_eq!(skills_tab.active_tab, 3);
         fe.handle_key(Key::F, false);
 
         // Technique slot 1 (Iron Palm) aims and Tab cycles / Esc cancels.

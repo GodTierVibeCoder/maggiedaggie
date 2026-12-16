@@ -187,6 +187,14 @@ impl Body {
         self.parts.iter().position(|p| p.equipped == Some(item))
     }
 
+    /// Number of non-severed hand parts on this body.
+    pub fn usable_hand_count(&self) -> usize {
+        self.parts
+            .iter()
+            .filter(|p| !p.internal && p.kind == "hand" && p.condition != PartCondition::Severed)
+            .count()
+    }
+
     /// Best part to equip an item of `kind` on: the first empty match, else the first match.
     pub fn slot_for(&self, kind: &str) -> Option<usize> {
         let mut matching = self
@@ -240,6 +248,44 @@ pub struct HostileAi;
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct Dead;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AimTarget {
+    Arm,
+    Legs,
+    Head,
+    Dantian,
+}
+
+impl AimTarget {
+    pub const ALL: [AimTarget; 4] = [AimTarget::Arm, AimTarget::Legs, AimTarget::Head, AimTarget::Dantian];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Arm => "arm",
+            Self::Legs => "legs",
+            Self::Head => "head",
+            Self::Dantian => "dantian",
+        }
+    }
+
+    pub fn qi_cost(self) -> i32 {
+        match self {
+            Self::Dantian => 4,
+            _ => 2,
+        }
+    }
+
+    pub fn acc_penalty(self) -> i32 {
+        match self {
+            Self::Arm => -10,
+            Self::Legs => -8,
+            Self::Head => -14,
+            Self::Dantian => -18,
+        }
+    }
+}
+
 /// Something an actor can do with its turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -249,6 +295,10 @@ pub enum Action {
     Move(Direction),
     /// Melee an adjacent entity.
     Attack(Entity),
+    /// Aimed tactical melee strike targeting a limb, head, or dantian.
+    AimedAttack(Entity, AimTarget),
+    /// Extend Divine Sense to actively inspect a visible creature's stats and aura.
+    Probe(Entity),
     /// Walk toward a cell over several turns (interrupted when hostiles come into view).
     TravelTo(GridPos),
     /// Pick up an item lying on the actor's cell.

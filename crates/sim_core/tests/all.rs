@@ -46,6 +46,8 @@ mod simulation;
 mod social;
 #[path = "suite/stabilization.rs"]
 mod stabilization;
+#[path = "suite/v2_2_systems.rs"]
+mod v2_2_systems;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

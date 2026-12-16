@@ -144,11 +144,161 @@ pub fn injure_limb_or_meridian(world: &mut World, e: Entity) -> Option<(String, 
                         set_condition(world, e, hi, PartCondition::Severed);
                     }
                 }
+                drop_unusable_two_handers(world, e);
             }
             return Some((name, next_cond, true));
         }
     }
     injure_random_meridian(world, e).map(|(n, c)| (n, c, false))
+}
+
+/// External limb or meridian injury helpers for aimed combat strikes & high-realm regrowth.
+fn drop_unusable_two_handers(world: &mut World, e: Entity) {
+    let usable = world.get::<Body>(e).map_or(0, |b| b.usable_hand_count());
+    let to_drop: Vec<usize> = {
+        let Some(body) = world.get::<Body>(e) else { return };
+        body.parts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| {
+                let item = p.equipped?;
+                let req = crate::items::item_def(world, item).map_or(1, |d| d.hands_required as usize);
+                (req >= 2 && usable < req).then_some(i)
+            })
+            .collect()
+    };
+    for idx in to_drop {
+        drop_equipped_from_part(world, e, idx);
+    }
+}
+
+/// Aimed strike trauma against an external limb matching `kinds` (`arm`/`hand`, `legs`/`feet`, or `head`).
+pub fn injure_specific_part_kind(world: &mut World, e: Entity, kinds: &[&str]) -> Option<(String, PartCondition)> {
+    let candidates: Vec<usize> = {
+        let body = world.get::<Body>(e)?;
+        body.parts
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                !p.internal
+                    && kinds.contains(&p.kind.as_str())
+                    && match p.kind.as_str() {
+                        "head" | "body" => p.condition != PartCondition::Damaged && p.condition != PartCondition::Severed,
+                        _ => p.condition != PartCondition::Severed,
+                    }
+            })
+            .map(|(i, _)| i)
+            .collect()
+    };
+    if candidates.is_empty() {
+        return None;
+    }
+    let pick = *world.resource_mut::<SimRng>().pick_weighted(&candidates, |_| 1)?;
+    let (kind, id, next_cond) = {
+        let p = &world.get::<Body>(e)?.parts[pick];
+        let next = match p.condition {
+            PartCondition::Healthy | PartCondition::Blocked => PartCondition::Damaged,
+            PartCondition::Damaged | PartCondition::Severed => {
+                if matches!(p.kind.as_str(), "head" | "body") {
+                    PartCondition::Damaged
+                } else {
+                    PartCondition::Severed
+                }
+            }
+        };
+        (p.kind.clone(), p.id.clone(), next)
+    };
+    let name = set_condition(world, e, pick, next_cond)?;
+    if next_cond == PartCondition::Severed {
+        drop_equipped_from_part(world, e, pick);
+        if kind == "arm" {
+            let paired_hand = id.replace("_arm", "_hand");
+            let hand_idx = world.get::<Body>(e).and_then(|b| b.parts.iter().position(|p| p.id == paired_hand));
+            if let Some(hi) = hand_idx {
+                drop_equipped_from_part(world, e, hi);
+                set_condition(world, e, hi, PartCondition::Severed);
+            }
+        }
+        drop_unusable_two_handers(world, e);
+    }
+    Some((name, next_cond))
+}
+
+/// Aimed strike trauma against the lower dantian (`Healthy -> Blocked -> Damaged -> Severed`).
+pub fn injure_dantian(world: &mut World, e: Entity) -> Option<PartCondition> {
+    let idx = {
+        let dantian_kind = &world.resource::<ContentRegistry>().rules.dantian_kind;
+        let body = world.get::<Body>(e)?;
+        body.parts.iter().position(|p| &p.kind == dantian_kind && p.condition != PartCondition::Severed)?
+    };
+    let next = world.get::<Body>(e)?.parts[idx].condition.worse();
+    set_condition(world, e, idx, next)?;
+    if next == PartCondition::Severed && let Some(mut qi) = world.get_mut::<Qi>(e) {
+        qi.current = 0;
+    }
+    Some(next)
+}
+
+/// Regrow 1 severed external limb, prosthetic replacement, or severed internal meridian/dantian (Core Formation+ only).
+pub fn regrow_severed_limb(world: &mut World, e: Entity) -> Result<String, String> {
+    let order = {
+        let reg = world.resource::<ContentRegistry>();
+        world
+            .get::<Cultivation>(e)
+            .and_then(|c| reg.realms.get(&c.realm))
+            .map_or(0, |r| r.order)
+    };
+    if order < 3 {
+        return Err("Regrowing severed flesh requires Core Formation or higher cultivation.".to_string());
+    }
+    let orig_names: std::collections::BTreeMap<String, String> = {
+        let reg = world.resource::<ContentRegistry>();
+        world
+            .get::<CreatureKind>(e)
+            .and_then(|k| reg.creatures.get(&k.0))
+            .and_then(|c| c.body.as_ref())
+            .and_then(|bp| reg.body_plans.get(bp))
+            .map(|plan| plan.parts.iter().map(|p| (p.id.clone(), p.name.clone())).collect())
+            .unwrap_or_default()
+    };
+
+    let target_idx = {
+        let body = world.get::<Body>(e).ok_or("You have no body to regenerate.")?;
+        body.parts
+            .iter()
+            .position(|p| !p.internal && p.kind != "hand" && (p.condition == PartCondition::Severed || p.name.starts_with("prosthetic ")))
+            .or_else(|| body.parts.iter().position(|p| !p.internal && (p.condition == PartCondition::Severed || p.name.starts_with("prosthetic "))))
+            .or_else(|| body.parts.iter().position(|p| p.condition == PartCondition::Severed))
+            .ok_or("You have no severed limbs or ruined meridians in need of rebirth.")?
+    };
+
+    let restored_label = {
+        let mut body = world.get_mut::<Body>(e).expect("checked");
+        let (part_id, kind, orig_name) = {
+            let p = &body.parts[target_idx];
+            (p.id.clone(), p.kind.clone(), orig_names.get(&p.id).cloned().unwrap_or_else(|| p.name.clone()))
+        };
+        let mut primary = orig_name;
+        let part = &mut body.parts[target_idx];
+        part.condition = PartCondition::Healthy;
+        if part.name.starts_with("prosthetic ") {
+            part.name = primary.clone();
+        } else {
+            primary = part.name.clone();
+        }
+        if kind == "arm" {
+            let paired_hand = part_id.replace("_arm", "_hand");
+            if let Some(h) = body.parts.iter_mut().find(|p| p.id == paired_hand) {
+                h.condition = PartCondition::Healthy;
+                if let Some(orig_h) = orig_names.get(&paired_hand) {
+                    h.name = orig_h.clone();
+                }
+            }
+        }
+        primary
+    };
+    crate::cultivation::recompute_stats(world, e);
+    Ok(restored_label)
 }
 
 /// Heal damaged external limbs (`Damaged` -> `Healthy`), worst first.

@@ -580,7 +580,7 @@ pub fn spawn_child(world: &mut World, parent_a: Entity, parent_b: Entity, pos: G
         ),
         (BlocksMovement, Intent::default(), AutoTravel::default(), Viewshed::default(), ProperName),
         (body, Inventory { items: Vec::new(), capacity: def.carry_capacity }, Wallet::default(), persona, portrait),
-        (PersonalityTraits(chosen_traits), RomancePref::default(), Companion { leader: leader_id }),
+        (PersonalityTraits(chosen_traits), RomancePref::default(), Companion { leader: leader_id }, crate::skills::LearnedSkills::default()),
     ));
     if let Some(root) = root {
         e.insert(SpiritRoot(root));

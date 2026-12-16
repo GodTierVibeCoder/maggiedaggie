@@ -105,6 +105,7 @@ pub enum MenuCommand {
     OpenControls,
     WithdrawCurrency(sim_core::components::CurrencyKind),
     OpenPouchMenu,
+    BeginAimedAttack(Entity),
     Close,
 }
 
@@ -220,6 +221,7 @@ pub struct UiState {
     pub inventory_letters: Vec<Entity>,
     pub inventory_page: usize,
     pub inventory_pages: usize,
+    pub profile_tab: usize,
     pub victory_dismissed: bool,
     pub revision: u64,
 }
@@ -258,11 +260,32 @@ pub struct InventorySnapshot {
     pub rows: Vec<(String, u8)>,
 }
 
+pub const PROFILE_TABS: [&str; 6] = [
+    "1. Overview",
+    "2. Body & Meridians",
+    "3. Cultivation & Karma",
+    "4. Skills & Arts",
+    "5. Gear & Pouch",
+    "6. Bonds & Clan",
+];
+
+#[derive(Debug, Clone)]
+pub struct ProfileGauge {
+    pub label: String,
+    pub value_text: String,
+    pub ratio: f32,
+    pub slot: u8,
+}
+
 #[derive(Debug, Clone)]
 pub struct ProfileSnapshot {
     pub title: String,
     pub portrait_size: u32,
     pub portrait_rgba: Vec<u8>,
+    pub tabs: Vec<String>,
+    pub active_tab: usize,
+    pub can_probe: bool,
+    pub gauges: Vec<ProfileGauge>,
     pub lines: Vec<(String, u8)>,
     pub footer: String,
 }
@@ -287,7 +310,7 @@ pub const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t:
 pub const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
 pub const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";
 pub const HELP_TARGET: &str = "AIM  direction keys or mouse   Tab: next target   Enter / t / left-click: confirm   Esc / right-click: cancel";
-pub const HELP_PROFILE: &str = "PROFILE  Esc, f or click: close";
+pub const HELP_PROFILE: &str = "STATUS  1-6 or Tab: switch tabs   p: Probe aura   Esc, f or click: close";
 pub const HELP_MODAL: &str = "PANEL  Esc or click: close";
 
 pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
@@ -525,7 +548,10 @@ fn relation_line(who: &str, view: &sim_core::social::RelationView) -> String {
     line
 }
 
-pub fn build_profile(game: &mut Game, target: Entity) -> Option<ProfileSnapshot> {
+pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Option<ProfileSnapshot> {
+    use sim_core::components::PartCondition;
+    use sim_core::knowledge::*;
+
     let profile = game.sim.profile(target)?;
     let roles = game.palette_roles();
     let text = roles.ui_text.0;
@@ -539,110 +565,342 @@ pub fn build_profile(game: &mut Game, target: Entity) -> Option<ProfileSnapshot>
         .and_then(|img| Some((img.size, img.to_rgba(&game.sim.content().portrait_style.as_ref()?.palette))))
         .unwrap_or((0, Vec::new()));
 
+    let tab = active_tab.min(PROFILE_TABS.len() - 1);
+    let known = if profile.is_player { KNOW_ALL } else { profile.knowledge_bits };
+    let can_probe = !profile.is_player && (known & KNOW_ALL) != KNOW_ALL && profile.health.is_some();
+
     let mut title = capitalize(&profile.name);
     if profile.name != profile.species {
         title.push_str(&format!(", {}", profile.species));
     }
+    if !profile.is_player {
+        let count = count_known_sectors(known);
+        title.push_str(&format!("  [Intel {count}/{TOTAL_KNOWLEDGE_SECTORS}]"));
+    }
+
+    let gauge = |lbl: &str, vtxt: String, cur: f32, max: f32, slot: u8| ProfileGauge {
+        label: lbl.to_string(),
+        value_text: vtxt,
+        ratio: if max > 0.0 { (cur / max).clamp(0.0, 1.0) } else { 0.0 },
+        slot,
+    };
+
+    let mut gauges: Vec<ProfileGauge> = Vec::new();
     let mut lines: Vec<(String, u8)> = Vec::new();
-    if let Some(p) = profile.persona {
-        let span = profile.lifespan.map_or(String::new(), |l| format!(" (lifespan {l} yrs)"));
-        lines.push((format!("A {}-year-old {}{span}", p.age, p.sex.label()), text));
-    }
-    if !profile.traits.is_empty() {
-        let names: Vec<&str> = profile.traits.iter().map(|(n, _)| n.as_str()).collect();
-        lines.push((format!("Nature: {}", names.join(", ")), text));
-    }
-    if !profile.physiques.is_empty() {
-        let names: Vec<&str> = profile.physiques.iter().map(|(n, _)| n.as_str()).collect();
-        lines.push((format!("Physique & bloodline: {}", names.join(", ")), highlight));
-    }
-    if let Some((root, percent)) = &profile.spirit_root {
-        lines.push((format!("Spirit root: {root} ({percent}% cultivation speed)"), text));
-    }
-    if let Some((body_st, soul_st)) = &profile.three_paths {
-        lines.push((
-            format!("Three Paths: Body [{body_st}]   Soul [{soul_st}]   Karma: {:+}   Heart demon: {}", profile.karma, profile.heart_demon),
-            if profile.heart_demon >= 20 { danger } else { text },
-        ));
-    }
-    if !profile.daos.is_empty() {
-        let ds: Vec<String> = profile.daos.iter().map(|(n, v)| format!("{n} ({v})")).collect();
-        lines.push((format!("Dao insights: {}", ds.join(", ")), highlight));
-    }
-    let clan = game.sim.clan();
-    if !clan.name.is_empty() && profile.is_player {
-        lines.push((format!("Lineage: {} (Gen {})", clan.name, clan.generation), highlight));
-    }
-    if profile.companion {
-        lines.push(("Travels with you.".to_string(), highlight));
-    }
-    if let Some(stage) = &profile.stage {
-        lines.push((format!("Cultivation: {stage}"), text));
-    }
-    if let Some((hp, max)) = profile.health {
-        lines.push((format!("Health: {hp}/{max}   Armor: {}", profile.armor), text));
-    }
-    lines.push((format!("Weapon: {}", profile.weapon.clone().unwrap_or_else(|| "bare hands".to_string())), text));
-    lines.push((format!("Allegiance: {}", profile.faction.replace('_', " ")), dim));
-    if !profile.reputation.is_empty() {
-        let standing: Vec<String> = profile
-            .reputation
-            .iter()
-            .filter(|(_, v)| *v != 0)
-            .map(|(f, v)| format!("{} {:+}", f.replace('_', " "), v))
-            .collect();
-        if !standing.is_empty() {
-            lines.push((format!("Standing: {}", standing.join(", ")), highlight));
+
+    match tab {
+        0 => {
+            if let Some((hp, max)) = profile.health {
+                if (known & KNOW_REALM_HP) != 0 {
+                    gauges.push(gauge("Health", format!("{hp}/{max}"), hp as f32, max as f32, if hp * 3 <= max { danger } else { highlight }));
+                } else {
+                    gauges.push(gauge("Health", "???".to_string(), 1.0, 1.0, dim));
+                }
+            }
+            if let Some((qi, max_q)) = profile.qi
+                && (known & KNOW_REALM_HP) != 0
+            {
+                gauges.push(gauge("Spiritual Qi", format!("{qi}/{max_q}"), qi as f32, max_q as f32, highlight));
+            }
+            if let Some((cur_p, req_p)) = profile.progress
+                && (known & KNOW_REALM_HP) != 0
+            {
+                gauges.push(gauge("Stage Progress", format!("{cur_p}/{req_p}"), cur_p as f32, req_p as f32, text));
+            }
+            if let (Some(p), Some(span)) = (profile.persona, profile.lifespan) {
+                let known_span = (known & KNOW_REALM_HP) != 0;
+                gauges.push(if known_span {
+                    gauge("Age / Lifespan", format!("{}/{span} yrs", p.age), p.age as f32, span as f32, text)
+                } else {
+                    gauge("Age / Lifespan", format!("{} / ??? yrs", p.age), 0.2, 1.0, dim)
+                });
+            }
+
+            if let Some(p) = profile.persona {
+                let span = if (known & KNOW_REALM_HP) != 0 {
+                    profile.lifespan.map_or(String::new(), |l| format!(" (lifespan {l} yrs)"))
+                } else {
+                    " (lifespan ???)".to_string()
+                };
+                lines.push((format!("A {}-year-old {}{span}", p.age, p.sex.label()), text));
+            }
+            if !profile.traits.is_empty() {
+                if (known & KNOW_TRAITS) != 0 {
+                    let names: Vec<&str> = profile.traits.iter().map(|(n, _)| n.as_str()).collect();
+                    lines.push((format!("Nature: {}", names.join(", ")), text));
+                } else {
+                    lines.push(("Nature: ??? (chat or probe to learn their temperament)".to_string(), dim));
+                }
+            }
+            if (known & KNOW_ROOT_PHYSIQUE) != 0 {
+                if !profile.physiques.is_empty() {
+                    let names: Vec<&str> = profile.physiques.iter().map(|(n, _)| n.as_str()).collect();
+                    lines.push((format!("Physique & bloodline: {}", names.join(", ")), highlight));
+                }
+                if let Some((root, percent)) = &profile.spirit_root {
+                    lines.push((format!("Spirit root: {root} ({percent}% cultivation speed)"), text));
+                }
+            } else if profile.spirit_root.is_some() || !profile.physiques.is_empty() {
+                lines.push(("Spirit root & physique: ??? (hidden behind spiritual fog)".to_string(), dim));
+            }
+            if (known & KNOW_REALM_HP) != 0 {
+                if let Some(stage) = &profile.stage {
+                    lines.push((format!("Cultivation: {stage}"), text));
+                }
+                if let Some((hp, max)) = profile.health {
+                    lines.push((format!("Health: {hp}/{max}   Armor: {}   Speed: {}", profile.armor, profile.speed.unwrap_or(100)), text));
+                }
+            } else {
+                lines.push(("Cultivation & vitality: ??? (unfathomable aura — spar or Probe)".to_string(), dim));
+            }
+            if (known & KNOW_GEAR_WALLET) != 0 {
+                lines.push((format!("Weapon: {}   Pouch: {}", profile.weapon.clone().unwrap_or_else(|| "bare hands".to_string()), profile.wallet_short), text));
+            } else {
+                lines.push(("Armed gear & pouch: ???".to_string(), dim));
+            }
+            lines.push((format!("Allegiance: {}", profile.faction.replace('_', " ")), dim));
+            let clan = game.sim.clan();
+            if !clan.name.is_empty() && profile.is_player {
+                lines.push((format!("Lineage: {} (Gen {})", clan.name, clan.generation), highlight));
+            }
+            if profile.companion {
+                lines.push(("Travels with you.".to_string(), highlight));
+            }
+            if !profile.description.is_empty() {
+                lines.push((profile.description.clone(), dim));
+            }
+        }
+        1 => {
+            if (known & KNOW_MERIDIANS_WOUNDS) == 0 {
+                gauges.push(gauge("Meridian Flow", "???".to_string(), 0.5, 1.0, dim));
+                lines.push(("Meridians & body integrity are veiled (spar, bond, or Probe with P).".to_string(), dim));
+            } else {
+                gauges.push(gauge(
+                    "Qi Flow Capacity",
+                    format!("{}%", profile.qi_capacity_pct),
+                    profile.qi_capacity_pct as f32,
+                    100.0,
+                    if profile.qi_capacity_pct < 75 { danger } else { highlight },
+                ));
+                let (spd_d, acc_d) = profile.limb_penalties;
+                if spd_d != 0 || acc_d != 0 {
+                    lines.push((format!("Injury penalties: Speed {spd_d:+}   Accuracy {acc_d:+}"), danger));
+                }
+                if !profile.badges.is_empty() {
+                    let badges: Vec<String> = profile.badges.iter().map(|b| format!("[{b}]")).collect();
+                    lines.push((format!("Body marks & deviations: {}", badges.join(" ")), danger));
+                }
+                lines.push(("PAPER DOLL (External Limbs & Slots):".to_string(), highlight));
+                if profile.external_parts.is_empty() {
+                    lines.push(("  (no distinct physical limbs)".to_string(), dim));
+                } else {
+                    for (part, cond, eq) in &profile.external_parts {
+                        let gear = eq.as_deref().unwrap_or("-");
+                        let state = match cond {
+                            PartCondition::Healthy => "ok",
+                            PartCondition::Damaged => "CRIPPLED",
+                            PartCondition::Severed => "SEVERED",
+                            PartCondition::Blocked => "blocked",
+                        };
+                        let col = if matches!(cond, PartCondition::Damaged | PartCondition::Severed) { danger } else { text };
+                        lines.push((format!("  {part:<14} [{state:<8}]  {gear}"), col));
+                    }
+                }
+                lines.push((String::new(), text));
+                lines.push(("INTERNAL MERIDIANS & DANTIAN:".to_string(), highlight));
+                if profile.internal_parts.is_empty() {
+                    lines.push(("  (no spiritual meridian network)".to_string(), dim));
+                } else {
+                    for (part, cond) in &profile.internal_parts {
+                        let col = if *cond == PartCondition::Healthy { text } else { danger };
+                        lines.push((format!("  {part:<26} [{}]", cond.label()), col));
+                    }
+                }
+            }
+        }
+        2 => {
+            if (known & KNOW_REALM_HP) == 0 {
+                gauges.push(gauge("Cultivation", "???".to_string(), 0.5, 1.0, dim));
+                lines.push(("Cultivation state, karma, and heart demons remain hidden.".to_string(), dim));
+            } else {
+                if let Some((cur_p, req_p)) = profile.progress {
+                    gauges.push(gauge("Stage Progress", format!("{cur_p}/{req_p}"), cur_p as f32, req_p as f32, highlight));
+                }
+                gauges.push(gauge(
+                    "Pill Toxicity",
+                    format!("{}/100", profile.pill_toxicity),
+                    profile.pill_toxicity as f32,
+                    100.0,
+                    if profile.pill_toxicity >= 50 { danger } else { text },
+                ));
+                gauges.push(gauge(
+                    "Heart Demon",
+                    format!("{}/100", profile.heart_demon),
+                    profile.heart_demon as f32,
+                    100.0,
+                    if profile.heart_demon >= 25 { danger } else { text },
+                ));
+                let karma_norm = ((profile.karma.clamp(-100, 100) + 100) as f32) / 200.0;
+                gauges.push(ProfileGauge {
+                    label: "Karma Alignment".to_string(),
+                    value_text: format!("{:+} ({})", profile.karma, if profile.karma >= 15 { "Virtuous" } else if profile.karma <= -15 { "Demonic" } else { "Balanced" }),
+                    ratio: karma_norm,
+                    slot: if profile.karma < -15 { danger } else { highlight },
+                });
+                if let Some(stage) = &profile.stage {
+                    lines.push((format!("Qi Path Realm: {stage}"), highlight));
+                }
+                if let Some((m_name, elem)) = &profile.method {
+                    lines.push((format!("Cultivation Method: {m_name} ({elem})"), text));
+                }
+                if let Some((body_st, soul_st)) = &profile.three_paths {
+                    lines.push((format!("Three Paths: Body [{body_st}]   Soul [{soul_st}]"), text));
+                }
+                if (known & KNOW_ROOT_PHYSIQUE) != 0 {
+                    if let Some((root, pct)) = &profile.spirit_root {
+                        lines.push((format!("Spirit Root: {root} ({pct}% cultivation speed)"), text));
+                    }
+                    for (pname, pdesc) in &profile.physiques {
+                        lines.push((format!("Physique: {pname} — {pdesc}"), highlight));
+                    }
+                }
+                lines.push((format!("Pill Toxicity: {} (>=50 dulls healing/qi pills)", profile.pill_toxicity), if profile.pill_toxicity >= 50 { danger } else { dim }));
+                lines.push((format!("Heart Demon: {}   Spiritual Karma: {:+}", profile.heart_demon, profile.karma), if profile.heart_demon >= 25 { danger } else { text }));
+            }
+        }
+        3 => {
+            if (known & KNOW_SKILLS_ARTS) == 0 {
+                lines.push(("Learned proficiencies, Daos, and techniques are hidden (spar, train, or Probe).".to_string(), dim));
+            } else {
+                for (dao_name, pts) in &profile.daos {
+                    let lv = (*pts / 25).min(10);
+                    gauges.push(gauge(&format!("Dao: {dao_name}"), format!("{pts} pts (+{}%)", lv * 3), (*pts % 100) as f32, 100.0, highlight));
+                }
+                for (sname, lv, xp, next_xp, _) in &profile.skills {
+                    gauges.push(gauge(
+                        sname,
+                        format!("Lv {lv}/10 ({xp}/{next_xp})"),
+                        *xp as f32,
+                        *next_xp as f32,
+                        highlight,
+                    ));
+                }
+                lines.push(("AWAKENED LEARN-BY-DOING SKILLS:".to_string(), highlight));
+                if profile.skills.is_empty() {
+                    lines.push((format!("  None awakened yet — {} hidden skills awaken naturally through repeated practice!", profile.unawakened_skills), dim));
+                } else {
+                    for (sname, lv, xp, next_xp, desc) in &profile.skills {
+                        lines.push((format!("  {sname} Lv {lv}/10 ({xp}/{next_xp} xp) — {desc}"), text));
+                    }
+                    if profile.unawakened_skills > 0 {
+                        lines.push((format!("  ({} dormant skills still undiscovered through practice)", profile.unawakened_skills), dim));
+                    }
+                }
+                lines.push((String::new(), text));
+                lines.push(("KNOWN CULTIVATION TECHNIQUES:".to_string(), highlight));
+                if profile.techniques.is_empty() {
+                    lines.push(("  (none)".to_string(), dim));
+                } else {
+                    for (tname, qcost, note) in &profile.techniques {
+                        lines.push((format!("  {tname} ({qcost} qi) — {note}"), text));
+                    }
+                }
+            }
+        }
+        4 => {
+            if (known & KNOW_GEAR_WALLET) == 0 {
+                lines.push(("Carried relics, packs, and spirit-stone pouch are masked.".to_string(), dim));
+            } else {
+                if let Some((w, cap)) = profile.carry_load {
+                    gauges.push(gauge("Carry Load", format!("{w:.1}/{cap:.1}"), w, cap.max(1.0), if w > cap { danger } else { highlight }));
+                }
+                lines.push((format!("Currency Pouch (0.0 wt): {}", profile.wallet_short), highlight));
+                if profile.wallet_detail.is_empty() {
+                    lines.push(("  (no coins or stones stored)".to_string(), dim));
+                } else {
+                    for (cname, cnt) in &profile.wallet_detail {
+                        lines.push((format!("  {cnt}x {cname}"), text));
+                    }
+                }
+                lines.push((String::new(), text));
+                lines.push((format!("Primary Weapon: {}", profile.weapon.clone().unwrap_or_else(|| "bare hands".to_string())), text));
+                lines.push((format!("Total Armor: {}", profile.armor), text));
+                if !profile.carried_items.is_empty() {
+                    lines.push((String::new(), text));
+                    lines.push(("Carried Inventory:".to_string(), highlight));
+                    for item_s in &profile.carried_items {
+                        lines.push((format!("  - {item_s}"), text));
+                    }
+                }
+            }
+        }
+        _ => {
+            if let Some(view) = &profile.toward_player {
+                let op_norm = ((view.opinion.clamp(-100, 100) + 100) as f32) / 200.0;
+                gauges.push(ProfileGauge {
+                    label: "Attitude Toward You".to_string(),
+                    value_text: format!("{:+} ({})", view.opinion, opinion_word(view.opinion)),
+                    ratio: op_norm,
+                    slot: if view.opinion < 0 { danger } else { highlight },
+                });
+                lines.push((relation_line("Feels toward you", view), highlight));
+            } else if !profile.is_player {
+                lines.push(("Has no history with you.".to_string(), dim));
+            }
+            if let Some(needed) = profile.recruit_threshold {
+                let now = profile.toward_player.as_ref().map_or(0, |v| v.opinion);
+                let line = if now >= needed {
+                    "Would travel with you if asked.".to_string()
+                } else {
+                    format!("Would travel with you at opinion {needed:+} (now {now:+}).")
+                };
+                lines.push((line, dim));
+            }
+            if let Some(view) = &profile.from_player {
+                lines.push((relation_line("You feel", view), highlight));
+            }
+            let clan = game.sim.clan();
+            if !clan.name.is_empty() && profile.is_player {
+                lines.push((format!("Clan Lineage: {} (Generation {}, Rep {})", clan.name, clan.generation, clan.reputation), highlight));
+            }
+            if !profile.reputation.is_empty() {
+                let standing: Vec<String> = profile
+                    .reputation
+                    .iter()
+                    .filter(|(_, v)| *v != 0)
+                    .map(|(f, v)| format!("{} {:+}", f.replace('_', " "), v))
+                    .collect();
+                if !standing.is_empty() {
+                    lines.push((format!("Faction Standing: {}", standing.join(", ")), highlight));
+                }
+            }
+            if (known & KNOW_RELATIONS) == 0 && !profile.is_player {
+                lines.push(("Third-party ties & faction secrets: ??? (earn trust or Probe)".to_string(), dim));
+            } else if !profile.relations.is_empty() {
+                lines.push((if profile.is_player { "Your history:" } else { "Their history:" }.to_string(), highlight));
+                for (name, view) in &profile.relations {
+                    lines.push((format!("  {}", relation_line(name, view)), text));
+                }
+            }
         }
     }
-    if !profile.badges.is_empty() {
-        let badges: Vec<String> = profile.badges.iter().map(|b| format!("[{b}]")).collect();
-        lines.push((format!("Marks & wounds: {}", badges.join(" ")), danger));
+
+    if can_probe {
+        lines.push((String::new(), text));
+        lines.push(("Tip: Press (P) or click 'Probe Aura' to penetrate remaining ??? with Divine Sense.".to_string(), dim));
     }
-    if !profile.internal_parts.is_empty() {
-        use sim_core::components::PartCondition;
-        let total = profile.internal_parts.len();
-        let open = profile.internal_parts.iter().filter(|(_, c)| *c == PartCondition::Healthy).count();
-        let hurt: Vec<String> = profile
-            .internal_parts
-            .iter()
-            .filter(|(_, c)| *c != PartCondition::Healthy)
-            .map(|(name, c)| format!("{name} {}", c.label()))
-            .collect();
-        let mut line = format!("Meridians & dantian: {open}/{total} open");
-        if !hurt.is_empty() {
-            line.push_str(&format!(" - {}", hurt.join(", ")));
-        }
-        lines.push((line, if hurt.is_empty() { text } else { danger }));
-    }
-    if !profile.description.is_empty() {
-        lines.push((profile.description.clone(), dim));
-    }
-    lines.push((String::new(), text));
-    if let Some(view) = &profile.toward_player {
-        lines.push((relation_line("Feels toward you", view), highlight));
-    } else if !profile.is_player {
-        lines.push(("Has no history with you.".to_string(), dim));
-    }
-    if let Some(needed) = profile.recruit_threshold {
-        let now = profile.toward_player.as_ref().map_or(0, |v| v.opinion);
-        let line = if now >= needed {
-            "Would travel with you if asked.".to_string()
-        } else {
-            format!("Would travel with you at opinion {needed:+} (now {now:+}).")
-        };
-        lines.push((line, dim));
-    }
-    if let Some(view) = &profile.from_player {
-        lines.push((relation_line("You feel", view), highlight));
-    }
-    if !profile.relations.is_empty() {
-        lines.push((if profile.is_player { "Your history:" } else { "Their history:" }.to_string(), highlight));
-        for (name, view) in &profile.relations {
-            lines.push((format!("  {}", relation_line(name, view)), text));
-        }
-    }
-    Some(ProfileSnapshot { title, portrait_size, portrait_rgba, lines, footer: HELP_PROFILE.to_string() })
+
+    Some(ProfileSnapshot {
+        title,
+        portrait_size,
+        portrait_rgba,
+        tabs: PROFILE_TABS.iter().map(|s| s.to_string()).collect(),
+        active_tab: tab,
+        can_probe,
+        gauges,
+        lines,
+        footer: HELP_PROFILE.to_string(),
+    })
 }
 
 pub fn build_end_screen(game: &mut Game, ui: &UiState) -> Option<EndScreenSnapshot> {
@@ -1016,9 +1274,13 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             }
             let label = if c.hostile { format!("Attack {}", c.name) } else { format!("Attack {} (they are peaceful)", c.name) };
             items.push(MenuItem::new(label, MenuCommand::Act(Action::Attack(c.entity))));
+            items.push(MenuItem::new(format!("Aimed strike on {}...", c.name), MenuCommand::BeginAimedAttack(c.entity)));
         }
         if let Some(c) = creature {
-            items.push(MenuItem::new(format!("Profile of {}", c.name), MenuCommand::OpenProfile(c.entity)));
+            if !c.is_player && !c.dead {
+                items.push(MenuItem::new(format!("Probe aura of {} (Divine Sense)", c.name), MenuCommand::Act(Action::Probe(c.entity))));
+            }
+            items.push(MenuItem::new(format!("Status window of {}", c.name), MenuCommand::OpenProfile(c.entity)));
         }
         if tile == player.pos {
             for item in game.sim.items_at(tile).into_iter().take(5) {
@@ -1733,6 +1995,17 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 return;
             }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::BeginAimedAttack(target) => {
+            use sim_core::components::AimTarget;
+            let entries = vec![
+                MenuItem::new("Strike Arm (disarm / cripple) [2 qi]", MenuCommand::Act(Action::AimedAttack(target, AimTarget::Arm))),
+                MenuItem::new("Sweep Legs (cripple movement) [2 qi]", MenuCommand::Act(Action::AimedAttack(target, AimTarget::Legs))),
+                MenuItem::new("Crack Skull (daze + wall knockback) [2 qi]", MenuCommand::Act(Action::AimedAttack(target, AimTarget::Head))),
+                MenuItem::new("Shatter Lower Dantian (ruin qi) [4 qi]", MenuCommand::Act(Action::AimedAttack(target, AimTarget::Dantian))),
+                MenuItem::new("Cancel", MenuCommand::Close),
+            ];
             ui.menu = Some(ContextMenu::new(None, None, entries));
         }
         MenuCommand::Close => {}

@@ -829,6 +829,20 @@ impl XianluSim {
             d.set("title", GString::from(p.title.as_str()));
             d.set("portrait_size", p.portrait_size as i64);
             d.set("portrait_rgba", PackedByteArray::from(p.portrait_rgba.as_slice()));
+            d.set("active_tab", p.active_tab as i64);
+            d.set("can_probe", p.can_probe);
+            let tab_strs: Vec<GString> = p.tabs.iter().map(|s| GString::from(s.as_str())).collect();
+            d.set("tabs", PackedStringArray::from(tab_strs.as_slice()));
+            let mut gauges = Array::new();
+            for g in p.gauges {
+                let mut gd = Dictionary::new();
+                gd.set("label", GString::from(g.label.as_str()));
+                gd.set("value_text", GString::from(g.value_text.as_str()));
+                gd.set("ratio", g.ratio as f64);
+                gd.set("slot", g.slot as i64);
+                gauges.push(&gd);
+            }
+            d.set("gauges", gauges);
             d.set("footer", GString::from(p.footer.as_str()));
             let mut lines = Array::new();
             for (text, slot) in p.lines {

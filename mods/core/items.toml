@@ -710,3 +710,48 @@ value = 500
 material = "spirit_jade"
 socket_bonus_damage = 5
 socket_bonus_armor = 3
+
+[[item]]
+id = "heavy_iron_halberd"
+name = "spirit-iron pole halberd"
+sprite = "notched_dao"
+description = "A sweeping two-handed sect halberd that demands both unbroken hands to level cleanly."
+category = "weapon"
+glyph = "/"
+palette_index = 29
+weight = 6.0
+value = 75
+material = "iron"
+grade = "spirit"
+damage = [4, 9]
+equip = "hand"
+hands_required = 2
+durability = 90
+
+[[item]]
+id = "thousand_year_lotus"
+name = "thousand-year jade lotus"
+sprite = "lingzhi"
+description = "A translucent lotus bloom rooted in deep spirit veins, humming with living flesh-and-marrow vitality."
+category = "material"
+grade = "earth"
+glyph = "%"
+palette_index = 31
+weight = 0.2
+value = 120
+material = "spirit_jade"
+
+[[item]]
+id = "jade_lotus_rebirth_pill"
+name = "Nine-Turn Jade Lotus Rebirth Pill"
+sprite = "heaven_opening_pill"
+description = "An Earth-grade bone-and-meridian elixir. Requires Core Formation or higher qi to regrow severed flesh or sealed dantian."
+category = "pill"
+grade = "earth"
+glyph = "!"
+palette_index = 31
+weight = 0.1
+value = 260
+material = "spirit_jade"
+pill_toxicity = 14
+on_use = { verb = "swallow", heal = 18, mend_meridians = 2, regrow_limb = true, message = "emerald lotus warmth floods your broken vessels." }

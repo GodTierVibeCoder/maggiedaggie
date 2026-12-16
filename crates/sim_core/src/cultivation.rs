@@ -971,14 +971,18 @@ pub fn tick_tribulation(world: &mut World) {
         crate::surfaces::place_surface(world, p, SurfaceKind::Fire, Some(3));
     }
     for victim in &hit_targets {
+        let marrow_lv = crate::skills::skill_level(world, *victim, crate::skills::SkillId::ThunderMarrow) as i32;
+        let red_pct = (marrow_lv * 5).min(40);
+        let eff_dmg = ((dmg * (100 - red_pct)) / 100).max(1);
         let (who, is_player) = label(world, *victim);
         let msg = if is_player {
-            format!("Tribulation lightning strikes you for {dmg} damage!")
+            format!("Tribulation lightning strikes you for {eff_dmg} damage!")
         } else {
-            format!("Tribulation lightning strikes {} for {dmg} damage!", capitalize(&who))
+            format!("Tribulation lightning strikes {} for {eff_dmg} damage!", capitalize(&who))
         };
         push_log_seen(world, &[*victim], msg);
-        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: *victim, source: None, amount: dmg });
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: *victim, source: None, amount: eff_dmg });
+        crate::skills::practice(world, *victim, crate::skills::SkillId::ThunderMarrow, 1);
     }
     if hit_targets.is_empty() && !strikes.is_empty() {
         push_log(world, "A bolt of tribulation lightning shatters the stone beside you.");
@@ -1084,6 +1088,18 @@ pub fn technique_usable(world: &mut World, actor: Entity, slot: u8, target: Grid
             }
         }
         TechniqueEffect::Leap => {
+            let realm_order = world
+                .get::<Cultivation>(actor)
+                .and_then(|c| world.resource::<ContentRegistry>().realms.get(&c.realm))
+                .map_or(0, |r| r.order);
+            let severed_legs = world.get::<Body>(actor).is_some_and(|b| {
+                b.parts
+                    .iter()
+                    .any(|p| !p.internal && matches!(p.kind.as_str(), "legs" | "feet") && p.condition == PartCondition::Severed)
+            });
+            if severed_legs && realm_order < 3 {
+                return Err("You cannot leap with severed legs before reaching Core Formation flight!".to_string());
+            }
             if target == pos || pos.chebyshev(target) > tech.range {
                 return Err(format!("{} reaches {} cells.", tech.name, tech.range));
             }
@@ -1166,6 +1182,14 @@ fn technique_hit(world: &mut World, actor: Entity, victim: Entity, tech: &crate:
     } else {
         push_log_seen(world, &[actor, victim], format!("{tech_name} hits {victim_name} for {roll} damage!"));
         world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: victim, source: Some(actor), amount: roll });
+        if tech.dao.as_deref() == Some("thunder") {
+            crate::skills::practice(world, victim, crate::skills::SkillId::ThunderMarrow, 1);
+        }
+        if world.get::<DirectPlayerControl>(actor).is_some() {
+            crate::knowledge::reveal_to_player(world, victim, crate::knowledge::KNOW_REALM_HP | crate::knowledge::KNOW_GEAR_WALLET);
+        } else if crate::systems::witnessed(world, &[actor]) {
+            crate::knowledge::reveal_to_player(world, actor, crate::knowledge::KNOW_SKILLS_ARTS);
+        }
         if heavy_trauma && let Some((part, cond, ext)) = crate::meridians::injure_limb_or_meridian(world, victim) {
             let whose = if world.get::<DirectPlayerControl>(victim).is_some() {
                 "Your".to_string()

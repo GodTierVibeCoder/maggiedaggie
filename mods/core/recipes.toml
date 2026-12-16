@@ -93,3 +93,13 @@ description = "Fit articulated spirit-iron limbs around a beast core and spirit 
 inputs = [{ item = "spirit_iron_ore", count = 2 }, { item = "beast_core", count = 1 }, { item = "spirit_stone", count = 1 }]
 output = "bronze_puppet_core"
 min_realm = "body_tempering"
+
+[[recipe]]
+id = "refine_jade_lotus_rebirth_pill"
+name = "Refine Nine-Turn Jade Lotus Rebirth Pill"
+discipline = "alchemy"
+description = "Distill a thousand-year lotus and blood ginseng into an elixir capable of regrowing severed limbs at Core Formation+."
+inputs = [{ item = "thousand_year_lotus", count = 1 }, { item = "blood_ginseng", count = 1 }, { item = "mid_spirit_stone", count = 1 }]
+output = "jade_lotus_rebirth_pill"
+station = "bronze_pill_furnace"
+min_realm = "core_formation"

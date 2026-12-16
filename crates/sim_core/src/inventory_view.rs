@@ -116,13 +116,22 @@ impl Simulation {
             })
             .unwrap_or_default();
         let carried = inventory.map(|i| i.items.iter().filter_map(|e| self.item_view(*e)).collect()).unwrap_or_default();
+        let weapons = items::wielded_weapons(world, creature);
+        let weapon = match weapons.as_slice() {
+            [] => None,
+            [( _, n, d)] => Some((n.clone(), *d)),
+            many => {
+                let joined = many.iter().map(|(_, n, _)| n.as_str()).collect::<Vec<_>>().join(" + ");
+                Some((joined, many[0].2))
+            }
+        };
         Some(InventoryView {
             equipped,
             carried,
             weight: items::carried_weight(world, creature),
             capacity: items::effective_capacity(world, creature),
             armor: items::total_armor(world, creature),
-            weapon: items::wielded_weapon(world, creature).map(|(_, name, dmg)| (name, dmg)),
+            weapon,
         })
     }
 

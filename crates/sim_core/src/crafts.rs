@@ -235,6 +235,7 @@ fn craft_recipe(world: &mut World, actor: Entity, idx: u16) -> Result<(), String
         CraftDiscipline::Alchemy | CraftDiscipline::Talisman => crate::cultivation::gain_soul_exp(world, actor, 6),
         CraftDiscipline::Forging | CraftDiscipline::Puppetry => crate::cultivation::gain_body_exp(world, actor, 4),
     }
+    crate::skills::practice(world, actor, crate::skills::SkillId::FurnaceTamer, 1);
     let (who, is_player) = label(world, actor);
     let verb = if is_player { "craft" } else { "crafts" };
     push_log_seen(world, &[actor], format!("{} {verb} a {crafted_name}!", capitalize(&who)));
@@ -277,6 +278,7 @@ fn refine_item(world: &mut World, actor: Entity, item: Entity) -> Result<(), Str
         inst.refinement += 1;
     }
     crate::cultivation::gain_soul_exp(world, actor, 5);
+    crate::skills::practice(world, actor, crate::skills::SkillId::FurnaceTamer, 1);
     let name = crate::items::display_name(world, item);
     push_log_seen(world, &[actor], format!("Qi hammers impurities free: {name}!"));
     Ok(())
@@ -561,6 +563,7 @@ pub fn deploy_puppet(world: &mut World, actor: Entity, creature_id: &str) -> Res
                 body,
                 Inventory { items: Vec::new(), capacity: def.carry_capacity },
                 Companion { leader: owner_sid },
+                crate::skills::LearnedSkills::default(),
             ),
         ))
         .id();

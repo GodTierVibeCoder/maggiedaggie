@@ -353,6 +353,7 @@ impl Simulation {
             world.resource::<ContentRegistry>(),
         );
         world.insert_resource(world_state);
+        world.insert_resource(crate::knowledge::NpcKnowledge::default());
         let rules = world.resource::<ContentRegistry>().auto_collect.clone().unwrap_or_default();
         world.insert_resource(rules);
 
@@ -388,6 +389,7 @@ impl Simulation {
                 crate::interact::resolve_social_intent,
                 crate::family::resolve_family_intent,
                 crate::crafts::resolve_craft_intent,
+                crate::knowledge::resolve_probe_intent,
                 crate::explore::resolve_explore_intent,
                 resolve_intent,
                 process_events,
@@ -601,7 +603,7 @@ impl Simulation {
                 Vision { radius: def.sight_radius },
             ),
             (BlocksMovement, Intent::default(), AutoTravel::default(), Viewshed::default()),
-            (body, Inventory { items: Vec::new(), capacity: def.carry_capacity }, Wallet::default()),
+            (body, Inventory { items: Vec::new(), capacity: def.carry_capacity }, Wallet::default(), crate::skills::LearnedSkills::default()),
         ));
         if player_controlled {
             e.insert(DirectPlayerControl);

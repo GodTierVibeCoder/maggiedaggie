@@ -41,6 +41,7 @@ var drawn_ui_revision := -1
 var drawn_biome := ""
 var last_modal_title := ""
 var last_profile_title := ""
+var last_profile_tab := -1
 var last_hover_tile := Vector2i(-999, -999)
 
 var tiles := PackedByteArray()
@@ -83,6 +84,11 @@ var profile_frame: PanelContainer
 var profile_portrait: TextureRect
 var profile_no_portrait: Label
 var profile_title: Label
+var profile_probe_btn: Button
+var profile_tabs_box: HFlowContainer
+var profile_tab_btns: Array[Button] = []
+var profile_gauges_box: GridContainer
+var profile_gauge_cells: Array[Dictionary] = []
 var profile_scroll: ScrollContainer
 var profile_lines_box: VBoxContainer
 var profile_footer: Label
@@ -213,6 +219,7 @@ func _ready() -> void:
 	var permadeath := false
 	var load_save := false
 	var open_profile := false
+	var profile_tab_arg := -1
 	var skip_title := false
 	var screen_arg := ""
 
@@ -253,6 +260,11 @@ func _ready() -> void:
 			load_save = true
 		elif arg == "--profile":
 			open_profile = true
+		elif arg.begins_with("--profile-tab="):
+			profile_tab_arg = int(arg.trim_prefix("--profile-tab="))
+		elif arg == "--profile-tab" and idx + 1 < args.size():
+			idx += 1
+			profile_tab_arg = int(args[idx])
 		idx += 1
 
 	if mods_dir == "":
@@ -291,6 +303,9 @@ func _ready() -> void:
 			title_meta.text = "Startup error: %s" % err
 			return
 		_enter_playing()
+		if profile_tab_arg >= 0:
+			sim.trigger_ui_action("profile_tab:%d" % profile_tab_arg)
+			_refresh()
 	else:
 		_show_title_screen()
 		if screen_arg == "charcreate":
@@ -417,13 +432,13 @@ func _build_gameplay_hud() -> void:
 	inv_box.add_theme_constant_override("separation", 0)
 	inv_panel.add_child(inv_box)
 
-	# Profile panel (with ScrollContainer)
+	# Profile / Status window (6-tab Elin style with ScrollContainer & Visual Gauges)
 	profile_panel = _make_panel(12)
 	profile_panel.visible = false
-	profile_panel.anchor_left = 0.08
-	profile_panel.anchor_right = 0.92
-	profile_panel.anchor_top = 0.12
-	profile_panel.anchor_bottom = 0.86
+	profile_panel.anchor_left = 0.06
+	profile_panel.anchor_right = 0.94
+	profile_panel.anchor_top = 0.09
+	profile_panel.anchor_bottom = 0.89
 	ui_layer.add_child(profile_panel)
 	var phbox := HBoxContainer.new()
 	phbox.add_theme_constant_override("separation", 18)
@@ -451,10 +466,21 @@ func _build_gameplay_hud() -> void:
 	phbox.add_child(pvbox)
 
 	var phead := HBoxContainer.new()
+	phead.add_theme_constant_override("separation", 8)
 	pvbox.add_child(phead)
-	profile_title = _make_label(22)
+	profile_title = _make_label(20)
+	profile_title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	profile_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	profile_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	phead.add_child(profile_title)
+	profile_probe_btn = _make_button("Probe Aura (P)", 13, true)
+	profile_probe_btn.focus_mode = Control.FOCUS_NONE
+	profile_probe_btn.visible = false
+	profile_probe_btn.pressed.connect(func() -> void:
+		if sim != null:
+			sim.trigger_ui_action("profile_probe")
+	)
+	phead.add_child(profile_probe_btn)
 	profile_close_btn = _make_button("Close (Esc)", 13, false)
 	profile_close_btn.focus_mode = Control.FOCUS_NONE
 	profile_close_btn.pressed.connect(func() -> void:
@@ -462,6 +488,18 @@ func _build_gameplay_hud() -> void:
 			sim.key_input(KEY_ESCAPE, false)
 	)
 	phead.add_child(profile_close_btn)
+
+	profile_tabs_box = HFlowContainer.new()
+	profile_tabs_box.add_theme_constant_override("h_separation", 6)
+	profile_tabs_box.add_theme_constant_override("v_separation", 4)
+	pvbox.add_child(profile_tabs_box)
+
+	profile_gauges_box = GridContainer.new()
+	profile_gauges_box.columns = 2
+	profile_gauges_box.add_theme_constant_override("h_separation", 14)
+	profile_gauges_box.add_theme_constant_override("v_separation", 6)
+	profile_gauges_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pvbox.add_child(profile_gauges_box)
 
 	profile_scroll = ScrollContainer.new()
 	profile_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1672,16 +1710,101 @@ func _refresh_profile(bg_col: Color, panel_col: Color, hi_col: Color, dim_col: C
 	if not p.has("title"):
 		profile_panel.visible = false
 		last_profile_title = ""
+		last_profile_tab = -1
 		return
+	var text_col := _role("ui_text")
 	profile_panel.visible = true
 	_set_panel_bg(profile_panel, bg_col, hi_col)
 	_set_panel_bg(profile_frame, panel_col, dim_col)
 	var title_s := str(p.title)
-	if title_s != last_profile_title:
+	var active_tab := int(p.get("active_tab", 0))
+	if title_s != last_profile_title or active_tab != last_profile_tab:
 		last_profile_title = title_s
+		last_profile_tab = active_tab
 		profile_scroll.scroll_vertical = 0
 	profile_title.text = title_s
+	profile_title.add_theme_font_size_override("font_size", _scaled_font(20))
 	profile_title.add_theme_color_override("font_color", hi_col)
+
+	var can_probe := bool(p.get("can_probe", false))
+	profile_probe_btn.visible = can_probe
+	_restyle_button(profile_probe_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 13)
+	_restyle_button(profile_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
+
+	var tabs: PackedStringArray = p.get("tabs", PackedStringArray())
+	while profile_tab_btns.size() < tabs.size():
+		var idx := profile_tab_btns.size()
+		var tb := _make_button("", 12, false)
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.pressed.connect(func() -> void:
+			if sim != null:
+				sim.trigger_ui_action("profile_tab:%d" % idx)
+		)
+		profile_tabs_box.add_child(tb)
+		profile_tab_btns.append(tb)
+	for i in profile_tab_btns.size():
+		var tb := profile_tab_btns[i]
+		tb.visible = i < tabs.size()
+		if tb.visible:
+			tb.text = tabs[i]
+			_restyle_button(tb, bg_col, panel_col, hi_col, text_col, dim_col, i == active_tab, 12)
+
+	var gauges: Array = p.get("gauges", [])
+	profile_gauges_box.visible = not gauges.is_empty()
+	while profile_gauge_cells.size() < gauges.size():
+		var cell := VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_constant_override("separation", 2)
+		var hdr := HBoxContainer.new()
+		cell.add_child(hdr)
+		var lbl := _make_label(12)
+		lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hdr.add_child(lbl)
+		var val := _make_label(12)
+		val.autowrap_mode = TextServer.AUTOWRAP_OFF
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		hdr.add_child(val)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(0, 10)
+		bar.min_value = 0.0
+		bar.max_value = 1.0
+		bar.show_percentage = false
+		var bg_sb := StyleBoxFlat.new()
+		bg_sb.border_width_left = 1
+		bg_sb.border_width_right = 1
+		bg_sb.border_width_top = 1
+		bg_sb.border_width_bottom = 1
+		bar.add_theme_stylebox_override("background", bg_sb)
+		var fill_sb := StyleBoxFlat.new()
+		bar.add_theme_stylebox_override("fill", fill_sb)
+		cell.add_child(bar)
+		profile_gauges_box.add_child(cell)
+		profile_gauge_cells.append({ "box": cell, "lbl": lbl, "val": val, "bar": bar, "bg": bg_sb, "fill": fill_sb })
+
+	var cap_sz := _scaled_font(12)
+	for i in profile_gauge_cells.size():
+		var c: Dictionary = profile_gauge_cells[i]
+		var box := c.box as VBoxContainer
+		box.visible = i < gauges.size()
+		if box.visible:
+			var g: Dictionary = gauges[i]
+			var lbl := c.lbl as Label
+			var val := c.val as Label
+			var bar := c.bar as ProgressBar
+			var bg_sb := c.bg as StyleBoxFlat
+			var fill_sb := c.fill as StyleBoxFlat
+			lbl.text = str(g.get("label", ""))
+			lbl.add_theme_font_size_override("font_size", cap_sz)
+			lbl.add_theme_color_override("font_color", text_col)
+			val.text = str(g.get("value_text", ""))
+			val.add_theme_font_size_override("font_size", cap_sz)
+			val.add_theme_color_override("font_color", _slot_color(int(g.get("slot", 0))))
+			bar.value = clampf(float(g.get("ratio", 0.0)), 0.0, 1.0)
+			bg_sb.bg_color = bg_col.darkened(0.25)
+			bg_sb.border_color = dim_col
+			fill_sb.bg_color = _slot_color(int(g.get("slot", 0)))
 
 	var psize := int(p.get("portrait_size", 0))
 	var rgba: PackedByteArray = p.get("portrait_rgba", PackedByteArray())

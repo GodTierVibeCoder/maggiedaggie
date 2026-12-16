@@ -242,9 +242,18 @@ pub fn carried_weight(world: &World, actor: Entity) -> f32 {
 
 /// First equipped working item with `damage`, in body-part order: `(weapon entity, name, damage)`.
 pub fn wielded_weapon(world: &World, actor: Entity) -> Option<(Entity, String, IntRange)> {
-    let body = world.get::<Body>(actor)?;
-    body.equipped()
-        .find_map(|item| effective_damage(world, item, Some(actor)).map(|dmg| (item, display_name(world, item), dmg)))
+    wielded_weapons(world, actor).into_iter().next()
+}
+
+/// All equipped working weapons on non-severed parts in body-part order.
+pub fn wielded_weapons(world: &World, actor: Entity) -> Vec<(Entity, String, IntRange)> {
+    let Some(body) = world.get::<Body>(actor) else { return Vec::new() };
+    body.parts
+        .iter()
+        .filter(|p| !p.internal && p.condition != PartCondition::Severed)
+        .filter_map(|p| p.equipped)
+        .filter_map(|item| effective_damage(world, item, Some(actor)).map(|dmg| (item, display_name(world, item), dmg)))
+        .collect()
 }
 
 /// Total carry capacity including spatial storage pouches and jade rings.
@@ -403,12 +412,20 @@ fn validate_equip(world: &World, actor: Entity, item: Entity) -> Result<usize, S
     if !owns_in_inventory(world, actor, item) {
         return Err("You don't have that.".to_string());
     }
-    let Some(kind) = item_def(world, item).and_then(|d| d.equip.clone()) else {
+    let Some(def) = item_def(world, item) else {
         return Err(format!("You can't equip the {name}."));
     };
-    world
+    let Some(kind) = def.equip.clone() else {
+        return Err(format!("You can't equip the {name}."));
+    };
+    let hands_req = def.hands_required.max(1) as usize;
+    let body = world
         .get::<Body>(actor)
-        .and_then(|b| b.slot_for(&kind))
+        .ok_or_else(|| format!("You have no {kind} to equip the {name} on."))?;
+    if kind == "hand" && hands_req >= 2 && body.usable_hand_count() < hands_req {
+        return Err(format!("You need {hands_req} healthy hands to wield the {name}."));
+    }
+    body.slot_for(&kind)
         .ok_or_else(|| format!("You have no {kind} to equip the {name} on."))
 }
 
@@ -495,15 +512,51 @@ pub fn handle_equipped(world: &mut World, actor: Entity, item: Entity, part: usi
     if !owns_in_inventory(world, actor, item) {
         return;
     }
+    let hands_req = item_def(world, item).map_or(1, |d| d.hands_required as usize);
+    let kind_is_hand = item_def(world, item).and_then(|d| d.equip.as_deref()) == Some("hand");
     remove_from_inventory(world, actor, item);
-    let Some(mut body) = world.get_mut::<Body>(actor) else { return };
-    let Some(slot) = body.parts.get_mut(part) else { return };
-    let previous = slot.equipped.replace(item);
-    let part_name = slot.name.clone();
+    let mut extras_removed = Vec::new();
+    let (previous, part_name) = {
+        let Some(mut body) = world.get_mut::<Body>(actor) else { return };
+        if kind_is_hand && hands_req >= 2 {
+            // Two-handed weapons occupy all hands: stow anything held in other hands first.
+            for (idx, p) in body.parts.iter_mut().enumerate() {
+                if idx != part && p.kind == "hand" && let Some(extra) = p.equipped.take() {
+                    extras_removed.push(extra);
+                }
+            }
+        }
+        let Some(slot) = body.parts.get_mut(part) else { return };
+        (slot.equipped.replace(item), slot.name.clone())
+    };
+    if kind_is_hand && hands_req == 1 {
+        let two_hander_slots: Vec<usize> = world
+            .get::<Body>(actor)
+            .map(|b| {
+                b.parts
+                    .iter()
+                    .enumerate()
+                    .filter(|(idx, p)| {
+                        *idx != part
+                            && p.kind == "hand"
+                            && p.equipped.is_some_and(|e| item_def(world, e).is_some_and(|d| d.hands_required >= 2))
+                    })
+                    .map(|(idx, _)| idx)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(mut body) = world.get_mut::<Body>(actor) {
+            for idx in two_hander_slots {
+                if let Some(e) = body.parts[idx].equipped.take() {
+                    extras_removed.push(e);
+                }
+            }
+        }
+    }
 
     let (who, is_player) = label(world, actor);
     let their = possessive(world, actor);
-    if let Some(old) = previous {
+    for old in previous.into_iter().chain(extras_removed) {
         add_to_inventory(world, actor, old);
         let old_name = item_name(world, old);
         push_log_seen(world, &[actor], format!("{} {} the {old_name}.", capitalize(&who), verb(is_player, "put away", "puts away")));
@@ -621,6 +674,26 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
             return Err(format!("You have no severed {kind} to fit the {name} on."));
         }
     }
+    if let Some(effect) = &def.on_use
+        && effect.regrow_limb
+    {
+        let order = {
+            let reg = world.resource::<ContentRegistry>();
+            world
+                .get::<Cultivation>(actor)
+                .and_then(|c| reg.realms.get(&c.realm))
+                .map_or(0, |r| r.order)
+        };
+        if order < 3 {
+            return Err("Regrowing severed flesh requires Core Formation or higher cultivation.".to_string());
+        }
+        let needs_regrowth = world.get::<Body>(actor).is_some_and(|b| {
+            b.parts.iter().any(|p| p.condition == PartCondition::Severed || p.name.starts_with("prosthetic "))
+        });
+        if !needs_regrowth {
+            return Err("You have no severed limbs or ruined meridians in need of rebirth.".to_string());
+        }
+    }
     if let Some(method) = &def.teaches_method
         && world.get::<Cultivation>(actor).is_some_and(|c| c.method.as_ref() == Some(method))
         && def.teaches_technique.is_none()
@@ -691,13 +764,16 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             if tox_now >= 50 {
                 dulled = true;
             }
-            let new_tox = tox_now + def.pill_toxicity;
+            let resist = crate::skills::skill_level(world, actor, crate::skills::SkillId::PoisonStomach) as u32 / 2;
+            let added = def.pill_toxicity.saturating_sub(resist).max(1);
+            let new_tox = tox_now + added;
             match world.get_mut::<PillToxicity>(actor) {
                 Some(mut t) => t.0 = new_tox,
                 None => {
                     world.entity_mut(actor).insert(PillToxicity(new_tox));
                 }
             }
+            crate::skills::practice(world, actor, crate::skills::SkillId::PoisonStomach, 1);
         }
         let eff_heal = if dulled && effect.heal > 0 { (effect.heal / 2).max(1) } else { effect.heal };
         let eff_qi = if dulled && effect.qi > 0 { (effect.qi / 2).max(1) } else { effect.qi };
@@ -757,6 +833,11 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             && let Ok(part_name) = crate::meridians::fit_prosthetic(world, actor, kind)
         {
             text.push_str(&format!(" ({part_name} fitted!)"));
+        }
+        if effect.regrow_limb
+            && let Ok(part_name) = crate::meridians::regrow_severed_limb(world, actor)
+        {
+            text.push_str(&format!(" ({part_name} regrown!)"));
         }
         if effect.clear_heart_demon > 0
             && let Some(mut cult) = world.get_mut::<Cultivation>(actor)

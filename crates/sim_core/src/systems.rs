@@ -470,6 +470,17 @@ pub fn resolve_intent(
                 }
             }
         },
+        Action::AimedAttack(target, aim) => match occupants.get(target) {
+            Ok((_, tpos, ..)) if tpos.chebyshev(pos) <= 1 && target != actor => {
+                queue.push(SimEvent::AimedAttackAttempt { attacker: actor, target, aim });
+                outcome.spent = true;
+            }
+            _ => {
+                if is_player {
+                    log.push(time.ticks, "There is nothing adjacent there to strike.");
+                }
+            }
+        },
         Action::TravelTo(goal) => {
             if map.is_walkable(goal) && goal != pos {
                 travel.0 = Some(goal);
@@ -526,6 +537,7 @@ pub fn resolve_intent(
         | Action::CommuneSpirit(_)
         | Action::HarvestCrop(_)
         | Action::WithdrawCurrency(_)
+        | Action::Probe(_)
         | Action::UseTeleportArray => {}
     }
 }
@@ -539,6 +551,18 @@ pub fn process_events(world: &mut World) {
                     *pos = to;
                 }
                 items::absorb_ground_currency(world, entity, to);
+                if matches!(world.resource::<GameTime>().time_of_day(), TimeOfDay::Dusk | TimeOfDay::Night)
+                    && world.get::<crate::skills::LearnedSkills>(entity).is_some()
+                {
+                    let my_fac = world.get::<Faction>(entity).map(|f| f.0.clone()).unwrap_or_default();
+                    let near_hostile = {
+                        let mut q = world.query_filtered::<(&GridPos, &Faction), (With<HostileAi>, Without<Dead>)>();
+                        q.iter(world).any(|(p, f)| f.0 != my_fac && p.chebyshev(to) <= 10)
+                    };
+                    if near_hostile {
+                        crate::skills::practice(world, entity, crate::skills::SkillId::BreathStealth, 1);
+                    }
+                }
             }
             SimEvent::ItemPickedUp { actor, item } => items::handle_picked_up(world, actor, item),
             SimEvent::ItemDropped { actor, item } => items::handle_dropped(world, actor, item),
@@ -549,7 +573,8 @@ pub fn process_events(world: &mut World) {
             SimEvent::Meditated { actor } => cultivation::handle_meditated(world, actor),
             SimEvent::BreakthroughAttempted { actor } => cultivation::handle_breakthrough(world, actor),
             SimEvent::TechniqueUsed { actor, slot, target } => cultivation::handle_technique(world, actor, slot, target),
-            SimEvent::AttackAttempt { attacker, target } => handle_attack(world, attacker, target),
+            SimEvent::AttackAttempt { attacker, target } => handle_attack(world, attacker, target, None),
+            SimEvent::AimedAttackAttempt { attacker, target, aim } => handle_attack(world, attacker, target, Some(aim)),
             SimEvent::Damage { target, source, amount } => handle_damage(world, target, source, amount),
             SimEvent::Died { entity, killer } => handle_death(world, entity, killer),
             SimEvent::Message(text) => push_log(world, text),
@@ -608,11 +633,28 @@ pub(crate) fn push_log_seen(world: &mut World, who: &[Entity], text: impl Into<S
     }
 }
 
-fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
+fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Option<AimTarget>) {
     if !is_alive(world, attacker) || !is_alive(world, target) {
         return;
     }
     let Some(combat) = world.get::<Combat>(attacker).copied() else { return };
+    if let Some(aim_part) = aim {
+        let cost = aim_part.qi_cost();
+        if let Some((cur_qi, has_max)) = world.get::<Qi>(attacker).map(|q| (q.current, q.max > 0))
+            && has_max
+        {
+            if cur_qi < cost {
+                if world.get::<DirectPlayerControl>(attacker).is_some() {
+                    push_log(world, format!("Not enough qi for aimed {} strike ({cur_qi}/{cost}).", aim_part.label()));
+                }
+                return;
+            }
+            if let Some(mut qi) = world.get_mut::<Qi>(attacker) {
+                qi.current -= cost;
+            }
+        }
+    }
+
     // People remember who attacked them; peaceful folk fight back; betrayal & harm spread.
     let was_bonded = if let (Some(aid), Some(tid)) = (world.get::<StableId>(attacker).copied(), world.get::<StableId>(target).copied()) {
         world.resource::<crate::social::SocialGraph>().get(tid, aid).is_some_and(|r| {
@@ -641,58 +683,242 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
         let (a_name, _) = label(world, attacker);
         push_log_seen(world, &[target], format!("{} turns on {a_name}!", capitalize(&t_name)));
     }
+    if world.get::<DirectPlayerControl>(attacker).is_some() {
+        crate::knowledge::reveal_to_player(world, target, crate::knowledge::KNOW_REALM_HP | crate::knowledge::KNOW_GEAR_WALLET);
+    }
+
     let (a_name, a_is_player) = label(world, attacker);
     let (t_name, _) = label(world, target);
-    let weapon = items::wielded_weapon(world, attacker);
-    let damage = weapon.as_ref().map_or(combat.damage, |(_, _, dmg)| *dmg);
+    let weapons = items::wielded_weapons(world, attacker);
+    let multi_wield = aim.is_none() && weapons.len() >= 2;
+    let dw_lv = crate::skills::skill_level(world, attacker, crate::skills::SkillId::DualWielding);
+    let iron_fist_lv = crate::skills::skill_level(world, attacker, crate::skills::SkillId::IronFist);
+    let one_arm_lv = crate::skills::skill_level(world, attacker, crate::skills::SkillId::OneArmedBalance);
+    let heavy_lv = crate::skills::skill_level(world, attacker, crate::skills::SkillId::HeavyImpact);
+    let has_severed_arm = world.get::<Body>(attacker).is_some_and(|b| {
+        b.parts
+            .iter()
+            .any(|p| !p.internal && matches!(p.kind.as_str(), "arm" | "hand") && p.condition == PartCondition::Severed)
+    });
+
+    // Deadpan systemic quirk: an awakened primary Artifact Spirit can grow jealous of sharing grips!
+    let mut jealous_offhand_penalty = 0i32;
+    if multi_wield
+        && let Some(spirit_sid) = world.get::<ItemInstance>(weapons[0].0).and_then(|i| i.spirit_id)
+        && let Some(att_sid) = world.get::<StableId>(attacker).copied()
+    {
+        let now = world.resource::<GameTime>().ticks;
+        let fade = world.resource::<ContentRegistry>().rules.memory_fade_ticks;
+        let op = world
+            .resource::<crate::social::SocialGraph>()
+            .get(StableId(spirit_sid), att_sid)
+            .map_or(0, |r| r.opinion(now, fade));
+        if op < 60 && world.resource_mut::<SimRng>().chance(15) {
+            jealous_offhand_penalty = -5;
+            push_log_seen(world, &[attacker], format!("Your blood-bound {} hums coldly at sharing your grip.", weapons[0].1));
+        }
+    }
+
+    let strikes: Vec<(Option<Entity>, Option<String>, crate::content::IntRange, i32, u32)> = if weapons.is_empty() {
+        let acc_bonus = if iron_fist_lv >= 1 { iron_fist_lv as i32 * 2 } else { 0 };
+        let dmg_bonus = if iron_fist_lv >= 1 { iron_fist_lv as i32 / 2 } else { 0 };
+        let dmg = crate::content::IntRange { min: combat.damage.min + dmg_bonus, max: combat.damage.max + dmg_bonus };
+        vec![(None, None, dmg, acc_bonus, 100)]
+    } else if multi_wield {
+        weapons
+            .iter()
+            .enumerate()
+            .map(|(idx, (e, name, dmg))| {
+                if idx == 0 {
+                    let acc_mod = if dw_lv == 0 { -18 } else { (-18 + dw_lv as i32 * 2).min(4) };
+                    (Some(*e), Some(name.clone()), *dmg, acc_mod, 100)
+                } else {
+                    let extra_arm_pen = if idx >= 2 && dw_lv < 6 { -10 } else { 0 };
+                    let acc_mod = (if dw_lv == 0 { -32 } else { (-32 + dw_lv as i32 * 3).min(0) }) + extra_arm_pen + jealous_offhand_penalty;
+                    let dmg_pct = if dw_lv == 0 { 50 } else { (50 + dw_lv as u32 * 5).min(100) };
+                    (Some(*e), Some(name.clone()), *dmg, acc_mod, dmg_pct)
+                }
+            })
+            .collect()
+    } else {
+        let (e, name, dmg) = &weapons[0];
+        let mut acc_mod = 0i32;
+        let mut dmg_mod = *dmg;
+        if has_severed_arm && one_arm_lv >= 1 {
+            acc_mod += one_arm_lv as i32 * 2;
+            let b = one_arm_lv as i32 / 3;
+            dmg_mod.min += b;
+            dmg_mod.max += b;
+        }
+        vec![(Some(*e), Some(name.clone()), dmg_mod, acc_mod, 100)]
+    };
+
     let armor = items::total_armor(world, target);
     let body_strike = world.get::<ThreePaths>(attacker).map_or(0, |p| p.body_stage as i32);
     let target_max_hp = world.get::<Health>(target).map_or(20, |h| h.max);
+    let aim_penalty = aim.map_or(0, AimTarget::acc_penalty);
+    let mut dealt_damage = false;
 
-    let (hit, amount, heavy_trauma) = {
-        let mut rng = world.resource_mut::<SimRng>();
-        let hit = rng.chance(combat.accuracy);
-        let roll = rng.range_inclusive(damage.min, damage.max) + body_strike;
-        let amount = (roll - armor).max(0);
-        let heavy = hit && amount >= (target_max_hp * 35 / 100).max(6) && rng.chance(25);
-        (hit, amount, heavy)
-    };
-
-    let with = match &weapon {
-        Some((_, name, _)) => format!(" with {} {name}", if a_is_player { "your" } else { "its" }),
-        None => String::new(),
-    };
-    let attacker_text = capitalize(&a_name);
-    if hit {
-        // Blows wear the weapon that lands them and the armor that absorbs them.
-        if let Some((weapon_entity, _, _)) = &weapon {
-            items::wear_and_report(world, attacker, *weapon_entity);
+    for (w_entity, w_name, damage, acc_mod, dmg_pct) in strikes {
+        if !is_alive(world, target) {
+            break;
         }
-        for piece in items::armor_pieces(world, target) {
-            items::wear_and_report(world, target, piece);
+        let effective_acc = (combat.accuracy as i32 + acc_mod + aim_penalty).clamp(5, 100) as u32;
+        let (hit, amount, heavy_trauma) = {
+            let mut rng = world.resource_mut::<SimRng>();
+            let hit = rng.chance(effective_acc);
+            let roll = rng.range_inclusive(damage.min, damage.max) + body_strike;
+            let scaled = if dmg_pct == 100 { roll } else { (roll * dmg_pct as i32 + 50) / 100 };
+            let amount = (scaled - armor).max(0);
+            let heavy = hit && amount >= (target_max_hp * 35 / 100).max(6) && rng.chance(25);
+            (hit, amount, heavy)
+        };
+
+        let with = match &w_name {
+            Some(name) => format!(" with {} {name}", if a_is_player { "your" } else { "its" }),
+            None => String::new(),
+        };
+        let attacker_text = capitalize(&a_name);
+        if hit {
+            if let Some(we) = w_entity {
+                items::wear_and_report(world, attacker, we);
+            }
+            for piece in items::armor_pieces(world, target) {
+                items::wear_and_report(world, target, piece);
+            }
+        }
+        if !hit {
+            let verb = if a_is_player { "miss" } else { "misses" };
+            push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}."));
+        } else if amount == 0 {
+            let verb = if a_is_player { "hit" } else { "hits" };
+            push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with}, but the blow glances off."));
+        } else {
+            dealt_damage = true;
+            cultivation::gain_body_exp(world, attacker, 2);
+            cultivation::gain_body_exp(world, target, 2);
+            let verb = if a_is_player { "hit" } else { "hits" };
+            let aim_note = aim.map_or_else(String::new, |a| format!(" (aimed at {})", a.label()));
+            push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with}{aim_note} for {amount} damage."));
+            world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount });
+
+            if let Some(aim_part) = aim {
+                resolve_aimed_effect(world, attacker, target, aim_part, amount);
+            } else {
+                if heavy_trauma && let Some((part, cond, ext)) = crate::meridians::injure_limb_or_meridian(world, target) {
+                    let whose = if world.get::<DirectPlayerControl>(target).is_some() {
+                        "Your".to_string()
+                    } else {
+                        format!("{}'s", capitalize(&t_name))
+                    };
+                    let suffix = if ext && cond == PartCondition::Damaged { "crippled" } else { cond.label() };
+                    push_log_seen(world, &[attacker, target], format!("{whose} {part} is {suffix}!"));
+                }
+                let do_kb = (amount >= (target_max_hp * 45 / 100).max(10) && body_strike >= 2)
+                    || (heavy_lv >= 1 && world.resource_mut::<SimRng>().chance(heavy_lv as u32 * 4));
+                if do_kb {
+                    knockback_entity(world, attacker, target, amount + body_strike + heavy_lv as i32, false);
+                }
+            }
         }
     }
-    if !hit {
-        let verb = if a_is_player { "miss" } else { "misses" };
-        push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}."));
-    } else if amount == 0 {
-        let verb = if a_is_player { "hit" } else { "hits" };
-        push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with}, but the blow glances off."));
-    } else {
-        cultivation::gain_body_exp(world, attacker, 2);
-        cultivation::gain_body_exp(world, target, 2);
-        let verb = if a_is_player { "hit" } else { "hits" };
-        push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with} for {amount} damage."));
-        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount });
-        if heavy_trauma && let Some((part, cond, ext)) = crate::meridians::injure_limb_or_meridian(world, target) {
-            let whose = if world.get::<DirectPlayerControl>(target).is_some() {
-                "Your".to_string()
-            } else {
-                format!("{}'s", capitalize(&t_name))
-            };
-            let suffix = if ext && cond == PartCondition::Damaged { "crippled" } else { cond.label() };
-            push_log_seen(world, &[attacker, target], format!("{whose} {part} is {suffix}!"));
+
+    if dealt_damage {
+        if multi_wield {
+            crate::skills::practice(world, attacker, crate::skills::SkillId::DualWielding, 1);
+        } else if weapons.is_empty() {
+            crate::skills::practice(world, attacker, crate::skills::SkillId::IronFist, 1);
+        } else if has_severed_arm {
+            crate::skills::practice(world, attacker, crate::skills::SkillId::OneArmedBalance, 1);
         }
+    }
+}
+
+fn resolve_aimed_effect(world: &mut World, attacker: Entity, target: Entity, aim: AimTarget, amount: i32) {
+    let (t_name, _) = label(world, target);
+    let whose = if world.get::<DirectPlayerControl>(target).is_some() {
+        "Your".to_string()
+    } else {
+        format!("{}'s", capitalize(&t_name))
+    };
+    match aim {
+        AimTarget::Arm if amount >= 2 && world.resource_mut::<SimRng>().chance(65) => {
+            if let Some((part, cond)) = crate::meridians::injure_specific_part_kind(world, target, &["arm", "hand"]) {
+                let suffix = if cond == PartCondition::Damaged { "crippled" } else { cond.label() };
+                push_log_seen(world, &[attacker, target], format!("Targeted strike! {whose} {part} is {suffix}!"));
+            }
+        }
+        AimTarget::Legs if amount >= 2 && world.resource_mut::<SimRng>().chance(70) => {
+            if let Some((part, cond)) = crate::meridians::injure_specific_part_kind(world, target, &["legs", "feet"]) {
+                let suffix = if cond == PartCondition::Damaged { "crippled" } else { cond.label() };
+                push_log_seen(world, &[attacker, target], format!("Sweep strike! {whose} {part} is {suffix}!"));
+            }
+        }
+        AimTarget::Head if amount >= 2 => {
+            if world.resource_mut::<SimRng>().chance(40)
+                && let Some((part, _)) = crate::meridians::injure_specific_part_kind(world, target, &["head"])
+            {
+                push_log_seen(world, &[attacker, target], format!("Ringing blow leaves {whose} {part} concussed!"));
+            }
+            knockback_entity(world, attacker, target, amount + 6, true);
+        }
+        AimTarget::Dantian if amount >= 3 && world.resource_mut::<SimRng>().chance(60) => {
+            if let Some(cond) = crate::meridians::injure_dantian(world, target) {
+                if cond == PartCondition::Severed {
+                    push_log_seen(
+                        world,
+                        &[attacker, target],
+                        format!("{whose} lower dantian shatters — their cultivation qi scatters to the winds!"),
+                    );
+                } else {
+                    push_log_seen(world, &[attacker, target], format!("{whose} lower dantian is {}!", cond.label()));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Push `target` 1 tile away from `attacker`, smashing through destructible interior walls under heavy impact.
+pub fn knockback_entity(world: &mut World, attacker: Entity, target: Entity, force: i32, forced_slam: bool) {
+    if !is_alive(world, target) {
+        return;
+    }
+    let (Some(apos), Some(tpos)) = (world.get::<GridPos>(attacker).copied(), world.get::<GridPos>(target).copied()) else {
+        return;
+    };
+    let Some(dir) = Direction::toward(apos, tpos) else { return };
+    let dest = tpos.step(dir);
+    let occupied = {
+        let mut q = world.query_filtered::<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>();
+        q.iter(world).any(|(e, p)| e != target && *p == dest)
+    };
+    let (w, h, tile) = {
+        let map = world.resource::<TileMap>();
+        if !map.in_bounds(dest) {
+            return;
+        }
+        (map.width(), map.height(), map.get(dest))
+    };
+    let (t_name, _) = label(world, target);
+    if tile.is_walkable() && !occupied {
+        if let Some(mut p) = world.get_mut::<GridPos>(target) {
+            *p = dest;
+        }
+        crate::skills::practice(world, attacker, crate::skills::SkillId::HeavyImpact, 1);
+        push_log_seen(world, &[attacker, target], format!("The force knocks {} backward!", t_name));
+    } else if tile == Tile::Wall && dest.x > 0 && dest.y > 0 && dest.x + 1 < w && dest.y + 1 < h && (forced_slam || force >= 10) {
+        world.resource_mut::<TileMap>().set(dest, Tile::Floor);
+        if let Some(mut p) = world.get_mut::<GridPos>(target) {
+            *p = dest;
+        }
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount: 4 });
+        crate::skills::practice(world, attacker, crate::skills::SkillId::HeavyImpact, 2);
+        push_log_seen(
+            world,
+            &[attacker, target],
+            format!("{} crashes straight through the wall in a shower of splinters and dust!", capitalize(&t_name)),
+        );
     }
 }
 
@@ -702,7 +928,12 @@ fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amou
     }
     let Some(mut health) = world.get_mut::<Health>(target) else { return };
     health.current -= amount.max(0);
-    if health.current <= 0 {
+    let low_hp = health.current > 0 && health.current * 100 <= health.max * 35;
+    let dead = health.current <= 0;
+    if low_hp && amount > 0 {
+        crate::skills::practice(world, target, crate::skills::SkillId::ScarBody, 1);
+    }
+    if dead {
         world.resource_mut::<EventQueue>().push(SimEvent::Died { entity: target, killer: source });
     }
 }
@@ -717,6 +948,11 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
         cultivation::grant_insight(world, killer, entity);
         crate::social::propagate_harm(world, killer, entity, true);
         grant_rescue_gratitude(world, killer, entity);
+        let is_beast_or_guardian = world.get::<Faction>(entity).is_some_and(|f| f.0 == "beasts")
+            || world.get::<crate::dungeon::RealmGuardian>(entity).is_some();
+        if is_beast_or_guardian {
+            crate::skills::practice(world, killer, crate::skills::SkillId::OrganButchery, 1);
+        }
     }
     crate::dungeon::on_creature_death(world, entity, killer);
     let (name, is_player) = label(world, entity);

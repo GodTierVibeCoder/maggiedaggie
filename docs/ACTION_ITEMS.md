@@ -188,26 +188,39 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Zero-bloat Procedural Synth SFX (`AudioCue` queue in `frontend` → Godot `sfx.gd` synthesizing `AudioStreamWAV` tones in memory on `Settings` SFX Volume bus; `sim_core` stays 100% audio-free)
 - [ ] Modular Godot `.tscn` UI scenes & typed `serde_json` view-model bridge (incremental alongside `V2.2`)
 
-### V2.2 — Elin-Style Multi-Tab Status Window & Multi-Vector NPC Information Fog
-- [ ] 6-tab visual *Elin*-style `StatusWindow` (`Character & Stats`, `Body, Paper-Doll & Meridians`, `Cultivation, Feng Shui & Karma`, `Techniques & Dao XP Bars`, `Inventory & Wallet`, `Social, Clan & Nemeses`) with gauges for HP, Qi, Stage Progress, Pill Toxicity, Heart Demon, and Bipolar Karma
-- [ ] Multi-vector Progressive NPC Knowledge (`NpcKnowledge` bitmask + Divine Sense): strangers hide Realm/HP (when stronger), Spirit Root, Physique, Traits, Meridians, Techniques, Relics, and Loyalty as `???` until unlocked via Soul Divine Sense (passive superiority or risky active `Action::Probe`), combat/sparring, trust tiers, teahouse info-brokers, or appraisal relics
+### V2.2 — Elin-Style Multi-Tab Status Window, NpcKnowledge Fog, Emergent Skills, Aimed Strikes & Limb Regrowth
+- [x] 6-tab visual *Elin*-style `StatusWindow` (`Overview`, `Body & Meridians`, `Cultivation & Karma`, `Skills & Arts`, `Gear & Pouch`, `Bonds & Clan`) with visual gauges for HP, Qi, Stage Progress, Pill Toxicity, Heart Demon, Karma, Dao mastery, and awakened Learn-by-Doing skill XP bars
+- [x] Multi-vector Progressive NPC Knowledge (`NpcKnowledge` bitmask + Divine Sense): strangers hide Realm/HP (when stronger), Spirit Root, Physique, Traits, Meridians, Techniques/Skills, Gear/Wallet, and Bonds as `???` until unlocked via Soul Divine Sense (passive superiority or risky active `Action::Probe`), combat/sparring, trust tiers, info-brokers, or appraisal
+- [x] Emergent "Learn-by-Doing" Proficiencies (`Dual Wielding` overcoming heavy untrained main/off-hand penalties, plus `One-Armed Balance`, `Iron-Fist`, `Heavy Impact`, `Hundred-Poison Stomach`, `Drunken Sway`, `Thunder-Tempered Marrow`, `Breath-Veiling Stealth`, `Keen Divine Vigilance`, `Unyielding Scar-Body`, `Furnace Tamer`, `Silver-Tongued Appraisal`, and `Corpse & Organ Butchery`) and jealous Artifact Spirit off-hand interference
+- [x] Aimed Limb & Dantian Strikes (`Arm`, `Legs`, `Head`, `Dantian`), destructible interior wall knockback slams, two-handed weapon & pre-Core-Formation movement-technique limb restrictions, and Core-Formation+ flesh/meridian regrowth (`jade_lotus_rebirth_pill`)
 
 ### V2.3 — Hard/Long ACS-Lite Cultivation, Branching Techniques, Karma & Major-Realm Tribulations
 - [ ] Slow, earned cultivation (~15–30 in-game years to Immortal): wild spirit veins, weather & buildable Five-Element gathering arrays, split Qi vs Dao Comprehension / Mental-State bottlenecks, rebalanced multi-month/year Seclusion, spar/train cooldowns, pill resistance, opposing-element penalties, and permanent **Golden Core Quality Grades (Grade 9 → Grade 1)**
 - [ ] Branching Dao Technique mastery (`0 → 50 → 200 → 600 → 1,500` combat-weighted XP) with live XP bars and player choice of 1 of 2–3 specialized evolutions at Peak/Dao mastery
 - [ ] Good Karma vs Bad Karma interlocks: Virtuous Karma (Golden Merit tribulation shields, Heavenly Court merit & office favor, orthodox trust, auspicious encounters) vs Demonic Karma (Scarlet Karma Thunder, orthodox bounties, Censorate purges, demonic manuals & blood-relic scaling)
-- [ ] Major-Realm Heavenly Tribulations (Core Formation upward, incl. live Ascension): defer promotion until surviving storm; realm-scaled homing elemental lightning, Heart-Demon Inner Clone waves, Scarlet Karma waves, and lightning-rod arrays / sacrificial treasures
+- [ ] Major-Realm Heavenly Tribulations (Core Formation upward, incl. live Ascension): defer promotion until surviving storm; realm-scaled homing elemental lightning, Heart-Demon Inner Clone waves, Scarlet Karma waves, lightning-rod arrays / sacrificial treasures, and **Weaponized Tribulation Surfing** (luring foes into sky-lightning radius)
 
-### V2.4 — Full Organ Alchemy, Underground Auctions & Full Shadow of War Nemesis System
+### V2.4 — Expanded Personalities, Yandere Obsession Romance, Heart-Demon Oaths & Personal Apprentices
+- [ ] 30+ Personality traits & social masks, plus hidden `Obsession (0..100)` + `Concealment` romantic tracks (eerie dialogue bleed, map/overworld stalking, keepsake theft, rival sabotage/ambush, and secluded-formation kidnapping or ride-or-die partner resolution)
+- [ ] Binding Heart-Demon Oaths & Blood Contracts on conversations, surrenders, and trades with meridian/sky-thunder backlash and literal-wording loopholes
+- [ ] Personal Master-Apprentice Loop (recruit `1–3` personal disciples even as a lone Hermit) & incense-fed Ancestral Spirit Tablets where fallen elders linger as guardian advisors
+
+### V2.5 — Full Organ Alchemy, Captivity/Prison Breaks, Auctions & Full Shadow of War Nemesis System
 - [ ] Full *Qud* × Xianxia Organ Alchemy: `Corpse` persistence on named people and extraction of Spirit Roots, Bloodline Essence, Golden Cores, and Nascent Souls from captives or fresh corpses to graft, fuse, puppet, brew into forbidden marrow pills, or sell (heavy Bad Karma + traceable stolen-qi blood-feuds)
+- [ ] *Kenshi*-style Captivity, Meridian-Sealing Chains, Cages & Prison Breaks (escape captivity or cage/ransom/interrogate/turn captives)
 - [ ] Full Jianghu Commerce & Underground Black-Market Auctions: village/market shops, sect merit exchanges, and high-stakes black-market auctions for organs & contraband (with post-auction robbery ambushes)
 - [ ] Full *Shadow of War* Nemesis System: ranked **Faction Hierarchy Board** bridging active chunks and `WorldState`; rivals flee with talismans, cheat death with scars/prosthetics, humiliate/capture or pass blood-feuds on defeat, level up off-screen, adapt counter-elements, vie for promotions, ambush tribulations/travel, and can be broken/turned/puppeted
 
-### V2.5 — Multi-Region 80×50 2D Sprite Overworld & Constrained Procedural Worldgen
+### V2.6 — Multi-Region 80×50 Overworld, Constrained Procedural Worldgen & Freeform Dongfu ("Build Anywhere")
 - [ ] Walkable/flyable `80×50` **Multi-Region 2D Sprite Overworld** (`ActiveMapLayer::Overworld`) rendered through `palette.gdshader` with climate zones, sword-flight/mount terrain gating, visible roving caravans/war-parties/Nemeses, and seeded local skirmish encounters
 - [ ] Constrained Procedural Worldgen: deterministic elevation/moisture/climate/qi noise + data-driven `[[site_anchor]]` solver placing consistent major landmarks in varied coordinates under min/max distance, terrain, and A* reachability constraints, plus Poisson-disc procedural wild caves, tombs, herb valleys, spirit springs & bandit camps
+- [ ] Full Freeform *Dongfu* & Territory Sim ("Build Anywhere"): mine caves and build walls, halls, furnaces, herb plots, cages, and arrays anywhere; faction land ownership & patrols enforce taxes/eviction unless holding a *Land Deed* or hiding behind an *Illusion Array* as a Hermit; old player *Dongfu* persist as exploreable ruins for heirs
 
-### V2.6 — Point-Buy & Sandbox 11-Layer Creator, Difficulty Scenarios & Village/Cavern Tutorial
-- [ ] Deep Character & Portrait Editor: per-slot `< / >` pickers for all 11 `PortraitSlot` layers + palette swatches, **Destiny Point-Buy** default balance (flaws grant points for perks) plus a one-click **Unbound Sandbox** free-edit toggle
-- [ ] Data-driven `[[scenario]]` TOML starting scenarios tiered by difficulty (*Guided River Village [Easy]*, *Lone Wanderer [Normal]*, *Outer Sect Initiate [Normal]*, *Sect Founding Patriarch [Colony]*, *Severed-Root Ex-Genius [Hard]*, *Hunted Blood-Cult Defector [Brutal]*)
-- [ ] Optional Starting Village + Cavern Tutorial (`TutorialState` ECS resource toggled on scenario selection): non-blocking village elder & floor-1 cavern quest chain teaching dialogue, wallet/commerce, equipping, meditation, techniques, and meridian healing
+### V2.7 — Playable Non-Human Species, Asymmetric Scenarios, Point-Buy Creator & Tutorial
+- [ ] Five Playable Non-Human Species: *Spirit Beasts (Yao)* (YaoDan & *Huaxing* human transformation), *Sword & Treasure Spirits (Qi Ling)* (metal-devouring Blade Integrity, solo flying blade/bronze puppet or NPC Wielder symbiosis), *Ghosts & Awakened Jiangshi* (Yin/incense cultivation, door phasing, midday sun burn, corpse stitching), *Plant Spirits & Shrine Deities*, and *Sundered Bronze Automatons* (stone/core chest furnace & 4–6 arm multi-wield builds)
+- [ ] Deep 11-layer Portrait & Destiny Point-Buy Creator + "Unbound Sandbox" toggle; clean-slate *Lone Wanderer* vs. asymmetric region/history-rich human & non-human `[[scenario]]` TOML starts
+- [ ] Optional Starting Village + Cavern Tutorial (`TutorialState` ECS resource toggled on scenario selection): non-blocking village elder & floor-1 cavern quest chain
+
+### V2.8 — Corrupt Heavenly Court Bureaucracy & Modular Godot UI Polish
+- [ ] Corrupt Heavenly Bureaucracy powers for Court office-holders: rig lower-realm tribulations, edit karmic/bounty ledgers, and smuggle blessings down ancestral incense altars across `1:12–1:36` time-flow ratios while dodging `Imperial Censorate` audits
+- [ ] Modular Godot `.tscn` UI scenes & typed `serde_json` view-model bridge polish

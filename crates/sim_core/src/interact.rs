@@ -148,6 +148,10 @@ fn talk(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> 
     person_in_reach(world, actor, target)?;
     let mood = mood_toward(world, target, actor);
     say(world, target, actor, "chat");
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        crate::knowledge::reveal_to_player(world, target, crate::knowledge::KNOW_TRAITS);
+        crate::skills::practice(world, actor, crate::skills::SkillId::SilverTongue, 1);
+    }
     if mood != Mood::Cold && crate::social::has_memory(world, target) {
         let bonus: i32 = traits_of(world, target).iter().map(|t| t.chat_bonus).sum();
         let gain = (3 + bonus).max(0);
@@ -300,6 +304,10 @@ fn give(world: &mut World, actor: Entity, item: Entity, target: Entity) -> Resul
         }
     }
     push_log_seen(world, &[actor, target], text);
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        crate::knowledge::reveal_to_player(world, target, crate::knowledge::KNOW_TRAITS);
+        crate::skills::practice(world, actor, crate::skills::SkillId::SilverTongue, 1);
+    }
     Ok(())
 }
 
@@ -369,6 +377,16 @@ fn spar(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> 
     }
     push_log_seen(world, &[actor, target], format!("You exchange guarded blows with {name} and pause cleanly (+{insight} insight)."));
     say(world, target, actor, "spar");
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        crate::knowledge::reveal_to_player(
+            world,
+            target,
+            crate::knowledge::KNOW_REALM_HP
+                | crate::knowledge::KNOW_SKILLS_ARTS
+                | crate::knowledge::KNOW_GEAR_WALLET
+                | crate::knowledge::KNOW_MERIDIANS_WOUNDS,
+        );
+    }
 
     // Proud or ambitious sparring partners may claim a rivalry; warm friends bond closer.
     if let (Some(aid), Some(tid)) = (world.get::<StableId>(actor).copied(), world.get::<StableId>(target).copied()) {
@@ -449,6 +467,16 @@ fn train(world: &mut World, actor: Entity, target: Entity) -> Result<(), String>
 
     if crate::social::has_memory(world, target) {
         crate::social::remember(world, target, actor, "trained together", 5, true);
+    }
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        crate::knowledge::reveal_to_player(
+            world,
+            target,
+            crate::knowledge::KNOW_REALM_HP
+                | crate::knowledge::KNOW_SKILLS_ARTS
+                | crate::knowledge::KNOW_ROOT_PHYSIQUE
+                | crate::knowledge::KNOW_MERIDIANS_WOUNDS,
+        );
     }
     say(world, target, actor, "train");
     if let Some(tname) = learned {

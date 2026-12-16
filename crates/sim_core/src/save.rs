@@ -33,6 +33,8 @@ pub enum RecordedAction {
     Wait,
     Move { dir: Direction },
     Attack { target: u64 },
+    AimedAttack { target: u64, aim: AimTarget },
+    Probe { target: u64 },
     TravelTo { to: GridPos },
     PickUp { item: u64 },
     Drop { item: u64 },
@@ -85,6 +87,8 @@ impl RecordedAction {
             Action::Wait => Self::Wait,
             Action::Move(dir) => Self::Move { dir },
             Action::Attack(e) => Self::Attack { target: s(e) },
+            Action::AimedAttack(e, aim) => Self::AimedAttack { target: s(e), aim },
+            Action::Probe(e) => Self::Probe { target: s(e) },
             Action::TravelTo(to) => Self::TravelTo { to },
             Action::PickUp(e) => Self::PickUp { item: s(e) },
             Action::Drop(e) => Self::Drop { item: s(e) },
@@ -134,6 +138,8 @@ impl RecordedAction {
             Self::Wait => Action::Wait,
             Self::Move { dir } => Action::Move(dir),
             Self::Attack { target } => Action::Attack(e(target)),
+            Self::AimedAttack { target, aim } => Action::AimedAttack(e(target), aim),
+            Self::Probe { target } => Action::Probe(e(target)),
             Self::TravelTo { to } => Action::TravelTo(to),
             Self::PickUp { item } => Action::PickUp(e(item)),
             Self::Drop { item } => Action::Drop(e(item)),
@@ -346,6 +352,8 @@ pub struct EntitySave {
     pub colonist_ai: Option<crate::sect::ColonistAi>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wallet: Option<Wallet>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skills: Option<crate::skills::LearnedSkills>,
 }
 
 /// A complete snapshot of a simulation.
@@ -398,6 +406,9 @@ pub struct SaveGame {
     /// Multi-world & Heavenly Court state.
     #[serde(default)]
     pub immortal: crate::immortal::ImmortalState,
+    /// Player knowledge bits unlocked per NPC [`StableId`].
+    #[serde(default)]
+    pub knowledge: crate::knowledge::NpcKnowledge,
 }
 
 #[derive(Debug)]
@@ -499,6 +510,7 @@ impl Simulation {
             sect: world.resource::<crate::sect::SectState>().clone(),
             job_board: world.resource::<crate::sect::SettlementJobBoard>().clone(),
             immortal: world.resource::<crate::immortal::ImmortalState>().clone(),
+            knowledge: world.resource::<crate::knowledge::NpcKnowledge>().clone(),
         }
     }
 
@@ -527,6 +539,7 @@ impl Simulation {
         world.insert_resource(save.sect.clone());
         world.insert_resource(save.job_board.clone());
         world.insert_resource(save.immortal.clone());
+        world.insert_resource(save.knowledge.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -750,6 +763,7 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         commander_cursor: world.get::<crate::sect::CommanderCursor>(e).is_some(),
         colonist_ai: world.get::<crate::sect::ColonistAi>(e).cloned(),
         wallet: world.get::<Wallet>(e).cloned(),
+        skills: world.get::<crate::skills::LearnedSkills>(e).cloned(),
     }
 }
 
@@ -794,6 +808,7 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.spirit_crop);
     opt!(s.colonist_ai);
     opt!(s.wallet);
+    opt!(s.skills);
     if s.commander_cursor {
         e.insert(crate::sect::CommanderCursor);
     }

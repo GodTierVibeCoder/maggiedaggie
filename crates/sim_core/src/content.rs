@@ -579,6 +579,9 @@ pub struct ItemDef {
     /// Body-part kind this item is equipped on (`hand`, `head`, `body`, `feet`, ...).
     #[serde(default)]
     pub equip: Option<String>,
+    /// Number of hands required when equipped in `"hand"` (default 1; 2 for halberds/greatswords).
+    #[serde(default = "default_one_u8")]
+    pub hands_required: u8,
     /// Armor granted while equipped.
     #[serde(default)]
     pub armor: i32,
@@ -662,6 +665,10 @@ pub struct MaterialDef {
     pub source: String,
 }
 
+fn default_one_u8() -> u8 {
+    1
+}
+
 fn default_throw_range() -> i32 {
     6
 }
@@ -696,6 +703,9 @@ pub struct UseEffect {
     /// If set (`"arm"` or `"legs"`), grafts a prosthetic onto a severed limb of that kind.
     #[serde(default)]
     pub prosthetic_kind: Option<String>,
+    /// If true and user is Core Formation+, regrows 1 severed limb/meridian/prosthetic organically.
+    #[serde(default)]
+    pub regrow_limb: bool,
     /// Body cultivation experience gained.
     #[serde(default)]
     pub body_exp: u32,
