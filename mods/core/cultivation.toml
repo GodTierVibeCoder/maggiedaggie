@@ -42,6 +42,16 @@ progress_percent = 135
 breakthrough_bonus = 10
 max_realm = "tribulation_transcendence"
 
+[[cultivation_method]]
+id = "empyrean_monarch_canon"
+name = "Empyrean Monarch Scripture"
+description = "An immortal jade canon circulated inside the Thirty-Three Heavens, refining primal qi toward the Immortal Monarch throne."
+element = "metal"
+qi_bonus = 8
+progress_percent = 200
+breakthrough_bonus = 20
+max_realm = "immortal_monarch"
+
 # --- Techniques ----------------------------------------------------------------
 # effect: strike (adjacent) | bolt (first creature along a line, `range`) | heal (self) | leap (`range`)
 

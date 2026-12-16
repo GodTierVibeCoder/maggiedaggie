@@ -63,3 +63,31 @@ goal = "dominate"
 initial_power = 75
 initial_wealth = 30
 rivals = ["azure_cloud_sect"]
+
+[[faction]]
+id = "orthodox_court"
+name = "Heavenly Court Ministries"
+description = "The formal immortal bureaucracy upholding imperial order, celestial examinations, and star decrees."
+goal = "righteous_order"
+initial_power = 220
+initial_wealth = 300
+allies = ["azure_cloud_sect"]
+rivals = ["void_rebel_host"]
+
+[[faction]]
+id = "censorate_clique"
+name = "Imperial Censorate Clique"
+description = "Watchdogs of the Jade Capital who scrutinize merit, investigate sects, and launch sudden purges."
+goal = "righteous_order"
+initial_power = 180
+initial_wealth = 190
+rivals = ["void_rebel_host"]
+
+[[faction]]
+id = "void_rebel_host"
+name = "Shattered Heaven Rebels"
+description = "Survivors of the ancient war in the heavens who reject imperial edicts from the Astral Battlefield."
+goal = "dominate"
+initial_power = 200
+initial_wealth = 140
+rivals = ["orthodox_court", "censorate_clique"]

@@ -138,6 +138,7 @@ pub fn on_creature_death(world: &mut World, victim: Entity, killer: Option<Entit
     if killer.is_some_and(|k| world.get::<DirectPlayerControl>(k).is_some()) {
         world.resource_mut::<RunStats>().kills += 1;
     }
+    crate::immortal::on_immortal_enemy_slain(world, victim, killer);
     let is_guardian = world.get::<RealmGuardian>(victim).is_some();
     if is_guardian && !world.resource::<Dungeon>().cleared {
         world.resource_mut::<Dungeon>().cleared = true;

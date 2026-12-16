@@ -360,3 +360,69 @@ armor = 2
 tags = ["guardian"]
 inventory = [{ item = "beast_core" }, { item = "blood_ginseng" }]
 insight = 18
+
+[[creature]]
+id = "heavenly_enforcer"
+name = "Celestial Patrol Enforcer"
+description = "An armored Heavenly Court banner-guard whose gold halberd weighs mountains."
+glyph = "H"
+sprite = "village_elder"
+palette_index = 29
+max_hp = 180
+speed = 120
+damage = [10, 18]
+accuracy = 88
+sight_radius = 12
+faction = "orthodox_court"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [400, 1800]
+carry_capacity = 80.0
+realm = "true_immortal"
+method = "empyrean_monarch_canon"
+techniques = ["sword_qi"]
+equipment = [{ item = "spirit_iron_jian" }, { item = "padded_robe" }]
+inventory = [{ item = "immortal_spirit_jade", chance = 50 }]
+insight = 40
+
+[[creature]]
+id = "astral_fiend"
+name = "Shattered-Star Fiend"
+description = "A scarred veteran of the Void Rebel Host wreathed in blackened starfire."
+glyph = "F"
+sprite = "tribulation_spirit"
+palette_index = 26
+max_hp = 160
+speed = 115
+damage = [9, 16]
+accuracy = 82
+sight_radius = 10
+faction = "void_rebel_host"
+ai = "hostile"
+body = "humanoid"
+armor = 4
+realm = "true_immortal"
+inventory = [{ item = "immortal_spirit_jade", chance = 45 }]
+insight = 45
+
+[[creature]]
+id = "fallen_star_monarch"
+name = "Ashen Star Remnant Sovereign"
+description = "A fallen Golden Immortal general from the heavenly war who refuses to surrender his ruined star altar."
+glyph = "M"
+sprite = "sword_spirit_sentinel"
+palette_index = 29
+max_hp = 320
+speed = 125
+damage = [14, 24]
+accuracy = 90
+sight_radius = 12
+faction = "void_rebel_host"
+ai = "hostile"
+body = "humanoid"
+armor = 6
+tags = ["guardian"]
+realm = "golden_immortal"
+inventory = [{ item = "immortal_spirit_jade" }, { item = "empyrean_canon_manual", chance = 60 }]
+insight = 90

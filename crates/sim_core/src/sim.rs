@@ -241,6 +241,7 @@ impl Simulation {
         world.insert_resource(crate::family::ClanState::default());
         world.insert_resource(crate::sect::SettlementJobBoard::default());
         world.insert_resource(crate::sect::SectState::default());
+        world.insert_resource(crate::immortal::ImmortalState::default());
         let world_state = crate::world_sim::WorldState::seeded(
             seed,
             biome_id,
@@ -260,6 +261,7 @@ impl Simulation {
                 crate::crafts::tick_crafts,
                 crate::sect::tick_sect,
                 crate::world_sim::tick_world_sim,
+                crate::immortal::tick_immortal,
                 process_events,
                 despawn_dead,
             )

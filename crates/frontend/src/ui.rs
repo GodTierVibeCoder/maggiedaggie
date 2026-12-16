@@ -23,6 +23,7 @@ pub enum PanelKind {
     FamilyTree,
     Chronicles,
     SectOverview,
+    HeavenlyCourt,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -90,6 +91,14 @@ pub enum MenuCommand {
     OpenDesignate(GridPos),
     Designate(GridPos, Option<sim_core::sect::FacilityKind>),
     CycleDiscipleJob(u64),
+    OpenHeavenlyCourtMenu,
+    OpenHeavenlyCourtPanel,
+    AscendImmortal,
+    TravelWorld(u16),
+    TakeCelestialExam,
+    ClaimOffice(u16),
+    PledgeCourtFaction(u8),
+    IssueEdict(u8),
     Close,
 }
 
@@ -267,7 +276,7 @@ pub struct ModalSnapshot {
     pub footer: String,
 }
 
-pub const HELP_NORMAL: &str = "Move: WASD+QEZC/arrows   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Overworld: Tab   Sect: F6   Chronicles: F7   Esc: Menu";
+pub const HELP_NORMAL: &str = "Move: WASD+QEZC/arrows   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Overworld: Tab   Sect: F6   Court: ]   Chronicles: F7   Esc: Menu";
 pub const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 pub const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
 pub const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";
@@ -795,6 +804,60 @@ pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
             }
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::HeavenlyCourt => {
+            let ov = game.sim.immortal_overview();
+            let title = format!("Heavenly Court & Planes — {} (] / Esc to close)", ov.current_world_name);
+            let mut lines = vec![
+                (
+                    format!(
+                        "Ascended: {} | Plane Time Ratio: {}x Mortal | Qi Density: {}% | Mortal Years Elapsed: {}",
+                        if ov.ascended { "Yes" } else { "Not Yet" },
+                        ov.time_ratio,
+                        ov.qi_density_percent,
+                        ov.mortal_years_elapsed
+                    ),
+                    highlight,
+                ),
+                (
+                    format!(
+                        "Office: {} | Merit: {} | Faction: {} | Purge Heat: {}%{}",
+                        ov.office_label,
+                        ov.merit,
+                        ov.faction_label,
+                        ov.purge_heat,
+                        if ov.celestial_war_active { " [CELESTIAL WAR]" } else { "" }
+                    ),
+                    if ov.purge_heat >= 60 || ov.celestial_war_active { danger } else { text },
+                ),
+            ];
+            if let Some(p) = &ov.patron {
+                lines.push((format!("  Patron: {p}"), highlight));
+            }
+            if let Some(ed) = &ov.active_edict {
+                lines.push((format!("  Active Edict: {ed}"), dim));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Cosmological Worlds:".to_string(), highlight));
+            for (_, name, ratio, qi) in &ov.available_worlds {
+                lines.push((format!("  {name} — Time {ratio}x, Qi Density {qi}%"), text));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Court Ministries & Offices:".to_string(), highlight));
+            for (_, name, ministry, rank, merit_req, held) in &ov.offices {
+                let mark = if *held { " [YOUR POST]" } else { "" };
+                lines.push((format!("  Rank {rank}: {name} ({ministry}, {merit_req} merit){mark}"), if *held { highlight } else { dim }));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Ascended Mortal Descendants & Kin:".to_string(), highlight));
+            if ov.ascended_kin.is_empty() {
+                lines.push(("  (None ascended from the Mortal Jianghu since your departure yet.)".to_string(), dim));
+            } else {
+                for k in ov.ascended_kin.iter().rev().take(8) {
+                    lines.push((format!("  {} ({}, former {})", k.name, k.relation, k.origin_faction), text));
+                }
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 
@@ -872,6 +935,7 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             items.push(MenuItem::new("Character profile... (f)", MenuCommand::OpenProfile(player.entity)));
             items.push(MenuItem::new("Clan & family tree... (t)", MenuCommand::OpenFamilyTree));
             items.push(MenuItem::new("Sect command & colony... (F6)", MenuCommand::OpenSectMenu));
+            items.push(MenuItem::new("Heavenly Court & planes... (])", MenuCommand::OpenHeavenlyCourtMenu));
             items.push(MenuItem::new("Jianghu overworld... (Tab)", MenuCommand::OpenOverworld));
             items.push(MenuItem::new("Jianghu chronicles & map... (F7)", MenuCommand::OpenChronicles));
             items.push(MenuItem::new("Inventory... (i)", MenuCommand::OpenInventory));
@@ -998,6 +1062,7 @@ pub fn system_menu(game: &mut Game) -> Vec<MenuItem> {
     items.push(MenuItem::new("New world (F5)", MenuCommand::NewWorld));
     if !dead {
         items.push(MenuItem::new("Sect command & colony (F6)", MenuCommand::OpenSectMenu));
+        items.push(MenuItem::new("Heavenly Court & planes (])", MenuCommand::OpenHeavenlyCourtMenu));
         items.push(MenuItem::new("Jianghu overworld (Tab)", MenuCommand::OpenOverworld));
         items.push(MenuItem::new("Jianghu chronicles & map (F7)", MenuCommand::OpenChronicles));
         items.push(MenuItem::new("Clan & family tree (t)", MenuCommand::OpenFamilyTree));
@@ -1414,6 +1479,107 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 }
             }
         }
+        MenuCommand::OpenHeavenlyCourtMenu => {
+            let ov = game.sim.immortal_overview();
+            let mut entries = Vec::new();
+            if !ov.ascended {
+                entries.push(MenuItem::new("Summon Ascension Tribulation (Tribulation Peak)", MenuCommand::AscendImmortal));
+            } else {
+                entries.push(MenuItem::new(
+                    format!("Take Celestial Examination (Merit: {})", ov.merit),
+                    MenuCommand::TakeCelestialExam,
+                ));
+                for (i, (_, name, ratio, qi)) in ov.available_worlds.iter().enumerate() {
+                    entries.push(MenuItem::new(
+                        format!("Travel World: {name} ({ratio}x time, {qi}% qi)"),
+                        MenuCommand::TravelWorld(i as u16),
+                    ));
+                }
+                for (i, (_, name, ministry, rank, merit_req, held)) in ov.offices.iter().enumerate() {
+                    let tag = if *held { " [Held]" } else { "" };
+                    entries.push(MenuItem::new(
+                        format!("Claim Office R{rank}: {name} ({ministry}, {merit_req} merit){tag}"),
+                        MenuCommand::ClaimOffice(i as u16),
+                    ));
+                }
+                entries.push(MenuItem::new("Pledge Faction: Heavenly Court Ministries", MenuCommand::PledgeCourtFaction(0)));
+                entries.push(MenuItem::new("Pledge Faction: Imperial Censorate Clique", MenuCommand::PledgeCourtFaction(1)));
+                entries.push(MenuItem::new("Pledge Faction: Shattered Heaven Rebels", MenuCommand::PledgeCourtFaction(2)));
+                entries.push(MenuItem::new("Issue Edict: Decree of Immortal Rain", MenuCommand::IssueEdict(0)));
+                entries.push(MenuItem::new("Issue Edict: Astral Crusade Decree", MenuCommand::IssueEdict(1)));
+                entries.push(MenuItem::new("Issue Edict: Imperial Amnesty Seal", MenuCommand::IssueEdict(2)));
+            }
+            entries.push(MenuItem::new("Heavenly Court & Worlds Chronicle", MenuCommand::OpenHeavenlyCourtPanel));
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::OpenHeavenlyCourtPanel => {
+            ui.mode = InputMode::Modal(PanelKind::HeavenlyCourt);
+            ui.menu = None;
+        }
+        MenuCommand::AscendImmortal => match game.sim.ascend_to_immortal_realm() {
+            Ok(msg) => {
+                game.outcome = game.sim.advance_until_input();
+                game.generation += 1;
+                game.revision += 1;
+                *ui = UiState { info: vec![msg], ..Default::default() };
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::TravelWorld(idx) => {
+            let worlds = game.sim.immortal_overview().available_worlds;
+            if let Some((wid, ..)) = worlds.get(idx as usize) {
+                match game.sim.travel_world(wid) {
+                    Ok(msg) => {
+                        game.outcome = game.sim.advance_until_input();
+                        game.generation += 1;
+                        game.revision += 1;
+                        *ui = UiState { info: vec![msg], ..Default::default() };
+                    }
+                    Err(e) => ui.info = vec![e],
+                }
+            }
+        }
+        MenuCommand::TakeCelestialExam => match game.sim.take_celestial_exam() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ClaimOffice(idx) => {
+            let offices = game.sim.immortal_overview().offices;
+            if let Some((oid, ..)) = offices.get(idx as usize) {
+                match game.sim.claim_court_office(oid) {
+                    Ok(msg) => {
+                        game.revision += 1;
+                        ui.info = vec![msg];
+                    }
+                    Err(e) => ui.info = vec![e],
+                }
+            }
+        }
+        MenuCommand::PledgeCourtFaction(which) => {
+            let fid = match which {
+                0 => "orthodox_court",
+                1 => "censorate_clique",
+                _ => "void_rebel_host",
+            };
+            match game.sim.pledge_court_faction(fid) {
+                Ok(msg) => {
+                    game.revision += 1;
+                    ui.info = vec![msg];
+                }
+                Err(e) => ui.info = vec![e],
+            }
+        }
+        MenuCommand::IssueEdict(kind) => match game.sim.issue_heavenly_edict(kind) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
         MenuCommand::Close => {}
     }
     ui.revision += 1;

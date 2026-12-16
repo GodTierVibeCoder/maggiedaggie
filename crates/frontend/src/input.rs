@@ -222,6 +222,7 @@ impl Frontend {
             if key == Key::Escape
                 || (key == Key::F7 && kind == crate::ui::PanelKind::Chronicles)
                 || (key == Key::F6 && kind == crate::ui::PanelKind::SectOverview)
+                || (key == Key::BracketRight && kind == crate::ui::PanelKind::HeavenlyCourt)
             {
                 self.ui.mode = InputMode::Normal;
                 self.ui.revision += 1;
@@ -314,6 +315,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenSectMenu);
                 } else if key == Key::F7 {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenChronicles);
+                } else if key == Key::BracketRight {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenHeavenlyCourtMenu);
                 } else if key == Key::F
                     && let Some(player) = self.game.sim.player()
                 {

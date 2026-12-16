@@ -413,3 +413,147 @@ height = 38
 max_rooms = 10
 room_min_size = 4
 room_max_size = 9
+
+[[biome]]
+id = "jade_cloud_terrace"
+name = "Jade Cloud Ascending Terrace"
+kind = "settlement"
+description = "White jade stairways floating among cloud-seas where newly ascended immortals register with the Court."
+leads_to = ["star_ruin_abyss"]
+palette = [
+  "#0b1017", "#131c29", "#1c283b", "#26364f", "#314666", "#3e577d", "#4d6a96", "#5f7fb0",
+  "#2f3742", "#3e4957", "#505d6e", "#637287", "#7989a1", "#92a3ba", "#aebed4", "#cfdcf0",
+  "#24524a", "#326e63", "#428c7d", "#55ab98", "#6ec7b3", "#91e0cd", "#baf2e4", "#e3fcf6",
+  "#5c2233", "#853147", "#b0465c", "#d96473", "#e69c5e", "#f5cf6e", "#8ee0f2", "#fcfcfc",
+]
+spawn_weight = 0
+creatures_per_room = [1, 2]
+items_per_room = [0, 1]
+place_name_pool = "village_place"
+floors = 1
+spawns = [
+  { creature = "heavenly_enforcer", weight = 4 },
+  { creature = "sect_elder", weight = 2 },
+]
+loot = [
+  { item = "immortal_spirit_jade", weight = 2 },
+  { item = "heaven_opening_pill", weight = 2 },
+  { item = "empyrean_canon_manual", weight = 1 },
+]
+
+[biome.roles]
+floor = 9
+floor_alt = 10
+wall = 12
+floor_remembered = 2
+wall_remembered = 4
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 29
+ui_danger = 27
+
+[biome.map]
+style = "village"
+width = 58
+height = 36
+max_rooms = 8
+room_min_size = 4
+room_max_size = 6
+
+[[biome]]
+id = "empyrean_palace"
+name = "Empyrean Jade Court"
+kind = "settlement"
+description = "Soaring golden halls of the Heavenly Court ministries above the Thirty-Three Heavens."
+leads_to = ["star_ruin_abyss"]
+palette = [
+  "#120e17", "#1e1626", "#2b1f36", "#392947", "#483459", "#59416e", "#6b4f85", "#7f5f9c",
+  "#383124", "#4a402f", "#5e513b", "#756548", "#8c7a56", "#a69267", "#c2ac7c", "#e0ca96",
+  "#264f47", "#346b60", "#448a7c", "#58ab9a", "#72c9b7", "#94e3d2", "#bdf5e9", "#e8fcf8",
+  "#661c2c", "#912a3e", "#bd3e52", "#e35c69", "#ed9d55", "#fad56b", "#8fe0f5", "#fffcf2",
+]
+spawn_weight = 0
+creatures_per_room = [1, 2]
+items_per_room = [0, 1]
+place_name_pool = "village_place"
+floors = 1
+spawns = [
+  { creature = "heavenly_enforcer", weight = 5 },
+]
+loot = [
+  { item = "immortal_spirit_jade", weight = 3 },
+  { item = "empyrean_canon_manual", weight = 1 },
+]
+
+[biome.roles]
+floor = 9
+floor_alt = 10
+wall = 13
+floor_remembered = 2
+wall_remembered = 4
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 15
+ui_highlight = 29
+ui_danger = 27
+
+[biome.map]
+style = "village"
+width = 60
+height = 38
+max_rooms = 9
+room_min_size = 4
+room_max_size = 7
+
+[[biome]]
+id = "star_ruin_abyss"
+name = "Shattered Star Ruin"
+description = "Broken celestial bastions drifting in astral wind where Void Rebel immortals still guard fallen star-altars."
+palette = [
+  "#090910", "#11111d", "#19192b", "#22223a", "#2c2c4a", "#37375c", "#43436e", "#505082",
+  "#262933", "#343845", "#434959", "#545b6e", "#676e85", "#7c839c", "#949bb5", "#b2b9cf",
+  "#214952", "#2d636e", "#3c808c", "#4f9fa8", "#68bfc4", "#8cdce0", "#b8f0f2", "#e6fcfc",
+  "#631929", "#8c2438", "#b83548", "#de525f", "#ea8c52", "#f5c45d", "#87d6f5", "#f7f8fc",
+]
+spawn_weight = 0
+creatures_per_room = [1, 2]
+items_per_room = [0, 2]
+place_name_pool = "ruin_zone"
+floors = 2
+guardian = "fallen_star_monarch"
+spawns = [
+  { creature = "astral_fiend", weight = 5 },
+  { creature = "bronze_spider", weight = 1 },
+]
+loot = [
+  { item = "immortal_spirit_jade", weight = 2 },
+  { item = "earth_fire_essence", weight = 2 },
+  { item = "high_spirit_stone", weight = 2 },
+  { item = "empyrean_canon_manual", weight = 1 },
+]
+
+[biome.roles]
+floor = 9
+floor_alt = 10
+wall = 11
+floor_remembered = 2
+wall_remembered = 4
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 29
+ui_danger = 27
+
+[biome.map]
+width = 62
+height = 40
+max_rooms = 10
+room_min_size = 4
+room_max_size = 9

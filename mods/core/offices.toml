@@ -1,0 +1,61 @@
+# Heavenly Court ministries and official offices (`[[office]]`), ranked by merit & immortal realm.
+
+[[office]]
+id = "thunder_patrol_envoy"
+name = "Thunder Patrol Envoy"
+ministry = "Ministry of Thunder"
+rank = 1
+min_realm = "true_immortal"
+merit_required = 0
+stipend_stones = 5
+authority = "Carry Court patrol tallies across the Lower Heavens."
+
+[[office]]
+id = "jade_ledger_scribe"
+name = "Jade Ledger Attendant"
+ministry = "Ministry of Celestial Works"
+rank = 2
+min_realm = "true_immortal"
+merit_required = 40
+stipend_stones = 10
+authority = "Audit ascending mortals and star-vein tributes."
+
+[[office]]
+id = "astral_banner_captain"
+name = "Astral Banner General"
+ministry = "Ministry of Punishments & War"
+rank = 4
+min_realm = "true_immortal"
+merit_required = 70
+stipend_stones = 20
+authority = "Issue Heavenly Edicts and muster crusades against astral rebels."
+
+[[office]]
+id = "imperial_censor"
+name = "Imperial Censor"
+ministry = "Imperial Censorate"
+rank = 6
+min_realm = "heaven_immortal"
+merit_required = 180
+stipend_stones = 35
+authority = "Shield allies from arbitrary purges and impeach corrupt lords."
+
+[[office]]
+id = "thunder_ministry_lord"
+name = "Righteous Thunder True Lord"
+ministry = "Ministry of Thunder"
+rank = 8
+min_realm = "golden_immortal"
+merit_required = 320
+stipend_stones = 60
+authority = "Command heavenly tribulations and oversee lower worlds."
+
+[[office]]
+id = "empyrean_grand_regent"
+name = "Empyrean Grand Regent"
+ministry = "Jade Zenith Council"
+rank = 9
+min_realm = "daluo_golden_immortal"
+merit_required = 500
+stipend_stones = 100
+authority = "Sign Imperial Decrees reshaping mortal and immortal realms alike."

@@ -1,0 +1,46 @@
+# Cosmological planes (`[[world]]`): each has its own qi density, time flow ratio relative to the
+# Mortal Realm, resident biomes, and ruling factions.
+
+[[world]]
+id = "mortal_jianghu"
+name = "The Lower Jianghu"
+description = "Nine river provinces of the Mortal Realm, breathing thin mundane qi."
+tier = "mortal"
+time_ratio = 1
+qi_density_percent = 100
+max_realm = "tribulation_transcendence"
+biomes = ["river_village", "market_town", "azure_cloud_sect", "black_wind_stronghold", "weeping_jade_caverns", "fallen_immortal_ruins", "misty_bamboo_forest"]
+factions = ["jianghu", "willow_ford", "azure_cloud_sect", "emerald_market", "black_wind_bandits", "beasts", "undead"]
+
+[[world]]
+id = "jade_cloud_heaven"
+name = "Jade Cloud Lower Heaven"
+description = "The outermost immortal continent where newly ascended True Immortals gather and take Court examinations."
+tier = "immortal"
+time_ratio = 12
+qi_density_percent = 250
+max_realm = "mystic_immortal"
+biomes = ["jade_cloud_terrace", "star_ruin_abyss"]
+factions = ["orthodox_court", "censorate_clique"]
+
+[[world]]
+id = "star_iron_battlefield"
+name = "Shattered Star Battlefield"
+description = "A drifting ruin-world of broken astral banners where the Heavenly Court wages war against void rebels."
+tier = "immortal"
+time_ratio = 24
+qi_density_percent = 350
+max_realm = "taiyi_golden_immortal"
+biomes = ["star_ruin_abyss"]
+factions = ["orthodox_court", "void_rebel_host"]
+
+[[world]]
+id = "empyrean_court_capital"
+name = "Empyrean Jade Capital"
+description = "The thirty-third zenith palace of the Heavenly Court, steeped in ancient decree and primal immortal qi."
+tier = "immortal"
+time_ratio = 36
+qi_density_percent = 500
+max_realm = "immortal_monarch"
+biomes = ["empyrean_palace", "star_ruin_abyss"]
+factions = ["orthodox_court", "censorate_clique", "void_rebel_host"]

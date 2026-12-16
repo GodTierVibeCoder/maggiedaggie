@@ -24,7 +24,7 @@ use std::fmt;
 use std::path::Path;
 
 /// Bumped whenever the save format changes incompatibly.
-pub const SAVE_VERSION: u32 = 9;
+pub const SAVE_VERSION: u32 = 10;
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,6 +195,13 @@ pub enum ReplayCommand {
     AssignDiscipleJob { id: u64, job: crate::sect::SectJob },
     RecruitOuterDisciple,
     TriggerSectWar,
+    /// M8 Ascension & Immortal Realm commands.
+    AscendImmortal,
+    TravelWorld(String),
+    TakeCelestialExam,
+    ClaimOffice(String),
+    PledgeCourtFaction(String),
+    IssueEdict(u8),
 }
 
 /// World seed + every command submitted since generation.
@@ -324,6 +331,9 @@ pub struct SaveGame {
     pub sect: crate::sect::SectState,
     #[serde(default)]
     pub job_board: crate::sect::SettlementJobBoard,
+    /// Multi-world & Heavenly Court state.
+    #[serde(default)]
+    pub immortal: crate::immortal::ImmortalState,
 }
 
 #[derive(Debug)]
@@ -424,6 +434,7 @@ impl Simulation {
             world_state: world.resource::<crate::world_sim::WorldState>().clone(),
             sect: world.resource::<crate::sect::SectState>().clone(),
             job_board: world.resource::<crate::sect::SettlementJobBoard>().clone(),
+            immortal: world.resource::<crate::immortal::ImmortalState>().clone(),
         }
     }
 
@@ -451,6 +462,7 @@ impl Simulation {
         world.insert_resource(save.world_state.clone());
         world.insert_resource(save.sect.clone());
         world.insert_resource(save.job_board.clone());
+        world.insert_resource(save.immortal.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -510,6 +522,24 @@ impl Simulation {
                 }
                 ReplayCommand::TriggerSectWar => {
                     let _ = sim.trigger_sect_war();
+                }
+                ReplayCommand::AscendImmortal => {
+                    let _ = sim.ascend_to_immortal_realm();
+                }
+                ReplayCommand::TravelWorld(id) => {
+                    let _ = sim.travel_world(id);
+                }
+                ReplayCommand::TakeCelestialExam => {
+                    let _ = sim.take_celestial_exam();
+                }
+                ReplayCommand::ClaimOffice(id) => {
+                    let _ = sim.claim_court_office(id);
+                }
+                ReplayCommand::PledgeCourtFaction(id) => {
+                    let _ = sim.pledge_court_faction(id);
+                }
+                ReplayCommand::IssueEdict(kind) => {
+                    let _ = sim.issue_heavenly_edict(*kind);
                 }
             }
         }

@@ -681,3 +681,32 @@ weight = 3.0
 value = 180
 material = "copper"
 deploys_puppet = "bronze_puppet"
+
+[[item]]
+id = "empyrean_canon_manual"
+name = "Empyrean Monarch Scripture slips"
+sprite = "weeping_jade_sutra"
+description = "Floating gold-veined jade slips of the Heavenly Court; unlocks cultivation up to Immortal Monarch."
+category = "manual"
+grade = "immortal"
+glyph = "?"
+palette_index = 29
+weight = 0.5
+value = 800
+material = "spirit_jade"
+teaches_method = "empyrean_monarch_canon"
+
+[[item]]
+id = "immortal_spirit_jade"
+name = "immortal spirit jade"
+sprite = "spirit_stone"
+description = "Crystallised celestial vein used for Court stipends and supreme artifact sockets."
+category = "material"
+grade = "immortal"
+glyph = "$"
+palette_index = 31
+weight = 0.1
+value = 500
+material = "spirit_jade"
+socket_bonus_damage = 5
+socket_bonus_armor = 3

@@ -1137,6 +1137,54 @@ fn default_faction_stat() -> i32 {
     50
 }
 
+/// A habitable realm / plane (`[[world]]`) with its own qi density and time flow.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorldDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub tier: Tier,
+    /// How many mortal-plane days pass per local day in this world (`>= 1`).
+    #[serde(default = "one_u32")]
+    pub time_ratio: u32,
+    /// Qi gathering / meditation progress multiplier in percent (`100` = mortal baseline).
+    #[serde(default = "hundred_u32")]
+    pub qi_density_percent: u32,
+    pub max_realm: String,
+    #[serde(default)]
+    pub biomes: Vec<String>,
+    #[serde(default)]
+    pub factions: Vec<String>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+fn hundred_u32() -> u32 {
+    100
+}
+
+/// An official post in the Heavenly Court bureaucracy (`[[office]]`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OfficeDef {
+    pub id: String,
+    pub name: String,
+    pub ministry: String,
+    pub rank: u8,
+    pub min_realm: String,
+    #[serde(default)]
+    pub merit_required: i32,
+    #[serde(default)]
+    pub stipend_stones: i32,
+    #[serde(default)]
+    pub authority: String,
+    #[serde(skip)]
+    pub source: String,
+}
+
 /// How the speaker feels about the listener.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -1264,6 +1312,10 @@ pub struct ModFile {
     pub formation: Vec<FormationDef>,
     #[serde(default)]
     pub faction: Vec<FactionDef>,
+    #[serde(default)]
+    pub world: Vec<WorldDef>,
+    #[serde(default)]
+    pub office: Vec<OfficeDef>,
 }
 
 /// Layer slots of a portrait, in drawing order (back to front).
@@ -1513,6 +1565,8 @@ pub struct ContentRegistry {
     pub enchantments: BTreeMap<String, EnchantmentDef>,
     pub formations: BTreeMap<String, FormationDef>,
     pub factions: BTreeMap<String, FactionDef>,
+    pub worlds: BTreeMap<String, WorldDef>,
+    pub offices: BTreeMap<String, OfficeDef>,
 }
 
 /// A single problem found while loading content.
@@ -1598,6 +1652,8 @@ impl_content_def!(RecipeDef, "recipe");
 impl_content_def!(EnchantmentDef, "enchantment");
 impl_content_def!(FormationDef, "formation");
 impl_content_def!(FactionDef, "faction");
+impl_content_def!(WorldDef, "world");
+impl_content_def!(OfficeDef, "office");
 
 impl ContentRegistry {
     /// Realms from lowest to highest `order`.
@@ -1747,6 +1803,8 @@ impl ContentLoader {
         insert_defs(&mut reg.enchantments, file.enchantment, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.formations, file.formation, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.factions, file.faction, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.worlds, file.world, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.offices, file.office, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -2218,6 +2276,32 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
             } else if !reg.factions.contains_key(other) {
                 err(&fac.source, format!("faction `{}` references unknown faction `{other}`", fac.id));
             }
+        }
+    }
+    for w in reg.worlds.values() {
+        if !reg.realms.contains_key(&w.max_realm) {
+            err(&w.source, format!("world `{}` names unknown max_realm `{}`", w.id, w.max_realm));
+        }
+        if w.time_ratio == 0 {
+            err(&w.source, format!("world `{}` must have time_ratio >= 1", w.id));
+        }
+        if w.qi_density_percent < 10 {
+            err(&w.source, format!("world `{}` must have qi_density_percent >= 10", w.id));
+        }
+        for b in &w.biomes {
+            if !reg.biomes.contains_key(b) {
+                err(&w.source, format!("world `{}` names unknown biome `{b}`", w.id));
+            }
+        }
+        for f in &w.factions {
+            if !reg.factions.contains_key(f) {
+                err(&w.source, format!("world `{}` names unknown faction `{f}`", w.id));
+            }
+        }
+    }
+    for o in reg.offices.values() {
+        if !reg.realms.contains_key(&o.min_realm) {
+            err(&o.source, format!("office `{}` names unknown min_realm `{}`", o.id, o.min_realm));
         }
     }
     for g in reg.grades.values() {

@@ -155,14 +155,14 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Jobs: cultivate, farm herbs, refine pills, forge, talismans, formations, guard, teach
 - [x] Sect politics: elders, loyalty, betrayal, succession; sect wars
 
-## M8 — Ascension & the Immortal Realm
-- [ ] Full mortal ladder to Tribulation Transcendence; ascension tribulation
-- [ ] Multiple worlds (`world` TOML): each with biomes, palettes, factions, qi rules, cultivation realms
-- [ ] Immortal-tier cultivation ladder
-- [ ] Multi-world background simulation with different time flow; links to the Mortal Realm left behind
-- [ ] The Heavenly Court: ministries and offices (`office` TOML), ranks by merit, patronage, exams
-- [ ] Heavenly politics: Court factions, rival powers, edicts, purges, celestial wars
-- [ ] Ascended ancestors and descendants across worlds
+## M8 — Ascension & the Immortal Realm ✅
+- [x] Full mortal ladder to Tribulation Transcendence; ascension tribulation
+- [x] Multiple worlds (`world` TOML): each with biomes, palettes, factions, qi rules, cultivation realms
+- [x] Immortal-tier cultivation ladder
+- [x] Multi-world background simulation with different time flow; links to the Mortal Realm left behind
+- [x] The Heavenly Court: ministries and offices (`office` TOML), ranks by merit, patronage, exams
+- [x] Heavenly politics: Court factions, rival powers, edicts, purges, celestial wars
+- [x] Ascended ancestors and descendants across worlds
 
 ## M9 — Modding Polish
 - [ ] Mod manifest (`mod.toml`) with load order / dependencies

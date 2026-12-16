@@ -591,6 +591,11 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
             qi_gain = (qi_gain * (100 + form_pct) / 100).max(qi_gain + 1);
             progress_gain = (progress_gain * (100 + form_pct as u32) / 100).max(progress_gain + 1);
         }
+        let world_qi_pct = crate::immortal::world_qi_density_percent(world);
+        if world_qi_pct != 100 {
+            qi_gain = ((qi_gain * world_qi_pct as i32 + 50) / 100).max(1);
+            progress_gain = ((progress_gain * world_qi_pct + 50) / 100).max(1);
+        }
         (
             qi_gain,
             progress_gain,
