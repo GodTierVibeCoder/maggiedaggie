@@ -62,6 +62,8 @@ to playtest.
 - [ ] Auto-Collect rules (category, weight-to-value ratio, liquid type)
 
 ## M2 — People & Relationships
+- [ ] Character profile screen with a **detailed pixel-art portrait** (layered face parts in TOML, portrait palette)
+- [ ] Portrait generator: unique faces for every NPC from part layers; deviation/injury overlays
 - [ ] A starting river village with named NPCs (generated names, ages, appearances, traits)
 - [ ] Personality traits, values, likes/dislikes (`trait` TOML)
 - [ ] Memory + opinion system: reasons with decay, fully inspectable
@@ -74,7 +76,7 @@ to playtest.
 ## M3 — Romance & Family
 - [ ] Attraction and compatibility; courtship actions; jealousy and rivals in love
 - [ ] Confession → partners → marriage ceremony; dual-cultivation technique unlock
-- [ ] Children: inheritance of appearance, physique, bloodline, talent, traits
+- [ ] Children: inheritance of appearance (portrait features), physique, bloodline, talent, traits
 - [ ] Time passing / time skip; aging; raising and training children
 - [ ] Family tree UI; clan name, reputation, heirlooms, ancestral hall
 - [ ] Succession on death (play as heir); generational grudges
