@@ -192,6 +192,10 @@ pub enum Action {
     Breakthrough,
     /// Use the technique in slot `n` of the actor's [`Techniques`], aimed at a cell.
     UseTechnique(u8, GridPos),
+    /// Go down the stairs the actor is standing on.
+    Descend,
+    /// Go up the stairs the actor is standing on.
+    Ascend,
 }
 
 impl Action {

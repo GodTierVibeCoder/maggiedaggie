@@ -4,7 +4,7 @@ use crate::components::*;
 use crate::content::{AiKind, BiomeDef, ContentRegistry, CreatureDef, ItemDef};
 use crate::events::{EventQueue, MessageLog};
 use crate::grid::{GridPos, TileMap};
-use crate::mapgen;
+use crate::dungeon;
 use crate::cultivation;
 use crate::names::{self, NameRng};
 use crate::items;
@@ -129,30 +129,12 @@ impl Simulation {
             return Err(SimError::UnknownCreature(config.protagonist));
         }
 
-        let generated = mapgen::rooms_and_corridors(&biome.map, &mut mapgen_rng);
-        let mut sim = Self::with_map(content, config.seed, &biome.id, generated.map)?;
-
-        let start = generated.rooms[0].center();
-        sim.spawn_creature(&config.protagonist, start, true)?;
-
-        let mut rng = SimRng::derive(config.seed, streams::SPAWNING);
-        for (i, room) in generated.rooms.iter().enumerate() {
-            if i > 0 {
-                let count = rng.range_inclusive(biome.creatures_per_room.min, biome.creatures_per_room.max);
-                for _ in 0..count {
-                    let Some(entry) = rng.pick_weighted(&biome.spawns, |s| s.weight) else { break };
-                    if let Some(pos) = sim.find_free_cell(room, &mut rng) {
-                        sim.spawn_creature(&entry.creature, pos, false)?;
-                    }
-                }
-            }
-            let count = rng.range_inclusive(biome.items_per_room.min, biome.items_per_room.max);
-            for _ in 0..count {
-                let Some(entry) = rng.pick_weighted(&biome.loot, |l| l.weight) else { break };
-                let pos = room.random_cell(&mut rng);
-                sim.spawn_loot(&entry.item, pos, &mut rng)?;
-            }
-        }
+        let floors = biome.floors.max(1);
+        let layout = dungeon::floor_layout(&biome, config.seed, 0, floors);
+        let mut sim = Self::with_map(content, config.seed, &biome.id, layout.map.clone())?;
+        sim.world.resource_mut::<dungeon::Dungeon>().total = floors;
+        sim.spawn_creature(&config.protagonist, layout.rooms[0].center(), true)?;
+        sim.populate_floor(&biome, &layout, 0, floors)?;
         sim.replay = Some(crate::save::ReplayLog { config, commands: Vec::new() });
         Ok(sim)
     }
@@ -186,6 +168,9 @@ impl Simulation {
         world.insert_resource(MessageLog::default());
         world.insert_resource(PlayerCommands::default());
         world.insert_resource(NextStableId::default());
+        world.insert_resource(dungeon::Dungeon::default());
+        world.insert_resource(dungeon::RunStats::default());
+        world.insert_resource(dungeon::PendingFloorChange::default());
 
         let mut tick_schedule = Schedule::default();
         tick_schedule.add_systems(grant_energy);
@@ -376,16 +361,6 @@ impl Simulation {
         Some(ItemInstance { grade: grade.id.clone(), sub_grade, quality: quality.id.clone(), durability, refinement: 0 })
     }
 
-    fn find_free_cell(&mut self, room: &mapgen::Room, rng: &mut SimRng) -> Option<GridPos> {
-        let occupied: Vec<GridPos> = self
-            .world
-            .query_filtered::<&GridPos, With<BlocksMovement>>()
-            .iter(&self.world)
-            .copied()
-            .collect();
-        (0..12).map(|_| room.random_cell(rng)).find(|p| !occupied.contains(p))
-    }
-
     // -----------------------------------------------------------------------
     // Accessors
     // -----------------------------------------------------------------------
@@ -517,6 +492,9 @@ impl Simulation {
             self.world.resource_mut::<CurrentActor>().0 = Some(actor);
             self.turn_schedule.run(&mut self.world);
             self.world.resource_mut::<CurrentActor>().0 = None;
+            if let Some(delta) = self.world.resource_mut::<dungeon::PendingFloorChange>().0.take() {
+                self.change_floor(delta);
+            }
 
             let spent = self.world.resource::<TurnOutcome>().spent;
             if (spent || !is_player)

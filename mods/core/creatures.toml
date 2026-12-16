@@ -100,3 +100,46 @@ ai = "hostile"
 body = "arachnid"
 armor = 1
 insight = 3
+
+# --- Secret realm guardians (tags = ["guardian"]: killing one conquers the realm) ------
+
+[[creature]]
+id = "corpse_king"
+name = "Weeping Corpse King"
+description = "A cultivator who meditated in the caverns for three hundred years and refused to stop when he died. Jade tears have grown through his face."
+glyph = "K"
+palette_index = 21
+max_hp = 60
+speed = 90
+damage = [3, 8]
+accuracy = 75
+sight_radius = 8
+faction = "undead"
+ai = "hostile"
+body = "humanoid"
+armor = 1
+realm = "body_tempering"
+insight = 40
+inventory = [{ item = "weeping_jade_sutra" }, { item = "heaven_opening_pill" }, { item = "padded_robe" }]
+tags = ["guardian"]
+
+[[creature]]
+id = "sword_spirit_sentinel"
+name = "Mad Sword Spirit"
+description = "The awakened spirit of a fallen court guard's sword, still walking its rounds in a body of rusted bronze plates. It has forgotten who it serves."
+glyph = "G"
+palette_index = 30
+max_hp = 40
+speed = 115
+damage = [3, 6]
+accuracy = 80
+sight_radius = 9
+faction = "relics"
+ai = "hostile"
+body = "humanoid"
+armor = 1
+realm = "body_tempering"
+insight = 40
+equipment = [{ item = "spirit_iron_jian" }]
+inventory = [{ item = "sword_qi_scroll" }, { item = "heaven_opening_pill" }]
+tags = ["guardian"]

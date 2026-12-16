@@ -90,6 +90,7 @@ pub fn rebuild_terrain(
     let floor_tex = library.first(&[&format!("{biome}_floor"), "floor"]);
     let wall_tex = library.first(&[&format!("{biome}_wall"), "wall"]);
     let stairs_tex = library.first(&[&format!("{biome}_stairs_down"), "stairs_down"]);
+    let stairs_up_tex = library.first(&[&format!("{biome}_stairs_up"), "stairs_up"]);
 
     let map = game.sim.tile_map();
     for (pos, tile) in map.iter() {
@@ -112,8 +113,10 @@ pub fn rebuild_terrain(
             Transform::from_translation(grid_to_world(pos, Z_TERRAIN)),
             Visibility::Hidden,
         ));
-        if tile == Tile::StairsDown {
-            match &stairs_tex {
+        if matches!(tile, Tile::StairsDown | Tile::StairsUp) {
+            let (texture, glyph) =
+                if tile == Tile::StairsDown { (&stairs_tex, ">") } else { (&stairs_up_tex, "<") };
+            match texture {
                 Some(tex) => commands.spawn((
                     TerrainVisual,
                     TerrainOverlay,
@@ -126,7 +129,7 @@ pub fn rebuild_terrain(
                     TerrainVisual,
                     TerrainGlyph,
                     cell,
-                    Text2d(">".to_string()),
+                    Text2d(glyph.to_string()),
                     TextFont::from_font_size(GLYPH_SIZE),
                     TextColor(Color::NONE),
                     Transform::from_translation(grid_to_world(pos, Z_TERRAIN_GLYPH)),

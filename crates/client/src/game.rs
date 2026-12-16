@@ -45,7 +45,12 @@ impl Game {
             return;
         }
         self.sim.submit(action);
+        let floor_before = self.sim.current_floor();
         self.outcome = self.sim.advance_until_input();
+        if self.sim.current_floor() != floor_before {
+            // New terrain: rebuild tiles (and re-palette sprites).
+            self.generation += 1;
+        }
         if self.outcome == AdvanceOutcome::PlayerDead && self.permadeath {
             let _ = std::fs::remove_file(&self.save_path);
         }

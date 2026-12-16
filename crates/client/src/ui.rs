@@ -101,6 +101,8 @@ pub struct UiState {
     pub inventory_rows: Vec<Option<Entity>>,
     /// Item selected by each letter `a`, `b`, ... in the inventory panel.
     pub inventory_letters: Vec<Entity>,
+    /// The "realm conquered" banner has been dismissed.
+    pub victory_dismissed: bool,
 }
 
 const INV_WIDTH: f32 = 400.0;
@@ -137,6 +139,8 @@ pub struct MenuRoot;
 pub struct MenuRow(pub usize);
 #[derive(Component)]
 pub struct InventoryPanel;
+#[derive(Component)]
+pub struct EndScreen;
 
 pub fn setup_ui(mut commands: Commands) {
     let panel = |top: Option<f32>, bottom: Option<f32>| Node {
@@ -161,7 +165,7 @@ pub fn setup_ui(mut commands: Commands) {
     });
 }
 
-const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Get: g   Inventory: i   Look: x   Meditate: m   Cultivation: v   Techniques: 1-9   Actions: right-click   Save: F2   Load: F3   Menu: Esc";
+const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Get: g   Inventory: i   Look: x   Meditate: m   Cultivation: v   Techniques: 1-9   Stairs: > <   Actions: right-click   Save: F2   Load: F3   Menu: Esc";
 const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 const HELP_MENU: &str = "MENU  1-9 or click: choose   Esc: close";
 const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   Esc / i: close";
@@ -192,7 +196,13 @@ pub fn update_hud(
     let views = game.sim.entity_views();
     let player = views.iter().find(|v| v.is_player);
     let time = game.sim.time();
-    let biome = format!("{} ({})", game.sim.zone_name(), game.sim.biome().name);
+    let biome = format!(
+        "{} ({}), floor {}/{}",
+        game.sim.zone_name(),
+        game.sim.biome().name,
+        game.sim.current_floor() + 1,
+        game.sim.floor_count()
+    );
     let player_dead = game.outcome == AdvanceOutcome::PlayerDead || player.is_some_and(|p| p.dead);
     let status = match player {
         Some(p) if player_dead => {
@@ -320,6 +330,74 @@ pub fn update_menu(
 fn capitalize(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// Centered death / victory screen with a run summary.
+pub fn update_end_screen(
+    mut commands: Commands,
+    mut game: ResMut<Game>,
+    ui: Res<UiState>,
+    palette: Option<Res<Palette>>,
+    screens: Query<Entity, With<EndScreen>>,
+    mut shown: Local<Option<(bool, u64)>>,
+) {
+    let Some(palette) = palette else { return };
+    let dead = game.outcome == AdvanceOutcome::PlayerDead;
+    let victory = game.sim.realm_cleared() && !ui.victory_dismissed && !dead;
+    let key = (dead || victory).then_some((dead, game.revision));
+    if key == *shown {
+        return;
+    }
+    *shown = key;
+    for e in &screens {
+        commands.entity(e).despawn();
+    }
+    if !(dead || victory) {
+        return;
+    }
+
+    let views = game.sim.entity_views();
+    let player = views.iter().find(|v| v.is_player).cloned();
+    let stats = game.sim.run_stats();
+    let stage = player.as_ref().and_then(|p| game.sim.cultivation(p.entity)).map(|c| c.stage_label).unwrap_or_default();
+    let name = player.as_ref().map(|p| p.name.clone()).unwrap_or_default();
+    let (title, title_color, footer) = if dead {
+        ("YOU HAVE DIED", palette.role(|r| r.ui_danger), "F3: load your last save     F5: new world")
+    } else {
+        ("SECRET REALM CONQUERED", palette.role(|r| r.ui_highlight), "Press any key to keep exploring     F5: new world")
+    };
+    let lines = [
+        format!("{name}, {stage}"),
+        format!("{} - {}", game.sim.zone_name(), game.sim.biome().name),
+        format!("Deepest floor: {} of {}", stats.deepest_floor + 1, game.sim.floor_count()),
+        format!("Turns survived: {}     Foes slain: {}", game.sim.time().ticks, stats.kills),
+    ];
+    let text = palette.role(|r| r.ui_text);
+    let dim = palette.role(|r| r.ui_text_dim);
+    commands
+        .spawn((
+            EndScreen,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(25.0),
+                right: Val::Percent(25.0),
+                top: Val::Percent(30.0),
+                padding: UiRect::all(Val::Px(18.0)),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(8.0),
+                ..default()
+            },
+            BackgroundColor(palette.role(|r| r.ui_background)),
+            GlobalZIndex(20),
+        ))
+        .with_children(|p| {
+            p.spawn((Text::new(title), TextFont::from_font_size(28.0), TextColor(title_color)));
+            for line in lines {
+                p.spawn((Text::new(line), TextFont::from_font_size(16.0), TextColor(text)));
+            }
+            p.spawn((Text::new(footer), TextFont::from_font_size(14.0), TextColor(dim)));
+        });
 }
 
 /// Second HUD line: realm, qi, progress, techniques and deviation badges (the guaranteed

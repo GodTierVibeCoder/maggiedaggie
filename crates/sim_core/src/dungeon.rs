@@ -1,0 +1,303 @@
+//! Multi-floor secret realms: stairs, per-floor persistence, depth scaling, the guardian.
+//!
+//! Only the active floor exists in the ECS world. When the player changes floors, everything
+//! on the old floor except the travellers (the player and what they carry) is snapshotted with
+//! the save system's [`EntitySave`] format and despawned. Returning restores it exactly; a floor
+//! never visited before is generated from its own deterministic RNG streams.
+
+use crate::components::*;
+use crate::content::{BiomeDef, ContentRegistry};
+use crate::fov::TileSet;
+use crate::grid::{Direction, GridPos, Tile, TileMap};
+use crate::mapgen::{self, GeneratedMap};
+use crate::rng::{SimRng, WorldSeed, streams};
+use crate::save::{EntitySave, save_entity, spawn_entities};
+use crate::sim::{SimError, Simulation};
+use crate::systems::{PlayerVision, label, push_log};
+use bevy_ecs::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeSet, VecDeque};
+
+/// Floor `n` uses RNG streams offset by `FLOOR_STREAM_BASE * (n + 1)`.
+const FLOOR_STREAM_BASE: u64 = 100;
+
+/// A floor the player isn't on, frozen exactly as it was left.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FloorSnapshot {
+    pub floor: u8,
+    pub map: Vec<String>,
+    pub explored: Vec<String>,
+    pub entities: Vec<EntitySave>,
+}
+
+/// The secret realm the player is in.
+#[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Dungeon {
+    /// Active floor (0 = entrance).
+    pub floor: u8,
+    pub total: u8,
+    /// The guardian has fallen.
+    pub cleared: bool,
+    /// Floors visited and left.
+    pub stored: Vec<FloorSnapshot>,
+}
+
+impl Default for Dungeon {
+    fn default() -> Self {
+        Self { floor: 0, total: 1, cleared: false, stored: Vec::new() }
+    }
+}
+
+/// Summary numbers for end-of-run screens.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunStats {
+    pub kills: u32,
+    pub deepest_floor: u8,
+}
+
+/// Set by `resolve_intent` when the player takes the stairs; applied after the turn.
+#[derive(Resource, Debug, Default)]
+pub struct PendingFloorChange(pub Option<i8>);
+
+/// Rooms-and-corridors layout for one floor, with stairs down (unless last) and up (unless first).
+pub fn floor_layout(biome: &BiomeDef, seed: u64, floor: u8, total: u8) -> GeneratedMap {
+    let mut rng = SimRng::derive(seed, streams::MAPGEN + FLOOR_STREAM_BASE * (floor as u64 + 1));
+    let mut layout = mapgen::rooms_and_corridors(&biome.map, &mut rng);
+    let last = layout.rooms.len().saturating_sub(1);
+    if floor + 1 < total && last > 0 {
+        layout.map.set(layout.rooms[last].center(), Tile::StairsDown);
+    }
+    if floor > 0 {
+        layout.map.set(layout.rooms[0].center(), Tile::StairsUp);
+    }
+    layout
+}
+
+pub(crate) fn tileset_rows(set: &TileSet, map: &TileMap) -> Vec<String> {
+    (0..map.height())
+        .map(|y| (0..map.width()).map(|x| if set.contains(GridPos::new(x, y)) { '1' } else { '0' }).collect())
+        .collect()
+}
+
+pub(crate) fn rows_to_tileset(rows: &[String], map: &TileMap) -> TileSet {
+    let mut set = TileSet::for_map(map);
+    for (y, row) in rows.iter().enumerate() {
+        for (x, c) in row.chars().enumerate() {
+            if c == '1' {
+                set.insert(GridPos::new(x as i32, y as i32));
+            }
+        }
+    }
+    set
+}
+
+/// Death bookkeeping: kill counts and the guardian conquering the realm.
+pub fn on_creature_death(world: &mut World, victim: Entity, killer: Option<Entity>) {
+    if killer.is_some_and(|k| world.get::<DirectPlayerControl>(k).is_some()) {
+        world.resource_mut::<RunStats>().kills += 1;
+    }
+    let is_guardian = {
+        let reg = world.resource::<ContentRegistry>();
+        world
+            .get::<CreatureKind>(victim)
+            .and_then(|k| reg.creatures.get(&k.0))
+            .is_some_and(|d| d.tags.iter().any(|t| t == "guardian"))
+    };
+    if is_guardian && !world.resource::<Dungeon>().cleared {
+        world.resource_mut::<Dungeon>().cleared = true;
+        let (name, _) = label(world, victim);
+        push_log(world, format!("{} falls. The heart of the secret realm is yours!", crate::systems::capitalize(&name)));
+    }
+}
+
+impl Simulation {
+    pub fn current_floor(&self) -> u8 {
+        self.world().resource::<Dungeon>().floor
+    }
+
+    pub fn floor_count(&self) -> u8 {
+        self.world().resource::<Dungeon>().total
+    }
+
+    /// The realm's guardian has been defeated.
+    pub fn realm_cleared(&self) -> bool {
+        self.world().resource::<Dungeon>().cleared
+    }
+
+    pub fn run_stats(&self) -> RunStats {
+        *self.world().resource::<RunStats>()
+    }
+
+    /// Spawn a floor's creatures, loot and (on the last floor) its guardian.
+    pub(crate) fn populate_floor(&mut self, biome: &BiomeDef, layout: &GeneratedMap, floor: u8, total: u8) -> Result<(), SimError> {
+        let seed = self.world().resource::<WorldSeed>().0;
+        let mut rng = SimRng::derive(seed, streams::SPAWNING + FLOOR_STREAM_BASE * (floor as u64 + 1));
+        let depth = floor as u32;
+        let spawns: Vec<_> = biome.spawns.iter().filter(|s| s.min_depth <= depth).cloned().collect();
+        let loot: Vec<_> = biome.loot.iter().filter(|l| l.min_depth <= depth).cloned().collect();
+        let max_creatures = biome.creatures_per_room.max + biome.depth_extra_creatures * floor as i32;
+
+        for (i, room) in layout.rooms.iter().enumerate() {
+            if i > 0 {
+                let count = rng.range_inclusive(biome.creatures_per_room.min, max_creatures);
+                for _ in 0..count {
+                    let Some(entry) = rng.pick_weighted(&spawns, |s| s.weight) else { break };
+                    if let Some(pos) = self.find_free_cell_in(room, &mut rng) {
+                        self.spawn_creature(&entry.creature, pos, false)?;
+                    }
+                }
+            }
+            let count = rng.range_inclusive(biome.items_per_room.min, biome.items_per_room.max);
+            for _ in 0..count {
+                let Some(entry) = rng.pick_weighted(&loot, |l| l.weight) else { break };
+                let pos = room.random_cell(&mut rng);
+                self.spawn_loot(&entry.item, pos, &mut rng)?;
+            }
+        }
+
+        if floor + 1 == total
+            && let Some(guardian) = &biome.guardian
+            && let Some(room) = layout.rooms.last().filter(|_| layout.rooms.len() > 1)
+        {
+            let pos = self.nearest_free_cell(room.center()).unwrap_or(room.center());
+            self.spawn_creature(guardian, pos, false)?;
+        }
+        Ok(())
+    }
+
+    fn find_free_cell_in(&mut self, room: &mapgen::Room, rng: &mut SimRng) -> Option<GridPos> {
+        let occupied = self.occupied_cells(None);
+        (0..12).map(|_| room.random_cell(rng)).find(|p| !occupied.contains(p))
+    }
+
+    fn occupied_cells(&mut self, except: Option<Entity>) -> BTreeSet<GridPos> {
+        let world = self.world_mut();
+        world
+            .query_filtered::<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>()
+            .iter(world)
+            .filter(|(e, _)| Some(*e) != except)
+            .map(|(_, p)| *p)
+            .collect()
+    }
+
+    /// Closest walkable, unoccupied cell to `start` (breadth-first).
+    fn nearest_free_cell(&mut self, start: GridPos) -> Option<GridPos> {
+        let player = self.player();
+        let occupied = self.occupied_cells(player);
+        let map = self.tile_map().clone();
+        let mut seen = BTreeSet::from([start]);
+        let mut queue = VecDeque::from([start]);
+        while let Some(pos) = queue.pop_front() {
+            if map.is_walkable(pos) && !occupied.contains(&pos) {
+                return Some(pos);
+            }
+            for dir in Direction::ALL {
+                let next = pos.step(dir);
+                if map.in_bounds(next) && seen.insert(next) {
+                    queue.push_back(next);
+                }
+            }
+        }
+        None
+    }
+
+    /// Move the player (and everything they carry) `delta` floors.
+    pub(crate) fn change_floor(&mut self, delta: i8) {
+        let Some(player) = self.player() else { return };
+        let (floor, total) = {
+            let d = self.world().resource::<Dungeon>();
+            (d.floor, d.total)
+        };
+        let target = floor as i16 + delta as i16;
+        if target < 0 || target >= total as i16 {
+            return;
+        }
+        let target = target as u8;
+
+        // 1. Freeze the current floor (everything except the travellers).
+        let world = self.world_mut();
+        let mut travellers = BTreeSet::from([player]);
+        if let Some(inv) = world.get::<Inventory>(player) {
+            travellers.extend(inv.items.iter().copied());
+        }
+        if let Some(body) = world.get::<Body>(player) {
+            travellers.extend(body.equipped());
+        }
+        let mut staying: Vec<(u64, Entity)> = world
+            .query::<(Entity, &StableId)>()
+            .iter(world)
+            .filter(|(e, _)| !travellers.contains(e))
+            .map(|(e, id)| (id.0, e))
+            .collect();
+        staying.sort();
+        let entities: Vec<EntitySave> = staying.iter().map(|(id, e)| save_entity(world, *id, *e)).collect();
+        for (_, e) in &staying {
+            world.despawn(*e);
+        }
+        let old_map = world.resource::<TileMap>().clone();
+        let explored = tileset_rows(&world.resource::<PlayerVision>().explored, &old_map);
+        let snapshot = FloorSnapshot { floor, map: old_map.to_ascii(), explored, entities };
+        let restored = {
+            let mut dungeon = world.resource_mut::<Dungeon>();
+            dungeon.stored.retain(|s| s.floor != floor);
+            dungeon.stored.push(snapshot);
+            let found = dungeon.stored.iter().position(|s| s.floor == target);
+            found.map(|i| dungeon.stored.remove(i))
+        };
+
+        // 2. Arrive: restore the target floor, or generate it the first time.
+        let (map, explored) = match restored {
+            Some(snap) => {
+                let rows: Vec<&str> = snap.map.iter().map(String::as_str).collect();
+                let map = TileMap::from_ascii(&rows);
+                let explored = rows_to_tileset(&snap.explored, &map);
+                let world = self.world_mut();
+                world.insert_resource(map.clone());
+                spawn_entities(world, &snap.entities);
+                (map, explored)
+            }
+            None => {
+                let biome = self.biome().clone();
+                let seed = self.seed();
+                let layout = floor_layout(&biome, seed, target, total);
+                self.world_mut().insert_resource(layout.map.clone());
+                if let Err(e) = self.populate_floor(&biome, &layout, target, total) {
+                    let tick = self.time().ticks;
+                    self.world_mut().resource_mut::<crate::events::MessageLog>().push(tick, format!("[error] {e}"));
+                }
+                let explored = TileSet::for_map(&layout.map);
+                (layout.map, explored)
+            }
+        };
+
+        // 3. Place the player on the matching stairs.
+        let stairs = if delta > 0 { Tile::StairsUp } else { Tile::StairsDown };
+        let landing = map.find(stairs).or_else(|| map.iter().find(|(_, t)| t.is_walkable()).map(|(p, _)| p)).unwrap_or_default();
+        let landing = self.nearest_free_cell(landing).unwrap_or(landing);
+        let world = self.world_mut();
+        if let Ok(mut e) = world.get_entity_mut(player) {
+            e.insert((landing, AutoTravel(None), Intent(None)));
+            e.remove::<Meditating>();
+        }
+        {
+            let mut dungeon = world.resource_mut::<Dungeon>();
+            dungeon.floor = target;
+        }
+        {
+            let mut stats = world.resource_mut::<RunStats>();
+            stats.deepest_floor = stats.deepest_floor.max(target);
+        }
+        {
+            let mut vision = world.resource_mut::<PlayerVision>();
+            vision.explored = explored;
+            vision.visible = TileSet::for_map(&map);
+        }
+        let text = if delta > 0 {
+            format!("You descend to floor {} of {total}.", target + 1)
+        } else {
+            format!("You climb back up to floor {} of {total}.", target + 1)
+        };
+        push_log(world, text);
+        self.refresh_vision();
+    }
+}

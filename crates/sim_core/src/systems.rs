@@ -4,7 +4,7 @@
 use crate::components::*;
 use crate::events::{EventQueue, MessageLog, SimEvent};
 use crate::fov::{TileSet, compute_fov};
-use crate::grid::{Direction, GridPos, TileMap};
+use crate::grid::{Direction, GridPos, Tile, TileMap};
 use crate::{cultivation, items};
 use crate::rng::SimRng;
 use bevy_ecs::prelude::*;
@@ -206,6 +206,7 @@ pub fn resolve_intent(
     mut queue: ResMut<EventQueue>,
     mut outcome: ResMut<TurnOutcome>,
     mut log: ResMut<MessageLog>,
+    mut pending_floor: ResMut<crate::dungeon::PendingFloorChange>,
     mut actors: Query<(&GridPos, &Faction, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>), Without<Dead>>,
     occupants: Query<(Entity, &GridPos, &Faction, &DisplayName), (With<BlocksMovement>, Without<Dead>)>,
 ) {
@@ -258,6 +259,19 @@ pub fn resolve_intent(
                 travel.0 = Some(goal);
             } else if is_player && goal != pos {
                 log.push(time.ticks, "You can't travel there.");
+            }
+        }
+        Action::Descend | Action::Ascend => {
+            let (wanted, delta) =
+                if matches!(action, Action::Descend) { (Tile::StairsDown, 1) } else { (Tile::StairsUp, -1) };
+            if !is_player {
+                // Only the player's party changes floors for now.
+            } else if map.get(pos) != wanted {
+                let what = if delta > 0 { "down" } else { "up" };
+                log.push(time.ticks, format!("There are no stairs leading {what} here."));
+            } else {
+                pending_floor.0 = Some(delta);
+                outcome.spent = true;
             }
         }
         // Handled earlier by `items::resolve_item_intent`.
@@ -393,6 +407,7 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
     {
         cultivation::grant_insight(world, killer, entity);
     }
+    crate::dungeon::on_creature_death(world, entity, killer);
     let (name, is_player) = label(world, entity);
     let mut e = world.entity_mut(entity);
     e.insert((Dead, Intent(None), AutoTravel(None)));

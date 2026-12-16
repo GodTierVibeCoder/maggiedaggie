@@ -24,7 +24,7 @@ use std::fmt;
 use std::path::Path;
 
 /// Bumped whenever the save format changes incompatibly.
-pub const SAVE_VERSION: u32 = 1;
+pub const SAVE_VERSION: u32 = 2;
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +43,8 @@ pub enum RecordedAction {
     Meditate,
     Breakthrough,
     UseTechnique { slot: u8, to: GridPos },
+    Descend,
+    Ascend,
 }
 
 fn stable(world: &World, e: Entity) -> u64 {
@@ -66,6 +68,8 @@ impl RecordedAction {
             Action::Meditate => Self::Meditate,
             Action::Breakthrough => Self::Breakthrough,
             Action::UseTechnique(slot, to) => Self::UseTechnique { slot, to },
+            Action::Descend => Self::Descend,
+            Action::Ascend => Self::Ascend,
         }
     }
 
@@ -86,6 +90,8 @@ impl RecordedAction {
             Self::Meditate => Action::Meditate,
             Self::Breakthrough => Action::Breakthrough,
             Self::UseTechnique { slot, to } => Action::UseTechnique(slot, to),
+            Self::Descend => Action::Descend,
+            Self::Ascend => Action::Ascend,
         }
     }
 }
@@ -166,6 +172,9 @@ pub struct SaveGame {
     pub name_rng: RngState,
     pub entities: Vec<EntitySave>,
     pub replay: Option<ReplayLog>,
+    /// Floors of the secret realm, including snapshots of floors not currently active.
+    pub dungeon: crate::dungeon::Dungeon,
+    pub stats: crate::dungeon::RunStats,
 }
 
 #[derive(Debug)]
@@ -255,6 +264,8 @@ impl Simulation {
             name_rng: world.resource::<NameRng>().0.state(),
             entities,
             replay,
+            dungeon: world.resource::<crate::dungeon::Dungeon>().clone(),
+            stats: *world.resource::<crate::dungeon::RunStats>(),
         }
     }
 
@@ -268,41 +279,12 @@ impl Simulation {
         let mut sim = Simulation::with_map(content, save.seed, &save.biome, map)?;
         sim.replay = save.replay.clone();
         let world = sim.world_mut();
-
-        // Pass 1: spawn every entity with its plain components.
-        let mut ids = BTreeMap::new();
-        for saved in &save.entities {
-            let entity = spawn_saved(world, saved);
-            ids.insert(saved.id, entity);
-        }
-        // Pass 2: entity references (equipment, inventory, intents).
-        let resolve = |id: &u64| ids.get(id).copied();
-        for saved in &save.entities {
-            let entity = ids[&saved.id];
-            let mut e = world.entity_mut(entity);
-            if let Some(parts) = &saved.body {
-                e.insert(Body {
-                    parts: parts
-                        .iter()
-                        .map(|p| BodyPart {
-                            id: p.id.clone(),
-                            name: p.name.clone(),
-                            kind: p.kind.clone(),
-                            equipped: p.equipped.as_ref().and_then(resolve),
-                        })
-                        .collect(),
-                });
-            }
-            if let Some(inv) = &saved.inventory {
-                e.insert(Inventory { items: inv.items.iter().filter_map(resolve).collect(), capacity: inv.capacity });
-            }
-            if saved.creature.is_some() {
-                e.insert(Intent(saved.intent.map(|a| a.to_action(&ids))));
-            }
-        }
+        spawn_entities(world, &save.entities);
 
         // Resources.
         world.resource_mut::<GameTime>().ticks = save.ticks;
+        world.insert_resource(save.dungeon.clone());
+        world.insert_resource(save.stats);
         world.insert_resource(ZoneName(save.zone_name.clone()));
         world.insert_resource(SimRng::from_state(save.rng));
         world.insert_resource(NameRng(SimRng::from_state(save.name_rng)));
@@ -354,7 +336,43 @@ impl Simulation {
     }
 }
 
-fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
+/// Spawn saved entities and wire up their references to each other. Returns stable id -> entity.
+pub(crate) fn spawn_entities(world: &mut World, entities: &[EntitySave]) -> BTreeMap<u64, Entity> {
+    // Pass 1: every entity with its plain components.
+    let mut ids = BTreeMap::new();
+    for saved in entities {
+        let entity = spawn_saved(world, saved);
+        ids.insert(saved.id, entity);
+    }
+    // Pass 2: entity references (equipment, inventory, intents).
+    let resolve = |id: &u64| ids.get(id).copied();
+    for saved in entities {
+        let entity = ids[&saved.id];
+        let mut e = world.entity_mut(entity);
+        if let Some(parts) = &saved.body {
+            e.insert(Body {
+                parts: parts
+                    .iter()
+                    .map(|p| BodyPart {
+                        id: p.id.clone(),
+                        name: p.name.clone(),
+                        kind: p.kind.clone(),
+                        equipped: p.equipped.as_ref().and_then(resolve),
+                    })
+                    .collect(),
+            });
+        }
+        if let Some(inv) = &saved.inventory {
+            e.insert(Inventory { items: inv.items.iter().filter_map(resolve).collect(), capacity: inv.capacity });
+        }
+        if saved.creature.is_some() {
+            e.insert(Intent(saved.intent.map(|a| a.to_action(&ids))));
+        }
+    }
+    ids
+}
+
+pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
     let stable_of = |x: Entity| stable(world, x);
     EntitySave {
         id,

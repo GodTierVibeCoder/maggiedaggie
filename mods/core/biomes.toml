@@ -21,10 +21,14 @@ spawn_weight = 1
 creatures_per_room = [0, 2]
 items_per_room = [0, 1]
 place_name_pool = "cavern_zone"
+floors = 3
+guardian = "corpse_king"
 spawns = [
   { creature = "lantern_moth", weight = 4 },
   { creature = "moss_jiangshi", weight = 2 },
   { creature = "jackal_bandit", weight = 1 },
+  { creature = "moss_jiangshi", weight = 2, min_depth = 1 },
+  { creature = "jackal_bandit", weight = 2, min_depth = 2 },
 ]
 loot = [
   { item = "flying_needle", weight = 2 },
@@ -36,10 +40,13 @@ loot = [
   { item = "throwing_stone", weight = 2 },
   { item = "spirit_stone", weight = 1 },
   { item = "qi_gathering_pill", weight = 1 },
-  { item = "weeping_jade_sutra", weight = 1 },
+  { item = "weeping_jade_sutra", weight = 1, min_depth = 1 },
   { item = "renewal_scroll", weight = 1 },
-  { item = "cloud_step_scroll", weight = 1 },
+  { item = "cloud_step_scroll", weight = 1, min_depth = 1 },
   { item = "whetstone", weight = 2 },
+  { item = "heaven_opening_pill", weight = 1, min_depth = 1 },
+  { item = "minor_healing_pill", weight = 2, min_depth = 1 },
+  { item = "spirit_iron_jian", weight = 1, min_depth = 2 },
 ]
 
 [biome.roles]
@@ -77,9 +84,13 @@ spawn_weight = 1
 creatures_per_room = [0, 2]
 items_per_room = [0, 2]
 place_name_pool = "ruin_zone"
+floors = 3
+guardian = "sword_spirit_sentinel"
 spawns = [
   { creature = "bronze_spider", weight = 4 },
   { creature = "jackal_bandit", weight = 3 },
+  { creature = "moss_jiangshi", weight = 2, min_depth = 1 },
+  { creature = "jackal_bandit", weight = 2, min_depth = 2 },
 ]
 loot = [
   { item = "copper_cash", weight = 3 },
@@ -92,12 +103,12 @@ loot = [
   { item = "flying_needle", weight = 2 },
   { item = "throwing_stone", weight = 2 },
   { item = "qi_gathering_pill", weight = 1 },
-  { item = "heaven_opening_pill", weight = 1 },
-  { item = "sword_qi_scroll", weight = 1 },
-  { item = "blood_furnace_manual", weight = 1 },
-  { item = "weeping_jade_sutra", weight = 1 },
+  { item = "heaven_opening_pill", weight = 1, min_depth = 1 },
+  { item = "sword_qi_scroll", weight = 1, min_depth = 1 },
+  { item = "blood_furnace_manual", weight = 1, min_depth = 1 },
+  { item = "weeping_jade_sutra", weight = 1, min_depth = 1 },
   { item = "whetstone", weight = 2 },
-  { item = "spirit_iron_jian", weight = 1 },
+  { item = "spirit_iron_jian", weight = 1, min_depth = 2 },
 ]
 
 [biome.roles]

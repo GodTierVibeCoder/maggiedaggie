@@ -91,6 +91,7 @@ fn main() {
                 ui::update_hud,
                 ui::update_inventory_panel,
                 ui::update_menu,
+                ui::update_end_screen,
             )
                 .chain(),
         )

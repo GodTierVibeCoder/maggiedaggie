@@ -652,6 +652,9 @@ pub struct MutationDef {
 pub struct SpawnEntry {
     pub creature: String,
     pub weight: u32,
+    /// Only spawns on this floor index or deeper (0 = first floor).
+    #[serde(default)]
+    pub min_depth: u32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -659,6 +662,9 @@ pub struct SpawnEntry {
 pub struct LootEntry {
     pub item: String,
     pub weight: u32,
+    /// Only appears on this floor index or deeper (0 = first floor).
+    #[serde(default)]
+    pub min_depth: u32,
 }
 
 /// Semantic palette slots used for terrain and UI.
@@ -712,11 +718,28 @@ pub struct BiomeDef {
     /// Name pool used to name each generated zone of this biome.
     #[serde(default)]
     pub place_name_pool: Option<String>,
+    /// Floors in a secret realm of this biome (the guardian waits on the last).
+    #[serde(default = "default_floors")]
+    pub floors: u8,
+    /// Extra maximum creatures per room for each floor of depth.
+    #[serde(default = "default_depth_extra")]
+    pub depth_extra_creatures: i32,
+    /// Creature spawned in the last room of the last floor; killing it conquers the realm.
+    #[serde(default)]
+    pub guardian: Option<String>,
     #[serde(skip)]
     pub source: String,
 }
 
 fn default_weight() -> u32 {
+    1
+}
+
+fn default_floors() -> u8 {
+    3
+}
+
+fn default_depth_extra() -> i32 {
     1
 }
 
@@ -1209,6 +1232,14 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
             && !reg.name_pools.contains_key(pool)
         {
             err(&b.source, format!("{what} uses unknown name pool `{pool}`"));
+        }
+        if let Some(g) = &b.guardian
+            && !reg.creatures.contains_key(g)
+        {
+            err(&b.source, format!("{what} has unknown guardian creature `{g}`"));
+        }
+        if b.floors == 0 || b.floors > 50 {
+            err(&b.source, format!("{what} needs 1-50 floors"));
         }
         if b.palette.len() != PALETTE_SIZE {
             err(

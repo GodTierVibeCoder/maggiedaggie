@@ -89,6 +89,7 @@ pub enum Tile {
     Wall,
     Floor,
     StairsDown,
+    StairsUp,
 }
 
 impl Tile {
@@ -105,6 +106,7 @@ impl Tile {
             Tile::Wall => "wall",
             Tile::Floor => "floor",
             Tile::StairsDown => "stairs leading down",
+            Tile::StairsUp => "stairs leading up",
         }
     }
 }
@@ -123,7 +125,7 @@ impl TileMap {
         Self { width, height, tiles: vec![fill; (width * height) as usize] }
     }
 
-    /// Build a map from rows of ASCII: `#` wall, `.` floor, `>` stairs down. Handy for tests.
+    /// Build a map from rows of ASCII: `#` wall, `.` floor, `>` stairs down, `<` stairs up. Handy for tests.
     pub fn from_ascii(rows: &[&str]) -> Self {
         let height = rows.len() as i32;
         let width = rows.iter().map(|r| r.chars().count()).max().unwrap_or(0) as i32;
@@ -133,6 +135,7 @@ impl TileMap {
                 let tile = match ch {
                     '.' => Tile::Floor,
                     '>' => Tile::StairsDown,
+                    '<' => Tile::StairsUp,
                     _ => Tile::Wall,
                 };
                 map.set(GridPos::new(x as i32, y as i32), tile);
@@ -141,11 +144,16 @@ impl TileMap {
         map
     }
 
+    /// First cell holding `tile`, in row-major order.
+    pub fn find(&self, tile: Tile) -> Option<GridPos> {
+        self.iter().find(|(_, t)| *t == tile).map(|(p, _)| p)
+    }
+
     pub fn width(&self) -> i32 {
         self.width
     }
 
-    /// Rows of ASCII (`#` wall, `.` floor, `>` stairs down); inverse of [`from_ascii`](Self::from_ascii).
+    /// Rows of ASCII (`#` wall, `.` floor, `>` / `<` stairs); inverse of [`from_ascii`](Self::from_ascii).
     pub fn to_ascii(&self) -> Vec<String> {
         (0..self.height)
             .map(|y| {
@@ -154,6 +162,7 @@ impl TileMap {
                         Tile::Wall => '#',
                         Tile::Floor => '.',
                         Tile::StairsDown => '>',
+                        Tile::StairsUp => '<',
                     })
                     .collect()
             })

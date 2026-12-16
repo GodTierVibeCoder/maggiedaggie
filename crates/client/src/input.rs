@@ -109,6 +109,11 @@ pub fn keyboard_input(
         execute(&mut game, &mut ui, MenuCommand::NewWorld);
         return;
     }
+    // The victory banner is dismissed by any key.
+    if game.sim.realm_cleared() && !ui.victory_dismissed && keys.get_just_pressed().next().is_some() {
+        ui.victory_dismissed = true;
+        return;
+    }
     if keys.just_pressed(KeyCode::F2) {
         execute(&mut game, &mut ui, MenuCommand::Save);
         return;
@@ -147,6 +152,7 @@ pub fn keyboard_input(
     }
 
     let dir = direction_input(&keys, &time, &mut held, &mut repeat);
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
 
     match ui.mode {
         InputMode::Look => {
@@ -171,7 +177,11 @@ pub fn keyboard_input(
             }
         }
         InputMode::Normal => {
-            if let Some(dir) = dir {
+            if shift && keys.just_pressed(KeyCode::Period) {
+                execute(&mut game, &mut ui, MenuCommand::Act(Action::Descend));
+            } else if shift && keys.just_pressed(KeyCode::Comma) {
+                execute(&mut game, &mut ui, MenuCommand::Act(Action::Ascend));
+            } else if let Some(dir) = dir {
                 execute(&mut game, &mut ui, MenuCommand::Act(Action::Move(dir)));
             } else if keys.any_just_pressed(WAIT_KEYS) {
                 execute(&mut game, &mut ui, MenuCommand::Act(Action::Wait));
@@ -330,6 +340,11 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             }
             items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
             items.push(MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate)));
+            match game.sim.tile_map().get(tile) {
+                sim_core::Tile::StairsDown => items.insert(0, MenuItem::new("Descend the stairs", MenuCommand::Act(Action::Descend))),
+                sim_core::Tile::StairsUp => items.insert(0, MenuItem::new("Climb the stairs", MenuCommand::Act(Action::Ascend))),
+                _ => {}
+            }
         } else if creature.is_none() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
             let label = if player.pos.chebyshev(tile) == 1 { "Step here" } else { "Walk here" };
             items.push(MenuItem::new(label, MenuCommand::Act(Action::TravelTo(tile))));

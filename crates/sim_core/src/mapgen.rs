@@ -47,7 +47,7 @@ pub struct GeneratedMap {
 }
 
 /// Classic rooms-and-corridors layout. Every room is connected to the previous one,
-/// so the whole map is reachable. Stairs down are placed in the last room.
+/// so the whole map is reachable. Stairs are placed by the caller (see `dungeon`).
 pub fn rooms_and_corridors(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
     let mut map = TileMap::new(params.width, params.height, Tile::Wall);
     let mut rooms: Vec<Room> = Vec::new();
@@ -86,10 +86,6 @@ pub fn rooms_and_corridors(params: &MapParams, rng: &mut SimRng) -> GeneratedMap
         let room = Room { x: (params.width - w) / 2, y: (params.height - h) / 2, w, h };
         carve_room(&mut map, &room);
         rooms.push(room);
-    }
-
-    if rooms.len() > 1 {
-        map.set(rooms[rooms.len() - 1].center(), Tile::StairsDown);
     }
 
     GeneratedMap { map, rooms }

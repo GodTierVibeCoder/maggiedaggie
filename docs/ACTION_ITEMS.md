@@ -68,9 +68,12 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Seed + command log replay; replay-equality tests (also across save/load)
 - [x] Client: F2 save, F3 load, Esc system menu, `--load`; `--permadeath` deletes the save on death (default: checkpoint)
 
-### M1.8 Secret realm floors & guardian
-- [ ] Stairs; per-floor persistence; depth-scaled spawns and loot
-- [ ] Realm guardian on floor 3; victory and death screens; restart with new seed
+### M1.8 Secret realm floors & guardian ✅
+- [x] 3-floor realms (`floors` per biome); stairs down/up (`>` / `<`, right-click); arrive on the matching stairs
+- [x] Per-floor persistence: floors you leave are snapshotted (save format) and restored exactly
+- [x] Depth scaling: `min_depth` on spawns and loot, `depth_extra_creatures` per floor
+- [x] Guardians on the last floor (Weeping Corpse King, Mad Sword Spirit); killing one conquers the realm
+- [x] Death and victory screens with a run summary (stage, deepest floor, turns, kills); saves carry every floor
 
 ### M1.9 Automation / anti-grind
 - [ ] Auto-Explore (pauses on hostiles, hazards, POIs)
