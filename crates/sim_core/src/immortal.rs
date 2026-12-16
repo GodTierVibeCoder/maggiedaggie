@@ -649,7 +649,7 @@ impl Simulation {
             imm.stored_planes.remove(target_world)
         };
 
-        let (map, explored) = match restored {
+        let (map, explored, preferred_entry) = match restored {
             Some(plane) => {
                 let s = plane.active_site;
                 let rows: Vec<&str> = s.active_map.iter().map(String::as_str).collect();
@@ -663,7 +663,8 @@ impl Simulation {
                 w.insert_resource(map.clone());
                 w.insert_resource(s.active_surfaces);
                 spawn_entities(w, &s.active_entities);
-                (map, explored)
+                let center = GridPos::new(map.width() / 2, map.height() / 2);
+                (map, explored, Some(center))
             }
             None => {
                 let reg = self.content().clone();
@@ -701,12 +702,14 @@ impl Simulation {
                 }
                 self.populate_floor(&biome, &layout, 0, total).map_err(|e| format!("{e}"))?;
                 let explored = TileSet::for_map(&layout.map);
-                (layout.map, explored)
+                let entry = layout.rooms.first().map(|r| r.center());
+                (layout.map, explored, entry)
             }
         };
 
         let entrance = map
             .find(Tile::StairsUp)
+            .or(preferred_entry)
             .or_else(|| map.iter().find(|(_, t)| t.is_walkable()).map(|(p, _)| p))
             .unwrap_or_default();
         let mut unplaced: Vec<Entity> = std::iter::once(player).chain(companions.iter().copied()).collect();

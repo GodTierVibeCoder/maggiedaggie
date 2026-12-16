@@ -1058,7 +1058,7 @@ pub fn enshrine_spirit_tablet(world: &mut World, actor: Entity) -> Result<String
         sid,
         pos,
         DisplayName(format!("Spirit Tablet of {anc_name}")),
-        Appearance { glyph: 'T', palette_index: 29, sprite: Some("formation_flag".to_string()) },
+        Appearance { glyph: 'T', palette_index: 29, sprite: Some("ancestral_spirit_tablet".to_string()) },
         SpiritTablet {
             ancestor_id: anc_id,
             ancestor_name: anc_name.clone(),

@@ -266,11 +266,38 @@ inventory = [{ item = "whetstone" }, { item = "bronze_prosthetic_arm", chance = 
 insight = 2
 
 [[creature]]
+id = "merchant"
+name = "market merchant"
+description = "A sharp-eyed caravan broker of Green Bamboo Market with an abacus on his hip and pills tucked in his sleeves."
+glyph = "M"
+palette_index = 29
+max_hp = 16
+speed = 100
+damage = [1, 2]
+accuracy = 65
+sight_radius = 8
+faction = "emerald_market"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [24, 58]
+carry_capacity = 45.0
+inventory = [
+  { item = "meat_bun", chance = 75 },
+  { item = "minor_healing_pill", chance = 65 },
+  { item = "qi_gathering_pill", chance = 55 },
+  { item = "spirit_stone", chance = 60 },
+  { item = "whetstone", chance = 50 },
+  { item = "storage_pouch", chance = 30 },
+  { item = "rustic_breathing_manual", chance = 25 },
+]
+insight = 3
+
+[[creature]]
 id = "sect_disciple"
 name = "Azure Cloud disciple"
 description = "An outer disciple in pale cloud-hemmed robes practicing sword postures."
 glyph = "d"
-sprite = "wanderer"
 palette_index = 30
 max_hp = 26
 speed = 105
@@ -295,7 +322,6 @@ id = "sect_elder"
 name = "Azure Cloud elder"
 description = "A white-browed inner hall elder whose gaze weighs every visitor's bone-age and dao heart."
 glyph = "E"
-sprite = "village_elder"
 palette_index = 29
 max_hp = 48
 speed = 105
@@ -320,7 +346,6 @@ id = "bandit_chief"
 name = "Black Wind Sabre Lord"
 description = "The scarred chieftain of Black Wind Stronghold, a fallen rogue cultivator with blood on his steel."
 glyph = "B"
-sprite = "jackal_bandit"
 palette_index = 26
 max_hp = 52
 speed = 102
@@ -346,7 +371,6 @@ id = "elder_spirit_boar"
 name = "Iron-Tusk Spirit Boar"
 description = "A mossy sovereign beast of the deep bamboo sea whose curved tusks cleave spirit iron."
 glyph = "Z"
-sprite = "bronze_spider"
 palette_index = 28
 max_hp = 54
 speed = 95
@@ -366,7 +390,6 @@ id = "heavenly_enforcer"
 name = "Celestial Patrol Enforcer"
 description = "An armored Heavenly Court banner-guard whose gold halberd weighs mountains."
 glyph = "H"
-sprite = "village_elder"
 palette_index = 29
 max_hp = 180
 speed = 120
@@ -391,7 +414,6 @@ id = "astral_fiend"
 name = "Shattered-Star Fiend"
 description = "A scarred veteran of the Void Rebel Host wreathed in blackened starfire."
 glyph = "F"
-sprite = "tribulation_spirit"
 palette_index = 26
 max_hp = 160
 speed = 115
@@ -411,7 +433,6 @@ id = "fallen_star_monarch"
 name = "Ashen Star Remnant Sovereign"
 description = "A fallen Golden Immortal general from the heavenly war who refuses to surrender his ruined star altar."
 glyph = "M"
-sprite = "sword_spirit_sentinel"
 palette_index = 29
 max_hp = 320
 speed = 125
@@ -430,7 +451,6 @@ insight = 90
 [[creature]]
 id = "heart_demon_shadow"
 name = "Heart-Demon Inner Shadow"
-sprite = "wanderer"
 description = "An obsidian manifestation of every broken vow and buried terror, condensed from tribulation lightning."
 glyph = "S"
 palette_index = 26

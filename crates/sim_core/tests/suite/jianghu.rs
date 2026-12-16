@@ -42,9 +42,13 @@ fn travelling_across_sites_preserves_old_site_companions_and_replays() {
     assert_eq!(sim.world_state().current_site, 1);
     assert_eq!(sim.zone_name(), "Green Bamboo Market");
     assert!(sim.time().day() >= 2, "overworld travel advances world days");
+    let mpos = sim.player_pos().unwrap();
+    assert!(mpos.x > 10 && mpos.y > 8, "market landing should place player near central plaza, got {mpos:?}");
 
     sim.travel_to_site(2).unwrap();
     assert_eq!(sim.zone_name(), "Azure Cloud Peaks");
+    let spos = sim.player_pos().unwrap();
+    assert!(spos.x > 10 && spos.y > 8, "sect landing should place player near central courtyard, got {spos:?}");
 
     sim.travel_to_site(0).unwrap();
     assert_eq!(sim.zone_name(), start_zone, "returning restores original site snapshot");

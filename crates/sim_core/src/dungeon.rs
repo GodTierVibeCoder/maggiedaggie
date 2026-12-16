@@ -104,6 +104,8 @@ pub fn floor_layout(biome: &BiomeDef, seed: u64, floor: u8, total: u8) -> Genera
     let mut layout = match biome.map.style {
         crate::content::MapStyle::RoomsAndCorridors => mapgen::rooms_and_corridors(&biome.map, &mut rng),
         crate::content::MapStyle::Village => mapgen::village(&biome.map, &mut rng),
+        crate::content::MapStyle::Market => mapgen::market(&biome.map, &mut rng),
+        crate::content::MapStyle::Sect => mapgen::sect_courtyard(&biome.map, &mut rng),
     };
     let last = layout.rooms.len().saturating_sub(1);
     if floor + 1 < total && last > 0 {

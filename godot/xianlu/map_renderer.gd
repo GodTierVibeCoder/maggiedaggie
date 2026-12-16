@@ -12,6 +12,7 @@ var zoom_idx := 2
 
 var camera: Camera2D
 var shader_mat: ShaderMaterial
+var terrain_layer: MapTerrainLayer
 var sprites_layer: MapSpriteLayer
 var overlay_layer: MapOverlayLayer
 
@@ -20,6 +21,7 @@ var floor_tex: Texture2D
 var wall_tex: Texture2D
 var stairs_down_tex: Texture2D
 var stairs_up_tex: Texture2D
+var corpse_tex: Texture2D
 
 var map_size := Vector2i.ZERO
 var tiles := PackedByteArray()
@@ -28,6 +30,13 @@ var entities: Array[Dictionary] = []
 var entity_textures: Array[Texture2D] = []
 var overlays: Array[Dictionary] = []
 var cursor_dict := {}
+
+
+class MapTerrainLayer extends Node2D:
+	var owner_renderer: Node2D
+	func _draw() -> void:
+		if owner_renderer != null:
+			owner_renderer._draw_terrain_fallback(self)
 
 
 class MapSpriteLayer extends Node2D:
@@ -49,6 +58,11 @@ func setup(p_theme) -> void:
 	shader_mat = ShaderMaterial.new()
 	shader_mat.shader = load("res://palette.gdshader")
 
+	terrain_layer = MapTerrainLayer.new()
+	terrain_layer.owner_renderer = self
+	terrain_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(terrain_layer)
+
 	sprites_layer = MapSpriteLayer.new()
 	sprites_layer.owner_renderer = self
 	sprites_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -66,6 +80,7 @@ func setup(p_theme) -> void:
 
 func set_playing(vis: bool) -> void:
 	playing = vis
+	terrain_layer.visible = vis
 	sprites_layer.visible = vis
 	overlay_layer.visible = vis
 
@@ -80,6 +95,7 @@ func set_zoom_index(idx: int, redraw := true) -> void:
 	if camera != null:
 		camera.zoom = Vector2(z, z)
 	if redraw and playing:
+		terrain_layer.queue_redraw()
 		sprites_layer.queue_redraw()
 		overlay_layer.queue_redraw()
 
@@ -93,6 +109,7 @@ func update_biome_textures(biome: String) -> void:
 	wall_tex = _first_index_sprite(["%s_wall" % biome, "wall"])
 	stairs_down_tex = _first_index_sprite(["%s_stairs_down" % biome, "stairs_down"])
 	stairs_up_tex = _first_index_sprite(["%s_stairs_up" % biome, "stairs_up"])
+	corpse_tex = _load_index_sprite("corpse")
 
 
 func update_world_data() -> void:
@@ -115,6 +132,7 @@ func update_world_data() -> void:
 func update_cursor_and_redraw(sim_changed: bool) -> void:
 	cursor_dict = sim.cursor()
 	if sim_changed:
+		terrain_layer.queue_redraw()
 		sprites_layer.queue_redraw()
 	overlay_layer.queue_redraw()
 
@@ -167,46 +185,119 @@ func _visible_tile_bounds() -> Rect2i:
 	return Rect2i(x0, y0, maxi(0, x1 - x0), maxi(0, y1 - y0))
 
 
+func _draw_terrain_fallback(canvas: CanvasItem) -> void:
+	if map_size == Vector2i.ZERO or not playing:
+		return
+	var has_floor_tex := floor_tex != null
+	var has_wall_tex := wall_tex != null
+	if has_floor_tex and has_wall_tex:
+		return
+	var b := _visible_tile_bounds()
+	var c_wall: Color = theme.role("wall")
+	var c_wall_rem: Color = theme.role("wall_remembered")
+	var c_floor: Color = theme.role("floor")
+	var c_floor_alt: Color = theme.role("floor_alt")
+	var c_floor_rem: Color = theme.role("floor_remembered")
+	for y in range(b.position.y, b.end.y):
+		var row_off := y * map_size.x
+		for x in range(b.position.x, b.end.x):
+			var i := row_off + x
+			var code := tiles[i]
+			if code == 0:
+				continue
+			var is_wall := code == 2
+			if has_wall_tex if is_wall else has_floor_tex:
+				continue
+			var seen := visible_cells[i] == 1
+			var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
+			var col: Color
+			if is_wall:
+				col = c_wall if seen else c_wall_rem
+			elif not seen:
+				col = c_floor_rem
+			elif (x * 7 + y * 13 + x * y) % 9 == 0:
+				col = c_floor_alt
+			else:
+				col = c_floor
+			canvas.draw_rect(rect, col)
+
+
 func _draw_sprites(canvas: CanvasItem) -> void:
 	if map_size == Vector2i.ZERO or not playing:
 		return
 	var b := _visible_tile_bounds()
 	var floor_rects: Array[Rect2] = []
+	var floor_dim_rects: Array[Rect2] = []
 	var wall_rects: Array[Rect2] = []
+	var wall_dim_rects: Array[Rect2] = []
 	var sd_rects: Array[Rect2] = []
+	var sd_dim_rects: Array[Rect2] = []
 	var su_rects: Array[Rect2] = []
+	var su_dim_rects: Array[Rect2] = []
 
 	for y in range(b.position.y, b.end.y):
 		var row_off := y * map_size.x
 		for x in range(b.position.x, b.end.x):
 			var i := row_off + x
 			var code := tiles[i]
-			if code == 0 or visible_cells[i] != 1:
+			if code == 0:
 				continue
+			var seen := visible_cells[i] == 1
 			var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
 			if code == 2:
 				if wall_tex != null:
-					wall_rects.append(rect)
+					if seen:
+						wall_rects.append(rect)
+					else:
+						wall_dim_rects.append(rect)
 			else:
 				if floor_tex != null:
-					floor_rects.append(rect)
+					if seen:
+						floor_rects.append(rect)
+					else:
+						floor_dim_rects.append(rect)
 				if code == 3 and stairs_down_tex != null:
-					sd_rects.append(rect)
+					if seen:
+						sd_rects.append(rect)
+					else:
+						sd_dim_rects.append(rect)
 				elif code == 4 and stairs_up_tex != null:
-					su_rects.append(rect)
+					if seen:
+						su_rects.append(rect)
+					else:
+						su_dim_rects.append(rect)
 
+	var fog_mod := Color(0.5, 0.5, 0.5, 1.0)
 	if floor_tex != null:
+		for r in floor_dim_rects:
+			canvas.draw_texture_rect(floor_tex, r, false, fog_mod)
 		for r in floor_rects:
-			canvas.draw_texture_rect(floor_tex, r, false)
+			canvas.draw_texture_rect(floor_tex, r, false, Color.WHITE)
 	if wall_tex != null:
+		for r in wall_dim_rects:
+			canvas.draw_texture_rect(wall_tex, r, false, fog_mod)
 		for r in wall_rects:
-			canvas.draw_texture_rect(wall_tex, r, false)
+			canvas.draw_texture_rect(wall_tex, r, false, Color.WHITE)
 	if stairs_down_tex != null:
+		for r in sd_dim_rects:
+			canvas.draw_texture_rect(stairs_down_tex, r, false, fog_mod)
 		for r in sd_rects:
-			canvas.draw_texture_rect(stairs_down_tex, r, false)
+			canvas.draw_texture_rect(stairs_down_tex, r, false, Color.WHITE)
 	if stairs_up_tex != null:
+		for r in su_dim_rects:
+			canvas.draw_texture_rect(stairs_up_tex, r, false, fog_mod)
 		for r in su_rects:
-			canvas.draw_texture_rect(stairs_up_tex, r, false)
+			canvas.draw_texture_rect(stairs_up_tex, r, false, Color.WHITE)
+
+	for i in entities.size():
+		var e: Dictionary = entities[i]
+		if not bool(e.dead) or corpse_tex == null:
+			continue
+		var ex := int(e.x)
+		var ey := int(e.y)
+		if ex < b.position.x or ex >= b.end.x or ey < b.position.y or ey >= b.end.y:
+			continue
+		canvas.draw_texture_rect(corpse_tex, Rect2(ex * TILE, ey * TILE, TILE, TILE), false, Color.WHITE)
 
 	for pass_creatures in [false, true]:
 		for i in entities.size():
@@ -220,7 +311,7 @@ func _draw_sprites(canvas: CanvasItem) -> void:
 			var ey := int(e.y)
 			if ex < b.position.x or ex >= b.end.x or ey < b.position.y or ey >= b.end.y:
 				continue
-			canvas.draw_texture_rect(tex, Rect2(ex * TILE, ey * TILE, TILE, TILE), false)
+			canvas.draw_texture_rect(tex, Rect2(ex * TILE, ey * TILE, TILE, TILE), false, Color.WHITE)
 
 
 func _draw_overlay(canvas: CanvasItem) -> void:
@@ -228,17 +319,10 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 		return
 	var b := _visible_tile_bounds()
 	var font := ThemeDB.fallback_font
-	var c_wall: Color = theme.role("wall")
-	var c_wall_rem: Color = theme.role("wall_remembered")
-	var c_floor: Color = theme.role("floor")
-	var c_floor_alt: Color = theme.role("floor_alt")
-	var c_floor_rem: Color = theme.role("floor_remembered")
 	var c_stairs: Color = theme.role("stairs_down")
 	var dim_col: Color = theme.role("ui_text_dim")
 	var hi_col: Color = theme.role("ui_highlight")
 	var danger_col: Color = theme.role("ui_danger")
-	var has_floor_tex := floor_tex != null
-	var has_wall_tex := wall_tex != null
 	var has_sd_tex := stairs_down_tex != null
 	var has_su_tex := stairs_up_tex != null
 
@@ -247,29 +331,15 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 		for x in range(b.position.x, b.end.x):
 			var i := row_off + x
 			var code := tiles[i]
-			if code == 0:
+			if code != 3 and code != 4:
 				continue
-			var seen := visible_cells[i] == 1
-			var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
-			var is_wall := code == 2
-			var has_tex := seen and (has_wall_tex if is_wall else has_floor_tex)
-			if not has_tex:
-				var col: Color
-				if is_wall:
-					col = c_wall if seen else c_wall_rem
-				elif not seen:
-					col = c_floor_rem
-				elif (x * 7 + y * 13 + x * y) % 9 == 0:
-					col = c_floor_alt
-				else:
-					col = c_floor
-				canvas.draw_rect(rect, col)
-			if code == 3 or code == 4:
-				var has_stair_tex := has_sd_tex if code == 3 else has_su_tex
-				if not (seen and has_stair_tex):
-					var glyph := ">" if code == 3 else "<"
-					var scol := c_stairs if seen else dim_col
-					canvas.draw_string(font, rect.position + Vector2(TILE * 0.25, TILE * 0.75), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, int(TILE * 0.72), scol)
+			var has_stair_tex := has_sd_tex if code == 3 else has_su_tex
+			if not has_stair_tex:
+				var seen := visible_cells[i] == 1
+				var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
+				var glyph := ">" if code == 3 else "<"
+				var scol := c_stairs if seen else dim_col
+				canvas.draw_string(font, rect.position + Vector2(TILE * 0.25, TILE * 0.75), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, int(TILE * 0.72), scol)
 
 	for o in overlays:
 		var ox := int(o.x)
@@ -292,11 +362,12 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 			var ey := int(e.y)
 			if ex < b.position.x or ex >= b.end.x or ey < b.position.y or ey >= b.end.y:
 				continue
-			var tex := entity_textures[i] if not bool(e.dead) else null
+			var is_dead := bool(e.dead)
+			var tex := corpse_tex if is_dead else entity_textures[i]
 			if tex == null:
 				var rect := Rect2(ex * TILE, ey * TILE, TILE, TILE)
-				var glyph := "%" if bool(e.dead) else str(e.glyph)
-				var col: Color = danger_col if bool(e.dead) else theme.slot_color(int(e.palette_index))
+				var glyph := "%" if is_dead else str(e.glyph)
+				var col: Color = danger_col if is_dead else theme.slot_color(int(e.palette_index))
 				canvas.draw_string(font, rect.position + Vector2(TILE * 0.25, TILE * 0.75), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, int(TILE * 0.72), col)
 			if show_health_bars and bool(e.is_creature) and not bool(e.dead):
 				var hp := int(e.get("hp", -1))

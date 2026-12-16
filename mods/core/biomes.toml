@@ -228,9 +228,10 @@ place_name_pool = "village_place"
 floors = 1
 spawns = [
   { creature = "villager", weight = 4 },
+  { creature = "merchant", weight = 3 },
   { creature = "herbalist", weight = 2 },
   { creature = "blacksmith", weight = 2 },
-  { creature = "sect_disciple", weight = 2 },
+  { creature = "sect_disciple", weight = 1 },
 ]
 loot = [
   { item = "copper_cash", weight = 4 },
@@ -255,7 +256,7 @@ ui_highlight = 29
 ui_danger = 26
 
 [biome.map]
-style = "village"
+style = "market"
 width = 58
 height = 36
 max_rooms = 8
@@ -307,7 +308,7 @@ ui_highlight = 29
 ui_danger = 27
 
 [biome.map]
-style = "village"
+style = "sect"
 width = 58
 height = 36
 max_rooms = 8
@@ -456,7 +457,7 @@ ui_highlight = 29
 ui_danger = 27
 
 [biome.map]
-style = "village"
+style = "sect"
 width = 58
 height = 36
 max_rooms = 8
@@ -503,7 +504,7 @@ ui_highlight = 29
 ui_danger = 27
 
 [biome.map]
-style = "village"
+style = "sect"
 width = 60
 height = 38
 max_rooms = 9

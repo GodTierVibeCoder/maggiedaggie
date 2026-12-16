@@ -1,0 +1,25 @@
+# 24x24 Market Town floor: river-stone bazaar cobbles with subtle mossy seams.
+hhhhhhhhhhhhhhhhhhhhhhhh
+h999999hh99999hhi999999h
+h9aaaa9hh9aaa9hhi9aaaa9h
+h9aaaa9hh9aaa9hhh9aaaa9h
+h999999hh99999hhh999999h
+hhhhhhhhhhhhhhhhhhhhhhhh
+h9999hh999999hh99999hh9h
+h9aa9hh9aaaa9hh9aaa9hh9h
+h9aa9hi9aaaa9hh9aaa9hh9h
+h9999hh999999hh99999hh9h
+hhhhhhhhhhhhhhhhhhhhhhhh
+hh999999hh999999hh99999h
+hh9aaaa9hh9aaaa9hh9aaa9h
+hh9abaa9hh9aaaa9hh9aaa9h
+hh999999hh999999hh99999h
+hhhhhhhhhhhhhhhhhhhhhhhh
+h99999hh99999hh999999hh9
+h9aaa9hh9aaa9hh9aaaa9hh9
+h9aaa9hh9aaa9ih9aaaa9hh9
+h99999hh99999hh999999hh9
+hhhhhhhhhhhhhhhhhhhhhhhh
+h999999hh99999hh999999hh
+h9aaaa9hh9aaa9hh9aaaa9hh
+hhhhhhhhhhhhhhhhhhhhhhhh

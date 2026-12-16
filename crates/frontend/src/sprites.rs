@@ -189,4 +189,29 @@ mod tests {
         assert_eq!(&rgba[0..4], &[19, 19, 19, 255]);
         assert_eq!(&rgba[4..8], &[28, 28, 28, 255]);
     }
+
+    #[test]
+    fn every_core_biome_creature_and_item_resolves_a_pixel_art_sprite() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let content = sim_core::load_mods_dir(&mods_dir).unwrap();
+        let reference = content.palettes.get(sim_core::content::REFERENCE_PALETTE).unwrap();
+        let lib = SpriteIndexLibrary::load(&mods_dir, &reference.colors);
+        assert!(lib.problems.is_empty(), "sprite load errors: {:?}", lib.problems);
+
+        for req in ["floor", "wall", "stairs_down", "stairs_up", "corpse", "commander_cursor"] {
+            assert!(lib.has(req), "missing core shared sprite `{req}`");
+        }
+        for biome in content.biomes.values() {
+            assert!(lib.has(&format!("{}_floor", biome.id)), "biome `{}` missing `{}_floor` sprite", biome.id, biome.id);
+            assert!(lib.has(&format!("{}_wall", biome.id)), "biome `{}` missing `{}_wall` sprite", biome.id, biome.id);
+        }
+        for creature in content.creatures.values() {
+            let key = creature.sprite.as_deref().unwrap_or(&creature.id);
+            assert!(lib.has(key), "creature `{}` missing sprite `{key}`", creature.id);
+        }
+        for item in content.items.values() {
+            let key = item.sprite.as_deref().unwrap_or(&item.id);
+            assert!(lib.has(key), "item `{}` missing sprite `{key}`", item.id);
+        }
+    }
 }

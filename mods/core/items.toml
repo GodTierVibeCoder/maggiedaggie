@@ -828,7 +828,7 @@ tags = ["demonic"]
 [[item]]
 id = "ancestral_spirit_tablet"
 name = "ancestral spirit tablet"
-sprite = "formation_flag"
+sprite = "ancestral_spirit_tablet"
 description = "A carved spirit-jade tablet enshrining a fallen master or elder; burns incense for guardian strikes and counsel."
 category = "trinket"
 glyph = "T"

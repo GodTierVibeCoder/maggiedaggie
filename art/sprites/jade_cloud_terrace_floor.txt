@@ -1,0 +1,25 @@
+# 24x24 Jade Cloud Terrace floor: polished celestial jade terrace slabs with luminous border seams.
+999999999999999999999999
+9aaaaaaaa9999aaaaaaaaaa9
+9abbbbbba9999abbbbbbbba9
+9abbbbbba9ii9abbbbbbbba9
+9abbbbbba9999abbbbbbbba9
+9aaaaaaaa9999aaaaaaaaaa9
+999999999999999999999999
+9aaaaa9999aaaaaaaaa99999
+9abbba9999abbbbbbba999a9
+9abbba9ii9abbbbbbba9i9a9
+9aaaaa9999aaaaaaaaa99999
+999999999999999999999999
+9aaaaaaaaaa9999aaaaaaaa9
+9abbbbbbbba9999abbbbbba9
+9abbbbbbbba9ii9abbbbbba9
+9abbbbbbbba9999abbbbbba9
+9aaaaaaaaaa9999aaaaaaaa9
+999999999999999999999999
+9aaaaa9999aaaaaaaaa99999
+9abbba9999abbbbbbba999a9
+9abbba9ii9abbbbbbba9i9a9
+9aaaaa9999aaaaaaaaa99999
+9bbbbbbbbbbbbbbbbbbbbbb9
+999999999999999999999999

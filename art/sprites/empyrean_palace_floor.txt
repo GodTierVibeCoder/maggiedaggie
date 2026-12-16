@@ -1,0 +1,25 @@
+# 24x24 Empyrean Palace floor: imperial gilded-stone courtyard tiles.
+888888888888888888888888
+89bbbbbbbbb989bbbbbbbb98
+89bcccccccb989bccccccb98
+89bcddddccb989bcdcccdb98
+89bcccccccb989bccccccb98
+89bbbbbbbbb989bbbbbbbb98
+888888888888888888888888
+89bbbbb989bbbbbbbbb989b8
+89bcccb989bcccccccb989b8
+89bcdcb989bcccccccb989b8
+89bcccb989bcccccccb989b8
+888888888888888888888888
+89bbbbbbbbb989bbbbbbbb98
+89bcccccccb989bccccccb98
+89bcccccccb989bccccccb98
+89bcccccccb989bccccccb98
+89bbbbbbbbb989bbbbbbbb98
+888888888888888888888888
+89bbbbb989bbbbbbbbb989b8
+89bcccb989bcccccccb989b8
+89bcdcb989bcdcccccb989b8
+89bcccb989bcccccccb989b8
+89bbbbb989bbbbbbbbb989b8
+888888888888888888888888

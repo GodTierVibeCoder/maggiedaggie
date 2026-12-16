@@ -232,6 +232,14 @@ pub struct UiState {
     pub revision: u64,
 }
 
+impl UiState {
+    /// Reset transient UI state while preserving monotonic `revision` so Godot never skips a refresh.
+    pub fn reset_with_info(&mut self, info: Vec<String>) {
+        let next_rev = self.revision.saturating_add(1);
+        *self = Self { info, revision: next_rev, ..Default::default() };
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Read-only snapshots for renderers (Godot / tests)
 // ---------------------------------------------------------------------------
@@ -1662,16 +1670,13 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.info = vec![game.save().unwrap_or_else(|e| format!("Save failed: {e}"))];
         }
         MenuCommand::Load => match game.load() {
-            Ok(msg) => {
-                *ui = UiState::default();
-                ui.info = vec![msg];
-            }
+            Ok(msg) => ui.reset_with_info(vec![msg]),
             Err(e) => ui.info = vec![format!("Load failed: {e}")],
         },
         MenuCommand::NewWorld => {
             let seed = game.seed.wrapping_add(1);
             match game.restart(seed) {
-                Ok(()) => *ui = UiState::default(),
+                Ok(()) => ui.reset_with_info(Vec::new()),
                 Err(e) => ui.info = vec![format!("Could not generate world: {e}")],
             }
         }
@@ -1818,7 +1823,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 game.outcome = game.sim.advance_until_input();
                 game.generation += 1;
                 game.revision += 1;
-                *ui = UiState { info: vec![msg], ..Default::default() };
+                ui.reset_with_info(vec![msg]);
             }
             Err(e) => ui.info = vec![format!("Succession failed: {e}")],
         },
@@ -1926,7 +1931,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 game.outcome = game.sim.advance_until_input();
                 game.generation += 1;
                 game.revision += 1;
-                *ui = UiState { info: vec![msg], ..Default::default() };
+                ui.reset_with_info(vec![msg]);
             }
             Err(e) => ui.info = vec![e],
         },
@@ -2072,7 +2077,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 game.outcome = game.sim.advance_until_input();
                 game.generation += 1;
                 game.revision += 1;
-                *ui = UiState { info: vec![msg], ..Default::default() };
+                ui.reset_with_info(vec![msg]);
             }
             Err(e) => ui.info = vec![e],
         },
@@ -2084,7 +2089,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                         game.outcome = game.sim.advance_until_input();
                         game.generation += 1;
                         game.revision += 1;
-                        *ui = UiState { info: vec![msg], ..Default::default() };
+                        ui.reset_with_info(vec![msg]);
                     }
                     Err(e) => ui.info = vec![e],
                 }
@@ -2292,4 +2297,24 @@ pub fn pick_up_here(game: &mut Game, ui: &mut UiState) {
 pub fn capitalize(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Frontend, Key};
+
+    #[test]
+    fn ui_revision_remains_strictly_monotonic_across_overworld_travel() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 77, None, false, false, false).unwrap();
+        let rev0 = fe.ui_revision();
+        fe.handle_key(Key::Tab, false);
+        let rev1 = fe.ui_revision();
+        assert!(rev1 > rev0, "opening overworld menu should bump ui_revision: {rev0} -> {rev1}");
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::TravelSite(1));
+        let rev2 = fe.ui_revision();
+        assert!(rev2 > rev1, "traveling to site 1 must keep ui_revision monotonic: {rev1} -> {rev2}");
+        assert_eq!(fe.game.sim.biome().id, "market_town");
+    }
 }

@@ -1,0 +1,25 @@
+# 24x24 Generic Wall: staggered ashlar brick wall with shadow mortar.
+111111111111111111111111
+1cccccccccc11cccccccccc1
+1cddddddddc11cddddddddc1
+1cddddddddc11cddddddddc1
+111111111111111111111111
+1ccccc11cccccccccc11ccc1
+1cdddd11cddddddddc11cdc1
+1cdddd11cddddddddc11cdc1
+111111111111111111111111
+1cccccccccc11cccccccccc1
+1cddddddddc11cddddddddc1
+1cddddeeddc11cddddddddc1
+111111111111111111111111
+1ccccc11cccccccccc11ccc1
+1cdddd11cddddddddc11cdc1
+1cdddd11cddddddddc11cdc1
+111111111111111111111111
+1cccccccccc11cccccccccc1
+1cddddddddc11cddddddddc1
+1cddddddddc11cddddddddc1
+111111111111111111111111
+1ccccc11cccccccccc11ccc1
+1cdddd11cddddddddc11cdc1
+111111111111111111111111

@@ -8,7 +8,7 @@ use crate::components::*;
 use crate::content::{BiomeKind, ContentRegistry, FactionGoal, Tier};
 use crate::dungeon::{Dungeon, floor_layout, rows_to_tileset, tileset_rows};
 use crate::fov::TileSet;
-use crate::grid::{Tile, TileMap};
+use crate::grid::{GridPos, Tile, TileMap};
 use crate::names;
 use crate::rng::{RngState, SimRng, streams};
 use crate::save::{EntitySave, save_entity, spawn_entities};
@@ -762,7 +762,7 @@ impl Simulation {
         step_background_days(self.world_mut(), dist_days);
 
         // 3. Restore destination site snapshot or generate a deterministic fresh site.
-        let (map, explored) = match restored {
+        let (map, explored, preferred_entry) = match restored {
             Some(snap) => {
                 let rows: Vec<&str> = snap.active_map.iter().map(String::as_str).collect();
                 let map = TileMap::from_ascii(&rows);
@@ -774,7 +774,8 @@ impl Simulation {
                 w.insert_resource(map.clone());
                 w.insert_resource(snap.active_surfaces);
                 spawn_entities(w, &snap.active_entities);
-                (map, explored)
+                let center = GridPos::new(map.width() / 2, map.height() / 2);
+                (map, explored, Some(center))
             }
             None => {
                 let reg = self.content().clone();
@@ -813,13 +814,15 @@ impl Simulation {
                 }
                 self.populate_floor(&biome, &layout, 0, total).map_err(|e| format!("{e}"))?;
                 let explored = TileSet::for_map(&layout.map);
-                (layout.map, explored)
+                let entry = layout.rooms.first().map(|r| r.center());
+                (layout.map, explored, entry)
             }
         };
 
-        // 4. Land player & companions cleanly near entrance / stairs up, plus Heavenfall shards.
+        // 4. Land player & companions cleanly near entrance / town plaza / stairs up, plus Heavenfall shards.
         let entrance = map
             .find(Tile::StairsUp)
+            .or(preferred_entry)
             .or_else(|| map.iter().find(|(_, t)| t.is_walkable()).map(|(p, _)| p))
             .unwrap_or_default();
         let mut unplaced: Vec<Entity> = std::iter::once(player).chain(companions.iter().copied()).collect();

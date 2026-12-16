@@ -863,6 +863,10 @@ pub enum MapStyle {
     RoomsAndCorridors,
     /// Open ground with walled houses (settlements); `max_rooms` is the number of houses.
     Village,
+    /// Central bazaar plaza with open-front market stalls along an east-west avenue and shopfronts.
+    Market,
+    /// Symmetric Daoist sect / palace courtyard with discipline halls and central assembly plaza.
+    Sect,
 }
 
 /// What a biome is for.

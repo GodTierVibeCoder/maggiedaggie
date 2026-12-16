@@ -830,7 +830,7 @@ impl Simulation {
                 sid,
                 pos,
                 DisplayName("Sect Commander".to_string()),
-                Appearance { glyph: 'X', palette_index: 29, sprite: None },
+                Appearance { glyph: 'X', palette_index: 29, sprite: Some("commander_cursor".to_string()) },
                 Faction(fac),
                 Energy { current: 100, speed: 120 },
                 Intent::default(),

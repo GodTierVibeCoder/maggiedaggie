@@ -307,7 +307,8 @@ func _refresh() -> void:
 	drawn_ui_revision = sim.revision()
 
 	var biome := sim.biome_id()
-	if biome != drawn_biome:
+	var biome_changed := biome != drawn_biome
+	if biome_changed:
 		drawn_biome = biome
 		theme.palette = sim.palette()
 		theme.roles = sim.roles()
@@ -316,7 +317,7 @@ func _refresh() -> void:
 		RenderingServer.set_default_clear_color(theme.role("ui_background"))
 		_retheme_static_panels()
 
-	var sim_changed := cur_sim_rev != drawn_sim_revision
+	var sim_changed := (cur_sim_rev != drawn_sim_revision) or biome_changed
 	if sim_changed:
 		drawn_sim_revision = cur_sim_rev
 		map_renderer.update_world_data()
