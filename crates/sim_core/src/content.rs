@@ -388,6 +388,9 @@ pub struct TechniqueDef {
     pub min_realm: Option<String>,
     #[serde(default)]
     pub element: Option<Element>,
+    /// Body part id of the meridian it flows through: blocked = costlier, damaged = unusable.
+    #[serde(default)]
+    pub meridian: Option<String>,
     #[serde(skip)]
     pub source: String,
 }
@@ -418,6 +421,9 @@ pub struct BodyPartDef {
     pub id: String,
     pub name: String,
     pub kind: String,
+    /// Internal parts (meridians, dantian) hold no equipment and aren't shown as slots.
+    #[serde(default)]
+    pub internal: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -609,6 +615,9 @@ pub struct UseEffect {
     /// Durability restored to every equipped item.
     #[serde(default)]
     pub repair: u32,
+    /// Steps of meridian healing (damaged -> blocked -> open), worst meridian first.
+    #[serde(default)]
+    pub mend_meridians: u32,
     #[serde(default)]
     pub message: Option<String>,
 }
@@ -947,6 +956,18 @@ pub struct GameRules {
     pub underleveled_wield_percent: u32,
     /// Ticks for a fading memory (a slight, a favour) to be forgotten entirely.
     pub memory_fade_ticks: u64,
+    /// Body-part kind of meridians and of the dantian.
+    pub meridian_kind: String,
+    pub dantian_kind: String,
+    /// Share of a meridian's (or the dantian's) qi capacity kept when blocked / damaged.
+    pub blocked_qi_percent: u32,
+    pub damaged_qi_percent: u32,
+    /// Chance per turn of meditation to force open one blocked meridian.
+    pub meridian_clear_chance: u32,
+    /// Chance a qi deviation injures a meridian.
+    pub deviation_meridian_chance: u32,
+    /// Qi cost (percent) of a technique whose meridian is blocked.
+    pub blocked_technique_cost_percent: u32,
 }
 
 impl Default for GameRules {
@@ -960,6 +981,13 @@ impl Default for GameRules {
             refinement_percent: 10,
             underleveled_wield_percent: 50,
             memory_fade_ticks: 3000,
+            meridian_kind: "meridian".to_string(),
+            dantian_kind: "dantian".to_string(),
+            blocked_qi_percent: 50,
+            damaged_qi_percent: 20,
+            meridian_clear_chance: 4,
+            deviation_meridian_chance: 60,
+            blocked_technique_cost_percent: 150,
         }
     }
 }

@@ -4,6 +4,11 @@
 # "hand", so a body with two hands can hold two items, and a mutation that adds a third hand
 # (milestone M2) automatically adds a third slot. Parts are listed in the order equipment is
 # shown in the UI and the order weapons are tried in combat.
+#
+# `internal = true` parts hold no equipment: the meridians (kind "meridian") and the dantian
+# (kind "dantian"). Each part has a condition (open / blocked / damaged / severed); max qi
+# scales with open meridians and the dantian's state, and techniques name the meridian they
+# flow through. Qi deviations tear meridians; meditation clears blocked ones; medicine mends.
 
 [[body_plan]]
 id = "humanoid"
@@ -17,6 +22,22 @@ parts = [
   { id = "left_arm", name = "left arm", kind = "arm" },
   { id = "legs", name = "legs", kind = "legs" },
   { id = "feet", name = "feet", kind = "feet" },
+  # The lower dantian and the twelve primary meridians plus the Ren and Du vessels.
+  { id = "dantian", name = "lower dantian", kind = "dantian", internal = true },
+  { id = "lung", name = "Lung Meridian", kind = "meridian", internal = true },
+  { id = "large_intestine", name = "Large Intestine Meridian", kind = "meridian", internal = true },
+  { id = "stomach", name = "Stomach Meridian", kind = "meridian", internal = true },
+  { id = "spleen", name = "Spleen Meridian", kind = "meridian", internal = true },
+  { id = "heart", name = "Heart Meridian", kind = "meridian", internal = true },
+  { id = "small_intestine", name = "Small Intestine Meridian", kind = "meridian", internal = true },
+  { id = "bladder", name = "Bladder Meridian", kind = "meridian", internal = true },
+  { id = "kidney", name = "Kidney Meridian", kind = "meridian", internal = true },
+  { id = "pericardium", name = "Pericardium Meridian", kind = "meridian", internal = true },
+  { id = "triple_burner", name = "Triple Burner Meridian", kind = "meridian", internal = true },
+  { id = "gallbladder", name = "Gallbladder Meridian", kind = "meridian", internal = true },
+  { id = "liver", name = "Liver Meridian", kind = "meridian", internal = true },
+  { id = "ren_vessel", name = "Ren Vessel", kind = "meridian", internal = true },
+  { id = "du_vessel", name = "Du Vessel", kind = "meridian", internal = true },
 ]
 
 [[body_plan]]

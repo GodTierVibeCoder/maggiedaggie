@@ -245,7 +245,7 @@ impl Simulation {
                 .map(|plan| {
                     plan.parts
                         .iter()
-                        .map(|p| BodyPart { id: p.id.clone(), name: p.name.clone(), kind: p.kind.clone(), equipped: None })
+                        .map(BodyPart::from_def)
                         .collect()
                 })
                 .unwrap_or_default(),
@@ -313,7 +313,7 @@ impl Simulation {
                 let item = self.spawn_item_entity(&start.item, None)?;
                 let kind = self.content().items[&start.item].equip.clone().unwrap_or_default();
                 let mut body = self.world.get_mut::<Body>(creature).expect("creature has a body");
-                let free = body.parts.iter().position(|p| p.kind == kind && p.equipped.is_none());
+                let free = body.parts.iter().position(|p| p.kind == kind && !p.internal && p.equipped.is_none());
                 match free {
                     Some(i) => body.parts[i].equipped = Some(item),
                     None => self.world.get_mut::<Inventory>(creature).expect("inventory").items.push(item),

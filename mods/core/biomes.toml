@@ -47,6 +47,7 @@ loot = [
   { item = "heaven_opening_pill", weight = 1, min_depth = 1 },
   { item = "minor_healing_pill", weight = 2 },
   { item = "spirit_iron_jian", weight = 1, min_depth = 2 },
+  { item = "meridian_mending_pill", weight = 1, min_depth = 1 },
 ]
 
 [biome.roles]
@@ -110,6 +111,7 @@ loot = [
   { item = "weeping_jade_sutra", weight = 1, min_depth = 1 },
   { item = "whetstone", weight = 2 },
   { item = "spirit_iron_jian", weight = 1, min_depth = 2 },
+  { item = "meridian_mending_pill", weight = 1, min_depth = 1 },
 ]
 
 [biome.roles]

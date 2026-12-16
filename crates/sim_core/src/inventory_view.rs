@@ -106,6 +106,7 @@ impl Simulation {
             .map(|b| {
                 b.parts
                     .iter()
+                    .filter(|p| !p.internal)
                     .map(|p| EquipSlotView {
                         part_name: p.name.clone(),
                         kind: p.kind.clone(),

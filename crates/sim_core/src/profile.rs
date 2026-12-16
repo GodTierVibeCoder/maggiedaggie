@@ -22,6 +22,8 @@ pub struct ProfileView {
     pub stage: Option<String>,
     /// Mutation badges: the guaranteed text fallback for deviation overlays.
     pub badges: Vec<String>,
+    /// Meridians and dantian with their condition.
+    pub internal_parts: Vec<(String, PartCondition)>,
     /// Wielded weapon (name, damage) and total armor.
     pub weapon: Option<String>,
     pub armor: i32,
@@ -66,6 +68,7 @@ impl Simulation {
             health: world.get::<Health>(who).map(|h| (h.current, h.max)),
             stage: cultivation.as_ref().map(|c| c.stage_label.clone()),
             badges: cultivation.map(|c| c.mutations.into_iter().map(|m| m.badge).collect()).unwrap_or_default(),
+            internal_parts: crate::meridians::internal_parts(world, who),
             weapon: inventory.as_ref().and_then(|i| i.weapon.as_ref().map(|(n, d)| format!("{n} {}-{}", d.min, d.max))),
             armor: inventory.map_or(0, |i| i.armor),
             is_player,

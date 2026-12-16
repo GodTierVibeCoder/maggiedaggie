@@ -122,6 +122,10 @@ pub struct BodyPartSave {
     pub name: String,
     pub kind: String,
     pub equipped: Option<u64>,
+    #[serde(default)]
+    pub internal: bool,
+    #[serde(default)]
+    pub condition: PartCondition,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -398,6 +402,8 @@ pub(crate) fn spawn_entities(world: &mut World, entities: &[EntitySave]) -> BTre
                         name: p.name.clone(),
                         kind: p.kind.clone(),
                         equipped: p.equipped.as_ref().and_then(resolve),
+                        internal: p.internal,
+                        condition: p.condition,
                     })
                     .collect(),
             });
@@ -444,6 +450,8 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
                     name: p.name.clone(),
                     kind: p.kind.clone(),
                     equipped: p.equipped.map(stable_of),
+                    internal: p.internal,
+                    condition: p.condition,
                 })
                 .collect()
         }),

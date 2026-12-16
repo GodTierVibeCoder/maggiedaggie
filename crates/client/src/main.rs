@@ -6,6 +6,9 @@
 //! `--screenshot` renders a few frames, saves the window to the given PNG and exits
 //! (used for automated visual checks).
 
+// Release builds are a windowed application (no console window).
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod game;
 mod input;
 mod render;
@@ -76,7 +79,10 @@ fn main() {
     app
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: "maggiedaggie".to_string(),
+                title: match option_env!("MAGGIEDAGGIE_BUILD") {
+                    Some(build) => format!("maggiedaggie - build {build}"),
+                    None => "maggiedaggie (dev)".to_string(),
+                },
                 resolution: (1280u32, 800u32).into(),
                 ..default()
             }),

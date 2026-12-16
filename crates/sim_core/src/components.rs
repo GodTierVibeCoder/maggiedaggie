@@ -87,6 +87,50 @@ pub struct Combat {
     pub armor: i32,
 }
 
+/// Health of a body part. Meridians and the dantian are body parts too, so qi deviations,
+/// injuries and medicine all work on the same model.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PartCondition {
+    #[default]
+    Healthy,
+    /// Qi flows poorly (meditation can clear it).
+    Blocked,
+    /// Torn; needs medicine before it can clear.
+    Damaged,
+    /// Gone (until heaven-defying medicine exists).
+    Severed,
+}
+
+impl PartCondition {
+    pub fn label(self) -> &'static str {
+        match self {
+            PartCondition::Healthy => "open",
+            PartCondition::Blocked => "blocked",
+            PartCondition::Damaged => "damaged",
+            PartCondition::Severed => "severed",
+        }
+    }
+
+    /// One step worse.
+    pub fn worse(self) -> PartCondition {
+        match self {
+            PartCondition::Healthy => PartCondition::Blocked,
+            PartCondition::Blocked => PartCondition::Damaged,
+            PartCondition::Damaged | PartCondition::Severed => PartCondition::Severed,
+        }
+    }
+
+    /// One step better (severed parts don't heal).
+    pub fn better(self) -> PartCondition {
+        match self {
+            PartCondition::Blocked | PartCondition::Healthy => PartCondition::Healthy,
+            PartCondition::Damaged => PartCondition::Blocked,
+            PartCondition::Severed => PartCondition::Severed,
+        }
+    }
+}
+
 /// One part of a creature's body, possibly holding an equipped item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BodyPart {
@@ -95,6 +139,22 @@ pub struct BodyPart {
     /// Matched against an item's `equip` kind.
     pub kind: String,
     pub equipped: Option<Entity>,
+    /// Internal parts (meridians, dantian) hold no equipment and aren't shown as slots.
+    pub internal: bool,
+    pub condition: PartCondition,
+}
+
+impl BodyPart {
+    pub fn from_def(def: &crate::content::BodyPartDef) -> Self {
+        Self {
+            id: def.id.clone(),
+            name: def.name.clone(),
+            kind: def.kind.clone(),
+            equipped: None,
+            internal: def.internal,
+            condition: PartCondition::Healthy,
+        }
+    }
 }
 
 /// Anatomy. Equipment slots are simply body parts, so changing the body changes the slots.
@@ -116,7 +176,7 @@ impl Body {
 
     /// Best part to equip an item of `kind` on: the first empty match, else the first match.
     pub fn slot_for(&self, kind: &str) -> Option<usize> {
-        let mut matching = self.parts.iter().enumerate().filter(|(_, p)| p.kind == kind);
+        let mut matching = self.parts.iter().enumerate().filter(|(_, p)| p.kind == kind && !p.internal);
         let first = matching.clone().next().map(|(i, _)| i);
         matching.find(|(_, p)| p.equipped.is_none()).map(|(i, _)| i).or(first)
     }

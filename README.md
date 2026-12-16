@@ -14,22 +14,33 @@ siblings and blood enemies, fall in love, raise heirs, found a sect. Inspired by
 | `mods/core` | Base-game content as TOML, loaded with the same loader mods use. |
 | `docs/` | [Design spec](docs/DESIGN_SPEC.md) and [milestone roadmap](docs/ACTION_ITEMS.md). |
 
-## Running
+## Playing a test build
+
+- **Download:** every push to `main` publishes a Windows build as the rolling
+  [latest pre-release](https://github.com/GodTierVibeCoder/maggiedaggie/releases/tag/latest):
+  unzip `maggiedaggie-windows.zip` and run `maggiedaggie.exe`.
+- **Local:** `powershell -ExecutionPolicy Bypass -File scripts\package.ps1` builds a release into
+  `dist\maggiedaggie` and refreshes the **Play maggiedaggie** shortcut in the project folder.
+  Saves in `dist\maggiedaggie\saves` survive rebuilds.
+- The window title shows the build (commit + date). Controls: [docs/PLAYING.md](docs/PLAYING.md).
+
+## Running from source
 
 ```sh
 cargo run -p client                      # random seed
 cargo run -p client -- --seed 1234       # reproducible world
-cargo run -p client -- --biome rust_ruins
+cargo run -p client -- --biome fallen_immortal_ruins
 ```
 
 Controls: move with WASD + Q/E/Z/C, arrows, vi-keys (hjklyubn) or numpad; wait with `.` / Space;
-`g` pick up, `i` inventory, `m` meditate, `v` cultivation menu, `1`-`9` techniques, `>` / `<` stairs,
-`o` auto-explore, `p` auto-collect rules;
+`g` pick up, `i` inventory, `f` character profile, `m` meditate, `v` cultivation menu, `1`-`9`
+techniques, `>` / `<` stairs, `o` auto-explore, `p` auto-collect rules;
 `x` enters look mode (`x` inspect, `t` travel, Enter opens the action menu); right-click any tile for
 its context menu; F2 save, F3 load, Esc system menu, F5 new world.
 
 Options: `--seed <n>`, `--biome <id>`, `--load` (start from the quicksave), `--permadeath` (the save
-is deleted when you die), `--screenshot <png>` (render, save a screenshot, exit).
+is deleted when you die), `--profile` (open the profile screen), `--screenshot <png>` (render, save a
+screenshot, exit).
 
 ## Testing
 

@@ -51,7 +51,7 @@ to playtest.
 - [x] Techniques (`technique` TOML): strike, bolt, heal, leap; 4 starters; learned from scrolls
 - [x] Qi gathering and heaven-opening pills; kills grant insight
 - [x] Client: cultivation HUD line, `m` meditate, `v` cultivation menu, 1-9 techniques with aiming, right-click entries
-- [ ] Meridians as body parts (injury / blocking) — with M4 anatomy depth
+- [x] Meridians as body parts: 12 primary meridians + Ren/Du vessels + the lower dantian are internal body parts with a condition (open / blocked / damaged / severed); max qi scales with open meridians; techniques flow through a named meridian (blocked = costlier, damaged = unusable); qi deviations tear meridians; meditation clears blocks; meridian-mending pills heal (pulled forward from M4)
 
 ### M1.6 Item instances & cultivation ladder depth ✅
 Done *before* save/load so the save format is built around them from day one.
@@ -113,7 +113,7 @@ Done *before* save/load so the save format is built around them from day one.
 ## M4 — Cultivation Depth: Bodies, Roots & Daos
 - [ ] Spirit roots (`spirit_root` TOML): element affinity, speed, mutated roots; inherited
 - [ ] Physiques and bloodlines (inherited); deviations from qi accidents and tainted zones
-- [ ] Limb and meridian injury, severing, crippling, prosthetics
+- [ ] Limb injury, severing, crippling, prosthetics; combat wounds to meridians (meridian anatomy landed in M1.5)
 - [ ] Paths: qi, body, soul (divine sense) cultivation
 - [ ] Dao comprehension (`dao` TOML) and technique mastery levels / evolutions
 - [ ] Heart demons; enlightenment events; heavenly tribulation boss (scales with power and karma)

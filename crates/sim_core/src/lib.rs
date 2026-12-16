@@ -21,6 +21,7 @@ pub mod grid;
 pub mod inventory_view;
 pub mod items;
 pub mod mapgen;
+pub mod meridians;
 pub mod names;
 pub mod portrait;
 pub mod profile;

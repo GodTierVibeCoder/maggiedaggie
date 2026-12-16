@@ -37,6 +37,7 @@ max_realm = "qi_condensation"
 
 [[technique]]
 id = "iron_palm"
+meridian = "pericardium"
 name = "Iron Palm"
 description = "Drive internal force through an open palm. Crude, honest, painful."
 effect = "strike"
@@ -47,6 +48,7 @@ element = "earth"
 
 [[technique]]
 id = "breath_of_renewal"
+meridian = "ren_vessel"
 name = "Breath of Renewal"
 description = "Circulate qi through the wounded meridians and knit flesh back together."
 effect = "heal"
@@ -56,6 +58,7 @@ element = "wood"
 
 [[technique]]
 id = "sword_qi"
+meridian = "large_intestine"
 name = "Sword Qi"
 description = "Flick a blade of condensed qi across the room."
 effect = "bolt"
@@ -67,6 +70,7 @@ element = "metal"
 
 [[technique]]
 id = "cloud_step"
+meridian = "gallbladder"
 name = "Cloud Step"
 description = "Qinggong: step onto the air itself and land several paces away."
 effect = "leap"

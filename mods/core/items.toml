@@ -136,6 +136,18 @@ material = "spirit_fungus"
 on_use = { verb = "swallow", heal = 10, message = "Heat blooms in your dantian and your wounds knit." }
 
 [[item]]
+id = "meridian_mending_pill"
+name = "meridian-mending pill"
+description = "A pearl-grey pill that smells of river silt. It knits torn meridians back together, slowly and painfully."
+category = "pill"
+glyph = "o"
+palette_index = 30
+weight = 0.1
+value = 30
+material = "spirit_fungus"
+on_use = { verb = "swallow", mend_meridians = 2, message = "Cold threads crawl along your meridians, stitching as they go." }
+
+[[item]]
 id = "water_gourd"
 name = "water gourd"
 description = "A dried calabash hulu, stoppered with a cork and slung on a cord."

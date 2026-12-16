@@ -773,6 +773,22 @@ pub fn update_profile_panel(
         let badges: Vec<String> = profile.badges.iter().map(|b| format!("[{b}]")).collect();
         lines.push((format!("Marks of deviation: {}", badges.join(" ")), danger));
     }
+    if !profile.internal_parts.is_empty() {
+        use sim_core::components::PartCondition;
+        let total = profile.internal_parts.len();
+        let open = profile.internal_parts.iter().filter(|(_, c)| *c == PartCondition::Healthy).count();
+        let hurt: Vec<String> = profile
+            .internal_parts
+            .iter()
+            .filter(|(_, c)| *c != PartCondition::Healthy)
+            .map(|(name, c)| format!("{name} {}", c.label()))
+            .collect();
+        let mut line = format!("Meridians & dantian: {open}/{total} open");
+        if !hurt.is_empty() {
+            line.push_str(&format!(" - {}", hurt.join(", ")));
+        }
+        lines.push((line, if hurt.is_empty() { text } else { danger }));
+    }
     if !profile.description.is_empty() {
         lines.push((profile.description.clone(), dim));
     }

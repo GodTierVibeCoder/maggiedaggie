@@ -1,0 +1,53 @@
+# Builds a playable release of maggiedaggie into dist\maggiedaggie and refreshes the
+# "Play maggiedaggie" shortcut in the repository folder.
+#
+#   powershell -ExecutionPolicy Bypass -File scripts\package.ps1
+#
+# Saves in dist\maggiedaggie\saves are kept between builds.
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+
+# Build label shown in the window title, so you always know which version you're playing.
+$hash = (git rev-parse --short HEAD 2>$null)
+if (-not $hash) { $hash = 'local' }
+$dirty = (git status --porcelain 2>$null)
+if ($dirty) { $hash = "$hash+" }
+$env:MAGGIEDAGGIE_BUILD = "$hash $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
+
+# Use the MSVC environment if the linker isn't already on PATH.
+$build = 'cargo build --release -p client'
+if (-not (Get-Command link.exe -ErrorAction SilentlyContinue)) {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $vcvars = $null
+    if (Test-Path $vswhere) {
+        $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if ($vs) { $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat' }
+    }
+    if ($vcvars -and (Test-Path $vcvars)) {
+        $build = "call `"$vcvars`" >nul && $build"
+    }
+}
+cmd /c $build
+if ($LASTEXITCODE -ne 0) { throw "cargo build failed ($LASTEXITCODE)" }
+
+$dest = Join-Path $root 'dist\maggiedaggie'
+New-Item -ItemType Directory -Force -Path $dest | Out-Null
+Copy-Item (Join-Path $root 'target\release\maggiedaggie.exe') $dest -Force
+# Mirror the mods folder (removes files deleted from the repo); saves are untouched.
+robocopy (Join-Path $root 'mods') (Join-Path $dest 'mods') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "copying mods failed ($LASTEXITCODE)" }
+Copy-Item (Join-Path $root 'docs\PLAYING.md') (Join-Path $dest 'PLAYING.md') -Force
+Set-Content -Path (Join-Path $dest 'BUILD.txt') -Value "maggiedaggie build $env:MAGGIEDAGGIE_BUILD" -Encoding UTF8
+
+# Shortcut next to the repo for one-click play.
+$shell = New-Object -ComObject WScript.Shell
+$link = $shell.CreateShortcut((Join-Path $root 'Play maggiedaggie.lnk'))
+$link.TargetPath = Join-Path $dest 'maggiedaggie.exe'
+$link.WorkingDirectory = $dest
+$link.Description = "maggiedaggie ($env:MAGGIEDAGGIE_BUILD)"
+$link.Save()
+
+Write-Host "Packaged maggiedaggie $env:MAGGIEDAGGIE_BUILD -> $dest"
+exit 0

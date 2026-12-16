@@ -54,7 +54,7 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
             (def.speed + mods.speed).max(10),
             (def.accuracy as i32 + mods.accuracy).clamp(0, 100) as u32,
             (def.sight_radius + mods.sight_radius).max(0),
-            realm.map(|r| r.max_qi),
+            realm.map(|r| (r.max_qi as i64 * crate::meridians::qi_capacity_percent(world, e) as i64 / 100) as i32),
         )
     };
     if let Some(mut h) = world.get_mut::<Health>(e) {
@@ -74,7 +74,7 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
     if let (Some(max_qi), Some(mut qi)) = (max_qi, world.get_mut::<Qi>(e)) {
         let gained = (max_qi - qi.max).max(0);
         qi.max = max_qi;
-        qi.current = (qi.current + gained).min(max_qi);
+        qi.current = (qi.current + gained).clamp(0, max_qi);
     }
 }
 
@@ -148,7 +148,12 @@ fn add_progress(world: &mut World, actor: Entity, amount: u32) {
 fn meditation_done(world: &World, actor: Entity) -> bool {
     let qi_full = world.get::<Qi>(actor).is_none_or(|q| q.current >= q.max);
     let hp_full = world.get::<Health>(actor).is_none_or(|h| h.current >= h.max);
-    qi_full && hp_full && !can_progress(world, actor)
+    qi_full && hp_full && !can_progress(world, actor) && !has_blocked_meridian(world, actor)
+}
+
+fn has_blocked_meridian(world: &World, actor: Entity) -> bool {
+    let kind = &world.resource::<ContentRegistry>().rules.meridian_kind;
+    world.get::<Body>(actor).is_some_and(|b| b.parts.iter().any(|p| &p.kind == kind && p.condition == PartCondition::Blocked))
 }
 
 /// Validate the current actor's cultivation action and turn it into an event.
@@ -272,9 +277,14 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
     if let Some(mut hp) = world.get_mut::<Health>(actor) {
         hp.current = (hp.current.saturating_add(hp_regen)).min(hp.max);
     }
+    if let Some(name) = crate::meridians::try_clear_blocked(world, actor)
+        && is_player
+    {
+        push_log(world, format!("Your qi surges and forces open your {name}."));
+    }
 
-    // A turn of meditation that changed nothing would repeat forever: stop.
-    let stalled = meditation_snapshot(world, actor) == before;
+    // A turn of meditation that changed nothing (and can't) would repeat forever: stop.
+    let stalled = meditation_snapshot(world, actor) == before && !has_blocked_meridian(world, actor);
     if stalled || meditation_done(world, actor) {
         world.entity_mut(actor).remove::<Meditating>();
         if is_player {
@@ -414,6 +424,13 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
     if let Some(mutation) = picked {
         apply_mutation(world, actor, &mutation);
     }
+    let tear = world.resource::<ContentRegistry>().rules.deviation_meridian_chance;
+    if world.resource_mut::<SimRng>().chance(tear)
+        && let Some((name, condition)) = crate::meridians::injure_random_meridian(world, actor)
+    {
+        let whose = if is_player { "your".to_string() } else { format!("{}'s", who) };
+        push_log(world, format!("The backlash tears through {whose} {name}: it is {}.", condition.label()));
+    }
     let damage = world.get::<Health>(actor).map_or(0, |h| (h.max / divisor).max(1).min(h.current - 1));
     if damage > 0 {
         world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: actor, source: None, amount: damage });
@@ -437,7 +454,7 @@ pub fn apply_mutation(world: &mut World, actor: Entity, mutation_id: &str) {
     }
     if let Some(mut body) = world.get_mut::<Body>(actor) {
         for part in &def.adds_parts {
-            body.parts.push(BodyPart { id: part.id.clone(), name: part.name.clone(), kind: part.kind.clone(), equipped: None });
+            body.parts.push(BodyPart::from_def(part));
         }
     }
     recompute_stats(world, actor);
@@ -493,8 +510,15 @@ pub fn technique_usable(world: &mut World, actor: Entity, slot: u8, target: Grid
         }
     }
     let qi = world.get::<Qi>(actor).map_or(0, |q| q.current);
-    if qi < tech.qi_cost {
-        return Err(format!("Not enough qi for {} ({qi}/{}).", tech.name, tech.qi_cost));
+    let cost = technique_cost(world, actor, &tech);
+    if let Some(part) = &tech.meridian
+        && let Some((name, condition)) = crate::meridians::part_condition(world, actor, part)
+        && matches!(condition, PartCondition::Damaged | PartCondition::Severed)
+    {
+        return Err(format!("Your {name} is {}; {} cannot flow.", condition.label(), tech.name));
+    }
+    if qi < cost {
+        return Err(format!("Not enough qi for {} ({qi}/{cost}).", tech.name));
     }
     let pos = *world.get::<GridPos>(actor).ok_or("You are nowhere.")?;
     let sees = world.get::<Viewshed>(actor).is_some_and(|v| v.visible.contains(target));
@@ -533,6 +557,21 @@ fn validate_technique(world: &mut World, actor: Entity, slot: u8, target: GridPo
     technique_usable(world, actor, slot, target)
 }
 
+/// Qi cost of a technique for this actor: more when its meridian is blocked.
+pub fn technique_cost(world: &World, actor: Entity, tech: &crate::content::TechniqueDef) -> i32 {
+    let blocked = tech
+        .meridian
+        .as_ref()
+        .and_then(|part| crate::meridians::part_condition(world, actor, part))
+        .is_some_and(|(_, c)| c == PartCondition::Blocked);
+    if blocked {
+        let percent = world.resource::<ContentRegistry>().rules.blocked_technique_cost_percent as i32;
+        (tech.qi_cost * percent + 99) / 100
+    } else {
+        tech.qi_cost
+    }
+}
+
 fn technique_hit(world: &mut World, actor: Entity, victim: Entity, tech_name: &str, damage: IntRange, bonus: i32) {
     let accuracy = (world.get::<Combat>(actor).map_or(50, |c| c.accuracy) as i32 + bonus).clamp(5, 100) as u32;
     let armor = total_armor(world, victim);
@@ -555,8 +594,9 @@ pub fn handle_technique(world: &mut World, actor: Entity, slot: u8, target: Grid
         return;
     }
     let tech = technique_at(world, actor, slot).expect("validated");
+    let cost = technique_cost(world, actor, &tech);
     if let Some(mut qi) = world.get_mut::<Qi>(actor) {
-        qi.current -= tech.qi_cost;
+        qi.current -= cost;
     }
     let (who, is_player) = label(world, actor);
     let verb = if is_player { "use" } else { "uses" };
@@ -676,9 +716,14 @@ impl crate::sim::Simulation {
             .filter_map(|(i, id)| {
                 let t = reg.techniques.get(id)?;
                 let needed = t.min_realm.as_ref().and_then(|r| reg.realms.get(r));
-                let blocked = match needed {
-                    Some(r) if r.order > order => Some(format!("requires {}", r.name)),
-                    _ if qi.current < t.qi_cost => Some(format!("needs {} qi", t.qi_cost)),
+                let cost = technique_cost(world, creature, t);
+                let meridian = t.meridian.as_ref().and_then(|p| crate::meridians::part_condition(world, creature, p));
+                let blocked = match (needed, meridian) {
+                    (Some(r), _) if r.order > order => Some(format!("requires {}", r.name)),
+                    (_, Some((name, c))) if matches!(c, PartCondition::Damaged | PartCondition::Severed) => {
+                        Some(format!("{name} {}", c.label()))
+                    }
+                    _ if qi.current < cost => Some(format!("needs {cost} qi")),
                     _ => None,
                 };
                 Some(TechniqueView {
@@ -687,7 +732,7 @@ impl crate::sim::Simulation {
                     name: t.name.clone(),
                     description: t.description.clone(),
                     effect: t.effect,
-                    qi_cost: t.qi_cost,
+                    qi_cost: cost,
                     range: t.range,
                     blocked,
                 })
