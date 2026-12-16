@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/sim_core", "crates/client", "crates/sprite_tool", "crates/godot_bridge"]
+members = ["crates/sim_core", "crates/frontend", "crates/sprite_tool", "crates/godot_bridge"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,8 +10,8 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 godot = "0.2"
 sim_core = { path = "crates/sim_core" }
+frontend = { path = "crates/frontend" }
 bevy_ecs = "0.20"
-bevy = "0.20"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 rand_chacha = "0.10"

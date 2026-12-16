@@ -269,7 +269,7 @@ celestial office politics.
 - Relationship legibility: inspecting a person shows *why* they feel what they feel.
 
 ## 8. Tech Stack & Modding
-- Rust Cargo workspace: `bevy_ecs` 0.20 headless `sim_core` + `bevy` 0.20 client.
+- Rust Cargo workspace: `bevy_ecs` 0.20 headless `sim_core` + `frontend` + `godot_bridge` (GDExtension) + Godot 4.8 client (`godot/xianlu/`).
 - Drop-in mods: `mods/<mod_name>/*.toml` (+ optional `.png` sprites) register new content at
   startup without recompiling.
 - Current content tables: `item`, `creature`, `material`, `biome`, `body_plan`, `mutation`,

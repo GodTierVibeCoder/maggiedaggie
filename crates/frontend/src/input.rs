@@ -1,0 +1,495 @@
+//! Engine-agnostic keyboard/mouse input router and top-level [`Frontend`] state.
+
+use crate::game::{Game, default_save_path};
+use crate::sprites::SpriteIndexLibrary;
+use crate::ui::{
+    ContextMenu, EndScreenSnapshot, HudSnapshot, InputMode, InventorySnapshot, MENU_MAX_ROWS, MenuCommand, MenuSnapshot,
+    ModalSnapshot, ProfileSnapshot, TargetPurpose, UiState, build_end_screen, build_hud, build_item_menu,
+    build_menu_snapshot, build_profile, build_tile_menu, execute, inventory_row_at, menu_contains, menu_row_at,
+    next_target, pick_up_here, refresh_inventory_cache, system_menu,
+};
+use sim_core::content::REFERENCE_PALETTE;
+use sim_core::{Action, AdvanceOutcome, ContentRegistry, Direction, GridPos};
+use std::path::Path;
+
+/// Renderer-agnostic key events.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    A, B, C, D, E, F, G, H, I, J, K, L, M,
+    N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+    Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+    Up, Down, Left, Right,
+    Kp1, Kp2, Kp3, Kp4, Kp5, Kp6, Kp7, Kp8, Kp9,
+    Period, Comma, Space, Enter, Escape, Tab,
+    PageUp, PageDown, BracketLeft, BracketRight,
+    F2, F3, F5, F6, F7,
+}
+
+impl Key {
+    pub fn direction(self) -> Option<Direction> {
+        match self {
+            Key::W | Key::Up | Key::K | Key::Kp8 => Some(Direction::N),
+            Key::S | Key::Down | Key::J | Key::Kp2 => Some(Direction::S),
+            Key::A | Key::Left | Key::H | Key::Kp4 => Some(Direction::W),
+            Key::D | Key::Right | Key::L | Key::Kp6 => Some(Direction::E),
+            Key::Q | Key::Y | Key::Kp7 => Some(Direction::NW),
+            Key::E | Key::U | Key::Kp9 => Some(Direction::NE),
+            Key::Z | Key::B | Key::Kp1 => Some(Direction::SW),
+            Key::C | Key::N | Key::Kp3 => Some(Direction::SE),
+            _ => None,
+        }
+    }
+
+    pub fn menu_slot(self) -> Option<usize> {
+        match self {
+            Key::Digit1 => Some(0),
+            Key::Digit2 => Some(1),
+            Key::Digit3 => Some(2),
+            Key::Digit4 => Some(3),
+            Key::Digit5 => Some(4),
+            Key::Digit6 => Some(5),
+            Key::Digit7 => Some(6),
+            Key::Digit8 => Some(7),
+            Key::Digit9 => Some(8),
+            Key::Digit0 => Some(9),
+            _ => None,
+        }
+    }
+
+    pub fn letter_index(self) -> Option<usize> {
+        match self {
+            Key::A => Some(0),
+            Key::B => Some(1),
+            Key::C => Some(2),
+            Key::D => Some(3),
+            Key::E => Some(4),
+            Key::F => Some(5),
+            Key::G => Some(6),
+            Key::H => Some(7),
+            Key::I => Some(8),
+            Key::J => Some(9),
+            Key::K => Some(10),
+            Key::L => Some(11),
+            Key::M => Some(12),
+            Key::N => Some(13),
+            Key::O => Some(14),
+            Key::P => Some(15),
+            Key::Q => Some(16),
+            Key::R => Some(17),
+            Key::S => Some(18),
+            Key::T => Some(19),
+            Key::U => Some(20),
+            Key::V => Some(21),
+            Key::W => Some(22),
+            Key::X => Some(23),
+            Key::Y => Some(24),
+            Key::Z => Some(25),
+            _ => None,
+        }
+    }
+}
+
+/// Complete engine-agnostic front-end state.
+pub struct Frontend {
+    pub game: Game,
+    pub sprites: SpriteIndexLibrary,
+    pub ui: UiState,
+    seen_generation: u64,
+    last_cursor: Option<(f32, f32)>,
+}
+
+impl Frontend {
+    pub fn load(
+        mods_dir: &Path,
+        seed: u64,
+        biome_override: Option<String>,
+        permadeath: bool,
+        load_quicksave: bool,
+        open_profile: bool,
+    ) -> Result<Self, String> {
+        let content: ContentRegistry = sim_core::load_mods_dir(mods_dir).map_err(|e| e.to_string())?;
+        let sprites = match content.palettes.get(REFERENCE_PALETTE) {
+            Some(reference) => SpriteIndexLibrary::load(mods_dir, &reference.colors),
+            None => SpriteIndexLibrary::default(),
+        };
+        let save_path = default_save_path(mods_dir);
+        let mut game = Game::new(content, seed, biome_override, save_path, permadeath).map_err(|e| e.to_string())?;
+        let mut info = Vec::new();
+        if load_quicksave {
+            match game.load() {
+                Ok(msg) => info.push(msg),
+                Err(e) => info.push(format!("Load skipped: {e}")),
+            }
+        }
+        let mut ui = UiState { info, ..Default::default() };
+        if open_profile && let Some(player) = game.sim.player() {
+            ui.mode = InputMode::Profile(player);
+        }
+        let seen_generation = game.generation;
+        Ok(Self { game, sprites, ui, seen_generation, last_cursor: None })
+    }
+
+    pub fn ui_revision(&self) -> u64 {
+        self.game.revision + self.ui.revision
+    }
+
+    pub fn map_revision(&self) -> u64 {
+        self.game.generation
+    }
+
+    fn sync_generation(&mut self) {
+        if self.seen_generation != self.game.generation {
+            self.ui.mode = InputMode::Normal;
+            self.ui.menu = None;
+            self.seen_generation = self.game.generation;
+            self.ui.revision += 1;
+        }
+    }
+
+    pub fn blocks_movement_repeat(&self) -> bool {
+        self.ui.menu.is_some() || matches!(self.ui.mode, InputMode::Inventory | InputMode::Profile(_) | InputMode::Modal(_))
+    }
+
+    pub fn handle_key(&mut self, key: Key, shift: bool) {
+        self.sync_generation();
+        if key == Key::F5 {
+            execute(&mut self.game, &mut self.ui, MenuCommand::NewWorld);
+            return;
+        }
+        if self.game.sim.realm_cleared() && !self.ui.victory_dismissed && self.game.outcome != AdvanceOutcome::PlayerDead {
+            self.ui.victory_dismissed = true;
+            self.ui.revision += 1;
+            return;
+        }
+        if key == Key::F2 {
+            execute(&mut self.game, &mut self.ui, MenuCommand::Save);
+            return;
+        }
+        if key == Key::F3 {
+            execute(&mut self.game, &mut self.ui, MenuCommand::Load);
+            return;
+        }
+
+        if let Some(menu) = self.ui.menu.as_mut() {
+            if key == Key::Escape {
+                self.ui.menu = None;
+                self.ui.revision += 1;
+                return;
+            }
+            if matches!(key, Key::Down | Key::Kp2) {
+                menu.move_selection(1);
+                self.ui.revision += 1;
+                return;
+            }
+            if matches!(key, Key::Up | Key::Kp8) {
+                menu.move_selection(-1);
+                self.ui.revision += 1;
+                return;
+            }
+            if key == Key::PageDown {
+                menu.scroll_by(MENU_MAX_ROWS as i32);
+                self.ui.revision += 1;
+                return;
+            }
+            if key == Key::PageUp {
+                menu.scroll_by(-(MENU_MAX_ROWS as i32));
+                self.ui.revision += 1;
+                return;
+            }
+            let picked = if key == Key::Enter {
+                menu.hovered.and_then(|i| menu.items.get(i).cloned())
+            } else {
+                let scroll = menu.scroll;
+                key.menu_slot()
+                    .filter(|i| scroll + i < menu.visible().end)
+                    .and_then(|i| menu.items.get(scroll + i).cloned())
+            };
+            if let Some(item) = picked {
+                self.ui.menu = None;
+                execute(&mut self.game, &mut self.ui, item.command);
+            }
+            return;
+        }
+
+        if matches!(self.ui.mode, InputMode::Profile(_)) {
+            if matches!(key, Key::Escape | Key::F) {
+                self.ui.mode = InputMode::Normal;
+                self.ui.revision += 1;
+            }
+            return;
+        }
+        if matches!(self.ui.mode, InputMode::Modal(_)) {
+            if key == Key::Escape {
+                self.ui.mode = InputMode::Normal;
+                self.ui.revision += 1;
+            }
+            return;
+        }
+        if self.ui.mode == InputMode::Inventory {
+            if key == Key::Escape {
+                self.ui.mode = InputMode::Normal;
+                self.ui.revision += 1;
+                return;
+            }
+            let pages = self.ui.inventory_pages.max(1);
+            if matches!(key, Key::PageDown | Key::BracketRight) {
+                self.ui.inventory_page = (self.ui.inventory_page + 1) % pages;
+                self.ui.revision += 1;
+                return;
+            }
+            if matches!(key, Key::PageUp | Key::BracketLeft) {
+                self.ui.inventory_page = (self.ui.inventory_page + pages - 1) % pages;
+                self.ui.revision += 1;
+                return;
+            }
+            if let Some(item) = key.letter_index().and_then(|i| self.ui.inventory_letters.get(i).copied()) {
+                let items = build_item_menu(&mut self.game, item);
+                self.ui.menu = Some(ContextMenu::new(None, None, items));
+                self.ui.revision += 1;
+            }
+            return;
+        }
+
+        let dir = key.direction();
+        match self.ui.mode {
+            InputMode::Look => {
+                if key == Key::Escape {
+                    self.ui.mode = InputMode::Normal;
+                    self.ui.info.clear();
+                    self.ui.revision += 1;
+                } else if let Some(dir) = dir {
+                    let next = self.ui.look_cursor.step(dir);
+                    if self.game.sim.tile_map().in_bounds(next) {
+                        self.ui.look_cursor = next;
+                        self.ui.info = self.game.sim.describe_tile(next);
+                        self.ui.revision += 1;
+                    }
+                } else if key == Key::X {
+                    self.ui.info = self.game.sim.describe_tile(self.ui.look_cursor);
+                    self.ui.revision += 1;
+                } else if key == Key::T {
+                    let goal = self.ui.look_cursor;
+                    self.ui.mode = InputMode::Normal;
+                    execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::TravelTo(goal)));
+                } else if key == Key::Enter {
+                    let tile = self.ui.look_cursor;
+                    let items = build_tile_menu(&mut self.game, tile);
+                    self.ui.menu = Some(ContextMenu::new(Some(tile), None, items));
+                    self.ui.revision += 1;
+                }
+            }
+            InputMode::Normal => {
+                if shift && key == Key::Period {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Descend));
+                } else if shift && key == Key::Comma {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Ascend));
+                } else if let Some(dir) = dir {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
+                } else if matches!(key, Key::Period | Key::Space | Key::Kp5) {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Wait));
+                } else if matches!(key, Key::G | Key::Comma) {
+                    pick_up_here(&mut self.game, &mut self.ui);
+                } else if key == Key::Escape {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenSystem);
+                } else if key == Key::I {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenInventory);
+                } else if key == Key::M {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Meditate));
+                } else if key == Key::O {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Explore));
+                } else if key == Key::P {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenCollectSettings);
+                } else if key == Key::V {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenCultivation);
+                } else if key == Key::F
+                    && let Some(player) = self.game.sim.player()
+                {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenProfile(player));
+                } else if let Some(slot) = key.menu_slot().filter(|s| *s < 9) {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::BeginTechnique(slot as u8));
+                } else if key == Key::X
+                    && let Some(pos) = self.game.sim.player_pos()
+                {
+                    self.ui.mode = InputMode::Look;
+                    self.ui.look_cursor = pos;
+                    self.ui.info = self.game.sim.describe_tile(pos);
+                    self.ui.revision += 1;
+                }
+            }
+            InputMode::Targeting(purpose) => {
+                if key == Key::Escape {
+                    self.ui.mode = InputMode::Normal;
+                    self.ui.info.clear();
+                    self.ui.revision += 1;
+                } else if let Some(dir) = dir {
+                    let next = self.ui.look_cursor.step(dir);
+                    if self.game.sim.tile_map().in_bounds(next) {
+                        self.ui.look_cursor = next;
+                        self.ui.revision += 1;
+                    }
+                } else if key == Key::Tab {
+                    self.ui.look_cursor = next_target(&mut self.game, self.ui.look_cursor).unwrap_or(self.ui.look_cursor);
+                    self.ui.revision += 1;
+                } else if matches!(key, Key::Enter | Key::T | Key::F) {
+                    let target = self.ui.look_cursor;
+                    self.ui.mode = InputMode::Normal;
+                    execute(&mut self.game, &mut self.ui, MenuCommand::Act(aimed_action(purpose, target)));
+                }
+            }
+            InputMode::Inventory | InputMode::Profile(_) | InputMode::Modal(_) => {}
+        }
+        self.sync_generation();
+    }
+
+    pub fn handle_mouse_move(&mut self, cursor: (f32, f32), world_tile: (i32, i32)) {
+        let moved = self.last_cursor != Some(cursor);
+        self.last_cursor = Some(cursor);
+        if !moved {
+            return;
+        }
+        if let Some(menu) = self.ui.menu.as_mut() {
+            let row = menu_row_at(menu, cursor);
+            if menu.hovered != row {
+                menu.hovered = row;
+                self.ui.revision += 1;
+            }
+            return;
+        }
+        if matches!(self.ui.mode, InputMode::Targeting(_)) {
+            let tile = GridPos::new(world_tile.0, world_tile.1);
+            if self.game.sim.tile_map().in_bounds(tile) && self.ui.look_cursor != tile {
+                self.ui.look_cursor = tile;
+                self.ui.revision += 1;
+            }
+        }
+    }
+
+    pub fn handle_mouse_click(&mut self, left: bool, cursor: (f32, f32), world_tile: (i32, i32), window: (f32, f32)) {
+        self.sync_generation();
+        if let Some(menu) = self.ui.menu.as_ref() {
+            let picked = menu_row_at(menu, cursor).and_then(|i| menu.items.get(i).cloned());
+            self.ui.menu = None;
+            if let Some(item) = picked {
+                execute(&mut self.game, &mut self.ui, item.command);
+            } else {
+                self.ui.revision += 1;
+            }
+            return;
+        }
+        if self.game.sim.realm_cleared() && !self.ui.victory_dismissed && self.game.outcome != AdvanceOutcome::PlayerDead {
+            self.ui.victory_dismissed = true;
+            self.ui.revision += 1;
+            return;
+        }
+        if self.game.outcome == AdvanceOutcome::PlayerDead {
+            self.ui.menu = Some(ContextMenu::new(None, Some((cursor, window)), system_menu(&self.game)));
+            self.ui.revision += 1;
+            return;
+        }
+        if matches!(self.ui.mode, InputMode::Profile(_) | InputMode::Modal(_)) {
+            self.ui.mode = InputMode::Normal;
+            self.ui.revision += 1;
+            return;
+        }
+        if self.ui.mode == InputMode::Inventory {
+            if let Some(item) = inventory_row_at(&self.ui, window, cursor) {
+                let items = build_item_menu(&mut self.game, item);
+                self.ui.menu = Some(ContextMenu::new(None, Some((cursor, window)), items));
+                self.ui.revision += 1;
+            } else if !left {
+                self.ui.mode = InputMode::Normal;
+                self.ui.revision += 1;
+            }
+            return;
+        }
+        let tile = GridPos::new(world_tile.0, world_tile.1);
+        if let InputMode::Targeting(purpose) = self.ui.mode {
+            if left {
+                self.ui.mode = InputMode::Normal;
+                execute(&mut self.game, &mut self.ui, MenuCommand::Act(aimed_action(purpose, tile)));
+            } else {
+                self.ui.mode = InputMode::Normal;
+                self.ui.info.clear();
+                self.ui.revision += 1;
+            }
+            return;
+        }
+        if !self.game.sim.tile_map().in_bounds(tile) {
+            return;
+        }
+        if left {
+            if self.ui.mode == InputMode::Look {
+                self.ui.look_cursor = tile;
+                self.ui.info = self.game.sim.describe_tile(tile);
+                self.ui.revision += 1;
+            } else {
+                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::TravelTo(tile)));
+            }
+        } else {
+            let items = build_tile_menu(&mut self.game, tile);
+            self.ui.menu = Some(ContextMenu::new(Some(tile), Some((cursor, window)), items));
+            self.ui.revision += 1;
+        }
+        self.sync_generation();
+    }
+
+    pub fn handle_mouse_wheel(&mut self, delta_y: f32, cursor: (f32, f32)) -> bool {
+        if let Some(menu) = self.ui.menu.as_mut()
+            && menu_contains(menu, cursor)
+        {
+            menu.scroll_by(if delta_y > 0.0 { -1 } else { 1 });
+            self.ui.revision += 1;
+            return true;
+        }
+        false
+    }
+
+    pub fn hud_snapshot(&mut self) -> HudSnapshot {
+        build_hud(&mut self.game, &self.ui)
+    }
+
+    pub fn cursor_snapshot(&self) -> Option<(i32, i32, u8)> {
+        let roles = self.game.palette_roles();
+        let tile = match (&self.ui.menu, self.ui.mode) {
+            (Some(menu), _) => menu.tile,
+            (None, InputMode::Look | InputMode::Targeting(_)) => Some(self.ui.look_cursor),
+            _ => None,
+        }?;
+        let slot = if matches!(self.ui.mode, InputMode::Targeting(_)) {
+            roles.ui_danger.0
+        } else {
+            roles.ui_highlight.0
+        };
+        Some((tile.x, tile.y, slot))
+    }
+
+    pub fn menu_snapshot(&self) -> Option<MenuSnapshot> {
+        self.ui.menu.as_ref().map(build_menu_snapshot)
+    }
+
+    pub fn inventory_snapshot(&mut self, window: (f32, f32)) -> Option<InventorySnapshot> {
+        refresh_inventory_cache(&mut self.game, &mut self.ui, window)
+    }
+
+    pub fn profile_snapshot(&mut self) -> Option<ProfileSnapshot> {
+        match self.ui.mode {
+            InputMode::Profile(who) => build_profile(&mut self.game, who),
+            _ => None,
+        }
+    }
+
+    pub fn end_screen_snapshot(&mut self) -> Option<EndScreenSnapshot> {
+        build_end_screen(&mut self.game, &self.ui)
+    }
+
+    pub fn modal_snapshot(&self) -> Option<ModalSnapshot> {
+        None
+    }
+}
+
+fn aimed_action(purpose: TargetPurpose, target: GridPos) -> Action {
+    match purpose {
+        TargetPurpose::Throw(item) => Action::Throw(item, target),
+        TargetPurpose::Technique(slot) => Action::UseTechnique(slot, target),
+    }
+}

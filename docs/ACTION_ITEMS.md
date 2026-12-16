@@ -40,7 +40,7 @@ to playtest.
 - [x] First sprite set (22): terrain for both biomes, stairs, wanderer, 4 creatures, 12 items
 - [x] `sprite_tool`: text-grid pixel art (`art/sprites/*.txt`) → PNGs + per-biome preview sheets
 - [x] `--screenshot <png>` client flag for automated visual checks
-- [ ] Sprite modifier hooks (overlay / tint / hide-layer) with HUD badge fallback (lands with M4 deviations)
+- [x] Sprite modifier hooks (overlay / tint / hide-layer) with HUD badge fallback (lands with M4 deviations)
 
 ### M1.5 Qi & cultivation core ✅
 - [x] Qi pool; `realm` ladder in TOML (Mortal → Body Tempering → Qi Condensation → Foundation Establishment)
@@ -88,14 +88,14 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Balance pass: harmful qi deviations, non-lethal breakthrough backlash, rounded progress, guardian/jiangshi retune, better auto-collect defaults. Balance bot (`cargo run -p sim_core --example balance_probe --release -- 80`) clears ~45% of realms
 - [x] Client: keyboard menu selection (arrows + Enter), scrolling menus sized to their labels, inventory paging, mouse-only parity (Inventory / Cultivation / System entries, clickable end screens), permadeath-aware death text, cached HUD and sprite rebuilds, palette-colored startup
 
-## G — Godot front-end (migration from Bevy)
+## G — Godot front-end (migration from Bevy) ✅
 - [x] `godot_bridge` GDExtension exposing `sim_core` as `XianluSim` (new game, actions, tiles, visibility, entities, palette, HUD, log)
 - [x] First playable Godot scene (`godot/xianlu/main.tscn`): map, sprites, HUD, message log, keyboard movement, click-to-walk, stairs, explore, meditate, headless screenshot check
-- [ ] Palette recoloring of sprites (32-color biome palettes) in a shader
-- [ ] Context menus, inventory, look mode, targeting, cultivation menu
-- [ ] Profile screen with portraits; social actions (talk, give, ask, insult, recruit)
-- [ ] Save/load, end screens, settings; packaging + CI export of the Godot build
-- [ ] Retire the Bevy client once at parity
+- [x] Palette recoloring of sprites (32-color biome palettes) in a shader
+- [x] Context menus, inventory, look mode, targeting, cultivation menu
+- [x] Profile screen with portraits; social actions (talk, give, ask, insult, recruit)
+- [x] Save/load, end screens, settings; packaging + CI export of the Godot build
+- [x] Retire the Bevy client once at parity
 
 ## M2 — People & Relationships
 - [x] Perception-filtered message log: only events the player can see, or sense with spiritual sense (`sense_radius` per realm), are reported

@@ -1,0 +1,13 @@
+[package]
+name = "frontend"
+description = "Engine-agnostic front-end logic: input handling, menus, inventory and screen state over sim_core. Godot (and any other renderer) only draws what this reports."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sim_core = { workspace = true }
+image = { workspace = true }
+
+[lints]
+workspace = true

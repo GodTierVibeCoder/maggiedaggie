@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p sim_core
+      - run: cargo test --workspace
 
   windows:
     needs: test
@@ -30,20 +30,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Build
+      - name: Download Godot 4.8
         shell: pwsh
         run: |
-          $env:XIANLU_BUILD = "$("${{ github.sha }}".Substring(0,7)) $(Get-Date -Format 'yyyy-MM-dd HH:mm') UTC"
-          cargo build --release -p client
+          Invoke-WebRequest -Uri "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip" -OutFile godot.zip
+          Expand-Archive godot.zip -DestinationPath godot_bin -Force
       - name: Package
         shell: pwsh
         run: |
-          $dest = "dist/xianlu"
-          New-Item -ItemType Directory -Force -Path $dest | Out-Null
-          Copy-Item target/release/xianlu.exe $dest
-          Copy-Item -Recurse mods "$dest/mods"
-          Copy-Item docs/PLAYING.md "$dest/PLAYING.md"
-          Compress-Archive -Path $dest -DestinationPath xianlu-windows.zip
+          $exe = (Get-ChildItem godot_bin -Filter 'Godot_*_win64.exe' | Where-Object { $_.Name -notlike '*console*' } | Select-Object -First 1).FullName
+          pwsh -File scripts/package.ps1 -GodotExe $exe -NoShortcut
+          Compress-Archive -Path dist/xianlu -DestinationPath xianlu-windows.zip
       - name: Publish rolling release
         shell: pwsh
         env:

@@ -38,4 +38,4 @@ breakthrough, and don't be afraid to retreat up the stairs. Luck can save you, t
 - At the bottleneck of a realm, fill your qi and attempt a breakthrough (`v`). Failure causes a
   qi deviation: it hurts, halves your progress, and may mutate you, for better or worse.
 - Wear what you find. Heaven-opening pills improve breakthrough odds.
-- Launch options: `--seed <n>`, `--biome weeping_jade_caverns|fallen_immortal_ruins`, `--permadeath`, `--load`.
+- Launch options (pass after `--` if launching `xianlu.exe` from terminal): `--seed=<n>`, `--biome=weeping_jade_caverns|fallen_immortal_ruins`, `--permadeath`, `--load`, `--profile`.

@@ -105,6 +105,8 @@ pub struct EntityView {
     pub dead: bool,
     /// Currently visible to the player's side (always true when nobody is player-controlled).
     pub visible: bool,
+    /// Optional sprite modifier tags (from active deviations / conditions) for overlay/tint hooks.
+    pub sprite_tags: Vec<String>,
 }
 
 pub struct Simulation {
@@ -662,6 +664,7 @@ impl Simulation {
     /// All positioned entities, items first then creatures, each ordered by stable id.
     pub fn entity_views(&mut self) -> Vec<EntityView> {
         let player_faction = self.player().and_then(|p| self.world.get::<Faction>(p).cloned());
+        let reg = self.world.resource::<ContentRegistry>().clone();
         let mut views: Vec<EntityView> = self
             .world
             .query::<(
@@ -678,27 +681,40 @@ impl Simulation {
                 Option<&CreatureKind>,
                 Option<&ItemKind>,
                 Has<HostileAi>,
+                Option<&Mutations>,
             )>()
             .iter(&self.world)
-            .map(|(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind, hostile_ai)| EntityView {
-                entity,
-                id: *id,
-                pos: *pos,
-                name: name.0.clone(),
-                glyph: look.glyph,
-                palette_index: look.palette_index,
-                sprite: look.sprite.clone(),
-                kind: ckind.map(|k| k.0.clone()).or_else(|| ikind.map(|k| k.0.clone())),
-                health: health.map(|h| (h.current, h.max)),
-                is_player,
-                is_creature,
-                hostile: match (faction, &player_faction) {
-                    (Some(f), Some(pf)) => is_creature && !is_player && hostile_ai && f != pf,
-                    _ => false,
+            .map(
+                |(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind, hostile_ai, mutations)| {
+                    let sprite_tags = mutations
+                        .map(|m| {
+                            m.0.iter()
+                                .filter_map(|id| reg.mutations.get(id).and_then(|d| d.sprite_tag.clone()))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    EntityView {
+                        entity,
+                        id: *id,
+                        pos: *pos,
+                        name: name.0.clone(),
+                        glyph: look.glyph,
+                        palette_index: look.palette_index,
+                        sprite: look.sprite.clone(),
+                        kind: ckind.map(|k| k.0.clone()).or_else(|| ikind.map(|k| k.0.clone())),
+                        health: health.map(|h| (h.current, h.max)),
+                        is_player,
+                        is_creature,
+                        hostile: match (faction, &player_faction) {
+                            (Some(f), Some(pf)) => is_creature && !is_player && hostile_ai && f != pf,
+                            _ => false,
+                        },
+                        dead,
+                        visible: false,
+                        sprite_tags,
+                    }
                 },
-                dead,
-                visible: false,
-            })
+            )
             .collect();
         let vision = self.world.resource::<PlayerVision>();
         for view in &mut views {

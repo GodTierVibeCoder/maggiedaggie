@@ -1,0 +1,68 @@
+//! Engine-agnostic front-end over `sim_core`.
+//!
+//! Handles all keyboard/mouse input state machines, context menus, inventory/profile/modal
+//! screens, and biome-palette sprite indexing without depending on Bevy or Godot.
+
+pub mod game;
+pub mod input;
+pub mod sprites;
+pub mod ui;
+
+pub use game::{Game, default_save_path};
+pub use input::{Frontend, Key};
+pub use sprites::SpriteIndexLibrary;
+pub use ui::{EndScreenSnapshot, HudSnapshot, InventorySnapshot, MenuSnapshot, ModalSnapshot, ProfileSnapshot};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn mods_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods")
+    }
+
+    #[test]
+    fn inventory_look_targeting_profile_and_save_load_work_without_window() {
+        let mut fe = Frontend::load(&mods_dir(), 42, None, false, false, false).unwrap();
+        assert!(fe.sprites.len() >= 20);
+
+        // Open inventory -> pick 'a' (wielded weapon) -> item menu opens.
+        fe.handle_key(Key::I, false);
+        assert!(fe.inventory_snapshot((1280.0, 800.0)).is_some());
+        fe.handle_key(Key::A, false);
+        assert!(fe.menu_snapshot().is_some());
+        fe.handle_key(Key::Escape, false);
+        fe.handle_key(Key::Escape, false);
+        assert!(fe.inventory_snapshot((1280.0, 800.0)).is_none());
+
+        // Look mode + Enter opens tile context menu at player's feet.
+        fe.handle_key(Key::X, false);
+        assert!(fe.cursor_snapshot().is_some());
+        fe.handle_key(Key::Enter, false);
+        let menu = fe.menu_snapshot().unwrap();
+        assert!(menu.rows.iter().any(|(label, _)| label.contains("Character profile")));
+        fe.handle_key(Key::Escape, false);
+        fe.handle_key(Key::Escape, false);
+
+        // Profile screen exposes 32x32 RGBA portrait.
+        fe.handle_key(Key::F, false);
+        let prof = fe.profile_snapshot().unwrap();
+        assert_eq!(prof.portrait_size, 32);
+        assert_eq!(prof.portrait_rgba.len(), 32 * 32 * 4);
+        fe.handle_key(Key::F, false);
+
+        // Technique slot 1 (Iron Palm) aims and Tab cycles / Esc cancels.
+        fe.handle_key(Key::Digit1, false);
+        assert!(fe.cursor_snapshot().is_some());
+        fe.handle_key(Key::Tab, false);
+        fe.handle_key(Key::Escape, false);
+
+        // Auto-collect settings menu toggles and keeps open.
+        fe.handle_key(Key::P, false);
+        assert!(fe.menu_snapshot().is_some());
+        fe.handle_key(Key::Digit1, false);
+        assert!(fe.menu_snapshot().is_some());
+        fe.handle_key(Key::Escape, false);
+    }
+}

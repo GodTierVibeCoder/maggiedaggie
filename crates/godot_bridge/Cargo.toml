@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 [dependencies]
 godot.workspace = true
 sim_core.workspace = true
+frontend.workspace = true
 
 [lints]
 workspace = true

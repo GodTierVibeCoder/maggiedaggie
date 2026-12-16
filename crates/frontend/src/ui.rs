@@ -1,0 +1,923 @@
+//! UI state, context menus, inventory/profile/modal snapshots, and command execution.
+//! All UI colors are returned as palette slot indices (`0..=31`) so every renderer stays
+//! strictly inside the active biome's 32-color palette.
+
+use crate::game::Game;
+use sim_core::content::TechniqueEffect;
+use sim_core::{Action, AdvanceOutcome, Entity, GridPos};
+
+pub const MENU_MIN_WIDTH: f32 = 240.0;
+pub const MENU_MAX_WIDTH: f32 = 540.0;
+pub const MENU_ROW_HEIGHT: f32 = 24.0;
+pub const MENU_PADDING: f32 = 6.0;
+pub const MENU_MAX_ROWS: usize = 12;
+pub const LOG_LINES: usize = 8;
+
+pub const INV_WIDTH: f32 = 420.0;
+pub const INV_TOP: f32 = 96.0;
+pub const INV_ROW_HEIGHT: f32 = 22.0;
+pub const INV_PADDING: f32 = 10.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelKind {
+    Custom,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum InputMode {
+    #[default]
+    Normal,
+    /// Keyboard tile cursor: inspect, travel, or open the context menu for any cell.
+    Look,
+    /// Inventory / equipment panel open; letters `a`–`z` or clicks open item menus.
+    Inventory,
+    /// Choosing a cell for a throw or a technique.
+    Targeting(TargetPurpose),
+    /// Character profile screen for a creature.
+    Profile(Entity),
+    /// General modal panel (used by M3–M9 overlays).
+    Modal(PanelKind),
+}
+
+/// What a targeting cursor is aiming.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetPurpose {
+    Throw(Entity),
+    Technique(u8),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuCommand {
+    Act(Action),
+    Inspect(GridPos),
+    InspectItem(Entity),
+    BeginThrow(Entity),
+    /// Use technique slot: immediately for self-targeted ones, otherwise start aiming.
+    BeginTechnique(u8),
+    Save,
+    Load,
+    NewWorld,
+    /// Toggle an item category in the auto-collect rules (menu stays open).
+    ToggleCollect(sim_core::content::ItemCategory),
+    /// Cycle the auto-collect minimum value per weight (menu stays open).
+    CycleCollectRatio,
+    OpenCollectSettings,
+    OpenInventory,
+    OpenCultivation,
+    OpenSystem,
+    OpenProfile(Entity),
+    BeginGive(Entity),
+    Close,
+}
+
+#[derive(Debug, Clone)]
+pub struct MenuItem {
+    pub label: String,
+    pub command: MenuCommand,
+}
+
+impl MenuItem {
+    pub fn new(label: impl Into<String>, command: MenuCommand) -> Self {
+        Self { label: label.into(), command }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ContextMenu {
+    pub tile: Option<GridPos>,
+    pub origin: (f32, f32),
+    pub items: Vec<MenuItem>,
+    pub hovered: Option<usize>,
+    pub width: f32,
+    pub scroll: usize,
+}
+
+impl ContextMenu {
+    /// `anchor`: `(cursor, window_size)` for mouse menus; `None` places at fixed spot.
+    pub fn new(tile: Option<GridPos>, anchor: Option<((f32, f32), (f32, f32))>, items: Vec<MenuItem>) -> Self {
+        let longest = items.iter().map(|i| i.label.chars().count()).max().unwrap_or(0);
+        let width = (longest as f32 * 8.2 + 52.0).clamp(MENU_MIN_WIDTH, MENU_MAX_WIDTH);
+        let rows = items.len().min(MENU_MAX_ROWS) + usize::from(items.len() > MENU_MAX_ROWS);
+        let height = rows as f32 * MENU_ROW_HEIGHT + MENU_PADDING * 2.0;
+        let origin = match anchor {
+            Some(((cx, cy), (wx, wy))) => (cx.min((wx - width).max(0.0)).max(0.0), cy.min((wy - height).max(0.0)).max(0.0)),
+            None => (24.0, 108.0),
+        };
+        Self { tile, origin, items, hovered: None, width, scroll: 0 }
+    }
+
+    pub fn visible(&self) -> std::ops::Range<usize> {
+        self.scroll..(self.scroll + MENU_MAX_ROWS).min(self.items.len())
+    }
+
+    pub fn move_selection(&mut self, delta: i32) {
+        let n = self.items.len() as i32;
+        if n == 0 {
+            return;
+        }
+        let next = match self.hovered {
+            Some(i) => (i as i32 + delta).rem_euclid(n),
+            None if delta >= 0 => 0,
+            None => n - 1,
+        } as usize;
+        self.hovered = Some(next);
+        self.reveal(next);
+    }
+
+    pub fn scroll_by(&mut self, delta: i32) {
+        let max = self.items.len().saturating_sub(MENU_MAX_ROWS) as i32;
+        self.scroll = (self.scroll as i32 + delta).clamp(0, max) as usize;
+    }
+
+    fn reveal(&mut self, row: usize) {
+        if row < self.scroll {
+            self.scroll = row;
+        } else if row >= self.scroll + MENU_MAX_ROWS {
+            self.scroll = row + 1 - MENU_MAX_ROWS;
+        }
+    }
+}
+
+/// Which menu row (if any) is under a window-space point.
+pub fn menu_row_at(menu: &ContextMenu, point: (f32, f32)) -> Option<usize> {
+    let lx = point.0 - menu.origin.0 - MENU_PADDING;
+    let ly = point.1 - menu.origin.1 - MENU_PADDING;
+    if lx < 0.0 || lx > menu.width - MENU_PADDING * 2.0 || ly < 0.0 {
+        return None;
+    }
+    let row = menu.scroll + (ly / MENU_ROW_HEIGHT) as usize;
+    menu.visible().contains(&row).then_some(row)
+}
+
+/// Whether a window-space point is inside the menu's box.
+pub fn menu_contains(menu: &ContextMenu, point: (f32, f32)) -> bool {
+    let rows = menu.visible().len() + usize::from(menu.items.len() > MENU_MAX_ROWS);
+    let height = rows as f32 * MENU_ROW_HEIGHT + MENU_PADDING * 2.0;
+    let lx = point.0 - menu.origin.0;
+    let ly = point.1 - menu.origin.1;
+    lx >= 0.0 && ly >= 0.0 && lx <= menu.width && ly <= height
+}
+
+pub fn inventory_origin(window: (f32, f32)) -> (f32, f32) {
+    ((window.0 - INV_WIDTH - 12.0).max(0.0), INV_TOP)
+}
+
+pub fn inventory_row_at(ui: &UiState, window: (f32, f32), point: (f32, f32)) -> Option<Entity> {
+    let (ox, oy) = inventory_origin(window);
+    let lx = point.0 - ox - INV_PADDING;
+    let ly = point.1 - oy - INV_PADDING;
+    if lx < 0.0 || lx > INV_WIDTH - INV_PADDING * 2.0 || ly < 0.0 {
+        return None;
+    }
+    ui.inventory_rows.get((ly / INV_ROW_HEIGHT) as usize).copied().flatten()
+}
+
+#[derive(Debug, Default)]
+pub struct UiState {
+    pub mode: InputMode,
+    pub look_cursor: GridPos,
+    pub info: Vec<String>,
+    pub menu: Option<ContextMenu>,
+    pub inventory_rows: Vec<Option<Entity>>,
+    pub inventory_letters: Vec<Entity>,
+    pub inventory_page: usize,
+    pub inventory_pages: usize,
+    pub victory_dismissed: bool,
+    pub revision: u64,
+}
+
+// ---------------------------------------------------------------------------
+// Read-only snapshots for renderers (Godot / tests)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct HudSnapshot {
+    pub status: String,
+    pub status_danger: bool,
+    pub help: String,
+    pub info: String,
+    pub log_lines: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct MenuSnapshot {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub row_height: f32,
+    pub padding: f32,
+    pub rows: Vec<(String, bool)>,
+    pub footer: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct InventorySnapshot {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub row_height: f32,
+    pub padding: f32,
+    pub rows: Vec<(String, u8)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ProfileSnapshot {
+    pub title: String,
+    pub portrait_size: u32,
+    pub portrait_rgba: Vec<u8>,
+    pub lines: Vec<(String, u8)>,
+    pub footer: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct EndScreenSnapshot {
+    pub title: String,
+    pub title_slot: u8,
+    pub lines: Vec<String>,
+    pub footer: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct ModalSnapshot {
+    pub title: String,
+    pub lines: Vec<(String, u8)>,
+    pub footer: String,
+}
+
+pub const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . / Space   Get: g   Inventory: i   Look: x   Meditate: m   Cultivation: v   Profile: f   Techniques: 1-9   Stairs: > <   Explore: o   Collect: p   Menu: Esc   Actions: right-click";
+pub const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
+pub const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
+pub const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";
+pub const HELP_TARGET: &str = "AIM  direction keys or mouse   Tab: next target   Enter / t / left-click: confirm   Esc / right-click: cancel";
+pub const HELP_PROFILE: &str = "PROFILE  Esc, f or click: close";
+
+pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
+    let views = game.sim.entity_views();
+    let player = views.iter().find(|v| v.is_player).cloned();
+    let time = game.sim.time();
+    let biome = format!(
+        "{} ({}), floor {}/{}",
+        game.sim.zone_name(),
+        game.sim.biome().name,
+        game.sim.current_floor() + 1,
+        game.sim.floor_count()
+    );
+    let player_dead = game.outcome == AdvanceOutcome::PlayerDead || player.as_ref().is_some_and(|p| p.dead);
+    let status = match &player {
+        Some(p) if player_dead => {
+            let next = if game.permadeath {
+                "Press F5 for a new world."
+            } else {
+                "Press F3 to load your last save, or F5 for a new world."
+            };
+            format!("The {} has died on turn {}.  {next}", p.name, time.ticks)
+        }
+        Some(p) => {
+            let (hp, max) = p.health.unwrap_or((0, 0));
+            let gear = game
+                .sim
+                .inventory(p.entity)
+                .map(|inv| {
+                    let weapon = inv.weapon.map_or("bare hands".to_string(), |(name, d)| format!("{name} {}-{}", d.min, d.max));
+                    format!("   {weapon}   Armor {}   Load {:.1}/{:.1}", inv.armor, inv.weight, inv.capacity)
+                })
+                .unwrap_or_default();
+            format!("{}   HP {hp}/{max}{gear}   Turn {}   {biome}   seed {}", capitalize(&p.name), time.ticks, game.seed)
+                + &cultivation_line(game, p.entity)
+        }
+        None => format!("No one to control.   Turn {}   {biome}", time.ticks),
+    };
+    let help = if ui.menu.is_some() {
+        HELP_MENU
+    } else if ui.mode == InputMode::Look {
+        HELP_LOOK
+    } else if ui.mode == InputMode::Inventory {
+        HELP_INVENTORY
+    } else if matches!(ui.mode, InputMode::Targeting(_)) {
+        HELP_TARGET
+    } else if matches!(ui.mode, InputMode::Profile(_)) {
+        HELP_PROFILE
+    } else {
+        HELP_NORMAL
+    }
+    .to_string();
+
+    let log_lines: Vec<String> = game
+        .sim
+        .log()
+        .entries()
+        .rev()
+        .take(LOG_LINES)
+        .map(|e| e.text.clone())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+
+    HudSnapshot { status, status_danger: player_dead, help, info: ui.info.join("\n"), log_lines }
+}
+
+fn cultivation_line(game: &mut Game, player: Entity) -> String {
+    let Some(c) = game.sim.cultivation(player) else { return String::new() };
+    let mut line = format!("\n{}   Qi {}/{}   Progress {}/{}", c.stage_label, c.qi, c.max_qi, c.progress, c.progress_required);
+    if let Some(method) = &c.method {
+        line.push_str(&format!("   {method} ({})", c.element.clone().unwrap_or_default()));
+    }
+    if let Some(chance) = c.breakthrough_chance {
+        line.push_str(&format!("   READY: breakthrough {chance}%"));
+    }
+    if c.meditating {
+        line.push_str("   (meditating)");
+    }
+    if !c.techniques.is_empty() {
+        let list: Vec<String> = c.techniques.iter().map(|t| format!("{} {} ({})", t.slot + 1, t.name, t.qi_cost)).collect();
+        line.push_str(&format!("\n{}", list.join("   ")));
+    }
+    if !c.mutations.is_empty() {
+        let badges: Vec<String> = c.mutations.iter().map(|m| format!("[{}]", m.badge)).collect();
+        line.push_str(&format!("   {}", badges.join(" ")));
+    }
+    line
+}
+
+pub fn refresh_inventory_cache(game: &mut Game, ui: &mut UiState, window: (f32, f32)) -> Option<InventorySnapshot> {
+    ui.inventory_rows.clear();
+    ui.inventory_letters.clear();
+    if ui.mode != InputMode::Inventory {
+        return None;
+    }
+    let player = game.sim.controlled_creature()?;
+    let inv = game.sim.inventory(player)?;
+    let roles = game.palette_roles();
+    let text = roles.ui_text.0;
+    let header = roles.ui_highlight.0;
+    let dim = roles.ui_text_dim.0;
+
+    let total = inv.equipped.iter().filter(|s| s.item.is_some()).count() + inv.carried.len();
+    let pages = total.div_ceil(26).max(1);
+    let page = ui.inventory_page.min(pages - 1);
+    ui.inventory_page = page;
+    ui.inventory_pages = pages;
+    let on_page = |index: usize| index / 26 == page;
+    let mut rows: Vec<(String, Option<Entity>, bool, Option<u8>)> = Vec::new();
+    let mut letters: Vec<Entity> = Vec::new();
+    let mut index = 0usize;
+    let mut next_letter = |item: Entity| -> Option<char> {
+        let i = index;
+        index += 1;
+        on_page(i).then(|| {
+            letters.push(item);
+            (b'a' + (i % 26) as u8) as char
+        })
+    };
+    let page_note = if pages > 1 { format!("   page {}/{} (PgUp/PgDn)", page + 1, pages) } else { String::new() };
+    rows.push((format!("EQUIPMENT   armor {}{page_note}", inv.armor), None, true, None));
+    for slot in &inv.equipped {
+        match &slot.item {
+            Some(item) => {
+                if let Some(letter) = next_letter(item.entity) {
+                    rows.push((
+                        format!("{letter}) {}: {}{}", slot.part_name, item.display_name, stat_suffix(item)),
+                        Some(item.entity),
+                        false,
+                        item.name_palette,
+                    ));
+                }
+            }
+            None if page == 0 => rows.push((format!("   {}: -", slot.part_name), None, false, None)),
+            None => {}
+        }
+    }
+    rows.push((String::new(), None, false, None));
+    rows.push((format!("CARRIED   {:.1} / {:.1}", inv.weight, inv.capacity), None, true, None));
+    if inv.carried.is_empty() {
+        rows.push(("   (nothing)".to_string(), None, false, None));
+    }
+    for item in &inv.carried {
+        if let Some(letter) = next_letter(item.entity) {
+            rows.push((
+                format!("{letter}) {}{}  ({:.1})", item.display_name, stat_suffix(item), item.weight),
+                Some(item.entity),
+                false,
+                item.name_palette,
+            ));
+        }
+    }
+    ui.inventory_letters = letters;
+    ui.inventory_rows = rows.iter().map(|(_, item, _, _)| *item).collect();
+
+    let (x, y) = inventory_origin(window);
+    let snapshot_rows = rows
+        .into_iter()
+        .map(|(label, item, is_header, name_slot)| {
+            let color = if is_header {
+                header
+            } else if item.is_some() {
+                name_slot.unwrap_or(text)
+            } else {
+                dim
+            };
+            (label, color)
+        })
+        .collect();
+    Some(InventorySnapshot { x, y, width: INV_WIDTH, row_height: INV_ROW_HEIGHT, padding: INV_PADDING, rows: snapshot_rows })
+}
+
+fn stat_suffix(item: &sim_core::ItemView) -> String {
+    let mut parts = Vec::new();
+    if let Some((grade, _)) = &item.grade
+        && grade != "Mortal"
+    {
+        parts.push(grade.clone());
+    }
+    if let Some(d) = item.damage {
+        parts.push(format!("{}-{}", d.min, d.max));
+    }
+    if item.armor != 0 {
+        parts.push(format!("+{} armor", item.armor));
+    }
+    if let Some((cur, max)) = item.durability {
+        parts.push(if item.broken { "BROKEN".to_string() } else { format!("{cur}/{max}") });
+    }
+    if parts.is_empty() { String::new() } else { format!("  [{}]", parts.join(", ")) }
+}
+
+fn opinion_word(opinion: i32) -> &'static str {
+    match opinion {
+        o if o >= 60 => "devoted",
+        o if o >= 25 => "warm",
+        o if o > 0 => "friendly",
+        0 => "indifferent",
+        o if o > -25 => "wary",
+        o if o > -60 => "hostile",
+        _ => "hateful",
+    }
+}
+
+fn relation_line(who: &str, view: &sim_core::social::RelationView) -> String {
+    let mut line = format!("{who}: {} ({:+})", opinion_word(view.opinion), view.opinion);
+    if !view.bonds.is_empty() {
+        let bonds: Vec<&str> = view.bonds.iter().map(|b| b.label()).collect();
+        line.push_str(&format!(" [{}]", bonds.join(", ")));
+    }
+    let reasons: Vec<String> = view.reasons.iter().take(3).map(|(r, w)| format!("{r} {w:+}")).collect();
+    if !reasons.is_empty() {
+        line.push_str(&format!(" - {}", reasons.join("; ")));
+    }
+    line
+}
+
+pub fn build_profile(game: &mut Game, target: Entity) -> Option<ProfileSnapshot> {
+    let profile = game.sim.profile(target)?;
+    let roles = game.palette_roles();
+    let text = roles.ui_text.0;
+    let dim = roles.ui_text_dim.0;
+    let highlight = roles.ui_highlight.0;
+    let danger = roles.ui_danger.0;
+
+    let (portrait_size, portrait_rgba) = game
+        .sim
+        .portrait_image(target)
+        .and_then(|img| Some((img.size, img.to_rgba(&game.sim.content().portrait_style.as_ref()?.palette))))
+        .unwrap_or((0, Vec::new()));
+
+    let mut title = capitalize(&profile.name);
+    if profile.name != profile.species {
+        title.push_str(&format!(", {}", profile.species));
+    }
+    let mut lines: Vec<(String, u8)> = Vec::new();
+    if let Some(p) = profile.persona {
+        lines.push((format!("A {}-year-old {}", p.age, p.sex.label()), text));
+    }
+    if !profile.traits.is_empty() {
+        let names: Vec<&str> = profile.traits.iter().map(|(n, _)| n.as_str()).collect();
+        lines.push((format!("Nature: {}", names.join(", ")), text));
+    }
+    if let Some((root, percent)) = &profile.spirit_root {
+        lines.push((format!("Spirit root: {root} ({percent}% cultivation speed)"), text));
+    }
+    if profile.companion {
+        lines.push(("Travels with you.".to_string(), highlight));
+    }
+    if let Some(stage) = &profile.stage {
+        lines.push((format!("Cultivation: {stage}"), text));
+    }
+    if let Some((hp, max)) = profile.health {
+        lines.push((format!("Health: {hp}/{max}   Armor: {}", profile.armor), text));
+    }
+    lines.push((format!("Weapon: {}", profile.weapon.clone().unwrap_or_else(|| "bare hands".to_string())), text));
+    lines.push((format!("Allegiance: {}", profile.faction.replace('_', " ")), dim));
+    if !profile.badges.is_empty() {
+        let badges: Vec<String> = profile.badges.iter().map(|b| format!("[{b}]")).collect();
+        lines.push((format!("Marks of deviation: {}", badges.join(" ")), danger));
+    }
+    if !profile.internal_parts.is_empty() {
+        use sim_core::components::PartCondition;
+        let total = profile.internal_parts.len();
+        let open = profile.internal_parts.iter().filter(|(_, c)| *c == PartCondition::Healthy).count();
+        let hurt: Vec<String> = profile
+            .internal_parts
+            .iter()
+            .filter(|(_, c)| *c != PartCondition::Healthy)
+            .map(|(name, c)| format!("{name} {}", c.label()))
+            .collect();
+        let mut line = format!("Meridians & dantian: {open}/{total} open");
+        if !hurt.is_empty() {
+            line.push_str(&format!(" - {}", hurt.join(", ")));
+        }
+        lines.push((line, if hurt.is_empty() { text } else { danger }));
+    }
+    if !profile.description.is_empty() {
+        lines.push((profile.description.clone(), dim));
+    }
+    lines.push((String::new(), text));
+    if let Some(view) = &profile.toward_player {
+        lines.push((relation_line("Feels toward you", view), highlight));
+    } else if !profile.is_player {
+        lines.push(("Has no history with you.".to_string(), dim));
+    }
+    if let Some(needed) = profile.recruit_threshold {
+        let now = profile.toward_player.as_ref().map_or(0, |v| v.opinion);
+        let line = if now >= needed {
+            "Would travel with you if asked.".to_string()
+        } else {
+            format!("Would travel with you at opinion {needed:+} (now {now:+}).")
+        };
+        lines.push((line, dim));
+    }
+    if let Some(view) = &profile.from_player {
+        lines.push((relation_line("You feel", view), highlight));
+    }
+    if !profile.relations.is_empty() {
+        lines.push((if profile.is_player { "Your history:" } else { "Their history:" }.to_string(), highlight));
+        for (name, view) in &profile.relations {
+            lines.push((format!("  {}", relation_line(name, view)), text));
+        }
+    }
+    Some(ProfileSnapshot { title, portrait_size, portrait_rgba, lines, footer: HELP_PROFILE.to_string() })
+}
+
+pub fn build_end_screen(game: &mut Game, ui: &UiState) -> Option<EndScreenSnapshot> {
+    let dead = game.outcome == AdvanceOutcome::PlayerDead;
+    let victory = game.sim.realm_cleared() && !ui.victory_dismissed && !dead;
+    if !(dead || victory) {
+        return None;
+    }
+    let roles = game.palette_roles();
+    let views = game.sim.entity_views();
+    let player = views.iter().find(|v| v.is_player).cloned();
+    let stats = game.sim.run_stats();
+    let stage = player.as_ref().and_then(|p| game.sim.cultivation(p.entity)).map(|c| c.stage_label).unwrap_or_default();
+    let name = player.as_ref().map(|p| p.name.clone()).unwrap_or_default();
+    let (title, title_slot, footer) = if dead {
+        let footer = if game.permadeath {
+            "Permadeath: this life is over.     F5 or click: new world"
+        } else {
+            "F3: load your last save     F5: new world     click: menu"
+        };
+        ("YOU HAVE DIED".to_string(), roles.ui_danger.0, footer.to_string())
+    } else {
+        (
+            "SECRET REALM CONQUERED".to_string(),
+            roles.ui_highlight.0,
+            "Press any key or click to keep exploring     F5: new world".to_string(),
+        )
+    };
+    let lines = vec![
+        format!("{name}, {stage}"),
+        format!("{} - {}", game.sim.zone_name(), game.sim.biome().name),
+        format!("Deepest floor: {} of {}", stats.deepest_floor + 1, game.sim.floor_count()),
+        format!("Turns survived: {}     Foes slain: {}", game.sim.time().ticks, stats.kills),
+    ];
+    Some(EndScreenSnapshot { title, title_slot, lines, footer })
+}
+
+pub fn build_menu_snapshot(menu: &ContextMenu) -> MenuSnapshot {
+    let visible = menu.visible();
+    let mut rows = Vec::with_capacity(visible.len());
+    for i in visible.clone() {
+        let item = &menu.items[i];
+        let num = (i - menu.scroll + 1) % 10;
+        rows.push((format!("{num}. {}", item.label), menu.hovered == Some(i)));
+    }
+    let footer = (menu.items.len() > MENU_MAX_ROWS).then(|| {
+        format!("{}-{} of {}  (scroll for more)", visible.start + 1, visible.end, menu.items.len())
+    });
+    MenuSnapshot {
+        x: menu.origin.0,
+        y: menu.origin.1,
+        width: menu.width,
+        row_height: MENU_ROW_HEIGHT,
+        padding: MENU_PADDING,
+        rows,
+        footer,
+    }
+}
+
+/// Context-sensitive actions for a tile.
+pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
+    let views = game.sim.entity_views();
+    let player = views.iter().find(|v| v.is_player && !v.dead);
+    let mut items = Vec::new();
+
+    if let Some(player) = player {
+        let creature = views.iter().find(|v| v.pos == tile && v.is_creature && !v.dead && !v.is_player && v.visible);
+        if let Some(c) = creature
+            && player.pos.chebyshev(tile) == 1
+        {
+            if !c.hostile {
+                items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
+                items.push(MenuItem::new(format!("Ask {} about the realm", c.name), MenuCommand::Act(Action::AskAbout(c.entity))));
+                items.push(MenuItem::new(format!("Give {} something...", c.name), MenuCommand::BeginGive(c.entity)));
+                items.push(MenuItem::new(format!("Invite {} to travel with you", c.name), MenuCommand::Act(Action::Recruit(c.entity))));
+                items.push(MenuItem::new(format!("Insult {}", c.name), MenuCommand::Act(Action::Insult(c.entity))));
+            }
+            let label = if c.hostile { format!("Attack {}", c.name) } else { format!("Attack {} (they are peaceful)", c.name) };
+            items.push(MenuItem::new(label, MenuCommand::Act(Action::Attack(c.entity))));
+        }
+        if let Some(c) = creature {
+            items.push(MenuItem::new(format!("Profile of {}", c.name), MenuCommand::OpenProfile(c.entity)));
+        }
+        if tile == player.pos {
+            for item in game.sim.items_at(tile).into_iter().take(5) {
+                items.push(MenuItem::new(format!("Pick up the {}", item.display_name), MenuCommand::Act(Action::PickUp(item.entity))));
+            }
+            items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
+            items.push(MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate)));
+            items.push(MenuItem::new("Explore", MenuCommand::Act(Action::Explore)));
+            match game.sim.tile_map().get(tile) {
+                sim_core::Tile::StairsDown => items.insert(0, MenuItem::new("Descend the stairs", MenuCommand::Act(Action::Descend))),
+                sim_core::Tile::StairsUp => items.insert(0, MenuItem::new("Climb the stairs", MenuCommand::Act(Action::Ascend))),
+                _ => {}
+            }
+            items.push(MenuItem::new("Character profile... (f)", MenuCommand::OpenProfile(player.entity)));
+            items.push(MenuItem::new("Inventory... (i)", MenuCommand::OpenInventory));
+            items.push(MenuItem::new("Cultivation... (v)", MenuCommand::OpenCultivation));
+            items.push(MenuItem::new("Auto-collect rules... (p)", MenuCommand::OpenCollectSettings));
+            items.push(MenuItem::new("System... (Esc)", MenuCommand::OpenSystem));
+        } else if creature.is_none() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
+            let label = if player.pos.chebyshev(tile) == 1 { "Step here" } else { "Walk here" };
+            items.push(MenuItem::new(label, MenuCommand::Act(Action::TravelTo(tile))));
+        }
+        let player_entity = player.entity;
+        if let Some(view) = game.sim.cultivation(player_entity) {
+            if tile == player.pos
+                && let Some(chance) = view.breakthrough_chance
+            {
+                items.push(MenuItem::new(format!("Attempt breakthrough ({chance}%)"), MenuCommand::Act(Action::Breakthrough)));
+            }
+            for t in &view.techniques {
+                if game.sim.technique_usable(player_entity, t.slot, tile).is_ok() {
+                    let label = match creature {
+                        Some(c) => format!("{} the {}", t.name, c.name),
+                        None => t.name.clone(),
+                    };
+                    items.push(MenuItem::new(label, MenuCommand::Act(Action::UseTechnique(t.slot, tile))));
+                }
+            }
+        }
+    }
+    items.push(MenuItem::new("Inspect", MenuCommand::Inspect(tile)));
+    items.push(MenuItem::new("Cancel", MenuCommand::Close));
+    items
+}
+
+/// Actions for an item in the player's inventory or equipment.
+pub fn build_item_menu(game: &mut Game, item: Entity) -> Vec<MenuItem> {
+    let mut items = Vec::new();
+    if let Some(player) = game.sim.controlled_creature()
+        && let Some(inv) = game.sim.inventory(player)
+    {
+        let equipped = inv.equipped.iter().any(|s| s.item.as_ref().is_some_and(|i| i.entity == item));
+        let is_weapon = game.sim.item_view(item).is_some_and(|v| v.damage.is_some());
+        if equipped {
+            let label = if is_weapon { "Put away" } else { "Take off" };
+            items.push(MenuItem::new(label, MenuCommand::Act(Action::Unequip(item))));
+        } else if game.sim.can_equip(player, item) {
+            let label = if is_weapon { "Wield" } else { "Wear" };
+            items.push(MenuItem::new(label, MenuCommand::Act(Action::Equip(item))));
+        }
+        if let Some(verb) = game.sim.item_view(item).and_then(|v| v.use_verb) {
+            items.push(MenuItem::new(capitalize(&verb), MenuCommand::Act(Action::Use(item))));
+        }
+        items.push(MenuItem::new("Throw", MenuCommand::BeginThrow(item)));
+        items.push(MenuItem::new("Drop", MenuCommand::Act(Action::Drop(item))));
+    }
+    items.push(MenuItem::new("Inspect", MenuCommand::InspectItem(item)));
+    items.push(MenuItem::new("Cancel", MenuCommand::Close));
+    items
+}
+
+pub fn collect_settings_menu(game: &Game) -> Vec<MenuItem> {
+    let rules = game.sim.auto_collect_rules();
+    let mut items: Vec<MenuItem> = sim_core::content::ItemCategory::ALL
+        .iter()
+        .map(|c| {
+            let mark = if rules.categories.contains(c) { "[x]" } else { "[ ]" };
+            MenuItem::new(format!("{mark} {}", c.label()), MenuCommand::ToggleCollect(*c))
+        })
+        .collect();
+    items.push(MenuItem::new(
+        format!("Min value per weight: {:.0} (cycle)", rules.min_value_per_weight),
+        MenuCommand::CycleCollectRatio,
+    ));
+    items
+}
+
+pub fn system_menu(game: &Game) -> Vec<MenuItem> {
+    let mode = if game.permadeath { "permadeath" } else { "checkpoint" };
+    let dead = game.outcome == AdvanceOutcome::PlayerDead;
+    let mut items = Vec::new();
+    if !dead {
+        items.push(MenuItem::new("Save game (F2)", MenuCommand::Save));
+    }
+    if !(dead && game.permadeath) {
+        items.push(MenuItem::new("Load game (F3)", MenuCommand::Load));
+    }
+    items.push(MenuItem::new("New world (F5)", MenuCommand::NewWorld));
+    if !dead {
+        items.push(MenuItem::new("Auto-collect settings (p)", MenuCommand::OpenCollectSettings));
+    }
+    items.push(MenuItem::new(format!("Death mode: {mode}"), MenuCommand::Close));
+    items.push(MenuItem::new("Cancel", MenuCommand::Close));
+    items
+}
+
+pub fn build_cultivation_menu(game: &mut Game) -> Vec<MenuItem> {
+    let mut items = vec![MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate))];
+    if let Some(player) = game.sim.controlled_creature()
+        && let Some(view) = game.sim.cultivation(player)
+    {
+        match (view.breakthrough_chance, &view.breakthrough_blocked) {
+            (Some(chance), _) => items.push(MenuItem::new(
+                format!("Attempt breakthrough to {} ({chance}%)", view.next_realm.clone().unwrap_or_default()),
+                MenuCommand::Act(Action::Breakthrough),
+            )),
+            (None, Some(reason)) => items.push(MenuItem::new(format!("Breakthrough: {reason}"), MenuCommand::Close)),
+            _ => {}
+        }
+        for t in view.techniques.iter() {
+            let label = match &t.blocked {
+                None => format!("{} ({} qi)", t.name, t.qi_cost),
+                Some(reason) => format!("{} - {reason}", t.name),
+            };
+            let command = if t.blocked.is_none() { MenuCommand::BeginTechnique(t.slot) } else { MenuCommand::Close };
+            items.push(MenuItem::new(label, command));
+        }
+    }
+    items.push(MenuItem::new("Cancel", MenuCommand::Close));
+    items
+}
+
+pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
+    match command {
+        MenuCommand::Act(action) => {
+            game.act(action);
+            if !matches!(action, Action::Wait) {
+                ui.info.clear();
+            }
+            if ui.mode == InputMode::Look {
+                ui.mode = InputMode::Normal;
+            }
+        }
+        MenuCommand::Inspect(tile) => ui.info = game.sim.describe_tile(tile),
+        MenuCommand::InspectItem(item) => ui.info = game.sim.describe_item(item),
+        MenuCommand::BeginThrow(item) => {
+            let Some(start) = game.sim.player_pos() else { return };
+            ui.mode = InputMode::Targeting(TargetPurpose::Throw(item));
+            ui.look_cursor = next_target(game, start).unwrap_or(start);
+            let name = game.sim.item_view(item).map_or("item".to_string(), |v| v.display_name);
+            ui.info = vec![format!("Throw the {name} where?")];
+        }
+        MenuCommand::BeginTechnique(slot) => {
+            let Some(player) = game.sim.controlled_creature() else { return };
+            let Some(start) = game.sim.player_pos() else { return };
+            let Some(technique) = game.sim.cultivation(player).and_then(|c| c.techniques.into_iter().find(|t| t.slot == slot))
+            else {
+                ui.info = vec![format!("You know no technique in slot {}.", slot + 1)];
+                return;
+            };
+            match technique.effect {
+                TechniqueEffect::Heal => execute(game, ui, MenuCommand::Act(Action::UseTechnique(slot, start))),
+                effect => {
+                    ui.mode = InputMode::Targeting(TargetPurpose::Technique(slot));
+                    ui.look_cursor = match effect {
+                        TechniqueEffect::Leap => start,
+                        _ => next_target(game, start).unwrap_or(start),
+                    };
+                    ui.info = vec![format!("{} (range {}, {} qi): choose a target.", technique.name, technique.range, technique.qi_cost)];
+                }
+            }
+        }
+        MenuCommand::Save => {
+            ui.info = vec![game.save().unwrap_or_else(|e| format!("Save failed: {e}"))];
+        }
+        MenuCommand::Load => match game.load() {
+            Ok(msg) => {
+                *ui = UiState::default();
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![format!("Load failed: {e}")],
+        },
+        MenuCommand::NewWorld => {
+            let seed = game.seed.wrapping_add(1);
+            match game.restart(seed) {
+                Ok(()) => *ui = UiState::default(),
+                Err(e) => ui.info = vec![format!("Could not generate world: {e}")],
+            }
+        }
+        MenuCommand::OpenCollectSettings => {
+            ui.menu = Some(ContextMenu::new(None, None, collect_settings_menu(game)));
+            ui.info = vec!["Auto-explore (o) picks up items that pass these rules.".to_string()];
+        }
+        MenuCommand::ToggleCollect(category) => {
+            let mut rules = game.sim.auto_collect_rules().clone();
+            if let Some(i) = rules.categories.iter().position(|c| *c == category) {
+                rules.categories.remove(i);
+            } else {
+                rules.categories.push(category);
+            }
+            game.sim.set_auto_collect_rules(rules);
+            ui.menu = Some(ContextMenu::new(None, None, collect_settings_menu(game)));
+        }
+        MenuCommand::CycleCollectRatio => {
+            let mut rules = game.sim.auto_collect_rules().clone();
+            const STEPS: [f32; 5] = [0.0, 1.0, 2.0, 5.0, 10.0];
+            let next = STEPS.iter().position(|s| *s > rules.min_value_per_weight).unwrap_or(0);
+            rules.min_value_per_weight = STEPS[next];
+            game.sim.set_auto_collect_rules(rules);
+            ui.menu = Some(ContextMenu::new(None, None, collect_settings_menu(game)));
+        }
+        MenuCommand::OpenInventory => {
+            ui.mode = InputMode::Inventory;
+            ui.inventory_page = 0;
+        }
+        MenuCommand::OpenCultivation => {
+            let items = build_cultivation_menu(game);
+            ui.menu = Some(ContextMenu::new(None, None, items));
+        }
+        MenuCommand::OpenSystem => ui.menu = Some(ContextMenu::new(None, None, system_menu(game))),
+        MenuCommand::OpenProfile(who) => {
+            ui.mode = InputMode::Profile(who);
+            ui.menu = None;
+        }
+        MenuCommand::BeginGive(target) => {
+            let mut entries: Vec<MenuItem> = Vec::new();
+            if let Some(player) = game.sim.controlled_creature()
+                && let Some(inv) = game.sim.inventory(player)
+            {
+                for item in &inv.carried {
+                    entries.push(MenuItem::new(format!("Give the {}", item.display_name), MenuCommand::Act(Action::Give(item.entity, target))));
+                }
+            }
+            if entries.is_empty() {
+                ui.info = vec!["You carry nothing to give (equipped items must be taken off first).".to_string()];
+                return;
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::Close => {}
+    }
+    ui.revision += 1;
+}
+
+/// Next visible hostile after `from`, ordered by distance from player.
+pub fn next_target(game: &mut Game, from: GridPos) -> Option<GridPos> {
+    let views = game.sim.entity_views();
+    let player = views.iter().find(|v| v.is_player)?.pos;
+    let mut targets: Vec<GridPos> = views.iter().filter(|v| v.hostile && v.visible && !v.dead).map(|v| v.pos).collect();
+    targets.sort_by_key(|p| (player.chebyshev(*p), p.y, p.x));
+    let current = targets.iter().position(|p| *p == from);
+    match current {
+        Some(i) => targets.get((i + 1) % targets.len()).copied(),
+        None => targets.first().copied(),
+    }
+}
+
+pub fn pick_up_here(game: &mut Game, ui: &mut UiState) {
+    let Some(pos) = game.sim.player_pos() else { return };
+    let items = game.sim.items_at(pos);
+    match items.len() {
+        0 => {
+            ui.info = vec!["There is nothing here to pick up.".to_string()];
+            ui.revision += 1;
+        }
+        1 => execute(game, ui, MenuCommand::Act(Action::PickUp(items[0].entity))),
+        _ => {
+            let mut entries: Vec<MenuItem> = items
+                .iter()
+                .take(8)
+                .map(|i| MenuItem::new(format!("Pick up the {}", i.display_name), MenuCommand::Act(Action::PickUp(i.entity))))
+                .collect();
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(Some(pos), None, entries));
+            ui.revision += 1;
+        }
+    }
+}
+
+pub fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}

@@ -1,0 +1,107 @@
+//! Engine-agnostic game session wrapper over [`sim_core::Simulation`].
+
+use sim_core::content::{BiomeRoles, Rgb8};
+use sim_core::{Action, AdvanceOutcome, ContentRegistry, SaveGame, SimError, Simulation, WorldConfig};
+use std::path::PathBuf;
+
+/// Running game state plus persistence metadata.
+pub struct Game {
+    pub sim: Simulation,
+    pub content: ContentRegistry,
+    pub seed: u64,
+    pub biome_override: Option<String>,
+    pub outcome: AdvanceOutcome,
+    /// Bumped whenever the active floor or world changes.
+    pub generation: u64,
+    /// Bumped whenever simulation state may have changed.
+    pub revision: u64,
+    /// Quicksave location.
+    pub save_path: PathBuf,
+    /// Permadeath: deletes quicksave when the protagonist dies.
+    pub permadeath: bool,
+}
+
+impl Game {
+    pub fn new(
+        content: ContentRegistry,
+        seed: u64,
+        biome_override: Option<String>,
+        save_path: PathBuf,
+        permadeath: bool,
+    ) -> Result<Self, SimError> {
+        let mut sim = Simulation::new(
+            content.clone(),
+            WorldConfig { seed, biome: biome_override.clone(), ..Default::default() },
+        )?;
+        let outcome = sim.advance_until_input();
+        Ok(Self { sim, content, seed, biome_override, outcome, generation: 1, revision: 1, save_path, permadeath })
+    }
+
+    /// Submit a player action and run the world until input is needed again.
+    pub fn act(&mut self, action: Action) {
+        if self.outcome == AdvanceOutcome::PlayerDead {
+            return;
+        }
+        self.sim.submit(action);
+        let floor_before = self.sim.current_floor();
+        self.outcome = self.sim.advance_until_input();
+        if self.sim.current_floor() != floor_before {
+            self.generation += 1;
+        }
+        if self.outcome == AdvanceOutcome::PlayerDead && self.permadeath {
+            let _ = std::fs::remove_file(&self.save_path);
+        }
+        self.revision += 1;
+    }
+
+    /// Write the quicksave. Returns a status line for the UI.
+    pub fn save(&mut self) -> Result<String, String> {
+        if self.outcome == AdvanceOutcome::PlayerDead {
+            return Err("The dead cannot save.".to_string());
+        }
+        self.sim.save().write_to(&self.save_path).map_err(|e| e.to_string())?;
+        Ok(format!("Saved to {}.", self.save_path.display()))
+    }
+
+    /// Replace the current game with the quicksave.
+    pub fn load(&mut self) -> Result<String, String> {
+        if !self.save_path.exists() {
+            return Err(format!("No quicksave yet at {}. Press F2 to save.", self.save_path.display()));
+        }
+        let save = SaveGame::read_from(&self.save_path).map_err(|e| e.to_string())?;
+        let mut sim = Simulation::load(self.content.clone(), &save).map_err(|e| e.to_string())?;
+        self.outcome = sim.advance_until_input();
+        self.sim = sim;
+        self.seed = save.seed;
+        self.generation += 1;
+        self.revision += 1;
+        Ok(format!("Loaded {} (turn {}).", self.save_path.display(), save.ticks))
+    }
+
+    /// Generate a fresh world with a new seed.
+    pub fn restart(&mut self, seed: u64) -> Result<(), SimError> {
+        let mut sim = Simulation::new(
+            self.content.clone(),
+            WorldConfig { seed, biome: self.biome_override.clone(), ..Default::default() },
+        )?;
+        self.outcome = sim.advance_until_input();
+        self.sim = sim;
+        self.seed = seed;
+        self.generation += 1;
+        self.revision += 1;
+        Ok(())
+    }
+
+    pub fn palette_colors(&self) -> &[Rgb8] {
+        &self.sim.biome().palette
+    }
+
+    pub fn palette_roles(&self) -> BiomeRoles {
+        self.sim.biome().roles
+    }
+}
+
+/// Default quicksave path next to a `mods` folder: `<parent>/saves/quicksave.json`.
+pub fn default_save_path(mods_dir: &std::path::Path) -> PathBuf {
+    mods_dir.parent().map(PathBuf::from).unwrap_or_default().join("saves").join("quicksave.json")
+}
