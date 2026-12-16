@@ -14,6 +14,20 @@ siblings and blood enemies, fall in love, raise heirs, found a sect. Inspired by
 | `mods/core` | Base-game content as TOML, loaded with the same loader mods use. |
 | `docs/` | [Design spec](docs/DESIGN_SPEC.md) and [milestone roadmap](docs/ACTION_ITEMS.md). |
 
+## Godot front-end (in progress)
+
+The game is moving to a **Godot 4** front-end. The rules stay in Rust (`sim_core`); the
+`godot_bridge` crate is a GDExtension that exposes them to Godot as the `XianluSim` class.
+
+```sh
+cargo build -p godot_bridge          # builds target/debug/godot_bridge.dll
+```
+
+Then open `godot/xianlu/project.godot` in Godot 4.8 and press Play (F5). The extension is
+registered in `godot/xianlu/xianlu.gdextension`; rebuild the crate after Rust changes (the
+editor hot-reloads it). Headless screenshot check:
+`Godot_console.exe --path godot/xianlu -- --seed=1234 --screenshot=target/godot_shot.png`.
+
 ## Playing a test build
 
 - **Download:** every push to `main` publishes a Windows build as the rolling

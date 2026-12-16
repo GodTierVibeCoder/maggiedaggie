@@ -1,5 +1,7 @@
 /target
 **/*.rs.bk
+.godot/
+.codegraph/
 /saves
 /dist
 *.lnk

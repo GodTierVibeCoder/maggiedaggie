@@ -6,7 +6,8 @@ A systemic 2D top-down pixel-art roguelike in Rust inspired by *Caves of Qud*, *
 
 ## Workspace Architecture (Cargo Workspace)
 - `crates/sim_core`: Pure headless deterministic simulation using standalone `bevy_ecs = "0.20"`, `serde`, `toml`, and `rand_chacha`. **ZERO rendering, windowing, audio, or input imports allowed.**
-- `crates/client`: Presentation layer using `bevy = "0.20"`. Handles top-down tile rendering, 32-color biome palette shaders, keyboard-first input, right-click mouse context menus, and UI panels.
+- `crates/godot_bridge` + `godot/xianlu/`: **The front-end going forward.** A GDExtension (`godot` crate) exposing `sim_core` to Godot 4 as the `XianluSim` class; the Godot project renders it and turns input into actions. Game rules never live in GDScript.
+- `crates/client`: Legacy presentation layer using `bevy = "0.20"` (being replaced by the Godot front-end step by step; keep it building until parity).
 - `mods/core/`: All base-game content (`items.toml`, `creatures.toml`, `mutations.toml`, `materials.toml`, `biomes.toml`). Base content uses the exact same TOML loader exposed to players for modding.
 
 ## Core Simulation Rules

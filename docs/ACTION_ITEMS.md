@@ -88,6 +88,15 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Balance pass: harmful qi deviations, non-lethal breakthrough backlash, rounded progress, guardian/jiangshi retune, better auto-collect defaults. Balance bot (`cargo run -p sim_core --example balance_probe --release -- 80`) clears ~45% of realms
 - [x] Client: keyboard menu selection (arrows + Enter), scrolling menus sized to their labels, inventory paging, mouse-only parity (Inventory / Cultivation / System entries, clickable end screens), permadeath-aware death text, cached HUD and sprite rebuilds, palette-colored startup
 
+## G — Godot front-end (migration from Bevy)
+- [x] `godot_bridge` GDExtension exposing `sim_core` as `XianluSim` (new game, actions, tiles, visibility, entities, palette, HUD, log)
+- [x] First playable Godot scene (`godot/xianlu/main.tscn`): map, sprites, HUD, message log, keyboard movement, click-to-walk, stairs, explore, meditate, headless screenshot check
+- [ ] Palette recoloring of sprites (32-color biome palettes) in a shader
+- [ ] Context menus, inventory, look mode, targeting, cultivation menu
+- [ ] Profile screen with portraits; social actions (talk, give, ask, insult, recruit)
+- [ ] Save/load, end screens, settings; packaging + CI export of the Godot build
+- [ ] Retire the Bevy client once at parity
+
 ## M2 — People & Relationships
 - [x] Perception-filtered message log: only events the player can see, or sense with spiritual sense (`sense_radius` per realm), are reported
 - [x] Foundations: `StableId` → entity index (component hooks), directed social graph keyed by stable ids (memories with reasons that fade, reciprocal bonds), saved with the game; people remember who attacked them; save-completeness test (every component survives save/load); bandits now have personal names
