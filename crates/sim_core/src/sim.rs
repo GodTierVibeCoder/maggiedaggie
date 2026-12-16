@@ -25,11 +25,14 @@ pub struct WorldConfig {
     pub biome: Option<String>,
     /// Creature id of the protagonist body.
     pub protagonist: String,
+    /// Start directly in Sect Mode (`CommanderCursor` + `SettlementJobBoard` + `ColonistAi`).
+    #[serde(default)]
+    pub sect_mode: bool,
 }
 
 impl Default for WorldConfig {
     fn default() -> Self {
-        Self { seed: 0, biome: None, protagonist: "wanderer".to_string() }
+        Self { seed: 0, biome: None, protagonist: "wanderer".to_string(), sect_mode: false }
     }
 }
 
@@ -182,6 +185,10 @@ impl Simulation {
         }
         sim.spawn_creature(&config.protagonist, layout.rooms[0].center(), true)?;
         sim.populate_floor(&biome, &layout, 0, floors)?;
+        if config.sect_mode {
+            let _ = sim.found_sect(None);
+            let _ = sim.toggle_sect_control();
+        }
         sim.replay = Some(crate::save::ReplayLog { config, commands: Vec::new() });
         Ok(sim)
     }
@@ -232,6 +239,8 @@ impl Simulation {
         world.insert_resource(cultivation::PendingTribulationSpawn::default());
         world.insert_resource(crate::surfaces::SurfaceMap::default());
         world.insert_resource(crate::family::ClanState::default());
+        world.insert_resource(crate::sect::SettlementJobBoard::default());
+        world.insert_resource(crate::sect::SectState::default());
         let world_state = crate::world_sim::WorldState::seeded(
             seed,
             biome_id,
@@ -249,6 +258,7 @@ impl Simulation {
                 tick_settlement_gossip,
                 crate::surfaces::tick_surfaces_and_tribulation,
                 crate::crafts::tick_crafts,
+                crate::sect::tick_sect,
                 crate::world_sim::tick_world_sim,
                 process_events,
                 despawn_dead,
@@ -266,6 +276,7 @@ impl Simulation {
                 decide_ai_action,
                 decide_neutral_action,
                 decide_companion_action,
+                crate::sect::decide_colonist_action,
                 items::resolve_item_intent,
                 cultivation::resolve_cultivation_intent,
                 crate::interact::resolve_social_intent,
@@ -289,6 +300,10 @@ impl Simulation {
         let mut next = self.world.resource_mut::<NextStableId>();
         next.0 += 1;
         StableId(next.0)
+    }
+
+    pub(crate) fn alloc_stable_id_pub(&mut self) -> StableId {
+        self.next_stable_id()
     }
 
     /// Spawn a creature from its content definition. Starting-gear rolls use the gameplay RNG.
@@ -584,13 +599,15 @@ impl Simulation {
         self.vision_schedule.run(&mut self.world);
     }
 
-    /// The first (lowest stable id) player-controlled entity, alive or dead.
+    /// The first (lowest stable id) player-controlled entity (or active `CommanderCursor`).
     pub fn player(&mut self) -> Option<Entity> {
-        self.world
+        let direct = self
+            .world
             .query_filtered::<(Entity, &StableId), With<DirectPlayerControl>>()
             .iter(&self.world)
             .min_by_key(|(_, id)| **id)
-            .map(|(e, _)| e)
+            .map(|(e, _)| e);
+        direct.or_else(|| self.commander_cursor())
     }
 
     /// Position of [`Simulation::player`], if it has one.
@@ -616,8 +633,10 @@ impl Simulation {
 
     /// Run actor turns until player input is needed (or another stop condition, see [`AdvanceOutcome`]).
     pub fn advance(&mut self) -> AdvanceOutcome {
-        let has_controller =
-            self.world.query_filtered::<(), With<DirectPlayerControl>>().iter(&self.world).next().is_some();
+        let has_controller = self
+            .world
+            .iter_entities()
+            .any(|e| e.contains::<DirectPlayerControl>() || e.contains::<crate::sect::CommanderCursor>());
         for _ in 0..MAX_TURNS_PER_ADVANCE {
             self.vision_schedule.run(&mut self.world);
             if self.all_players_dead() {
@@ -632,7 +651,8 @@ impl Simulation {
                 continue;
             };
 
-            let is_player = self.world.get::<DirectPlayerControl>(actor).is_some();
+            let is_player = self.world.get::<DirectPlayerControl>(actor).is_some()
+                || self.world.get::<crate::sect::CommanderCursor>(actor).is_some();
             // True when the player's turn is being driven by an auto-mode rather than a command.
             let mut auto_turn = false;
             if is_player && self.world.get::<Intent>(actor).is_some_and(|i| i.0.is_none()) {
@@ -722,6 +742,12 @@ impl Simulation {
     }
 
     fn all_players_dead(&mut self) -> bool {
+        if self.is_sect_mode() {
+            return !self
+                .world
+                .iter_entities()
+                .any(|e| !e.contains::<Dead>() && e.contains::<crate::sect::ColonistAi>());
+        }
         let mut players = self.world.query_filtered::<Has<Dead>, With<DirectPlayerControl>>();
         let mut any = false;
         for dead in players.iter(&self.world) {
@@ -739,6 +765,7 @@ impl Simulation {
 
     /// All positioned entities, items first then creatures, each ordered by stable id.
     pub fn entity_views(&mut self) -> Vec<EntityView> {
+        let cursor_e = self.commander_cursor();
         let player_faction = self.player().and_then(|p| self.world.get::<Faction>(p).cloned());
         let reg = self.world.resource::<ContentRegistry>().clone();
         let mut views: Vec<EntityView> = self
@@ -785,7 +812,7 @@ impl Simulation {
                         sprite: look.sprite.clone(),
                         kind: ckind.map(|k| k.0.clone()).or_else(|| ikind.map(|k| k.0.clone())),
                         health: health.map(|h| (h.current, h.max)),
-                        is_player,
+                        is_player: is_player || cursor_e == Some(entity),
                         is_creature,
                         hostile: match (faction, &player_faction) {
                             (Some(f), Some(pf)) => is_creature && !is_player && hostile_ai && f != pf,
@@ -830,6 +857,16 @@ impl Simulation {
                         label: "impending tribulation lightning".to_string(),
                     });
                 }
+            }
+        }
+        for (&pos, kind) in &self.world.resource::<crate::sect::SettlementJobBoard>().facilities {
+            if vision.is_explored(pos) {
+                out.push(OverlayCellView {
+                    pos,
+                    glyph: kind.glyph(),
+                    palette_index: kind.palette_index(),
+                    label: kind.label().to_string(),
+                });
             }
         }
         out

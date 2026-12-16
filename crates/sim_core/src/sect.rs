@@ -1,0 +1,956 @@
+//! M7 Sect Mode (colony management): `CommanderCursor`, `SettlementJobBoard`, `ColonistAi`,
+//! founding a sect mid-run or at start, autonomous disciple jobs, rank promotion, loyalty,
+//! betrayal, patriarch succession, and sect wars.
+
+use crate::components::*;
+use crate::content::ContentRegistry;
+use crate::grid::{Direction, GridPos, TileMap};
+use crate::save::ReplayCommand;
+use crate::sim::Simulation;
+use crate::systems::{CurrentActor, TICKS_PER_DAY, push_log, push_log_seen};
+use crate::world_sim::WorldState;
+use bevy_ecs::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Player-controlled free-moving sect commander cursor when in Sect Focus mode.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommanderCursor;
+
+/// Autonomous disciple jobs assigned through [`SettlementJobBoard`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SectJob {
+    #[default]
+    Cultivate,
+    FarmHerbs,
+    RefinePills,
+    ForgeGear,
+    PaintTalismans,
+    MaintainFormation,
+    Guard,
+    Teach,
+}
+
+impl SectJob {
+    pub const ALL: [Self; 8] = [
+        Self::Cultivate,
+        Self::FarmHerbs,
+        Self::RefinePills,
+        Self::ForgeGear,
+        Self::PaintTalismans,
+        Self::MaintainFormation,
+        Self::Guard,
+        Self::Teach,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Cultivate => "Cultivate",
+            Self::FarmHerbs => "Farm Herbs",
+            Self::RefinePills => "Refine Pills",
+            Self::ForgeGear => "Forge Gear",
+            Self::PaintTalismans => "Paint Talismans",
+            Self::MaintainFormation => "Maintain Array",
+            Self::Guard => "Guard",
+            Self::Teach => "Teach",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        let idx = Self::ALL.iter().position(|j| *j == self).unwrap_or(0);
+        Self::ALL[(idx + 1) % Self::ALL.len()]
+    }
+
+    pub fn facility(self) -> Option<FacilityKind> {
+        match self {
+            Self::FarmHerbs => Some(FacilityKind::SpiritField),
+            Self::RefinePills => Some(FacilityKind::AlchemyHall),
+            Self::ForgeGear => Some(FacilityKind::ForgeHall),
+            Self::PaintTalismans => Some(FacilityKind::TalismanDesk),
+            Self::MaintainFormation => Some(FacilityKind::ProtectiveArray),
+            Self::Guard => Some(FacilityKind::GuardPost),
+            Self::Teach | Self::Cultivate => Some(FacilityKind::ScriptureHall),
+        }
+    }
+}
+
+/// Sect hierarchy rank (promoted by cultivation realm & succession).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SectRank {
+    #[default]
+    OuterDisciple,
+    InnerDisciple,
+    CoreDisciple,
+    Elder,
+    Patriarch,
+}
+
+impl SectRank {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::OuterDisciple => "Outer Disciple",
+            Self::InnerDisciple => "Inner Disciple",
+            Self::CoreDisciple => "Core Disciple",
+            Self::Elder => "Elder",
+            Self::Patriarch => "Patriarch",
+        }
+    }
+}
+
+/// Component turning any disciple/companion/patriarch into an autonomous sect member when not
+/// directly piloted via [`DirectPlayerControl`].
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ColonistAi {
+    pub job: SectJob,
+    pub rank: SectRank,
+    pub loyalty: i32,
+}
+
+impl Default for ColonistAi {
+    fn default() -> Self {
+        Self { job: SectJob::Cultivate, rank: SectRank::OuterDisciple, loyalty: 75 }
+    }
+}
+
+/// Tile designations placed on the sect settlement map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FacilityKind {
+    SpiritField,
+    AlchemyHall,
+    ForgeHall,
+    TalismanDesk,
+    ProtectiveArray,
+    GuardPost,
+    ScriptureHall,
+}
+
+impl FacilityKind {
+    pub const ALL: [Self; 7] = [
+        Self::SpiritField,
+        Self::AlchemyHall,
+        Self::ForgeHall,
+        Self::TalismanDesk,
+        Self::ProtectiveArray,
+        Self::GuardPost,
+        Self::ScriptureHall,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SpiritField => "Spirit Field",
+            Self::AlchemyHall => "Alchemy Hall",
+            Self::ForgeHall => "Forge Hall",
+            Self::TalismanDesk => "Talisman Desk",
+            Self::ProtectiveArray => "Protective Array",
+            Self::GuardPost => "Guard Post",
+            Self::ScriptureHall => "Scripture Hall",
+        }
+    }
+
+    pub fn glyph(self) -> char {
+        match self {
+            Self::SpiritField => '"',
+            Self::AlchemyHall => '&',
+            Self::ForgeHall => '*',
+            Self::TalismanDesk => '=',
+            Self::ProtectiveArray => '#',
+            Self::GuardPost => 'G',
+            Self::ScriptureHall => 'H',
+        }
+    }
+
+    pub fn palette_index(self) -> u8 {
+        match self {
+            Self::SpiritField => 20,
+            Self::AlchemyHall => 27,
+            Self::ForgeHall => 28,
+            Self::TalismanDesk => 30,
+            Self::ProtectiveArray => 29,
+            Self::GuardPost => 14,
+            Self::ScriptureHall => 22,
+        }
+    }
+}
+
+/// Shared settlement board tracking designated work facilities and alert flags.
+#[derive(Resource, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettlementJobBoard {
+    #[serde(with = "pos_map_serde")]
+    pub facilities: BTreeMap<GridPos, FacilityKind>,
+    pub alert_raid: bool,
+}
+
+mod pos_map_serde {
+    use super::{BTreeMap, FacilityKind, GridPos};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(map: &BTreeMap<GridPos, FacilityKind>, s: S) -> Result<S::Ok, S::Error> {
+        let entries: Vec<(GridPos, FacilityKind)> = map.iter().map(|(&k, &v)| (k, v)).collect();
+        entries.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<GridPos, FacilityKind>, D::Error> {
+        let entries: Vec<(GridPos, FacilityKind)> = Vec::deserialize(d)?;
+        Ok(entries.into_iter().collect())
+    }
+}
+
+/// Persistent sect treasury, stockpiles, politics, and war status.
+#[derive(Resource, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SectState {
+    pub founded: bool,
+    pub name: String,
+    pub faction: String,
+    pub spirit_stones: i32,
+    pub herb_stock: i32,
+    pub pill_stock: i32,
+    pub ore_stock: i32,
+    pub talisman_stock: i32,
+    pub array_integrity: i32,
+    pub prestige: i32,
+    pub patriarch_id: Option<u64>,
+    pub rival_faction: String,
+    pub war_active: bool,
+    pub last_upkeep_day: u32,
+    pub work_counter: u32,
+}
+
+impl Default for SectState {
+    fn default() -> Self {
+        Self {
+            founded: false,
+            name: "Unfounded Hall".to_string(),
+            faction: "jianghu".to_string(),
+            spirit_stones: 0,
+            herb_stock: 0,
+            pill_stock: 0,
+            ore_stock: 0,
+            talisman_stock: 0,
+            array_integrity: 0,
+            prestige: 0,
+            patriarch_id: None,
+            rival_faction: "black_wind_bandits".to_string(),
+            war_active: false,
+            last_upkeep_day: 0,
+            work_counter: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct DiscipleView {
+    pub id: u64,
+    pub entity: Entity,
+    pub name: String,
+    pub rank: String,
+    pub job: SectJob,
+    pub loyalty: i32,
+    pub realm: String,
+    pub hp: (i32, i32),
+}
+
+#[derive(Debug, Clone)]
+pub struct SectOverviewView {
+    pub state: SectState,
+    pub in_cursor_mode: bool,
+    pub facility_counts: BTreeMap<String, usize>,
+    pub disciples: Vec<DiscipleView>,
+}
+
+/// Armor bonus granted to sect members when the protective mountain array stands strong.
+pub fn sect_ward_armor(world: &World, entity: Entity) -> i32 {
+    if world.get::<ColonistAi>(entity).is_none() {
+        return 0;
+    }
+    let integ = world.resource::<SectState>().array_integrity;
+    if integ >= 75 {
+        2
+    } else if integ >= 40 {
+        1
+    } else {
+        0
+    }
+}
+
+/// AI system driving living `ColonistAi` disciples when not directly piloted by `DirectPlayerControl`.
+pub fn decide_colonist_action(world: &mut World) {
+    let Some(actor) = world.resource::<CurrentActor>().0 else { return };
+    if world.get::<DirectPlayerControl>(actor).is_some() || world.get::<Dead>(actor).is_some() {
+        return;
+    }
+    let Some(colonist) = world.get::<ColonistAi>(actor).cloned() else { return };
+    if world.get::<Intent>(actor).is_some_and(|i| i.0.is_some()) {
+        return;
+    }
+    let Some(pos) = world.get::<GridPos>(actor).copied() else { return };
+    let my_faction = world.get::<Faction>(actor).map_or_else(|| "jianghu".to_string(), |f| f.0.clone());
+
+    // 1. Defend against any visible enemy in sight!
+    let visible = world.get::<Viewshed>(actor).map(|v| v.visible.clone());
+    let mut enemies: Vec<(Entity, GridPos, i32)> = Vec::new();
+    {
+        let mut q = world.query_filtered::<(Entity, &GridPos, &Faction, Has<HostileAi>), (With<BlocksMovement>, Without<Dead>)>();
+        for (e, ep, fac, is_hostile) in q.iter(world) {
+            if e != actor
+                && is_hostile
+                && fac.0 != my_faction
+                && visible.as_ref().is_none_or(|v| v.contains(*ep))
+            {
+                enemies.push((e, *ep, pos.chebyshev(*ep)));
+            }
+        }
+    }
+    enemies.sort_by_key(|(_, _, d)| *d);
+    if let Some(&(enemy, epos, dist)) = enemies.first() {
+        if dist <= 1 {
+            if let Some(mut intent) = world.get_mut::<Intent>(actor) {
+                intent.0 = Some(Action::Attack(enemy));
+            }
+            return;
+        }
+        if let Some(step) = step_toward(world, actor, pos, epos) {
+            if let Some(mut intent) = world.get_mut::<Intent>(actor) {
+                intent.0 = Some(Action::Move(step));
+            }
+            return;
+        }
+    }
+
+    // 2. Move toward the matching facility for this disciple's job if far away (> 1 tile).
+    let target_facility = colonist.job.facility().and_then(|kind| {
+        world
+            .resource::<SettlementJobBoard>()
+            .facilities
+            .iter()
+            .filter(|&(_, &k)| k == kind)
+            .map(|(p, _)| *p)
+            .min_by_key(|p| pos.distance_sq(*p))
+    });
+
+    if let Some(goal) = target_facility
+        && pos.chebyshev(goal) > 1
+        && let Some(step) = step_toward(world, actor, pos, goal)
+    {
+        if let Some(mut intent) = world.get_mut::<Intent>(actor) {
+            intent.0 = Some(Action::Move(step));
+        }
+        return;
+    }
+
+    // 3. Perform the assigned job at the station (or anywhere if no facility required).
+    perform_sect_job(world, actor, pos, colonist);
+    if let Some(mut intent) = world.get_mut::<Intent>(actor) {
+        intent.0 = Some(Action::Wait);
+    }
+}
+
+fn step_toward(world: &mut World, actor: Entity, from: GridPos, goal: GridPos) -> Option<Direction> {
+    let blocked: BTreeSet<GridPos> = {
+        let mut q = world.query_filtered::<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>();
+        q.iter(world)
+            .filter(|(e, p)| *e != actor && **p != goal)
+            .map(|(_, p)| *p)
+            .collect()
+    };
+    let map = world.resource::<TileMap>();
+    if let Some(path) = map.find_path(from, goal, |p| blocked.contains(&p))
+        && path.len() >= 2
+    {
+        return Direction::toward(from, path[1]);
+    }
+    Direction::toward(from, goal).filter(|d| {
+        let next = from.step(*d);
+        map.is_walkable(next) && !blocked.contains(&next)
+    })
+}
+
+fn perform_sect_job(world: &mut World, actor: Entity, pos: GridPos, colonist: ColonistAi) {
+    let tick_no = {
+        let mut st = world.resource_mut::<SectState>();
+        st.work_counter = st.work_counter.wrapping_add(1);
+        st.work_counter
+    };
+    match colonist.job {
+        SectJob::Cultivate => {
+            if let Some(mut qi) = world.get_mut::<Qi>(actor) {
+                qi.current = (qi.current + 2).min(qi.max);
+            }
+            if crate::cultivation::can_progress(world, actor) {
+                let near_hall = world
+                    .resource::<SettlementJobBoard>()
+                    .facilities
+                    .iter()
+                    .any(|(p, k)| *k == FacilityKind::ScriptureHall && pos.chebyshev(*p) <= 3);
+                crate::cultivation::add_progress(world, actor, if near_hall { 5 } else { 3 });
+            }
+        }
+        SectJob::FarmHerbs => {
+            // Find crop near `pos` or plant a wild herb crop when standing on SpiritField.
+            let existing = world
+                .iter_entities()
+                .find(|e| e.contains::<SpiritCrop>() && e.get::<GridPos>().is_some_and(|p| p.chebyshev(pos) <= 1))
+                .map(|e| e.id());
+            match existing {
+                Some(ce) => {
+                    let harvested = {
+                        let mut crop = world.get_mut::<SpiritCrop>(ce).unwrap();
+                        crop.growth += 15;
+                        crop.growth >= crate::crafts::MATURE_CROP_GROWTH
+                    };
+                    if harvested {
+                        if let Ok(ent) = world.get_entity_mut(ce) {
+                            ent.despawn();
+                        }
+                        world.resource_mut::<SectState>().herb_stock += 2;
+                    }
+                }
+                None => {
+                    if tick_no.is_multiple_of(3) {
+                        world.resource_mut::<SectState>().herb_stock += 1;
+                    }
+                }
+            }
+        }
+        SectJob::RefinePills => {
+            let refined = {
+                let mut st = world.resource_mut::<SectState>();
+                if st.herb_stock >= 2 {
+                    st.herb_stock -= 2;
+                    st.pill_stock += 1;
+                    true
+                } else {
+                    false
+                }
+            };
+            if refined && tick_no.is_multiple_of(4) {
+                let _ = crate::crafts::spawn_crafted_item(world, actor, "minor_healing_pill", 5);
+            }
+        }
+        SectJob::ForgeGear => {
+            let mut st = world.resource_mut::<SectState>();
+            if st.ore_stock >= 2 {
+                st.ore_stock -= 2;
+                st.spirit_stones += 8;
+                st.prestige += 2;
+            } else if tick_no.is_multiple_of(3) {
+                st.ore_stock += 1;
+                st.spirit_stones += 2;
+            }
+        }
+        SectJob::PaintTalismans => {
+            let mut st = world.resource_mut::<SectState>();
+            if st.spirit_stones >= 1 {
+                st.spirit_stones -= 1;
+                st.talisman_stock += 1;
+            }
+        }
+        SectJob::MaintainFormation => {
+            let mut st = world.resource_mut::<SectState>();
+            st.array_integrity = (st.array_integrity + 4).min(100);
+        }
+        SectJob::Guard => {
+            if let Some(mut hp) = world.get_mut::<Health>(actor) {
+                hp.current = (hp.current + 1).min(hp.max);
+            }
+            if tick_no.is_multiple_of(5) {
+                world.resource_mut::<SectState>().spirit_stones += 1;
+            }
+        }
+        SectJob::Teach => {
+            let targets: Vec<Entity> = world
+                .iter_entities()
+                .filter(|e| {
+                    e.id() != actor
+                        && !e.contains::<Dead>()
+                        && e.get::<ColonistAi>().is_some_and(|c| c.rank < colonist.rank)
+                        && e.get::<GridPos>().is_some_and(|p| pos.chebyshev(*p) <= 6)
+                })
+                .map(|e| e.id())
+                .collect();
+            for t in targets {
+                if crate::cultivation::can_progress(world, t) {
+                    crate::cultivation::add_progress(world, t, 4);
+                }
+                if let Some(mut c) = world.get_mut::<ColonistAi>(t) {
+                    c.loyalty = (c.loyalty + 1).min(100);
+                }
+            }
+        }
+    }
+}
+
+/// Periodic sect governance: promotions, upkeep/loyalty, betrayals, succession, and war sweeps.
+pub fn tick_sect(world: &mut World) {
+    if !world.resource::<SectState>().founded {
+        return;
+    }
+
+    // 1. War victory check (every tick): if war active and zero hostile raiders remain alive.
+    let war_active = world.resource::<SectState>().war_active;
+    if war_active {
+        let enemy_fac = world.resource::<SectState>().rival_faction.clone();
+        let remaining_raiders = world
+            .iter_entities()
+            .any(|e| !e.contains::<Dead>() && e.contains::<HostileAi>() && e.get::<Faction>().is_some_and(|f| f.0 == enemy_fac));
+        if !remaining_raiders {
+            let sect_name = {
+                let mut st = world.resource_mut::<SectState>();
+                st.war_active = false;
+                st.prestige += 15;
+                st.spirit_stones += 25;
+                st.name.clone()
+            };
+            world.resource_mut::<SettlementJobBoard>().alert_raid = false;
+            let day = (world.resource::<crate::systems::GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
+            world.resource_mut::<WorldState>().push_chronicle(
+                day,
+                "Sect War",
+                format!("{sect_name} crushed an invading raid and seized 25 spirit stones!"),
+            );
+            push_log(world, "The raiding force is broken! Sect prestige swells (+15 prestige, +25 stones).");
+        }
+    }
+
+    // 2. Realm-based rank promotion & betrayal & succession checks.
+    promote_and_check_politics(world);
+
+    // 3. Daily stipend / loyalty adjustment.
+    let cur_day = (world.resource::<crate::systems::GameTime>().ticks / TICKS_PER_DAY) as u32;
+    let last = world.resource::<SectState>().last_upkeep_day;
+    if cur_day > last {
+        world.resource_mut::<SectState>().last_upkeep_day = cur_day;
+        let members: Vec<Entity> = world
+            .iter_entities()
+            .filter(|e| !e.contains::<Dead>() && e.contains::<ColonistAi>())
+            .map(|e| e.id())
+            .collect();
+        let paid = {
+            let mut st = world.resource_mut::<SectState>();
+            if st.pill_stock > 0 {
+                st.pill_stock -= 1;
+                true
+            } else if st.spirit_stones >= members.len() as i32 && !members.is_empty() {
+                st.spirit_stones -= members.len() as i32;
+                true
+            } else {
+                false
+            }
+        };
+        for m in members {
+            if let Some(mut c) = world.get_mut::<ColonistAi>(m) {
+                if paid {
+                    c.loyalty = (c.loyalty + 2).min(100);
+                } else if c.rank != SectRank::Patriarch {
+                    c.loyalty = (c.loyalty - 5).max(0);
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn promote_and_check_politics(world: &mut World) {
+    let reg = world.resource::<ContentRegistry>().clone();
+    let rival_fac = world.resource::<SectState>().rival_faction.clone();
+    let patriarch_id = world.resource::<SectState>().patriarch_id;
+
+    let mut betrayers: Vec<(Entity, String)> = Vec::new();
+    let mut promotions: Vec<(Entity, String, SectRank)> = Vec::new();
+    let mut patriarch_alive = false;
+
+    for e in world.iter_entities() {
+        let Some(c) = e.get::<ColonistAi>() else { continue };
+        let dead = e.contains::<Dead>();
+        if dead {
+            continue;
+        }
+        let sid = e.get::<StableId>().map(|s| s.0);
+        if sid == patriarch_id && c.rank == SectRank::Patriarch {
+            patriarch_alive = true;
+        }
+        let name = e.get::<DisplayName>().map_or_else(|| "A disciple".to_string(), |n| n.0.clone());
+        if c.rank != SectRank::Patriarch && c.loyalty < 20 {
+            betrayers.push((e.id(), name));
+            continue;
+        }
+        if c.rank != SectRank::Patriarch
+            && let Some(cult) = e.get::<Cultivation>()
+            && let Some(order) = reg.realms.get(&cult.realm).map(|r| r.order)
+        {
+            let target_rank = match order {
+                4.. => SectRank::Elder,
+                3 => SectRank::CoreDisciple,
+                2 => SectRank::InnerDisciple,
+                _ => SectRank::OuterDisciple,
+            };
+            if target_rank > c.rank {
+                promotions.push((e.id(), name, target_rank));
+            }
+        }
+    }
+
+    for (e, name, new_rank) in promotions {
+        if let Some(mut c) = world.get_mut::<ColonistAi>(e) {
+            c.rank = new_rank;
+            if new_rank == SectRank::Elder {
+                push_log_seen(world, &[e], format!("{name} has ascended to Elder of the sect!"));
+            }
+        }
+    }
+
+    for (e, name) in betrayers {
+        world
+            .entity_mut(e)
+            .remove::<(ColonistAi, Companion)>()
+            .insert((Faction(rival_fac.clone()), HostileAi));
+        let day = (world.resource::<crate::systems::GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
+        world.resource_mut::<WorldState>().push_chronicle(day, "Betrayal", format!("{name} betrayed the sect over bitter grievances!"));
+        push_log(world, format!("Treason! {name} tears off the sect robes and joins {rival_fac}!"));
+    }
+
+    // Sect Succession: if Patriarch died, promote the highest-ranking loyal survivor!
+    if patriarch_id.is_some() && !patriarch_alive {
+        let next = world
+            .iter_entities()
+            .filter(|e| !e.contains::<Dead>())
+            .filter_map(|e| {
+                let c = e.get::<ColonistAi>()?;
+                let sid = e.get::<StableId>()?.0;
+                let name = e.get::<DisplayName>().map_or_else(|| "Elder".to_string(), |n| n.0.clone());
+                Some((c.rank, c.loyalty, std::cmp::Reverse(sid), e.id(), sid, name))
+            })
+            .max();
+        if let Some((_, _, _, new_ent, new_sid, new_name)) = next {
+            if let Some(mut c) = world.get_mut::<ColonistAi>(new_ent) {
+                c.rank = SectRank::Patriarch;
+                c.loyalty = 100;
+            }
+            world.resource_mut::<SectState>().patriarch_id = Some(new_sid);
+            let sect_name = world.resource::<SectState>().name.clone();
+            let day = (world.resource::<crate::systems::GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
+            world.resource_mut::<WorldState>().push_chronicle(
+                day,
+                "Succession",
+                format!("{new_name} took the Patriarch's seal of {sect_name}."),
+            );
+            push_log(world, format!("{new_name} inherits the Patriarch's seal and commands the sect!"));
+        }
+    }
+}
+
+impl Simulation {
+    pub fn sect_founded(&self) -> bool {
+        self.world().resource::<SectState>().founded
+    }
+
+    pub fn is_sect_mode(&self) -> bool {
+        self.world().iter_entities().any(|e| e.contains::<CommanderCursor>())
+    }
+
+    pub fn commander_cursor(&self) -> Option<Entity> {
+        self.world().iter_entities().find(|e| e.contains::<CommanderCursor>()).map(|e| e.id())
+    }
+
+    /// Living entity currently designated Sect Patriarch (whether piloted or under ColonistAI).
+    pub fn patriarch_entity(&self) -> Option<Entity> {
+        let pid = self.world().resource::<SectState>().patriarch_id?;
+        self.world()
+            .iter_entities()
+            .find(|e| !e.contains::<Dead>() && e.get::<StableId>().is_some_and(|s| s.0 == pid))
+            .map(|e| e.id())
+    }
+
+    /// Found a cultivation sect on the current floor/settlement, converting companions or
+    /// welcoming starting outer disciples under `ColonistAi`.
+    pub fn found_sect(&mut self, custom_name: Option<String>) -> Result<String, String> {
+        if self.sect_founded() {
+            return Err(format!("{} is already founded.", self.world().resource::<SectState>().name));
+        }
+        let founder = self.patriarch_entity().or_else(|| self.player()).ok_or("No founder available.")?;
+        let founder_id = self.world().get::<StableId>(founder).ok_or("No founder id.")?.0;
+        let founder_pos = self.world().get::<GridPos>(founder).copied().unwrap_or(GridPos::new(2, 2));
+        let faction = self.world().get::<Faction>(founder).map_or_else(|| "jianghu".to_string(), |f| f.0.clone());
+        let clan_name = self.world().resource::<crate::family::ClanState>().name.clone();
+        let sect_name = custom_name.unwrap_or_else(|| {
+            if clan_name.is_empty() || clan_name == "Wandering Lineage" {
+                "Azure Mist Sect".to_string()
+            } else {
+                format!("{} Sect", clan_name.trim_end_matches(" Clan"))
+            }
+        });
+
+        self.world_mut().entity_mut(founder).insert(ColonistAi {
+            job: SectJob::Cultivate,
+            rank: SectRank::Patriarch,
+            loyalty: 100,
+        });
+
+        // Convert living companions into disciples.
+        let comps: Vec<Entity> = self
+            .world()
+            .iter_entities()
+            .filter(|e| !e.contains::<Dead>() && e.get::<Companion>().is_some_and(|c| c.leader == founder_id))
+            .map(|e| e.id())
+            .collect();
+        let mut count = comps.len();
+        for (i, c) in comps.into_iter().enumerate() {
+            let job = if i == 0 { SectJob::Guard } else { SectJob::FarmHerbs };
+            self.world_mut().entity_mut(c).remove::<NeutralAi>().insert((
+                Faction(faction.clone()),
+                ColonistAi { job, rank: SectRank::InnerDisciple, loyalty: 85 },
+            ));
+        }
+
+        // Spawn starter disciples until at least 2 assist the founder.
+        let jobs = [SectJob::FarmHerbs, SectJob::Guard, SectJob::RefinePills];
+        while count < 2 {
+            let spot = self.nearest_free_cell_except(founder_pos, &[]).unwrap_or(founder_pos);
+            if let Ok(d) = self.spawn_creature("sect_disciple", spot, false) {
+                self.world_mut().entity_mut(d).remove::<NeutralAi>().insert((
+                    Faction(faction.clone()),
+                    ColonistAi { job: jobs[count % jobs.len()], rank: SectRank::OuterDisciple, loyalty: 78 },
+                ));
+            }
+            count += 1;
+        }
+
+        {
+            let mut st = self.world_mut().resource_mut::<SectState>();
+            st.founded = true;
+            st.name = sect_name.clone();
+            st.faction = faction;
+            st.spirit_stones = st.spirit_stones.max(60);
+            st.herb_stock = st.herb_stock.max(8);
+            st.ore_stock = st.ore_stock.max(6);
+            st.array_integrity = st.array_integrity.max(50);
+            st.prestige += 10;
+            st.patriarch_id = Some(founder_id);
+        }
+        // Seed an initial Spirit Field & Scripture Hall near the mountain gate.
+        {
+            let field_pos = founder_pos.step(Direction::E);
+            let field_ok = self.tile_map().is_walkable(field_pos);
+            let mut jb = self.world_mut().resource_mut::<SettlementJobBoard>();
+            jb.facilities.entry(founder_pos).or_insert(FacilityKind::ScriptureHall);
+            if field_ok {
+                jb.facilities.entry(field_pos).or_insert(FacilityKind::SpiritField);
+            }
+        }
+
+        let day = (self.world().resource::<crate::systems::GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
+        self.world_mut()
+            .resource_mut::<WorldState>()
+            .push_chronicle(day, "Sect Founded", format!("{sect_name} opened its mountain gates!"));
+        push_log(self.world_mut(), format!("You proclaim the founding of {sect_name}! Press F6 to govern your disciples."));
+        self.push_replay(ReplayCommand::FoundSect);
+        Ok(format!("{sect_name} founded!"))
+    }
+
+    /// Swap control cleanly between `DirectPlayerControl` (protagonist) and
+    /// `CommanderCursor` + `ColonistAi` (Sect Mode).
+    pub fn toggle_sect_control(&mut self) -> Result<String, String> {
+        if !self.sect_founded() {
+            let _ = self.found_sect(None)?;
+        }
+        if let Some(cursor) = self.commander_cursor() {
+            // Switch back to Protagonist Mode (`DirectPlayerControl`).
+            promote_and_check_politics(self.world_mut());
+            let target = self
+                .patriarch_entity()
+                .or_else(|| {
+                    self.world()
+                        .iter_entities()
+                        .filter(|e| !e.contains::<Dead>() && e.contains::<ColonistAi>())
+                        .min_by_key(|e| e.get::<StableId>().map(|s| s.0))
+                        .map(|e| e.id())
+                })
+                .ok_or("No living sect member remains to assume control.")?;
+            let sid = self.world().get::<StableId>(target).map(|s| s.0);
+            self.world_mut().resource_mut::<SectState>().patriarch_id = sid;
+            if let Ok(ent) = self.world_mut().get_entity_mut(cursor) {
+                ent.despawn();
+            }
+            self.world_mut().entity_mut(target).insert(DirectPlayerControl);
+            self.refresh_vision();
+            self.push_replay(ReplayCommand::ToggleSectControl);
+            let name = self
+                .world()
+                .get::<DisplayName>(target)
+                .map_or_else(|| "the Patriarch".to_string(), |n| n.0.clone());
+            push_log(self.world_mut(), format!("You return to embodied control of {name}."));
+            Ok(format!("Protagonist control restored ({name})."))
+        } else {
+            // Switch into Sect Mode (`CommanderCursor`).
+            let controller = self
+                .world()
+                .iter_entities()
+                .find(|e| e.contains::<DirectPlayerControl>())
+                .map(|e| e.id())
+                .ok_or("No active protagonist to hand to ColonistAI.")?;
+            let pos = self.world().get::<GridPos>(controller).copied().unwrap_or(GridPos::new(2, 2));
+            let fac = self
+                .world()
+                .get::<Faction>(controller)
+                .map_or_else(|| "jianghu".to_string(), |f| f.0.clone());
+            let ctrl_sid = self.world().get::<StableId>(controller).map(|s| s.0);
+            self.world_mut().entity_mut(controller).remove::<DirectPlayerControl>();
+            if self.world().get::<ColonistAi>(controller).is_none() {
+                self.world_mut().entity_mut(controller).insert(ColonistAi {
+                    job: SectJob::Cultivate,
+                    rank: SectRank::Patriarch,
+                    loyalty: 100,
+                });
+            }
+            if self.world().resource::<SectState>().patriarch_id.is_none() {
+                self.world_mut().resource_mut::<SectState>().patriarch_id = ctrl_sid;
+            }
+            let sid = self.alloc_stable_id_pub();
+            self.world_mut().spawn((
+                sid,
+                pos,
+                DisplayName("Sect Commander".to_string()),
+                Appearance { glyph: 'X', palette_index: 29, sprite: None },
+                Faction(fac),
+                Energy { current: 100, speed: 120 },
+                Intent::default(),
+                AutoTravel::default(),
+                CommanderCursor,
+            ));
+            self.refresh_vision();
+            self.push_replay(ReplayCommand::ToggleSectControl);
+            push_log(self.world_mut(), "Entered Sect Mode: move the Commander Cursor freely; disciples follow the Job Board.");
+            Ok("Entered Sect Mode (CommanderCursor active).".to_string())
+        }
+    }
+
+    pub fn designate_facility(&mut self, pos: GridPos, kind: Option<FacilityKind>) -> Result<String, String> {
+        if !self.sect_founded() {
+            return Err("Found a sect first (F6).".to_string());
+        }
+        if !self.tile_map().is_walkable(pos) {
+            return Err("Designate walkable ground inside your sect.".to_string());
+        }
+        {
+            let mut jb = self.world_mut().resource_mut::<SettlementJobBoard>();
+            match kind {
+                Some(k) => {
+                    jb.facilities.insert(pos, k);
+                }
+                None => {
+                    jb.facilities.remove(&pos);
+                }
+            }
+        }
+        self.push_replay(ReplayCommand::DesignateFacility { pos, kind });
+        Ok(kind.map_or_else(|| "Facility cleared.".to_string(), |k| format!("Designated {} at ({}, {}).", k.label(), pos.x, pos.y)))
+    }
+
+    pub fn assign_disciple_job(&mut self, disciple_id: u64, job: SectJob) -> Result<String, String> {
+        let ent = self
+            .world()
+            .iter_entities()
+            .find(|e| e.get::<StableId>().is_some_and(|s| s.0 == disciple_id) && e.contains::<ColonistAi>())
+            .map(|e| e.id())
+            .ok_or("No sect disciple with that id.")?;
+        self.world_mut().get_mut::<ColonistAi>(ent).unwrap().job = job;
+        let name = self.world().get::<DisplayName>(ent).map_or_else(|| "Disciple".to_string(), |n| n.0.clone());
+        self.push_replay(ReplayCommand::AssignDiscipleJob { id: disciple_id, job });
+        Ok(format!("{name} assigned to {}.", job.label()))
+    }
+
+    pub fn recruit_outer_disciple(&mut self) -> Result<String, String> {
+        if !self.sect_founded() {
+            return Err("Found your sect first (F6).".to_string());
+        }
+        let cost = 10;
+        let stones = self.world().resource::<SectState>().spirit_stones;
+        if stones < cost {
+            return Err(format!("Need {cost} sect spirit stones to recruit an outer disciple."));
+        }
+        let anchor = self
+            .patriarch_entity()
+            .and_then(|p| self.world().get::<GridPos>(p).copied())
+            .or_else(|| self.player_pos())
+            .unwrap_or(GridPos::new(2, 2));
+        let spot = self.nearest_free_cell_except(anchor, &[]).unwrap_or(anchor);
+        let faction = self.world().resource::<SectState>().faction.clone();
+        let d = self.spawn_creature("sect_disciple", spot, false).map_err(|e| format!("{e}"))?;
+        self.world_mut().entity_mut(d).remove::<NeutralAi>().insert((
+            Faction(faction),
+            ColonistAi { job: SectJob::FarmHerbs, rank: SectRank::OuterDisciple, loyalty: 75 },
+        ));
+        self.world_mut().resource_mut::<SectState>().spirit_stones -= cost;
+        self.push_replay(ReplayCommand::RecruitOuterDisciple);
+        let dname = self.world().get::<DisplayName>(d).map_or_else(|| "an outer disciple".to_string(), |n| n.0.clone());
+        push_log(self.world_mut(), format!("{dname} joins the sect as an Outer Disciple!"));
+        Ok(format!("Recruited {dname}."))
+    }
+
+    /// Launch a rival sect / bandit raid wave to test the mountain gate!
+    pub fn trigger_sect_war(&mut self) -> Result<String, String> {
+        if !self.sect_founded() {
+            return Err("Found a sect first.".to_string());
+        }
+        let anchor = self
+            .patriarch_entity()
+            .and_then(|p| self.world().get::<GridPos>(p).copied())
+            .unwrap_or(GridPos::new(3, 3));
+        let mut spots: Vec<GridPos> = self
+            .tile_map()
+            .iter()
+            .filter(|(p, t)| t.is_walkable() && p.chebyshev(anchor) >= 6)
+            .map(|(p, _)| p)
+            .collect();
+        if spots.is_empty() {
+            spots = self.tile_map().iter().filter(|(p, t)| t.is_walkable() && *p != anchor).map(|(p, _)| p).collect();
+        }
+        let rival = self.world().resource::<SectState>().rival_faction.clone();
+        let mut spawned = 0;
+        for s in spots.into_iter().take(2) {
+            if let Ok(r) = self.spawn_creature("jackal_bandit", s, false) {
+                self.world_mut().entity_mut(r).insert(Faction(rival.clone()));
+                spawned += 1;
+            }
+        }
+        self.world_mut().resource_mut::<SectState>().war_active = spawned > 0;
+        self.world_mut().resource_mut::<SettlementJobBoard>().alert_raid = spawned > 0;
+        self.push_replay(ReplayCommand::TriggerSectWar);
+        push_log(self.world_mut(), "Warning bells toll at the mountain gate — rival raiders storm the sect!");
+        Ok(format!("{spawned} raiders spotted on the perimeter!"))
+    }
+
+    pub fn sect_overview(&self) -> SectOverviewView {
+        let state = self.world().resource::<SectState>().clone();
+        let jb = self.world().resource::<SettlementJobBoard>();
+        let mut facility_counts = BTreeMap::new();
+        for k in jb.facilities.values() {
+            *facility_counts.entry(k.label().to_string()).or_insert(0) += 1;
+        }
+        let mut disciples: Vec<DiscipleView> = self
+            .world()
+            .iter_entities()
+            .filter(|e| !e.contains::<Dead>())
+            .filter_map(|e| {
+                let c = e.get::<ColonistAi>()?;
+                let id = e.get::<StableId>()?.0;
+                let name = e.get::<DisplayName>().map_or_else(|| "Disciple".to_string(), |n| n.0.clone());
+                let realm = e.get::<Cultivation>().map_or_else(|| "Mortal".to_string(), |cl| cl.realm.clone());
+                let hp = e.get::<Health>().map_or((0, 0), |h| (h.current, h.max));
+                Some(DiscipleView {
+                    id,
+                    entity: e.id(),
+                    name,
+                    rank: c.rank.label().to_string(),
+                    job: c.job,
+                    loyalty: c.loyalty,
+                    realm,
+                    hp,
+                })
+            })
+            .collect();
+        disciples.sort_by_key(|d| d.id);
+        SectOverviewView { state, in_cursor_mode: self.is_sect_mode(), facility_counts, disciples }
+    }
+}

@@ -168,9 +168,10 @@ pub fn total_armor(world: &World, actor: Entity) -> i32 {
     let natural = world.get::<Combat>(actor).map_or(0, |c| c.armor);
     let body_bonus = world.get::<ThreePaths>(actor).map_or(0, |p| p.body_stage as i32);
     let (_, ward_armor) = crate::crafts::formation_bonuses_at(world, actor);
+    let sect_armor = crate::sect::sect_ward_armor(world, actor);
     let worn: i32 =
         world.get::<Body>(actor).map(|b| b.equipped().map(|e| effective_armor(world, e, Some(actor))).sum()).unwrap_or(0);
-    natural + body_bonus + ward_armor + worn
+    natural + body_bonus + ward_armor + sect_armor + worn
 }
 
 /// Equipped items that currently provide armor (they wear when their owner is hit).

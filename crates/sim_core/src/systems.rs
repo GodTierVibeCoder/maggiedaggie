@@ -112,7 +112,16 @@ pub fn update_vision(
     time: Res<GameTime>,
     active_biome: Res<crate::sim::ActiveBiome>,
     content: Res<ContentRegistry>,
-    mut seers: Query<(&GridPos, &Vision, &mut Viewshed, Has<DirectPlayerControl>, Option<&Cultivation>, Option<&ThreePaths>)>,
+    cursors: Query<&GridPos, With<crate::sect::CommanderCursor>>,
+    mut seers: Query<(
+        &GridPos,
+        &Vision,
+        &mut Viewshed,
+        Has<DirectPlayerControl>,
+        Has<crate::sect::ColonistAi>,
+        Option<&Cultivation>,
+        Option<&ThreePaths>,
+    )>,
     mut player_vision: ResMut<PlayerVision>,
 ) {
     let map_changed = map.is_changed();
@@ -131,14 +140,19 @@ pub fn update_vision(
     visible.clear();
     sense.clear();
     *has_player = false;
-    for (pos, vision, mut viewshed, is_player, cultivation, paths) in &mut seers {
+    let has_cursor = cursors.iter().next().is_some();
+    for cpos in &cursors {
+        *has_player = true;
+        visible.union_with(&compute_fov(&map, *cpos, 12));
+    }
+    for (pos, vision, mut viewshed, is_player, is_colonist, cultivation, paths) in &mut seers {
         let effective_radius = if night { (vision.radius - 2).max(3) } else { vision.radius };
         let key = (*pos, effective_radius);
         if map_changed || viewshed.computed_for != Some(key) {
             viewshed.visible = compute_fov(&map, *pos, effective_radius);
             viewshed.computed_for = Some(key);
         }
-        if is_player {
+        if is_player || (has_cursor && is_colonist) {
             visible.union_with(&viewshed.visible);
             *has_player = true;
             let realm_sense = cultivation.and_then(|c| content.realms.get(&c.realm)).map_or(0, |r| r.sense_radius);
@@ -396,11 +410,14 @@ pub fn resolve_intent(
     mut outcome: ResMut<TurnOutcome>,
     mut log: ResMut<MessageLog>,
     mut pending_floor: ResMut<crate::dungeon::PendingFloorChange>,
-    mut actors: Query<(&GridPos, &Faction, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>, Has<HostileAi>), Without<Dead>>,
+    mut actors: Query<
+        (&GridPos, &Faction, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>, Has<HostileAi>, Has<crate::sect::CommanderCursor>),
+        Without<Dead>,
+    >,
     occupants: Query<(Entity, &GridPos, &Faction, &DisplayName, Has<HostileAi>), (With<BlocksMovement>, Without<Dead>)>,
 ) {
     let Some(actor) = current.0 else { return };
-    let Ok((pos, faction, mut intent, mut travel, is_player, actor_hostile)) = actors.get_mut(actor) else { return };
+    let Ok((pos, faction, mut intent, mut travel, is_player, actor_hostile, is_cursor)) = actors.get_mut(actor) else { return };
     let pos = *pos;
     let Some(action) = intent.0.take() else { return };
 
@@ -408,6 +425,13 @@ pub fn resolve_intent(
         Action::Wait => outcome.spent = true,
         Action::Move(dir) => {
             let to = pos.step(dir);
+            if is_cursor {
+                if map.in_bounds(to) {
+                    queue.push(SimEvent::Moved { entity: actor, from: pos, to });
+                    outcome.spent = true;
+                }
+                return;
+            }
             let occupant = occupants.iter().find(|(e, p, ..)| *e != actor && **p == to);
             match occupant {
                 // Bumping only attacks when one side is hostile (never a peaceful villager).

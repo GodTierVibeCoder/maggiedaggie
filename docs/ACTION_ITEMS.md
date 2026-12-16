@@ -149,11 +149,11 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] World events: secret realms opening, tournaments, wars, things falling from the heavens
 - [x] History log and legends
 
-## M7 — Sect Mode (colony)
-- [ ] `CommanderCursor` + `SettlementJobBoard`; disciples run `ColonistAI`
-- [ ] Found a sect (from protagonist play) or start in Sect Focus mode
-- [ ] Jobs: cultivate, farm herbs, refine pills, forge, talismans, formations, guard, teach
-- [ ] Sect politics: elders, loyalty, betrayal, succession; sect wars
+## M7 — Sect Mode (colony) ✅
+- [x] `CommanderCursor` + `SettlementJobBoard`; disciples run `ColonistAI`
+- [x] Found a sect (from protagonist play) or start in Sect Focus mode
+- [x] Jobs: cultivate, farm herbs, refine pills, forge, talismans, formations, guard, teach
+- [x] Sect politics: elders, loyalty, betrayal, succession; sect wars
 
 ## M8 — Ascension & the Immortal Realm
 - [ ] Full mortal ladder to Tribulation Transcendence; ascension tribulation

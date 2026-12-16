@@ -26,9 +26,8 @@ pub fn sorted_enchantments(reg: &ContentRegistry) -> Vec<&EnchantmentDef> {
 
 fn alloc_stable_id(world: &mut World) -> StableId {
     let mut n = world.resource_mut::<crate::sim::NextStableId>();
-    let id = StableId(n.0);
     n.0 += 1;
-    id
+    StableId(n.0)
 }
 
 fn count_inventory_item(world: &World, actor: Entity, item_id: &str) -> u32 {
@@ -65,7 +64,7 @@ fn consume_inventory_items(world: &mut World, actor: Entity, item_id: &str, coun
     }
 }
 
-fn spawn_crafted_item(world: &mut World, actor: Entity, item_id: &str, bonus_score: i32) -> Option<String> {
+pub(crate) fn spawn_crafted_item(world: &mut World, actor: Entity, item_id: &str, bonus_score: i32) -> Option<String> {
     let reg = world.resource::<ContentRegistry>().clone();
     let def = reg.items.get(item_id)?.clone();
     let id = alloc_stable_id(world);

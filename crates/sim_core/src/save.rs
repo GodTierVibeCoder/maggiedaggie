@@ -24,7 +24,7 @@ use std::fmt;
 use std::path::Path;
 
 /// Bumped whenever the save format changes incompatibly.
-pub const SAVE_VERSION: u32 = 8;
+pub const SAVE_VERSION: u32 = 9;
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -188,6 +188,13 @@ pub enum ReplayCommand {
     SucceedAs(u64),
     /// Player travelled to another overworld site.
     TravelSite(u16),
+    /// Sect operations & colony commands.
+    FoundSect,
+    ToggleSectControl,
+    DesignateFacility { pos: GridPos, kind: Option<crate::sect::FacilityKind> },
+    AssignDiscipleJob { id: u64, job: crate::sect::SectJob },
+    RecruitOuterDisciple,
+    TriggerSectWar,
 }
 
 /// World seed + every command submitted since generation.
@@ -266,6 +273,8 @@ pub struct EntitySave {
     pub pill_toxicity: Option<PillToxicity>,
     pub placed_formation: Option<PlacedFormation>,
     pub spirit_crop: Option<SpiritCrop>,
+    pub commander_cursor: bool,
+    pub colonist_ai: Option<crate::sect::ColonistAi>,
 }
 
 /// A complete snapshot of a simulation.
@@ -310,6 +319,11 @@ pub struct SaveGame {
     /// Overworld sites, factions, off-screen NPCs, chronicles & legends.
     #[serde(default)]
     pub world_state: crate::world_sim::WorldState,
+    /// Sect state & shared job board facilities.
+    #[serde(default)]
+    pub sect: crate::sect::SectState,
+    #[serde(default)]
+    pub job_board: crate::sect::SettlementJobBoard,
 }
 
 #[derive(Debug)]
@@ -408,6 +422,8 @@ impl Simulation {
             surfaces: world.resource::<crate::surfaces::SurfaceMap>().clone(),
             tribulation: world.resource::<crate::cultivation::TribulationState>().clone(),
             world_state: world.resource::<crate::world_sim::WorldState>().clone(),
+            sect: world.resource::<crate::sect::SectState>().clone(),
+            job_board: world.resource::<crate::sect::SettlementJobBoard>().clone(),
         }
     }
 
@@ -433,6 +449,8 @@ impl Simulation {
         world.insert_resource(save.surfaces.clone());
         world.insert_resource(save.tribulation.clone());
         world.insert_resource(save.world_state.clone());
+        world.insert_resource(save.sect.clone());
+        world.insert_resource(save.job_board.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -474,6 +492,24 @@ impl Simulation {
                 }
                 ReplayCommand::TravelSite(site) => {
                     let _ = sim.travel_to_site(*site);
+                }
+                ReplayCommand::FoundSect => {
+                    let _ = sim.found_sect(None);
+                }
+                ReplayCommand::ToggleSectControl => {
+                    let _ = sim.toggle_sect_control();
+                }
+                ReplayCommand::DesignateFacility { pos, kind } => {
+                    let _ = sim.designate_facility(*pos, *kind);
+                }
+                ReplayCommand::AssignDiscipleJob { id, job } => {
+                    let _ = sim.assign_disciple_job(*id, *job);
+                }
+                ReplayCommand::RecruitOuterDisciple => {
+                    let _ = sim.recruit_outer_disciple();
+                }
+                ReplayCommand::TriggerSectWar => {
+                    let _ = sim.trigger_sect_war();
                 }
             }
         }
@@ -536,7 +572,7 @@ pub(crate) fn spawn_entities(world: &mut World, entities: &[EntitySave]) -> BTre
         if let Some(inv) = &saved.inventory {
             e.insert(Inventory { items: inv.items.iter().filter_map(resolve).collect(), capacity: inv.capacity });
         }
-        if saved.creature.is_some() {
+        if saved.creature.is_some() || saved.commander_cursor {
             e.insert(Intent(saved.intent.map(|a| a.to_action(&ids))));
         }
     }
@@ -605,6 +641,8 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         pill_toxicity: world.get::<PillToxicity>(e).copied(),
         placed_formation: world.get::<PlacedFormation>(e).cloned(),
         spirit_crop: world.get::<SpiritCrop>(e).cloned(),
+        commander_cursor: world.get::<crate::sect::CommanderCursor>(e).is_some(),
+        colonist_ai: world.get::<crate::sect::ColonistAi>(e).cloned(),
     }
 }
 
@@ -647,6 +685,10 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.pill_toxicity);
     opt!(s.placed_formation);
     opt!(s.spirit_crop);
+    opt!(s.colonist_ai);
+    if s.commander_cursor {
+        e.insert(crate::sect::CommanderCursor);
+    }
     if s.neutral_ai {
         e.insert(NeutralAi);
     }

@@ -22,6 +22,7 @@ pub const INV_PADDING: f32 = 10.0;
 pub enum PanelKind {
     FamilyTree,
     Chronicles,
+    SectOverview,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -80,6 +81,15 @@ pub enum MenuCommand {
     OpenOverworld,
     TravelSite(u16),
     OpenChronicles,
+    OpenSectMenu,
+    OpenSectOverview,
+    FoundSect,
+    ToggleSectControl,
+    RecruitDisciple,
+    TriggerSectWar,
+    OpenDesignate(GridPos),
+    Designate(GridPos, Option<sim_core::sect::FacilityKind>),
+    CycleDiscipleJob(u64),
     Close,
 }
 
@@ -257,7 +267,7 @@ pub struct ModalSnapshot {
     pub footer: String,
 }
 
-pub const HELP_NORMAL: &str = "Move: WASD+QEZC/arrows   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Overworld: Tab   Chronicles: F7   Tech: 1-9   Menu: Esc";
+pub const HELP_NORMAL: &str = "Move: WASD+QEZC/arrows   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Overworld: Tab   Sect: F6   Chronicles: F7   Esc: Menu";
 pub const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 pub const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
 pub const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";
@@ -288,6 +298,7 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
         }
         Some(p) => {
             let (hp, max) = p.health.unwrap_or((0, 0));
+            let sect_tag = if game.sim.is_sect_mode() { " [SECT COMMANDER]" } else { "" };
             let gear = game
                 .sim
                 .inventory(p.entity)
@@ -297,7 +308,7 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
                 })
                 .unwrap_or_default();
             format!(
-                "{}   HP {hp}/{max}{gear}   Day {} ({})   Turn {}   {biome}   seed {}",
+                "{}{sect_tag}   HP {hp}/{max}{gear}   Day {} ({})   Turn {}   {biome}   seed {}",
                 capitalize(&p.name),
                 time.day(),
                 time.time_of_day().label(),
@@ -725,6 +736,65 @@ pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
             }
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::SectOverview => {
+            let ov = game.sim.sect_overview();
+            let title = if ov.state.founded {
+                format!("{} — Sect Hall (F6 / Esc to close)", ov.state.name)
+            } else {
+                "Sect Hall (Not Yet Founded — press F6)".to_string()
+            };
+            let mut lines = vec![
+                (
+                    format!(
+                        "Control Mode: {}   Prestige: {}   War: {}",
+                        if ov.in_cursor_mode { "Commander Cursor" } else { "Embodied Patriarch" },
+                        ov.state.prestige,
+                        if ov.state.war_active { "UNDER SIEGE" } else { "Peace" }
+                    ),
+                    if ov.state.war_active { danger } else { highlight },
+                ),
+                (
+                    format!(
+                        "Stockpiles: Stones {} | Herbs {} | Pills {} | Ore {} | Talismans {} | Array {}%",
+                        ov.state.spirit_stones,
+                        ov.state.herb_stock,
+                        ov.state.pill_stock,
+                        ov.state.ore_stock,
+                        ov.state.talisman_stock,
+                        ov.state.array_integrity
+                    ),
+                    text,
+                ),
+                (String::new(), text),
+                ("Facilities Designated:".to_string(), highlight),
+            ];
+            if ov.facility_counts.is_empty() {
+                lines.push(("  (None yet — right-click a tile or press Enter in Look mode.)".to_string(), dim));
+            } else {
+                for (fname, cnt) in &ov.facility_counts {
+                    lines.push((format!("  {fname}: {cnt}"), text));
+                }
+            }
+            lines.push((String::new(), text));
+            lines.push(("Sect Disciples & Elders:".to_string(), highlight));
+            for d in &ov.disciples {
+                let slot = if d.loyalty < 30 { danger } else { text };
+                lines.push((
+                    format!(
+                        "  {} [{}] — Job: {}, Loyalty {}, Realm {}, HP {}/{}",
+                        d.name,
+                        d.rank,
+                        d.job.label(),
+                        d.loyalty,
+                        d.realm,
+                        d.hp.0,
+                        d.hp.1
+                    ),
+                    slot,
+                ));
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 
@@ -801,6 +871,7 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             }
             items.push(MenuItem::new("Character profile... (f)", MenuCommand::OpenProfile(player.entity)));
             items.push(MenuItem::new("Clan & family tree... (t)", MenuCommand::OpenFamilyTree));
+            items.push(MenuItem::new("Sect command & colony... (F6)", MenuCommand::OpenSectMenu));
             items.push(MenuItem::new("Jianghu overworld... (Tab)", MenuCommand::OpenOverworld));
             items.push(MenuItem::new("Jianghu chronicles & map... (F7)", MenuCommand::OpenChronicles));
             items.push(MenuItem::new("Inventory... (i)", MenuCommand::OpenInventory));
@@ -811,6 +882,17 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
         } else if creature.is_none() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
             let label = if player.pos.chebyshev(tile) == 1 { "Step here" } else { "Walk here" };
             items.push(MenuItem::new(label, MenuCommand::Act(Action::TravelTo(tile))));
+        }
+        if let Some(c) = creature
+            && let Some(ai) = game.sim.world().get::<sim_core::sect::ColonistAi>(c.entity)
+        {
+            items.push(MenuItem::new(
+                format!("Cycle disciple job ({} -> {})", ai.job.label(), ai.job.next().label()),
+                MenuCommand::CycleDiscipleJob(c.id.0),
+            ));
+        }
+        if game.sim.sect_founded() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
+            items.push(MenuItem::new("Designate sect facility...", MenuCommand::OpenDesignate(tile)));
         }
         if player.pos.chebyshev(tile) <= 1
             && let Some((crop_e, cname, ready)) = game.sim.crop_at(tile)
@@ -915,6 +997,7 @@ pub fn system_menu(game: &mut Game) -> Vec<MenuItem> {
     }
     items.push(MenuItem::new("New world (F5)", MenuCommand::NewWorld));
     if !dead {
+        items.push(MenuItem::new("Sect command & colony (F6)", MenuCommand::OpenSectMenu));
         items.push(MenuItem::new("Jianghu overworld (Tab)", MenuCommand::OpenOverworld));
         items.push(MenuItem::new("Jianghu chronicles & map (F7)", MenuCommand::OpenChronicles));
         items.push(MenuItem::new("Clan & family tree (t)", MenuCommand::OpenFamilyTree));
@@ -1235,6 +1318,101 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         MenuCommand::OpenChronicles => {
             ui.mode = InputMode::Modal(PanelKind::Chronicles);
             ui.menu = None;
+        }
+        MenuCommand::OpenSectMenu => {
+            let ov = game.sim.sect_overview();
+            let mut entries = Vec::new();
+            if !ov.state.founded {
+                entries.push(MenuItem::new("Found Sect on this ground", MenuCommand::FoundSect));
+            } else {
+                let toggle_lbl = if ov.in_cursor_mode {
+                    "Switch to Patriarch Embodiment (DirectControl)"
+                } else {
+                    "Switch to Sect Commander Cursor (Colony Mode)"
+                };
+                entries.push(MenuItem::new(toggle_lbl, MenuCommand::ToggleSectControl));
+                entries.push(MenuItem::new("Sect Hall & Disciples overview", MenuCommand::OpenSectOverview));
+                entries.push(MenuItem::new(
+                    format!("Recruit Outer Disciple (10 spirit stones, have {})", ov.state.spirit_stones),
+                    MenuCommand::RecruitDisciple,
+                ));
+                for d in &ov.disciples {
+                    entries.push(MenuItem::new(
+                        format!("Cycle job: {} [{}] ({} -> {})", d.name, d.rank, d.job.label(), d.job.next().label()),
+                        MenuCommand::CycleDiscipleJob(d.id),
+                    ));
+                }
+                entries.push(MenuItem::new("Provoke / defend Sect War raid wave", MenuCommand::TriggerSectWar));
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::OpenSectOverview => {
+            ui.mode = InputMode::Modal(PanelKind::SectOverview);
+            ui.menu = None;
+        }
+        MenuCommand::FoundSect => match game.sim.found_sect(None) {
+            Ok(msg) => {
+                ui.info = vec![msg];
+                game.revision += 1;
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ToggleSectControl => match game.sim.toggle_sect_control() {
+            Ok(msg) => {
+                game.outcome = game.sim.advance_until_input();
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::RecruitDisciple => match game.sim.recruit_outer_disciple() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::TriggerSectWar => match game.sim.trigger_sect_war() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::OpenDesignate(pos) => {
+            let mut entries: Vec<MenuItem> = sim_core::sect::FacilityKind::ALL
+                .iter()
+                .map(|&k| MenuItem::new(format!("Designate {} ({})", k.label(), k.glyph()), MenuCommand::Designate(pos, Some(k))))
+                .collect();
+            entries.push(MenuItem::new("Clear facility designation", MenuCommand::Designate(pos, None)));
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(Some(pos), None, entries));
+        }
+        MenuCommand::Designate(pos, kind) => match game.sim.designate_facility(pos, kind) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::CycleDiscipleJob(id) => {
+            let next_job = game
+                .sim
+                .sect_overview()
+                .disciples
+                .into_iter()
+                .find(|d| d.id == id)
+                .map(|d| d.job.next());
+            if let Some(job) = next_job {
+                match game.sim.assign_disciple_job(id, job) {
+                    Ok(msg) => {
+                        game.revision += 1;
+                        ui.info = vec![msg];
+                    }
+                    Err(e) => ui.info = vec![e],
+                }
+            }
         }
         MenuCommand::Close => {}
     }

@@ -30,6 +30,7 @@ pub mod portrait;
 pub mod profile;
 pub mod rng;
 pub mod save;
+pub mod sect;
 pub mod sim;
 pub mod social;
 pub mod surfaces;
