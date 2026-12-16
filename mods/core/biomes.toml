@@ -1,0 +1,93 @@
+# Base-game biomes. Mods can add new biomes or override these by reusing an `id`.
+#
+# Every biome MUST define exactly 32 colors. All tiles, entities and UI are drawn
+# using only the active biome's palette.
+#
+# Palette slot convention (so creature/item `palette_index` values look sensible in every biome):
+#   0-7   darks / backgrounds        8-15  terrain (stone, walls, structures)
+#   16-23 organics / greens / lights 24-31 warm accents, highlights, UI text
+
+[[biome]]
+id = "fungal_caves"
+name = "Fungal Caves"
+description = "Damp tunnels lit by the soft glow of colonial fungi."
+palette = [
+  "#0b0a12", "#14121f", "#1d1a2c", "#272238", "#332c47", "#3f3657", "#4c4168", "#5a4d7a",
+  "#2a2a1f", "#3a3a2a", "#4b4a35", "#5e5c42", "#6e5a7e", "#84709a", "#9d8ab4", "#b9a8cf",
+  "#1f4d3a", "#2e6b4f", "#3f8a63", "#57a878", "#7cc48f", "#a8dfa6", "#d6f2c4", "#f2ffe8",
+  "#5c1f2e", "#8a2e3b", "#b8434a", "#e0645a", "#e89b4f", "#f2c85b", "#7fd8e8", "#fdf6e3",
+]
+spawn_weight = 1
+creatures_per_room = [0, 2]
+items_per_room = [0, 1]
+spawns = [
+  { creature = "glowfly", weight = 4 },
+  { creature = "fungal_shambler", weight = 2 },
+  { creature = "snapjaw", weight = 1 },
+]
+loot = [
+  { item = "spore_pouch", weight = 3 },
+  { item = "waterskin", weight = 2 },
+  { item = "rusty_dagger", weight = 1 },
+]
+
+[biome.roles]
+floor = 9
+floor_alt = 10
+wall = 6
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 29
+ui_danger = 27
+
+[biome.map]
+width = 64
+height = 40
+max_rooms = 14
+room_min_size = 4
+room_max_size = 10
+
+[[biome]]
+id = "rust_ruins"
+name = "Rust Ruins"
+description = "Collapsed halls of a forgotten machine age, flaking orange with corrosion."
+palette = [
+  "#0d0b09", "#1a1512", "#26201a", "#332a22", "#40352b", "#4f4235", "#5f5040", "#70604c",
+  "#2b2d30", "#3a3d41", "#4b4f54", "#5f6469", "#75562f", "#8f6a3a", "#a98146", "#c49a5a",
+  "#3d4a2a", "#536339", "#6b7d49", "#86985c", "#a3b374", "#c3cf96", "#e0e6bd", "#f5f5e0",
+  "#5a1a14", "#82281d", "#ad3b26", "#d6553a", "#e3833f", "#f0b54a", "#6fb7c9", "#fbf3dc",
+]
+spawn_weight = 1
+creatures_per_room = [0, 2]
+items_per_room = [0, 2]
+spawns = [
+  { creature = "rust_mite", weight = 4 },
+  { creature = "snapjaw", weight = 3 },
+]
+loot = [
+  { item = "copper_nugget", weight = 3 },
+  { item = "rusty_dagger", weight = 2 },
+  { item = "salt_crystal", weight = 1 },
+]
+
+[biome.roles]
+floor = 9
+floor_alt = 10
+wall = 12
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 15
+ui_highlight = 29
+ui_danger = 27
+
+[biome.map]
+width = 72
+height = 44
+max_rooms = 16
+room_min_size = 4
+room_max_size = 11

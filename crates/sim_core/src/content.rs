@@ -1,0 +1,645 @@
+//! Data-driven content definitions and the mod loader.
+//!
+//! Every `*.toml` file inside `mods/<mod_name>/` is parsed into a [`ModFile`], which may
+//! contain any mix of `[[item]]`, `[[creature]]`, `[[mutation]]`, `[[material]]` and
+//! `[[biome]]` tables. The `core` mod always loads first; other mods load alphabetically
+//! and override earlier definitions that share an `id`.
+//!
+//! Errors are collected (not short-circuited) and reported together with the offending
+//! file so modders can fix everything in one pass.
+
+use bevy_ecs::prelude::Resource;
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::path::Path;
+
+/// Every biome palette must contain exactly this many colors.
+pub const PALETTE_SIZE: usize = 32;
+/// The base-game mod; always loaded first.
+pub const CORE_MOD: &str = "core";
+
+// ---------------------------------------------------------------------------
+// Primitive value types
+// ---------------------------------------------------------------------------
+
+/// An sRGB color parsed from a `"#RRGGBB"` string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Rgb8 {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+impl TryFrom<String> for Rgb8 {
+    type Error = String;
+
+    fn try_from(s: String) -> Result<Self, String> {
+        let hex = s
+            .strip_prefix('#')
+            .ok_or_else(|| format!("color `{s}` must start with `#` (expected `#RRGGBB`)"))?;
+        if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(format!("color `{s}` is not a valid `#RRGGBB` hex color"));
+        }
+        let channel = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).expect("validated hex");
+        Ok(Self { r: channel(0), g: channel(2), b: channel(4) })
+    }
+}
+
+/// Index into the active biome's 32-color palette.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
+#[serde(try_from = "u8")]
+pub struct PaletteIndex(pub u8);
+
+impl TryFrom<u8> for PaletteIndex {
+    type Error = String;
+
+    fn try_from(v: u8) -> Result<Self, String> {
+        if (v as usize) < PALETTE_SIZE {
+            Ok(Self(v))
+        } else {
+            Err(format!("palette index {v} is out of range (must be 0-{})", PALETTE_SIZE - 1))
+        }
+    }
+}
+
+/// Inclusive integer range written as `[min, max]` in TOML.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(try_from = "[i32; 2]")]
+pub struct IntRange {
+    pub min: i32,
+    pub max: i32,
+}
+
+impl TryFrom<[i32; 2]> for IntRange {
+    type Error = String;
+
+    fn try_from([min, max]: [i32; 2]) -> Result<Self, String> {
+        if min > max {
+            Err(format!("range [{min}, {max}] has min greater than max"))
+        } else {
+            Ok(Self { min, max })
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Definitions
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiKind {
+    /// No autonomous behaviour (e.g. bodies driven by `DirectPlayerControl`).
+    #[default]
+    None,
+    /// Chases and attacks visible creatures of other factions; wanders otherwise.
+    Hostile,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatureDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub glyph: char,
+    pub palette_index: PaletteIndex,
+    /// Optional sprite key; renderers fall back to `glyph` when absent or missing.
+    #[serde(default)]
+    pub sprite: Option<String>,
+    pub max_hp: i32,
+    /// Energy gained per tick; 100 = one action per tick.
+    pub speed: i32,
+    pub damage: IntRange,
+    /// Chance to hit, in percent.
+    pub accuracy: u32,
+    pub sight_radius: i32,
+    pub faction: String,
+    #[serde(default)]
+    pub ai: AiKind,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemCategory {
+    Weapon,
+    Armor,
+    Tool,
+    Food,
+    LiquidContainer,
+    Material,
+    Trinket,
+}
+
+impl ItemCategory {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Weapon => "weapon",
+            Self::Armor => "armor",
+            Self::Tool => "tool",
+            Self::Food => "food",
+            Self::LiquidContainer => "liquid container",
+            Self::Material => "material",
+            Self::Trinket => "trinket",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub category: ItemCategory,
+    pub glyph: char,
+    pub palette_index: PaletteIndex,
+    #[serde(default)]
+    pub sprite: Option<String>,
+    pub weight: f32,
+    pub value: u32,
+    pub material: String,
+    #[serde(default)]
+    pub damage: Option<IntRange>,
+    /// Liquid contained (must reference a material with `liquid = true`).
+    #[serde(default)]
+    pub liquid: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialDef {
+    pub id: String,
+    pub name: String,
+    pub density: f32,
+    #[serde(default)]
+    pub flammable: bool,
+    #[serde(default)]
+    pub liquid: bool,
+    pub palette_index: PaletteIndex,
+    #[serde(skip)]
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MutationKind {
+    Physical,
+    Mental,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatModifiers {
+    #[serde(default)]
+    pub max_hp: i32,
+    #[serde(default)]
+    pub speed: i32,
+    #[serde(default)]
+    pub accuracy: i32,
+    #[serde(default)]
+    pub sight_radius: i32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MutationDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub kind: MutationKind,
+    /// Guaranteed UI fallback text (HUD / inspect badge).
+    pub badge: String,
+    /// Optional sprite modifier key (overlay / tint / sub-sprite).
+    #[serde(default)]
+    pub sprite_tag: Option<String>,
+    #[serde(default)]
+    pub modifiers: StatModifiers,
+    #[serde(skip)]
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpawnEntry {
+    pub creature: String,
+    pub weight: u32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LootEntry {
+    pub item: String,
+    pub weight: u32,
+}
+
+/// Semantic palette slots used for terrain and UI.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BiomeRoles {
+    pub floor: PaletteIndex,
+    pub floor_alt: PaletteIndex,
+    pub wall: PaletteIndex,
+    pub stairs_down: PaletteIndex,
+    pub ui_background: PaletteIndex,
+    pub ui_panel: PaletteIndex,
+    pub ui_text: PaletteIndex,
+    pub ui_text_dim: PaletteIndex,
+    pub ui_highlight: PaletteIndex,
+    pub ui_danger: PaletteIndex,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapParams {
+    pub width: i32,
+    pub height: i32,
+    pub max_rooms: u32,
+    pub room_min_size: i32,
+    pub room_max_size: i32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BiomeDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub palette: Vec<Rgb8>,
+    #[serde(default = "default_weight")]
+    pub spawn_weight: u32,
+    pub creatures_per_room: IntRange,
+    pub items_per_room: IntRange,
+    #[serde(default)]
+    pub spawns: Vec<SpawnEntry>,
+    #[serde(default)]
+    pub loot: Vec<LootEntry>,
+    pub roles: BiomeRoles,
+    pub map: MapParams,
+    #[serde(skip)]
+    pub source: String,
+}
+
+fn default_weight() -> u32 {
+    1
+}
+
+impl BiomeDef {
+    /// Resolve a palette slot to a color. Validation guarantees 32 entries.
+    pub fn color(&self, index: PaletteIndex) -> Rgb8 {
+        self.palette[index.0 as usize % self.palette.len().max(1)]
+    }
+}
+
+/// The on-disk shape of any `.toml` file inside a mod folder.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModFile {
+    #[serde(default)]
+    pub item: Vec<ItemDef>,
+    #[serde(default)]
+    pub creature: Vec<CreatureDef>,
+    #[serde(default)]
+    pub mutation: Vec<MutationDef>,
+    #[serde(default)]
+    pub material: Vec<MaterialDef>,
+    #[serde(default)]
+    pub biome: Vec<BiomeDef>,
+}
+
+// ---------------------------------------------------------------------------
+// Registry
+// ---------------------------------------------------------------------------
+
+/// All loaded definitions, keyed by id. `BTreeMap` keeps iteration deterministic.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct ContentRegistry {
+    pub items: BTreeMap<String, ItemDef>,
+    pub creatures: BTreeMap<String, CreatureDef>,
+    pub mutations: BTreeMap<String, MutationDef>,
+    pub materials: BTreeMap<String, MaterialDef>,
+    pub biomes: BTreeMap<String, BiomeDef>,
+    /// Mods in the order they were loaded.
+    pub loaded_mods: Vec<String>,
+    /// Human-readable notes about definitions replaced by later mods.
+    pub overrides: Vec<String>,
+}
+
+/// A single problem found while loading content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContentError {
+    /// File (or virtual source) the problem originates from.
+    pub origin: String,
+    pub message: String,
+}
+
+impl ContentError {
+    fn new(origin: impl Into<String>, message: impl Into<String>) -> Self {
+        Self { origin: origin.into(), message: message.into() }
+    }
+}
+
+impl fmt::Display for ContentError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.origin, self.message)
+    }
+}
+
+/// Every problem found while loading content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContentErrors(pub Vec<ContentError>);
+
+impl fmt::Display for ContentErrors {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "failed to load mod content ({} problem(s)):", self.0.len())?;
+        for e in &self.0 {
+            writeln!(f, "  - {e}")?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for ContentErrors {}
+
+trait ContentDef {
+    const KIND: &'static str;
+    fn id(&self) -> &str;
+    fn source(&self) -> &str;
+    fn set_source(&mut self, source: &str);
+}
+
+macro_rules! impl_content_def {
+    ($ty:ty, $kind:literal) => {
+        impl ContentDef for $ty {
+            const KIND: &'static str = $kind;
+            fn id(&self) -> &str {
+                &self.id
+            }
+            fn source(&self) -> &str {
+                &self.source
+            }
+            fn set_source(&mut self, source: &str) {
+                self.source = source.to_string();
+            }
+        }
+    };
+}
+
+impl_content_def!(ItemDef, "item");
+impl_content_def!(CreatureDef, "creature");
+impl_content_def!(MutationDef, "mutation");
+impl_content_def!(MaterialDef, "material");
+impl_content_def!(BiomeDef, "biome");
+
+/// Incrementally loads mod sources, then validates cross-references in [`finish`](Self::finish).
+#[derive(Debug, Default)]
+pub struct ContentLoader {
+    registry: ContentRegistry,
+    errors: Vec<ContentError>,
+}
+
+impl ContentLoader {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Parse one TOML document. `origin` is used in error messages (usually a file path).
+    pub fn add_source(&mut self, origin: &str, text: &str) {
+        match toml::from_str::<ModFile>(text) {
+            Ok(file) => self.merge(origin, file),
+            Err(e) => self.errors.push(ContentError::new(origin, e.to_string().trim_end())),
+        }
+    }
+
+    /// Load every mod folder under `root` (`core` first, then alphabetical).
+    pub fn add_mods_dir(&mut self, root: &Path) {
+        let entries = match std::fs::read_dir(root) {
+            Ok(entries) => entries,
+            Err(e) => {
+                self.errors.push(ContentError::new(
+                    root.display().to_string(),
+                    format!("cannot read mods directory: {e}"),
+                ));
+                return;
+            }
+        };
+        let mut mod_dirs: Vec<_> = entries
+            .filter_map(Result::ok)
+            .filter(|e| e.path().is_dir())
+            .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+            .collect();
+        mod_dirs.sort_by(|(a, _), (b, _)| (a != CORE_MOD, a).cmp(&(b != CORE_MOD, b)));
+
+        if !mod_dirs.iter().any(|(name, _)| name == CORE_MOD) {
+            self.errors.push(ContentError::new(
+                root.display().to_string(),
+                format!("the `{CORE_MOD}` mod folder is missing"),
+            ));
+        }
+
+        for (mod_name, dir) in mod_dirs {
+            let mut files: Vec<_> = match std::fs::read_dir(&dir) {
+                Ok(entries) => entries
+                    .filter_map(Result::ok)
+                    .map(|e| e.path())
+                    .filter(|p| p.is_file() && p.extension().is_some_and(|ext| ext == "toml"))
+                    .collect(),
+                Err(e) => {
+                    self.errors.push(ContentError::new(
+                        dir.display().to_string(),
+                        format!("cannot read mod folder: {e}"),
+                    ));
+                    continue;
+                }
+            };
+            files.sort();
+            for file in files {
+                let origin = format!("mods/{mod_name}/{}", file.file_name().unwrap_or_default().to_string_lossy());
+                match std::fs::read_to_string(&file) {
+                    Ok(text) => self.add_source(&origin, &text),
+                    Err(e) => self.errors.push(ContentError::new(origin, format!("cannot read file: {e}"))),
+                }
+            }
+            self.registry.loaded_mods.push(mod_name);
+        }
+    }
+
+    fn merge(&mut self, origin: &str, file: ModFile) {
+        let reg = &mut self.registry;
+        insert_defs(&mut reg.items, file.item, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.creatures, file.creature, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.mutations, file.mutation, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.materials, file.material, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.biomes, file.biome, origin, &mut reg.overrides, &mut self.errors);
+    }
+
+    /// Validate cross-references and invariants, returning the registry or every problem found.
+    pub fn finish(mut self) -> Result<ContentRegistry, ContentErrors> {
+        self.errors.extend(validate(&self.registry));
+        if self.errors.is_empty() { Ok(self.registry) } else { Err(ContentErrors(self.errors)) }
+    }
+}
+
+/// Convenience: load and validate every mod under `root`.
+pub fn load_mods_dir(root: &Path) -> Result<ContentRegistry, ContentErrors> {
+    let mut loader = ContentLoader::new();
+    loader.add_mods_dir(root);
+    loader.finish()
+}
+
+/// Convenience: load and validate in-memory sources `(origin, toml_text)`, e.g. for tests.
+pub fn load_sources(sources: &[(&str, &str)]) -> Result<ContentRegistry, ContentErrors> {
+    let mut loader = ContentLoader::new();
+    for (origin, text) in sources {
+        loader.add_source(origin, text);
+    }
+    loader.finish()
+}
+
+fn insert_defs<T: ContentDef>(
+    map: &mut BTreeMap<String, T>,
+    defs: Vec<T>,
+    origin: &str,
+    overrides: &mut Vec<String>,
+    errors: &mut Vec<ContentError>,
+) {
+    let mut seen = BTreeSet::new();
+    for mut def in defs {
+        def.set_source(origin);
+        let id = def.id().to_string();
+        if !is_valid_id(&id) {
+            errors.push(ContentError::new(
+                origin,
+                format!("{} id `{id}` is invalid: use lowercase letters, digits and `_` only", T::KIND),
+            ));
+            continue;
+        }
+        if !seen.insert(id.clone()) {
+            errors.push(ContentError::new(origin, format!("{} `{id}` is defined twice in this file", T::KIND)));
+            continue;
+        }
+        if let Some(previous) = map.insert(id.clone(), def) {
+            overrides.push(format!("{} `{id}` from {} overridden by {origin}", T::KIND, previous.source()));
+        }
+    }
+}
+
+fn is_valid_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
+    let mut errors = Vec::new();
+    let mut err = |origin: &str, msg: String| errors.push(ContentError::new(origin, msg));
+
+    for m in reg.materials.values() {
+        if m.density <= 0.0 {
+            err(&m.source, format!("material `{}` must have density > 0", m.id));
+        }
+    }
+
+    for c in reg.creatures.values() {
+        let who = format!("creature `{}`", c.id);
+        if c.max_hp <= 0 {
+            err(&c.source, format!("{who} must have max_hp > 0"));
+        }
+        if c.speed <= 0 {
+            err(&c.source, format!("{who} must have speed > 0"));
+        }
+        if c.accuracy > 100 {
+            err(&c.source, format!("{who} has accuracy {} (must be 0-100)", c.accuracy));
+        }
+        if c.sight_radius < 0 {
+            err(&c.source, format!("{who} must have sight_radius >= 0"));
+        }
+        if c.damage.min < 0 {
+            err(&c.source, format!("{who} cannot have negative damage"));
+        }
+        if c.faction.trim().is_empty() {
+            err(&c.source, format!("{who} must have a non-empty faction"));
+        }
+    }
+
+    for i in reg.items.values() {
+        let what = format!("item `{}`", i.id);
+        if !reg.materials.contains_key(&i.material) {
+            err(&i.source, format!("{what} references unknown material `{}`", i.material));
+        }
+        if let Some(liquid) = &i.liquid {
+            match reg.materials.get(liquid) {
+                None => err(&i.source, format!("{what} references unknown liquid `{liquid}`")),
+                Some(m) if !m.liquid => {
+                    err(&i.source, format!("{what} uses `{liquid}` as a liquid, but that material has liquid = false"))
+                }
+                _ => {}
+            }
+        }
+        if i.weight < 0.0 {
+            err(&i.source, format!("{what} cannot have negative weight"));
+        }
+        if i.damage.is_some_and(|d| d.min < 0) {
+            err(&i.source, format!("{what} cannot have negative damage"));
+        }
+    }
+
+    for m in reg.mutations.values() {
+        if m.badge.trim().is_empty() {
+            err(&m.source, format!("mutation `{}` must define a non-empty `badge` (UI fallback)", m.id));
+        }
+    }
+
+    if reg.biomes.is_empty() {
+        err("<content>", "no biomes are defined; at least one `[[biome]]` is required".to_string());
+    }
+    for b in reg.biomes.values() {
+        let what = format!("biome `{}`", b.id);
+        if b.palette.len() != PALETTE_SIZE {
+            err(
+                &b.source,
+                format!("{what} defines {} colors in `palette`; exactly {PALETTE_SIZE} are required", b.palette.len()),
+            );
+        }
+        for s in &b.spawns {
+            if !reg.creatures.contains_key(&s.creature) {
+                err(&b.source, format!("{what} spawns unknown creature `{}`", s.creature));
+            }
+        }
+        for l in &b.loot {
+            if !reg.items.contains_key(&l.item) {
+                err(&b.source, format!("{what} lists unknown loot item `{}`", l.item));
+            }
+        }
+        if b.creatures_per_room.min < 0 || b.items_per_room.min < 0 {
+            err(&b.source, format!("{what} cannot have negative per-room counts"));
+        }
+        let m = &b.map;
+        if m.width < 20 || m.height < 15 {
+            err(&b.source, format!("{what} map must be at least 20x15 (got {}x{})", m.width, m.height));
+        }
+        if m.room_min_size < 3 || m.room_min_size > m.room_max_size {
+            err(&b.source, format!("{what} needs 3 <= room_min_size <= room_max_size"));
+        }
+        if m.room_max_size > m.width.min(m.height) - 3 {
+            err(&b.source, format!("{what} room_max_size {} is too large for a {}x{} map", m.room_max_size, m.width, m.height));
+        }
+        if m.max_rooms == 0 {
+            err(&b.source, format!("{what} must allow at least one room"));
+        }
+    }
+
+    errors
+}

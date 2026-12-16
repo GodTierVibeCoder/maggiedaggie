@@ -1,0 +1,217 @@
+//! Keyboard-first input plus right-click context menus. Every action reachable from the
+//! menu is also reachable from the keyboard (look mode + Enter opens the same menu).
+
+use crate::game::Game;
+use crate::render::tile_at_world;
+use crate::ui::{ContextMenu, InputMode, MenuCommand, MenuItem, UiState, menu_row_at};
+use bevy::prelude::*;
+use sim_core::{Action, Direction, GridPos};
+
+const REPEAT_DELAY: f32 = 0.28;
+const REPEAT_INTERVAL: f32 = 0.075;
+
+const DIRECTION_KEYS: [(Direction, [KeyCode; 4]); 8] = [
+    (Direction::N, [KeyCode::KeyW, KeyCode::ArrowUp, KeyCode::KeyK, KeyCode::Numpad8]),
+    (Direction::S, [KeyCode::KeyS, KeyCode::ArrowDown, KeyCode::KeyJ, KeyCode::Numpad2]),
+    (Direction::W, [KeyCode::KeyA, KeyCode::ArrowLeft, KeyCode::KeyH, KeyCode::Numpad4]),
+    (Direction::E, [KeyCode::KeyD, KeyCode::ArrowRight, KeyCode::KeyL, KeyCode::Numpad6]),
+    (Direction::NW, [KeyCode::KeyQ, KeyCode::KeyY, KeyCode::Numpad7, KeyCode::Numpad7]),
+    (Direction::NE, [KeyCode::KeyE, KeyCode::KeyU, KeyCode::Numpad9, KeyCode::Numpad9]),
+    (Direction::SW, [KeyCode::KeyZ, KeyCode::KeyB, KeyCode::Numpad1, KeyCode::Numpad1]),
+    (Direction::SE, [KeyCode::KeyC, KeyCode::KeyN, KeyCode::Numpad3, KeyCode::Numpad3]),
+];
+
+const WAIT_KEYS: [KeyCode; 3] = [KeyCode::Period, KeyCode::Numpad5, KeyCode::Space];
+
+const MENU_KEYS: [KeyCode; 9] = [
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::Digit4,
+    KeyCode::Digit5,
+    KeyCode::Digit6,
+    KeyCode::Digit7,
+    KeyCode::Digit8,
+    KeyCode::Digit9,
+];
+
+/// Direction just pressed, or held long enough to auto-repeat.
+fn direction_input(keys: &ButtonInput<KeyCode>, time: &Time, held: &mut f32, repeat: &mut f32) -> Option<Direction> {
+    for (dir, codes) in DIRECTION_KEYS {
+        if keys.any_just_pressed(codes) {
+            *held = 0.0;
+            *repeat = 0.0;
+            return Some(dir);
+        }
+    }
+    let held_dir = DIRECTION_KEYS.iter().find(|(_, codes)| keys.any_pressed(*codes)).map(|(d, _)| *d);
+    match held_dir {
+        Some(dir) => {
+            *held += time.delta_secs();
+            if *held >= REPEAT_DELAY {
+                *repeat += time.delta_secs();
+                if *repeat >= REPEAT_INTERVAL {
+                    *repeat = 0.0;
+                    return Some(dir);
+                }
+            }
+            None
+        }
+        None => {
+            *held = 0.0;
+            None
+        }
+    }
+}
+
+pub fn keyboard_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
+    mut game: ResMut<Game>,
+    mut ui: ResMut<UiState>,
+    mut held: Local<f32>,
+    mut repeat: Local<f32>,
+) {
+    if keys.just_pressed(KeyCode::F5) {
+        let seed = game.seed.wrapping_add(1);
+        if let Err(e) = game.restart(seed) {
+            ui.info = vec![format!("Could not generate world: {e}")];
+        } else {
+            *ui = UiState::default();
+        }
+        return;
+    }
+
+    // Context menu: number keys pick an entry, Escape closes.
+    if let Some(menu) = ui.menu.as_ref() {
+        if keys.just_pressed(KeyCode::Escape) {
+            ui.menu = None;
+            return;
+        }
+        let picked = MENU_KEYS.iter().position(|k| keys.just_pressed(*k)).and_then(|i| menu.items.get(i).cloned());
+        if let Some(item) = picked {
+            ui.menu = None;
+            execute(&mut game, &mut ui, item.command);
+        }
+        return;
+    }
+
+    let dir = direction_input(&keys, &time, &mut held, &mut repeat);
+
+    match ui.mode {
+        InputMode::Look => {
+            if keys.just_pressed(KeyCode::Escape) {
+                ui.mode = InputMode::Normal;
+            } else if let Some(dir) = dir {
+                let next = ui.look_cursor.step(dir);
+                if game.sim.tile_map().in_bounds(next) {
+                    ui.look_cursor = next;
+                    ui.info = game.sim.describe_tile(next);
+                }
+            } else if keys.just_pressed(KeyCode::KeyX) {
+                ui.info = game.sim.describe_tile(ui.look_cursor);
+            } else if keys.just_pressed(KeyCode::KeyT) {
+                let goal = ui.look_cursor;
+                ui.mode = InputMode::Normal;
+                execute(&mut game, &mut ui, MenuCommand::Act(Action::TravelTo(goal)));
+            } else if keys.just_pressed(KeyCode::Enter) {
+                let tile = ui.look_cursor;
+                let items = build_menu(&mut game, tile);
+                ui.menu = Some(ContextMenu::new(tile, None, items));
+            }
+        }
+        InputMode::Normal => {
+            if let Some(dir) = dir {
+                execute(&mut game, &mut ui, MenuCommand::Act(Action::Move(dir)));
+            } else if keys.any_just_pressed(WAIT_KEYS) {
+                execute(&mut game, &mut ui, MenuCommand::Act(Action::Wait));
+            } else if keys.just_pressed(KeyCode::KeyX)
+                && let Some(pos) = player_pos(&mut game)
+            {
+                ui.mode = InputMode::Look;
+                ui.look_cursor = pos;
+                ui.info = game.sim.describe_tile(pos);
+            }
+        }
+    }
+}
+
+pub fn mouse_input(
+    buttons: Res<ButtonInput<MouseButton>>,
+    window: Single<&Window>,
+    camera: Single<(&Camera, &GlobalTransform)>,
+    mut game: ResMut<Game>,
+    mut ui: ResMut<UiState>,
+) {
+    let Some(cursor) = window.cursor_position() else { return };
+    let (camera, camera_transform) = *camera;
+
+    // Hover / click on an open menu.
+    if let Some(menu) = ui.menu.as_mut() {
+        let row = menu_row_at(menu, cursor);
+        menu.hovered = row;
+        if buttons.just_pressed(MouseButton::Left) {
+            let picked = row.and_then(|i| menu.items.get(i).cloned());
+            ui.menu = None;
+            if let Some(item) = picked {
+                execute(&mut game, &mut ui, item.command);
+            }
+            return;
+        }
+    }
+
+    if buttons.just_pressed(MouseButton::Right) {
+        let Ok(world) = camera.viewport_to_world_2d(camera_transform, cursor) else { return };
+        let tile = tile_at_world(world);
+        if !game.sim.tile_map().in_bounds(tile) {
+            ui.menu = None;
+            return;
+        }
+        let items = build_menu(&mut game, tile);
+        let size = Vec2::new(window.width(), window.height());
+        ui.menu = Some(ContextMenu::new(tile, Some((cursor, size)), items));
+    }
+}
+
+fn player_pos(game: &mut Game) -> Option<GridPos> {
+    let views = game.sim.entity_views();
+    views.into_iter().find(|v| v.is_player).map(|v| v.pos)
+}
+
+/// Context-sensitive actions for a tile.
+pub fn build_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
+    let views = game.sim.entity_views();
+    let player = views.iter().find(|v| v.is_player && !v.dead);
+    let mut items = Vec::new();
+
+    if let Some(player) = player {
+        let creature = views.iter().find(|v| v.pos == tile && v.is_creature && !v.dead && !v.is_player);
+        if let Some(c) = creature
+            && player.pos.chebyshev(tile) == 1
+        {
+            items.push(MenuItem::new(format!("Attack the {}", c.name), MenuCommand::Act(Action::Attack(c.entity))));
+        }
+        if tile == player.pos {
+            items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
+        } else if creature.is_none() && game.sim.tile_map().is_walkable(tile) {
+            let label = if player.pos.chebyshev(tile) == 1 { "Step here" } else { "Walk here" };
+            items.push(MenuItem::new(label, MenuCommand::Act(Action::TravelTo(tile))));
+        }
+    }
+    items.push(MenuItem::new("Inspect", MenuCommand::Inspect(tile)));
+    items.push(MenuItem::new("Cancel", MenuCommand::Close));
+    items
+}
+
+pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
+    match command {
+        MenuCommand::Act(action) => {
+            game.act(action);
+            if !matches!(action, Action::Wait) {
+                ui.info.clear();
+            }
+        }
+        MenuCommand::Inspect(tile) => ui.info = game.sim.describe_tile(tile),
+        MenuCommand::Close => {}
+    }
+}

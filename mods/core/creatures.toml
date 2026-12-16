@@ -1,0 +1,73 @@
+# Base-game creatures. `palette_index` refers to a slot (0-31) of the active biome palette.
+# ai: "none" (no autonomous behaviour, e.g. player bodies), "hostile" (chase & attack other factions).
+# Creatures of different factions are hostile to each other.
+
+[[creature]]
+id = "wanderer"
+name = "wanderer"
+description = "A lone traveller with more curiosity than sense."
+glyph = "@"
+palette_index = 31
+max_hp = 24
+speed = 100
+damage = [1, 4]
+accuracy = 80
+sight_radius = 10
+faction = "wanderers"
+ai = "none"
+
+[[creature]]
+id = "glowfly"
+name = "glowfly"
+description = "A fist-sized insect whose abdomen pulses with cold light. Bites when startled."
+glyph = "f"
+palette_index = 30
+max_hp = 4
+speed = 140
+damage = [1, 2]
+accuracy = 60
+sight_radius = 6
+faction = "vermin"
+ai = "hostile"
+
+[[creature]]
+id = "snapjaw"
+name = "snapjaw scavenger"
+description = "A hyena-like humanoid with a jaw full of mismatched teeth."
+glyph = "j"
+palette_index = 27
+max_hp = 10
+speed = 100
+damage = [1, 5]
+accuracy = 70
+sight_radius = 8
+faction = "snapjaws"
+ai = "hostile"
+
+[[creature]]
+id = "fungal_shambler"
+name = "fungal shambler"
+description = "A corpse overgrown and puppeted by mycelium. Slow, but it hits hard."
+glyph = "S"
+palette_index = 19
+max_hp = 18
+speed = 70
+damage = [2, 6]
+accuracy = 65
+sight_radius = 5
+faction = "fungi"
+ai = "hostile"
+
+[[creature]]
+id = "rust_mite"
+name = "rust mite"
+description = "A skittering arachnid that feeds on oxidised metal — and on whoever is wearing it."
+glyph = "m"
+palette_index = 28
+max_hp = 6
+speed = 120
+damage = [1, 3]
+accuracy = 70
+sight_radius = 7
+faction = "vermin"
+ai = "hostile"

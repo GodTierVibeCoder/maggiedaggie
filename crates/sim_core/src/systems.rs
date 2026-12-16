@@ -1,0 +1,305 @@
+//! Turn-pipeline systems. Run in a fixed chained order for the single actor whose turn it is:
+//! `decide_auto_travel` → `decide_ai_action` → `resolve_intent` → `process_events` → `despawn_dead`.
+
+use crate::components::*;
+use crate::events::{EventQueue, MessageLog, SimEvent};
+use crate::grid::{Direction, GridPos, TileMap};
+use crate::rng::SimRng;
+use bevy_ecs::prelude::*;
+use std::collections::BTreeSet;
+
+/// Elapsed world time.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GameTime {
+    pub ticks: u64,
+}
+
+/// The entity currently taking its turn.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct CurrentActor(pub Option<Entity>);
+
+/// Result of the current turn, read by the scheduler.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct TurnOutcome {
+    /// Whether the actor used up its turn (bumping a wall does not).
+    pub spent: bool,
+}
+
+/// Time passes: every living actor gains energy.
+pub fn grant_energy(mut time: ResMut<GameTime>, mut actors: Query<&mut Energy, Without<Dead>>) {
+    time.ticks += 1;
+    for mut energy in &mut actors {
+        energy.current += energy.speed;
+    }
+}
+
+/// Player-controlled actors with a travel goal take one path step per turn,
+/// stopping when a hostile comes into view, the goal is reached, or no path exists.
+pub fn decide_auto_travel(
+    current: Res<CurrentActor>,
+    map: Res<TileMap>,
+    time: Res<GameTime>,
+    mut log: ResMut<MessageLog>,
+    mut players: Query<
+        (&GridPos, &Faction, Option<&Vision>, &mut Intent, &mut AutoTravel),
+        (With<DirectPlayerControl>, Without<Dead>),
+    >,
+    others: Query<
+        (&GridPos, &Faction, &DisplayName, &StableId, Has<HostileAi>),
+        (With<BlocksMovement>, Without<Dead>, Without<DirectPlayerControl>),
+    >,
+) {
+    let Some(actor) = current.0 else { return };
+    let Ok((pos, faction, vision, mut intent, mut travel)) = players.get_mut(actor) else { return };
+    if intent.0.is_some() {
+        return;
+    }
+    let Some(goal) = travel.0 else { return };
+    let pos = *pos;
+    if pos == goal {
+        travel.0 = None;
+        return;
+    }
+
+    let radius = vision.map_or(0, |v| v.radius);
+    let spotted = others
+        .iter()
+        .filter(|(p, f, _, _, hostile)| {
+            *hostile && f.0 != faction.0 && pos.chebyshev(**p) <= radius && map.line_of_sight(pos, **p)
+        })
+        .min_by_key(|(p, _, _, id, _)| (pos.chebyshev(**p), **id));
+    if let Some((_, _, name, _, _)) = spotted {
+        log.push(time.ticks, format!("You stop: you spot the {}.", name.0));
+        travel.0 = None;
+        return;
+    }
+
+    let occupied: BTreeSet<GridPos> = others.iter().map(|(p, ..)| *p).collect();
+    match map.find_path(pos, goal, |p| occupied.contains(&p)) {
+        Some(path) if !path.is_empty() => {
+            intent.0 = Direction::toward(pos, path[0]).map(Action::Move);
+        }
+        _ => {
+            log.push(time.ticks, "You can't find a way there.");
+            travel.0 = None;
+        }
+    }
+}
+
+/// Hostile AI: attack adjacent enemies, chase visible ones, otherwise wander.
+pub fn decide_ai_action(
+    current: Res<CurrentActor>,
+    map: Res<TileMap>,
+    mut rng: ResMut<SimRng>,
+    mut ai: Query<(&GridPos, &Faction, &Vision, &mut Intent), (With<HostileAi>, Without<Dead>)>,
+    others: Query<(Entity, &StableId, &GridPos, &Faction), (With<BlocksMovement>, Without<Dead>)>,
+) {
+    let Some(actor) = current.0 else { return };
+    let Ok((pos, faction, vision, mut intent)) = ai.get_mut(actor) else { return };
+    if intent.0.is_some() {
+        return;
+    }
+    let pos = *pos;
+
+    let target = others
+        .iter()
+        .filter(|(e, _, p, f)| {
+            *e != actor && f.0 != faction.0 && pos.chebyshev(**p) <= vision.radius && map.line_of_sight(pos, **p)
+        })
+        .min_by_key(|(_, id, p, _)| (pos.chebyshev(**p), **id))
+        .map(|(e, _, p, _)| (e, *p));
+    let occupied: BTreeSet<GridPos> = others.iter().filter(|(e, ..)| *e != actor).map(|(_, _, p, _)| *p).collect();
+    let free = |p: GridPos| map.is_walkable(p) && !occupied.contains(&p);
+
+    let action = match target {
+        Some((target, tpos)) if pos.chebyshev(tpos) <= 1 => Action::Attack(target),
+        Some((_, tpos)) => best_step_toward(pos, tpos, free).map_or(Action::Wait, Action::Move),
+        None => {
+            if rng.chance(50) {
+                Action::Wait
+            } else {
+                let dir = Direction::ALL[rng.below(8) as usize];
+                if free(pos.step(dir)) { Action::Move(dir) } else { Action::Wait }
+            }
+        }
+    };
+    intent.0 = Some(action);
+}
+
+/// Greedy single step that strictly reduces distance to `target`.
+fn best_step_toward(from: GridPos, target: GridPos, free: impl Fn(GridPos) -> bool) -> Option<Direction> {
+    let current = (from.chebyshev(target), from.distance_sq(target));
+    Direction::ALL
+        .into_iter()
+        .map(|d| (d, from.step(d)))
+        .filter(|(_, p)| free(*p))
+        .map(|(d, p)| (d, (p.chebyshev(target), p.distance_sq(target))))
+        .filter(|(_, score)| *score < current)
+        .min_by_key(|(_, score)| *score)
+        .map(|(d, _)| d)
+}
+
+/// Turn the current actor's [`Intent`] into events.
+pub fn resolve_intent(
+    current: Res<CurrentActor>,
+    map: Res<TileMap>,
+    time: Res<GameTime>,
+    mut queue: ResMut<EventQueue>,
+    mut outcome: ResMut<TurnOutcome>,
+    mut log: ResMut<MessageLog>,
+    mut actors: Query<(&GridPos, &Faction, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>), Without<Dead>>,
+    occupants: Query<(Entity, &GridPos, &Faction, &DisplayName), (With<BlocksMovement>, Without<Dead>)>,
+) {
+    outcome.spent = false;
+    let Some(actor) = current.0 else { return };
+    let Ok((pos, faction, mut intent, mut travel, is_player)) = actors.get_mut(actor) else { return };
+    let pos = *pos;
+    let Some(action) = intent.0.take() else { return };
+
+    match action {
+        Action::Wait => outcome.spent = true,
+        Action::Move(dir) => {
+            let to = pos.step(dir);
+            let occupant = occupants.iter().find(|(e, p, ..)| *e != actor && **p == to);
+            match occupant {
+                Some((other, _, other_faction, _)) if other_faction.0 != faction.0 => {
+                    queue.push(SimEvent::AttackAttempt { attacker: actor, target: other });
+                    outcome.spent = true;
+                }
+                Some((_, _, _, name)) => {
+                    if is_player {
+                        log.push(time.ticks, format!("The {} is in the way.", name.0));
+                        travel.0 = None;
+                    }
+                }
+                None if map.is_walkable(to) => {
+                    queue.push(SimEvent::Moved { entity: actor, from: pos, to });
+                    outcome.spent = true;
+                }
+                None => {
+                    if is_player {
+                        log.push(time.ticks, format!("You bump into the {}.", map.get(to).label()));
+                        travel.0 = None;
+                    }
+                }
+            }
+        }
+        Action::Attack(target) => match occupants.get(target) {
+            Ok((_, tpos, ..)) if tpos.chebyshev(pos) <= 1 && target != actor => {
+                queue.push(SimEvent::AttackAttempt { attacker: actor, target });
+                outcome.spent = true;
+            }
+            _ => {
+                if is_player {
+                    log.push(time.ticks, "There is nothing there to attack.");
+                }
+            }
+        },
+        Action::TravelTo(goal) => {
+            if map.is_walkable(goal) && goal != pos {
+                travel.0 = Some(goal);
+            } else if is_player && goal != pos {
+                log.push(time.ticks, "You can't travel there.");
+            }
+        }
+    }
+}
+
+/// Drain the event queue in priority order, applying each event to the world.
+pub fn process_events(world: &mut World) {
+    while let Some(event) = world.resource_mut::<EventQueue>().pop() {
+        match event {
+            SimEvent::Moved { entity, to, .. } => {
+                if let Some(mut pos) = world.get_mut::<GridPos>(entity) {
+                    *pos = to;
+                }
+            }
+            SimEvent::AttackAttempt { attacker, target } => handle_attack(world, attacker, target),
+            SimEvent::Damage { target, source, amount } => handle_damage(world, target, source, amount),
+            SimEvent::Died { entity, killer } => handle_death(world, entity, killer),
+            SimEvent::Message(text) => push_log(world, text),
+        }
+    }
+}
+
+fn is_alive(world: &World, e: Entity) -> bool {
+    world.get_entity(e).is_ok() && world.get::<Dead>(e).is_none()
+}
+
+/// "you" for player-controlled entities, "the <name>" otherwise.
+fn label(world: &World, e: Entity) -> (String, bool) {
+    if world.get::<DirectPlayerControl>(e).is_some() {
+        ("you".to_string(), true)
+    } else {
+        let name = world.get::<DisplayName>(e).map_or("something", |n| n.0.as_str());
+        (format!("the {name}"), false)
+    }
+}
+
+fn capitalize(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
+fn push_log(world: &mut World, text: impl Into<String>) {
+    let tick = world.resource::<GameTime>().ticks;
+    world.resource_mut::<MessageLog>().push(tick, text);
+}
+
+fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
+    if !is_alive(world, attacker) || !is_alive(world, target) {
+        return;
+    }
+    let Some(combat) = world.get::<Combat>(attacker).copied() else { return };
+    let (a_name, a_is_player) = label(world, attacker);
+    let (t_name, _) = label(world, target);
+
+    let mut rng = world.resource_mut::<SimRng>();
+    let hit = rng.chance(combat.accuracy);
+    let amount = rng.range_inclusive(combat.damage.min, combat.damage.max);
+
+    if hit {
+        let verb = if a_is_player { "hit" } else { "hits" };
+        push_log(world, format!("{} {verb} {t_name} for {amount} damage.", capitalize(&a_name)));
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount });
+    } else {
+        let verb = if a_is_player { "miss" } else { "misses" };
+        push_log(world, format!("{} {verb} {t_name}.", capitalize(&a_name)));
+    }
+}
+
+fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amount: i32) {
+    if !is_alive(world, target) {
+        return;
+    }
+    let Some(mut health) = world.get_mut::<Health>(target) else { return };
+    health.current -= amount.max(0);
+    if health.current <= 0 {
+        world.resource_mut::<EventQueue>().push(SimEvent::Died { entity: target, killer: source });
+    }
+}
+
+fn handle_death(world: &mut World, entity: Entity, _killer: Option<Entity>) {
+    if !is_alive(world, entity) {
+        return;
+    }
+    let (name, is_player) = label(world, entity);
+    let mut e = world.entity_mut(entity);
+    e.insert((Dead, Intent(None), AutoTravel(None)));
+    e.remove::<BlocksMovement>();
+    if is_player {
+        push_log(world, "You die...");
+    } else {
+        push_log(world, format!("{} dies.", capitalize(&name)));
+    }
+}
+
+/// Remove dead non-player creatures. Dead player bodies stay so the client can show them.
+pub fn despawn_dead(mut commands: Commands, dead: Query<Entity, (With<Dead>, Without<DirectPlayerControl>)>) {
+    for entity in &dead {
+        commands.entity(entity).despawn();
+    }
+}

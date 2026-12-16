@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/sim_core", "crates/client"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+sim_core = { path = "crates/sim_core" }
+bevy_ecs = "0.20"
+bevy = "0.20"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+rand_chacha = "0.10"
+indexmap = { version = "2", features = ["serde"] }
+
+# ECS system signatures are naturally long; these lints are noise for Bevy code.
+[workspace.lints.clippy]
+type_complexity = "allow"
+too_many_arguments = "allow"
+
+# Bevy compiles slowly in debug; optimise dependencies but keep our own crates fast to rebuild.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

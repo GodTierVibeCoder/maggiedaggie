@@ -1,0 +1,28 @@
+//! # sim_core
+//!
+//! Headless, deterministic simulation for maggiedaggie. Contains every game rule and
+//! zero rendering / windowing / audio / input code. The Bevy client (or a test, or a
+//! future server) drives it through [`Simulation`].
+//!
+//! Invariants:
+//! - All randomness comes from [`rng::SimRng`] (`ChaCha8Rng`) seeded from [`rng::WorldSeed`].
+//! - Content is loaded from `mods/**/*.toml`; nothing gameplay-tunable is hardcoded.
+//! - Ordered collections only (`BTreeMap`/`BTreeSet`/`Vec`); never iterate a `HashMap`.
+//! - Player control is just a component ([`components::DirectPlayerControl`]).
+
+pub mod components;
+pub mod content;
+pub mod events;
+pub mod grid;
+pub mod mapgen;
+pub mod rng;
+pub mod sim;
+pub mod systems;
+
+pub use components::Action;
+pub use content::{ContentErrors, ContentRegistry, load_mods_dir, load_sources};
+pub use grid::{Direction, GridPos, Tile, TileMap};
+pub use sim::{AdvanceOutcome, EntityView, SimError, Simulation, WorldConfig};
+
+/// Re-exported so clients can name `Entity` without depending on `bevy_ecs` directly.
+pub use bevy_ecs::entity::Entity;

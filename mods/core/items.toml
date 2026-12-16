@@ -1,0 +1,61 @@
+# Base-game items.
+# category: weapon | armor | tool | food | liquid_container | material | trinket
+# `material` must reference an id from any loaded `[[material]]` table.
+# `liquid` (optional) must reference a material with `liquid = true`.
+
+[[item]]
+id = "rusty_dagger"
+name = "rusty dagger"
+description = "Pitted and dull, but still pointy."
+category = "weapon"
+glyph = "/"
+palette_index = 11
+weight = 1.0
+value = 4
+material = "iron"
+damage = [1, 4]
+
+[[item]]
+id = "waterskin"
+name = "waterskin"
+description = "A stitched leather bladder sloshing with fresh water."
+category = "liquid_container"
+glyph = "!"
+palette_index = 30
+weight = 2.0
+value = 6
+material = "leather"
+liquid = "water"
+
+[[item]]
+id = "spore_pouch"
+name = "spore pouch"
+description = "A puffball sack. Squeezing it releases a cloud of choking spores."
+category = "tool"
+glyph = "%"
+palette_index = 20
+weight = 0.3
+value = 3
+material = "fungus"
+
+[[item]]
+id = "copper_nugget"
+name = "copper nugget"
+description = "A lump of native copper, green at the edges."
+category = "material"
+glyph = "$"
+palette_index = 28
+weight = 0.5
+value = 10
+material = "copper"
+
+[[item]]
+id = "salt_crystal"
+name = "salt crystal"
+description = "A translucent cube of rock salt. Preserves food; deters slugs."
+category = "trinket"
+glyph = "*"
+palette_index = 23
+weight = 0.2
+value = 2
+material = "salt"

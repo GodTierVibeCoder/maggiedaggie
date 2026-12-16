@@ -1,0 +1,216 @@
+//! Turn loop, rules and determinism. Every test uses a fixed seed.
+
+use sim_core::components::{DirectPlayerControl, Health};
+use sim_core::{Action, AdvanceOutcome, ContentRegistry, Direction, GridPos, Simulation, TileMap, WorldConfig};
+use std::path::PathBuf;
+
+fn content() -> ContentRegistry {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+    sim_core::load_mods_dir(&dir).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn open_room() -> TileMap {
+    TileMap::from_ascii(&[
+        "############",
+        "#..........#",
+        "#..........#",
+        "#..........#",
+        "#..........#",
+        "############",
+    ])
+}
+
+fn scenario(seed: u64, map: TileMap) -> Simulation {
+    Simulation::with_map(content(), seed, "fungal_caves", map).unwrap()
+}
+
+fn log_text(sim: &Simulation) -> String {
+    sim.log().entries().map(|e| e.text.as_str()).collect::<Vec<_>>().join("\n")
+}
+
+fn pos_of(sim: &mut Simulation, entity: sim_core::Entity) -> GridPos {
+    sim.entity_views().into_iter().find(|v| v.entity == entity).map(|v| v.pos).expect("entity exists")
+}
+
+#[test]
+fn same_seed_produces_identical_runs() {
+    let script = [Direction::E, Direction::S, Direction::W, Direction::N, Direction::SE, Direction::NW];
+    let mut a = Simulation::new(content(), WorldConfig { seed: 1234, ..Default::default() }).unwrap();
+    let mut b = Simulation::new(content(), WorldConfig { seed: 1234, ..Default::default() }).unwrap();
+    assert_eq!(a.tile_map(), b.tile_map());
+    assert_eq!(a.biome().id, b.biome().id);
+    assert_eq!(a.state_hash(), b.state_hash());
+
+    for i in 0..60 {
+        let action = if i % 4 == 3 { Action::Wait } else { Action::Move(script[i % script.len()]) };
+        a.submit(action);
+        b.submit(action);
+        let (ra, rb) = (a.advance(), b.advance());
+        assert_eq!(ra, rb, "step {i}");
+        assert_eq!(a.state_hash(), b.state_hash(), "diverged at step {i}");
+        if ra == AdvanceOutcome::PlayerDead {
+            break;
+        }
+    }
+    assert_eq!(log_text(&a), log_text(&b));
+}
+
+#[test]
+fn different_seeds_produce_different_worlds() {
+    let mut base = Simulation::new(content(), WorldConfig { seed: 1, ..Default::default() }).unwrap();
+    let base_hash = base.state_hash();
+    let differs = (2..6).any(|seed| {
+        let mut other = Simulation::new(content(), WorldConfig { seed, ..Default::default() }).unwrap();
+        other.tile_map() != base.tile_map() || other.state_hash() != base_hash
+    });
+    assert!(differs);
+}
+
+#[test]
+fn generated_world_starts_on_players_turn() {
+    for seed in [7, 8, 9] {
+        let mut sim = Simulation::new(content(), WorldConfig { seed, ..Default::default() }).unwrap();
+        assert_eq!(sim.advance(), AdvanceOutcome::AwaitingInput);
+        assert_eq!(sim.time().ticks, 0);
+        let player = sim.player().unwrap();
+        let start = pos_of(&mut sim, player);
+        assert!(sim.tile_map().is_walkable(start));
+    }
+}
+
+#[test]
+fn unknown_biome_or_protagonist_is_an_error() {
+    let bad_biome = WorldConfig { biome: Some("moon".into()), ..Default::default() };
+    assert!(Simulation::new(content(), bad_biome).is_err());
+    let bad_body = WorldConfig { protagonist: "ghost".into(), ..Default::default() };
+    assert!(Simulation::new(content(), bad_body).is_err());
+}
+
+#[test]
+fn walls_block_movement_and_cost_no_time() {
+    let mut sim = scenario(1, open_room());
+    let player = sim.spawn_creature("wanderer", GridPos::new(1, 1), true).unwrap();
+    assert_eq!(sim.advance(), AdvanceOutcome::AwaitingInput);
+
+    sim.submit(Action::Move(Direction::N));
+    assert_eq!(sim.advance(), AdvanceOutcome::AwaitingInput);
+    assert_eq!(pos_of(&mut sim, player), GridPos::new(1, 1));
+    assert_eq!(sim.time().ticks, 0);
+    assert!(log_text(&sim).contains("bump into the wall"));
+
+    sim.submit(Action::Move(Direction::E));
+    assert_eq!(sim.advance(), AdvanceOutcome::AwaitingInput);
+    assert_eq!(pos_of(&mut sim, player), GridPos::new(2, 1));
+    assert_eq!(sim.time().ticks, 1);
+}
+
+#[test]
+fn bump_attacking_kills_a_weak_creature() {
+    let mut sim = scenario(42, open_room());
+    sim.spawn_creature("wanderer", GridPos::new(2, 2), true).unwrap();
+    let fly = sim.spawn_creature("glowfly", GridPos::new(3, 2), false).unwrap();
+    sim.advance();
+
+    for _ in 0..60 {
+        let Some(view) = sim.entity_views().into_iter().find(|v| v.entity == fly) else { break };
+        let player = sim.player().unwrap();
+        let ppos = pos_of(&mut sim, player);
+        // Moving into the glowfly's cell is a bump attack.
+        sim.submit(Direction::toward(ppos, view.pos).map_or(Action::Wait, Action::Move));
+        assert_ne!(sim.advance(), AdvanceOutcome::PlayerDead);
+    }
+    assert!(sim.entity_views().iter().all(|v| v.entity != fly), "glowfly should be dead and despawned");
+    let log = log_text(&sim);
+    assert!(log.contains("The glowfly dies."), "{log}");
+    assert!(log.contains("You hit the glowfly"), "{log}");
+}
+
+#[test]
+fn hostiles_chase_a_visible_player() {
+    let map = TileMap::from_ascii(&["##############", "#............#", "##############"]);
+    let mut sim = scenario(5, map);
+    let player = sim.spawn_creature("wanderer", GridPos::new(1, 1), true).unwrap();
+    let jaw = sim.spawn_creature("snapjaw", GridPos::new(7, 1), false).unwrap();
+    sim.advance();
+
+    let start = pos_of(&mut sim, jaw).chebyshev(pos_of(&mut sim, player));
+    // Equal speeds and the player wins ties (lower stable id), so the snapjaw's first
+    // move happens during the second wait: 4 waits => 3 snapjaw moves.
+    for _ in 0..4 {
+        sim.submit(Action::Wait);
+        sim.advance();
+    }
+    let now = pos_of(&mut sim, jaw).chebyshev(pos_of(&mut sim, player));
+    assert_eq!(now, start - 3, "snapjaw closes one cell per turn");
+}
+
+#[test]
+fn travel_walks_to_goal_one_turn_per_step() {
+    let mut sim = scenario(3, open_room());
+    let player = sim.spawn_creature("wanderer", GridPos::new(1, 1), true).unwrap();
+    sim.advance();
+    let goal = GridPos::new(9, 4);
+    sim.submit(Action::TravelTo(goal));
+    assert_eq!(sim.advance(), AdvanceOutcome::AwaitingInput);
+    assert_eq!(pos_of(&mut sim, player), goal);
+    assert_eq!(sim.time().ticks, GridPos::new(1, 1).chebyshev(goal) as u64);
+}
+
+#[test]
+fn travel_stops_when_a_hostile_comes_into_view() {
+    let map = TileMap::from_ascii(&[
+        "################",
+        "#.....#........#",
+        "#..............#",
+        "#.....#........#",
+        "################",
+    ]);
+    let mut sim = scenario(11, map);
+    let player = sim.spawn_creature("wanderer", GridPos::new(1, 2), true).unwrap();
+    sim.spawn_creature("fungal_shambler", GridPos::new(13, 1), false).unwrap();
+    sim.advance();
+
+    let goal = GridPos::new(14, 3);
+    sim.submit(Action::TravelTo(goal));
+    assert_eq!(sim.advance(), AdvanceOutcome::AwaitingInput);
+    assert_ne!(pos_of(&mut sim, player), goal);
+    assert!(log_text(&sim).contains("You stop: you spot the fungal shambler."));
+}
+
+#[test]
+fn player_death_is_reported() {
+    let mut sim = scenario(9, open_room());
+    let player = sim.spawn_creature("wanderer", GridPos::new(2, 2), true).unwrap();
+    sim.spawn_creature("fungal_shambler", GridPos::new(3, 2), false).unwrap();
+    sim.world_mut().get_mut::<Health>(player).unwrap().current = 1;
+    sim.advance();
+
+    let mut outcome = AdvanceOutcome::AwaitingInput;
+    for _ in 0..200 {
+        sim.submit(Action::Wait);
+        outcome = sim.advance();
+        if outcome == AdvanceOutcome::PlayerDead {
+            break;
+        }
+    }
+    assert_eq!(outcome, AdvanceOutcome::PlayerDead);
+    assert!(log_text(&sim).contains("You die..."));
+    assert!(sim.entity_views().iter().any(|v| v.is_player && v.dead));
+}
+
+#[test]
+fn control_is_just_a_component() {
+    let mut sim = scenario(2, open_room());
+    let first = sim.spawn_creature("wanderer", GridPos::new(1, 1), true).unwrap();
+    let second = sim.spawn_creature("wanderer", GridPos::new(5, 3), false).unwrap();
+    sim.advance();
+
+    // Hand control to the second body (as colony mode will when switching characters).
+    sim.world_mut().entity_mut(first).remove::<DirectPlayerControl>();
+    sim.world_mut().entity_mut(second).insert(DirectPlayerControl);
+    assert_eq!(sim.player(), Some(second));
+
+    sim.submit(Action::Move(Direction::E));
+    assert_eq!(sim.advance(), AdvanceOutcome::AwaitingInput);
+    assert_eq!(pos_of(&mut sim, second), GridPos::new(6, 3));
+}

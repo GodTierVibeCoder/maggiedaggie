@@ -1,0 +1,47 @@
+# Base-game mutations (applied in milestone M2).
+# kind: physical | mental
+# `badge` is REQUIRED: it is the guaranteed UI fallback shown in HUD/inspect when no sprite variant exists.
+# `sprite_tag` is optional: the client uses it to pick an overlay/tint sprite if one is available.
+
+[[mutation]]
+id = "carapace"
+name = "Carapace"
+description = "A chitinous shell covers your back and shoulders."
+kind = "physical"
+badge = "Carapace"
+sprite_tag = "carapace_overlay"
+modifiers = { max_hp = 6, speed = -10 }
+
+[[mutation]]
+id = "quick_reflexes"
+name = "Quick Reflexes"
+description = "Your nerves fire faster than they should."
+kind = "physical"
+badge = "Quick"
+modifiers = { speed = 20 }
+
+[[mutation]]
+id = "extra_arm"
+name = "Extra Arm"
+description = "A third arm sprouts from your torso."
+kind = "physical"
+badge = "Extra Arm"
+sprite_tag = "extra_arm"
+modifiers = { accuracy = 5 }
+
+[[mutation]]
+id = "night_eyes"
+name = "Night Eyes"
+description = "Your pupils swell to swallow the dark."
+kind = "physical"
+badge = "Night Eyes"
+sprite_tag = "eye_tint"
+modifiers = { sight_radius = 3 }
+
+[[mutation]]
+id = "precognition"
+name = "Precognition"
+description = "You glimpse the next few seconds before they happen."
+kind = "mental"
+badge = "Precog"
+modifiers = { accuracy = 10 }

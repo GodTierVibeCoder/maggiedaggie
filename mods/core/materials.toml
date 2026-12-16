@@ -1,0 +1,73 @@
+# Base-game materials. Used by items now, and by tiles / liquids in later milestones.
+
+[[material]]
+id = "stone"
+name = "stone"
+density = 2.6
+flammable = false
+liquid = false
+palette_index = 10
+
+[[material]]
+id = "iron"
+name = "iron"
+density = 7.8
+flammable = false
+liquid = false
+palette_index = 11
+
+[[material]]
+id = "copper"
+name = "copper"
+density = 8.9
+flammable = false
+liquid = false
+palette_index = 28
+
+[[material]]
+id = "wood"
+name = "wood"
+density = 0.7
+flammable = true
+liquid = false
+palette_index = 13
+
+[[material]]
+id = "leather"
+name = "leather"
+density = 0.9
+flammable = true
+liquid = false
+palette_index = 12
+
+[[material]]
+id = "fungus"
+name = "fungal flesh"
+density = 0.5
+flammable = true
+liquid = false
+palette_index = 19
+
+[[material]]
+id = "salt"
+name = "salt"
+density = 2.2
+flammable = false
+liquid = false
+palette_index = 23
+
+[[material]]
+id = "water"
+name = "fresh water"
+density = 1.0
+flammable = false
+liquid = true
+palette_index = 30
+
+[[material]]
+id = "slime"
+name = "slime"
+density = 1.2
+flammable = false
+liquid = true
+palette_index = 18
