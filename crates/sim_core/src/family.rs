@@ -662,6 +662,7 @@ fn seclude(world: &mut World, actor: Entity, years: u8) -> Result<(), String> {
     }
     world.resource_mut::<GameTime>().ticks += years as u64 * TICKS_PER_DAY * 30;
     crate::crafts::mature_crops_on_floor(world);
+    crate::world_sim::tick_world_sim(world);
 
     // Age everyone in stored dungeon floors too.
     {

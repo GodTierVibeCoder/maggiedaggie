@@ -1,0 +1,65 @@
+# Jianghu factions (`[[faction]]`). Mods may add new sects, merchant leagues, or clans.
+
+[[faction]]
+id = "jianghu"
+name = "Wandering Cultivators"
+description = "Unaligned rogue cultivators, solitary sword-guests, and travellers walking the Jianghu."
+goal = "secluded_dao"
+initial_power = 45
+initial_wealth = 40
+
+[[faction]]
+id = "willow_ford"
+name = "Willow Ford Folk"
+description = "River farmers, herbalists, and village smiths living peacefully over quiet ley lines."
+goal = "wealth_and_trade"
+initial_power = 28
+initial_wealth = 35
+allies = ["azure_cloud_sect", "emerald_market"]
+rivals = ["black_wind_bandits"]
+
+[[faction]]
+id = "azure_cloud_sect"
+name = "Azure Cloud Sect"
+description = "An orthodox sword sect guarding the high peaks above River Village."
+goal = "righteous_order"
+initial_power = 85
+initial_wealth = 75
+allies = ["willow_ford", "emerald_market"]
+rivals = ["black_wind_bandits", "undead"]
+
+[[faction]]
+id = "emerald_market"
+name = "Emerald Caravan Guild"
+description = "Spirit-stone merchants and auctioneers whose caravans link every market town."
+goal = "wealth_and_trade"
+initial_power = 50
+initial_wealth = 110
+allies = ["willow_ford", "azure_cloud_sect"]
+rivals = ["black_wind_bandits"]
+
+[[faction]]
+id = "black_wind_bandits"
+name = "Black Wind Stronghold"
+description = "Defrocked rogue cultivators and jackal-masked raiders who tax the mountain passes."
+goal = "plunder"
+initial_power = 65
+initial_wealth = 55
+rivals = ["willow_ford", "azure_cloud_sect", "emerald_market"]
+
+[[faction]]
+id = "beasts"
+name = "Wild Spirit Beasts"
+description = "Monster beasts of the deep woods and ancient caverns guarding spiritual veins."
+goal = "dominate"
+initial_power = 70
+initial_wealth = 15
+
+[[faction]]
+id = "undead"
+name = "Fallen Court Remnants"
+description = "Lingering corpses and maddened artifact spirits left behind by the heavenly war."
+goal = "dominate"
+initial_power = 75
+initial_wealth = 30
+rivals = ["azure_cloud_sect"]

@@ -1100,6 +1100,43 @@ fn four_i32() -> i32 {
     4
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FactionGoal {
+    #[default]
+    RighteousOrder,
+    Dominate,
+    WealthAndTrade,
+    SecludedDao,
+    Plunder,
+}
+
+/// A named Jianghu faction (`[[faction]]`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FactionDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub goal: FactionGoal,
+    #[serde(default = "default_faction_stat")]
+    pub initial_power: i32,
+    #[serde(default = "default_faction_stat")]
+    pub initial_wealth: i32,
+    #[serde(default)]
+    pub rivals: Vec<String>,
+    #[serde(default)]
+    pub allies: Vec<String>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+fn default_faction_stat() -> i32 {
+    50
+}
+
 /// How the speaker feels about the listener.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -1225,6 +1262,8 @@ pub struct ModFile {
     pub enchantment: Vec<EnchantmentDef>,
     #[serde(default)]
     pub formation: Vec<FormationDef>,
+    #[serde(default)]
+    pub faction: Vec<FactionDef>,
 }
 
 /// Layer slots of a portrait, in drawing order (back to front).
@@ -1473,6 +1512,7 @@ pub struct ContentRegistry {
     pub recipes: BTreeMap<String, RecipeDef>,
     pub enchantments: BTreeMap<String, EnchantmentDef>,
     pub formations: BTreeMap<String, FormationDef>,
+    pub factions: BTreeMap<String, FactionDef>,
 }
 
 /// A single problem found while loading content.
@@ -1557,6 +1597,7 @@ impl_content_def!(DaoDef, "dao");
 impl_content_def!(RecipeDef, "recipe");
 impl_content_def!(EnchantmentDef, "enchantment");
 impl_content_def!(FormationDef, "formation");
+impl_content_def!(FactionDef, "faction");
 
 impl ContentRegistry {
     /// Realms from lowest to highest `order`.
@@ -1705,6 +1746,7 @@ impl ContentLoader {
         insert_defs(&mut reg.recipes, file.recipe, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.enchantments, file.enchantment, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.formations, file.formation, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.factions, file.faction, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -2167,6 +2209,15 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
     for enc in reg.enchantments.values() {
         if !reg.items.contains_key(&enc.catalyst) {
             err(&enc.source, format!("enchantment `{}` uses unknown catalyst `{}`", enc.id, enc.catalyst));
+        }
+    }
+    for fac in reg.factions.values() {
+        for other in fac.rivals.iter().chain(&fac.allies) {
+            if other == &fac.id {
+                err(&fac.source, format!("faction `{}` lists itself in rivals/allies", fac.id));
+            } else if !reg.factions.contains_key(other) {
+                err(&fac.source, format!("faction `{}` references unknown faction `{other}`", fac.id));
+            }
         }
     }
     for g in reg.grades.values() {

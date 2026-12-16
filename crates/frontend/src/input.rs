@@ -218,8 +218,8 @@ impl Frontend {
             }
             return;
         }
-        if matches!(self.ui.mode, InputMode::Modal(_)) {
-            if key == Key::Escape {
+        if let InputMode::Modal(kind) = self.ui.mode {
+            if key == Key::Escape || (key == Key::F7 && kind == crate::ui::PanelKind::Chronicles) {
                 self.ui.mode = InputMode::Normal;
                 self.ui.revision += 1;
             }
@@ -305,6 +305,10 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenCrafting);
                 } else if key == Key::T {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenFamilyTree);
+                } else if key == Key::Tab {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenOverworld);
+                } else if key == Key::F7 {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenChronicles);
                 } else if key == Key::F
                     && let Some(player) = self.game.sim.player()
                 {

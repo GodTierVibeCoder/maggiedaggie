@@ -24,7 +24,7 @@ use std::fmt;
 use std::path::Path;
 
 /// Bumped whenever the save format changes incompatibly.
-pub const SAVE_VERSION: u32 = 7;
+pub const SAVE_VERSION: u32 = 8;
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,6 +186,8 @@ pub enum ReplayCommand {
     CycleRomancePref,
     /// Player continued lineage as an heir.
     SucceedAs(u64),
+    /// Player travelled to another overworld site.
+    TravelSite(u16),
 }
 
 /// World seed + every command submitted since generation.
@@ -305,6 +307,9 @@ pub struct SaveGame {
     pub surfaces: crate::surfaces::SurfaceMap,
     #[serde(default)]
     pub tribulation: crate::cultivation::TribulationState,
+    /// Overworld sites, factions, off-screen NPCs, chronicles & legends.
+    #[serde(default)]
+    pub world_state: crate::world_sim::WorldState,
 }
 
 #[derive(Debug)]
@@ -402,6 +407,7 @@ impl Simulation {
             clan: world.resource::<crate::family::ClanState>().clone(),
             surfaces: world.resource::<crate::surfaces::SurfaceMap>().clone(),
             tribulation: world.resource::<crate::cultivation::TribulationState>().clone(),
+            world_state: world.resource::<crate::world_sim::WorldState>().clone(),
         }
     }
 
@@ -426,6 +432,7 @@ impl Simulation {
         world.insert_resource(save.clan.clone());
         world.insert_resource(save.surfaces.clone());
         world.insert_resource(save.tribulation.clone());
+        world.insert_resource(save.world_state.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -464,6 +471,9 @@ impl Simulation {
                 }
                 ReplayCommand::SucceedAs(heir) => {
                     let _ = sim.succeed_as(*heir);
+                }
+                ReplayCommand::TravelSite(site) => {
+                    let _ = sim.travel_to_site(*site);
                 }
             }
         }

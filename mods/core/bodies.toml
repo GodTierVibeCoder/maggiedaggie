@@ -58,3 +58,12 @@ parts = [
   { id = "cephalothorax", name = "cephalothorax", kind = "body" },
   { id = "legs", name = "eight legs", kind = "legs" },
 ]
+
+[[body_plan]]
+id = "quadruped"
+name = "quadruped"
+parts = [
+  { id = "head", name = "head", kind = "head" },
+  { id = "torso", name = "hide", kind = "body" },
+  { id = "legs", name = "four legs", kind = "legs" },
+]

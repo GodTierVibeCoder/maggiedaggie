@@ -1,0 +1,859 @@
+//! The Jianghu: overworld map, regional zones, faction dynamics, off-screen NPC lives,
+//! world events (tournaments, beast tides, secret realms, heavenfall), and chronicles.
+//!
+//! `WorldState` owns an isolated `RngState` derived from `streams::WORLD_SIM` so background
+//! world events never perturb local chunk gameplay/mapgen RNG for existing seeds.
+
+use crate::components::*;
+use crate::content::{BiomeKind, ContentRegistry, FactionGoal, Tier};
+use crate::dungeon::{Dungeon, floor_layout, rows_to_tileset, tileset_rows};
+use crate::fov::TileSet;
+use crate::grid::{Tile, TileMap};
+use crate::names;
+use crate::rng::{RngState, SimRng, streams};
+use crate::save::{EntitySave, save_entity, spawn_entities};
+use crate::sim::{ActiveBiome, Simulation, ZoneName};
+use crate::surfaces::SurfaceMap;
+use crate::systems::{GameTime, PlayerVision, TICKS_PER_DAY, push_log};
+use bevy_ecs::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const OVERWORLD_W: i32 = 9;
+pub const OVERWORLD_H: i32 = 5;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SiteKind {
+    Village,
+    MarketTown,
+    Sect,
+    BanditFortress,
+    SecretRealm,
+    Wilds,
+}
+
+impl SiteKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Village => "Village",
+            Self::MarketTown => "Market Town",
+            Self::Sect => "Sect",
+            Self::BanditFortress => "Stronghold",
+            Self::SecretRealm => "Secret Realm",
+            Self::Wilds => "Spirit Wilds",
+        }
+    }
+
+    pub fn symbol(self) -> char {
+        match self {
+            Self::Village => 'V',
+            Self::MarketTown => 'M',
+            Self::Sect => 'S',
+            Self::BanditFortress => 'B',
+            Self::SecretRealm => 'R',
+            Self::Wilds => 'W',
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SiteSnapshot {
+    pub biome: String,
+    pub zone_name: String,
+    pub dungeon: Dungeon,
+    pub active_map: Vec<String>,
+    pub active_explored: Vec<String>,
+    pub active_entities: Vec<EntitySave>,
+    pub active_surfaces: SurfaceMap,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OverworldSite {
+    pub id: u16,
+    pub name: String,
+    pub kind: SiteKind,
+    pub faction: String,
+    pub biome_id: String,
+    pub realm_biome: Option<String>,
+    pub x: i32,
+    pub y: i32,
+    pub danger: u8,
+    pub prosperity: i32,
+    pub cleared: bool,
+    pub active_event: Option<String>,
+    pub snapshot: Option<SiteSnapshot>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FactionState {
+    pub id: String,
+    pub name: String,
+    pub goal: FactionGoal,
+    pub power: i32,
+    pub wealth: i32,
+    pub grudges: BTreeMap<String, i32>,
+    pub wars: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackgroundNpc {
+    pub id: u64,
+    pub name: String,
+    pub faction: String,
+    pub site_id: u16,
+    pub realm_idx: usize,
+    pub age: u32,
+    pub lifespan: u32,
+    pub spouse: Option<u64>,
+    pub children: Vec<u64>,
+    pub rival: Option<u64>,
+    pub alive: bool,
+    pub titles: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChronicleEntry {
+    pub day: u32,
+    pub category: String,
+    pub text: String,
+}
+
+#[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorldState {
+    pub rng: RngState,
+    pub current_site: u16,
+    pub last_simulated_day: u32,
+    pub next_npc_id: u64,
+    pub day_age_accum: u32,
+    pub sites: Vec<OverworldSite>,
+    pub factions: BTreeMap<String, FactionState>,
+    pub npcs: Vec<BackgroundNpc>,
+    pub chronicles: Vec<ChronicleEntry>,
+    pub legends: Vec<String>,
+    pub pending_heavenfall_site: Option<u16>,
+}
+
+impl Default for WorldState {
+    fn default() -> Self {
+        let mut rng = SimRng::derive(1, streams::WORLD_SIM);
+        Self {
+            rng: rng.state(),
+            current_site: 0,
+            last_simulated_day: 0,
+            next_npc_id: 1_000_000,
+            day_age_accum: 0,
+            sites: Vec::new(),
+            factions: BTreeMap::new(),
+            npcs: Vec::new(),
+            chronicles: Vec::new(),
+            legends: Vec::new(),
+            pending_heavenfall_site: {
+                let _ = rng.range_inclusive(0, 1);
+                None
+            },
+        }
+    }
+}
+
+impl WorldState {
+    /// Build the Jianghu overworld map, factions, and named off-screen cultivators cleanly
+    /// using an isolated `WORLD_SIM` RNG stream so local floor/combat RNG stays unchanged.
+    pub fn seeded(seed: u64, start_biome_id: &str, start_zone_name: &str, reg: &ContentRegistry) -> Self {
+        let mut rng = SimRng::derive(seed, streams::WORLD_SIM);
+
+        let mut factions = BTreeMap::new();
+        for f in reg.factions.values() {
+            let mut grudges = BTreeMap::new();
+            for r in &f.rivals {
+                grudges.insert(r.clone(), 40);
+            }
+            factions.insert(
+                f.id.clone(),
+                FactionState {
+                    id: f.id.clone(),
+                    name: f.name.clone(),
+                    goal: f.goal,
+                    power: f.initial_power,
+                    wealth: f.initial_wealth,
+                    grudges,
+                    wars: BTreeSet::new(),
+                },
+            );
+        }
+
+        let start_kind = reg
+            .biomes
+            .get(start_biome_id)
+            .map_or(SiteKind::Village, |b| match b.kind {
+                BiomeKind::Settlement => SiteKind::Village,
+                BiomeKind::Realm => SiteKind::SecretRealm,
+            });
+        let start_faction = match start_biome_id {
+            "azure_cloud_sect" => "azure_cloud_sect",
+            "market_town" => "emerald_market",
+            "black_wind_stronghold" => "black_wind_bandits",
+            "misty_bamboo_forest" => "beasts",
+            "river_village" => "willow_ford",
+            _ => "undead",
+        };
+        let realm_fallback = reg
+            .biomes
+            .values()
+            .find(|b| b.kind == BiomeKind::Realm && b.spawn_weight > 0)
+            .map(|b| b.id.clone());
+
+        let mut sites = vec![OverworldSite {
+            id: 0,
+            name: start_zone_name.to_string(),
+            kind: start_kind,
+            faction: start_faction.to_string(),
+            biome_id: start_biome_id.to_string(),
+            realm_biome: if start_kind == SiteKind::Village { realm_fallback.clone() } else { None },
+            x: 1,
+            y: 2,
+            danger: if start_kind == SiteKind::SecretRealm { 3 } else { 1 },
+            prosperity: 55,
+            cleared: false,
+            active_event: None,
+            snapshot: None,
+        }];
+
+        let site_specs = [
+            ("Green Bamboo Market", SiteKind::MarketTown, "emerald_market", "market_town", Some("misty_bamboo_forest"), 3, 2, 1, 80),
+            ("Azure Cloud Peaks", SiteKind::Sect, "azure_cloud_sect", "azure_cloud_sect", Some("fallen_immortal_ruins"), 5, 1, 2, 85),
+            ("Black Wind Stronghold", SiteKind::BanditFortress, "black_wind_bandits", "black_wind_stronghold", None, 7, 1, 4, 40),
+            ("Weeping Jade Grotto", SiteKind::SecretRealm, "undead", "weeping_jade_caverns", None, 2, 4, 4, 25),
+            ("Fallen Immortal Ruins", SiteKind::SecretRealm, "undead", "fallen_immortal_ruins", None, 6, 4, 5, 20),
+            ("Misty Bamboo Sea", SiteKind::Wilds, "beasts", "misty_bamboo_forest", None, 4, 3, 3, 45),
+            ("Cloudstep Ferry", SiteKind::Village, "willow_ford", "river_village", Some("weeping_jade_caverns"), 8, 3, 1, 50),
+        ];
+
+        for (i, &(name, kind, faction, biome, realm_b, x, y, danger, pros)) in site_specs.iter().enumerate() {
+            if reg.biomes.contains_key(biome) {
+                sites.push(OverworldSite {
+                    id: (i + 1) as u16,
+                    name: name.to_string(),
+                    kind,
+                    faction: faction.to_string(),
+                    biome_id: biome.to_string(),
+                    realm_biome: realm_b.filter(|r| reg.biomes.contains_key(*r)).map(str::to_string),
+                    x,
+                    y,
+                    danger,
+                    prosperity: pros,
+                    cleared: false,
+                    active_event: None,
+                    snapshot: None,
+                });
+            }
+        }
+
+        // Seed 16 living background Jianghu cultivators across factions & settlements.
+        let mortal_realms: Vec<_> = reg.realm_ladder().into_iter().filter(|r| r.tier == Tier::Mortal).collect();
+        let pool = reg.name_pools.get("jianghu_person");
+        let npc_factions = ["azure_cloud_sect", "emerald_market", "willow_ford", "black_wind_bandits", "jianghu"];
+        let mut npcs = Vec::new();
+        let mut next_npc_id = 1_000_000u64;
+        for i in 0..16u64 {
+            let fac = npc_factions[(i as usize) % npc_factions.len()];
+            let name = pool.map_or_else(|| format!("Cultivator #{i}"), |p| names::generate(p, &mut rng));
+            let max_idx = mortal_realms.len().saturating_sub(1).min(4);
+            let realm_idx = rng.range_inclusive(0, max_idx.max(1) as i32) as usize;
+            let lifespan = mortal_realms.get(realm_idx).map_or(80, |r| r.lifespan);
+            let age = rng.range_inclusive(18, (lifespan * 4 / 5).max(20) as i32) as u32;
+            let site_id = sites
+                .iter()
+                .find(|s| s.faction == fac)
+                .map_or(0, |s| s.id);
+            npcs.push(BackgroundNpc {
+                id: next_npc_id,
+                name,
+                faction: fac.to_string(),
+                site_id,
+                realm_idx,
+                age,
+                lifespan,
+                spouse: None,
+                children: Vec::new(),
+                rival: None,
+                alive: true,
+                titles: Vec::new(),
+            });
+            next_npc_id += 1;
+        }
+
+        let chronicles = vec![ChronicleEntry {
+            day: 1,
+            category: "Era".to_string(),
+            text: format!("A new cycle opens in the Jianghu above {start_zone_name}."),
+        }];
+
+        Self {
+            rng: rng.state(),
+            current_site: 0,
+            last_simulated_day: 0,
+            next_npc_id,
+            day_age_accum: 0,
+            sites,
+            factions,
+            npcs,
+            chronicles,
+            legends: Vec::new(),
+            pending_heavenfall_site: None,
+        }
+    }
+
+    pub fn push_chronicle(&mut self, day: u32, category: impl Into<String>, text: impl Into<String>) {
+        self.chronicles.push(ChronicleEntry { day, category: category.into(), text: text.into() });
+        if self.chronicles.len() > 120 {
+            let overflow = self.chronicles.len() - 120;
+            self.chronicles.drain(0..overflow);
+        }
+    }
+
+    /// 9x5 ASCII regional map for the UI modal (`@` marks player's current site).
+    pub fn overworld_ascii_map(&self) -> Vec<String> {
+        let mut grid = vec![vec!['.'; OVERWORLD_W as usize]; OVERWORLD_H as usize];
+        for s in &self.sites {
+            if s.x >= 0 && s.x < OVERWORLD_W && s.y >= 0 && s.y < OVERWORLD_H {
+                grid[s.y as usize][s.x as usize] = if s.id == self.current_site { '@' } else { s.kind.symbol() };
+            }
+        }
+        grid.into_iter()
+            .map(|row| row.into_iter().map(|c| format!("{c} ")).collect::<String>().trim_end().to_string())
+            .collect()
+    }
+}
+
+/// Hooked in `tick_schedule`: steps `WorldState` whenever `GameTime` crosses into a new day.
+pub fn tick_world_sim(world: &mut World) {
+    let cur_day = (world.resource::<GameTime>().ticks / TICKS_PER_DAY) as u32;
+    let last_day = world.resource::<WorldState>().last_simulated_day;
+    if cur_day > last_day {
+        step_background_days(world, cur_day - last_day);
+    }
+}
+
+/// Record conquering the current site's guardian in Jianghu chronicles & legends.
+pub fn record_realm_conquest(world: &mut World, guardian_name: &str) {
+    let day = (world.resource::<GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
+    let hero = world
+        .iter_entities()
+        .find(|e| e.contains::<DirectPlayerControl>())
+        .and_then(|e| e.get::<DisplayName>().map(|n| n.0.clone()))
+        .unwrap_or_else(|| "A nameless wanderer".to_string());
+    let mut ws = world.resource_mut::<WorldState>();
+    let cur = ws.current_site;
+    let site_name = ws.sites.get(cur as usize).map_or_else(|| "a secret realm".to_string(), |s| s.name.clone());
+    if let Some(site) = ws.sites.get_mut(cur as usize) {
+        site.cleared = true;
+    }
+    let msg = format!("{hero} slew {guardian_name} and conquered {site_name}!");
+    ws.legends.push(format!("Day {day}: {msg}"));
+    ws.push_chronicle(day, "Conquest", msg);
+}
+
+/// Simulate `days` of off-screen Jianghu life: NPC cultivation/aging/marriages/children/feuds,
+/// trade caravans, faction wars, tournaments, beast tides, secret realms, and heavenfall.
+pub fn step_background_days(world: &mut World, days: u32) {
+    if days == 0 {
+        return;
+    }
+    let reg = world.resource::<ContentRegistry>().clone();
+    let mortal_realms: Vec<(String, u32)> = reg
+        .realm_ladder()
+        .into_iter()
+        .filter(|r| r.tier == Tier::Mortal)
+        .map(|r| (r.name.clone(), r.lifespan))
+        .collect();
+    let name_pool = reg.name_pools.get("jianghu_person").cloned();
+    let cur_tick = world.resource::<GameTime>().ticks;
+
+    let mut announcements: Vec<String> = Vec::new();
+    {
+        let mut ws = world.resource_mut::<WorldState>();
+        let mut rng = SimRng::from_state(ws.rng);
+        // Simulate in bounded chunks so long seclusion stays fast while aging accurately.
+        let chunks = days.min(60);
+        let chunk_days = (days / chunks).max(1);
+        let mut rem_days = days;
+
+        while rem_days > 0 {
+            let d = rem_days.min(chunk_days);
+            rem_days -= d;
+            ws.last_simulated_day += d;
+            let day_num = ws.last_simulated_day + 1;
+            ws.day_age_accum += d;
+            let aged_years = ws.day_age_accum / 30;
+            ws.day_age_accum %= 30;
+
+            // 1. Living NPCs cultivate, age, marry, reproduce, feud, or die.
+            let mut newborns: Vec<BackgroundNpc> = Vec::new();
+            let npc_snapshot: Vec<(u64, String, u16, usize, bool, Option<u64>)> = ws
+                .npcs
+                .iter()
+                .map(|n| (n.id, n.faction.clone(), n.site_id, n.realm_idx, n.alive, n.spouse))
+                .collect();
+
+            for i in 0..ws.npcs.len() {
+                if !ws.npcs[i].alive {
+                    continue;
+                }
+                if aged_years > 0 {
+                    ws.npcs[i].age = ws.npcs[i].age.saturating_add(aged_years);
+                }
+                if ws.npcs[i].age >= ws.npcs[i].lifespan {
+                    ws.npcs[i].alive = false;
+                    let name = ws.npcs[i].name.clone();
+                    let age = ws.npcs[i].age;
+                    let fac = ws.npcs[i].faction.clone();
+                    ws.push_chronicle(day_num, "Passing", format!("{name} of {fac} passed away peacefully at age {age}."));
+                    continue;
+                }
+
+                // Cultivation breakthrough chance (higher if years passed or daily roll hits).
+                if rng.chance(if aged_years > 0 { 22 } else { 4 })
+                    && ws.npcs[i].realm_idx + 1 < mortal_realms.len().min(6)
+                {
+                    ws.npcs[i].realm_idx += 1;
+                    let (rname, new_life) = &mortal_realms[ws.npcs[i].realm_idx];
+                    ws.npcs[i].lifespan = *new_life;
+                    let nname = ws.npcs[i].name.clone();
+                    if ws.npcs[i].realm_idx >= 3 {
+                        ws.push_chronicle(day_num, "Breakthrough", format!("{nname} reached {rname}!"));
+                    }
+                }
+
+                // Marriage among unmarried adults in friendly/same factions.
+                if ws.npcs[i].spouse.is_none()
+                    && ws.npcs[i].age >= 20
+                    && rng.chance(if aged_years > 0 { 16 } else { 2 })
+                {
+                    let my_id = ws.npcs[i].id;
+                    let my_fac = ws.npcs[i].faction.clone();
+                    if let Some(&(partner_id, ..)) = npc_snapshot.iter().find(|&&(oid, ref ofac, _, _, alive, sp)| {
+                        oid != my_id && alive && sp.is_none() && (ofac == &my_fac || my_fac == "jianghu")
+                    }) && let Some(p_idx) = ws.npcs.iter().position(|n| n.id == partner_id && n.spouse.is_none())
+                    {
+                        ws.npcs[i].spouse = Some(partner_id);
+                        ws.npcs[p_idx].spouse = Some(my_id);
+                        let n1 = ws.npcs[i].name.clone();
+                        let n2 = ws.npcs[p_idx].name.clone();
+                        ws.push_chronicle(day_num, "Marriage", format!("{n1} and {n2} pledged dao companionship."));
+                    }
+                }
+
+                // Births for married cultivators below cap.
+                if ws.npcs[i].spouse.is_some()
+                    && ws.npcs[i].children.len() < 2
+                    && ws.npcs.len() + newborns.len() < 40
+                    && rng.chance(if aged_years > 0 { 20 } else { 2 })
+                {
+                    let cid = ws.next_npc_id;
+                    ws.next_npc_id += 1;
+                    let cname = name_pool
+                        .as_ref()
+                        .map_or_else(|| format!("Disciple #{cid}"), |p| names::generate(p, &mut rng));
+                    let parent_name = ws.npcs[i].name.clone();
+                    let fac = ws.npcs[i].faction.clone();
+                    let site = ws.npcs[i].site_id;
+                    ws.npcs[i].children.push(cid);
+                    newborns.push(BackgroundNpc {
+                        id: cid,
+                        name: cname.clone(),
+                        faction: fac,
+                        site_id: site,
+                        realm_idx: 0,
+                        age: 1,
+                        lifespan: mortal_realms.first().map_or(75, |r| r.1),
+                        spouse: None,
+                        children: Vec::new(),
+                        rival: None,
+                        alive: true,
+                        titles: Vec::new(),
+                    });
+                    ws.push_chronicle(day_num, "Birth", format!("{parent_name} welcomed a child, {cname}."));
+                }
+            }
+            ws.npcs.extend(newborns);
+
+            // Jianghu feuds & blood duels among living rivals.
+            if rng.chance(if aged_years > 0 { 30 } else { 5 }) {
+                let living: Vec<usize> = ws.npcs.iter().enumerate().filter(|(_, n)| n.alive).map(|(idx, _)| idx).collect();
+                if living.len() >= 2 {
+                    let a_idx = living[rng.range_inclusive(0, (living.len() - 1) as i32) as usize];
+                    let a_fac = ws.npcs[a_idx].faction.clone();
+                    if let Some(&b_idx) = living.iter().find(|&&idx| ws.npcs[idx].faction != a_fac) {
+                        let a_id = ws.npcs[a_idx].id;
+                        let b_id = ws.npcs[b_idx].id;
+                        let b_fac = ws.npcs[b_idx].faction.clone();
+                        ws.npcs[a_idx].rival = Some(b_id);
+                        ws.npcs[b_idx].rival = Some(a_id);
+                        if let Some(f) = ws.factions.get_mut(&a_fac) {
+                            *f.grudges.entry(b_fac.clone()).or_insert(0) += 8;
+                        }
+                        if rng.chance(35) {
+                            let (win_i, lose_i) = if (ws.npcs[a_idx].realm_idx, ws.npcs[a_idx].age) >= (ws.npcs[b_idx].realm_idx, ws.npcs[b_idx].age) {
+                                (a_idx, b_idx)
+                            } else {
+                                (b_idx, a_idx)
+                            };
+                            ws.npcs[lose_i].alive = false;
+                            let wname = ws.npcs[win_i].name.clone();
+                            let lname = ws.npcs[lose_i].name.clone();
+                            ws.push_chronicle(day_num, "Feud", format!("{wname} slew rival {lname} in a Jianghu blood duel!"));
+                        }
+                    }
+                }
+            }
+
+            // 2. Trade caravans & faction rivalry / wars.
+            let faction_ids: Vec<String> = ws.factions.keys().cloned().collect();
+            for fid in &faction_ids {
+                let goal = ws.factions[fid].goal;
+                match goal {
+                    FactionGoal::WealthAndTrade => {
+                        ws.factions.get_mut(fid).unwrap().wealth += 2 * d as i32;
+                    }
+                    FactionGoal::Plunder => {
+                        if let Some(target) = faction_ids
+                            .iter()
+                            .find(|o| *o != fid && ws.factions[*o].goal == FactionGoal::WealthAndTrade)
+                            .cloned()
+                            && rng.chance(20)
+                        {
+                            let w = ws.factions[&target].wealth.min(5);
+                            ws.factions.get_mut(&target).unwrap().wealth -= w;
+                            ws.factions.get_mut(fid).unwrap().wealth += w;
+                            *ws.factions.get_mut(&target).unwrap().grudges.entry(fid.clone()).or_insert(0) += 6;
+                        }
+                    }
+                    _ => {
+                        ws.factions.get_mut(fid).unwrap().power += (rng.range_inclusive(0, 1)) * d as i32;
+                    }
+                }
+            }
+
+            // Escalate grudges into wars or resolve ongoing wars.
+            for i in 0..faction_ids.len() {
+                for j in (i + 1)..faction_ids.len() {
+                    let a = &faction_ids[i];
+                    let b = &faction_ids[j];
+                    let grudge = ws.factions[a].grudges.get(b).copied().unwrap_or(0)
+                        + ws.factions[b].grudges.get(a).copied().unwrap_or(0);
+                    let at_war = ws.factions[a].wars.contains(b);
+                    if !at_war && grudge >= 90 && rng.chance(15) {
+                        ws.factions.get_mut(a).unwrap().wars.insert(b.clone());
+                        ws.factions.get_mut(b).unwrap().wars.insert(a.clone());
+                        let na = ws.factions[a].name.clone();
+                        let nb = ws.factions[b].name.clone();
+                        let text = format!("War erupts between {na} and {nb}!");
+                        ws.push_chronicle(day_num, "War", text.clone());
+                        announcements.push(format!("Rumor from the Jianghu: {text}"));
+                    } else if at_war {
+                        let pa = ws.factions[a].power;
+                        let pb = ws.factions[b].power;
+                        if rng.chance(50) {
+                            ws.factions.get_mut(b).unwrap().power = (pb - 3).max(5);
+                        } else {
+                            ws.factions.get_mut(a).unwrap().power = (pa - 3).max(5);
+                        }
+                        if rng.chance(12) {
+                            ws.factions.get_mut(a).unwrap().wars.remove(b);
+                            ws.factions.get_mut(b).unwrap().wars.remove(a);
+                            let na = ws.factions[a].name.clone();
+                            let nb = ws.factions[b].name.clone();
+                            ws.push_chronicle(day_num, "Truce", format!("{na} and {nb} exhaust their banners and sign a truce."));
+                        }
+                    }
+                }
+            }
+
+            // 3. World Events: Secret Realm Opening, Sword Tournament, Beast Tide, Heavenfall.
+            let event_roll = rng.range_inclusive(1, 100);
+            if event_roll <= 12 {
+                // Sword Tournament at Azure Cloud Sect (or living elite).
+                let best = ws
+                    .npcs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, n)| n.alive)
+                    .max_by_key(|(_, n)| (n.realm_idx, n.age))
+                    .map(|(idx, _)| idx);
+                if let Some(idx) = best {
+                    let champ = ws.npcs[idx].name.clone();
+                    let title = format!("Blade Laureate (Day {day_num})");
+                    if !ws.npcs[idx].titles.contains(&title) {
+                        ws.npcs[idx].titles.push(title);
+                    }
+                    let msg = format!("{champ} claimed first seat at the Azure Cloud Sword Assembly!");
+                    ws.legends.push(msg.clone());
+                    ws.push_chronicle(day_num, "Tournament", msg.clone());
+                    announcements.push(format!("Jianghu tidings: {msg}"));
+                }
+            } else if event_roll <= 22 && !ws.sites.is_empty() {
+                // Secret Realm surges with qi.
+                let realm_sites: Vec<usize> = ws
+                    .sites
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, s)| matches!(s.kind, SiteKind::SecretRealm | SiteKind::Wilds))
+                    .map(|(i, _)| i)
+                    .collect();
+                if !realm_sites.is_empty() {
+                    let pick = rng.range_inclusive(0, (realm_sites.len() - 1) as i32) as usize;
+                    let idx = realm_sites[pick];
+                    let sname = ws.sites[idx].name.clone();
+                    ws.sites[idx].active_event = Some("Spirit Tide Opening".to_string());
+                    let msg = format!("Primordial qi erupts above {sname}; treasure seekers gather!");
+                    ws.push_chronicle(day_num, "Secret Realm", msg.clone());
+                    announcements.push(format!("Jianghu tidings: {msg}"));
+                }
+            } else if event_roll <= 32 && !ws.sites.is_empty() {
+                // Beast Tide!
+                let settled: Vec<usize> = ws
+                    .sites
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, s)| matches!(s.kind, SiteKind::Village | SiteKind::MarketTown | SiteKind::Sect))
+                    .map(|(i, _)| i)
+                    .collect();
+                if !settled.is_empty() {
+                    let pick = rng.range_inclusive(0, (settled.len() - 1) as i32) as usize;
+                    let idx = settled[pick];
+                    let sname = ws.sites[idx].name.clone();
+                    ws.sites[idx].prosperity = (ws.sites[idx].prosperity - 6).max(10);
+                    ws.sites[idx].active_event = Some("Beast Tide".to_string());
+                    let msg = format!("A Beast Tide battered the outer wards of {sname}.");
+                    ws.push_chronicle(day_num, "Beast Tide", msg.clone());
+                    announcements.push(format!("Warning along the roads: {msg}"));
+                }
+            } else if event_roll <= 38 && ws.sites.len() > 1 {
+                // Heavenfall: a star-iron shard falls from the Nine Heavens!
+                let idx = rng.range_inclusive(0, (ws.sites.len() - 1) as i32) as usize;
+                let sid = ws.sites[idx].id;
+                let sname = ws.sites[idx].name.clone();
+                ws.pending_heavenfall_site = Some(sid);
+                ws.sites[idx].active_event = Some("Heavenfall Crater".to_string());
+                let msg = format!("A blazing fragment from the heavens crashed near {sname}!");
+                ws.legends.push(msg.clone());
+                ws.push_chronicle(day_num, "Heavenfall", msg.clone());
+                announcements.push(format!("A streak of cold starlight cleaves the sky toward {sname}!"));
+            }
+        }
+        ws.rng = rng.state();
+    }
+
+    // Cap noisy spam in real-time log while keeping recent rumors visible.
+    if let Some(note) = announcements.into_iter().last() {
+        push_log(world, note);
+    } else {
+        let _ = cur_tick;
+    }
+}
+
+impl Simulation {
+    pub fn world_state(&self) -> &WorldState {
+        self.world().resource::<WorldState>()
+    }
+
+    pub fn overworld_ascii_map(&self) -> Vec<String> {
+        self.world().resource::<WorldState>().overworld_ascii_map()
+    }
+
+    /// Travel across the Jianghu overworld to `site_id`, preserving companions, inventory, and
+    /// frozen site state while advancing off-screen world days.
+    pub fn travel_to_site(&mut self, site_id: u16) -> Result<String, String> {
+        if let Some(hostile) = self.player().and_then(|p| crate::cultivation::hostile_in_view(self.world_mut(), p)) {
+            return Err(format!("Cannot travel the Jianghu with {hostile} nearby!"));
+        }
+        let (cur_id, dist_days, target_exists, site_name, biome_id, realm_biome, kind) = {
+            let ws = self.world().resource::<WorldState>();
+            let cur_id = ws.current_site;
+            if cur_id == site_id {
+                return Err("You are already here.".to_string());
+            }
+            let Some(dst) = ws.sites.get(site_id as usize) else {
+                return Err("Unknown Jianghu destination.".to_string());
+            };
+            let cur = &ws.sites[cur_id as usize];
+            let dist = (cur.x - dst.x).abs().max((cur.y - dst.y).abs()).max(1) as u32;
+            (cur_id, dist, true, dst.name.clone(), dst.biome_id.clone(), dst.realm_biome.clone(), dst.kind)
+        };
+        let _ = target_exists;
+
+        // 1. Freeze current site (all non-traveller entities + Dungeon + active floor).
+        let world = self.world_mut();
+        let player = world
+            .query_filtered::<(Entity, &StableId), With<DirectPlayerControl>>()
+            .iter(world)
+            .min_by_key(|(_, id)| **id)
+            .map(|(e, _)| e)
+            .ok_or("No traveller under your control.")?;
+        let leader_id = world.get::<StableId>(player).map(|id| id.0);
+        let companions: Vec<Entity> = world
+            .query_filtered::<(Entity, &Companion), Without<Dead>>()
+            .iter(world)
+            .filter(|(_, c)| Some(c.leader) == leader_id)
+            .map(|(e, _)| e)
+            .collect();
+
+        let mut travellers = BTreeSet::from([player]);
+        for member in std::iter::once(player).chain(companions.iter().copied()) {
+            travellers.insert(member);
+            if let Some(inv) = world.get::<Inventory>(member) {
+                travellers.extend(inv.items.iter().copied());
+            }
+            if let Some(body) = world.get::<Body>(member) {
+                travellers.extend(body.equipped());
+            }
+        }
+        let mut staying: Vec<(u64, Entity)> = world
+            .query::<(Entity, &StableId)>()
+            .iter(world)
+            .filter(|(e, _)| !travellers.contains(e))
+            .map(|(e, id)| (id.0, e))
+            .collect();
+        staying.sort();
+        let active_entities: Vec<EntitySave> = staying.iter().map(|(id, e)| save_entity(world, *id, *e)).collect();
+        for (_, e) in &staying {
+            world.despawn(*e);
+        }
+        let old_map = world.resource::<TileMap>().clone();
+        let active_explored = tileset_rows(&world.resource::<PlayerVision>().explored, &old_map);
+        let active_surfaces = std::mem::take(&mut *world.resource_mut::<SurfaceMap>());
+        let old_dungeon = world.resource::<Dungeon>().clone();
+        let snap = SiteSnapshot {
+            biome: world.resource::<ActiveBiome>().0.clone(),
+            zone_name: world.resource::<ZoneName>().0.clone(),
+            dungeon: old_dungeon,
+            active_map: old_map.to_ascii(),
+            active_explored,
+            active_entities,
+            active_surfaces,
+        };
+        let restored = {
+            let mut ws = world.resource_mut::<WorldState>();
+            ws.sites[cur_id as usize].snapshot = Some(snap);
+            ws.current_site = site_id;
+            ws.sites[site_id as usize].snapshot.take()
+        };
+
+        // 2. Advance travel days in world time & background simulation.
+        self.world_mut().resource_mut::<GameTime>().ticks += dist_days as u64 * TICKS_PER_DAY;
+        step_background_days(self.world_mut(), dist_days);
+
+        // 3. Restore destination site snapshot or generate a deterministic fresh site.
+        let (map, explored) = match restored {
+            Some(snap) => {
+                let rows: Vec<&str> = snap.active_map.iter().map(String::as_str).collect();
+                let map = TileMap::from_ascii(&rows);
+                let explored = rows_to_tileset(&snap.active_explored, &map);
+                let w = self.world_mut();
+                w.insert_resource(ActiveBiome(snap.biome));
+                w.insert_resource(ZoneName(snap.zone_name));
+                w.insert_resource(snap.dungeon);
+                w.insert_resource(map.clone());
+                w.insert_resource(snap.active_surfaces);
+                spawn_entities(w, &snap.active_entities);
+                (map, explored)
+            }
+            None => {
+                let reg = self.content().clone();
+                let biome = reg
+                    .biomes
+                    .get(&biome_id)
+                    .cloned()
+                    .ok_or_else(|| format!("Unknown biome `{biome_id}`"))?;
+                let mut biomes = vec![biome_id.clone(); if realm_biome.is_some() { 1 } else { biome.floors.max(1) as usize }];
+                let mut zone_names = vec![site_name.clone(); biomes.len()];
+                if let Some(rb_id) = &realm_biome
+                    && let Some(rb) = reg.biomes.get(rb_id)
+                {
+                    let n = rb.floors.max(1) as usize;
+                    biomes.extend(std::iter::repeat_n(rb_id.clone(), n));
+                    zone_names.extend(std::iter::repeat_n(rb.name.clone(), n));
+                }
+                let total = biomes.len().min(u8::MAX as usize) as u8;
+                let site_offset = (site_id as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                let site_seed = self.seed() ^ site_offset;
+                let layout = floor_layout(&biome, site_seed, 0, total);
+                {
+                    let w = self.world_mut();
+                    w.insert_resource(ActiveBiome(biome_id.clone()));
+                    w.insert_resource(ZoneName(site_name.clone()));
+                    w.insert_resource(Dungeon {
+                        floor: 0,
+                        total,
+                        cleared: false,
+                        stored: Vec::new(),
+                        biomes,
+                        zone_names,
+                        seed_offset: site_offset,
+                    });
+                    w.insert_resource(layout.map.clone());
+                }
+                self.populate_floor(&biome, &layout, 0, total).map_err(|e| format!("{e}"))?;
+                let explored = TileSet::for_map(&layout.map);
+                (layout.map, explored)
+            }
+        };
+
+        // 4. Land player & companions cleanly near entrance / stairs up, plus Heavenfall shards.
+        let entrance = map
+            .find(Tile::StairsUp)
+            .or_else(|| map.iter().find(|(_, t)| t.is_walkable()).map(|(p, _)| p))
+            .unwrap_or_default();
+        let mut unplaced: Vec<Entity> = std::iter::once(player).chain(companions.iter().copied()).collect();
+        let landing = self.nearest_free_cell_except(entrance, &unplaced).unwrap_or(entrance);
+        unplaced.retain(|e| *e != player);
+        if let Ok(mut e) = self.world_mut().get_entity_mut(player) {
+            e.insert((landing, AutoTravel(None), Intent(None)));
+            e.remove::<Meditating>();
+            e.remove::<crate::explore::AutoExplore>();
+        }
+        for member in companions {
+            let spot = self.nearest_free_cell_except(landing, &unplaced).unwrap_or(landing);
+            unplaced.retain(|e| *e != member);
+            if let Ok(mut e) = self.world_mut().get_entity_mut(member) {
+                e.insert((spot, AutoTravel(None), Intent(None)));
+            }
+        }
+        {
+            let mut vision = self.world_mut().resource_mut::<PlayerVision>();
+            vision.explored = explored;
+            vision.visible = TileSet::for_map(&map);
+        }
+
+        // Check for waiting Heavenfall meteor treasures!
+        let heavenfall_here = {
+            let mut ws = self.world_mut().resource_mut::<WorldState>();
+            if ws.pending_heavenfall_site == Some(site_id) {
+                ws.pending_heavenfall_site = None;
+                ws.sites[site_id as usize].active_event = None;
+                true
+            } else {
+                false
+            }
+        };
+        if heavenfall_here {
+            let _ = self.spawn_item("spirit_iron_ore", landing);
+            let _ = self.spawn_item("earth_fire_essence", landing);
+            let _ = self.spawn_item("mid_spirit_stone", landing);
+            push_log(
+                self.world_mut(),
+                "A smoking star-iron crater lies nearby — fallen heavenly ore glitters in the ash!",
+            );
+        }
+
+        self.refresh_vision();
+        self.push_replay(crate::save::ReplayCommand::TravelSite(site_id));
+        let msg = format!(
+            "After {dist_days} day(s) on the road, you arrive at {site_name} ({}).",
+            kind.label()
+        );
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+}

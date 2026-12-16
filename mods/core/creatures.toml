@@ -264,3 +264,99 @@ carry_capacity = 40.0
 equipment = [{ item = "notched_dao", chance = 50 }]
 inventory = [{ item = "whetstone" }, { item = "bronze_prosthetic_arm", chance = 40 }, { item = "spirit_iron_ore", chance = 60 }, { item = "bronze_pill_furnace", chance = 35 }]
 insight = 2
+
+[[creature]]
+id = "sect_disciple"
+name = "Azure Cloud disciple"
+description = "An outer disciple in pale cloud-hemmed robes practicing sword postures."
+glyph = "d"
+sprite = "wanderer"
+palette_index = 30
+max_hp = 26
+speed = 105
+damage = [2, 4]
+accuracy = 78
+sight_radius = 9
+faction = "azure_cloud_sect"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [16, 30]
+carry_capacity = 35.0
+realm = "qi_condensation"
+method = "rustic_breathing"
+techniques = ["sword_qi"]
+equipment = [{ item = "spirit_iron_jian", chance = 65 }, { item = "padded_robe" }]
+inventory = [{ item = "qi_gathering_pill", chance = 45 }, { item = "spirit_stone", chance = 60 }]
+insight = 5
+
+[[creature]]
+id = "sect_elder"
+name = "Azure Cloud elder"
+description = "A white-browed inner hall elder whose gaze weighs every visitor's bone-age and dao heart."
+glyph = "E"
+sprite = "village_elder"
+palette_index = 29
+max_hp = 48
+speed = 105
+damage = [3, 6]
+accuracy = 84
+sight_radius = 10
+faction = "azure_cloud_sect"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [55, 110]
+carry_capacity = 45.0
+realm = "foundation_establishment"
+method = "azure_cloud_sutra"
+techniques = ["sword_qi", "cloud_step"]
+equipment = [{ item = "spirit_iron_jian" }, { item = "padded_robe" }]
+inventory = [{ item = "heaven_opening_pill", chance = 40 }, { item = "mid_spirit_stone", chance = 50 }]
+insight = 12
+
+[[creature]]
+id = "bandit_chief"
+name = "Black Wind Sabre Lord"
+description = "The scarred chieftain of Black Wind Stronghold, a fallen rogue cultivator with blood on his steel."
+glyph = "B"
+sprite = "jackal_bandit"
+palette_index = 26
+max_hp = 52
+speed = 102
+damage = [3, 8]
+accuracy = 80
+sight_radius = 9
+faction = "black_wind_bandits"
+ai = "hostile"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [28, 48]
+carry_capacity = 45.0
+realm = "qi_condensation"
+method = "blood_furnace_art"
+techniques = ["iron_palm"]
+tags = ["guardian"]
+equipment = [{ item = "notched_dao" }, { item = "padded_robe" }]
+inventory = [{ item = "mid_spirit_stone" }, { item = "earth_fire_essence", chance = 70 }]
+insight = 16
+
+[[creature]]
+id = "elder_spirit_boar"
+name = "Iron-Tusk Spirit Boar"
+description = "A mossy sovereign beast of the deep bamboo sea whose curved tusks cleave spirit iron."
+glyph = "Z"
+sprite = "bronze_spider"
+palette_index = 28
+max_hp = 54
+speed = 95
+damage = [4, 8]
+accuracy = 78
+sight_radius = 7
+faction = "beasts"
+ai = "hostile"
+body = "quadruped"
+armor = 2
+tags = ["guardian"]
+inventory = [{ item = "beast_core" }, { item = "blood_ginseng" }]
+insight = 18

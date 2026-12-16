@@ -208,3 +208,208 @@ height = 34
 max_rooms = 7
 room_min_size = 3
 room_max_size = 6
+
+[[biome]]
+id = "market_town"
+name = "Green Bamboo Market"
+kind = "settlement"
+description = "A noisy river-bend bazaar of tea stalls, apothecaries, and caravan banners beneath drifting willow smoke."
+leads_to = ["misty_bamboo_forest", "weeping_jade_caverns"]
+palette = [
+  "#0f1312", "#18201e", "#222c2a", "#2d3a37", "#3a4945", "#485954", "#576b65", "#677e77",
+  "#382e24", "#4a3d2f", "#5e4e3c", "#74614a", "#8b755a", "#a38b6b", "#bca380", "#d4bd98",
+  "#2a5232", "#3a6b41", "#4b8551", "#60a163", "#7bbd79", "#9ed695", "#c2ebba", "#eaf7dd",
+  "#6e2b27", "#943e34", "#bc5942", "#df794f", "#eba45d", "#f5cf70", "#82ccd9", "#fcf5e1",
+]
+spawn_weight = 0
+creatures_per_room = [1, 2]
+items_per_room = [0, 1]
+place_name_pool = "village_place"
+floors = 1
+spawns = [
+  { creature = "villager", weight = 4 },
+  { creature = "herbalist", weight = 2 },
+  { creature = "blacksmith", weight = 2 },
+  { creature = "sect_disciple", weight = 2 },
+]
+loot = [
+  { item = "copper_cash", weight = 4 },
+  { item = "spirit_stone", weight = 2 },
+  { item = "meat_bun", weight = 2 },
+  { item = "whetstone", weight = 1 },
+  { item = "storage_pouch", weight = 1 },
+]
+
+[biome.roles]
+floor = 17
+floor_alt = 18
+wall = 11
+floor_remembered = 3
+wall_remembered = 5
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 29
+ui_danger = 26
+
+[biome.map]
+style = "village"
+width = 58
+height = 36
+max_rooms = 8
+room_min_size = 4
+room_max_size = 6
+
+[[biome]]
+id = "azure_cloud_sect"
+name = "Azure Cloud Peaks"
+kind = "settlement"
+description = "Stone courtyards and white-pine pavilions perched above swirling sea-clouds."
+leads_to = ["fallen_immortal_ruins", "weeping_jade_caverns"]
+palette = [
+  "#0c1118", "#141d29", "#1d293b", "#27374e", "#334662", "#405778", "#4e698f", "#5e7da6",
+  "#2e343d", "#3d4551", "#4f5968", "#637082", "#78879c", "#8fa0b5", "#a9b9cc", "#c7d4e3",
+  "#264d47", "#346960", "#44857a", "#58a396", "#72bfb1", "#96d9cc", "#bfede4", "#e6faf6",
+  "#5e2430", "#873342", "#b34857", "#d9666f", "#e69a5a", "#f2cb68", "#8cd8eb", "#f7f9fc",
+]
+spawn_weight = 0
+creatures_per_room = [1, 2]
+items_per_room = [0, 1]
+place_name_pool = "village_place"
+floors = 1
+spawns = [
+  { creature = "sect_disciple", weight = 5 },
+  { creature = "sect_elder", weight = 1 },
+  { creature = "herbalist", weight = 1 },
+  { creature = "blacksmith", weight = 1 },
+]
+loot = [
+  { item = "spirit_stone", weight = 3 },
+  { item = "qi_gathering_pill", weight = 2 },
+  { item = "sword_qi_scroll", weight = 1 },
+  { item = "spirit_array_flag", weight = 1 },
+]
+
+[biome.roles]
+floor = 9
+floor_alt = 10
+wall = 12
+floor_remembered = 2
+wall_remembered = 4
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 29
+ui_danger = 27
+
+[biome.map]
+style = "village"
+width = 58
+height = 36
+max_rooms = 8
+room_min_size = 4
+room_max_size = 6
+
+[[biome]]
+id = "black_wind_stronghold"
+name = "Black Wind Stronghold"
+description = "Timber palisades and scorched stone barracks reeking of blood wine and stolen spirit ore."
+palette = [
+  "#0f0a0b", "#1c1214", "#291b1d", "#382528", "#472f33", "#573b40", "#69484e", "#7c565d",
+  "#2c2623", "#3b332f", "#4d433d", "#60544c", "#74665d", "#89796e", "#9f8e82", "#b8a69a",
+  "#384526", "#4b5c32", "#607540", "#789050", "#93ab64", "#b2c780", "#d1e0a3", "#edf5cc",
+  "#661717", "#912320", "#bf342b", "#e3523d", "#eb8a46", "#f5c256", "#7cbcc9", "#faefd9",
+]
+spawn_weight = 0
+creatures_per_room = [1, 2]
+items_per_room = [0, 2]
+place_name_pool = "ruin_zone"
+floors = 2
+guardian = "bandit_chief"
+spawns = [
+  { creature = "jackal_bandit", weight = 5 },
+  { creature = "bronze_spider", weight = 1 },
+]
+loot = [
+  { item = "copper_cash", weight = 3 },
+  { item = "notched_dao", weight = 2 },
+  { item = "spirit_stone", weight = 2 },
+  { item = "spirit_iron_ore", weight = 2 },
+  { item = "earth_fire_essence", weight = 1 },
+  { item = "minor_healing_pill", weight = 1 },
+]
+
+[biome.roles]
+floor = 9
+floor_alt = 10
+wall = 11
+floor_remembered = 2
+wall_remembered = 4
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 29
+ui_danger = 27
+
+[biome.map]
+width = 60
+height = 38
+max_rooms = 10
+room_min_size = 4
+room_max_size = 9
+
+[[biome]]
+id = "misty_bamboo_forest"
+name = "Misty Bamboo Sea"
+description = "Emerald stalks sigh in spirit fog while ancient spirit beasts guard luminous herb hollows."
+palette = [
+  "#09120d", "#111f17", "#182c20", "#213a2a", "#2b4936", "#365943", "#426b51", "#4f7e60",
+  "#263329", "#344537", "#435947", "#546f59", "#67856d", "#7c9c82", "#94b59a", "#b2cfba",
+  "#1c5228", "#277035", "#358f45", "#48ad58", "#65ca72", "#8be092", "#b8f0b8", "#e6fce6",
+  "#5e2128", "#872f38", "#b54148", "#db5d5a", "#e69453", "#f2c65e", "#7bd6cf", "#f5fae6",
+]
+spawn_weight = 0
+creatures_per_room = [0, 2]
+items_per_room = [0, 2]
+place_name_pool = "cavern_zone"
+floors = 2
+guardian = "elder_spirit_boar"
+spawns = [
+  { creature = "lantern_moth", weight = 4 },
+  { creature = "bronze_spider", weight = 2 },
+]
+loot = [
+  { item = "lingzhi", weight = 3 },
+  { item = "blood_ginseng", weight = 3 },
+  { item = "frost_lotus", weight = 2 },
+  { item = "spirit_herb_seed", weight = 2 },
+  { item = "spirit_stone", weight = 1 },
+  { item = "beast_contract_talisman", weight = 1 },
+]
+
+[biome.roles]
+floor = 9
+floor_alt = 10
+wall = 17
+floor_remembered = 2
+wall_remembered = 4
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 29
+ui_danger = 27
+
+[biome.map]
+width = 60
+height = 38
+max_rooms = 10
+room_min_size = 4
+room_max_size = 9

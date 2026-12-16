@@ -21,6 +21,7 @@ pub const INV_PADDING: f32 = 10.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelKind {
     FamilyTree,
+    Chronicles,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -76,6 +77,9 @@ pub enum MenuCommand {
     OpenCrafting,
     BeginInscribe(Entity),
     BeginSocket(Entity),
+    OpenOverworld,
+    TravelSite(u16),
+    OpenChronicles,
     Close,
 }
 
@@ -253,7 +257,7 @@ pub struct ModalSnapshot {
     pub footer: String,
 }
 
-pub const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjkl / numpad   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Tech: 1-9   Stairs: > <   Explore: o   Collect: p   Menu: Esc";
+pub const HELP_NORMAL: &str = "Move: WASD+QEZC/arrows   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Overworld: Tab   Chronicles: F7   Tech: 1-9   Menu: Esc";
 pub const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 pub const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
 pub const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";
@@ -689,6 +693,38 @@ pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
             }
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::Chronicles => {
+            let ws = game.sim.world_state();
+            let title = format!("The Jianghu — Day {} (F7 / Esc to close)", ws.last_simulated_day + 1);
+            let mut lines = vec![("Overworld Map (@ = you, V = Village, M = Market, S = Sect, B = Stronghold, R = Realm, W = Wilds):".to_string(), highlight)];
+            for row in ws.overworld_ascii_map() {
+                lines.push((format!("  {row}"), text));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Regional Powers & Wars:".to_string(), highlight));
+            for f in ws.factions.values() {
+                let wars = if f.wars.is_empty() {
+                    String::new()
+                } else {
+                    format!(" [WAR: {}]", f.wars.iter().cloned().collect::<Vec<_>>().join(", "))
+                };
+                let slot = if f.wars.is_empty() { text } else { danger };
+                lines.push((format!("  {} — Power {}, Wealth {}{wars}", f.name, f.power, f.wealth), slot));
+            }
+            if !ws.legends.is_empty() {
+                lines.push((String::new(), text));
+                lines.push(("Hall of Legends:".to_string(), highlight));
+                for leg in ws.legends.iter().rev().take(6) {
+                    lines.push((format!("  * {leg}"), highlight));
+                }
+            }
+            lines.push((String::new(), text));
+            lines.push(("Recent Jianghu Chronicles:".to_string(), highlight));
+            for c in ws.chronicles.iter().rev().take(12) {
+                lines.push((format!("  [Day {} · {}] {}", c.day, c.category, c.text), dim));
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 
@@ -765,6 +801,8 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             }
             items.push(MenuItem::new("Character profile... (f)", MenuCommand::OpenProfile(player.entity)));
             items.push(MenuItem::new("Clan & family tree... (t)", MenuCommand::OpenFamilyTree));
+            items.push(MenuItem::new("Jianghu overworld... (Tab)", MenuCommand::OpenOverworld));
+            items.push(MenuItem::new("Jianghu chronicles & map... (F7)", MenuCommand::OpenChronicles));
             items.push(MenuItem::new("Inventory... (i)", MenuCommand::OpenInventory));
             items.push(MenuItem::new("Cultivation... (v)", MenuCommand::OpenCultivation));
             items.push(MenuItem::new("Craft & refine... (r)", MenuCommand::OpenCrafting));
@@ -877,6 +915,8 @@ pub fn system_menu(game: &mut Game) -> Vec<MenuItem> {
     }
     items.push(MenuItem::new("New world (F5)", MenuCommand::NewWorld));
     if !dead {
+        items.push(MenuItem::new("Jianghu overworld (Tab)", MenuCommand::OpenOverworld));
+        items.push(MenuItem::new("Jianghu chronicles & map (F7)", MenuCommand::OpenChronicles));
         items.push(MenuItem::new("Clan & family tree (t)", MenuCommand::OpenFamilyTree));
         items.push(MenuItem::new("Auto-collect settings (p)", MenuCommand::OpenCollectSettings));
         items.push(MenuItem::new(
@@ -1152,6 +1192,49 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::OpenOverworld => {
+            let ws = game.sim.world_state();
+            let cur = ws.sites.get(ws.current_site as usize).map(|s| (s.x, s.y)).unwrap_or((0, 0));
+            let mut entries: Vec<MenuItem> = ws
+                .sites
+                .iter()
+                .map(|s| {
+                    let dist = (cur.0 - s.x).abs().max((cur.1 - s.y).abs()).max(1);
+                    let here = if s.id == ws.current_site { " [Here]" } else { "" };
+                    let ev = s.active_event.as_deref().map_or(String::new(), |e| format!(" <{e}>"));
+                    let clr = if s.cleared { " (Conquered)" } else { "" };
+                    let label = format!(
+                        "{} ({}) [{},{}]{here}{clr}{ev} — {dist}d travel",
+                        s.name,
+                        s.kind.label(),
+                        s.x,
+                        s.y
+                    );
+                    let cmd = if s.id == ws.current_site {
+                        MenuCommand::Close
+                    } else {
+                        MenuCommand::TravelSite(s.id)
+                    };
+                    MenuItem::new(label, cmd)
+                })
+                .collect();
+            entries.push(MenuItem::new("View Jianghu Chronicles & Map (F7)", MenuCommand::OpenChronicles));
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::TravelSite(site_id) => match game.sim.travel_to_site(site_id) {
+            Ok(msg) => {
+                game.outcome = game.sim.advance_until_input();
+                game.generation += 1;
+                game.revision += 1;
+                *ui = UiState { info: vec![msg], ..Default::default() };
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::OpenChronicles => {
+            ui.mode = InputMode::Modal(PanelKind::Chronicles);
+            ui.menu = None;
         }
         MenuCommand::Close => {}
     }

@@ -20,6 +20,8 @@ pub mod streams {
     pub const NAMES: u64 = 4;
     /// Per-person appearance and age; derived per stable id so it never shifts other streams.
     pub const PERSONA: u64 = 5;
+    /// Jianghu overworld and off-screen background world simulation.
+    pub const WORLD_SIM: u64 = 6;
 }
 
 /// Deterministic random number generator resource.

@@ -49,11 +49,22 @@ pub struct Dungeon {
     /// Zone name of each floor (parallel to `biomes`).
     #[serde(default)]
     pub zone_names: Vec<String>,
+    /// Per-site seed offset so distinct overworld realms get unique deeper floors.
+    #[serde(default)]
+    pub seed_offset: u64,
 }
 
 impl Default for Dungeon {
     fn default() -> Self {
-        Self { floor: 0, total: 1, cleared: false, stored: Vec::new(), biomes: Vec::new(), zone_names: Vec::new() }
+        Self {
+            floor: 0,
+            total: 1,
+            cleared: false,
+            stored: Vec::new(),
+            biomes: Vec::new(),
+            zone_names: Vec::new(),
+            seed_offset: 0,
+        }
     }
 }
 
@@ -132,6 +143,7 @@ pub fn on_creature_death(world: &mut World, victim: Entity, killer: Option<Entit
         world.resource_mut::<Dungeon>().cleared = true;
         let (name, _) = label(world, victim);
         push_log(world, format!("{} falls. The heart of the secret realm is yours!", crate::systems::capitalize(&name)));
+        crate::world_sim::record_realm_conquest(world, &name);
     }
 }
 
@@ -226,7 +238,7 @@ impl Simulation {
     }
 
     /// Closest walkable cell to `start` not occupied by anyone except `except`.
-    fn nearest_free_cell_except(&mut self, start: GridPos, except: &[Entity]) -> Option<GridPos> {
+    pub(crate) fn nearest_free_cell_except(&mut self, start: GridPos, except: &[Entity]) -> Option<GridPos> {
         let occupied = self.occupied_cells(except);
         let map = self.tile_map().clone();
         let mut seen = BTreeSet::from([start]);
@@ -318,7 +330,7 @@ impl Simulation {
             }
             None => {
                 let biome = self.floor_biome(target);
-                let seed = self.seed();
+                let seed = self.seed() ^ self.world().resource::<Dungeon>().seed_offset;
                 let layout = floor_layout(&biome, seed, target, total);
                 self.world_mut().insert_resource(layout.map.clone());
                 if let Err(e) = self.populate_floor(&biome, &layout, target, total) {

@@ -34,6 +34,7 @@ pub mod sim;
 pub mod social;
 pub mod surfaces;
 pub mod systems;
+pub mod world_sim;
 
 pub use components::Action;
 pub use content::{ContentErrors, ContentRegistry, load_mods_dir, load_sources};

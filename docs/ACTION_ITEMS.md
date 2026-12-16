@@ -142,12 +142,12 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Spirit fields & herb farming; spirit beast taming and contracts; puppetry
 - [x] Artifact spirits: awakened treasures as characters in the relationship system
 
-## M6 — The Jianghu (Mortal Realm overworld & background world)
-- [ ] Overworld map + zones; towns, sects, bandit fortresses, ruins
-- [ ] Factions with goals, resources, grudges (`faction` TOML)
-- [ ] Background sim: NPC lives (cultivate, marry, have children, die), feuds, trade, beast tides
-- [ ] World events: secret realms opening, tournaments, wars, things falling from the heavens
-- [ ] History log and legends
+## M6 — The Jianghu (Mortal Realm overworld & background world) ✅
+- [x] Overworld map + zones; towns, sects, bandit fortresses, ruins
+- [x] Factions with goals, resources, grudges (`faction` TOML)
+- [x] Background sim: NPC lives (cultivate, marry, have children, die), feuds, trade, beast tides
+- [x] World events: secret realms opening, tournaments, wars, things falling from the heavens
+- [x] History log and legends
 
 ## M7 — Sect Mode (colony)
 - [ ] `CommanderCursor` + `SettlementJobBoard`; disciples run `ColonistAI`

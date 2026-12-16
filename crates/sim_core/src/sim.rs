@@ -232,6 +232,13 @@ impl Simulation {
         world.insert_resource(cultivation::PendingTribulationSpawn::default());
         world.insert_resource(crate::surfaces::SurfaceMap::default());
         world.insert_resource(crate::family::ClanState::default());
+        let world_state = crate::world_sim::WorldState::seeded(
+            seed,
+            biome_id,
+            &world.resource::<ZoneName>().0,
+            world.resource::<ContentRegistry>(),
+        );
+        world.insert_resource(world_state);
         let rules = world.resource::<ContentRegistry>().auto_collect.clone().unwrap_or_default();
         world.insert_resource(rules);
 
@@ -242,6 +249,7 @@ impl Simulation {
                 tick_settlement_gossip,
                 crate::surfaces::tick_surfaces_and_tribulation,
                 crate::crafts::tick_crafts,
+                crate::world_sim::tick_world_sim,
                 process_events,
                 despawn_dead,
             )
@@ -520,6 +528,12 @@ impl Simulation {
     /// Mutable world access for advanced callers (debug tools, scenario setup).
     pub fn world_mut(&mut self) -> &mut World {
         &mut self.world
+    }
+
+    pub(crate) fn push_replay(&mut self, cmd: crate::save::ReplayCommand) {
+        if let Some(log) = self.replay.as_mut() {
+            log.commands.push(cmd);
+        }
     }
 
     pub fn content(&self) -> &ContentRegistry {
