@@ -15,6 +15,8 @@ pub mod content;
 pub mod events;
 pub mod fov;
 pub mod grid;
+pub mod inventory_view;
+pub mod items;
 pub mod mapgen;
 pub mod rng;
 pub mod sim;
@@ -23,6 +25,7 @@ pub mod systems;
 pub use components::Action;
 pub use content::{ContentErrors, ContentRegistry, load_mods_dir, load_sources};
 pub use grid::{Direction, GridPos, Tile, TileMap};
+pub use inventory_view::{EquipSlotView, InventoryView, ItemView};
 pub use sim::{AdvanceOutcome, EntityView, SimError, Simulation, WorldConfig};
 
 /// Re-exported so clients can name `Entity` without depending on `bevy_ecs` directly.

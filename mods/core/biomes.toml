@@ -29,6 +29,8 @@ loot = [
   { item = "spore_pouch", weight = 3 },
   { item = "waterskin", weight = 2 },
   { item = "rusty_dagger", weight = 1 },
+  { item = "hide_vest", weight = 1 },
+  { item = "leather_cap", weight = 1 },
 ]
 
 [biome.roles]
@@ -73,6 +75,8 @@ loot = [
   { item = "copper_nugget", weight = 3 },
   { item = "rusty_dagger", weight = 2 },
   { item = "salt_crystal", weight = 1 },
+  { item = "bone_club", weight = 1 },
+  { item = "leather_cap", weight = 1 },
 ]
 
 [biome.roles]

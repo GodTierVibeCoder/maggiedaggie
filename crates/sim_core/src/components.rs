@@ -49,9 +49,54 @@ pub struct Health {
 
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Combat {
+    /// Natural attack damage (used when no weapon is equipped).
     pub damage: IntRange,
     /// Chance to hit, in percent.
     pub accuracy: u32,
+    /// Natural armor; equipped armor adds to it.
+    pub armor: i32,
+}
+
+/// One part of a creature's body, possibly holding an equipped item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BodyPart {
+    pub id: String,
+    pub name: String,
+    /// Matched against an item's `equip` kind.
+    pub kind: String,
+    pub equipped: Option<Entity>,
+}
+
+/// Anatomy. Equipment slots are simply body parts, so changing the body changes the slots.
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
+pub struct Body {
+    pub parts: Vec<BodyPart>,
+}
+
+impl Body {
+    /// Equipped items in body-part order.
+    pub fn equipped(&self) -> impl Iterator<Item = Entity> + '_ {
+        self.parts.iter().filter_map(|p| p.equipped)
+    }
+
+    /// Index of the part holding `item`.
+    pub fn part_holding(&self, item: Entity) -> Option<usize> {
+        self.parts.iter().position(|p| p.equipped == Some(item))
+    }
+
+    /// Best part to equip an item of `kind` on: the first empty match, else the first match.
+    pub fn slot_for(&self, kind: &str) -> Option<usize> {
+        let mut matching = self.parts.iter().enumerate().filter(|(_, p)| p.kind == kind);
+        let first = matching.clone().next().map(|(i, _)| i);
+        matching.find(|(_, p)| p.equipped.is_none()).map(|(i, _)| i).or(first)
+    }
+}
+
+/// Carried (unequipped) items and how much weight the creature can carry in total.
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+pub struct Inventory {
+    pub items: Vec<Entity>,
+    pub capacity: f32,
 }
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
@@ -99,6 +144,20 @@ pub enum Action {
     Attack(Entity),
     /// Walk toward a cell over several turns (interrupted when hostiles come into view).
     TravelTo(GridPos),
+    /// Pick up an item lying on the actor's cell.
+    PickUp(Entity),
+    /// Drop a carried or equipped item onto the actor's cell.
+    Drop(Entity),
+    /// Equip a carried item on a matching body part (swapping out what's there if needed).
+    Equip(Entity),
+    /// Move an equipped item back into the inventory.
+    Unequip(Entity),
+}
+
+impl Action {
+    pub fn is_item_action(&self) -> bool {
+        matches!(self, Action::PickUp(_) | Action::Drop(_) | Action::Equip(_) | Action::Unequip(_))
+    }
 }
 
 /// The action an actor has chosen for its current turn.

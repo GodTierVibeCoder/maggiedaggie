@@ -71,3 +71,11 @@ density = 1.2
 flammable = false
 liquid = true
 palette_index = 18
+
+[[material]]
+id = "bone"
+name = "bone"
+density = 1.9
+flammable = false
+liquid = false
+palette_index = 22

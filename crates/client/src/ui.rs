@@ -3,7 +3,7 @@
 
 use crate::game::{Game, Palette};
 use bevy::prelude::*;
-use sim_core::{Action, AdvanceOutcome, GridPos};
+use sim_core::{Action, AdvanceOutcome, Entity, GridPos};
 
 const MENU_WIDTH: f32 = 240.0;
 const MENU_ROW_HEIGHT: f32 = 24.0;
@@ -16,12 +16,15 @@ pub enum InputMode {
     Normal,
     /// Keyboard tile cursor: inspect, travel, or open the context menu for any cell.
     Look,
+    /// Inventory / equipment panel open; letters or clicks open item menus.
+    Inventory,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuCommand {
     Act(Action),
     Inspect(GridPos),
+    InspectItem(Entity),
     Close,
 }
 
@@ -39,7 +42,8 @@ impl MenuItem {
 
 #[derive(Debug, Clone)]
 pub struct ContextMenu {
-    pub tile: GridPos,
+    /// Tile the menu is about (highlighted on the map), if any.
+    pub tile: Option<GridPos>,
     /// Top-left corner in logical window pixels.
     pub origin: Vec2,
     pub items: Vec<MenuItem>,
@@ -48,7 +52,7 @@ pub struct ContextMenu {
 
 impl ContextMenu {
     /// `anchor`: cursor position and window size; `None` places the menu at a fixed spot (keyboard use).
-    pub fn new(tile: GridPos, anchor: Option<(Vec2, Vec2)>, items: Vec<MenuItem>) -> Self {
+    pub fn new(tile: Option<GridPos>, anchor: Option<(Vec2, Vec2)>, items: Vec<MenuItem>) -> Self {
         let height = items.len() as f32 * MENU_ROW_HEIGHT + MENU_PADDING * 2.0;
         let origin = match anchor {
             Some((cursor, window)) => Vec2::new(
@@ -78,6 +82,28 @@ pub struct UiState {
     /// Lines from the last inspect.
     pub info: Vec<String>,
     pub menu: Option<ContextMenu>,
+    /// Item shown on each inventory panel row (`None` for headers/blank rows), for mouse hit-testing.
+    pub inventory_rows: Vec<Option<Entity>>,
+    /// Item selected by each letter `a`, `b`, ... in the inventory panel.
+    pub inventory_letters: Vec<Entity>,
+}
+
+const INV_WIDTH: f32 = 400.0;
+const INV_TOP: f32 = 96.0;
+const INV_ROW_HEIGHT: f32 = 20.0;
+const INV_PADDING: f32 = 8.0;
+
+fn inventory_origin(window: Vec2) -> Vec2 {
+    Vec2::new((window.x - INV_WIDTH - 8.0).max(0.0), INV_TOP)
+}
+
+/// Which inventory item (if any) is under a window-space point.
+pub fn inventory_row_at(ui: &UiState, window: Vec2, point: Vec2) -> Option<Entity> {
+    let local = point - inventory_origin(window) - Vec2::splat(INV_PADDING);
+    if local.x < 0.0 || local.x > INV_WIDTH - INV_PADDING * 2.0 || local.y < 0.0 {
+        return None;
+    }
+    ui.inventory_rows.get((local.y / INV_ROW_HEIGHT) as usize).copied().flatten()
 }
 
 #[derive(Component)]
@@ -94,6 +120,8 @@ pub struct UiPanel;
 pub struct MenuRoot;
 #[derive(Component)]
 pub struct MenuRow(pub usize);
+#[derive(Component)]
+pub struct InventoryPanel;
 
 pub fn setup_ui(mut commands: Commands) {
     let panel = |top: Option<f32>, bottom: Option<f32>| Node {
@@ -118,9 +146,10 @@ pub fn setup_ui(mut commands: Commands) {
     });
 }
 
-const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Look: x   Actions: right-click   New world: F5";
+const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Get: g   Inventory: i   Look: x   Actions: right-click   New world: F5";
 const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 const HELP_MENU: &str = "MENU  1-9 or click: choose   Esc: close";
+const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   Esc / i: close";
 
 /// Refresh HUD/log/info text and palette colors.
 #[allow(clippy::type_complexity)]
@@ -155,7 +184,20 @@ pub fn update_hud(
         }
         Some(p) => {
             let (hp, max) = p.health.unwrap_or((0, 0));
-            format!("{}   HP {hp}/{max}   Turn {}   {biome}   seed {}", capitalize(&p.name), time.ticks, game.seed)
+            let gear = game
+                .sim
+                .inventory(p.entity)
+                .map(|inv| {
+                    let weapon = inv.weapon.map_or("bare hands".to_string(), |(name, d)| format!("{name} {}-{}", d.min, d.max));
+                    format!("   {weapon}   Armor {}   Load {:.1}/{:.1}", inv.armor, inv.weight, inv.capacity)
+                })
+                .unwrap_or_default();
+            format!(
+                "{}   HP {hp}/{max}{gear}   Turn {}   {biome}   seed {}",
+                capitalize(&p.name),
+                time.ticks,
+                game.seed
+            )
         }
         None => format!("No one to control.   Turn {}   {biome}", time.ticks),
     };
@@ -170,6 +212,8 @@ pub fn update_hud(
             HELP_MENU
         } else if ui.mode == InputMode::Look {
             HELP_LOOK
+        } else if ui.mode == InputMode::Inventory {
+            HELP_INVENTORY
         } else {
             HELP_NORMAL
         }
@@ -197,10 +241,10 @@ pub fn update_menu(
     palette: Option<Res<Palette>>,
     roots: Query<Entity, With<MenuRoot>>,
     mut rows: Query<(&MenuRow, &mut BackgroundColor)>,
-    mut shown_for: Local<Option<(GridPos, Vec2, usize)>>,
+    mut shown_for: Local<Option<(Vec2, Vec<String>)>>,
 ) {
     let Some(palette) = palette else { return };
-    let key = ui.menu.as_ref().map(|m| (m.tile, m.origin, m.items.len()));
+    let key = ui.menu.as_ref().map(|m| (m.origin, m.items.iter().map(|i| i.label.clone()).collect::<Vec<_>>()));
     if key != *shown_for {
         *shown_for = key;
         for root in &roots {
@@ -258,4 +302,110 @@ pub fn update_menu(
 fn capitalize(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// Build/refresh the inventory panel while [`InputMode::Inventory`] is active.
+pub fn update_inventory_panel(
+    mut commands: Commands,
+    mut game: ResMut<Game>,
+    mut ui: ResMut<UiState>,
+    palette: Option<Res<Palette>>,
+    window: Single<&Window>,
+    panels: Query<Entity, With<InventoryPanel>>,
+    mut shown: Local<Option<(u64, f32)>>,
+) {
+    let Some(palette) = palette else { return };
+    let open = ui.mode == InputMode::Inventory;
+    let key = open.then_some((game.revision, window.width()));
+    if key == *shown {
+        return;
+    }
+    *shown = key;
+    for panel in &panels {
+        commands.entity(panel).despawn();
+    }
+    ui.inventory_rows.clear();
+    ui.inventory_letters.clear();
+    if !open {
+        return;
+    }
+    let Some(player) = game.sim.controlled_creature() else { return };
+    let Some(inv) = game.sim.inventory(player) else { return };
+
+    // (text, item, is_header)
+    let mut rows: Vec<(String, Option<Entity>, bool)> = Vec::new();
+    let mut letters: Vec<Entity> = Vec::new();
+    let mut next_letter = |item: Entity| {
+        let letter = (b'a' + letters.len().min(25) as u8) as char;
+        letters.push(item);
+        letter
+    };
+    rows.push((format!("EQUIPMENT   armor {}", inv.armor), None, true));
+    for slot in &inv.equipped {
+        match &slot.item {
+            Some(item) => {
+                let letter = next_letter(item.entity);
+                rows.push((format!("{letter}) {}: {}{}", slot.part_name, item.name, stat_suffix(item)), Some(item.entity), false));
+            }
+            None => rows.push((format!("   {}: -", slot.part_name), None, false)),
+        }
+    }
+    rows.push((String::new(), None, false));
+    rows.push((format!("CARRIED   {:.1} / {:.1}", inv.weight, inv.capacity), None, true));
+    if inv.carried.is_empty() {
+        rows.push(("   (nothing)".to_string(), None, false));
+    }
+    for item in &inv.carried {
+        let letter = next_letter(item.entity);
+        rows.push((format!("{letter}) {}{}  ({:.1})", item.name, stat_suffix(item), item.weight), Some(item.entity), false));
+    }
+    ui.inventory_letters = letters.into_iter().take(26).collect();
+    ui.inventory_rows = rows.iter().map(|(_, item, _)| *item).collect();
+
+    let origin = inventory_origin(Vec2::new(window.width(), window.height()));
+    let text = palette.role(|r| r.ui_text);
+    let header = palette.role(|r| r.ui_highlight);
+    let dim = palette.role(|r| r.ui_text_dim);
+    commands
+        .spawn((
+            InventoryPanel,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(origin.x),
+                top: Val::Px(origin.y),
+                width: Val::Px(INV_WIDTH),
+                padding: UiRect::all(Val::Px(INV_PADDING)),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            BackgroundColor(palette.role(|r| r.ui_background)),
+            GlobalZIndex(5),
+        ))
+        .with_children(|parent| {
+            for (label, item, is_header) in rows {
+                let color = if is_header {
+                    header
+                } else if item.is_some() {
+                    text
+                } else {
+                    dim
+                };
+                parent
+                    .spawn(Node { height: Val::Px(INV_ROW_HEIGHT), align_items: AlignItems::Center, ..default() })
+                    .with_children(|row| {
+                        row.spawn((Text::new(label), TextFont::from_font_size(14.0), TextColor(color)));
+                    });
+            }
+        });
+}
+
+fn stat_suffix(item: &sim_core::ItemView) -> String {
+    let mut parts = Vec::new();
+    if let Some(d) = item.damage {
+        parts.push(format!("{}-{}", d.min, d.max));
+    }
+    if item.armor != 0 {
+        parts.push(format!("+{} armor", item.armor));
+    }
+    if parts.is_empty() { String::new() } else { format!("  [{}]", parts.join(", ")) }
 }

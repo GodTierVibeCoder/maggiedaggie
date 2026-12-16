@@ -161,3 +161,33 @@ fn drop_in_mod_folder_registers_content() {
     assert!(content.biomes.contains_key("swamp"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn body_and_equipment_references_are_validated() {
+    let b = biome("cave", 32);
+    let bad = r#"
+[[creature]]
+id = "golem"
+name = "golem"
+glyph = "G"
+palette_index = 7
+max_hp = 30
+speed = 80
+damage = [2, 4]
+accuracy = 60
+sight_radius = 4
+faction = "stone"
+body = "statue"
+equipment = [{ item = "pebble" }]
+
+[[body_plan]]
+id = "blob"
+name = "blob"
+parts = [{ id = "mass", name = "mass", kind = "body" }, { id = "mass", name = "mass", kind = "body" }]
+"#;
+    let err = load_sources(&[("base.toml", MINIMAL), ("biome.toml", &b), ("golem.toml", bad)]).unwrap_err();
+    let text = err.to_string();
+    assert!(text.contains("unknown body plan `statue`"), "{text}");
+    assert!(text.contains("`pebble` under equipment, but that item has no `equip` slot"), "{text}");
+    assert!(text.contains("repeats part id `mass`"), "{text}");
+}

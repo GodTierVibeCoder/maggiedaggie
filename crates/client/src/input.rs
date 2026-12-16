@@ -1,11 +1,12 @@
-//! Keyboard-first input plus right-click context menus. Every action reachable from the
-//! menu is also reachable from the keyboard (look mode + Enter opens the same menu).
+//! Keyboard-first input plus right-click context menus. Every action reachable with the
+//! mouse is also reachable from the keyboard (look mode + Enter opens the tile menu; the
+//! inventory's letter keys open item menus).
 
 use crate::game::Game;
 use crate::render::tile_at_world;
-use crate::ui::{ContextMenu, InputMode, MenuCommand, MenuItem, UiState, menu_row_at};
+use crate::ui::{ContextMenu, InputMode, MenuCommand, MenuItem, UiState, inventory_row_at, menu_row_at};
 use bevy::prelude::*;
-use sim_core::{Action, Direction, GridPos};
+use sim_core::{Action, Direction, Entity, GridPos};
 
 const REPEAT_DELAY: f32 = 0.28;
 const REPEAT_INTERVAL: f32 = 0.075;
@@ -22,6 +23,7 @@ const DIRECTION_KEYS: [(Direction, [KeyCode; 4]); 8] = [
 ];
 
 const WAIT_KEYS: [KeyCode; 3] = [KeyCode::Period, KeyCode::Numpad5, KeyCode::Space];
+const PICKUP_KEYS: [KeyCode; 2] = [KeyCode::KeyG, KeyCode::Comma];
 
 const MENU_KEYS: [KeyCode; 9] = [
     KeyCode::Digit1,
@@ -33,6 +35,36 @@ const MENU_KEYS: [KeyCode; 9] = [
     KeyCode::Digit7,
     KeyCode::Digit8,
     KeyCode::Digit9,
+];
+
+/// Inventory selection letters, `a` to `z`.
+pub const LETTER_KEYS: [KeyCode; 26] = [
+    KeyCode::KeyA,
+    KeyCode::KeyB,
+    KeyCode::KeyC,
+    KeyCode::KeyD,
+    KeyCode::KeyE,
+    KeyCode::KeyF,
+    KeyCode::KeyG,
+    KeyCode::KeyH,
+    KeyCode::KeyI,
+    KeyCode::KeyJ,
+    KeyCode::KeyK,
+    KeyCode::KeyL,
+    KeyCode::KeyM,
+    KeyCode::KeyN,
+    KeyCode::KeyO,
+    KeyCode::KeyP,
+    KeyCode::KeyQ,
+    KeyCode::KeyR,
+    KeyCode::KeyS,
+    KeyCode::KeyT,
+    KeyCode::KeyU,
+    KeyCode::KeyV,
+    KeyCode::KeyW,
+    KeyCode::KeyX,
+    KeyCode::KeyY,
+    KeyCode::KeyZ,
 ];
 
 /// Direction just pressed, or held long enough to auto-repeat.
@@ -96,6 +128,20 @@ pub fn keyboard_input(
         return;
     }
 
+    // Inventory: letters open an item's action menu.
+    if ui.mode == InputMode::Inventory {
+        if keys.any_just_pressed([KeyCode::Escape, KeyCode::KeyI]) {
+            ui.mode = InputMode::Normal;
+            return;
+        }
+        let picked = LETTER_KEYS.iter().position(|k| keys.just_pressed(*k)).and_then(|i| ui.inventory_letters.get(i).copied());
+        if let Some(item) = picked {
+            let items = build_item_menu(&mut game, item);
+            ui.menu = Some(ContextMenu::new(None, None, items));
+        }
+        return;
+    }
+
     let dir = direction_input(&keys, &time, &mut held, &mut repeat);
 
     match ui.mode {
@@ -116,8 +162,8 @@ pub fn keyboard_input(
                 execute(&mut game, &mut ui, MenuCommand::Act(Action::TravelTo(goal)));
             } else if keys.just_pressed(KeyCode::Enter) {
                 let tile = ui.look_cursor;
-                let items = build_menu(&mut game, tile);
-                ui.menu = Some(ContextMenu::new(tile, None, items));
+                let items = build_tile_menu(&mut game, tile);
+                ui.menu = Some(ContextMenu::new(Some(tile), None, items));
             }
         }
         InputMode::Normal => {
@@ -125,6 +171,10 @@ pub fn keyboard_input(
                 execute(&mut game, &mut ui, MenuCommand::Act(Action::Move(dir)));
             } else if keys.any_just_pressed(WAIT_KEYS) {
                 execute(&mut game, &mut ui, MenuCommand::Act(Action::Wait));
+            } else if keys.any_just_pressed(PICKUP_KEYS) {
+                pick_up_here(&mut game, &mut ui);
+            } else if keys.just_pressed(KeyCode::KeyI) {
+                ui.mode = InputMode::Inventory;
             } else if keys.just_pressed(KeyCode::KeyX)
                 && let Some(pos) = player_pos(&mut game)
             {
@@ -133,6 +183,7 @@ pub fn keyboard_input(
                 ui.info = game.sim.describe_tile(pos);
             }
         }
+        InputMode::Inventory => {}
     }
 }
 
@@ -145,12 +196,13 @@ pub fn mouse_input(
 ) {
     let Some(cursor) = window.cursor_position() else { return };
     let (camera, camera_transform) = *camera;
+    let window_size = Vec2::new(window.width(), window.height());
 
     // Hover / click on an open menu.
     if let Some(menu) = ui.menu.as_mut() {
         let row = menu_row_at(menu, cursor);
         menu.hovered = row;
-        if buttons.just_pressed(MouseButton::Left) {
+        if buttons.any_just_pressed([MouseButton::Left, MouseButton::Right]) {
             let picked = row.and_then(|i| menu.items.get(i).cloned());
             ui.menu = None;
             if let Some(item) = picked {
@@ -160,6 +212,15 @@ pub fn mouse_input(
         }
     }
 
+    // Clicking an inventory row opens that item's menu.
+    if ui.mode == InputMode::Inventory && buttons.any_just_pressed([MouseButton::Left, MouseButton::Right]) {
+        if let Some(item) = inventory_row_at(&ui, window_size, cursor) {
+            let items = build_item_menu(&mut game, item);
+            ui.menu = Some(ContextMenu::new(None, Some((cursor, window_size)), items));
+        }
+        return;
+    }
+
     if buttons.just_pressed(MouseButton::Right) {
         let Ok(world) = camera.viewport_to_world_2d(camera_transform, cursor) else { return };
         let tile = tile_at_world(world);
@@ -167,9 +228,8 @@ pub fn mouse_input(
             ui.menu = None;
             return;
         }
-        let items = build_menu(&mut game, tile);
-        let size = Vec2::new(window.width(), window.height());
-        ui.menu = Some(ContextMenu::new(tile, Some((cursor, size)), items));
+        let items = build_tile_menu(&mut game, tile);
+        ui.menu = Some(ContextMenu::new(Some(tile), Some((cursor, window_size)), items));
     }
 }
 
@@ -178,27 +238,71 @@ fn player_pos(game: &mut Game) -> Option<GridPos> {
     views.into_iter().find(|v| v.is_player).map(|v| v.pos)
 }
 
+/// `g` / `,`: pick up the only item here, or offer a menu when there are several.
+fn pick_up_here(game: &mut Game, ui: &mut UiState) {
+    let Some(pos) = player_pos(game) else { return };
+    let items = game.sim.items_at(pos);
+    match items.len() {
+        0 => ui.info = vec!["There is nothing here to pick up.".to_string()],
+        1 => execute(game, ui, MenuCommand::Act(Action::PickUp(items[0].entity))),
+        _ => {
+            let mut entries: Vec<MenuItem> = items
+                .iter()
+                .take(8)
+                .map(|i| MenuItem::new(format!("Pick up the {}", i.name), MenuCommand::Act(Action::PickUp(i.entity))))
+                .collect();
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(Some(pos), None, entries));
+        }
+    }
+}
+
 /// Context-sensitive actions for a tile.
-pub fn build_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
+pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
     let views = game.sim.entity_views();
     let player = views.iter().find(|v| v.is_player && !v.dead);
     let mut items = Vec::new();
 
     if let Some(player) = player {
-        let creature = views.iter().find(|v| v.pos == tile && v.is_creature && !v.dead && !v.is_player);
+        let creature = views.iter().find(|v| v.pos == tile && v.is_creature && !v.dead && !v.is_player && v.visible);
         if let Some(c) = creature
             && player.pos.chebyshev(tile) == 1
         {
             items.push(MenuItem::new(format!("Attack the {}", c.name), MenuCommand::Act(Action::Attack(c.entity))));
         }
         if tile == player.pos {
+            for item in game.sim.items_at(tile).into_iter().take(5) {
+                items.push(MenuItem::new(format!("Pick up the {}", item.name), MenuCommand::Act(Action::PickUp(item.entity))));
+            }
             items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
-        } else if creature.is_none() && game.sim.tile_map().is_walkable(tile) {
+        } else if creature.is_none() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
             let label = if player.pos.chebyshev(tile) == 1 { "Step here" } else { "Walk here" };
             items.push(MenuItem::new(label, MenuCommand::Act(Action::TravelTo(tile))));
         }
     }
     items.push(MenuItem::new("Inspect", MenuCommand::Inspect(tile)));
+    items.push(MenuItem::new("Cancel", MenuCommand::Close));
+    items
+}
+
+/// Actions for an item in the player's inventory or equipment.
+pub fn build_item_menu(game: &mut Game, item: Entity) -> Vec<MenuItem> {
+    let mut items = Vec::new();
+    if let Some(player) = game.sim.controlled_creature()
+        && let Some(inv) = game.sim.inventory(player)
+    {
+        let equipped = inv.equipped.iter().any(|s| s.item.as_ref().is_some_and(|i| i.entity == item));
+        let is_weapon = game.sim.item_view(item).is_some_and(|v| v.damage.is_some());
+        if equipped {
+            let label = if is_weapon { "Put away" } else { "Take off" };
+            items.push(MenuItem::new(label, MenuCommand::Act(Action::Unequip(item))));
+        } else if game.sim.can_equip(player, item) {
+            let label = if is_weapon { "Wield" } else { "Wear" };
+            items.push(MenuItem::new(label, MenuCommand::Act(Action::Equip(item))));
+        }
+        items.push(MenuItem::new("Drop", MenuCommand::Act(Action::Drop(item))));
+    }
+    items.push(MenuItem::new("Inspect", MenuCommand::InspectItem(item)));
     items.push(MenuItem::new("Cancel", MenuCommand::Close));
     items
 }
@@ -212,6 +316,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
         }
         MenuCommand::Inspect(tile) => ui.info = game.sim.describe_tile(tile),
+        MenuCommand::InspectItem(item) => ui.info = game.sim.describe_item(item),
         MenuCommand::Close => {}
     }
 }

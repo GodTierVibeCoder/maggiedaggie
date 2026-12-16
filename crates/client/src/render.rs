@@ -207,7 +207,7 @@ pub fn update_tile_cursor(
     let Some(palette) = palette else { return };
     let (transform, sprite, visibility) = &mut *cursor;
     let tile = match (&ui.menu, ui.mode) {
-        (Some(menu), _) => Some(menu.tile),
+        (Some(menu), _) => menu.tile,
         (None, InputMode::Look) => Some(ui.look_cursor),
         _ => None,
     };

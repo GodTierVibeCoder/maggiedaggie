@@ -13,6 +13,7 @@ use std::collections::{BinaryHeap, VecDeque};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EventPriority {
     Movement = 10,
+    Inventory = 15,
     Attack = 20,
     Damage = 30,
     Death = 40,
@@ -22,6 +23,11 @@ pub enum EventPriority {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SimEvent {
     Moved { entity: Entity, from: GridPos, to: GridPos },
+    ItemPickedUp { actor: Entity, item: Entity },
+    ItemDropped { actor: Entity, item: Entity },
+    /// Equip `item` on body part index `part` of `actor`.
+    ItemEquipped { actor: Entity, item: Entity, part: usize },
+    ItemUnequipped { actor: Entity, item: Entity },
     AttackAttempt { attacker: Entity, target: Entity },
     Damage { target: Entity, source: Option<Entity>, amount: i32 },
     Died { entity: Entity, killer: Option<Entity> },
@@ -33,6 +39,10 @@ impl SimEvent {
     pub fn priority(&self) -> EventPriority {
         match self {
             SimEvent::Moved { .. } => EventPriority::Movement,
+            SimEvent::ItemPickedUp { .. }
+            | SimEvent::ItemDropped { .. }
+            | SimEvent::ItemEquipped { .. }
+            | SimEvent::ItemUnequipped { .. } => EventPriority::Inventory,
             SimEvent::AttackAttempt { .. } => EventPriority::Attack,
             SimEvent::Damage { .. } => EventPriority::Damage,
             SimEvent::Died { .. } => EventPriority::Death,

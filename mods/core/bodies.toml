@@ -1,0 +1,39 @@
+# Base-game body plans. Creatures reference one with `body = "<id>"`.
+#
+# `kind` is free-form. An item with `equip = "hand"` can be equipped on any part whose kind is
+# "hand", so a body with two hands can hold two items, and a mutation that adds a third hand
+# (milestone M2) automatically adds a third slot. Parts are listed in the order equipment is
+# shown in the UI and the order weapons are tried in combat.
+
+[[body_plan]]
+id = "humanoid"
+name = "humanoid"
+parts = [
+  { id = "right_hand", name = "right hand", kind = "hand" },
+  { id = "left_hand", name = "left hand", kind = "hand" },
+  { id = "head", name = "head", kind = "head" },
+  { id = "torso", name = "torso", kind = "body" },
+  { id = "right_arm", name = "right arm", kind = "arm" },
+  { id = "left_arm", name = "left arm", kind = "arm" },
+  { id = "legs", name = "legs", kind = "legs" },
+  { id = "feet", name = "feet", kind = "feet" },
+]
+
+[[body_plan]]
+id = "insect"
+name = "insect"
+parts = [
+  { id = "head", name = "head", kind = "head" },
+  { id = "thorax", name = "thorax", kind = "body" },
+  { id = "wings", name = "wings", kind = "wings" },
+  { id = "legs", name = "legs", kind = "legs" },
+]
+
+[[body_plan]]
+id = "arachnid"
+name = "arachnid"
+parts = [
+  { id = "head", name = "head", kind = "head" },
+  { id = "cephalothorax", name = "cephalothorax", kind = "body" },
+  { id = "legs", name = "eight legs", kind = "legs" },
+]

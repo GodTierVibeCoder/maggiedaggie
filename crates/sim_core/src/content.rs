@@ -113,6 +113,7 @@ pub struct CreatureDef {
     pub max_hp: i32,
     /// Energy gained per tick; 100 = one action per tick.
     pub speed: i32,
+    /// Natural (unarmed) attack damage; replaced by a wielded weapon's damage.
     pub damage: IntRange,
     /// Chance to hit, in percent.
     pub accuracy: u32,
@@ -120,8 +121,57 @@ pub struct CreatureDef {
     pub faction: String,
     #[serde(default)]
     pub ai: AiKind,
+    /// Body plan id (`[[body_plan]]`). Creatures without one can't equip items.
+    #[serde(default)]
+    pub body: Option<String>,
+    /// Natural armor; subtracted from incoming damage.
+    #[serde(default)]
+    pub armor: i32,
+    /// Maximum total weight carried (inventory + equipment). 0 = can't carry.
+    #[serde(default)]
+    pub carry_capacity: f32,
+    /// Items spawned equipped on matching body parts.
+    #[serde(default)]
+    pub equipment: Vec<StartingItem>,
+    /// Items spawned in the inventory.
+    #[serde(default)]
+    pub inventory: Vec<StartingItem>,
     #[serde(default)]
     pub tags: Vec<String>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+/// An item a creature may spawn with.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StartingItem {
+    pub item: String,
+    /// Percent chance to spawn with it (default 100).
+    #[serde(default = "always")]
+    pub chance: u32,
+}
+
+fn always() -> u32 {
+    100
+}
+
+/// One part of a body. `kind` is free-form (`hand`, `head`, `tentacle`, ...); items whose
+/// `equip` matches a part's kind can be equipped on it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BodyPartDef {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BodyPlanDef {
+    pub id: String,
+    pub name: String,
+    pub parts: Vec<BodyPartDef>,
     #[serde(skip)]
     pub source: String,
 }
@@ -167,8 +217,15 @@ pub struct ItemDef {
     pub weight: f32,
     pub value: u32,
     pub material: String,
+    /// Attack damage when equipped (makes the item a weapon).
     #[serde(default)]
     pub damage: Option<IntRange>,
+    /// Body-part kind this item is equipped on (`hand`, `head`, `body`, `feet`, ...).
+    #[serde(default)]
+    pub equip: Option<String>,
+    /// Armor granted while equipped.
+    #[serde(default)]
+    pub armor: i32,
     /// Liquid contained (must reference a material with `liquid = true`).
     #[serde(default)]
     pub liquid: Option<String>,
@@ -323,6 +380,8 @@ pub struct ModFile {
     pub material: Vec<MaterialDef>,
     #[serde(default)]
     pub biome: Vec<BiomeDef>,
+    #[serde(default)]
+    pub body_plan: Vec<BodyPlanDef>,
 }
 
 // ---------------------------------------------------------------------------
@@ -337,6 +396,7 @@ pub struct ContentRegistry {
     pub mutations: BTreeMap<String, MutationDef>,
     pub materials: BTreeMap<String, MaterialDef>,
     pub biomes: BTreeMap<String, BiomeDef>,
+    pub body_plans: BTreeMap<String, BodyPlanDef>,
     /// Mods in the order they were loaded.
     pub loaded_mods: Vec<String>,
     /// Human-readable notes about definitions replaced by later mods.
@@ -408,6 +468,7 @@ impl_content_def!(CreatureDef, "creature");
 impl_content_def!(MutationDef, "mutation");
 impl_content_def!(MaterialDef, "material");
 impl_content_def!(BiomeDef, "biome");
+impl_content_def!(BodyPlanDef, "body plan");
 
 /// Incrementally loads mod sources, then validates cross-references in [`finish`](Self::finish).
 #[derive(Debug, Default)]
@@ -489,6 +550,7 @@ impl ContentLoader {
         insert_defs(&mut reg.mutations, file.mutation, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.materials, file.material, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.biomes, file.biome, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.body_plans, file.body_plan, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -576,6 +638,39 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
         if c.faction.trim().is_empty() {
             err(&c.source, format!("{who} must have a non-empty faction"));
         }
+        if let Some(body) = &c.body
+            && !reg.body_plans.contains_key(body)
+        {
+            err(&c.source, format!("{who} uses unknown body plan `{body}`"));
+        }
+        if c.carry_capacity < 0.0 {
+            err(&c.source, format!("{who} cannot have negative carry_capacity"));
+        }
+        for start in c.equipment.iter().chain(&c.inventory) {
+            if !reg.items.contains_key(&start.item) {
+                err(&c.source, format!("{who} starts with unknown item `{}`", start.item));
+            }
+        }
+        for start in &c.equipment {
+            if reg.items.get(&start.item).is_some_and(|i| i.equip.is_none()) {
+                err(&c.source, format!("{who} lists `{}` under equipment, but that item has no `equip` slot", start.item));
+            }
+        }
+    }
+
+    for plan in reg.body_plans.values() {
+        if plan.parts.is_empty() {
+            err(&plan.source, format!("body plan `{}` must have at least one part", plan.id));
+        }
+        let mut ids = BTreeSet::new();
+        for part in &plan.parts {
+            if !ids.insert(part.id.as_str()) {
+                err(&plan.source, format!("body plan `{}` repeats part id `{}`", plan.id, part.id));
+            }
+            if part.kind.trim().is_empty() {
+                err(&plan.source, format!("body plan `{}` part `{}` needs a kind", plan.id, part.id));
+            }
+        }
     }
 
     for i in reg.items.values() {
@@ -597,6 +692,12 @@ fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
         }
         if i.damage.is_some_and(|d| d.min < 0) {
             err(&i.source, format!("{what} cannot have negative damage"));
+        }
+        if i.equip.as_ref().is_some_and(|k| k.trim().is_empty()) {
+            err(&i.source, format!("{what} has an empty `equip` slot"));
+        }
+        if (i.damage.is_some() || i.armor != 0) && i.equip.is_none() {
+            err(&i.source, format!("{what} has damage/armor but no `equip` slot, so it can never be used"));
         }
     }
 

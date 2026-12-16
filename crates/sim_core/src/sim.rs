@@ -5,6 +5,7 @@ use crate::content::{AiKind, BiomeDef, ContentRegistry, CreatureDef, ItemDef};
 use crate::events::{EventQueue, MessageLog};
 use crate::grid::{GridPos, TileMap};
 use crate::mapgen;
+use crate::items;
 use crate::rng::{SimRng, WorldSeed, splitmix64, streams};
 use crate::systems::*;
 use bevy_ecs::prelude::*;
@@ -169,7 +170,18 @@ impl Simulation {
         tick_schedule.add_systems(grant_energy);
 
         let mut turn_schedule = Schedule::default();
-        turn_schedule.add_systems((decide_auto_travel, decide_ai_action, resolve_intent, process_events, despawn_dead).chain());
+        turn_schedule.add_systems(
+            (
+                begin_turn,
+                decide_auto_travel,
+                decide_ai_action,
+                items::resolve_item_intent,
+                resolve_intent,
+                process_events,
+                despawn_dead,
+            )
+                .chain(),
+        );
 
         let mut vision_schedule = Schedule::default();
         vision_schedule.add_systems(update_vision);
@@ -193,6 +205,19 @@ impl Simulation {
             .ok_or_else(|| SimError::UnknownCreature(creature_id.to_string()))?;
         let id = self.next_stable_id();
         let start_energy = if player_controlled { ACTION_COST } else { 0 };
+        let body = Body {
+            parts: def
+                .body
+                .as_ref()
+                .and_then(|plan| self.content().body_plans.get(plan))
+                .map(|plan| {
+                    plan.parts
+                        .iter()
+                        .map(|p| BodyPart { id: p.id.clone(), name: p.name.clone(), kind: p.kind.clone(), equipped: None })
+                        .collect()
+                })
+                .unwrap_or_default(),
+        };
         let mut e = self.world.spawn((
             (
                 id,
@@ -204,22 +229,48 @@ impl Simulation {
             (
                 Energy { current: start_energy, speed: def.speed },
                 Health { current: def.max_hp, max: def.max_hp },
-                Combat { damage: def.damage, accuracy: def.accuracy },
+                Combat { damage: def.damage, accuracy: def.accuracy, armor: def.armor },
                 Faction(def.faction.clone()),
                 Vision { radius: def.sight_radius },
             ),
             (BlocksMovement, Intent::default(), AutoTravel::default(), Viewshed::default()),
+            (body, Inventory { items: Vec::new(), capacity: def.carry_capacity }),
         ));
         if player_controlled {
             e.insert(DirectPlayerControl);
         } else if def.ai == AiKind::Hostile {
             e.insert(HostileAi);
         }
-        Ok(e.id())
+        let creature = e.id();
+
+        // Starting gear. Rolls use the gameplay RNG only for chances below 100%.
+        for start in &def.equipment {
+            if self.roll_starting_item(start.chance) {
+                let item = self.spawn_item_entity(&start.item)?;
+                let kind = self.content().items[&start.item].equip.clone().unwrap_or_default();
+                let mut body = self.world.get_mut::<Body>(creature).expect("creature has a body");
+                let free = body.parts.iter().position(|p| p.kind == kind && p.equipped.is_none());
+                match free {
+                    Some(i) => body.parts[i].equipped = Some(item),
+                    None => self.world.get_mut::<Inventory>(creature).expect("inventory").items.push(item),
+                }
+            }
+        }
+        for start in &def.inventory {
+            if self.roll_starting_item(start.chance) {
+                let item = self.spawn_item_entity(&start.item)?;
+                self.world.get_mut::<Inventory>(creature).expect("inventory").items.push(item);
+            }
+        }
+        Ok(creature)
     }
 
-    /// Spawn an item lying on the ground.
-    pub fn spawn_item(&mut self, item_id: &str, pos: GridPos) -> Result<Entity, SimError> {
+    fn roll_starting_item(&mut self, chance: u32) -> bool {
+        chance >= 100 || self.world.resource_mut::<SimRng>().chance(chance)
+    }
+
+    /// Spawn an item entity with no position (to be carried or placed).
+    fn spawn_item_entity(&mut self, item_id: &str) -> Result<Entity, SimError> {
         let def: ItemDef =
             self.content().items.get(item_id).cloned().ok_or_else(|| SimError::UnknownItem(item_id.to_string()))?;
         let id = self.next_stable_id();
@@ -230,9 +281,15 @@ impl Simulation {
                 ItemKind(def.id.clone()),
                 DisplayName(def.name.clone()),
                 Appearance { glyph: def.glyph, palette_index: def.palette_index.0, sprite: def.sprite.clone() },
-                pos,
             ))
             .id())
+    }
+
+    /// Spawn an item lying on the ground.
+    pub fn spawn_item(&mut self, item_id: &str, pos: GridPos) -> Result<Entity, SimError> {
+        let item = self.spawn_item_entity(item_id)?;
+        self.world.entity_mut(item).insert(pos);
+        Ok(item)
     }
 
     fn find_free_cell(&mut self, room: &mapgen::Room, rng: &mut SimRng) -> Option<GridPos> {
@@ -481,6 +538,14 @@ impl Simulation {
                 line.push_str(": ");
                 line.push_str(&desc);
             }
+            if !view.is_player
+                && let Some(inv) = self.inventory(entity)
+            {
+                let worn: Vec<String> = inv.equipped.iter().filter_map(|s| s.item.as_ref().map(|i| i.name.clone())).collect();
+                if !worn.is_empty() {
+                    line.push_str(&format!(" Equipped: {}.", worn.join(", ")));
+                }
+            }
             lines.push(line);
         }
         lines
@@ -494,6 +559,14 @@ impl Simulation {
             h.write(view.id.0);
             h.write(view.pos.x as u64);
             h.write(view.pos.y as u64);
+            if let Some(inv) = self.inventory(view.entity) {
+                for slot in &inv.equipped {
+                    h.write(slot.item.as_ref().map_or(0, |i| i.id.0));
+                }
+                for item in &inv.carried {
+                    h.write(item.id.0);
+                }
+            }
             if let Some((hp, max)) = view.health {
                 h.write(hp as u64);
                 h.write(max as u64);

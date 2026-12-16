@@ -2,6 +2,8 @@
 # category: weapon | armor | tool | food | liquid_container | material | trinket
 # `material` must reference an id from any loaded `[[material]]` table.
 # `liquid` (optional) must reference a material with `liquid = true`.
+# `equip` (optional) is the body-part kind the item goes on (see bodies.toml).
+# `damage` makes an equipped item a weapon; `armor` is subtracted from incoming damage.
 
 [[item]]
 id = "rusty_dagger"
@@ -13,6 +15,7 @@ palette_index = 11
 weight = 1.0
 value = 4
 material = "iron"
+equip = "hand"
 damage = [1, 4]
 
 [[item]]
@@ -59,3 +62,42 @@ palette_index = 23
 weight = 0.2
 value = 2
 material = "salt"
+
+[[item]]
+id = "bone_club"
+name = "bone club"
+description = "A thighbone of something large, worn smooth by a snapjaw's grip."
+category = "weapon"
+glyph = "\\"
+palette_index = 22
+weight = 3.0
+value = 3
+material = "bone"
+equip = "hand"
+damage = [2, 5]
+
+[[item]]
+id = "leather_cap"
+name = "leather cap"
+description = "Boiled leather, stiff and scuffed. Better than nothing."
+category = "armor"
+glyph = "^"
+palette_index = 13
+weight = 1.0
+value = 5
+material = "leather"
+equip = "head"
+armor = 1
+
+[[item]]
+id = "hide_vest"
+name = "hide vest"
+description = "Layered hides stitched with sinew."
+category = "armor"
+glyph = "["
+palette_index = 12
+weight = 5.0
+value = 8
+material = "leather"
+equip = "body"
+armor = 2

@@ -60,6 +60,7 @@ fn main() {
                 render::follow_player,
                 render::update_tile_cursor,
                 ui::update_hud,
+                ui::update_inventory_panel,
                 ui::update_menu,
             )
                 .chain(),

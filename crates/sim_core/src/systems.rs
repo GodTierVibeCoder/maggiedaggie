@@ -5,6 +5,7 @@ use crate::components::*;
 use crate::events::{EventQueue, MessageLog, SimEvent};
 use crate::fov::{TileSet, compute_fov};
 use crate::grid::{Direction, GridPos, TileMap};
+use crate::items;
 use crate::rng::SimRng;
 use bevy_ecs::prelude::*;
 use std::collections::BTreeSet;
@@ -192,6 +193,11 @@ fn best_step_toward(from: GridPos, target: GridPos, free: impl Fn(GridPos) -> bo
         .map(|(d, _)| d)
 }
 
+/// Reset per-turn bookkeeping. First system of every actor turn.
+pub fn begin_turn(mut outcome: ResMut<TurnOutcome>) {
+    outcome.spent = false;
+}
+
 /// Turn the current actor's [`Intent`] into events.
 pub fn resolve_intent(
     current: Res<CurrentActor>,
@@ -203,7 +209,6 @@ pub fn resolve_intent(
     mut actors: Query<(&GridPos, &Faction, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>), Without<Dead>>,
     occupants: Query<(Entity, &GridPos, &Faction, &DisplayName), (With<BlocksMovement>, Without<Dead>)>,
 ) {
-    outcome.spent = false;
     let Some(actor) = current.0 else { return };
     let Ok((pos, faction, mut intent, mut travel, is_player)) = actors.get_mut(actor) else { return };
     let pos = *pos;
@@ -255,6 +260,8 @@ pub fn resolve_intent(
                 log.push(time.ticks, "You can't travel there.");
             }
         }
+        // Handled earlier by `items::resolve_item_intent`.
+        Action::PickUp(_) | Action::Drop(_) | Action::Equip(_) | Action::Unequip(_) => {}
     }
 }
 
@@ -267,6 +274,10 @@ pub fn process_events(world: &mut World) {
                     *pos = to;
                 }
             }
+            SimEvent::ItemPickedUp { actor, item } => items::handle_picked_up(world, actor, item),
+            SimEvent::ItemDropped { actor, item } => items::handle_dropped(world, actor, item),
+            SimEvent::ItemEquipped { actor, item, part } => items::handle_equipped(world, actor, item, part),
+            SimEvent::ItemUnequipped { actor, item } => items::handle_unequipped(world, actor, item),
             SimEvent::AttackAttempt { attacker, target } => handle_attack(world, attacker, target),
             SimEvent::Damage { target, source, amount } => handle_damage(world, target, source, amount),
             SimEvent::Died { entity, killer } => handle_death(world, entity, killer),
@@ -280,7 +291,7 @@ fn is_alive(world: &World, e: Entity) -> bool {
 }
 
 /// "you" for player-controlled entities, "the <name>" otherwise.
-fn label(world: &World, e: Entity) -> (String, bool) {
+pub(crate) fn label(world: &World, e: Entity) -> (String, bool) {
     if world.get::<DirectPlayerControl>(e).is_some() {
         ("you".to_string(), true)
     } else {
@@ -289,7 +300,7 @@ fn label(world: &World, e: Entity) -> (String, bool) {
     }
 }
 
-fn capitalize(s: &str) -> String {
+pub(crate) fn capitalize(s: &str) -> String {
     let mut chars = s.chars();
     match chars.next() {
         Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
@@ -297,7 +308,7 @@ fn capitalize(s: &str) -> String {
     }
 }
 
-fn push_log(world: &mut World, text: impl Into<String>) {
+pub(crate) fn push_log(world: &mut World, text: impl Into<String>) {
     let tick = world.resource::<GameTime>().ticks;
     world.resource_mut::<MessageLog>().push(tick, text);
 }
@@ -309,18 +320,30 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
     let Some(combat) = world.get::<Combat>(attacker).copied() else { return };
     let (a_name, a_is_player) = label(world, attacker);
     let (t_name, _) = label(world, target);
+    let weapon = items::wielded_weapon(world, attacker);
+    let damage = weapon.as_ref().map_or(combat.damage, |(_, _, dmg)| *dmg);
+    let armor = items::total_armor(world, target);
 
     let mut rng = world.resource_mut::<SimRng>();
     let hit = rng.chance(combat.accuracy);
-    let amount = rng.range_inclusive(combat.damage.min, combat.damage.max);
+    let roll = rng.range_inclusive(damage.min, damage.max);
+    let amount = (roll - armor).max(0);
 
-    if hit {
-        let verb = if a_is_player { "hit" } else { "hits" };
-        push_log(world, format!("{} {verb} {t_name} for {amount} damage.", capitalize(&a_name)));
-        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount });
-    } else {
+    let with = match &weapon {
+        Some((_, name, _)) => format!(" with {} {name}", if a_is_player { "your" } else { "its" }),
+        None => String::new(),
+    };
+    let attacker_text = capitalize(&a_name);
+    if !hit {
         let verb = if a_is_player { "miss" } else { "misses" };
-        push_log(world, format!("{} {verb} {t_name}.", capitalize(&a_name)));
+        push_log(world, format!("{attacker_text} {verb} {t_name}."));
+    } else if amount == 0 {
+        let verb = if a_is_player { "hit" } else { "hits" };
+        push_log(world, format!("{attacker_text} {verb} {t_name}{with}, but the blow glances off."));
+    } else {
+        let verb = if a_is_player { "hit" } else { "hits" };
+        push_log(world, format!("{attacker_text} {verb} {t_name}{with} for {amount} damage."));
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount });
     }
 }
 
@@ -343,6 +366,7 @@ fn handle_death(world: &mut World, entity: Entity, _killer: Option<Entity>) {
     let mut e = world.entity_mut(entity);
     e.insert((Dead, Intent(None), AutoTravel(None)));
     e.remove::<BlocksMovement>();
+    items::drop_everything(world, entity);
     if is_player {
         push_log(world, "You die...");
     } else {
