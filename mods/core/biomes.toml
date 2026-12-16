@@ -39,6 +39,7 @@ loot = [
   { item = "weeping_jade_sutra", weight = 1 },
   { item = "renewal_scroll", weight = 1 },
   { item = "cloud_step_scroll", weight = 1 },
+  { item = "whetstone", weight = 2 },
 ]
 
 [biome.roles]
@@ -95,6 +96,8 @@ loot = [
   { item = "sword_qi_scroll", weight = 1 },
   { item = "blood_furnace_manual", weight = 1 },
   { item = "weeping_jade_sutra", weight = 1 },
+  { item = "whetstone", weight = 2 },
+  { item = "spirit_iron_jian", weight = 1 },
 ]
 
 [biome.roles]

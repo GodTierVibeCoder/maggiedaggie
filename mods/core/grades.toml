@@ -1,0 +1,118 @@
+# Item grades and qualities.
+#
+# GRADE = how exalted an item is. Each grade has sub-grades (Low/Middle/High/Peak by default).
+# Effective stat percent = grade.stat_percent + sub_grade_index * sub_grade_step
+#                        + (quality.stat_percent - 100) + 10 * refinement.
+# Wielding an item below its grade's `wield_realm` halves that percent.
+#
+# QUALITY = how well a particular item was made. Loot rolls quality by `spawn_weight`;
+# starting gear and scripted spawns use the `standard` quality. `durability_percent` scales
+# max durability. `palette_index` colors names in the UI (from the active biome palette).
+
+[[grade]]
+id = "mortal"
+name = "Mortal"
+order = 0
+stat_percent = 100
+sub_grade_step = 5
+palette_index = 15
+
+[[grade]]
+id = "spirit"
+name = "Spirit"
+order = 1
+stat_percent = 150
+sub_grade_step = 10
+wield_realm = "qi_condensation"
+palette_index = 30
+
+[[grade]]
+id = "earth"
+name = "Earth"
+order = 2
+stat_percent = 220
+sub_grade_step = 15
+wield_realm = "core_formation"
+palette_index = 20
+
+[[grade]]
+id = "heaven"
+name = "Heaven"
+order = 3
+stat_percent = 320
+sub_grade_step = 20
+wield_realm = "nascent_soul"
+palette_index = 29
+
+[[grade]]
+id = "immortal"
+name = "Immortal"
+order = 4
+stat_percent = 500
+sub_grade_step = 30
+wield_realm = "true_immortal"
+palette_index = 31
+
+[[grade]]
+id = "divine"
+name = "Divine"
+order = 5
+stat_percent = 800
+sub_grade_step = 50
+wield_realm = "golden_immortal"
+palette_index = 27
+
+[[quality]]
+id = "crude"
+name = "Crude"
+order = 0
+stat_percent = 75
+durability_percent = 60
+spawn_weight = 25
+palette_index = 11
+
+[[quality]]
+id = "common"
+name = "Common"
+order = 1
+stat_percent = 100
+spawn_weight = 50
+standard = true
+show_in_name = false
+palette_index = 31
+
+[[quality]]
+id = "fine"
+name = "Fine"
+order = 2
+stat_percent = 115
+durability_percent = 120
+spawn_weight = 15
+palette_index = 20
+
+[[quality]]
+id = "exquisite"
+name = "Exquisite"
+order = 3
+stat_percent = 130
+durability_percent = 140
+spawn_weight = 7
+palette_index = 30
+
+[[quality]]
+id = "masterwork"
+name = "Masterwork"
+order = 4
+stat_percent = 150
+durability_percent = 175
+spawn_weight = 2
+palette_index = 29
+
+[[quality]]
+id = "legendary"
+name = "Legendary"
+order = 5
+stat_percent = 180
+durability_percent = 250
+spawn_weight = 1
+palette_index = 27

@@ -147,12 +147,49 @@ fn failed_breakthroughs_cause_qi_deviations() {
 #[test]
 fn a_bad_manual_caps_progress() {
     let (mut sim, player) = scenario(6);
-    sim.world_mut().get_mut::<Cultivation>(player).unwrap().realm = "body_tempering".into();
+    {
+        let mut c = sim.world_mut().get_mut::<Cultivation>(player).unwrap();
+        c.realm = "body_tempering".into();
+        c.stage = 8; // 9th Layer, the last stage
+    }
     sim_core::cultivation::recompute_stats(sim.world_mut(), player);
-    set_progress_and_fill(&mut sim, player, 120, 0);
+    set_progress_and_fill(&mut sim, player, 14, 0);
     act(&mut sim, Action::Breakthrough);
     assert!(log_text(&sim).contains("cannot take you to Qi Condensation"), "{}", log_text(&sim));
     assert_eq!(sim.time().ticks, 0);
+}
+
+#[test]
+fn stages_advance_automatically_and_grant_bonuses() {
+    let (mut sim, player) = scenario(14);
+    sim.world_mut().get_mut::<Cultivation>(player).unwrap().realm = "body_tempering".into();
+    sim_core::cultivation::recompute_stats(sim.world_mut(), player);
+    set_progress_and_fill(&mut sim, player, 0, 0);
+    assert_eq!(sim.cultivation(player).unwrap().stage_label, "Body Tempering (1st Layer)");
+
+    // Rustic Breathing caps at Body Tempering, so meditation climbs to the 9th Layer and stops.
+    act(&mut sim, Action::Meditate);
+    let view = sim.cultivation(player).unwrap();
+    assert_eq!(view.stage_label, "Body Tempering (9th Layer)");
+    assert_eq!((view.stage, view.stage_count), (8, 9));
+    let hp = *sim.world().get::<Health>(player).unwrap();
+    assert_eq!(hp.max, 24 + 8 + 8, "realm bonus 8 + 1 HP per stage above the first");
+    let log = log_text(&sim);
+    assert!(log.contains("Your cultivation advances: Body Tempering (2nd Layer)."), "{log}");
+    assert!(log.contains("can take you no further than Body Tempering"), "{log}");
+}
+
+#[test]
+fn the_ladder_runs_from_mortal_to_immortal() {
+    let c = content();
+    let ladder = c.realm_ladder();
+    let names: Vec<&str> = ladder.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names.first(), Some(&"Mortal"));
+    assert!(names.contains(&"Nascent Soul") && names.contains(&"Mahayana"));
+    let tt = names.iter().position(|n| *n == "Tribulation Transcendence").unwrap();
+    assert_eq!(names[tt + 1], "True Immortal", "ascension leads into the immortal tier");
+    assert_eq!(ladder[tt + 1].tier, sim_core::content::Tier::Immortal);
+    assert_eq!(ladder[tt].tier, sim_core::content::Tier::Mortal);
 }
 
 #[test]

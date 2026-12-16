@@ -26,6 +26,16 @@ pub struct ItemView {
     pub charges: Option<u32>,
     pub thrown_damage: Option<IntRange>,
     pub throw_range: i32,
+    /// Name with quality prefix, refinement and broken state ("Fine rusted jian +1").
+    pub display_name: String,
+    /// Grade and sub-grade names, e.g. ("Spirit", "Low").
+    pub grade: Option<(String, String)>,
+    pub quality: Option<String>,
+    /// Palette slot for the item's name color (from its quality).
+    pub name_palette: Option<u8>,
+    pub durability: Option<(u32, u32)>,
+    pub refinement: u8,
+    pub broken: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +62,13 @@ impl Simulation {
         let world = self.world();
         let def = items::item_def(world, item)?;
         let id = *world.get::<StableId>(item)?;
+        let instance = world.get::<crate::components::ItemInstance>(item);
+        let reg = self.content();
+        let grade = instance.and_then(|i| {
+            let g = reg.grades.get(&i.grade)?;
+            Some((g.name.clone(), g.sub_grades.get(i.sub_grade as usize).cloned().unwrap_or_default()))
+        });
+        let quality_def = instance.and_then(|i| reg.qualities.get(&i.quality));
         Some(ItemView {
             entity: item,
             id,
@@ -61,12 +78,19 @@ impl Simulation {
             category: def.category,
             weight: def.weight,
             equip: def.equip.clone(),
-            damage: def.damage,
-            armor: def.armor,
+            damage: items::effective_damage(world, item, None),
+            armor: items::effective_armor(world, item, None),
             use_verb: items::use_verb(world, item),
             charges: world.get::<crate::components::Charges>(item).map(|c| c.0),
             thrown_damage: def.thrown_damage,
             throw_range: def.throw_range,
+            display_name: items::display_name(world, item),
+            grade,
+            quality: quality_def.map(|q| q.name.clone()),
+            name_palette: quality_def.map(|q| q.palette_index.0),
+            durability: instance.and_then(|i| i.durability).map(|d| (d.current, d.max)),
+            refinement: instance.map_or(0, |i| i.refinement),
+            broken: instance.is_some_and(|i| i.is_broken()),
         })
     }
 
@@ -143,7 +167,30 @@ impl Simulation {
         if let Some(verb) = &view.use_verb {
             stats.push(format!("can {verb}"));
         }
-        let mut lines = vec![format!("{} ({})", view.name, stats.join(", "))];
+        let mut lines = vec![format!("{} ({})", view.display_name, stats.join(", "))];
+        let mut make = Vec::new();
+        if let Some((grade, sub)) = &view.grade {
+            make.push(if sub.is_empty() { format!("{grade} grade") } else { format!("{grade} grade ({sub})") });
+        }
+        if let Some(q) = &view.quality {
+            make.push(format!("{q} quality"));
+        }
+        if let Some((cur, max)) = view.durability {
+            make.push(if view.broken { format!("BROKEN 0/{max}") } else { format!("durability {cur}/{max}") });
+        }
+        if view.refinement > 0 {
+            make.push(format!("refined +{}", view.refinement));
+        }
+        if let Some(required) = items::item_def(self.world(), item)
+            .and_then(|d| self.content().grade_of(d))
+            .and_then(|g| g.wield_realm.as_ref())
+            .and_then(|r| self.content().realms.get(r))
+        {
+            make.push(format!("full power from {}", required.name));
+        }
+        if !make.is_empty() {
+            lines.push(make.join(", "));
+        }
         if !def.description.is_empty() {
             lines.push(def.description.clone());
         }

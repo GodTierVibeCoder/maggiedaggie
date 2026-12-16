@@ -53,13 +53,14 @@ to playtest.
 - [x] Client: cultivation HUD line, `m` meditate, `v` cultivation menu, 1-9 techniques with aiming, right-click entries
 - [ ] Meridians as body parts (injury / blocking) — with M4 anatomy depth
 
-### M1.6 Item instances & cultivation ladder depth
+### M1.6 Item instances & cultivation ladder depth ✅
 Done *before* save/load so the save format is built around them from day one.
-- [ ] Item instances carry their own state: grade + sub-grade, quality, durability, refinement level
-- [ ] `grade` / `quality` TOML tables (stat multipliers, realm needed to wield fully, palette colors)
-- [ ] Durability: wear on use, breaking, repair; grade/quality shown in names and the inventory
-- [ ] Realm **stages** (Early / Middle / Late / Peak or layers) with per-stage progress and small bottlenecks
-- [ ] Realm **tiers** (mortal / immortal) in the ladder data; mortal ladder extended in TOML
+- [x] Item instances carry their own state: grade + sub-grade, quality, durability, refinement level
+- [x] `grade` / `quality` TOML tables (stat multipliers, realm needed to wield fully, name colors)
+- [x] Durability: wear on hits (weapon and armor), breaking, repair kits; grade/quality in names, inventory and inspect
+- [x] Loot rolls quality and sub-grade; starting gear uses the standard quality
+- [x] Realm **stages** (layers / Early-Peak) with per-stage progress, auto-advance and stage bonuses
+- [x] Realm **tiers**: full mortal ladder to Tribulation Transcendence, immortal ladder to Immortal Monarch
 
 ### M1.7 Save / load & replay
 - [ ] Serialize full sim state (stable ids, not raw `Entity` bits), including item instances

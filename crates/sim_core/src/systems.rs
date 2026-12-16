@@ -351,6 +351,15 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
         None => String::new(),
     };
     let attacker_text = capitalize(&a_name);
+    if hit {
+        // Blows wear the weapon that lands them and the armor that absorbs them.
+        if let Some((weapon_entity, _, _)) = &weapon {
+            items::wear_and_report(world, attacker, *weapon_entity);
+        }
+        for piece in items::armor_pieces(world, target) {
+            items::wear_and_report(world, target, piece);
+        }
+    }
     if !hit {
         let verb = if a_is_player { "miss" } else { "misses" };
         push_log(world, format!("{attacker_text} {verb} {t_name}."));

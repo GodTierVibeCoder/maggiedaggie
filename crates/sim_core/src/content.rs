@@ -168,15 +168,25 @@ pub struct RealmDef {
     pub id: String,
     pub name: String,
     pub order: u32,
+    /// Mortal or immortal ladder.
+    #[serde(default)]
+    pub tier: Tier,
     #[serde(default)]
     pub description: String,
+    /// Stage names within the realm (e.g. Early/Middle/Late/Peak or 1st-9th Layer).
+    #[serde(default = "single_stage")]
+    pub stages: Vec<String>,
     pub max_qi: i32,
     /// Qi gathered per turn of meditation.
     pub qi_per_meditation: i32,
     /// Progress gained per turn of meditation once qi is full.
     pub progress_per_meditation: u32,
-    /// Progress needed before attempting a breakthrough to the next realm.
-    pub progress_required: u32,
+    /// Progress needed to finish each stage. Finishing a stage advances to the next one;
+    /// finishing the last stage lets you attempt a breakthrough to the next realm.
+    pub progress_per_stage: u32,
+    /// Bonus granted per stage above the first.
+    #[serde(default)]
+    pub stage_bonus: StatModifiers,
     /// Base breakthrough success chance (percent) when leaving this realm.
     pub breakthrough_chance: u32,
     /// Chance (percent) that a failed breakthrough causes a deviation mutation.
@@ -240,6 +250,90 @@ pub struct CultivationMethodDef {
 
 fn hundred() -> u32 {
     100
+}
+
+/// Which ladder a cultivation realm belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tier {
+    #[default]
+    Mortal,
+    Immortal,
+}
+
+fn single_stage() -> Vec<String> {
+    vec![String::new()]
+}
+
+impl RealmDef {
+    /// Display name of a stage: "Qi Condensation (3rd Layer)", or just the realm name for
+    /// single-stage realms.
+    pub fn stage_label(&self, stage: u8) -> String {
+        match self.stages.get(stage as usize).filter(|s| !s.is_empty()) {
+            Some(s) if self.stages.len() > 1 => format!("{} ({s})", self.name),
+            _ => self.name.clone(),
+        }
+    }
+
+    pub fn last_stage(&self) -> u8 {
+        self.stages.len().saturating_sub(1) as u8
+    }
+}
+
+/// How exalted an item is (Mortal, Spirit, Earth, Heaven, Immortal, Divine).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GradeDef {
+    pub id: String,
+    pub name: String,
+    pub order: u32,
+    /// Stat multiplier in percent (100 = mortal baseline).
+    pub stat_percent: u32,
+    #[serde(default = "default_sub_grades")]
+    pub sub_grades: Vec<String>,
+    /// Extra stat percent per sub-grade step.
+    #[serde(default = "default_sub_grade_step")]
+    pub sub_grade_step: u32,
+    /// Cultivation realm needed to wield the item at full power (half power below it).
+    #[serde(default)]
+    pub wield_realm: Option<String>,
+    /// Name color slot in the active palette.
+    pub palette_index: PaletteIndex,
+    #[serde(skip)]
+    pub source: String,
+}
+
+fn default_sub_grades() -> Vec<String> {
+    ["Low", "Middle", "High", "Peak"].iter().map(|s| s.to_string()).collect()
+}
+
+fn default_sub_grade_step() -> u32 {
+    5
+}
+
+/// How well a particular item was made (Crude ... Legendary).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QualityDef {
+    pub id: String,
+    pub name: String,
+    pub order: u32,
+    /// Stat multiplier in percent (100 = standard).
+    pub stat_percent: u32,
+    /// Max-durability multiplier in percent.
+    #[serde(default = "hundred")]
+    pub durability_percent: u32,
+    /// Relative chance when loot quality is rolled.
+    pub spawn_weight: u32,
+    /// The quality of items created without a roll (starting gear, scripted spawns).
+    #[serde(default)]
+    pub standard: bool,
+    /// Whether the quality name prefixes the item name ("Fine rusted jian").
+    #[serde(default = "yes")]
+    pub show_in_name: bool,
+    pub palette_index: PaletteIndex,
+    #[serde(skip)]
+    pub source: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -432,6 +526,12 @@ pub struct ItemDef {
     /// Studying this item teaches the given technique (scrolls).
     #[serde(default)]
     pub teaches_technique: Option<String>,
+    /// Item grade id (`[[grade]]`); defaults to the lowest grade.
+    #[serde(default)]
+    pub grade: Option<String>,
+    /// Base max durability; items without it never wear out.
+    #[serde(default)]
+    pub durability: Option<u32>,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(skip)]
@@ -478,6 +578,9 @@ pub struct UseEffect {
     /// Added to the user's next breakthrough chance (percent points).
     #[serde(default)]
     pub breakthrough_bonus: i32,
+    /// Durability restored to every equipped item.
+    #[serde(default)]
+    pub repair: u32,
     #[serde(default)]
     pub message: Option<String>,
 }
@@ -644,6 +747,10 @@ pub struct ModFile {
     pub cultivation_method: Vec<CultivationMethodDef>,
     #[serde(default)]
     pub technique: Vec<TechniqueDef>,
+    #[serde(default)]
+    pub grade: Vec<GradeDef>,
+    #[serde(default)]
+    pub quality: Vec<QualityDef>,
 }
 
 /// A standalone 32-color palette. The `reference` palette defines what each slot "means"
@@ -679,6 +786,8 @@ pub struct ContentRegistry {
     pub realms: BTreeMap<String, RealmDef>,
     pub methods: BTreeMap<String, CultivationMethodDef>,
     pub techniques: BTreeMap<String, TechniqueDef>,
+    pub grades: BTreeMap<String, GradeDef>,
+    pub qualities: BTreeMap<String, QualityDef>,
     /// Mods in the order they were loaded.
     pub loaded_mods: Vec<String>,
     /// Human-readable notes about definitions replaced by later mods.
@@ -756,6 +865,8 @@ impl_content_def!(PaletteDef, "palette");
 impl_content_def!(RealmDef, "realm");
 impl_content_def!(CultivationMethodDef, "cultivation method");
 impl_content_def!(TechniqueDef, "technique");
+impl_content_def!(GradeDef, "grade");
+impl_content_def!(QualityDef, "quality");
 
 impl ContentRegistry {
     /// Realms from lowest to highest `order`.
@@ -774,6 +885,16 @@ impl ContentRegistry {
     pub fn next_realm(&self, id: &str) -> Option<&RealmDef> {
         let order = self.realms.get(id)?.order;
         self.realm_ladder().into_iter().find(|r| r.order > order)
+    }
+
+    /// An item's grade: its own, else the lowest-order grade.
+    pub fn grade_of(&self, item: &ItemDef) -> Option<&GradeDef> {
+        item.grade.as_ref().and_then(|g| self.grades.get(g)).or_else(|| self.grades.values().min_by_key(|g| g.order))
+    }
+
+    /// Quality used for items created without a roll.
+    pub fn standard_quality(&self) -> Option<&QualityDef> {
+        self.qualities.values().find(|q| q.standard).or_else(|| self.qualities.values().min_by_key(|q| q.order))
     }
 }
 
@@ -863,6 +984,8 @@ impl ContentLoader {
         insert_defs(&mut reg.realms, file.realm, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.methods, file.cultivation_method, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.techniques, file.technique, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.grades, file.grade, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.qualities, file.quality, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.
@@ -1132,6 +1255,9 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
         if realm.breakthrough_chance > 100 || realm.deviation_chance > 100 {
             err(&realm.source, format!("{what} chances must be 0-100"));
         }
+        if realm.stages.is_empty() || realm.stages.len() > 32 {
+            err(&realm.source, format!("{what} needs 1-32 stages"));
+        }
         for m in &realm.deviation_mutations {
             if !reg.mutations.contains_key(m) {
                 err(&realm.source, format!("{what} lists unknown deviation mutation `{m}`"));
@@ -1182,6 +1308,26 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
         if i.teaches_technique.as_ref().is_some_and(|t| !reg.techniques.contains_key(t)) {
             err(&i.source, format!("item `{}` teaches unknown technique", i.id));
         }
+        if i.grade.as_ref().is_some_and(|g| !reg.grades.contains_key(g)) {
+            err(&i.source, format!("item `{}` has unknown grade", i.id));
+        }
+        if i.durability == Some(0) {
+            err(&i.source, format!("item `{}` has durability 0; omit it for items that never wear", i.id));
+        }
+    }
+    for g in reg.grades.values() {
+        if g.sub_grades.is_empty() {
+            err(&g.source, format!("grade `{}` needs at least one sub-grade", g.id));
+        }
+        if g.wield_realm.as_ref().is_some_and(|r| !reg.realms.contains_key(r)) {
+            err(&g.source, format!("grade `{}` has unknown wield_realm", g.id));
+        }
+    }
+    if reg.qualities.values().filter(|q| q.standard).count() > 1 {
+        err("<content>", "more than one quality is marked `standard = true`".to_string());
+    }
+    if !reg.qualities.is_empty() && reg.qualities.values().all(|q| q.spawn_weight == 0) {
+        err("<content>", "every quality has spawn_weight 0".to_string());
     }
     for m in reg.mutations.values() {
         for part in &m.adds_parts {

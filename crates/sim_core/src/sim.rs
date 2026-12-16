@@ -148,7 +148,7 @@ impl Simulation {
             for _ in 0..count {
                 let Some(entry) = rng.pick_weighted(&biome.loot, |l| l.weight) else { break };
                 let pos = room.random_cell(&mut rng);
-                sim.spawn_item(&entry.item, pos)?;
+                sim.spawn_loot(&entry.item, pos, &mut rng)?;
             }
         }
         Ok(sim)
@@ -279,7 +279,7 @@ impl Simulation {
             .cloned();
         if let Some(realm) = realm {
             self.world.entity_mut(creature).insert((
-                Cultivation { realm: realm.id.clone(), progress: 0, method: def.method.clone(), breakthrough_aid: 0 },
+                Cultivation { realm: realm.id.clone(), stage: 0, progress: 0, method: def.method.clone(), breakthrough_aid: 0 },
                 Qi { current: realm.max_qi, max: realm.max_qi },
                 Techniques(def.techniques.clone()),
                 Mutations::default(),
@@ -289,7 +289,7 @@ impl Simulation {
         // Starting gear. Rolls use the gameplay RNG only for chances below 100%.
         for start in &def.equipment {
             if self.roll_starting_item(start.chance) {
-                let item = self.spawn_item_entity(&start.item)?;
+                let item = self.spawn_item_entity(&start.item, None)?;
                 let kind = self.content().items[&start.item].equip.clone().unwrap_or_default();
                 let mut body = self.world.get_mut::<Body>(creature).expect("creature has a body");
                 let free = body.parts.iter().position(|p| p.kind == kind && p.equipped.is_none());
@@ -301,7 +301,7 @@ impl Simulation {
         }
         for start in &def.inventory {
             if self.roll_starting_item(start.chance) {
-                let item = self.spawn_item_entity(&start.item)?;
+                let item = self.spawn_item_entity(&start.item, None)?;
                 self.world.get_mut::<Inventory>(creature).expect("inventory").items.push(item);
             }
         }
@@ -313,10 +313,12 @@ impl Simulation {
         chance >= 100 || self.world.resource_mut::<SimRng>().chance(chance)
     }
 
-    /// Spawn an item entity with no position (to be carried or placed).
-    fn spawn_item_entity(&mut self, item_id: &str) -> Result<Entity, SimError> {
+    /// Spawn an item entity with no position (to be carried or placed). With `roll`, quality and
+    /// sub-grade are rolled (loot); otherwise the standard quality and lowest sub-grade are used.
+    fn spawn_item_entity(&mut self, item_id: &str, roll: Option<&mut SimRng>) -> Result<Entity, SimError> {
         let def: ItemDef =
             self.content().items.get(item_id).cloned().ok_or_else(|| SimError::UnknownItem(item_id.to_string()))?;
+        let instance = self.new_instance(&def, roll);
         let id = self.next_stable_id();
         let mut e = self.world.spawn((
             id,
@@ -324,17 +326,51 @@ impl Simulation {
             DisplayName(def.name.clone()),
             Appearance { glyph: def.glyph, palette_index: def.palette_index.0, sprite: def.sprite.clone() },
         ));
+        if let Some(instance) = instance {
+            e.insert(instance);
+        }
         if let Some(charges) = def.charges {
             e.insert(Charges(charges));
         }
         Ok(e.id())
     }
 
-    /// Spawn an item lying on the ground.
+    /// Spawn an item lying on the ground (standard quality).
     pub fn spawn_item(&mut self, item_id: &str, pos: GridPos) -> Result<Entity, SimError> {
-        let item = self.spawn_item_entity(item_id)?;
+        let item = self.spawn_item_entity(item_id, None)?;
         self.world.entity_mut(item).insert(pos);
         Ok(item)
+    }
+
+    /// Spawn loot with rolled quality and sub-grade.
+    pub fn spawn_loot(&mut self, item_id: &str, pos: GridPos, rng: &mut SimRng) -> Result<Entity, SimError> {
+        let item = self.spawn_item_entity(item_id, Some(rng))?;
+        self.world.entity_mut(item).insert(pos);
+        Ok(item)
+    }
+
+    /// Build per-instance item state (`None` if the mods define no grades or qualities).
+    fn new_instance(&self, def: &ItemDef, roll: Option<&mut SimRng>) -> Option<ItemInstance> {
+        let reg = self.content();
+        let grade = reg.grade_of(def)?;
+        let (quality, sub_grade) = match roll {
+            Some(rng) => {
+                let mut qualities: Vec<&crate::content::QualityDef> = reg.qualities.values().collect();
+                qualities.sort_by_key(|q| q.order);
+                let quality = rng.pick_weighted(&qualities, |q| q.spawn_weight).copied()?;
+                // Lower sub-grades are more common: weights n, n-1, ..., 1.
+                let n = grade.sub_grades.len() as u32;
+                let steps: Vec<u32> = (0..n).collect();
+                let sub = rng.pick_weighted(&steps, |i| n - i).copied().unwrap_or(0);
+                (quality, sub as u8)
+            }
+            None => (reg.standard_quality()?, 0),
+        };
+        let durability = def.durability.map(|base| {
+            let max = ((base as u64 * quality.durability_percent as u64) / 100).max(1) as u32;
+            Durability { current: max, max }
+        });
+        Some(ItemInstance { grade: grade.id.clone(), sub_grade, quality: quality.id.clone(), durability, refinement: 0 })
     }
 
     fn find_free_cell(&mut self, room: &mapgen::Room, rng: &mut SimRng) -> Option<GridPos> {

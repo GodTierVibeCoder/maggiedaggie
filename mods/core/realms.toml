@@ -1,12 +1,15 @@
 # The cultivation ladder. Realms are ordered by `order`; creatures start in the lowest unless
-# they set `realm = "<id>"`.
+# they set `realm = "<id>"`. `tier` is "mortal" or "immortal" (the Immortal Realm's ladder).
 #
-# Meditation gathers `qi_per_meditation` qi per turn; once qi is full, each turn adds
-# `progress_per_meditation` progress (scaled by the cultivation method). With
-# `progress_required` progress and full qi you may attempt a breakthrough to the next realm:
-# success = `breakthrough_chance` + method bonus + pill bonus. Failure empties your qi, wounds you,
-# halves your progress and has `deviation_chance` to cause one of `deviation_mutations`.
-# `bonuses` are total stat bonuses relative to a mortal body.
+# Each realm has `stages` (e.g. 1st-9th Layer, or Early/Middle/Late/Peak). Meditation gathers
+# `qi_per_meditation` qi per turn; once qi is full, each turn adds `progress_per_meditation`
+# (scaled by the cultivation method). Finishing a stage (`progress_per_stage`) advances to the
+# next stage automatically and grants `stage_bonus`. Finishing the LAST stage lets you attempt a
+# breakthrough: success = `breakthrough_chance` + method bonus + pill bonus. Failure empties qi,
+# wounds you, halves stage progress and has `deviation_chance` to cause a `deviation_mutations` entry.
+# `bonuses` are total stat bonuses of the realm relative to a mortal body.
+
+# --- Mortal tier ---------------------------------------------------------------
 
 [[realm]]
 id = "mortal"
@@ -16,7 +19,7 @@ description = "Flesh and blood, with a trickle of qi that most people never noti
 max_qi = 10
 qi_per_meditation = 1
 progress_per_meditation = 2
-progress_required = 40
+progress_per_stage = 40
 breakthrough_chance = 70
 deviation_chance = 25
 deviation_mutations = ["bronze_skin", "ghost_sight"]
@@ -25,11 +28,13 @@ deviation_mutations = ["bronze_skin", "ghost_sight"]
 id = "body_tempering"
 name = "Body Tempering"
 order = 1
-description = "Qi hammered into sinew and bone. You hit harder and bleed slower."
+description = "Qi hammered into sinew and bone, layer by layer. You hit harder and bleed slower."
+stages = ["1st Layer", "2nd Layer", "3rd Layer", "4th Layer", "5th Layer", "6th Layer", "7th Layer", "8th Layer", "9th Layer"]
 max_qi = 25
 qi_per_meditation = 2
 progress_per_meditation = 3
-progress_required = 120
+progress_per_stage = 14
+stage_bonus = { max_hp = 1 }
 breakthrough_chance = 55
 deviation_chance = 35
 deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "swift_wind_meridians"]
@@ -40,10 +45,12 @@ id = "qi_condensation"
 name = "Qi Condensation"
 order = 2
 description = "Your dantian holds a dense pool of qi. Techniques flow; the world feels thinner."
+stages = ["1st Layer", "2nd Layer", "3rd Layer", "4th Layer", "5th Layer", "6th Layer", "7th Layer", "8th Layer", "9th Layer"]
 max_qi = 50
 qi_per_meditation = 3
 progress_per_meditation = 4
-progress_required = 300
+progress_per_stage = 34
+stage_bonus = { max_hp = 2 }
 breakthrough_chance = 45
 deviation_chance = 40
 deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "swift_wind_meridians", "heaven_glimpse"]
@@ -54,9 +61,243 @@ id = "foundation_establishment"
 name = "Foundation Establishment"
 order = 3
 description = "A true cultivator. Mortals bow; sects send invitations; enemies send assassins."
+stages = ["Early", "Middle", "Late", "Peak"]
 max_qi = 100
 qi_per_meditation = 5
 progress_per_meditation = 5
-progress_required = 0
-breakthrough_chance = 0
+progress_per_stage = 120
+stage_bonus = { max_hp = 4, accuracy = 1 }
+breakthrough_chance = 35
+deviation_chance = 45
+deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "swift_wind_meridians", "heaven_glimpse"]
 bonuses = { max_hp = 30, accuracy = 15, speed = 20, sight_radius = 1 }
+
+[[realm]]
+id = "core_formation"
+name = "Core Formation"
+order = 4
+description = "Your qi crystallises into a golden core. Your lifespan stretches into centuries."
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 200
+qi_per_meditation = 8
+progress_per_meditation = 6
+progress_per_stage = 250
+stage_bonus = { max_hp = 8, accuracy = 1 }
+breakthrough_chance = 30
+deviation_chance = 50
+deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "heaven_glimpse"]
+bonuses = { max_hp = 60, accuracy = 20, speed = 30, sight_radius = 2 }
+
+[[realm]]
+id = "nascent_soul"
+name = "Nascent Soul"
+order = 5
+description = "A tiny second self sits in your dantian. Even if your body dies, it may flee."
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 400
+qi_per_meditation = 12
+progress_per_meditation = 7
+progress_per_stage = 500
+stage_bonus = { max_hp = 15, accuracy = 1 }
+breakthrough_chance = 25
+deviation_chance = 55
+deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "heaven_glimpse"]
+bonuses = { max_hp = 110, accuracy = 25, speed = 40, sight_radius = 3 }
+
+[[realm]]
+id = "soul_transformation"
+name = "Soul Transformation"
+order = 6
+description = "Your soul reshapes itself to the Dao you walk. You begin to touch the laws of the world."
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 800
+qi_per_meditation = 18
+progress_per_meditation = 8
+progress_per_stage = 900
+stage_bonus = { max_hp = 25 }
+breakthrough_chance = 20
+deviation_chance = 60
+bonuses = { max_hp = 200, accuracy = 30, speed = 50, sight_radius = 3 }
+
+[[realm]]
+id = "void_refinement"
+name = "Void Refinement"
+order = 7
+description = "You step between space and nothing. Distance becomes a suggestion."
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 1500
+qi_per_meditation = 25
+progress_per_meditation = 9
+progress_per_stage = 1500
+stage_bonus = { max_hp = 40 }
+breakthrough_chance = 18
+deviation_chance = 60
+bonuses = { max_hp = 350, accuracy = 35, speed = 60, sight_radius = 4 }
+
+[[realm]]
+id = "body_integration"
+name = "Body Integration"
+order = 8
+description = "Body, soul and Dao fuse. Mountains notice when you walk past."
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 2500
+qi_per_meditation = 35
+progress_per_meditation = 10
+progress_per_stage = 2400
+stage_bonus = { max_hp = 60 }
+breakthrough_chance = 15
+deviation_chance = 65
+bonuses = { max_hp = 550, accuracy = 40, speed = 70, sight_radius = 4 }
+
+[[realm]]
+id = "mahayana"
+name = "Mahayana"
+order = 9
+description = "The great vehicle. Few in any age reach it; sects are founded around those who do."
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 4000
+qi_per_meditation = 50
+progress_per_meditation = 11
+progress_per_stage = 3600
+stage_bonus = { max_hp = 90 }
+breakthrough_chance = 12
+deviation_chance = 70
+bonuses = { max_hp = 850, accuracy = 45, speed = 80, sight_radius = 5 }
+
+[[realm]]
+id = "tribulation_transcendence"
+name = "Tribulation Transcendence"
+order = 10
+description = "The heavens test you with lightning. Survive, and the gate to the Immortal Realm opens."
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 6000
+qi_per_meditation = 70
+progress_per_meditation = 12
+progress_per_stage = 5000
+stage_bonus = { max_hp = 120 }
+breakthrough_chance = 10
+deviation_chance = 75
+bonuses = { max_hp = 1300, accuracy = 50, speed = 90, sight_radius = 5 }
+
+# --- Immortal tier (the Immortal Realm; ascension arrives in milestone M8) ------------
+
+[[realm]]
+id = "true_immortal"
+name = "True Immortal"
+order = 11
+tier = "immortal"
+description = "You have ascended. Your body is immortal qi; down below, your name becomes legend."
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 10000
+qi_per_meditation = 100
+progress_per_meditation = 13
+progress_per_stage = 8000
+stage_bonus = { max_hp = 200 }
+breakthrough_chance = 20
+deviation_chance = 50
+bonuses = { max_hp = 2000, accuracy = 55, speed = 100, sight_radius = 6 }
+
+[[realm]]
+id = "earth_immortal"
+name = "Earth Immortal"
+order = 12
+tier = "immortal"
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 16000
+qi_per_meditation = 140
+progress_per_meditation = 14
+progress_per_stage = 12000
+stage_bonus = { max_hp = 300 }
+breakthrough_chance = 18
+deviation_chance = 50
+bonuses = { max_hp = 3000, accuracy = 60, speed = 110, sight_radius = 6 }
+
+[[realm]]
+id = "heaven_immortal"
+name = "Heaven Immortal"
+order = 13
+tier = "immortal"
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 25000
+qi_per_meditation = 200
+progress_per_meditation = 15
+progress_per_stage = 18000
+stage_bonus = { max_hp = 450 }
+breakthrough_chance = 16
+deviation_chance = 50
+bonuses = { max_hp = 4500, accuracy = 65, speed = 120, sight_radius = 7 }
+
+[[realm]]
+id = "mystic_immortal"
+name = "Mystic Immortal"
+order = 14
+tier = "immortal"
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 40000
+qi_per_meditation = 280
+progress_per_meditation = 16
+progress_per_stage = 26000
+stage_bonus = { max_hp = 650 }
+breakthrough_chance = 14
+deviation_chance = 50
+bonuses = { max_hp = 6500, accuracy = 70, speed = 130, sight_radius = 7 }
+
+[[realm]]
+id = "golden_immortal"
+name = "Golden Immortal"
+order = 15
+tier = "immortal"
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 60000
+qi_per_meditation = 400
+progress_per_meditation = 17
+progress_per_stage = 38000
+stage_bonus = { max_hp = 900 }
+breakthrough_chance = 12
+deviation_chance = 50
+bonuses = { max_hp = 9000, accuracy = 75, speed = 140, sight_radius = 8 }
+
+[[realm]]
+id = "taiyi_golden_immortal"
+name = "Taiyi Golden Immortal"
+order = 16
+tier = "immortal"
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 90000
+qi_per_meditation = 550
+progress_per_meditation = 18
+progress_per_stage = 55000
+stage_bonus = { max_hp = 1300 }
+breakthrough_chance = 10
+deviation_chance = 50
+bonuses = { max_hp = 13000, accuracy = 80, speed = 150, sight_radius = 8 }
+
+[[realm]]
+id = "daluo_golden_immortal"
+name = "Daluo Golden Immortal"
+order = 17
+tier = "immortal"
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 140000
+qi_per_meditation = 800
+progress_per_meditation = 19
+progress_per_stage = 80000
+stage_bonus = { max_hp = 1900 }
+breakthrough_chance = 8
+deviation_chance = 50
+bonuses = { max_hp = 19000, accuracy = 85, speed = 160, sight_radius = 9 }
+
+[[realm]]
+id = "immortal_monarch"
+name = "Immortal Monarch"
+order = 18
+tier = "immortal"
+description = "Rulers of whole worlds. The Heavenly Court's highest seats are filled from their ranks."
+stages = ["Early", "Middle", "Late", "Peak"]
+max_qi = 220000
+qi_per_meditation = 1200
+progress_per_meditation = 20
+progress_per_stage = 120000
+stage_bonus = { max_hp = 2800 }
+breakthrough_chance = 0
+bonuses = { max_hp = 28000, accuracy = 90, speed = 170, sight_radius = 10 }

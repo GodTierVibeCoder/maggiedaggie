@@ -323,7 +323,7 @@ fn capitalize(s: &str) -> String {
 /// text fallback for mutations without sprite overlays).
 fn cultivation_line(game: &mut Game, player: Entity) -> String {
     let Some(c) = game.sim.cultivation(player) else { return String::new() };
-    let mut line = format!("\n{}   Qi {}/{}   Progress {}/{}", c.realm, c.qi, c.max_qi, c.progress, c.progress_required);
+    let mut line = format!("\n{}   Qi {}/{}   Progress {}/{}", c.stage_label, c.qi, c.max_qi, c.progress, c.progress_required);
     if let Some(method) = &c.method {
         line.push_str(&format!("   {method} ({})", c.element.clone().unwrap_or_default()));
     }
@@ -372,35 +372,45 @@ pub fn update_inventory_panel(
     let Some(player) = game.sim.controlled_creature() else { return };
     let Some(inv) = game.sim.inventory(player) else { return };
 
-    // (text, item, is_header)
-    let mut rows: Vec<(String, Option<Entity>, bool)> = Vec::new();
+    // (text, item, is_header, name color slot)
+    let mut rows: Vec<(String, Option<Entity>, bool, Option<u8>)> = Vec::new();
     let mut letters: Vec<Entity> = Vec::new();
     let mut next_letter = |item: Entity| {
         let letter = (b'a' + letters.len().min(25) as u8) as char;
         letters.push(item);
         letter
     };
-    rows.push((format!("EQUIPMENT   armor {}", inv.armor), None, true));
+    rows.push((format!("EQUIPMENT   armor {}", inv.armor), None, true, None));
     for slot in &inv.equipped {
         match &slot.item {
             Some(item) => {
                 let letter = next_letter(item.entity);
-                rows.push((format!("{letter}) {}: {}{}", slot.part_name, item.name, stat_suffix(item)), Some(item.entity), false));
+                rows.push((
+                    format!("{letter}) {}: {}{}", slot.part_name, item.display_name, stat_suffix(item)),
+                    Some(item.entity),
+                    false,
+                    item.name_palette,
+                ));
             }
-            None => rows.push((format!("   {}: -", slot.part_name), None, false)),
+            None => rows.push((format!("   {}: -", slot.part_name), None, false, None)),
         }
     }
-    rows.push((String::new(), None, false));
-    rows.push((format!("CARRIED   {:.1} / {:.1}", inv.weight, inv.capacity), None, true));
+    rows.push((String::new(), None, false, None));
+    rows.push((format!("CARRIED   {:.1} / {:.1}", inv.weight, inv.capacity), None, true, None));
     if inv.carried.is_empty() {
-        rows.push(("   (nothing)".to_string(), None, false));
+        rows.push(("   (nothing)".to_string(), None, false, None));
     }
     for item in &inv.carried {
         let letter = next_letter(item.entity);
-        rows.push((format!("{letter}) {}{}  ({:.1})", item.name, stat_suffix(item), item.weight), Some(item.entity), false));
+        rows.push((
+            format!("{letter}) {}{}  ({:.1})", item.display_name, stat_suffix(item), item.weight),
+            Some(item.entity),
+            false,
+            item.name_palette,
+        ));
     }
     ui.inventory_letters = letters.into_iter().take(26).collect();
-    ui.inventory_rows = rows.iter().map(|(_, item, _)| *item).collect();
+    ui.inventory_rows = rows.iter().map(|(_, item, _, _)| *item).collect();
 
     let origin = inventory_origin(Vec2::new(window.width(), window.height()));
     let text = palette.role(|r| r.ui_text);
@@ -422,11 +432,11 @@ pub fn update_inventory_panel(
             GlobalZIndex(5),
         ))
         .with_children(|parent| {
-            for (label, item, is_header) in rows {
+            for (label, item, is_header, name_slot) in rows {
                 let color = if is_header {
                     header
                 } else if item.is_some() {
-                    text
+                    name_slot.map_or(text, |slot| palette.get(slot))
                 } else {
                     dim
                 };
@@ -441,11 +451,19 @@ pub fn update_inventory_panel(
 
 fn stat_suffix(item: &sim_core::ItemView) -> String {
     let mut parts = Vec::new();
+    if let Some((grade, _)) = &item.grade
+        && grade != "Mortal"
+    {
+        parts.push(grade.clone());
+    }
     if let Some(d) = item.damage {
         parts.push(format!("{}-{}", d.min, d.max));
     }
     if item.armor != 0 {
         parts.push(format!("+{} armor", item.armor));
+    }
+    if let Some((cur, max)) = item.durability {
+        parts.push(if item.broken { "BROKEN".to_string() } else { format!("{cur}/{max}") });
     }
     if parts.is_empty() { String::new() } else { format!("  [{}]", parts.join(", ")) }
 }

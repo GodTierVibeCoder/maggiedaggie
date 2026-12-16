@@ -31,6 +31,19 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
         let Some(def) = reg.creatures.get(&kind.0) else { return };
         let realm = world.get::<Cultivation>(e).and_then(|c| reg.realms.get(&c.realm));
         let mut mods = realm.map(|r| r.bonuses).unwrap_or_default();
+        if let Some(realm) = realm {
+            let stage = world.get::<Cultivation>(e).map_or(0, |c| c.stage as i32);
+            let b = realm.stage_bonus;
+            mods = add_mods(
+                mods,
+                StatModifiers {
+                    max_hp: b.max_hp * stage,
+                    speed: b.speed * stage,
+                    accuracy: b.accuracy * stage,
+                    sight_radius: b.sight_radius * stage,
+                },
+            );
+        }
         if let Some(muts) = world.get::<Mutations>(e) {
             for m in muts.0.iter().filter_map(|id| reg.mutations.get(id)) {
                 mods = add_mods(mods, m.modifiers);
@@ -77,14 +90,59 @@ pub fn hostile_in_view(world: &mut World, actor: Entity) -> Option<String> {
         .map(|(_, _, name, _)| name.0.clone())
 }
 
-/// Can meditation still raise this creature's progress?
+/// Can meditation (or insight) still raise this creature's progress?
+/// Earlier stages always can (with a method); the last stage only if the method can reach the
+/// next realm, and only until it is full (the bottleneck).
 fn can_progress(world: &World, actor: Entity) -> bool {
     let Some(cult) = world.get::<Cultivation>(actor) else { return false };
     let reg = world.resource::<ContentRegistry>();
-    let (Some(realm), Some(next)) = (reg.realms.get(&cult.realm), reg.next_realm(&cult.realm)) else { return false };
+    let Some(realm) = reg.realms.get(&cult.realm) else { return false };
     let Some(method) = cult.method.as_ref().and_then(|m| reg.methods.get(m)) else { return false };
+    if cult.stage < realm.last_stage() {
+        return true;
+    }
+    let Some(next) = reg.next_realm(&cult.realm) else { return false };
     let cap = reg.realms.get(&method.max_realm).map_or(0, |r| r.order);
-    next.order <= cap && cult.progress < realm.progress_required
+    next.order <= cap && cult.progress < realm.progress_per_stage
+}
+
+/// Add progress, advancing through stages automatically. Logs stage-ups and the bottleneck.
+fn add_progress(world: &mut World, actor: Entity, amount: u32) {
+    let Some(realm) = world
+        .get::<Cultivation>(actor)
+        .and_then(|c| world.resource::<ContentRegistry>().realms.get(&c.realm).cloned())
+    else {
+        return;
+    };
+    let is_player = world.get::<DirectPlayerControl>(actor).is_some();
+    let mut advanced_to = Vec::new();
+    let mut reached_bottleneck = false;
+    {
+        let Some(mut cult) = world.get_mut::<Cultivation>(actor) else { return };
+        let per = realm.progress_per_stage.max(1);
+        let was_full = cult.stage == realm.last_stage() && cult.progress >= per;
+        cult.progress += amount;
+        while cult.progress >= per && cult.stage < realm.last_stage() {
+            cult.progress -= per;
+            cult.stage += 1;
+            advanced_to.push(cult.stage);
+        }
+        if cult.stage == realm.last_stage() && cult.progress >= per {
+            reached_bottleneck = !was_full;
+            cult.progress = per;
+        }
+    }
+    if !advanced_to.is_empty() {
+        recompute_stats(world, actor);
+    }
+    if is_player {
+        for stage in advanced_to {
+            push_log(world, format!("Your cultivation advances: {}.", realm.stage_label(stage)));
+        }
+        if reached_bottleneck {
+            push_log(world, format!("Your qi presses against the bottleneck of {}. You are ready to break through.", realm.name));
+        }
+    }
 }
 
 fn meditation_done(world: &World, actor: Entity) -> bool {
@@ -155,14 +213,19 @@ fn stop_note(world: &World, actor: Entity) -> Option<String> {
     let cult = world.get::<Cultivation>(actor)?;
     let reg = world.resource::<ContentRegistry>();
     let realm = reg.realms.get(&cult.realm)?;
-    let next = reg.next_realm(&cult.realm)?;
     let method = cult.method.as_ref().and_then(|m| reg.methods.get(m));
+    if method.is_none() {
+        return Some("You have no cultivation method; your qi has nowhere to go.".to_string());
+    }
+    if cult.stage < realm.last_stage() {
+        return None;
+    }
+    let next = reg.next_realm(&cult.realm)?;
     match method {
-        None => Some("You have no cultivation method; your qi has nowhere to go.".to_string()),
         Some(m) if reg.realms.get(&m.max_realm).is_some_and(|cap| next.order > cap.order) => {
             Some(format!("Your {} can take you no further than {}. Find a better manual.", m.name, realm.name))
         }
-        _ if cult.progress >= realm.progress_required => {
+        _ if cult.progress >= realm.progress_per_stage => {
             Some(format!("You stand at the bottleneck of {}. Attempt a breakthrough.", realm.name))
         }
         _ => None,
@@ -177,7 +240,7 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
             push_log(world, "You sit cross-legged and begin to circulate your qi.");
         }
     }
-    let (qi_gain, progress_gain, required, realm_name) = {
+    let (qi_gain, progress_gain) = {
         let Some(cult) = world.get::<Cultivation>(actor) else { return };
         let reg = world.resource::<ContentRegistry>();
         let Some(realm) = reg.realms.get(&cult.realm) else { return };
@@ -185,7 +248,7 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
         let qi_gain = realm.qi_per_meditation + method.map_or(0, |m| m.qi_bonus);
         let percent = method.map_or(0, |m| m.progress_percent);
         let progress_gain = (realm.progress_per_meditation * percent / 100).max(1);
-        (qi_gain, progress_gain, realm.progress_required, realm.name.clone())
+        (qi_gain, progress_gain)
     };
 
     let qi_full = world.get::<Qi>(actor).is_none_or(|q| q.current >= q.max);
@@ -194,14 +257,7 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
             qi.current = (qi.current + qi_gain).min(qi.max);
         }
     } else if can_progress(world, actor) {
-        let reached = {
-            let mut cult = world.get_mut::<Cultivation>(actor).expect("checked above");
-            cult.progress = (cult.progress + progress_gain).min(required);
-            cult.progress >= required
-        };
-        if reached && is_player {
-            push_log(world, format!("Your qi presses against the bottleneck of {realm_name}. You are ready to break through."));
-        }
+        add_progress(world, actor, progress_gain);
     }
     if let Some(mut hp) = world.get_mut::<Health>(actor) {
         hp.current = (hp.current + 1).min(hp.max);
@@ -264,8 +320,13 @@ fn validate_breakthrough(world: &mut World, actor: Entity) -> Result<(), String>
         }
         realm
     };
-    if cult.progress < realm.progress_required {
-        return Err(format!("You are not ready: progress {}/{}.", cult.progress, realm.progress_required));
+    if cult.stage < realm.last_stage() || cult.progress < realm.progress_per_stage {
+        return Err(format!(
+            "You are not ready: {} ({}/{}).",
+            realm.stage_label(cult.stage),
+            cult.progress,
+            realm.progress_per_stage
+        ));
     }
     if world.get::<Qi>(actor).is_some_and(|q| q.current < q.max) {
         return Err("Your dantian must be full of qi before you break through.".to_string());
@@ -299,6 +360,7 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
     if success {
         if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
             cult.realm = next_id;
+            cult.stage = 0;
             cult.progress = 0;
         }
         recompute_stats(world, actor);
@@ -381,21 +443,7 @@ pub fn grant_insight(world: &mut World, killer: Entity, victim: Entity) {
         let reg = world.resource::<ContentRegistry>();
         world.get::<CreatureKind>(victim).and_then(|k| reg.creatures.get(&k.0)).map_or(0, |d| d.insight)
     };
-    let (required, realm_name) = {
-        let reg = world.resource::<ContentRegistry>();
-        let Some(cult) = world.get::<Cultivation>(killer) else { return };
-        let Some(realm) = reg.realms.get(&cult.realm) else { return };
-        (realm.progress_required, realm.name.clone())
-    };
-    let reached = {
-        let Some(mut cult) = world.get_mut::<Cultivation>(killer) else { return };
-        let before = cult.progress;
-        cult.progress = (cult.progress + insight).min(required);
-        before < required && cult.progress >= required
-    };
-    if reached && world.get::<DirectPlayerControl>(killer).is_some() {
-        push_log(world, format!("The fight sharpens your understanding. You stand at the bottleneck of {realm_name}."));
-    }
+    add_progress(world, killer, insight);
 }
 
 // ---------------------------------------------------------------------------
@@ -568,9 +616,16 @@ pub struct MutationView {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CultivationView {
     pub realm: String,
+    /// Realm and stage, e.g. "Qi Condensation (3rd Layer)".
+    pub stage_label: String,
+    pub stage: u8,
+    pub stage_count: u8,
+    /// "mortal" or "immortal".
+    pub tier: String,
     pub next_realm: Option<String>,
     pub qi: i32,
     pub max_qi: i32,
+    /// Progress within the current stage.
     pub progress: u32,
     pub progress_required: u32,
     pub method: Option<String>,
@@ -633,11 +688,18 @@ impl crate::sim::Simulation {
             .unwrap_or_default();
         Some(CultivationView {
             realm: realm.name.clone(),
+            stage_label: realm.stage_label(cult.stage),
+            stage: cult.stage,
+            stage_count: realm.stages.len() as u8,
+            tier: match realm.tier {
+                crate::content::Tier::Mortal => "mortal".to_string(),
+                crate::content::Tier::Immortal => "immortal".to_string(),
+            },
             next_realm: reg.next_realm(&cult.realm).map(|r| r.name.clone()),
             qi: qi.current,
             max_qi: qi.max,
             progress: cult.progress,
-            progress_required: realm.progress_required,
+            progress_required: realm.progress_per_stage,
             method: method.map(|m| m.name.clone()),
             element: method.map(|m| m.element.label().to_string()),
             breakthrough_chance,

@@ -38,6 +38,31 @@ pub struct CreatureKind(pub String);
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct ItemKind(pub String);
 
+/// Per-instance state of an item: two rusted jians can differ in grade, quality and wear.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct ItemInstance {
+    pub grade: String,
+    /// Index into the grade's sub-grades (0 = Low).
+    pub sub_grade: u8,
+    pub quality: String,
+    /// `None` for items that never wear out.
+    pub durability: Option<Durability>,
+    /// Forging upgrades, +0 to +9.
+    pub refinement: u8,
+}
+
+impl ItemInstance {
+    pub fn is_broken(&self) -> bool {
+        self.durability.is_some_and(|d| d.current == 0)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Durability {
+    pub current: u32,
+    pub max: u32,
+}
+
 /// Speed-based scheduling: each world tick adds `speed`; acting costs [`ACTION_COST`].
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Energy {
@@ -193,7 +218,9 @@ pub struct Qi {
 pub struct Cultivation {
     /// Current realm id.
     pub realm: String,
-    /// Progress toward the next breakthrough.
+    /// Stage within the realm (index into the realm's `stages`).
+    pub stage: u8,
+    /// Progress within the current stage.
     pub progress: u32,
     /// Cultivation method id, if any.
     pub method: Option<String>,

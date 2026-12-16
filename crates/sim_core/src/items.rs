@@ -17,7 +17,92 @@ pub fn item_def(world: &World, item: Entity) -> Option<&ItemDef> {
 }
 
 fn item_name(world: &World, item: Entity) -> String {
-    world.get::<DisplayName>(item).map_or_else(|| "something".to_string(), |n| n.0.clone())
+    display_name(world, item)
+}
+
+/// Name with quality prefix, refinement and broken state: "broken Fine rusted jian +2".
+pub fn display_name(world: &World, item: Entity) -> String {
+    let base = world.get::<DisplayName>(item).map_or_else(|| "something".to_string(), |n| n.0.clone());
+    let Some(inst) = world.get::<ItemInstance>(item) else { return base };
+    let reg = world.resource::<ContentRegistry>();
+    let mut name = String::new();
+    if inst.is_broken() {
+        name.push_str("broken ");
+    }
+    if let Some(q) = reg.qualities.get(&inst.quality).filter(|q| q.show_in_name) {
+        name.push_str(&q.name);
+        name.push(' ');
+    }
+    name.push_str(&base);
+    if inst.refinement > 0 {
+        name.push_str(&format!(" +{}", inst.refinement));
+    }
+    name
+}
+
+/// Effective stat percent of an item: grade, sub-grade, quality and refinement, halved when
+/// the wielder's cultivation is below the grade's `wield_realm`.
+pub fn stat_percent(world: &World, item: Entity, wielder: Option<Entity>) -> u32 {
+    let Some(inst) = world.get::<ItemInstance>(item) else { return 100 };
+    let reg = world.resource::<ContentRegistry>();
+    let grade = reg.grades.get(&inst.grade);
+    let quality = reg.qualities.get(&inst.quality);
+    let mut pct = grade.map_or(100, |g| g.stat_percent + inst.sub_grade as u32 * g.sub_grade_step) as i64
+        + quality.map_or(0, |q| q.stat_percent as i64 - 100)
+        + 10 * inst.refinement as i64;
+    if let (Some(wielder), Some(required)) = (wielder, grade.and_then(|g| g.wield_realm.as_ref())) {
+        let have = world.get::<Cultivation>(wielder).and_then(|c| reg.realms.get(&c.realm)).map_or(0, |r| r.order);
+        let need = reg.realms.get(required).map_or(0, |r| r.order);
+        if have < need {
+            pct /= 2;
+        }
+    }
+    pct.max(0) as u32
+}
+
+fn scale(value: i32, pct: u32) -> i32 {
+    ((value as i64 * pct as i64 + 50) / 100) as i32
+}
+
+/// Weapon damage after grade/quality/refinement; `None` if not a weapon or broken.
+pub fn effective_damage(world: &World, item: Entity, wielder: Option<Entity>) -> Option<IntRange> {
+    if world.get::<ItemInstance>(item).is_some_and(|i| i.is_broken()) {
+        return None;
+    }
+    let base = item_def(world, item)?.damage?;
+    let pct = stat_percent(world, item, wielder);
+    let min = scale(base.min, pct);
+    Some(IntRange { min, max: scale(base.max, pct).max(min) })
+}
+
+/// Armor after grade/quality/refinement; 0 if broken.
+pub fn effective_armor(world: &World, item: Entity, wielder: Option<Entity>) -> i32 {
+    if world.get::<ItemInstance>(item).is_some_and(|i| i.is_broken()) {
+        return 0;
+    }
+    let base = item_def(world, item).map_or(0, |d| d.armor);
+    scale(base, stat_percent(world, item, wielder))
+}
+
+/// Reduce durability; returns true if this wear broke the item.
+pub fn wear(world: &mut World, item: Entity, amount: u32) -> bool {
+    let Some(mut inst) = world.get_mut::<ItemInstance>(item) else { return false };
+    let Some(d) = inst.durability.as_mut() else { return false };
+    if d.current == 0 {
+        return false;
+    }
+    d.current = d.current.saturating_sub(amount);
+    d.current == 0
+}
+
+/// Wear an item from use and announce if it breaks.
+pub fn wear_and_report(world: &mut World, owner: Entity, item: Entity) {
+    let name = world.get::<DisplayName>(item).map_or_else(|| "gear".to_string(), |n| n.0.clone());
+    if wear(world, item, 1) {
+        let (who, is_player) = label(world, owner);
+        let text = if is_player { format!("Your {name} breaks!") } else { format!("{}'s {name} breaks!", capitalize(&who)) };
+        push_log(world, text);
+    }
 }
 
 /// Total weight of everything `actor` carries or wears.
@@ -27,20 +112,27 @@ pub fn carried_weight(world: &World, actor: Entity) -> f32 {
     carried.into_iter().chain(worn).filter_map(|e| item_def(world, e)).map(|d| d.weight).sum()
 }
 
-/// First equipped item with `damage`, in body-part order: `(weapon entity, name, damage)`.
+/// First equipped working item with `damage`, in body-part order: `(weapon entity, name, damage)`.
 pub fn wielded_weapon(world: &World, actor: Entity) -> Option<(Entity, String, IntRange)> {
     let body = world.get::<Body>(actor)?;
-    body.equipped().find_map(|item| item_def(world, item).and_then(|d| d.damage.map(|dmg| (item, d.name.clone(), dmg))))
+    body.equipped()
+        .find_map(|item| effective_damage(world, item, Some(actor)).map(|dmg| (item, display_name(world, item), dmg)))
 }
 
 /// Natural armor plus the armor of every equipped item.
 pub fn total_armor(world: &World, actor: Entity) -> i32 {
     let natural = world.get::<Combat>(actor).map_or(0, |c| c.armor);
-    let worn: i32 = world
-        .get::<Body>(actor)
-        .map(|b| b.equipped().filter_map(|e| item_def(world, e)).map(|d| d.armor).sum())
-        .unwrap_or(0);
+    let worn: i32 =
+        world.get::<Body>(actor).map(|b| b.equipped().map(|e| effective_armor(world, e, Some(actor))).sum()).unwrap_or(0);
     natural + worn
+}
+
+/// Equipped items that currently provide armor (they wear when their owner is hit).
+pub fn armor_pieces(world: &World, actor: Entity) -> Vec<Entity> {
+    world
+        .get::<Body>(actor)
+        .map(|b| b.equipped().filter(|e| effective_armor(world, *e, Some(actor)) > 0).collect())
+        .unwrap_or_default()
 }
 
 fn owns_in_inventory(world: &World, actor: Entity, item: Entity) -> bool {
@@ -363,6 +455,19 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         {
             cult.breakthrough_aid += effect.breakthrough_bonus;
         }
+        let mut repaired = 0;
+        if effect.repair > 0 {
+            let gear: Vec<Entity> = world.get::<Body>(actor).map(|b| b.equipped().collect()).unwrap_or_default();
+            for piece in gear {
+                if let Some(mut inst) = world.get_mut::<ItemInstance>(piece)
+                    && let Some(d) = inst.durability.as_mut()
+                {
+                    let before = d.current;
+                    d.current = (d.current + effect.repair).min(d.max);
+                    repaired += d.current - before;
+                }
+            }
+        }
         let verb_text = if is_player { effect.verb.clone() } else { format!("{}s", effect.verb) };
         let mut text = format!("{} {verb_text} the {name}.", capitalize(&who));
         if is_player && let Some(msg) = &effect.message {
@@ -372,6 +477,9 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         text.push_str(&health_note(change));
         if qi_gained > 0 {
             text.push_str(&format!(" (+{qi_gained} qi)"));
+        }
+        if repaired > 0 {
+            text.push_str(&format!(" (+{repaired} durability)"));
         }
         push_log(world, text);
         if effect.consumed {

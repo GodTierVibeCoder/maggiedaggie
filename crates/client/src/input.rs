@@ -298,7 +298,7 @@ fn pick_up_here(game: &mut Game, ui: &mut UiState) {
             let mut entries: Vec<MenuItem> = items
                 .iter()
                 .take(8)
-                .map(|i| MenuItem::new(format!("Pick up the {}", i.name), MenuCommand::Act(Action::PickUp(i.entity))))
+                .map(|i| MenuItem::new(format!("Pick up the {}", i.display_name), MenuCommand::Act(Action::PickUp(i.entity))))
                 .collect();
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(ContextMenu::new(Some(pos), None, entries));
@@ -321,7 +321,7 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
         }
         if tile == player.pos {
             for item in game.sim.items_at(tile).into_iter().take(5) {
-                items.push(MenuItem::new(format!("Pick up the {}", item.name), MenuCommand::Act(Action::PickUp(item.entity))));
+                items.push(MenuItem::new(format!("Pick up the {}", item.display_name), MenuCommand::Act(Action::PickUp(item.entity))));
             }
             items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
             items.push(MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate)));
@@ -420,7 +420,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             let Some(start) = player_pos(game) else { return };
             ui.mode = InputMode::Targeting(TargetPurpose::Throw(item));
             ui.look_cursor = next_target(game, start).unwrap_or(start);
-            let name = game.sim.item_view(item).map_or("item".to_string(), |v| v.name);
+            let name = game.sim.item_view(item).map_or("item".to_string(), |v| v.display_name);
             ui.info = vec![format!("Throw the {name} where?")];
         }
         MenuCommand::BeginTechnique(slot) => {

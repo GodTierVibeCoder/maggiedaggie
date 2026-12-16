@@ -4,6 +4,8 @@
 # `liquid` (optional) must reference a material with `liquid = true`.
 # `equip` (optional) is the body-part kind the item goes on (see bodies.toml).
 # `damage` makes an equipped item a weapon; `armor` is subtracted from incoming damage.
+# `grade` (see grades.toml) defaults to the lowest grade; `durability` = base max durability
+# (omit for items that never wear). Quality is rolled for loot.
 # `on_use = { verb, heal, consumed = true, message }` makes an item usable (eat, swallow, ...).
 # `charges` = drams of `liquid` held; drinking uses the liquid material's `drink` effect.
 # Any item can be thrown: `thrown_damage` (default 0-1) up to `throw_range` cells (default 6).
@@ -23,6 +25,7 @@ material = "iron"
 equip = "hand"
 damage = [1, 4]
 thrown_damage = [1, 3]
+durability = 40
 
 [[item]]
 id = "notched_dao"
@@ -36,6 +39,7 @@ value = 3
 material = "iron"
 equip = "hand"
 damage = [2, 5]
+durability = 50
 
 [[item]]
 id = "flying_needle"
@@ -77,6 +81,7 @@ value = 5
 material = "bamboo"
 equip = "head"
 armor = 1
+durability = 30
 
 [[item]]
 id = "padded_robe"
@@ -90,6 +95,7 @@ value = 8
 material = "cloth"
 equip = "body"
 armor = 2
+durability = 50
 
 # --- Food, pills, drink ------------------------------------------------------
 
@@ -267,3 +273,33 @@ weight = 0.2
 value = 40
 material = "cloth"
 teaches_technique = "breath_of_renewal"
+
+# --- Higher grades and upkeep --------------------------------------------------------
+
+[[item]]
+id = "spirit_iron_jian"
+name = "spirit-iron jian"
+description = "A jian forged from iron soaked in a spirit vein. It hums when qi passes through it."
+category = "weapon"
+glyph = "/"
+palette_index = 30
+weight = 1.2
+value = 150
+material = "iron"
+grade = "spirit"
+equip = "hand"
+damage = [3, 7]
+thrown_damage = [2, 4]
+durability = 120
+
+[[item]]
+id = "whetstone"
+name = "whetstone and sewing kit"
+description = "A grey whetstone wrapped in a cloth roll of needles and thread. Keeps gear in fighting shape."
+category = "tool"
+glyph = "="
+palette_index = 10
+weight = 0.5
+value = 6
+material = "stone"
+on_use = { verb = "use", repair = 25, message = "You hone your blade and patch your gear." }
