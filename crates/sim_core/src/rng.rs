@@ -24,6 +24,30 @@ pub mod streams {
 #[derive(Resource, Debug, Clone)]
 pub struct SimRng(ChaCha8Rng);
 
+/// Exact, serializable position of a [`SimRng`] (seed, stream and word offset).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RngState {
+    pub seed: [u8; 32],
+    pub stream: u64,
+    pub word_pos_hi: u64,
+    pub word_pos_lo: u64,
+}
+
+impl SimRng {
+    /// Snapshot the generator so it can be restored to produce the exact same future values.
+    pub fn state(&self) -> RngState {
+        let pos = self.0.get_word_pos();
+        RngState { seed: self.0.get_seed(), stream: self.0.get_stream(), word_pos_hi: (pos >> 64) as u64, word_pos_lo: pos as u64 }
+    }
+
+    pub fn from_state(state: RngState) -> Self {
+        let mut rng = ChaCha8Rng::from_seed(state.seed);
+        rng.set_stream(state.stream);
+        rng.set_word_pos(((state.word_pos_hi as u128) << 64) | state.word_pos_lo as u128);
+        Self(rng)
+    }
+}
+
 impl SimRng {
     /// Create a stream derived from a world seed and a stream id (see [`streams`]).
     pub fn derive(seed: u64, stream: u64) -> Self {
@@ -106,6 +130,20 @@ pub fn splitmix64(mut x: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn state_round_trip_continues_the_sequence() {
+        let mut a = SimRng::derive(5, streams::GAMEPLAY);
+        for _ in 0..7 {
+            a.next_u32();
+        }
+        a.next_u64();
+        let mut b = SimRng::from_state(a.state());
+        for _ in 0..50 {
+            assert_eq!(a.next_u32(), b.next_u32());
+            assert_eq!(a.next_u64(), b.next_u64());
+        }
+    }
 
     #[test]
     fn same_seed_same_sequence() {

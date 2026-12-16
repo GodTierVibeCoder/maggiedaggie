@@ -1,10 +1,11 @@
 //! The 2D tile grid of the active chunk, plus spatial helpers (line of sight, pathfinding).
 
 use bevy_ecs::prelude::*;
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
 /// Position on the active chunk's grid.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize, Deserialize)]
 pub struct GridPos {
     pub x: i32,
     pub y: i32,
@@ -32,7 +33,7 @@ impl GridPos {
 }
 
 /// Eight-way movement direction. `y` grows downward (south).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Direction {
     N,
     NE,
@@ -142,6 +143,21 @@ impl TileMap {
 
     pub fn width(&self) -> i32 {
         self.width
+    }
+
+    /// Rows of ASCII (`#` wall, `.` floor, `>` stairs down); inverse of [`from_ascii`](Self::from_ascii).
+    pub fn to_ascii(&self) -> Vec<String> {
+        (0..self.height)
+            .map(|y| {
+                (0..self.width)
+                    .map(|x| match self.get(GridPos::new(x, y)) {
+                        Tile::Wall => '#',
+                        Tile::Floor => '.',
+                        Tile::StairsDown => '>',
+                    })
+                    .collect()
+            })
+            .collect()
     }
 
     pub fn height(&self) -> i32 {

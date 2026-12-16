@@ -4,16 +4,17 @@ use crate::content::IntRange;
 use crate::fov::TileSet;
 use crate::grid::{Direction, GridPos};
 use bevy_ecs::prelude::*;
+use serde::{Deserialize, Serialize};
 
 /// Energy required to take one action.
 pub const ACTION_COST: i32 = 100;
 
 /// Spawn-order id. Used to break ties deterministically (never rely on `Entity` bit patterns).
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct StableId(pub u64);
 
 /// Human-readable name (distinct from Bevy's debug `Name`).
-#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DisplayName(pub String);
 
 /// The `DisplayName` is a personal name ("Lin Yunfeng"), so messages don't prefix "the".
@@ -21,7 +22,7 @@ pub struct DisplayName(pub String);
 pub struct ProperName;
 
 /// Renderer-agnostic presentation hints taken from content definitions.
-#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Appearance {
     pub glyph: char,
     /// Slot in the active biome palette.
@@ -31,15 +32,15 @@ pub struct Appearance {
 }
 
 /// Content id of the creature definition this entity was spawned from.
-#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreatureKind(pub String);
 
 /// Content id of the item definition this entity was spawned from.
-#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemKind(pub String);
 
 /// Per-instance state of an item: two rusted jians can differ in grade, quality and wear.
-#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemInstance {
     pub grade: String,
     /// Index into the grade's sub-grades (0 = Low).
@@ -57,26 +58,26 @@ impl ItemInstance {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Durability {
     pub current: u32,
     pub max: u32,
 }
 
 /// Speed-based scheduling: each world tick adds `speed`; acting costs [`ACTION_COST`].
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Energy {
     pub current: i32,
     pub speed: i32,
 }
 
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Health {
     pub current: i32,
     pub max: i32,
 }
 
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Combat {
     /// Natural attack damage (used when no weapon is equipped).
     pub damage: IntRange,
@@ -128,10 +129,10 @@ pub struct Inventory {
     pub capacity: f32,
 }
 
-#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Faction(pub String);
 
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vision {
     pub radius: i32,
 }
@@ -207,14 +208,14 @@ impl Action {
 }
 
 /// Qi stored in the dantian.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Qi {
     pub current: i32,
     pub max: i32,
 }
 
 /// Where a creature stands on the cultivation ladder.
-#[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cultivation {
     /// Current realm id.
     pub realm: String,
@@ -229,11 +230,11 @@ pub struct Cultivation {
 }
 
 /// Known techniques; `Action::UseTechnique(slot, ..)` indexes this list.
-#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Techniques(pub Vec<String>);
 
 /// Mutation ids (physiques, bloodlines, deviations) the creature has.
-#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mutations(pub Vec<String>);
 
 /// The creature is in a meditation session (auto-continues like travel).
@@ -241,7 +242,7 @@ pub struct Mutations(pub Vec<String>);
 pub struct Meditating;
 
 /// Remaining uses of an item's contained liquid (per item instance).
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Charges(pub u32);
 
 /// The action an actor has chosen for its current turn.
@@ -249,5 +250,5 @@ pub struct Charges(pub u32);
 pub struct Intent(pub Option<Action>);
 
 /// Multi-turn travel goal (player click-to-travel today, colonist jobs later).
-#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AutoTravel(pub Option<GridPos>);

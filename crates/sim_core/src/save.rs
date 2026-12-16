@@ -1,0 +1,454 @@
+//! Save / load and replay.
+//!
+//! Two complementary mechanisms:
+//! - **Snapshots** ([`SaveGame`]): the full simulation state as JSON. Entity references are
+//!   stored as [`StableId`]s (never raw `Entity` bits) and both RNG streams are saved at their
+//!   exact position, so a loaded game continues exactly as the original would have.
+//! - **Replay** ([`ReplayLog`]): the world seed plus every submitted command. Because the
+//!   simulation is deterministic, replaying the log rebuilds the same state. Used to verify
+//!   saves and to reproduce bugs.
+
+use crate::components::*;
+use crate::content::ContentRegistry;
+use crate::events::{LogEntry, MessageLog};
+use crate::fov::TileSet;
+use crate::grid::{Direction, GridPos, TileMap};
+use crate::names::NameRng;
+use crate::rng::{RngState, SimRng};
+use crate::sim::{ActiveBiome, AdvanceOutcome, NextStableId, SimError, Simulation, WorldConfig, ZoneName};
+use crate::systems::{GameTime, PlayerVision};
+use bevy_ecs::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::Path;
+
+/// Bumped whenever the save format changes incompatibly.
+pub const SAVE_VERSION: u32 = 1;
+
+/// An [`Action`] with stable ids in place of `Entity` handles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RecordedAction {
+    Wait,
+    Move { dir: Direction },
+    Attack { target: u64 },
+    TravelTo { to: GridPos },
+    PickUp { item: u64 },
+    Drop { item: u64 },
+    Equip { item: u64 },
+    Unequip { item: u64 },
+    Use { item: u64 },
+    Throw { item: u64, to: GridPos },
+    Meditate,
+    Breakthrough,
+    UseTechnique { slot: u8, to: GridPos },
+}
+
+fn stable(world: &World, e: Entity) -> u64 {
+    world.get::<StableId>(e).map_or(0, |id| id.0)
+}
+
+impl RecordedAction {
+    pub fn from_action(world: &World, action: Action) -> Self {
+        let s = |e| stable(world, e);
+        match action {
+            Action::Wait => Self::Wait,
+            Action::Move(dir) => Self::Move { dir },
+            Action::Attack(e) => Self::Attack { target: s(e) },
+            Action::TravelTo(to) => Self::TravelTo { to },
+            Action::PickUp(e) => Self::PickUp { item: s(e) },
+            Action::Drop(e) => Self::Drop { item: s(e) },
+            Action::Equip(e) => Self::Equip { item: s(e) },
+            Action::Unequip(e) => Self::Unequip { item: s(e) },
+            Action::Use(e) => Self::Use { item: s(e) },
+            Action::Throw(e, to) => Self::Throw { item: s(e), to },
+            Action::Meditate => Self::Meditate,
+            Action::Breakthrough => Self::Breakthrough,
+            Action::UseTechnique(slot, to) => Self::UseTechnique { slot, to },
+        }
+    }
+
+    /// Resolve stable ids back to entities (unknown ids become a placeholder that every action rejects).
+    pub fn to_action(self, ids: &BTreeMap<u64, Entity>) -> Action {
+        let e = |id: u64| ids.get(&id).copied().unwrap_or(Entity::PLACEHOLDER);
+        match self {
+            Self::Wait => Action::Wait,
+            Self::Move { dir } => Action::Move(dir),
+            Self::Attack { target } => Action::Attack(e(target)),
+            Self::TravelTo { to } => Action::TravelTo(to),
+            Self::PickUp { item } => Action::PickUp(e(item)),
+            Self::Drop { item } => Action::Drop(e(item)),
+            Self::Equip { item } => Action::Equip(e(item)),
+            Self::Unequip { item } => Action::Unequip(e(item)),
+            Self::Use { item } => Action::Use(e(item)),
+            Self::Throw { item, to } => Action::Throw(e(item), to),
+            Self::Meditate => Action::Meditate,
+            Self::Breakthrough => Action::Breakthrough,
+            Self::UseTechnique { slot, to } => Action::UseTechnique(slot, to),
+        }
+    }
+}
+
+/// World seed + every command submitted since generation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplayLog {
+    pub config: WorldConfig,
+    pub commands: Vec<RecordedAction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BodyPartSave {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub equipped: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InventorySave {
+    pub items: Vec<u64>,
+    pub capacity: f32,
+}
+
+/// Every saved component of one entity. Absent components are `None` / `false`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EntitySave {
+    pub id: u64,
+    pub pos: Option<GridPos>,
+    pub name: Option<String>,
+    pub proper_name: bool,
+    pub appearance: Option<Appearance>,
+    pub creature: Option<String>,
+    pub item: Option<String>,
+    pub energy: Option<Energy>,
+    pub health: Option<Health>,
+    pub combat: Option<Combat>,
+    pub faction: Option<Faction>,
+    pub vision: Option<Vision>,
+    pub has_viewshed: bool,
+    pub blocks: bool,
+    pub player: bool,
+    pub hostile_ai: bool,
+    pub dead: bool,
+    pub meditating: bool,
+    pub intent: Option<RecordedAction>,
+    pub travel: Option<GridPos>,
+    pub has_travel: bool,
+    pub body: Option<Vec<BodyPartSave>>,
+    pub inventory: Option<InventorySave>,
+    pub cultivation: Option<Cultivation>,
+    pub qi: Option<Qi>,
+    pub techniques: Option<Techniques>,
+    pub mutations: Option<Mutations>,
+    pub charges: Option<Charges>,
+    pub instance: Option<ItemInstance>,
+}
+
+/// A complete snapshot of a simulation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SaveGame {
+    pub version: u32,
+    /// Mods loaded when the game was saved (informational).
+    pub mods: Vec<String>,
+    pub seed: u64,
+    pub biome: String,
+    pub zone_name: String,
+    pub ticks: u64,
+    pub map: Vec<String>,
+    /// Explored cells, one string of `0`/`1` per map row.
+    pub explored: Vec<String>,
+    pub log: Vec<LogEntry>,
+    pub log_total: u64,
+    pub next_stable_id: u64,
+    pub rng: RngState,
+    pub name_rng: RngState,
+    pub entities: Vec<EntitySave>,
+    pub replay: Option<ReplayLog>,
+}
+
+#[derive(Debug)]
+pub enum SaveError {
+    Io(String),
+    Format(String),
+    Version { found: u32, expected: u32 },
+    Sim(SimError),
+}
+
+impl fmt::Display for SaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SaveError::Io(e) => write!(f, "save file error: {e}"),
+            SaveError::Format(e) => write!(f, "save file is corrupt: {e}"),
+            SaveError::Version { found, expected } => {
+                write!(f, "save file version {found} is not supported (expected {expected})")
+            }
+            SaveError::Sim(e) => write!(f, "cannot rebuild the saved world: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for SaveError {}
+
+impl From<SimError> for SaveError {
+    fn from(e: SimError) -> Self {
+        SaveError::Sim(e)
+    }
+}
+
+impl SaveGame {
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).expect("save data is always serializable")
+    }
+
+    pub fn from_json(text: &str) -> Result<Self, SaveError> {
+        let save: SaveGame = serde_json::from_str(text).map_err(|e| SaveError::Format(e.to_string()))?;
+        if save.version != SAVE_VERSION {
+            return Err(SaveError::Version { found: save.version, expected: SAVE_VERSION });
+        }
+        Ok(save)
+    }
+
+    pub fn write_to(&self, path: &Path) -> Result<(), SaveError> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| SaveError::Io(e.to_string()))?;
+        }
+        std::fs::write(path, self.to_json()).map_err(|e| SaveError::Io(e.to_string()))
+    }
+
+    pub fn read_from(path: &Path) -> Result<Self, SaveError> {
+        let text = std::fs::read_to_string(path).map_err(|e| SaveError::Io(e.to_string()))?;
+        Self::from_json(&text)
+    }
+}
+
+impl Simulation {
+    /// Snapshot the whole simulation.
+    pub fn save(&mut self) -> SaveGame {
+        let replay = self.replay.clone();
+        let world = self.world_mut();
+        let mut ids: Vec<(u64, Entity)> =
+            world.query::<(Entity, &StableId)>().iter(world).map(|(e, id)| (id.0, e)).collect();
+        ids.sort();
+        let entities = ids.into_iter().map(|(id, e)| save_entity(world, id, e)).collect();
+
+        let map = world.resource::<TileMap>().clone();
+        let explored_set = &world.resource::<PlayerVision>().explored;
+        let explored = (0..map.height())
+            .map(|y| (0..map.width()).map(|x| if explored_set.contains(GridPos::new(x, y)) { '1' } else { '0' }).collect())
+            .collect();
+        let log = world.resource::<MessageLog>();
+        SaveGame {
+            version: SAVE_VERSION,
+            mods: world.resource::<ContentRegistry>().loaded_mods.clone(),
+            seed: world.resource::<crate::rng::WorldSeed>().0,
+            biome: world.resource::<ActiveBiome>().0.clone(),
+            zone_name: world.resource::<ZoneName>().0.clone(),
+            ticks: world.resource::<GameTime>().ticks,
+            map: map.to_ascii(),
+            explored,
+            log: log.entries().cloned().collect(),
+            log_total: log.total(),
+            next_stable_id: world.resource::<NextStableId>().0,
+            rng: world.resource::<SimRng>().state(),
+            name_rng: world.resource::<NameRng>().0.state(),
+            entities,
+            replay,
+        }
+    }
+
+    /// Rebuild a simulation from a snapshot.
+    pub fn load(content: ContentRegistry, save: &SaveGame) -> Result<Simulation, SaveError> {
+        if save.version != SAVE_VERSION {
+            return Err(SaveError::Version { found: save.version, expected: SAVE_VERSION });
+        }
+        let rows: Vec<&str> = save.map.iter().map(String::as_str).collect();
+        let map = TileMap::from_ascii(&rows);
+        let mut sim = Simulation::with_map(content, save.seed, &save.biome, map)?;
+        sim.replay = save.replay.clone();
+        let world = sim.world_mut();
+
+        // Pass 1: spawn every entity with its plain components.
+        let mut ids = BTreeMap::new();
+        for saved in &save.entities {
+            let entity = spawn_saved(world, saved);
+            ids.insert(saved.id, entity);
+        }
+        // Pass 2: entity references (equipment, inventory, intents).
+        let resolve = |id: &u64| ids.get(id).copied();
+        for saved in &save.entities {
+            let entity = ids[&saved.id];
+            let mut e = world.entity_mut(entity);
+            if let Some(parts) = &saved.body {
+                e.insert(Body {
+                    parts: parts
+                        .iter()
+                        .map(|p| BodyPart {
+                            id: p.id.clone(),
+                            name: p.name.clone(),
+                            kind: p.kind.clone(),
+                            equipped: p.equipped.as_ref().and_then(resolve),
+                        })
+                        .collect(),
+                });
+            }
+            if let Some(inv) = &saved.inventory {
+                e.insert(Inventory { items: inv.items.iter().filter_map(resolve).collect(), capacity: inv.capacity });
+            }
+            if saved.creature.is_some() {
+                e.insert(Intent(saved.intent.map(|a| a.to_action(&ids))));
+            }
+        }
+
+        // Resources.
+        world.resource_mut::<GameTime>().ticks = save.ticks;
+        world.insert_resource(ZoneName(save.zone_name.clone()));
+        world.insert_resource(SimRng::from_state(save.rng));
+        world.insert_resource(NameRng(SimRng::from_state(save.name_rng)));
+        world.resource_mut::<NextStableId>().0 = save.next_stable_id;
+        world.resource_mut::<MessageLog>().restore(save.log.clone(), save.log_total);
+        let mut explored = TileSet::for_map(world.resource::<TileMap>());
+        for (y, row) in save.explored.iter().enumerate() {
+            for (x, c) in row.chars().enumerate() {
+                if c == '1' {
+                    explored.insert(GridPos::new(x as i32, y as i32));
+                }
+            }
+        }
+        world.resource_mut::<PlayerVision>().explored = explored;
+        sim.refresh_vision();
+        Ok(sim)
+    }
+
+    /// Rebuild a world by replaying its seed and commands.
+    pub fn replay(content: ContentRegistry, log: &ReplayLog) -> Result<Simulation, SimError> {
+        let mut sim = Simulation::new(content, log.config.clone())?;
+        sim.advance_until_input();
+        for command in &log.commands {
+            let ids = sim.stable_id_map();
+            sim.submit(command.to_action(&ids));
+            sim.advance_until_input();
+        }
+        Ok(sim)
+    }
+
+    /// The replay log, if this world was generated (rather than built by hand).
+    pub fn replay_log(&self) -> Option<&ReplayLog> {
+        self.replay.as_ref()
+    }
+
+    /// `advance` repeatedly while the per-call turn budget is exhausted.
+    pub fn advance_until_input(&mut self) -> AdvanceOutcome {
+        loop {
+            let outcome = self.advance();
+            if outcome != AdvanceOutcome::BudgetExhausted {
+                return outcome;
+            }
+        }
+    }
+
+    fn stable_id_map(&mut self) -> BTreeMap<u64, Entity> {
+        let world = self.world_mut();
+        world.query::<(Entity, &StableId)>().iter(world).map(|(e, id)| (id.0, e)).collect()
+    }
+}
+
+fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
+    let stable_of = |x: Entity| stable(world, x);
+    EntitySave {
+        id,
+        pos: world.get::<GridPos>(e).copied(),
+        name: world.get::<DisplayName>(e).map(|n| n.0.clone()),
+        proper_name: world.get::<ProperName>(e).is_some(),
+        appearance: world.get::<Appearance>(e).cloned(),
+        creature: world.get::<CreatureKind>(e).map(|k| k.0.clone()),
+        item: world.get::<ItemKind>(e).map(|k| k.0.clone()),
+        energy: world.get::<Energy>(e).copied(),
+        health: world.get::<Health>(e).copied(),
+        combat: world.get::<Combat>(e).copied(),
+        faction: world.get::<Faction>(e).cloned(),
+        vision: world.get::<Vision>(e).copied(),
+        has_viewshed: world.get::<Viewshed>(e).is_some(),
+        blocks: world.get::<BlocksMovement>(e).is_some(),
+        player: world.get::<DirectPlayerControl>(e).is_some(),
+        hostile_ai: world.get::<HostileAi>(e).is_some(),
+        dead: world.get::<Dead>(e).is_some(),
+        meditating: world.get::<Meditating>(e).is_some(),
+        intent: world.get::<Intent>(e).and_then(|i| i.0).map(|a| RecordedAction::from_action(world, a)),
+        travel: world.get::<AutoTravel>(e).and_then(|t| t.0),
+        has_travel: world.get::<AutoTravel>(e).is_some(),
+        body: world.get::<Body>(e).map(|b| {
+            b.parts
+                .iter()
+                .map(|p| BodyPartSave {
+                    id: p.id.clone(),
+                    name: p.name.clone(),
+                    kind: p.kind.clone(),
+                    equipped: p.equipped.map(stable_of),
+                })
+                .collect()
+        }),
+        inventory: world
+            .get::<Inventory>(e)
+            .map(|i| InventorySave { items: i.items.iter().map(|x| stable_of(*x)).collect(), capacity: i.capacity }),
+        cultivation: world.get::<Cultivation>(e).cloned(),
+        qi: world.get::<Qi>(e).copied(),
+        techniques: world.get::<Techniques>(e).cloned(),
+        mutations: world.get::<Mutations>(e).cloned(),
+        charges: world.get::<Charges>(e).copied(),
+        instance: world.get::<ItemInstance>(e).cloned(),
+    }
+}
+
+fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
+    let mut e = world.spawn(StableId(s.id));
+    macro_rules! opt {
+        ($field:expr) => {
+            if let Some(v) = $field.clone() {
+                e.insert(v);
+            }
+        };
+    }
+    opt!(s.pos);
+    opt!(s.name.as_ref().map(|n| DisplayName(n.clone())));
+    opt!(s.appearance);
+    opt!(s.creature.as_ref().map(|k| CreatureKind(k.clone())));
+    opt!(s.item.as_ref().map(|k| ItemKind(k.clone())));
+    opt!(s.energy);
+    opt!(s.health);
+    opt!(s.combat);
+    opt!(s.faction);
+    opt!(s.vision);
+    opt!(s.cultivation);
+    opt!(s.qi);
+    opt!(s.techniques);
+    opt!(s.mutations);
+    opt!(s.charges);
+    opt!(s.instance);
+    if s.has_travel {
+        e.insert(AutoTravel(s.travel));
+    }
+    if s.has_viewshed {
+        e.insert(Viewshed::default());
+    }
+    if s.proper_name {
+        e.insert(ProperName);
+    }
+    if s.blocks {
+        e.insert(BlocksMovement);
+    }
+    if s.player {
+        e.insert(DirectPlayerControl);
+    }
+    if s.hostile_ai {
+        e.insert(HostileAi);
+    }
+    if s.dead {
+        e.insert(Dead);
+    }
+    if s.meditating {
+        e.insert(Meditating);
+    }
+    e.id()
+}

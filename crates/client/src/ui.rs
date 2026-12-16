@@ -37,6 +37,9 @@ pub enum MenuCommand {
     BeginThrow(Entity),
     /// Use technique slot: immediately for self-targeted ones, otherwise start aiming.
     BeginTechnique(u8),
+    Save,
+    Load,
+    NewWorld,
     Close,
 }
 
@@ -158,7 +161,7 @@ pub fn setup_ui(mut commands: Commands) {
     });
 }
 
-const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Get: g   Inventory: i   Look: x   Meditate: m   Cultivation: v   Techniques: 1-9   Actions: right-click   New world: F5";
+const HELP_NORMAL: &str = "Move: WASD+QEZC / arrows / hjklyubn / numpad   Wait: . or Space   Get: g   Inventory: i   Look: x   Meditate: m   Cultivation: v   Techniques: 1-9   Actions: right-click   Save: F2   Load: F3   Menu: Esc";
 const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 const HELP_MENU: &str = "MENU  1-9 or click: choose   Esc: close";
 const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   Esc / i: close";
@@ -193,7 +196,7 @@ pub fn update_hud(
     let player_dead = game.outcome == AdvanceOutcome::PlayerDead || player.is_some_and(|p| p.dead);
     let status = match player {
         Some(p) if player_dead => {
-            format!("The {} has died on turn {}.  Press F5 for a new world.", p.name, time.ticks)
+            format!("The {} has died on turn {}.  Press F3 to load your last save, or F5 for a new world.", p.name, time.ticks)
         }
         Some(p) => {
             let (hp, max) = p.health.unwrap_or((0, 0));

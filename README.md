@@ -23,8 +23,12 @@ cargo run -p client -- --biome rust_ruins
 ```
 
 Controls: move with WASD + Q/E/Z/C, arrows, vi-keys (hjklyubn) or numpad; wait with `.` / Space;
+`g` pick up, `i` inventory, `m` meditate, `v` cultivation menu, `1`-`9` techniques;
 `x` enters look mode (`x` inspect, `t` travel, Enter opens the action menu); right-click any tile for
-its context menu; F5 generates a new world.
+its context menu; F2 save, F3 load, Esc system menu, F5 new world.
+
+Options: `--seed <n>`, `--biome <id>`, `--load` (start from the quicksave), `--permadeath` (the save
+is deleted when you die), `--screenshot <png>` (render, save a screenshot, exit).
 
 ## Testing
 

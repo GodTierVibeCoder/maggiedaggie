@@ -112,7 +112,7 @@ impl EventQueue {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LogEntry {
     pub tick: u64,
     pub text: String,
@@ -138,6 +138,12 @@ impl MessageLog {
 
     pub fn entries(&self) -> impl DoubleEndedIterator<Item = &LogEntry> + ExactSizeIterator {
         self.entries.iter()
+    }
+
+    /// Replace the log contents (used when loading a save).
+    pub(crate) fn restore(&mut self, entries: Vec<LogEntry>, total: u64) {
+        self.entries = entries.into_iter().collect();
+        self.total = total;
     }
 
     /// Total messages ever logged (monotonic; useful for change detection).

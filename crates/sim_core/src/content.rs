@@ -9,7 +9,7 @@
 //! file so modders can fix everything in one pass.
 
 use bevy_ecs::prelude::Resource;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::Path;
@@ -65,11 +65,17 @@ impl TryFrom<u8> for PaletteIndex {
 }
 
 /// Inclusive integer range written as `[min, max]` in TOML.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
-#[serde(try_from = "[i32; 2]")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[serde(try_from = "[i32; 2]", into = "[i32; 2]")]
 pub struct IntRange {
     pub min: i32,
     pub max: i32,
+}
+
+impl From<IntRange> for [i32; 2] {
+    fn from(r: IntRange) -> Self {
+        [r.min, r.max]
+    }
 }
 
 impl TryFrom<[i32; 2]> for IntRange {

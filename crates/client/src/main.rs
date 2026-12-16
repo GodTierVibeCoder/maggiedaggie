@@ -1,6 +1,7 @@
 //! maggiedaggie client: Bevy presentation layer over the headless `sim_core` simulation.
 //!
-//! Usage: `cargo run -p client -- [--seed <u64>] [--biome <id>] [--mods <dir>] [--screenshot <png>]`
+//! Usage: `cargo run -p client -- [--seed <u64>] [--biome <id>] [--mods <dir>] [--screenshot <png>]
+//! [--permadeath] [--load]`
 //!
 //! `--screenshot` renders a few frames, saves the window to the given PNG and exits
 //! (used for automated visual checks).
@@ -43,13 +44,20 @@ fn main() {
         eprintln!("sprite warning: {problem}");
     }
     println!("loaded {} sprites", library.len());
-    let game = match Game::new(content, options.seed, options.biome) {
+    let game = match Game::new(content, options.seed, options.biome.clone(), options.save_path(), options.permadeath) {
         Ok(g) => g,
         Err(e) => {
             eprintln!("error: {e}");
             std::process::exit(1);
         }
     };
+    let mut game = game;
+    if options.load {
+        match game.load() {
+            Ok(msg) => println!("{msg}"),
+            Err(e) => eprintln!("could not load quicksave: {e}"),
+        }
+    }
 
     let mut app = App::new();
     if let Some(path) = options.screenshot.clone() {

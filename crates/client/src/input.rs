@@ -106,12 +106,15 @@ pub fn keyboard_input(
     mut repeat: Local<f32>,
 ) {
     if keys.just_pressed(KeyCode::F5) {
-        let seed = game.seed.wrapping_add(1);
-        if let Err(e) = game.restart(seed) {
-            ui.info = vec![format!("Could not generate world: {e}")];
-        } else {
-            *ui = UiState::default();
-        }
+        execute(&mut game, &mut ui, MenuCommand::NewWorld);
+        return;
+    }
+    if keys.just_pressed(KeyCode::F2) {
+        execute(&mut game, &mut ui, MenuCommand::Save);
+        return;
+    }
+    if keys.just_pressed(KeyCode::F3) {
+        execute(&mut game, &mut ui, MenuCommand::Load);
         return;
     }
 
@@ -174,6 +177,8 @@ pub fn keyboard_input(
                 execute(&mut game, &mut ui, MenuCommand::Act(Action::Wait));
             } else if keys.any_just_pressed(PICKUP_KEYS) {
                 pick_up_here(&mut game, &mut ui);
+            } else if keys.just_pressed(KeyCode::Escape) {
+                ui.menu = Some(ContextMenu::new(None, None, system_menu(&game)));
             } else if keys.just_pressed(KeyCode::KeyI) {
                 ui.mode = InputMode::Inventory;
             } else if keys.just_pressed(KeyCode::KeyM) {
@@ -379,6 +384,18 @@ pub fn build_item_menu(game: &mut Game, item: Entity) -> Vec<MenuItem> {
     items
 }
 
+/// Esc menu: save, load, new world.
+pub fn system_menu(game: &Game) -> Vec<MenuItem> {
+    let mode = if game.permadeath { "permadeath" } else { "checkpoint" };
+    vec![
+        MenuItem::new("Save game (F2)", MenuCommand::Save),
+        MenuItem::new("Load game (F3)", MenuCommand::Load),
+        MenuItem::new("New world (F5)", MenuCommand::NewWorld),
+        MenuItem::new(format!("Death mode: {mode}"), MenuCommand::Close),
+        MenuItem::new("Cancel", MenuCommand::Close),
+    ]
+}
+
 /// The `v` cultivation menu: meditate, break through, and every known technique.
 pub fn build_cultivation_menu(game: &mut Game) -> Vec<MenuItem> {
     let mut items = vec![MenuItem::new("Meditate", MenuCommand::Act(Action::Meditate))];
@@ -441,6 +458,23 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                     };
                     ui.info = vec![format!("{} (range {}, {} qi): choose a target.", technique.name, technique.range, technique.qi_cost)];
                 }
+            }
+        }
+        MenuCommand::Save => {
+            ui.info = vec![game.save().unwrap_or_else(|e| format!("Save failed: {e}"))];
+        }
+        MenuCommand::Load => match game.load() {
+            Ok(msg) => {
+                *ui = UiState::default();
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![format!("Load failed: {e}")],
+        },
+        MenuCommand::NewWorld => {
+            let seed = game.seed.wrapping_add(1);
+            match game.restart(seed) {
+                Ok(()) => *ui = UiState::default(),
+                Err(e) => ui.info = vec![format!("Could not generate world: {e}")],
             }
         }
         MenuCommand::Close => {}

@@ -18,7 +18,7 @@ use std::fmt;
 pub const MAX_TURNS_PER_ADVANCE: u32 = 10_000;
 
 /// World-generation settings.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WorldConfig {
     pub seed: u64,
     /// Force a biome by id; `None` picks one using biome `spawn_weight`s.
@@ -80,7 +80,7 @@ pub struct ZoneName(pub String);
 pub struct PlayerCommands(pub VecDeque<Action>);
 
 #[derive(Resource, Debug, Default)]
-struct NextStableId(u64);
+pub(crate) struct NextStableId(pub(crate) u64);
 
 /// Read-only view of an entity for renderers and UIs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +109,8 @@ pub struct Simulation {
     turn_schedule: Schedule,
     tick_schedule: Schedule,
     vision_schedule: Schedule,
+    /// Seed + every submitted command, when the world was generated (enables replay).
+    pub(crate) replay: Option<crate::save::ReplayLog>,
 }
 
 impl Simulation {
@@ -151,6 +153,7 @@ impl Simulation {
                 sim.spawn_loot(&entry.item, pos, &mut rng)?;
             }
         }
+        sim.replay = Some(crate::save::ReplayLog { config, commands: Vec::new() });
         Ok(sim)
     }
 
@@ -206,7 +209,7 @@ impl Simulation {
         let mut vision_schedule = Schedule::default();
         vision_schedule.add_systems(update_vision);
 
-        Ok(Self { world, turn_schedule, tick_schedule, vision_schedule })
+        Ok(Self { world, turn_schedule, tick_schedule, vision_schedule, replay: None })
     }
 
     fn next_stable_id(&mut self) -> StableId {
@@ -459,6 +462,12 @@ impl Simulation {
 
     /// Queue a command for the next player-controlled turn.
     pub fn submit(&mut self, action: Action) {
+        if self.replay.is_some() {
+            let recorded = crate::save::RecordedAction::from_action(&self.world, action);
+            if let Some(log) = self.replay.as_mut() {
+                log.commands.push(recorded);
+            }
+        }
         self.world.resource_mut::<PlayerCommands>().0.push_back(action);
     }
 

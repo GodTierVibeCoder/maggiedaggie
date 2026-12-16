@@ -62,10 +62,11 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Realm **stages** (layers / Early-Peak) with per-stage progress, auto-advance and stage bonuses
 - [x] Realm **tiers**: full mortal ladder to Tribulation Transcendence, immortal ladder to Immortal Monarch
 
-### M1.7 Save / load & replay
-- [ ] Serialize full sim state (stable ids, not raw `Entity` bits), including item instances
-- [ ] Seed + command log replay; replay-equality test
-- [ ] Death mode toggle stub: permadeath vs checkpoint
+### M1.7 Save / load & replay ✅
+- [x] Full-state JSON snapshots keyed by stable ids (never raw `Entity` bits), incl. item instances and cultivation
+- [x] Exact RNG state saved; a loaded game continues identically to the original (tested over 60 turns)
+- [x] Seed + command log replay; replay-equality tests (also across save/load)
+- [x] Client: F2 save, F3 load, Esc system menu, `--load`; `--permadeath` deletes the save on death (default: checkpoint)
 
 ### M1.8 Secret realm floors & guardian
 - [ ] Stairs; per-floor persistence; depth-scaled spawns and loot

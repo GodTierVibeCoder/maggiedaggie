@@ -21,6 +21,7 @@ pub mod items;
 pub mod mapgen;
 pub mod names;
 pub mod rng;
+pub mod save;
 pub mod sim;
 pub mod systems;
 
@@ -29,6 +30,7 @@ pub use content::{ContentErrors, ContentRegistry, load_mods_dir, load_sources};
 pub use grid::{Direction, GridPos, Tile, TileMap};
 pub use inventory_view::{EquipSlotView, InventoryView, ItemView};
 pub use sim::{AdvanceOutcome, EntityView, SimError, Simulation, WorldConfig};
+pub use save::{ReplayLog, SaveError, SaveGame};
 
 /// Re-exported so clients can name `Entity` without depending on `bevy_ecs` directly.
 pub use bevy_ecs::entity::Entity;
