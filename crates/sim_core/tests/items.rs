@@ -262,6 +262,7 @@ fn thrown_items_strike_the_first_creature_in_line() {
     let stone = sim.spawn_item("throwing_stone", GridPos::new(2, 2)).unwrap();
     act(&mut sim, Action::PickUp(stone));
     let jaw = sim.spawn_creature("jackal_bandit", GridPos::new(5, 2), false).unwrap();
+    let name = sim.world().get::<sim_core::components::DisplayName>(jaw).unwrap().0.clone();
     sim.refresh_vision();
 
     // Aim past the bandit: the stone stops at it.
@@ -269,7 +270,7 @@ fn thrown_items_strike_the_first_creature_in_line() {
     let log = log_text(&sim);
     assert!(log.contains("You throw the throwing stone."), "{log}");
     assert!(
-        log.contains("hits the jackal-faced bandit") || log.contains("misses the jackal-faced bandit") || log.contains("bounces off"),
+        log.contains(&format!("hits {name}")) || log.contains(&format!("misses {name}")) || log.contains("bounces off"),
         "{log}"
     );
     let jaw_pos = sim.entity_views().into_iter().find(|v| v.entity == jaw).map(|v| v.pos).unwrap_or(GridPos::new(5, 2));

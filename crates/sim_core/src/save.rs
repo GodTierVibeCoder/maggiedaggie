@@ -195,6 +195,9 @@ pub struct SaveGame {
     /// The player's auto-collect settings.
     #[serde(default)]
     pub auto_collect: Option<crate::content::AutoCollectRules>,
+    /// Who thinks what of whom.
+    #[serde(default)]
+    pub social: crate::social::SocialGraph,
 }
 
 #[derive(Debug)]
@@ -287,6 +290,7 @@ impl Simulation {
             dungeon: world.resource::<crate::dungeon::Dungeon>().clone(),
             stats: *world.resource::<crate::dungeon::RunStats>(),
             auto_collect: Some(world.resource::<crate::content::AutoCollectRules>().clone()),
+            social: world.resource::<crate::social::SocialGraph>().clone(),
         }
     }
 
@@ -306,6 +310,7 @@ impl Simulation {
         world.resource_mut::<GameTime>().ticks = save.ticks;
         world.insert_resource(save.dungeon.clone());
         world.insert_resource(save.stats);
+        world.insert_resource(save.social.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }

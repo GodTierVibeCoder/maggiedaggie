@@ -824,6 +824,8 @@ pub struct GameRules {
     pub refinement_percent: u32,
     /// Stat percent kept when wielding gear above your realm.
     pub underleveled_wield_percent: u32,
+    /// Ticks for a fading memory (a slight, a favour) to be forgotten entirely.
+    pub memory_fade_ticks: u64,
 }
 
 impl Default for GameRules {
@@ -836,6 +838,7 @@ impl Default for GameRules {
             deviation_damage_divisor: 4,
             refinement_percent: 10,
             underleveled_wield_percent: 50,
+            memory_fade_ticks: 3000,
         }
     }
 }

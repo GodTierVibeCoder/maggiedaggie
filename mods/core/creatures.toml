@@ -55,6 +55,7 @@ damage = [1, 3]
 accuracy = 70
 sight_radius = 8
 faction = "black_wind_bandits"
+name_pool = "jianghu_person"
 ai = "hostile"
 body = "humanoid"
 carry_capacity = 30.0

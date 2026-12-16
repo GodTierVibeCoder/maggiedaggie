@@ -356,6 +356,10 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity) {
         return;
     }
     let Some(combat) = world.get::<Combat>(attacker).copied() else { return };
+    // People remember who attacked them.
+    if crate::social::has_memory(world, target) {
+        crate::social::remember(world, target, attacker, "attacked me", -15, true);
+    }
     let (a_name, a_is_player) = label(world, attacker);
     let (t_name, _) = label(world, target);
     let weapon = items::wielded_weapon(world, attacker);

@@ -25,6 +25,7 @@ pub mod names;
 pub mod rng;
 pub mod save;
 pub mod sim;
+pub mod social;
 pub mod systems;
 
 pub use components::Action;

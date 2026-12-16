@@ -148,6 +148,7 @@ impl Simulation {
             return Err(SimError::UnknownBiome(biome_id.to_string()));
         }
         let mut world = World::new();
+        crate::social::install(&mut world);
         let mut name_rng = NameRng(SimRng::derive(seed, streams::NAMES));
         let biome = &content.biomes[biome_id];
         let zone_name = biome

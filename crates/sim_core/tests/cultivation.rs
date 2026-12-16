@@ -216,7 +216,7 @@ fn iron_palm_strikes_an_adjacent_enemy_for_qi() {
     assert_eq!(qi(&sim, player).current, 6, "Iron Palm costs 4 qi");
     let log = log_text(&sim);
     assert!(log.contains("You use Iron Palm."), "{log}");
-    assert!(log.contains("Iron Palm hits the jackal-faced bandit") || log.contains("Iron Palm misses") || log.contains("glances off"), "{log}");
+    assert!(log.contains("Iron Palm hits ") || log.contains("Iron Palm misses") || log.contains("glances off"), "{log}");
     let _ = bandit;
 }
 
