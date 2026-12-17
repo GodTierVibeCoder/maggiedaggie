@@ -1176,6 +1176,9 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
         && is_alive(world, killer)
     {
         crate::commerce::award_kill_merit(world, killer, entity);
+        if world.get::<DirectPlayerControl>(killer).is_some() {
+            crate::quests::on_kill_quest_progress(world);
+        }
         cultivation::grant_insight(world, killer, entity);
         crate::social::propagate_harm(world, killer, entity, true);
         grant_rescue_gratitude(world, killer, entity);

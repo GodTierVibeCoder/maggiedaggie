@@ -315,4 +315,97 @@ pub fn apply_scenario_setup(sim: &mut crate::sim::Simulation, spec: Option<&Char
         }
         let _ = sim.switch_plane(target_world);
     }
+
+    // V3.4 Sect membership & 5 Sect Scenario scenario bindings.
+    match sc.id.as_str() {
+        "sect_outer_disciple" => {
+            let _ = sim.enroll_in_sect_inner("azure_cloud_sect", crate::sect::SectRank::OuterDisciple, crate::sect_politics::SectPeak::SwordPeak, false);
+        }
+        "bullied_sweeper_secret_ring" => {
+            let _ = sim.enroll_in_sect_inner("azure_cloud_sect", crate::sect::SectRank::Sweeper, crate::sect_politics::SectPeak::PillCauldronHall, false);
+            let mut pol = sim.world_mut().resource_mut::<crate::sect_politics::SectPoliticsState>();
+            pol.bully_name = Some("Outer Senior Zhou Wu".to_string());
+        }
+        "favored_peak_youngest_disciple" => {
+            let _ = sim.enroll_in_sect_inner("azure_cloud_sect", crate::sect::SectRank::CoreDisciple, crate::sect_politics::SectPeak::SwordPeak, false);
+            let mut pol = sim.world_mut().resource_mut::<crate::sect_politics::SectPoliticsState>();
+            if let Some(sp) = pol.peaks.iter_mut().find(|p| p.peak == crate::sect_politics::SectPeak::SwordPeak) {
+                sp.player_favor += 25;
+            }
+        }
+        "demonic_survival_pit_initiate" => {
+            let _ = sim.enroll_in_sect_inner("black_wind_bandits", crate::sect::SectRank::Sweeper, crate::sect_politics::SectPeak::ShadowIntelligenceHall, false);
+            let mut pol = sim.world_mut().resource_mut::<crate::sect_politics::SectPoliticsState>();
+            pol.doctrine = crate::sect_politics::SectDoctrine::RuthlessDemonic;
+            pol.merit = 18;
+        }
+        "undercover_rival_sect_mole" => {
+            let _ = sim.enroll_in_sect_inner("azure_cloud_sect", crate::sect::SectRank::OuterDisciple, crate::sect_politics::SectPeak::ShadowIntelligenceHall, false);
+            let mut pol = sim.world_mut().resource_mut::<crate::sect_politics::SectPoliticsState>();
+            pol.covert_handler_faction = Some("black_wind_bandits".to_string());
+            pol.mole_suspicion = 15;
+        }
+        "last_survivor_ruined_sect" => {
+            let fallen_opt = sim.world_state().history.fallen_sects.first().cloned();
+            if let Some(fs) = fallen_opt {
+                if let Some(s) = sim.world_mut().resource_mut::<WorldState>().sites.get_mut(fs.site_id as usize) {
+                    s.discovered = true;
+                }
+                {
+                    let mut pol = sim.world_mut().resource_mut::<crate::sect_politics::SectPoliticsState>();
+                    pol.ruined_origin_sect = Some(fs.sect_name.clone());
+                    pol.enrolled_name = format!("Remnant of {}", fs.sect_name);
+                    pol.merit = 35;
+                    pol.politics_log.push(format!(
+                        "Vowed vengeance upon {} for razing {} & slaying Patriarch {}.",
+                        fs.destroyer_faction, fs.sect_name, fs.patriarch_name
+                    ));
+                }
+                // Bind the inscribed slip in player inventory to the lost manual!
+                let art_num = {
+                    let mut reg = sim.world_mut().resource_mut::<crate::dao_creation::CustomArtsRegistry>();
+                    let n = reg.next_id.max(1);
+                    reg.next_id = n + 1;
+                    n
+                };
+                let art_id = format!("custom_art_{art_num}");
+                sim.world_mut().resource_mut::<crate::dao_creation::CustomArtsRegistry>().techniques.insert(
+                    art_id.clone(),
+                    crate::dao_creation::CustomTechniqueDef {
+                        id: art_id.clone(),
+                        name: fs.lost_manual_name.clone(),
+                        description: format!("Ancestral secret scripture saved from the burning ruins of {}.", fs.sect_name),
+                        effect: crate::content::TechniqueEffect::Bolt,
+                        qi_cost: 5,
+                        damage: Some(crate::content::IntRange { min: 9, max: 14 }),
+                        heal: 0,
+                        range: 5,
+                        accuracy_bonus: 10,
+                        min_realm: None,
+                        element: None,
+                        dao: Some(fs.dao.clone()),
+                        meridian: Some("ren_vessel".to_string()),
+                        grade: "earth".to_string(),
+                        perfection: 80,
+                        flaws: Vec::new(),
+                        creator_name: fs.patriarch_name.clone(),
+                        revisions: 0,
+                    },
+                );
+                let inv_items = sim.world().get::<Inventory>(player).map(|i| i.items.clone()).unwrap_or_default();
+                for it in inv_items {
+                    if sim.world().get::<ItemKind>(it).is_some_and(|k| k.0 == "inscribed_jade_slip") {
+                        if let Some(mut inst) = sim.world_mut().get_mut::<ItemInstance>(it) {
+                            inst.inscribed_art = Some(art_id.clone());
+                        }
+                        if let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(it) {
+                            dn.0 = format!("Lost Manual ({})", fs.lost_manual_name);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
 }

@@ -75,26 +75,52 @@ impl SectJob {
     }
 }
 
-/// Sect hierarchy rank (promoted by cultivation realm & succession).
+/// Sect hierarchy rank (promoted by cultivation realm, merit & succession).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SectRank {
+    Sweeper,
     #[default]
     OuterDisciple,
     InnerDisciple,
     CoreDisciple,
     Elder,
+    YoungSectMaster,
     Patriarch,
 }
 
 impl SectRank {
     pub fn label(self) -> &'static str {
         match self {
+            Self::Sweeper => "Sweeper / Servant",
             Self::OuterDisciple => "Outer Disciple",
             Self::InnerDisciple => "Inner Disciple",
-            Self::CoreDisciple => "Core Disciple",
-            Self::Elder => "Elder",
-            Self::Patriarch => "Patriarch",
+            Self::CoreDisciple => "Core Disciple (Peak Direct)",
+            Self::Elder => "Hall / Peak Elder",
+            Self::YoungSectMaster => "Young Sect Master (Heir)",
+            Self::Patriarch => "Sect Patriarch",
+        }
+    }
+
+    pub fn pavilion_clearance(self) -> u8 {
+        match self {
+            Self::Sweeper => 1,
+            Self::OuterDisciple => 2,
+            Self::InnerDisciple => 3,
+            Self::CoreDisciple | Self::Elder => 4,
+            Self::YoungSectMaster | Self::Patriarch => 5,
+        }
+    }
+
+    pub fn merit_cost(self) -> Option<(Self, u32, usize)> {
+        match self {
+            Self::Sweeper => Some((Self::OuterDisciple, 10, 0)),
+            Self::OuterDisciple => Some((Self::InnerDisciple, 25, 1)),
+            Self::InnerDisciple => Some((Self::CoreDisciple, 50, 2)),
+            Self::CoreDisciple => Some((Self::Elder, 90, 3)),
+            Self::Elder => Some((Self::YoungSectMaster, 150, 3)),
+            Self::YoungSectMaster => Some((Self::Patriarch, 250, 4)),
+            Self::Patriarch => None,
         }
     }
 }

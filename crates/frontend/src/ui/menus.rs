@@ -1263,7 +1263,14 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         },
         MenuCommand::OpenSectMenu => {
             let ov = game.sim.sect_overview();
+            let pol = game.sim.sect_politics().clone();
             let mut entries = Vec::new();
+            entries.push(MenuItem::new(
+                short_label(&format!("Sect Politics & Career [{}] ▸", pol.rank.label()), 54),
+                MenuCommand::OpenSectPolitics,
+            ));
+            entries.push(MenuItem::new("Sect Hall, Peaks & Politics overview (F6 Modal)", MenuCommand::OpenSectOverview));
+            entries.push(MenuItem::new("Quest Log & Commissions ▸", MenuCommand::OpenQuestLog));
             if !ov.state.founded {
                 entries.push(MenuItem::new("Found Sect on this ground", MenuCommand::FoundSect));
             } else {
@@ -1273,7 +1280,6 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                     "Switch to Sect Commander Cursor (Colony Mode)"
                 };
                 entries.push(MenuItem::new(toggle_lbl, MenuCommand::ToggleSectControl));
-                entries.push(MenuItem::new("Sect Hall & Disciples overview", MenuCommand::OpenSectOverview));
                 entries.push(MenuItem::new("Sect Merit Exchange ▸", MenuCommand::OpenSectMerit));
                 entries.push(MenuItem::new(
                     format!("Recruit Outer Disciple (10 spirit stones, have {})", ov.state.spirit_stones),
@@ -1290,6 +1296,81 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(ContextMenu::new(None, None, entries));
         }
+        MenuCommand::OpenSectPolitics => {
+            use sim_core::sect_politics::{CouncilMotion, SectDoctrine, SectPoliticsAction};
+            let pol = game.sim.sect_politics().clone();
+            let mut entries = Vec::new();
+            if pol.enrolled_faction.is_none() {
+                entries.push(MenuItem::new("Join Azure Cloud Sect (Outer Disciple)", MenuCommand::EnrollSect("azure_cloud_sect")));
+                entries.push(MenuItem::new("Join Black Wind Stronghold (Initiate)", MenuCommand::EnrollSect("black_wind_bandits")));
+            } else {
+                entries.push(MenuItem::new("Take 7-Year Recruitment Trial (+20 Merit)", MenuCommand::SectPoliticsAct(SectPoliticsAction::TakeRecruitmentTrial)));
+                entries.push(MenuItem::new("Claim Next Rank Promotion", MenuCommand::SectPoliticsAct(SectPoliticsAction::PromoteRank)));
+                entries.push(MenuItem::new(
+                    format!("Study Scripture Pavilion Floor {}", pol.rank.pavilion_clearance()),
+                    MenuCommand::SectPoliticsAct(SectPoliticsAction::StudyScriptureFloor(pol.rank.pavilion_clearance())),
+                ));
+                entries.push(MenuItem::new(format!("Contest {} Vein Budget", pol.peak.label()), MenuCommand::ContestPeakBudget(pol.peak)));
+                entries.push(MenuItem::new("Council Vote: Confirm Heir Succession (5 stones)", MenuCommand::CouncilVote(CouncilMotion::ConfirmHeirSuccession, 5)));
+                entries.push(MenuItem::new("Council Vote: Adopt Expansionist Doctrine", MenuCommand::CouncilVote(CouncilMotion::ShiftDoctrine(SectDoctrine::ExpansionistHegemon), 0)));
+                entries.push(MenuItem::new("Law-Enforcement: Frame Rival Elder", MenuCommand::SectPoliticsAct(SectPoliticsAction::FrameRivalElder(0))));
+                if pol.bully_name.is_some() {
+                    entries.push(MenuItem::new("Defy Senior Bully (+12 Merit)", MenuCommand::SectPoliticsAct(SectPoliticsAction::DefyBully)));
+                }
+                entries.push(MenuItem::new("Broker Political Marriage Alliance", MenuCommand::SectPoliticsAct(SectPoliticsAction::PoliticalMarriage)));
+                entries.push(MenuItem::new("Launch Patriarch Succession Coup", MenuCommand::SectPoliticsAct(SectPoliticsAction::LaunchSuccessionCoup)));
+                entries.push(MenuItem::new("Defect & Found Breakaway Sect", MenuCommand::SectPoliticsAct(SectPoliticsAction::DefectBreakaway)));
+            }
+            entries.push(MenuItem::new("← Back", MenuCommand::OpenSectMenu));
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
+        }
+        MenuCommand::EnrollSect(fac) => match game.sim.enroll_in_sect(fac, sim_core::sect::SectRank::OuterDisciple, sim_core::sect_politics::SectPeak::SwordPeak) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::SectPoliticsAct(act) => match game.sim.sect_politics_act(act) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ContestPeakBudget(peak) => match game.sim.contest_peak_budget(peak) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::CouncilVote(motion, bribe) => match game.sim.council_vote(motion, bribe) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::OpenQuestLog => {
+            ui.mode = InputMode::Modal(PanelKind::QuestLog);
+            ui.menu = None;
+        }
+        MenuCommand::AcceptQuest(qid) => match game.sim.accept_quest(qid) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ClaimQuestReward(qid) => match game.sim.claim_quest_reward(qid) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
         MenuCommand::OpenSectOverview => {
             ui.mode = InputMode::Modal(PanelKind::SectOverview);
             ui.menu = None;

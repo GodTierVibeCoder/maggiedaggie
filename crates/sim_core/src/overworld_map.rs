@@ -918,6 +918,7 @@ impl Simulation {
         };
 
         let _ = crate::duels::maybe_trigger_sore_loser_ambush(self);
+        crate::quests::on_explore_quest_progress(self.world_mut());
         self.refresh_vision();
         self.push_replay(crate::save::ReplayCommand::EnterLocalTile);
         push_log(self.world_mut(), msg.clone());

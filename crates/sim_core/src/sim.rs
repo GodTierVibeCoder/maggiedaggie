@@ -419,6 +419,8 @@ impl Simulation {
         world.insert_resource(crate::family::ClanState::default());
         world.insert_resource(crate::sect::SettlementJobBoard::default());
         world.insert_resource(crate::sect::SectState::default());
+        world.insert_resource(crate::sect_politics::SectPoliticsState::default());
+        world.insert_resource(crate::quests::QuestLog::default());
         world.insert_resource(crate::immortal::ImmortalState::default());
         let world_state = crate::world_sim::WorldState::seeded_full(
             seed,

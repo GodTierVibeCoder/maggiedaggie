@@ -70,6 +70,8 @@ mod v3_1_visuals_and_persona;
 mod v3_2_continental_overworld;
 #[path = "suite/v3_3_world_history_weaver.rs"]
 mod v3_3_world_history_weaver;
+#[path = "suite/v3_4_sects_politics_and_quests.rs"]
+mod v3_4_sects_politics_and_quests;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

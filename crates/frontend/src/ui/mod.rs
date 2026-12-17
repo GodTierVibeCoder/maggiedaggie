@@ -26,6 +26,7 @@ pub enum PanelKind {
     Controls,
     NemesisBoard,
     WorldAtlas,
+    QuestLog,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -205,6 +206,14 @@ pub enum MenuCommand {
     WashSpiritSpring,
     TravelProvincialArray(u16),
     OpenWorldAtlas,
+    OpenQuestLog,
+    AcceptQuest(u32),
+    ClaimQuestReward(u32),
+    OpenSectPolitics,
+    EnrollSect(&'static str),
+    SectPoliticsAct(sim_core::sect_politics::SectPoliticsAction),
+    ContestPeakBudget(sim_core::sect_politics::SectPeak),
+    CouncilVote(sim_core::sect_politics::CouncilMotion, u32),
     Close,
 }
 

@@ -367,6 +367,7 @@ impl Frontend {
                 || (key == Key::BracketRight && kind == PanelKind::HeavenlyCourt)
                 || (key == Key::BracketLeft && kind == PanelKind::ModReport)
                 || (shift && key == Key::M && kind == PanelKind::WorldAtlas)
+                || (shift && key == Key::J && kind == PanelKind::QuestLog)
                 || ((key == Key::F1 || (shift && key == Key::Slash)) && kind == PanelKind::Controls)
             {
                 self.ui.mode = InputMode::Normal;
@@ -443,6 +444,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::EnterLocalTile);
                 } else if shift && key == Key::Comma {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Ascend));
+                } else if shift && key == Key::J {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenQuestLog);
                 } else if let Some(dir) = dir {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
                 } else if matches!(key, Key::Period | Key::Space | Key::Kp5) {
@@ -753,6 +756,20 @@ impl Frontend {
                     toggle_off(&mut self.ui);
                 } else {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenWorldAtlas);
+                }
+            }
+            "quests" => {
+                if cur_mode == InputMode::Modal(PanelKind::QuestLog) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenQuestLog);
+                }
+            }
+            "sect_overview" => {
+                if cur_mode == InputMode::Modal(PanelKind::SectOverview) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenSectOverview);
                 }
             }
             "nemeses" => {

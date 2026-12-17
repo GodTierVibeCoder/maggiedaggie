@@ -153,3 +153,82 @@ techniques = ["sword_qi", "cloud_step"]
 equipment = ["spirit_iron_jian", "padded_robe"]
 items = ["immortal_spirit_jade", "minor_healing_pill"]
 spirit_stones = 5
+
+[[scenario]]
+id = "bullied_sweeper_secret_ring"
+name = "Bullied Sweeper with a Secret Ring"
+difficulty = "Normal"
+difficulty_order = 2
+description = "Menial courtyard sweeper at Azure Cloud Peaks carrying an antique soul-housing ring while an Outer Senior shakes down your daily coins."
+species = "human"
+locked_species = false
+destiny_points = 12
+start_site_biome = "azure_cloud_sect"
+equipment = ["rusted_jian"]
+items = ["ancient_soul_ring", "minor_healing_pill"]
+copper = 20
+
+[[scenario]]
+id = "favored_peak_youngest_disciple"
+name = "Favored Peak Master's Youngest Disciple"
+difficulty = "Easy"
+difficulty_order = 1
+description = "Start on Sword Peak as Core Disciple prized by your Peak Master, wearing fine robes and drawing jealous stares from seniors."
+species = "human"
+locked_species = false
+destiny_points = 14
+start_site_biome = "azure_cloud_sect"
+method = "azure_cloud_sutra"
+techniques = ["sword_qi", "cloud_step"]
+equipment = ["spirit_iron_jian", "padded_robe"]
+items = ["qi_gathering_pill"]
+spirit_stones = 4
+karma = 10
+reputation = { azure_cloud_sect = 40 }
+
+[[scenario]]
+id = "demonic_survival_pit_initiate"
+name = "Demonic Survival-Pit Initiate"
+difficulty = "Hard"
+difficulty_order = 3
+description = "Cast into the Black Wind survival-pit as an initiate under ruthless merit culling; devour corpses or crush rivals to live."
+species = "human"
+locked_species = false
+destiny_points = 13
+start_site_biome = "black_wind_stronghold"
+method = "blood_furnace_art"
+equipment = ["notched_dao"]
+items = ["blood_tempering_pill", "flying_needle"]
+spirit_stones = 2
+karma = -25
+reputation = { black_wind_bandits = 20, azure_cloud_sect = -20 }
+
+[[scenario]]
+id = "undercover_rival_sect_mole"
+name = "Undercover Rival-Sect Mole"
+difficulty = "Hard"
+difficulty_order = 3
+description = "Embedded as an Outer Disciple in Azure Cloud Peaks on secret orders from Black Wind Stronghold; beware the Law-Enforcement Hall."
+species = "human"
+locked_species = false
+destiny_points = 13
+start_site_biome = "azure_cloud_sect"
+equipment = ["rusted_jian"]
+items = ["veil_cloak_talisman", "minor_healing_pill"]
+spirit_stones = 3
+reputation = { azure_cloud_sect = 10, black_wind_bandits = 25 }
+
+[[scenario]]
+id = "last_survivor_ruined_sect"
+name = "Last Survivor of a Ruined Worldgen Sect"
+difficulty = "Unforgiving"
+difficulty_order = 4
+description = "Sole living disciple of a sect razed in woven history: carry your slain Patriarch's Lost Manual slip, sworn to vengeance."
+species = "human"
+locked_species = false
+destiny_points = 15
+start_site_biome = ""
+equipment = ["spirit_iron_jian"]
+items = ["inscribed_jade_slip", "minor_healing_pill"]
+spirit_stones = 3
+nemesis_grudge = 45

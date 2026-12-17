@@ -4,9 +4,13 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Playable Right Now (Alpha V3.3)
+## Playable Right Now (Alpha V3.4)
 
-- ***Dwarf Fortress* Live World-History Weaver, Legends Encyclopedia (`F7`), Causal Ruins & `ItemHistory` Provenance (New in V3.3)**:
+- **Living Sect Career, Deep Inner-Sect Politics, 5 Sect Scenarios & 4-Stream Quest / Reputation Engine (New in V3.4)**:
+  - **7-Tier Sect Career Ladder & 6 Competing Peaks (`F6`)**: Rise from `Sweeper -> Outer -> Inner -> Core Disciple -> Hall Elder -> Young Sect Master -> Patriarch`, take **7-Year Recruitment Trials**, unlock floors `1..5` of **Scripture Pavilions**, contest Peak Spirit-Vein budgets (*Sword, Pill Cauldron, Formation, Beast Valley, Law-Enforcement, Shadow Intelligence*), sway **Council of Elders** votes with Spirit Stones, frame rivals in the **Law-Enforcement Hall**, defy/bribe bullies, broker Political Marriages, or launch **Patriarch Succession Coups** / breakaway defections.
+  - **5 New Sect Starting Scenarios**: Embark as *Bullied Sweeper with a Secret Ring*, *Favored Peak Master's Youngest Disciple*, *Demonic Survival-Pit Initiate*, *Undercover Rival-Sect Mole*, or *Last Survivor of a Ruined Worldgen Sect* (directly linked to `WorldState.history.fallen_sects` & its Lost Manual).
+  - **4-Stream Quest Log & 6 Reputation Privilege Tiers (`Shift+J`)**: Accept and turn in *Sect Task Hall*, *Town Commissions*, *Personal Vows*, and *World Event Calls* driving standing across *Hated -> Suspicious -> Neutral -> Respected -> Revered -> Honorary Elder*.
+- ***Dwarf Fortress* Live World-History Weaver, Legends Encyclopedia (`F7`), Causal Ruins & `ItemHistory` Provenance (V3.3)**:
   - **Deterministic `150 / 400 / 1,000`-Year History Weaver (`streams::WORLD_HISTORY`)**: Step year-by-year or watch history unfold live in Character Creation's **World History Weaver** tab with `[Play / Pause]`, `[+10 / +50 Yrs]`, `[Fast-Fwd]`, and `[Embark Here]` across named Epochs and animated continental maps.
   - **Causal History Etched Onto the Playable Map**: Razed sects become named multi-floor `fallen_immortal_ruins` containing the slain Patriarch's corpse, inscribed Lost Manual Jade-Slip, and provenance relic; apex battles carve **Sword-Scar Canyons** and **Thunder Craters** onto the `220×140` Overworld; antique Ring Souls & Sealed Ancients pull directly from recorded figures; and Turn-1 NPCs carry inherited clan lineages and blood feuds.
   - **5-Tab Legends Encyclopedia (`F7` & Pre-Embark)** & **`ItemHistory` Provenance**: Browse *Eras & Timeline*, *Historical Figures & Clans*, *Wars & Scars*, *Fallen Sects & Ruins*, and *Famous Relics & Manuals*; inspect crafted, heirloom, and Nemesis-slaying artifacts to trace creator, year forged, past owners, and notable kills.
@@ -69,9 +73,8 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ## Planned Next — Continental World, Legends, Empire, Body/Demon Paths & 4-Plane Heaven
 
-V1.0–V3.3 milestones are complete! Next up on the **V3 Expansion Roadmap**:
+V1.0–V3.4 milestones are complete! Next up on the **V3 Expansion Roadmap**:
 
-- **V3.4 — Deep Sect Membership, Inner-Sect Politics, 5 Sect Scenarios & Quest / Reputation Engine (`J`)**: Join and climb any sect from Sweeper to Patriarch amid Peak rivalries, Elder Council votes, Law-Enforcement frames, political marriages, succession coups, and **5 new Sect Scenarios**—paired with a 4-stream **Quest Log & Reputation** system.
 - **V3.5 — Mortal Emperor, Jade Imperial Palace Career & Imperial Dragon-Qi (*Longqi*)**: Rise through Civil Exams, Imperial Night-Watchmen, or Frontier Generals, navigate Prince succession wars & *Guoshi* sect schemes under Dragon-Qi War-Formations, or usurp the Dragon Throne.
 - **V3.6 — Rootless Body-Tempering Ascension (*Ti Xiu*), Pure Soul Sovereign & Playable Heart Demon (*Xinmo*)**: Punch through Ascension with `0` Spirit Root via Yao-blood baths, beast feasts, and 500 kg shackles; master astral Soul Domains; or start inside an NPC host's Mind-Sea as a **Heart Demon** to whisper, win a Soul Duel, and hijack their life.
 - **V3.7 — Rumor-Driven Jianghu Leaderboards (*Tianji Scrolls*), Epithets, Dual Masks, NPC Coalitions & Grand Tournaments**: Uncover `???` entries across 4 continental rolls, run masked dual identities, plant false rumors, face Shadow assassins & Crusade coalitions, and fight in Continental Grand Tournaments.

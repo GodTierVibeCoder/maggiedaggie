@@ -201,15 +201,37 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
         }
         PanelKind::SectOverview => {
             let ov = game.sim.sect_overview();
+            let pol = game.sim.sect_politics().clone();
             let title = if ov.state.founded {
-                format!("{} — Sect Hall (F6 / Esc to close)", ov.state.name)
+                format!("{} — Sect Hall & Politics (F6 / Esc to close)", ov.state.name)
+            } else if pol.enrolled_faction.is_some() {
+                format!("{} — Sect Membership & Peak Politics (F6 / Esc)", pol.enrolled_name)
             } else {
-                "Sect Hall (Not Yet Founded — press F6)".to_string()
+                format!("Sect Hall ({}) — press F6", pol.enrolled_name)
             };
             let mut lines = vec![
                 (
                     format!(
-                        "Control Mode: {}   Prestige: {}   War: {}",
+                        "Membership Rank: {} ({} Merit)   Peak: {}   Pavilion Clearance: Floor {}/5",
+                        pol.rank.label(),
+                        pol.merit,
+                        pol.peak.label(),
+                        pol.rank.pavilion_clearance()
+                    ),
+                    highlight,
+                ),
+                (
+                    format!(
+                        "Doctrine: {}   Patriarch: {}{}",
+                        pol.doctrine.label(),
+                        pol.patriarch_name,
+                        if pol.patriarch_weakened { " [WEAKENED]" } else { "" }
+                    ),
+                    if pol.patriarch_weakened { danger } else { text },
+                ),
+                (
+                    format!(
+                        "Colony Mode: {}   Prestige: {}   War: {}",
                         if ov.in_cursor_mode { "Commander Cursor" } else { "Embodied Patriarch" },
                         ov.state.prestige,
                         if ov.state.war_active { "UNDER SIEGE" } else { "Peace" }
@@ -229,8 +251,23 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                     text,
                 ),
                 (String::new(), text),
-                ("Facilities Designated:".to_string(), highlight),
+                ("Six Peaks & Halls (Spirit-Vein Budget / Influence / Favor):".to_string(), highlight),
             ];
+            for ps in &pol.peaks {
+                lines.push((
+                    format!(
+                        "  {} ({}) — Vein {}%  |  Influence {}  |  Your Favor {:+}",
+                        ps.peak.label(),
+                        ps.master_name,
+                        ps.spirit_vein_share,
+                        ps.influence,
+                        ps.player_favor
+                    ),
+                    if ps.peak == pol.peak { highlight } else { text },
+                ));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Facilities Designated:".to_string(), highlight));
             if ov.facility_counts.is_empty() {
                 lines.push(("  (None yet — right-click a tile or press Enter in Look mode.)".to_string(), dim));
             } else {
@@ -394,6 +431,49 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 for s in arrays {
                     lines.push((format!("  * {} [{},{}] ({})", s.name, s.x, s.y, ws.grid.province_at(s.x, s.y).name()), text));
                 }
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
+        PanelKind::QuestLog => {
+            let qlog = game.sim.quest_log();
+            let pol = game.sim.sect_politics();
+            let title = format!("Jianghu Quest Log & Reputation Tiers — {} (Shift+J / Esc)", pol.enrolled_name);
+            let mut lines = vec![
+                ("Reputation Privilege Tiers across Jianghu Factions:".to_string(), highlight),
+            ];
+            for f in game.sim.world_state().factions.values() {
+                let sc = game.sim.world().resource::<sim_core::social::Reputation>().get(&f.id);
+                let tier = sim_core::quests::ReputationTier::from_score(sc);
+                let slot = if sc <= -15 { danger } else if sc >= 20 { highlight } else { text };
+                lines.push((format!("  {} — Standing {:+} [{}]", f.name, sc, tier.label()), slot));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Four-Stream Commissions & Vows:".to_string(), highlight));
+            for q in &qlog.quests {
+                let st_lbl = match q.status {
+                    sim_core::quests::QuestStatus::Available => "Available",
+                    sim_core::quests::QuestStatus::Active => "Active",
+                    sim_core::quests::QuestStatus::Completed => "READY TO CLAIM",
+                    sim_core::quests::QuestStatus::Claimed => "Completed",
+                };
+                let slot = if q.status == sim_core::quests::QuestStatus::Completed { highlight } else { text };
+                lines.push((
+                    format!(
+                        "  [{}] #{} {} ({}/{}) — {} [Reward: {}c + {}S + {} Merit +{} Rep]",
+                        q.stream.label(),
+                        q.id,
+                        q.title,
+                        q.progress,
+                        q.target_count,
+                        st_lbl,
+                        q.reward_copper,
+                        q.reward_stones,
+                        q.reward_merit,
+                        q.reward_rep
+                    ),
+                    slot,
+                ));
+                lines.push((format!("      {}", q.description), dim));
             }
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }

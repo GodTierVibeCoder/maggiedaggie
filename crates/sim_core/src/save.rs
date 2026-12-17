@@ -304,6 +304,19 @@ pub enum ReplayCommand {
     WashSpiritSpring,
     /// V3.2 Inter-province Teleport Array jump.
     TravelProvincialArray(u16),
+    /// V3.4 Living Sect Membership, Peak Politics & 4-Stream Quests.
+    EnrollSect {
+        faction: String,
+        rank: crate::sect::SectRank,
+        peak: crate::sect_politics::SectPeak,
+    },
+    ContestPeakBudget(crate::sect_politics::SectPeak),
+    CouncilVote {
+        motion: crate::sect_politics::CouncilMotion,
+        bribe_stones: u32,
+    },
+    SectPolitics(crate::sect_politics::SectPoliticsAction),
+    QuestAction { quest_id: u32, claim: bool },
 }
 
 /// World seed + every command submitted since generation.
@@ -559,6 +572,10 @@ pub struct SaveGame {
     pub custom_arts: crate::dao_creation::CustomArtsRegistry,
     #[serde(default)]
     pub tutorial: crate::tutorial::TutorialState,
+    #[serde(default)]
+    pub sect_politics: crate::sect_politics::SectPoliticsState,
+    #[serde(default)]
+    pub quest_log: crate::quests::QuestLog,
 }
 
 #[derive(Debug)]
@@ -677,6 +694,14 @@ impl Simulation {
                 .get_resource::<crate::tutorial::TutorialState>()
                 .cloned()
                 .unwrap_or_default(),
+            sect_politics: world
+                .get_resource::<crate::sect_politics::SectPoliticsState>()
+                .cloned()
+                .unwrap_or_default(),
+            quest_log: world
+                .get_resource::<crate::quests::QuestLog>()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -713,6 +738,8 @@ impl Simulation {
         world.insert_resource(save.skill_registry.clone());
         world.insert_resource(save.custom_arts.clone());
         world.insert_resource(save.tutorial.clone());
+        world.insert_resource(save.sect_politics.clone());
+        world.insert_resource(save.quest_log.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -995,6 +1022,25 @@ impl Simulation {
                 }
                 ReplayCommand::TravelProvincialArray(site_id) => {
                     let _ = sim.travel_provincial_array_inner(*site_id, false);
+                }
+                ReplayCommand::EnrollSect { faction, rank, peak } => {
+                    let _ = sim.enroll_in_sect_inner(faction, *rank, *peak, false);
+                }
+                ReplayCommand::ContestPeakBudget(peak) => {
+                    let _ = sim.contest_peak_budget_inner(*peak, false);
+                }
+                ReplayCommand::CouncilVote { motion, bribe_stones } => {
+                    let _ = sim.council_vote_inner(*motion, *bribe_stones, false);
+                }
+                ReplayCommand::SectPolitics(act) => {
+                    let _ = sim.sect_politics_act_inner(*act, false);
+                }
+                ReplayCommand::QuestAction { quest_id, claim } => {
+                    if *claim {
+                        let _ = sim.claim_quest_reward_inner(*quest_id, false);
+                    } else {
+                        let _ = sim.accept_quest_inner(*quest_id, false);
+                    }
                 }
             }
         }
