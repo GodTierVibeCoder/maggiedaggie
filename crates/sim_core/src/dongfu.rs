@@ -890,6 +890,7 @@ impl crate::sim::Simulation {
             record_dongfu_parcel(&mut ws, ox, oy);
         }
         self.refresh_vision();
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_ARCHITECT_OR_KIT);
         self.push_replay(crate::save::ReplayCommand::ConstructDongfu { pos, kind });
         let msg = format!("Constructed {} ({}) for {cost}c.", kind.label(), kind.element().label());
         push_log(self.world_mut(), msg.clone());
@@ -1053,6 +1054,7 @@ impl crate::sim::Simulation {
             record_dongfu_parcel(&mut ws, ox, oy);
         }
         self.refresh_vision();
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_ARCHITECT_OR_KIT);
         if record {
             self.push_replay(crate::save::ReplayCommand::ArchitectFloor { pos, tile });
         }
@@ -1103,6 +1105,7 @@ impl crate::sim::Simulation {
             record_dongfu_parcel(&mut ws, ox, oy);
         }
         self.refresh_vision();
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_ARCHITECT_OR_KIT);
         if record {
             self.push_replay(crate::save::ReplayCommand::ArchitectWall { pos, is_window });
         }
@@ -1158,6 +1161,7 @@ impl crate::sim::Simulation {
             self.world_mut().despawn(kit_e);
         }
         self.refresh_vision();
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_ARCHITECT_OR_KIT);
         if record {
             self.push_replay(crate::save::ReplayCommand::PlaceFurnitureKit { item_sid, pos });
         }
@@ -1232,7 +1236,10 @@ pub fn tick_feng_shui_exposure(world: &mut World, actor: Entity, bonus_meditatio
                 false
             };
             if died {
-                world.resource_mut::<crate::events::EventQueue>().push(crate::events::SimEvent::Died { entity: actor, killer: None });
+                crate::tutorial::safe_practice_guard_hazard(world, actor, "Elemental Feng Shui clash");
+                if world.get::<Health>(actor).is_some_and(|h| h.current <= 0) {
+                    world.resource_mut::<crate::events::EventQueue>().push(crate::events::SimEvent::Died { entity: actor, killer: None });
+                }
             }
             triggered_harm = true;
         }
@@ -1245,7 +1252,10 @@ pub fn tick_feng_shui_exposure(world: &mut World, actor: Entity, bonus_meditatio
                 false
             };
             if died {
-                world.resource_mut::<crate::events::EventQueue>().push(crate::events::SimEvent::Died { entity: actor, killer: None });
+                crate::tutorial::safe_practice_guard_hazard(world, actor, "Baleful Feng Shui collapse");
+                if world.get::<Health>(actor).is_some_and(|h| h.current <= 0) {
+                    world.resource_mut::<crate::events::EventQueue>().push(crate::events::SimEvent::Died { entity: actor, killer: None });
+                }
             }
             triggered_harm = true;
         }

@@ -1032,6 +1032,9 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         if crate::furniture::spawn_furniture(world, &fdef_id, mat_id.as_deref(), spot, None, false, None).is_some() {
             let fname = world.resource::<ContentRegistry>().furniture.get(&fdef_id).map_or(fdef_id.as_str(), |f| f.name.as_str()).to_string();
             push_log_seen(world, &[actor], format!("{} assembles the {fname} at ({}, {})!", capitalize(&who), spot.x, spot.y));
+            if is_player {
+                crate::tutorial::mark_milestone(world, crate::tutorial::MS_ARCHITECT_OR_KIT);
+            }
             consume(world, actor, item);
             return;
         }

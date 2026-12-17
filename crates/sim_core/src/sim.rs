@@ -50,6 +50,10 @@ pub struct CharacterSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tutorial: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tutorial_chapter: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tutorial_safe_practice: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clan_name: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_family: Vec<CustomFamilyMemberSpec>,
@@ -484,6 +488,11 @@ impl Simulation {
         crate::scenarios::apply_scenario_setup(&mut sim, config.character.as_ref());
         if let Some(spec) = &config.character {
             sim.apply_custom_family(spec);
+            if let Some(ch) = spec.tutorial_chapter.filter(|c| (1..=6).contains(c)) {
+                crate::tutorial::setup_tutorial_chapter(&mut sim, ch, spec.tutorial_safe_practice.unwrap_or(true));
+            } else if let Some(sp) = spec.tutorial_safe_practice {
+                sim.world_mut().resource_mut::<crate::tutorial::TutorialState>().safe_practice = sp;
+            }
         }
         if config.sect_mode {
             let _ = sim.found_sect(None);

@@ -16,6 +16,8 @@ var settings := {
 	"default_permadeath": false,
 	"vi_keys": false,
 	"sfx_volume": 2,
+	"completed_tutorials": [],
+	"tutorial_safe_practice": true,
 }
 
 var panel: PanelContainer
@@ -227,6 +229,22 @@ func build(_ui_layer: CanvasLayer, theme, zoom_steps: Array, on_changed: Callabl
 func set_save_callbacks(on_export: Callable, on_import: Callable) -> void:
 	_on_export_save = on_export
 	_on_import_save = on_import
+
+
+func is_tutorial_completed(ch: int) -> bool:
+	var arr: Variant = settings.get("completed_tutorials", [])
+	if not (arr is Array):
+		return false
+	return arr.has(ch) or arr.has(float(ch))
+
+
+func mark_tutorial_completed(ch: int) -> void:
+	var arr: Variant = settings.get("completed_tutorials", [])
+	var next: Array = arr.duplicate() if arr is Array else []
+	if not next.has(ch) and not next.has(float(ch)):
+		next.append(ch)
+		settings["completed_tutorials"] = next
+		save_to_disk()
 
 
 func _make_row(parent: VBoxContainer, theme, caption: String) -> HBoxContainer:

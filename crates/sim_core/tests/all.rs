@@ -98,6 +98,8 @@ mod v4_3_two_stage_crafting_feng_shui_architect;
 mod v4_4_char_family_origins_schedules;
 #[path = "suite/v4_5_playtest_and_progression.rs"]
 mod v4_5_playtest_and_progression;
+#[path = "suite/v5_10_tutorials_and_compendium.rs"]
+mod v5_10_tutorials_and_compendium;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

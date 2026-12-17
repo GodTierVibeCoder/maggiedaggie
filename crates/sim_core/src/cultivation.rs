@@ -1178,6 +1178,9 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
     if validate_breakthrough(world, actor).is_err() {
         return;
     }
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        crate::tutorial::mark_milestone(world, crate::tutorial::MS_BREAKTHROUGH_ATTEMPTED);
+    }
     let chance = breakthrough_chance(world, actor).unwrap_or(5);
     let (next_id, next_name, next_order, deviation_chance, deviation_pool, tribulation_waves, actor_karma) = {
         let cult = world.get::<Cultivation>(actor).expect("validated");

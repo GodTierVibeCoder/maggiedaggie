@@ -178,7 +178,12 @@ fn talk(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> 
             && let Some(hint) = world.resource::<crate::tutorial::TutorialState>().next_hint()
         {
             let tname = capitalize(&label(world, target).0);
-            push_log(world, format!("{tname} strokes their beard: \"Next on your path: {hint}.\""));
+            let example_tip = if world.resource::<crate::tutorial::TutorialState>().academy_mode {
+                format!(" ({})", world.resource::<crate::tutorial::TutorialState>().current_example_tip())
+            } else {
+                String::new()
+            };
+            push_log(world, format!("{tname} strokes their beard: \"Next on your path: {hint}.{example_tip}\""));
         }
     }
     if mood != Mood::Cold && crate::social::has_memory(world, target) {
@@ -354,7 +359,12 @@ fn give(world: &mut World, actor: Entity, item: Entity, target: Entity) -> Resul
             && let Some(hint) = world.resource::<crate::tutorial::TutorialState>().next_hint()
         {
             let tname = capitalize(&label(world, target).0);
-            push_log(world, format!("{tname} strokes their beard: \"Next on your path: {hint}.\""));
+            let example_tip = if world.resource::<crate::tutorial::TutorialState>().academy_mode {
+                format!(" ({})", world.resource::<crate::tutorial::TutorialState>().current_example_tip())
+            } else {
+                String::new()
+            };
+            push_log(world, format!("{tname} strokes their beard: \"Next on your path: {hint}.{example_tip}\""));
         }
     }
     Ok(())

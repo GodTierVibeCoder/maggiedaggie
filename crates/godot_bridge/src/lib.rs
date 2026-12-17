@@ -9,7 +9,10 @@
 mod view_models;
 
 use frontend::{Frontend, Key as FeKey, SpriteIndexLibrary, default_save_path};
-use view_models::{EndScreenVm, GaugeVm, HudVm, InventoryRowVm, InventoryVm, MenuRowVm, MenuVm, ModalVm, ProfileVm, TextSlotVm};
+use view_models::{
+    CompendiumEntryVm, DaoCompendiumVm, EndScreenVm, GaugeVm, HudVm, InventoryRowVm, InventoryVm, MenuRowVm, MenuVm,
+    ModalVm, ProfileVm, TextSlotVm, TutorialChapterVm, TutorialUiVm,
+};
 use godot::global::Key as GKey;
 use godot::prelude::*;
 use sim_core::components::Sex;
@@ -321,6 +324,9 @@ fn spec_from_dict(spec: &Dictionary) -> CharacterSpec {
         }
     }
 
+    let tut_ch = dict_i64(spec, "tutorial_chapter", 0);
+    let tutorial_chapter = (1..=6).contains(&tut_ch).then_some(tut_ch as u8);
+    let tutorial_safe_practice = spec.get("tutorial_safe_practice").and_then(|v| v.try_to::<bool>().ok());
     CharacterSpec {
         name: (!name_s.trim().is_empty()).then(|| name_s.trim().to_string()),
         sex,
@@ -336,6 +342,8 @@ fn spec_from_dict(spec: &Dictionary) -> CharacterSpec {
         persona_override: None,
         unbound_sandbox,
         tutorial,
+        tutorial_chapter,
+        tutorial_safe_practice,
         clan_name,
         custom_family,
     }
@@ -1671,6 +1679,121 @@ impl XianluSim {
                 lines: Vec::new(),
             },
         };
+        GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
+    }
+
+    #[func]
+    fn tutorial_chapters_json(&self) -> GString {
+        let list: Vec<TutorialChapterVm> = sim_core::tutorial::tutorial_chapters()
+            .iter()
+            .map(|c| TutorialChapterVm {
+                chapter: c.chapter,
+                title: c.title.to_string(),
+                difficulty: c.difficulty.to_string(),
+                summary: c.summary.to_string(),
+                live_example: c.live_example.to_string(),
+                can_continue_sandbox: c.can_continue_sandbox,
+                steps: c.steps.iter().map(|s| (*s).to_string()).collect(),
+            })
+            .collect();
+        GString::from(serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_string()).as_str())
+    }
+
+    #[func]
+    fn tutorial_ui_json(&mut self) -> GString {
+        let vm = match self.fe.as_mut() {
+            Some(fe) => {
+                let s = fe.game.sim.tutorial_ui_snapshot();
+                let (has_target_tile, target_x, target_y) = s
+                    .target_tile
+                    .map_or((false, 0, 0), |(x, y)| (true, x, y));
+                TutorialUiVm {
+                    active: s.active,
+                    academy_mode: s.academy_mode,
+                    chapter: s.chapter,
+                    chapter_title: s.chapter_title,
+                    completed: s.completed,
+                    can_continue_sandbox: s.can_continue_sandbox,
+                    safe_practice: s.safe_practice,
+                    step_index: s.step_index,
+                    step_total: s.step_total,
+                    step_title: s.step_title,
+                    objective: s.objective,
+                    worked_example: s.worked_example,
+                    has_target_tile,
+                    target_x,
+                    target_y,
+                    target_tile_label: s.target_tile_label,
+                    target_hud_action: s.target_hud_action,
+                }
+            }
+            None => TutorialUiVm {
+                active: false,
+                academy_mode: false,
+                chapter: 1,
+                chapter_title: String::new(),
+                completed: false,
+                can_continue_sandbox: false,
+                safe_practice: false,
+                step_index: 0,
+                step_total: 0,
+                step_title: String::new(),
+                objective: String::new(),
+                worked_example: String::new(),
+                has_target_tile: false,
+                target_x: 0,
+                target_y: 0,
+                target_tile_label: String::new(),
+                target_hud_action: String::new(),
+            },
+        };
+        GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
+    }
+
+    #[func]
+    fn set_tutorial_safe_practice(&mut self, enabled: bool) {
+        if let Some(fe) = self.fe.as_mut() {
+            fe.game.sim.set_tutorial_safe_practice(enabled);
+            fe.game.revision += 1;
+            fe.ui.revision += 1;
+        }
+    }
+
+    #[func]
+    fn continue_tutorial_in_sandbox(&mut self) {
+        if let Some(fe) = self.fe.as_mut() {
+            fe.game.sim.continue_tutorial_in_sandbox();
+            fe.game.revision += 1;
+            fe.ui.revision += 1;
+        }
+    }
+
+    #[func]
+    fn dao_compendium_json(&self, category: i32, query: GString) -> GString {
+        let q = query.to_string();
+        let entries: Vec<CompendiumEntryVm> = sim_core::tutorial::query_dao_compendium(category, &q)
+            .into_iter()
+            .map(|e| CompendiumEntryVm {
+                category: e.category,
+                title: e.title.to_string(),
+                hotkeys: e.hotkeys.to_string(),
+                summary: e.summary.to_string(),
+                worked_example: e.worked_example.to_string(),
+            })
+            .collect();
+        let controls = if category <= 0 {
+            let ql = q.trim().to_ascii_lowercase();
+            let modal = frontend::ui::build_controls_modal(29, 30, 10);
+            modal
+                .lines
+                .into_iter()
+                .filter(|(text, _)| ql.is_empty() || text.to_ascii_lowercase().contains(&ql))
+                .map(|(text, slot)| TextSlotVm { text, slot })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let vm = DaoCompendiumVm { category, query: q, entries, controls };
         GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
     }
 

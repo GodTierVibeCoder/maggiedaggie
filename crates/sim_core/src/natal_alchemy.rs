@@ -199,6 +199,11 @@ impl Simulation {
                     if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
                         h.current = (h.current - 5).max(1);
                     }
+                    crate::tutorial::safe_practice_guard_hazard(
+                        self.world_mut(),
+                        player,
+                        "Overheated Cauldron overdrive blast",
+                    );
                     adjust_sanity(self.world_mut(), player, -28, "cauldron explosion");
                     let slag = self.spawn_item("hallucinogenic_pill_slag", ppos).map_err(|e| format!("{e}"))?;
                     self.world_mut().entity_mut(slag).remove::<crate::grid::GridPos>();
@@ -416,6 +421,7 @@ impl Simulation {
             }
         };
 
+        self.on_cauldron_action_for_tutorial(&act);
         if record {
             self.push_replay(crate::save::ReplayCommand::NatalAlchemy(act));
         }

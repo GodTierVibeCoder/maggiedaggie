@@ -1315,6 +1315,9 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
     if !is_alive(world, entity) {
         return;
     }
+    if crate::tutorial::try_safe_practice_rescue(world, entity) {
+        return;
+    }
     if crate::nemesis::try_capture_player(world, entity, killer) {
         return;
     }

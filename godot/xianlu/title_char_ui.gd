@@ -14,6 +14,7 @@ var title_btn_continue: Button
 var title_save_lbl: Label
 var title_btn_new: Button
 var title_btn_sect: Button
+var title_btn_tutorials: Button
 var title_btn_controls: Button
 var title_btn_settings: Button
 var title_btn_mods: Button
@@ -85,6 +86,22 @@ var char_all_buttons: Array[Button] = []
 var char_all_labels: Array[Label] = []
 var char_all_checks: Array[CheckBox] = []
 
+# 6-Chapter Tutorial Academy Screen
+var tutorial_panel: PanelContainer
+var tut_heading_lbl: Label
+var tut_chap_title_lbl: Label
+var tut_chap_diff_lbl: Label
+var tut_chap_sum_lbl: Label
+var tut_chap_example_lbl: Label
+var tut_steps_box: VBoxContainer
+var tut_safe_chk: CheckBox
+var tut_back_btn: Button
+var tut_comp_btn: Button
+var tut_start_btn: Button
+var tut_chap_btns: Array[Button] = []
+var tut_chapters_cache: Array = []
+var selected_tutorial_chapter := 1
+
 var char_options_data: Dictionary = {}
 var char_age := 19
 var char_portrait_seed := 1
@@ -110,6 +127,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_title_screen()
+	_build_tutorial_screen()
 	_build_char_create_screen()
 
 
@@ -160,7 +178,11 @@ func _build_title_screen() -> void:
 	title_btn_sect.pressed.connect(func() -> void: _callbacks.open_char_create.call(true))
 	tvbox.add_child(title_btn_sect)
 
-	title_btn_controls = _theme.make_button("Controls & Cultivation Guide (?)", 15, false)
+	title_btn_tutorials = _theme.make_button("Tutorials  —  6-Chapter Academy", 16, true)
+	title_btn_tutorials.pressed.connect(func() -> void: open_tutorial_academy(selected_tutorial_chapter))
+	tvbox.add_child(title_btn_tutorials)
+
+	title_btn_controls = _theme.make_button("Dao Compendium & Controls (?)", 15, false)
 	title_btn_controls.pressed.connect(func() -> void: _callbacks.open_title_modal.call("controls"))
 	tvbox.add_child(title_btn_controls)
 
@@ -1171,6 +1193,8 @@ func _refresh_trait2_choices() -> void:
 
 func show_title() -> Dictionary:
 	char_panel.visible = false
+	if tutorial_panel != null:
+		tutorial_panel.visible = false
 	title_backdrop.visible = true
 	if sim == null:
 		return {}
@@ -1208,6 +1232,8 @@ func open_char_create(sect_mode: bool, default_permadeath: bool) -> void:
 func hide_all() -> void:
 	title_backdrop.visible = false
 	char_panel.visible = false
+	if tutorial_panel != null:
+		tutorial_panel.visible = false
 
 
 func set_startup_error(msg: String) -> void:
@@ -1443,12 +1469,30 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 		[title_btn_continue, true],
 		[title_btn_new, true],
 		[title_btn_sect, false],
+		[title_btn_tutorials, true],
 		[title_btn_controls, true],
 		[title_btn_settings, false],
 		[title_btn_mods, false],
 		[title_btn_quit, false],
 	]:
 		_theme.restyle_button(pair[0], bg_col, panel_col, hi_col, text_col, dim_col, pair[1])
+
+	if tutorial_panel != null:
+		_theme.set_panel_bg(tutorial_panel, bg_col, hi_col)
+		tut_heading_lbl.add_theme_color_override("font_color", hi_col)
+		tut_chap_title_lbl.add_theme_color_override("font_color", hi_col)
+		tut_chap_diff_lbl.add_theme_color_override("font_color", dim_col)
+		tut_chap_sum_lbl.add_theme_color_override("font_color", text_col)
+		tut_chap_example_lbl.add_theme_color_override("font_color", hi_col)
+		tut_safe_chk.add_theme_color_override("font_color", text_col)
+		for l_node in tut_steps_box.get_children():
+			if l_node is Label:
+				(l_node as Label).add_theme_color_override("font_color", text_col)
+		for i in tut_chap_btns.size():
+			_theme.restyle_button(tut_chap_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, (i + 1) == selected_tutorial_chapter, 13)
+		_theme.restyle_button(tut_back_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 14)
+		_theme.restyle_button(tut_comp_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 14)
+		_theme.restyle_button(tut_start_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 15)
 
 	_theme.set_panel_bg(char_panel, bg_col, hi_col)
 	_theme.set_panel_bg(char_portrait_frame, panel_col, hi_col)
@@ -1468,3 +1512,167 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 			ck.add_theme_color_override("font_color", text_col)
 	for b in char_all_buttons:
 		_theme.restyle_button(b, bg_col, panel_col, hi_col, text_col, dim_col, b == char_start_btn)
+
+
+func _build_tutorial_screen() -> void:
+	tutorial_panel = _theme.make_panel(16, true)
+	tutorial_panel.visible = false
+	tutorial_panel.anchor_left = 0.06
+	tutorial_panel.anchor_right = 0.94
+	tutorial_panel.anchor_top = 0.07
+	tutorial_panel.anchor_bottom = 0.93
+	add_child(tutorial_panel)
+
+	var outer := VBoxContainer.new()
+	outer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_theme_constant_override("separation", 10)
+	tutorial_panel.add_child(outer)
+
+	tut_heading_lbl = _theme.make_label(22)
+	tut_heading_lbl.text = "Xianlu Tutorial Academy — 6 Hands-On Chapters (Playable in Any Order)"
+	outer.add_child(tut_heading_lbl)
+
+	var cols := HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 16)
+	outer.add_child(cols)
+
+	var left_col := VBoxContainer.new()
+	left_col.custom_minimum_size = Vector2(360, 0)
+	left_col.add_theme_constant_override("separation", 8)
+	cols.add_child(left_col)
+	for i in 6:
+		var ch := i + 1
+		var btn: Button = _theme.make_button("Chapter %d" % ch, 13, i == 0)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.pressed.connect(func() -> void:
+			selected_tutorial_chapter = ch
+			_refresh_tutorial_academy()
+		)
+		left_col.add_child(btn)
+		tut_chap_btns.append(btn)
+
+	var right_col := VBoxContainer.new()
+	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_col.add_theme_constant_override("separation", 8)
+	cols.add_child(right_col)
+
+	tut_chap_title_lbl = _theme.make_label(20)
+	right_col.add_child(tut_chap_title_lbl)
+	tut_chap_diff_lbl = _theme.make_label(13)
+	right_col.add_child(tut_chap_diff_lbl)
+	tut_chap_sum_lbl = _theme.make_label(14)
+	tut_chap_sum_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right_col.add_child(tut_chap_sum_lbl)
+	tut_chap_example_lbl = _theme.make_label(13)
+	tut_chap_example_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right_col.add_child(tut_chap_example_lbl)
+
+	var steps_scroll := ScrollContainer.new()
+	steps_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	steps_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_col.add_child(steps_scroll)
+	tut_steps_box = VBoxContainer.new()
+	tut_steps_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tut_steps_box.add_theme_constant_override("separation", 5)
+	steps_scroll.add_child(tut_steps_box)
+
+	tut_safe_chk = CheckBox.new()
+	tut_safe_chk.text = "Safe Practice Protection (Auto-rescue & heal on lethal hazards, drowning, or cauldron blasts)"
+	tut_safe_chk.button_pressed = true
+	tut_safe_chk.toggled.connect(func(on: bool) -> void:
+		if _callbacks.has("set_safe_practice"):
+			_callbacks.set_safe_practice.call(on)
+	)
+	right_col.add_child(tut_safe_chk)
+
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 10)
+	outer.add_child(foot)
+	tut_back_btn = _theme.make_button("Back to Title (Esc)", 14, false)
+	tut_back_btn.pressed.connect(func() -> void: _callbacks.show_title.call())
+	foot.add_child(tut_back_btn)
+	tut_comp_btn = _theme.make_button("Search Dao Compendium (?)", 14, false)
+	tut_comp_btn.pressed.connect(func() -> void:
+		if _callbacks.has("open_compendium"):
+			_callbacks.open_compendium.call(selected_tutorial_chapter)
+		else:
+			_callbacks.open_title_modal.call("controls")
+	)
+	foot.add_child(tut_comp_btn)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(sp)
+	tut_start_btn = _theme.make_button("Start Chapter Lesson", 15, true)
+	tut_start_btn.pressed.connect(_start_selected_tutorial)
+	foot.add_child(tut_start_btn)
+
+
+func open_tutorial_academy(select_ch := 1) -> void:
+	selected_tutorial_chapter = clampi(select_ch, 1, 6)
+	title_backdrop.visible = false
+	char_panel.visible = false
+	if tutorial_panel != null:
+		tutorial_panel.visible = true
+	if _callbacks.has("get_safe_practice"):
+		tut_safe_chk.set_pressed_no_signal(bool(_callbacks.get_safe_practice.call()))
+	_refresh_tutorial_academy()
+
+
+func _refresh_tutorial_academy() -> void:
+	if sim == null or tutorial_panel == null:
+		return
+	if tut_chapters_cache.is_empty():
+		var parsed: Variant = JSON.parse_string(sim.tutorial_chapters_json())
+		if parsed is Array:
+			tut_chapters_cache = parsed
+	for i in mini(tut_chap_btns.size(), tut_chapters_cache.size()):
+		var c: Dictionary = tut_chapters_cache[i]
+		var ch := int(c.get("chapter", i + 1))
+		var done := bool(_callbacks.is_tutorial_completed.call(ch)) if _callbacks.has("is_tutorial_completed") else false
+		var prefix := "[OK] " if done else ""
+		tut_chap_btns[i].text = "%s%s" % [prefix, str(c.get("title", "Chapter %d" % ch))]
+	var sel_idx := clampi(selected_tutorial_chapter - 1, 0, maxi(0, tut_chapters_cache.size() - 1))
+	if sel_idx < tut_chapters_cache.size():
+		var cur: Dictionary = tut_chapters_cache[sel_idx]
+		var done := bool(_callbacks.is_tutorial_completed.call(selected_tutorial_chapter)) if _callbacks.has("is_tutorial_completed") else false
+		var status_tag := " · Completed [OK]" if done else ""
+		tut_chap_title_lbl.text = str(cur.get("title", ""))
+		tut_chap_diff_lbl.text = "Focus: %s%s" % [str(cur.get("difficulty", "")), status_tag]
+		tut_chap_sum_lbl.text = str(cur.get("summary", ""))
+		tut_chap_example_lbl.text = "Live Side-by-Side Comparison: %s" % str(cur.get("live_example", ""))
+		for child in tut_steps_box.get_children():
+			child.queue_free()
+		var steps: Array = cur.get("steps", [])
+		for si in steps.size():
+			var slbl: Label = _theme.make_label(13)
+			slbl.text = "  %d. %s" % [si + 1, str(steps[si])]
+			slbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			slbl.add_theme_color_override("font_color", _col_text)
+			tut_steps_box.add_child(slbl)
+		tut_start_btn.text = "Replay Chapter %d Lesson" % selected_tutorial_chapter if done else "Start Chapter %d Lesson" % selected_tutorial_chapter
+	var bg_col: Color = _theme.role("ui_background")
+	var panel_col: Color = _theme.role("ui_panel")
+	var hi_col: Color = _theme.role("ui_highlight")
+	var text_col: Color = _theme.role("ui_text")
+	var dim_col: Color = _theme.role("ui_text_dim")
+	for i in tut_chap_btns.size():
+		_theme.restyle_button(tut_chap_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, (i + 1) == selected_tutorial_chapter, 13)
+
+
+func _start_selected_tutorial() -> void:
+	if sim == null:
+		return
+	var err := sim.start_custom_game(mods_dir, {
+		"seed": maxi(1, abs(char_world_seed)),
+		"unbound_sandbox": true,
+		"continent_size": "compact",
+		"history_years": 150,
+		"tutorial_chapter": selected_tutorial_chapter,
+		"tutorial_safe_practice": tut_safe_chk.button_pressed,
+	})
+	if err != "":
+		tut_chap_diff_lbl.text = "Startup error: %s" % err
+		return
+	_callbacks.enter_playing.call()

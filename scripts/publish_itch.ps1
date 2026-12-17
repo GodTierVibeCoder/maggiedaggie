@@ -1,0 +1,58 @@
+# Downloads the latest green Multi-Platform Release CI artifacts from GitHub Actions
+# into dist\itch_multiplatform\ and optionally pushes all 5 channels via itch.io `butler`.
+#
+# Usage:
+#   powershell -ExecutionPolicy Bypass -File scripts\publish_itch.ps1 -DownloadLatest
+#   powershell -ExecutionPolicy Bypass -File scripts\publish_itch.ps1 -DownloadLatest -ButlerPush
+
+param(
+    [string]$Repo = "GodTierVibeCoder/maggiedaggie",
+    [string]$ItchTarget = "nubyll/xianlu",
+    [string]$RunId = "",
+    [switch]$DownloadLatest,
+    [switch]$ButlerPush
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$outDir = Join-Path $root 'dist\itch_multiplatform'
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+if ($DownloadLatest) {
+    if (-not $RunId) {
+        $RunId = (gh run list -R $Repo --workflow multiplatform-release.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId').Trim()
+    }
+    if (-not $RunId) {
+        throw "No completed successful multiplatform-release.yml run found for $Repo."
+    }
+    Write-Host "Downloading all 5 platform artifacts from CI run $RunId -> $outDir ..."
+    Get-ChildItem $outDir -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
+    gh run download $RunId -R $Repo -D $outDir
+    if ($LASTEXITCODE -ne 0) { throw "gh run download failed ($LASTEXITCODE)" }
+}
+
+$channels = @(
+    @{ name = "Browser HTML5";    channel = "html5";   file = "xianlu-web-itch\xianlu-web-itch.zip" },
+    @{ name = "Windows x86_64";   channel = "windows"; file = "xianlu-win64-alpha\xianlu-win64-alpha.zip" },
+    @{ name = "Linux & SteamDeck";channel = "linux";   file = "xianlu-linux-x86_64\xianlu-linux-x86_64.tar.gz" },
+    @{ name = "macOS Universal";  channel = "macos";   file = "xianlu-macos-universal\xianlu-macos-universal.zip" },
+    @{ name = "Android APK";      channel = "android"; file = "xianlu-android-apk\xianlu-android-arm64.apk" }
+)
+
+Write-Host "`nAvailable itch.io Release Packages:"
+foreach ($c in $channels) {
+    $full = Join-Path $outDir $c.file
+    if (Test-Path $full) {
+        $mb = [Math]::Round((Get-Item $full).Length / 1MB, 2)
+        Write-Host ("  [READY] {0,-18} ({1} MB) -> {2}" -f $c.name, $mb, $full)
+        if ($ButlerPush) {
+            if (-not (Get-Command butler -ErrorAction SilentlyContinue)) {
+                throw "butler CLI not found on PATH; install itch.io butler or upload via the itch.io web dashboard."
+            }
+            & butler push $full "${ItchTarget}:$($c.channel)"
+            if ($LASTEXITCODE -ne 0) { throw "butler push failed for $($c.channel)" }
+        }
+    } else {
+        Write-Host ("  [MISS ] {0,-18} -> expected {1}" -f $c.name, $full)
+    }
+}

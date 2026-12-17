@@ -336,6 +336,9 @@ fn craft_recipe(world: &mut World, actor: Entity, idx: u16) -> Result<(), String
         CraftDiscipline::Alchemy => {
             crate::cultivation::gain_soul_exp(world, actor, 6);
             crate::skills::practice(world, actor, crate::skills::SkillId::FurnaceTamer, 1);
+            if world.get::<DirectPlayerControl>(actor).is_some() {
+                crate::tutorial::mark_milestone(world, crate::tutorial::MS_CAULDRON_BREWED);
+            }
         }
         CraftDiscipline::Talisman => {
             crate::cultivation::gain_soul_exp(world, actor, 6);

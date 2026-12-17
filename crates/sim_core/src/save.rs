@@ -343,6 +343,9 @@ pub enum ReplayCommand {
     ArchitectFloor { pos: GridPos, tile: crate::grid::Tile },
     ArchitectWall { pos: GridPos, is_window: bool },
     PlaceFurnitureKit { item_sid: u64, pos: GridPos },
+    SetTutorialSafePractice(bool),
+    ContinueTutorialToSandbox,
+    TutorialUiMilestone(String),
 }
 
 /// World seed + every command submitted since generation.
@@ -1177,6 +1180,15 @@ impl Simulation {
                 }
                 ReplayCommand::PlaceFurnitureKit { item_sid, pos } => {
                     let _ = sim.place_furniture_kit_inner(*item_sid, *pos, false);
+                }
+                ReplayCommand::SetTutorialSafePractice(enabled) => {
+                    sim.set_tutorial_safe_practice_inner(*enabled, false);
+                }
+                ReplayCommand::ContinueTutorialToSandbox => {
+                    sim.continue_tutorial_in_sandbox_inner(false);
+                }
+                ReplayCommand::TutorialUiMilestone(tag) => {
+                    sim.tutorial_ui_milestone_inner(tag, false);
                 }
             }
         }

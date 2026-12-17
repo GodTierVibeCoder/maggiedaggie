@@ -1,0 +1,281 @@
+//! V5.10 6-Chapter Tutorial Academy, Side-by-Side Comparison Chambers,
+//! Safe Practice Protection, Visual Tile/HUD Pulse Snapshots, and Searchable Dao Compendium.
+
+use sim_core::ascension_paths::AscensionPathAction;
+use sim_core::components::{
+    Cultivation, DisplayName, HarvestableNode, Health, Inventory, ItemKind, PlacedFurniture, StableId,
+};
+use sim_core::crafts::sorted_recipes;
+use sim_core::dongfu::{FengShuiGrade, evaluate_feng_shui};
+use sim_core::furniture::FurnitureAction;
+use sim_core::natal_alchemy::{CauldronFire, NatalAlchemyAction};
+use sim_core::tutorial::{
+    BIT_COMBAT_TECH, BIT_ENTER_CAVERN, BIT_LOOT_PILL, BIT_MEDITATE, BIT_OVERWORLD, BIT_TALK_ELDER,
+    MS_ARCHITECT_OR_KIT, MS_BREAKTHROUGH_ATTEMPTED, query_dao_compendium, tutorial_chapters,
+};
+use sim_core::{Action, CharacterSpec, ContentRegistry, GridPos, SaveGame, Simulation, Tile, WorldConfig};
+use std::path::PathBuf;
+
+fn content() -> ContentRegistry {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+    sim_core::load_mods_dir(&dir).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn academy_sim(chapter: u8, safe_practice: bool) -> Simulation {
+    Simulation::new(
+        content(),
+        WorldConfig {
+            seed: 510 + u64::from(chapter),
+            continent_size: sim_core::worldgen::ContinentSize::Compact,
+            history_years: 150,
+            character: Some(CharacterSpec {
+                tutorial_chapter: Some(chapter),
+                tutorial_safe_practice: Some(safe_practice),
+                unbound_sandbox: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    )
+    .unwrap()
+}
+
+fn find_entity_by_name(sim: &mut Simulation, substr: &str) -> sim_core::Entity {
+    let lower = substr.to_ascii_lowercase();
+    sim.world_mut()
+        .query::<(sim_core::Entity, &DisplayName)>()
+        .iter(sim.world())
+        .find(|(_, dn)| dn.0.to_ascii_lowercase().contains(&lower))
+        .map(|(e, _)| e)
+        .unwrap_or_else(|| panic!("missing entity matching '{substr}'"))
+}
+
+fn teleport_adjacent_to(sim: &mut Simulation, target: GridPos) {
+    let p = sim.player().unwrap();
+    let spot = sim_core::Direction::ALL
+        .into_iter()
+        .map(|d| target.step(d))
+        .find(|&pos| sim.tile_map().is_walkable(pos))
+        .unwrap_or(target);
+    *sim.world_mut().get_mut::<GridPos>(p).unwrap() = spot;
+    sim.refresh_vision();
+}
+
+#[test]
+fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sandbox() {
+    assert_eq!(tutorial_chapters().len(), 6);
+
+    // Chapter 1: Willow Ford -> graduation keepsakes -> seamless sandbox continuation.
+    let mut ch1 = academy_sim(1, true);
+    assert!(ch1.tutorial_state().active);
+    assert!(ch1.tutorial_state().academy_mode);
+    assert_eq!(ch1.tutorial_state().chapter, 1);
+    let snap1 = ch1.tutorial_ui_snapshot();
+    assert!(snap1.can_continue_sandbox);
+    assert!(snap1.target_tile.is_some(), "step 0 should highlight Mentor Elder Song tile");
+    for bit in [
+        BIT_TALK_ELDER,
+        BIT_MEDITATE,
+        BIT_ENTER_CAVERN,
+        BIT_COMBAT_TECH,
+        BIT_LOOT_PILL,
+        BIT_OVERWORLD,
+    ] {
+        sim_core::tutorial::mark_step(ch1.world_mut(), bit);
+    }
+    assert!(ch1.tutorial_state().completed);
+    ch1.continue_tutorial_in_sandbox();
+    assert!(!ch1.tutorial_state().active);
+    assert!(!ch1.tutorial_state().safe_practice);
+
+    // Chapter 2: Qi Cultivation, Meridians & Bottleneck Breakthrough (Side-by-side Spirit Vein vs Barren room).
+    let mut ch2 = academy_sim(2, true);
+    let p2 = ch2.player().unwrap();
+    let elder2 = find_entity_by_name(&mut ch2, "Qingxuan");
+    let e2pos = *ch2.world().get::<GridPos>(elder2).unwrap();
+    teleport_adjacent_to(&mut ch2, e2pos);
+    ch2.submit(Action::Talk(elder2));
+    ch2.advance();
+    assert_eq!(ch2.tutorial_state().completed_mask & 1, 1);
+
+    let sutra = ch2
+        .inventory(p2)
+        .unwrap()
+        .carried
+        .into_iter()
+        .find(|i| ch2.world().get::<ItemKind>(i.entity).is_some_and(|k| k.0 == "azure_cloud_manual"))
+        .expect("azure_cloud_manual in ch2 pack")
+        .entity;
+    ch2.submit(Action::Use(sutra));
+    ch2.advance();
+    assert_ne!(ch2.tutorial_state().completed_mask & (1 << 1), 0);
+
+    // Stand on Left Chamber Spirit Vein [7,8] and reach bottleneck.
+    *ch2.world_mut().get_mut::<GridPos>(p2).unwrap() = GridPos::new(7, 8);
+    for _ in 0..8 {
+        ch2.submit(Action::Meditate);
+        ch2.advance();
+        if (ch2.tutorial_state().completed_mask & (1 << 2)) != 0 {
+            break;
+        }
+    }
+    assert_ne!(ch2.tutorial_state().completed_mask & (1 << 2), 0);
+    let last_stage = {
+        let cult = ch2.world().get::<Cultivation>(p2).unwrap();
+        ch2.content().realms[&cult.realm].last_stage()
+    };
+    if let Some(mut c) = ch2.world_mut().get_mut::<Cultivation>(p2) {
+        c.stage = last_stage;
+        c.progress = 200;
+    }
+    if let Some(mut q) = ch2.world_mut().get_mut::<sim_core::components::Qi>(p2) {
+        q.current = q.max;
+    }
+    ch2.submit(Action::Breakthrough);
+    ch2.advance();
+    assert_ne!(ch2.tutorial_state().milestone_flags & MS_BREAKTHROUGH_ATTEMPTED, 0);
+    assert!(ch2.tutorial_state().completed, "Chapter 2 should complete cleanly: {:?}", ch2.tutorial_state());
+
+    // Chapter 3: Harvest -> Stage 1 Plank -> Stage 2 Kit -> Cauldron Brew.
+    let mut ch3 = academy_sim(3, true);
+    let elder3 = find_entity_by_name(&mut ch3, "Master Lu");
+    let e3pos = *ch3.world().get::<GridPos>(elder3).unwrap();
+    teleport_adjacent_to(&mut ch3, e3pos);
+    ch3.submit(Action::Talk(elder3));
+    ch3.advance();
+
+    let tree_pos = GridPos::new(5, 6);
+    let tree = ch3
+        .world_mut()
+        .query::<(sim_core::Entity, &GridPos, &HarvestableNode)>()
+        .iter(ch3.world())
+        .find(|(_, pos, _)| **pos == tree_pos)
+        .map(|(e, _, _)| e)
+        .expect("ch3 ironwood tree");
+    teleport_adjacent_to(&mut ch3, tree_pos);
+    ch3.harvest_node(tree).unwrap();
+
+    // Stand beside Sawhorse [9,6] and refine logs -> planks.
+    teleport_adjacent_to(&mut ch3, GridPos::new(9, 6));
+    let saw_idx = sorted_recipes(ch3.content()).iter().position(|r| r.id == "saw_timber_plank").unwrap() as u16;
+    ch3.submit(Action::Craft(saw_idx));
+    ch3.advance();
+
+    // Stand beside Carpentry Bench [9,8] and craft Ironwood Canopy Bed Kit.
+    teleport_adjacent_to(&mut ch3, GridPos::new(9, 8));
+    let bed_idx = sorted_recipes(ch3.content()).iter().position(|r| r.id == "craft_carved_bed_kit").unwrap() as u16;
+    ch3.submit(Action::Craft(bed_idx));
+    ch3.advance();
+
+    // Cauldron Alchemy next to Steady Tripod [21,7].
+    teleport_adjacent_to(&mut ch3, GridPos::new(21, 7));
+    ch3.natal_alchemy_action(NatalAlchemyAction::BrewEmergentCauldron(CauldronFire::SteadyFlame))
+        .unwrap();
+    assert!(ch3.tutorial_state().completed, "Chapter 3 should complete cleanly: {:?}", ch3.tutorial_state());
+
+    // Chapter 4: Side-by-Side Live Feng Shui Chambers (Left Supreme vs Right Clashing Baleful).
+    let mut ch4 = academy_sim(4, true);
+    let left_fs = evaluate_feng_shui(ch4.world(), GridPos::new(7, 6));
+    assert!(
+        matches!(left_fs.grade, FengShuiGrade::SupremeGrottoHeaven | FengShuiGrade::AuspiciousAbode),
+        "Ch.4 Left room should be Auspicious/Supreme: {left_fs:?}"
+    );
+    assert!(!left_fs.element_clash);
+    let right_fs = evaluate_feng_shui(ch4.world(), GridPos::new(23, 7));
+    assert!(right_fs.element_clash, "Ch.4 Right room must demonstrate a Fire/Water clash: {right_fs:?}");
+
+    let elder4 = find_entity_by_name(&mut ch4, "Geomancer Lin");
+    let e4pos = *ch4.world().get::<GridPos>(elder4).unwrap();
+    teleport_adjacent_to(&mut ch4, e4pos);
+    ch4.submit(Action::Talk(elder4));
+    ch4.advance();
+    ch4.tutorial_ui_milestone("feng_shui_overlay");
+
+    // Dismantle clashing furnace at [22,7] -> clears clash!
+    let furn_sid = ch4
+        .world_mut()
+        .query::<(&StableId, &GridPos, &PlacedFurniture)>()
+        .iter(ch4.world())
+        .find(|(_, pos, pf)| **pos == GridPos::new(22, 7) && pf.def_id == "smelting_furnace")
+        .map(|(s, _, _)| s.0)
+        .expect("ch4 smelting_furnace at 22,7");
+    teleport_adjacent_to(&mut ch4, GridPos::new(22, 7));
+    ch4.furniture_action(furn_sid, FurnitureAction::StealOrSmash).unwrap();
+    sim_core::tutorial::tick_tutorial(ch4.world_mut());
+
+    // Lay wood floor via Architect tool -> completes step 4!
+    let p4 = ch4.player().unwrap();
+    let p4pos = *ch4.world().get::<GridPos>(p4).unwrap();
+    let arch_spot = sim_core::Direction::ALL
+        .into_iter()
+        .map(|d| p4pos.step(d))
+        .find(|&pos| ch4.tile_map().is_walkable(pos) && ch4.tile_map().get(pos) == Tile::Floor)
+        .unwrap_or(p4pos);
+    ch4.lay_architect_floor(arch_spot, Tile::WoodFloor).unwrap();
+    assert_ne!(ch4.tutorial_state().milestone_flags & MS_ARCHITECT_OR_KIT, 0);
+    assert!(ch4.tutorial_state().completed, "Chapter 4 should complete cleanly: {:?}", ch4.tutorial_state());
+
+    // Chapter 5: Aura Probe, Commissions/Social, Overworld & World Atlas.
+    let mut ch5 = academy_sim(5, true);
+    let wanderer = find_entity_by_name(&mut ch5, "Veiled Sword-Wanderer");
+    let wpos = *ch5.world().get::<GridPos>(wanderer).unwrap();
+    teleport_adjacent_to(&mut ch5, wpos);
+    ch5.submit(Action::Probe(wanderer));
+    ch5.advance();
+    ch5.tutorial_ui_milestone("social_panel");
+    ch5.enter_overworld().unwrap();
+    sim_core::tutorial::tick_tutorial(ch5.world_mut());
+    ch5.tutorial_ui_milestone("world_atlas");
+    assert!(ch5.tutorial_state().completed, "Chapter 5 should complete cleanly: {:?}", ch5.tutorial_state());
+
+    // Chapter 6: Ti Xiu, Blood Bath & Pure Soul Sovereign Art.
+    let mut ch6 = academy_sim(6, true);
+    let elder6 = find_entity_by_name(&mut ch6, "Sovereign Wuhen");
+    let e6pos = *ch6.world().get::<GridPos>(elder6).unwrap();
+    teleport_adjacent_to(&mut ch6, e6pos);
+    ch6.submit(Action::Talk(elder6));
+    ch6.advance();
+    ch6.ascension_path_action(AscensionPathAction::FeastBeastMeat).unwrap();
+    ch6.ascension_path_action(AscensionPathAction::BoilingYaoBloodBath).unwrap();
+    ch6.ascension_path_action(AscensionPathAction::FormTelekineticBladeArray).unwrap();
+    assert!(ch6.tutorial_state().completed, "Chapter 6 should complete cleanly: {:?}", ch6.tutorial_state());
+}
+
+#[test]
+fn v5_10_safe_practice_rescues_lethal_harm_compendium_queries_and_replay_hold() {
+    let mut sim = academy_sim(3, true);
+    let player = sim.player().unwrap();
+    // Cauldron Overdrive blast under Safe Practice must never kill player and keeps HP stabilized.
+    sim.world_mut().get_mut::<Health>(player).unwrap().current = 4;
+    sim.natal_alchemy_action(NatalAlchemyAction::BrewEmergentCauldron(CauldronFire::HeavenlyOverdrive))
+        .unwrap();
+    assert!(!sim.all_players_dead());
+    assert!(sim.world().get::<Health>(player).unwrap().current >= 5);
+
+    // Explicit lethal damage event hits Safe Practice rescue instead of PlayerDead.
+    sim.world_mut().get_mut::<Health>(player).unwrap().current = 1;
+    let rescued = sim_core::tutorial::try_safe_practice_rescue(sim.world_mut(), player);
+    assert!(rescued);
+    assert!(sim.world().get::<Health>(player).unwrap().current >= 12);
+
+    // Toggling Safe Practice off/on + UI milestones preserve SaveGame <-> ReplayLog equality.
+    sim.set_tutorial_safe_practice(false);
+    assert!(!sim.tutorial_state().safe_practice);
+    sim.set_tutorial_safe_practice(true);
+    sim.tutorial_ui_milestone("feng_shui_overlay");
+    let _ = sim.world().get::<Inventory>(player).unwrap().items.len();
+
+    let saved = sim.save();
+    let json = saved.to_json();
+    let reloaded = SaveGame::from_json(&json).unwrap();
+    assert_eq!(reloaded.tutorial, saved.tutorial);
+    let mut replayed = Simulation::replay(content(), saved.replay.as_ref().unwrap()).unwrap();
+    let resaved = replayed.save();
+    assert_eq!(saved.tutorial, resaved.tutorial);
+
+    // Searchable Dao Compendium checks across categories.
+    assert!(!query_dao_compendium(4, "feng shui").is_empty());
+    assert!(!query_dao_compendium(3, "cauldron").is_empty());
+    assert!(!query_dao_compendium(6, "ti xiu").is_empty());
+    assert!(query_dao_compendium(0, "").len() >= 20);
+}

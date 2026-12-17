@@ -107,3 +107,52 @@ pub struct EndScreenVm {
     pub footer: String,
     pub lines: Vec<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TutorialChapterVm {
+    pub chapter: u8,
+    pub title: String,
+    pub difficulty: String,
+    pub summary: String,
+    pub live_example: String,
+    pub can_continue_sandbox: bool,
+    pub steps: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TutorialUiVm {
+    pub active: bool,
+    pub academy_mode: bool,
+    pub chapter: u8,
+    pub chapter_title: String,
+    pub completed: bool,
+    pub can_continue_sandbox: bool,
+    pub safe_practice: bool,
+    pub step_index: usize,
+    pub step_total: usize,
+    pub step_title: String,
+    pub objective: String,
+    pub worked_example: String,
+    pub has_target_tile: bool,
+    pub target_x: i32,
+    pub target_y: i32,
+    pub target_tile_label: String,
+    pub target_hud_action: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CompendiumEntryVm {
+    pub category: u8,
+    pub title: String,
+    pub hotkeys: String,
+    pub summary: String,
+    pub worked_example: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DaoCompendiumVm {
+    pub category: i32,
+    pub query: String,
+    pub entries: Vec<CompendiumEntryVm>,
+    pub controls: Vec<TextSlotVm>,
+}

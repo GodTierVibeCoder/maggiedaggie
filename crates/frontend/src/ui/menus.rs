@@ -1101,6 +1101,9 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         }
         MenuCommand::OpenSystem => ui.menu = Some(ContextMenu::new(None, None, system_menu(game))),
         MenuCommand::OpenProfile(who) => {
+            if Some(who) != game.sim.player() && game.sim.tutorial_state().active {
+                game.sim.tutorial_ui_milestone("inspect_npc");
+            }
             ui.mode = InputMode::Profile(who);
             ui.menu = None;
         }
@@ -1354,6 +1357,9 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.menu = Some(ContextMenu::new(None, None, entries));
         }
         MenuCommand::OpenWorldAtlas => {
+            if game.sim.tutorial_state().active {
+                game.sim.tutorial_ui_milestone("world_atlas");
+            }
             ui.mode = InputMode::Modal(PanelKind::WorldAtlas);
             ui.menu = None;
         }
@@ -1392,6 +1398,9 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             Err(e) => ui.info = vec![e],
         },
         MenuCommand::OpenSectMenu => {
+            if game.sim.tutorial_state().active {
+                game.sim.tutorial_ui_milestone("social_panel");
+            }
             let ov = game.sim.sect_overview();
             let pol = game.sim.sect_politics().clone();
             let mut entries = Vec::new();
@@ -1490,6 +1499,9 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             Err(e) => ui.info = vec![e],
         },
         MenuCommand::OpenQuestLog => {
+            if game.sim.tutorial_state().active {
+                game.sim.tutorial_ui_milestone("social_panel");
+            }
             ui.mode = InputMode::Modal(PanelKind::QuestLog);
             ui.menu = None;
         }
@@ -2626,6 +2638,9 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             Err(e) => ui.info = vec![e],
         },
         MenuCommand::ToggleFengShuiOverlay => {
+            if game.sim.tutorial_state().active {
+                game.sim.tutorial_ui_milestone("feng_shui_overlay");
+            }
             ui.feng_shui_overlay = !ui.feng_shui_overlay;
             game.revision += 1;
             let state = if ui.feng_shui_overlay {

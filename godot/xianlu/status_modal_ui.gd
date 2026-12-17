@@ -97,6 +97,28 @@ var _world_atlas_w := 220
 var _world_atlas_h := 140
 var _world_atlas_btns_list: Array[Button] = []
 
+var tutorial_banner_panel: PanelContainer
+var tut_hdr_lbl: Label
+var tut_obj_lbl: Label
+var tut_tip_lbl: Label
+var tut_safe_btn: Button
+var tut_comp_btn: Button
+var tut_continue_btn: Button
+var tut_academy_btn: Button
+var _last_tut_target := {}
+var _pulsed_hud_action := ""
+var _pulse_time := 0.0
+
+var compendium_panel: PanelContainer
+var compendium_title_lbl: Label
+var compendium_search: LineEdit
+var compendium_clear_btn: Button
+var compendium_close_btn: Button
+var compendium_tab_btns: Array[Button] = []
+var compendium_rich: RichTextLabel
+var compendium_footer_lbl: Label
+var compendium_category := 0
+
 var _theme
 var _callbacks := {}
 
@@ -314,7 +336,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.pressed.connect(func() -> void: _callbacks.toolbar_action.call(act))
 		toolbar_box.add_child(btn)
-		toolbar_buttons.append({"btn": btn, "accent": accent})
+		toolbar_buttons.append({"btn": btn, "accent": accent, "action": act})
 
 	# Pooled floating context menu
 	menu_panel = theme.make_panel(6, true)
@@ -509,6 +531,8 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	mvbox.add_child(modal_footer)
 
 	_build_world_atlas_modal(theme)
+	_build_tutorial_banner(theme)
+	_build_compendium_modal(theme)
 
 
 func set_gameplay_visible(vis: bool) -> void:
@@ -521,8 +545,16 @@ func set_gameplay_visible(vis: bool) -> void:
 		inv_panel.visible = false
 		profile_panel.visible = false
 		end_panel.visible = false
+		if tutorial_banner_panel != null:
+			tutorial_banner_panel.visible = false
 		if world_atlas_panel != null:
 			world_atlas_panel.visible = false
+		if compendium_panel != null:
+			compendium_panel.visible = false
+		if compendium_search != null:
+			compendium_search.release_focus()
+		_last_tut_target = {}
+		_pulsed_hud_action = ""
 
 
 func set_toolbar_visible(vis: bool) -> void:
@@ -543,8 +575,17 @@ func open_title_modal(kind: String) -> void:
 
 
 func close_modal(screen_playing: bool) -> void:
+	if compendium_search != null:
+		compendium_search.release_focus()
+	if title_modal_kind == "controls_direct":
+		if compendium_panel != null:
+			compendium_panel.visible = false
+		title_modal_kind = ""
+		return
 	if not screen_playing:
 		modal_panel.visible = false
+		if compendium_panel != null:
+			compendium_panel.visible = false
 		title_modal_kind = ""
 	elif sim != null:
 		sim.key_input(KEY_ESCAPE, false)
@@ -677,10 +718,13 @@ func refresh_gameplay(vp: Vector2) -> void:
 	_refresh_profile(bg_col, panel_col, text_col, hi_col, dim_col)
 	_refresh_end_screen(bg_col, text_col, dim_col)
 	display_modal_dict(_parse_json_dict(sim.modal_panel_json()))
+	_refresh_tutorial_banner(bg_col, panel_col, hi_col, text_col, dim_col)
 
-	var heavy_overlay: bool = modal_panel.visible or profile_panel.visible or end_panel.visible or (world_atlas_panel != null and world_atlas_panel.visible)
+	var heavy_overlay: bool = modal_panel.visible or profile_panel.visible or end_panel.visible or (world_atlas_panel != null and world_atlas_panel.visible) or (compendium_panel != null and compendium_panel.visible)
 	top_panel.modulate.a = 0.25 if heavy_overlay else 1.0
 	atlas_panel.modulate.a = 0.25 if heavy_overlay else 1.0
+	if tutorial_banner_panel != null and tutorial_banner_panel.visible:
+		tutorial_banner_panel.modulate.a = 0.18 if heavy_overlay else 1.0
 
 
 func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Color) -> void:
@@ -911,15 +955,33 @@ func display_modal_dict(m: Dictionary) -> void:
 		modal_panel.visible = false
 		if world_atlas_panel != null:
 			world_atlas_panel.visible = false
+		if compendium_panel != null and title_modal_kind != "controls_direct":
+			compendium_panel.visible = false
+			if compendium_search != null:
+				compendium_search.release_focus()
 		last_modal_title = ""
 		return
 	var title_s := str(m.get("title", ""))
 	if title_s.begins_with("Continental World Atlas") and world_atlas_panel != null:
 		modal_panel.visible = false
+		if compendium_panel != null:
+			compendium_panel.visible = false
 		_refresh_world_atlas_modal(title_s)
+		return
+	if title_s.begins_with("Xianlu Controls") and compendium_panel != null:
+		modal_panel.visible = false
+		if world_atlas_panel != null:
+			world_atlas_panel.visible = false
+		if not compendium_panel.visible:
+			compendium_panel.visible = true
+			_refresh_compendium()
 		return
 	if world_atlas_panel != null:
 		world_atlas_panel.visible = false
+	if compendium_panel != null:
+		compendium_panel.visible = false
+		if compendium_search != null:
+			compendium_search.release_focus()
 	modal_panel.visible = true
 	var hi_col: Color = _theme.role("ui_highlight")
 	var text_col: Color = _theme.role("ui_text")
@@ -1139,3 +1201,283 @@ func _refresh_world_atlas_modal(title_s: String) -> void:
 			_theme.restyle_button(btn, bg_col, panel_col, hi_col, text_col, dim_col, is_array, 11)
 			world_atlas_arrays_box.add_child(btn)
 			shown += 1
+
+
+func _process(delta: float) -> void:
+	if _pulsed_hud_action == "" or not tutorial_banner_panel.visible:
+		return
+	_pulse_time += delta
+	var w := 0.5 + 0.5 * sin(_pulse_time * 6.5)
+	var pulse_col := Color(1.0, 0.85, 0.35).lerp(Color(1.0, 1.0, 0.88), w)
+	for item in toolbar_buttons:
+		var b: Button = item.btn
+		if str(item.get("action", "")) == _pulsed_hud_action:
+			b.modulate = pulse_col
+		else:
+			b.modulate = Color.WHITE
+	if hotbar_btns.size() > 0:
+		hotbar_btns[0].modulate = pulse_col if _pulsed_hud_action == "hotbar_1" else Color.WHITE
+
+
+func get_tutorial_target() -> Dictionary:
+	return _last_tut_target
+
+
+func _build_tutorial_banner(theme) -> void:
+	tutorial_banner_panel = theme.make_panel(8, true)
+	tutorial_banner_panel.visible = false
+	tutorial_banner_panel.offset_left = 420
+	tutorial_banner_panel.anchor_right = 1.0
+	tutorial_banner_panel.offset_right = -236
+	tutorial_banner_panel.offset_top = 12
+	add_child(tutorial_banner_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	tutorial_banner_panel.add_child(vbox)
+
+	tut_hdr_lbl = theme.make_label(13)
+	vbox.add_child(tut_hdr_lbl)
+	tut_obj_lbl = theme.make_label(14)
+	tut_obj_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(tut_obj_lbl)
+	tut_tip_lbl = theme.make_label(12)
+	tut_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(tut_tip_lbl)
+
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 6)
+	vbox.add_child(brow)
+	tut_safe_btn = theme.make_button("Safe Practice: ON", 11, false)
+	tut_safe_btn.focus_mode = Control.FOCUS_NONE
+	tut_safe_btn.pressed.connect(func() -> void:
+		if sim != null:
+			var cur := _parse_json_dict(sim.tutorial_ui_json())
+			sim.set_tutorial_safe_practice(not bool(cur.get("safe_practice", true)))
+	)
+	brow.add_child(tut_safe_btn)
+
+	tut_comp_btn = theme.make_button("Compendium (?)", 11, false)
+	tut_comp_btn.focus_mode = Control.FOCUS_NONE
+	tut_comp_btn.pressed.connect(func() -> void:
+		var ch := 0
+		if sim != null:
+			ch = int(_parse_json_dict(sim.tutorial_ui_json()).get("chapter", 0))
+		open_compendium(ch, "")
+	)
+	brow.add_child(tut_comp_btn)
+
+	tut_continue_btn = theme.make_button("Continue in Full World", 11, true)
+	tut_continue_btn.focus_mode = Control.FOCUS_NONE
+	tut_continue_btn.visible = false
+	tut_continue_btn.pressed.connect(func() -> void:
+		if sim != null:
+			sim.continue_tutorial_in_sandbox()
+	)
+	brow.add_child(tut_continue_btn)
+
+	tut_academy_btn = theme.make_button("Academy", 11, false)
+	tut_academy_btn.focus_mode = Control.FOCUS_NONE
+	tut_academy_btn.pressed.connect(func() -> void:
+		var ch := 1
+		if sim != null:
+			ch = int(_parse_json_dict(sim.tutorial_ui_json()).get("chapter", 1))
+		if _callbacks.has("open_tutorials"):
+			_callbacks.open_tutorials.call(ch)
+	)
+	brow.add_child(tut_academy_btn)
+
+
+func _refresh_tutorial_banner(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, dim_col: Color) -> void:
+	if sim == null or tutorial_banner_panel == null:
+		return
+	var t: Dictionary = _parse_json_dict(sim.tutorial_ui_json())
+	var active := bool(t.get("active", false))
+	tutorial_banner_panel.visible = active
+	if not active:
+		_last_tut_target = {}
+		if _pulsed_hud_action != "":
+			_pulsed_hud_action = ""
+			for item in toolbar_buttons:
+				(item.btn as Button).modulate = Color.WHITE
+			if hotbar_btns.size() > 0:
+				hotbar_btns[0].modulate = Color.WHITE
+		return
+
+	var ch := int(t.get("chapter", 1))
+	var completed := bool(t.get("completed", false))
+	if completed and _callbacks.has("mark_tutorial_completed"):
+		_callbacks.mark_tutorial_completed.call(ch)
+
+	_theme.set_panel_bg(tutorial_banner_panel, panel_col, hi_col)
+	tut_hdr_lbl.text = "%s · %s" % [str(t.get("chapter_title", "Tutorial")), str(t.get("step_title", ""))]
+	tut_hdr_lbl.add_theme_color_override("font_color", dim_col)
+	tut_obj_lbl.text = "Objective: %s" % str(t.get("objective", ""))
+	tut_obj_lbl.add_theme_color_override("font_color", hi_col)
+	tut_tip_lbl.text = str(t.get("worked_example", ""))
+	tut_tip_lbl.add_theme_color_override("font_color", text_col)
+
+	var sp_on := bool(t.get("safe_practice", true))
+	tut_safe_btn.text = "Safe Practice: ON" if sp_on else "Safe Practice: OFF"
+	_theme.restyle_button(tut_safe_btn, bg_col, panel_col, hi_col, text_col, dim_col, sp_on, 11)
+	_theme.restyle_button(tut_comp_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
+	tut_continue_btn.visible = completed and bool(t.get("can_continue_sandbox", false))
+	_theme.restyle_button(tut_continue_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 11)
+	_theme.restyle_button(tut_academy_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
+
+	var has_tile := bool(t.get("has_target_tile", false)) and not completed
+	_last_tut_target = {
+		"active": has_tile,
+		"x": int(t.get("target_x", 0)),
+		"y": int(t.get("target_y", 0)),
+		"label": str(t.get("target_tile_label", "")),
+	}
+	var hud_act := "" if completed else str(t.get("target_hud_action", ""))
+	if hud_act != _pulsed_hud_action:
+		_pulsed_hud_action = hud_act
+		for item in toolbar_buttons:
+			(item.btn as Button).modulate = Color.WHITE
+		if hotbar_btns.size() > 0:
+			hotbar_btns[0].modulate = Color.WHITE
+
+
+func _build_compendium_modal(theme) -> void:
+	compendium_panel = theme.make_panel(14, true)
+	compendium_panel.visible = false
+	compendium_panel.anchor_left = 0.05
+	compendium_panel.anchor_right = 0.95
+	compendium_panel.anchor_top = 0.06
+	compendium_panel.anchor_bottom = 0.94
+	add_child(compendium_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 8)
+	compendium_panel.add_child(vbox)
+
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
+	vbox.add_child(hdr)
+	compendium_title_lbl = theme.make_label(20)
+	compendium_title_lbl.text = "Dao Compendium & Controls Encyclopedia (? / F1)"
+	compendium_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(compendium_title_lbl)
+
+	compendium_search = LineEdit.new()
+	compendium_search.placeholder_text = "Search mechanics, hotkeys, Feng Shui, alchemy, Ti Xiu..."
+	compendium_search.custom_minimum_size = Vector2(320, 0)
+	compendium_search.text_changed.connect(func(_new_t: String) -> void: _refresh_compendium())
+	compendium_search.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE:
+			compendium_search.release_focus()
+			_callbacks.close_modal.call()
+			compendium_panel.visible = false
+			get_viewport().set_input_as_handled()
+	)
+	hdr.add_child(compendium_search)
+
+	compendium_clear_btn = theme.make_button("Clear", 12, false)
+	compendium_clear_btn.focus_mode = Control.FOCUS_NONE
+	compendium_clear_btn.pressed.connect(func() -> void:
+		compendium_search.text = ""
+		_refresh_compendium()
+	)
+	hdr.add_child(compendium_clear_btn)
+
+	compendium_close_btn = theme.make_button("Close (Esc)", 13, false)
+	compendium_close_btn.focus_mode = Control.FOCUS_NONE
+	compendium_close_btn.pressed.connect(func() -> void:
+		compendium_search.release_focus()
+		compendium_panel.visible = false
+		_callbacks.close_modal.call()
+	)
+	hdr.add_child(compendium_close_btn)
+
+	var tabs_row := HFlowContainer.new()
+	tabs_row.add_theme_constant_override("h_separation", 6)
+	tabs_row.add_theme_constant_override("v_separation", 4)
+	vbox.add_child(tabs_row)
+	var cat_names := [
+		"All & Controls", "1. Survival", "2. Cultivation",
+		"3. Craft & Alchemy", "4. Feng Shui", "5. Jianghu & Atlas", "6. Alt Paths"
+	]
+	for ci in cat_names.size():
+		var cid := ci
+		var tb: Button = theme.make_button(cat_names[ci], 12, ci == 0)
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.pressed.connect(func() -> void:
+			compendium_category = cid
+			_refresh_compendium()
+		)
+		tabs_row.add_child(tb)
+		compendium_tab_btns.append(tb)
+
+	compendium_rich = RichTextLabel.new()
+	compendium_rich.bbcode_enabled = true
+	compendium_rich.scroll_following = false
+	compendium_rich.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	compendium_rich.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	compendium_rich.add_theme_font_size_override("normal_font_size", theme.scaled_font(14))
+	vbox.add_child(compendium_rich)
+
+	compendium_footer_lbl = theme.make_label(12)
+	compendium_footer_lbl.text = "Filter by Tutorial Chapter tab or search any keyword   |   Esc to close"
+	vbox.add_child(compendium_footer_lbl)
+
+
+func open_compendium(cat := 0, query := "") -> void:
+	if compendium_panel == null:
+		return
+	compendium_category = clampi(cat, 0, 6)
+	if query != "":
+		compendium_search.text = query
+	title_modal_kind = "controls_direct"
+	modal_panel.visible = false
+	compendium_panel.visible = true
+	_refresh_compendium()
+
+
+func _refresh_compendium() -> void:
+	if sim == null or compendium_panel == null:
+		return
+	var hi_col: Color = _theme.role("ui_highlight")
+	var text_col: Color = _theme.role("ui_text")
+	var dim_col: Color = _theme.role("ui_text_dim")
+	var bg_col: Color = _theme.role("ui_background")
+	bg_col.a = 0.97
+	var panel_col: Color = _theme.role("ui_panel")
+	_theme.set_panel_bg(compendium_panel, bg_col, hi_col)
+	compendium_title_lbl.add_theme_color_override("font_color", hi_col)
+	compendium_footer_lbl.add_theme_color_override("font_color", dim_col)
+	_theme.restyle_button(compendium_clear_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
+	_theme.restyle_button(compendium_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
+	for i in compendium_tab_btns.size():
+		_theme.restyle_button(compendium_tab_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, i == compendium_category, 12)
+
+	var d: Dictionary = _parse_json_dict(sim.dao_compendium_json(compendium_category, compendium_search.text))
+	var entries: Array = d.get("entries", [])
+	var controls: Array = d.get("controls", [])
+	var hi_hex := "#" + hi_col.to_html(false)
+	var txt_hex := "#" + text_col.to_html(false)
+	var dim_hex := "#" + dim_col.to_html(false)
+	var blocks: PackedStringArray = PackedStringArray()
+	for e in entries:
+		var t_s := str(e.get("title", "")).replace("[", "[lb]")
+		var k_s := str(e.get("hotkeys", "")).replace("[", "[lb]")
+		var s_s := str(e.get("summary", "")).replace("[", "[lb]")
+		var ex_s := str(e.get("worked_example", "")).replace("[", "[lb]")
+		blocks.append("[color=%s][b]%s[/b][/color]  [color=%s][lb]%s[rb][/color]\n[color=%s]%s[/color]\n[color=#8fd49e]Worked Example: %s[/color]\n" % [
+			hi_hex, t_s, dim_hex, k_s, txt_hex, s_s, ex_s
+		])
+	if not controls.is_empty():
+		blocks.append("[color=%s][b]─── Keyboard & Mouse Controls Reference ───[/b][/color]" % hi_hex)
+		for cl in controls:
+			var ct := str(cl.get("text", "")).replace("[", "[lb]")
+			var ccol: Color = _theme.slot_color(int(cl.get("slot", 0)))
+			var chex: String = "#" + ccol.to_html(false)
+			blocks.append("[color=%s]%s[/color]" % [chex, ct])
+	if blocks.is_empty():
+		blocks.append("[color=%s]No entries match '%s'. Clear the filter or switch chapter tabs.[/color]" % [dim_hex, compendium_search.text.replace("[", "[lb]")])
+	compendium_rich.text = "\n".join(blocks)
+	compendium_rich.add_theme_font_size_override("normal_font_size", _theme.scaled_font(14))
+	compendium_rich.scroll_to_line(0)

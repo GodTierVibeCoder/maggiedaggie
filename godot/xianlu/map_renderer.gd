@@ -32,10 +32,12 @@ var entities: Array[Dictionary] = []
 var entity_textures: Array[Texture2D] = []
 var overlays: Array[Dictionary] = []
 var cursor_dict := {}
+var tutorial_target := {}
 
 var prev_hp := {}
 var combat_vfx: Array[Dictionary] = []
 var _idle_accum := 0.0
+var _pulse_accum := 0.0
 
 
 class MapTerrainLayer extends Node2D:
@@ -98,6 +100,11 @@ func _process(delta: float) -> void:
 		sprites_layer.queue_redraw()
 		return
 	_idle_accum += delta
+	if bool(tutorial_target.get("active", false)):
+		_pulse_accum += delta
+		if _pulse_accum >= 0.05:
+			_pulse_accum = 0.0
+			overlay_layer.queue_redraw()
 	if _idle_accum >= 0.18:
 		_idle_accum = 0.0
 		sprites_layer.queue_redraw()
@@ -522,3 +529,28 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 		fill.a = 0.25
 		canvas.draw_rect(crect, fill, true)
 		canvas.draw_rect(crect, col, false, 2.0)
+
+	if bool(tutorial_target.get("active", false)):
+		var tx := int(tutorial_target.get("x", 0))
+		var ty := int(tutorial_target.get("y", 0))
+		var pulse := 0.5 + 0.5 * sin(float(now_ms) * 0.007)
+		var bounce := 5.0 * absf(sin(float(now_ms) * 0.005))
+		var pad := 2.0 + pulse * 4.0
+		var rx := float(tx * TILE)
+		var ry := float(ty * TILE)
+		var outer := Rect2(rx - pad, ry - pad, float(TILE) + pad * 2.0, float(TILE) + pad * 2.0)
+		var glow := Color(1.0, 0.86, 0.34, 0.30 + 0.45 * pulse)
+		canvas.draw_rect(Rect2(rx, ry, float(TILE), float(TILE)), Color(1.0, 0.86, 0.34, 0.12 + 0.16 * pulse), true)
+		canvas.draw_rect(outer, glow, false, 3.0)
+		canvas.draw_rect(Rect2(rx + 2.0, ry + 2.0, float(TILE - 4), float(TILE - 4)), Color(1.0, 0.94, 0.58, 0.85), false, 2.0)
+		var arrow_pos := Vector2(rx + float(TILE) * 0.5 - 5.0, ry - 8.0 - bounce)
+		canvas.draw_string(font, arrow_pos, "v", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.90, 0.36, 0.98))
+		var tlabel := str(tutorial_target.get("label", ""))
+		if tlabel != "":
+			var tsz := font.get_string_size(tlabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			var bw := tsz.x + 12.0
+			var bx := rx + float(TILE) * 0.5 - bw * 0.5
+			var by := ry - 28.0 - bounce
+			canvas.draw_rect(Rect2(bx, by, bw, 17.0), Color(0.05, 0.07, 0.11, 0.92), true)
+			canvas.draw_rect(Rect2(bx, by, bw, 17.0), Color(1.0, 0.86, 0.34, 0.92), false, 1.5)
+			canvas.draw_string(font, Vector2(bx + 6.0, by + 13.0), tlabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.93, 0.62, 1.0))

@@ -61,6 +61,9 @@ func _ready() -> void:
 	var skip_title := false
 	var screen_arg := ""
 	var action_arg := ""
+	var tut_chapter_arg := 0
+	var compendium_tab_arg := -1
+	var compendium_query_arg := ""
 
 	var args := OS.get_cmdline_user_args()
 	var idx := 0
@@ -108,6 +111,18 @@ func _ready() -> void:
 		elif arg == "--profile-tab" and idx + 1 < args.size():
 			idx += 1
 			profile_tab_arg = int(args[idx])
+		elif arg.begins_with("--tutorial-chapter="):
+			tut_chapter_arg = clampi(int(arg.trim_prefix("--tutorial-chapter=")), 1, 6)
+		elif arg == "--tutorial-chapter" and idx + 1 < args.size():
+			idx += 1
+			tut_chapter_arg = clampi(int(args[idx]), 1, 6)
+		elif arg.begins_with("--compendium-tab="):
+			compendium_tab_arg = clampi(int(arg.trim_prefix("--compendium-tab=")), 0, 6)
+		elif arg == "--compendium-tab" and idx + 1 < args.size():
+			idx += 1
+			compendium_tab_arg = clampi(int(args[idx]), 0, 6)
+		elif arg.begins_with("--compendium-query="):
+			compendium_query_arg = arg.trim_prefix("--compendium-query=")
 		idx += 1
 
 	if mods_dir == "":
@@ -161,7 +176,25 @@ func _ready() -> void:
 	title_char_ui.char_world_seed = maxi(1, abs(seed))
 
 	var direct_to_game := load_save or open_profile or biome != "" or skip_title or screen_arg == "game" or (screenshot_path != "" and screen_arg == "")
-	if direct_to_game:
+	if tut_chapter_arg >= 1:
+		var err := sim.start_custom_game(mods_dir, {
+			"seed": maxi(1, abs(seed)),
+			"unbound_sandbox": true,
+			"continent_size": "compact",
+			"history_years": 150,
+			"tutorial_chapter": tut_chapter_arg,
+			"tutorial_safe_practice": bool(settings_ui.settings.get("tutorial_safe_practice", true)),
+		})
+		if err != "":
+			push_error("Could not start Tutorial Ch.%d: %s" % [tut_chapter_arg, err])
+			_show_title_screen()
+			title_char_ui.set_startup_error("Startup error: %s" % err)
+			return
+		_enter_playing()
+		if action_arg != "":
+			sim.trigger_ui_action(action_arg)
+			_refresh()
+	elif direct_to_game:
 		var err := sim.configure(mods_dir, seed, biome, permadeath or bool(settings_ui.settings.default_permadeath), load_save, open_profile)
 		if err != "":
 			push_error("Could not start Xianlu (mods=%s): %s" % [mods_dir, err])
@@ -191,7 +224,12 @@ func _ready() -> void:
 		elif screen_arg == "settings":
 			_open_settings()
 		elif screen_arg == "controls":
-			status_ui.open_title_modal("controls")
+			if compendium_tab_arg >= 0 or compendium_query_arg != "":
+				status_ui.open_compendium(maxi(0, compendium_tab_arg), compendium_query_arg)
+			else:
+				status_ui.open_title_modal("controls")
+		elif screen_arg == "tutorials":
+			_open_tutorial_academy(maxi(1, tut_chapter_arg))
 
 
 func _build_scene_modules() -> void:
@@ -204,16 +242,24 @@ func _build_scene_modules() -> void:
 		"toolbar_action": _on_toolbar_action,
 		"return_to_title": _show_title_screen,
 		"close_modal": func() -> void: status_ui.close_modal(screen_mode == ScreenMode.PLAYING),
+		"mark_tutorial_completed": func(ch: int) -> void: settings_ui.mark_tutorial_completed(ch),
+		"open_tutorials": _open_tutorial_academy,
 	})
 
 	title_char_ui = $UiLayer/TitleCharScreen
 	title_char_ui.build(ui_layer, theme, {
 		"open_char_create": _open_char_create,
 		"open_title_modal": func(k: String) -> void: status_ui.open_title_modal(k),
+		"open_compendium": func(cat: int) -> void: status_ui.open_compendium(cat, ""),
 		"open_settings": _open_settings,
 		"enter_playing": _enter_playing,
 		"show_title": _show_title_screen,
 		"default_permadeath": func() -> bool: return bool(settings_ui.settings.default_permadeath),
+		"is_tutorial_completed": func(ch: int) -> bool: return settings_ui.is_tutorial_completed(ch),
+		"get_safe_practice": func() -> bool: return bool(settings_ui.settings.get("tutorial_safe_practice", true)),
+		"set_safe_practice": func(on: bool) -> void:
+			settings_ui.settings["tutorial_safe_practice"] = on
+			settings_ui.save_to_disk(),
 		"quit": func() -> void: get_tree().quit(),
 	})
 
@@ -276,6 +322,8 @@ func _show_title_screen() -> void:
 	status_ui.set_gameplay_visible(false)
 	settings_ui.panel.visible = false
 	status_ui.modal_panel.visible = false
+	if status_ui.compendium_panel != null:
+		status_ui.compendium_panel.visible = false
 	var info: Dictionary = title_char_ui.show_title()
 	if info.has("palette"):
 		theme.palette = info.palette
@@ -289,7 +337,15 @@ func _open_char_create(sect_mode: bool) -> void:
 	screen_mode = ScreenMode.CHAR_CREATE
 	settings_ui.panel.visible = false
 	status_ui.modal_panel.visible = false
+	if status_ui.compendium_panel != null:
+		status_ui.compendium_panel.visible = false
 	title_char_ui.open_char_create(sect_mode, bool(settings_ui.settings.default_permadeath))
+	_retheme_static_panels()
+
+
+func _open_tutorial_academy(ch := 1) -> void:
+	_show_title_screen()
+	title_char_ui.open_tutorial_academy(ch)
 	_retheme_static_panels()
 
 
@@ -398,6 +454,7 @@ func _refresh() -> void:
 		map_renderer.update_world_data()
 
 	status_ui.refresh_gameplay(get_viewport_rect().size)
+	map_renderer.tutorial_target = status_ui.get_tutorial_target()
 	map_renderer.update_cursor_and_redraw(sim_changed)
 
 
@@ -453,15 +510,23 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 
+	if status_ui.compendium_panel != null and status_ui.compendium_panel.visible and status_ui.title_modal_kind == "controls_direct":
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			status_ui.close_modal(screen_mode == ScreenMode.PLAYING)
+			get_viewport().set_input_as_handled()
+		return
+
 	if screen_mode != ScreenMode.PLAYING:
 		if event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode == KEY_ESCAPE:
-				if status_ui.modal_panel.visible:
+				if status_ui.modal_panel.visible or (status_ui.compendium_panel != null and status_ui.compendium_panel.visible):
 					status_ui.close_modal(false)
+				elif title_char_ui.tutorial_panel != null and title_char_ui.tutorial_panel.visible:
+					_show_title_screen()
 				elif screen_mode == ScreenMode.CHAR_CREATE:
 					_show_title_screen()
 			elif (event.keycode == KEY_F1 or (event.keycode == KEY_SLASH and event.shift_pressed)) and screen_mode == ScreenMode.TITLE:
-				if status_ui.modal_panel.visible and status_ui.title_modal_kind == "controls":
+				if (status_ui.modal_panel.visible or (status_ui.compendium_panel != null and status_ui.compendium_panel.visible)) and status_ui.title_modal_kind == "controls":
 					status_ui.close_modal(false)
 				else:
 					status_ui.open_title_modal("controls")

@@ -196,6 +196,9 @@ fn perform_probe(world: &mut World, actor: Entity, target: Entity) -> Result<(),
     }
 
     let (tname, _) = label(world, target);
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        crate::tutorial::mark_milestone(world, crate::tutorial::MS_PROBED_OR_INSPECTED_NPC);
+    }
     let actor_score = aura_sense_score(world, actor) * 4 + skill_level(world, actor, SkillId::DivineVigilance) as i32 * 3;
     let target_score = aura_sense_score(world, target) * 4 + skill_level(world, target, SkillId::BreathStealth) as i32 * 4;
     let diff = actor_score - target_score;

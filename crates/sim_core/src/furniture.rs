@@ -747,6 +747,7 @@ impl Simulation {
 
         practice(self.world_mut(), player, SkillId::HeavyImpact, 1);
         crate::cultivation::gain_body_exp(self.world_mut(), player, 2);
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_HARVESTED_NODE);
 
         let exhausted = data.remaining <= 1;
         if exhausted {
