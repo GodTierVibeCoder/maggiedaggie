@@ -1,6 +1,9 @@
 ﻿//! Data-driven content definitions and the mod loader.
 
 mod defs;
+mod embedded_core {
+    include!(concat!(env!("OUT_DIR"), "/embedded_core.rs"));
+}
 mod validate;
 
 pub use defs::*;
@@ -68,7 +71,7 @@ struct DiscoveredMods {
     errors: Vec<ContentError>,
 }
 
-fn discover_and_order_mods(root: &Path) -> Result<DiscoveredMods, ContentError> {
+fn discover_and_order_mods(root: &Path, embedded_core_preloaded: bool) -> Result<DiscoveredMods, ContentError> {
     let entries = std::fs::read_dir(root)
         .map_err(|e| ContentError::new(root.display().to_string(), format!("cannot read mods directory: {e}")))?;
     let mut mod_dirs: Vec<_> = entries
@@ -81,7 +84,7 @@ fn discover_and_order_mods(root: &Path) -> Result<DiscoveredMods, ContentError> 
     let has_core = mod_dirs.iter().any(|(name, _)| name == CORE_MOD);
     let mut errors = Vec::new();
     let mut quarantined = Vec::new();
-    if !has_core {
+    if !has_core && !embedded_core_preloaded {
         errors.push(ContentError::new(
             root.display().to_string(),
             format!("the `{CORE_MOD}` mod folder is missing"),
@@ -90,6 +93,9 @@ fn discover_and_order_mods(root: &Path) -> Result<DiscoveredMods, ContentError> 
 
     let mut manifests_by_id: BTreeMap<String, (ModManifest, std::path::PathBuf, String)> = BTreeMap::new();
     for (folder, dir) in mod_dirs {
+        if embedded_core_preloaded && folder == CORE_MOD {
+            continue;
+        }
         let mpath = dir.join("mod.toml");
         let origin = format!("mods/{folder}/mod.toml");
         let manifest = if mpath.is_file() {
@@ -120,7 +126,7 @@ fn discover_and_order_mods(root: &Path) -> Result<DiscoveredMods, ContentError> 
                 version: "0.1.0".to_string(),
                 author: String::new(),
                 description: String::new(),
-                dependencies: if folder != CORE_MOD && has_core {
+                dependencies: if folder != CORE_MOD && (has_core || embedded_core_preloaded) {
                     vec![CORE_MOD.to_string()]
                 } else {
                     Vec::new()
@@ -146,7 +152,8 @@ fn discover_and_order_mods(root: &Path) -> Result<DiscoveredMods, ContentError> 
     for (id, (m, _, origin)) in &manifests_by_id {
         let mut missing = Vec::new();
         for dep in &m.dependencies {
-            if dep == id || !all_ids.contains(dep) {
+            let core_satisfied = embedded_core_preloaded && dep == CORE_MOD;
+            if dep == id || (!all_ids.contains(dep) && !core_satisfied) {
                 missing.push(dep.clone());
             }
         }
@@ -334,9 +341,26 @@ impl ContentLoader {
         }
     }
 
+    /// Load the compile-time embedded `core` mod directly from binary data.
+    pub fn add_embedded_core(&mut self) {
+        match toml::from_str::<ModManifest>(embedded_core::EMBEDDED_CORE_MOD_TOML) {
+            Ok(manifest) => {
+                for &(origin, text) in embedded_core::EMBEDDED_CORE_FILES {
+                    self.add_source(origin, text);
+                }
+                self.registry.loaded_mods.push(manifest.id.clone());
+                self.registry.manifests.push(manifest);
+            }
+            Err(e) => {
+                self.errors
+                    .push(ContentError::new("mods/core/mod.toml", e.to_string().trim_end()));
+            }
+        }
+    }
+
     /// Load every mod folder under `root` (`core` first, then dependency-resolved order).
     pub fn add_mods_dir(&mut self, root: &Path) {
-        let discovered = match discover_and_order_mods(root) {
+        let discovered = match discover_and_order_mods(root, false) {
             Ok(d) => d,
             Err(e) => {
                 self.errors.push(e);
@@ -459,33 +483,78 @@ pub fn load_mods_dir_resilient(root: &Path) -> Result<(ContentRegistry, ModValid
         return Ok((reg, report));
     }
 
-    let discovered = discover_and_order_mods(root).map_err(|e| ContentErrors(vec![e]))?;
+    let discovered = discover_and_order_mods(root, false).map_err(|e| ContentErrors(vec![e]))?;
     let Some(core_idx) = discovered.ordered.iter().position(|(m, _)| m.id == CORE_MOD) else {
         return Err(ContentErrors(discovered.errors));
     };
+    let core_entry = discovered.ordered[core_idx].clone();
+    let user_ordered: Vec<_> = discovered
+        .ordered
+        .into_iter()
+        .filter(|(m, _)| m.id != CORE_MOD)
+        .collect();
+    accept_mods_resilient(Some(core_entry), user_ordered, discovered.quarantined, discovered.errors)
+}
 
+/// Load the compile-time embedded `core` mod directly, usable in sandboxed Web/mobile/macOS targets.
+pub fn load_embedded_core() -> Result<(ContentRegistry, ModValidationReport), ContentErrors> {
+    let mut loader = ContentLoader::new();
+    loader.add_embedded_core();
+    let reg = loader.finish()?;
+    let report = ModValidationReport {
+        loaded_mods: reg.manifests.clone(),
+        overrides: reg.overrides.clone(),
+        quarantined_mods: Vec::new(),
+        errors: Vec::new(),
+    };
+    Ok((reg, report))
+}
+
+/// Load `mods/` from disk when `mods/core/mod.toml` exists; otherwise fall back to the
+/// compile-time embedded `core` mod and resiliently layer any external user mods found under `root`.
+pub fn load_mods_dir_or_embedded(root: &Path) -> Result<(ContentRegistry, ModValidationReport), ContentErrors> {
+    if !root.as_os_str().is_empty() && root.join(CORE_MOD).join("mod.toml").is_file() {
+        return load_mods_dir_resilient(root);
+    }
+    if root.as_os_str().is_empty() || !root.is_dir() {
+        return load_embedded_core();
+    }
+    let Ok(discovered) = discover_and_order_mods(root, true) else {
+        return load_embedded_core();
+    };
+    accept_mods_resilient(None, discovered.ordered, discovered.quarantined, discovered.errors)
+}
+
+fn accept_mods_resilient(
+    core_dir_entry: Option<(ModManifest, std::path::PathBuf)>,
+    user_mods: Vec<(ModManifest, std::path::PathBuf)>,
+    quarantined_mods: Vec<String>,
+    errors: Vec<ContentError>,
+) -> Result<(ContentRegistry, ModValidationReport), ContentErrors> {
     let load_subset = |mods: &[(ModManifest, std::path::PathBuf)]| -> Result<ContentRegistry, ContentErrors> {
         let mut loader = ContentLoader::new();
+        if let Some((cm, cp)) = &core_dir_entry {
+            loader.load_single_mod_dir(cm, cp);
+        } else {
+            loader.add_embedded_core();
+        }
         for (m, p) in mods {
             loader.load_single_mod_dir(m, p);
         }
         loader.finish()
     };
 
-    let mut accepted = vec![discovered.ordered[core_idx].clone()];
+    let mut accepted: Vec<(ModManifest, std::path::PathBuf)> = Vec::new();
     let mut accepted_ids: BTreeSet<String> = BTreeSet::from([CORE_MOD.to_string()]);
     let mut current_reg = load_subset(&accepted)?;
 
     let mut report = ModValidationReport {
-        quarantined_mods: discovered.quarantined,
-        errors: discovered.errors,
+        quarantined_mods,
+        errors,
         ..Default::default()
     };
 
-    for (manifest, path) in discovered.ordered {
-        if manifest.id == CORE_MOD {
-            continue;
-        }
+    for (manifest, path) in user_mods {
         if let Some(missing) = manifest.dependencies.iter().find(|d| !accepted_ids.contains(*d)) {
             report.quarantined_mods.push(manifest.id.clone());
             report.errors.push(ContentError::new(

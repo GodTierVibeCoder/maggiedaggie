@@ -207,3 +207,25 @@ family = ["lin"]
     assert!(text.contains("unknown part `missing`"), "{text}");
     assert!(text.contains("unclosed"), "{text}");
 }
+
+#[test]
+fn embedded_core_matches_disk_core_mod() {
+    let disk_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+    let disk = load_mods_dir(&disk_dir).unwrap();
+    let (emb, report) = sim_core::content::load_embedded_core().unwrap();
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert!(report.quarantined_mods.is_empty());
+    assert_eq!(emb.items.len(), disk.items.len());
+    assert_eq!(emb.creatures.len(), disk.creatures.len());
+    assert_eq!(emb.biomes.len(), disk.biomes.len());
+    assert_eq!(emb.furniture.len(), disk.furniture.len());
+    assert_eq!(emb.recipes.len(), disk.recipes.len());
+    assert_eq!(emb.spirit_roots.len(), disk.spirit_roots.len());
+    assert_eq!(emb.physiques.len(), disk.physiques.len());
+    assert_eq!(emb.scenarios.len(), disk.scenarios.len());
+
+    let (fallback, fb_report) =
+        sim_core::content::load_mods_dir_or_embedded(std::path::Path::new("__nonexistent_wasm_sandbox__")).unwrap();
+    assert!(fb_report.errors.is_empty());
+    assert_eq!(fallback.items.len(), emb.items.len());
+}

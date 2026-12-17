@@ -9,6 +9,10 @@ use sim_core::content::{CORE_MOD, Rgb8};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+mod embedded_sprites {
+    include!(concat!(env!("OUT_DIR"), "/embedded_sprites.rs"));
+}
+
 /// A sprite stored as palette slots (`None` = transparent).
 #[derive(Debug, Clone)]
 pub struct IndexedSprite {
@@ -25,9 +29,30 @@ pub struct SpriteIndexLibrary {
 }
 
 impl SpriteIndexLibrary {
-    /// Load every mod's sprites (`core` first, then alphabetical; later mods override).
-    pub fn load(mods_dir: &Path, reference: &[Rgb8]) -> Self {
+    /// Decode compile-time embedded `mods/core/sprites/*.png` directly into palette indices.
+    pub fn load_embedded(reference: &[Rgb8]) -> Self {
         let mut library = Self::default();
+        for &(key, bytes) in embedded_sprites::EMBEDDED_CORE_SPRITES {
+            match image::load_from_memory_with_format(bytes, image::ImageFormat::Png) {
+                Ok(img) => {
+                    let rgba = img.to_rgba8();
+                    let pixels = rgba.pixels().map(|p| quantize(p.0, reference)).collect();
+                    library
+                        .sources
+                        .insert(key.to_string(), IndexedSprite { width: rgba.width(), height: rgba.height(), pixels });
+                }
+                Err(e) => library.problems.push(format!("embedded sprites/{key}.png: {e}")),
+            }
+        }
+        library
+    }
+
+    /// Load every mod's sprites (`embedded core` baseline, overlaid by disk `core` then alphabetical user mods).
+    pub fn load(mods_dir: &Path, reference: &[Rgb8]) -> Self {
+        let mut library = Self::load_embedded(reference);
+        if mods_dir.as_os_str().is_empty() {
+            return library;
+        }
         let Ok(entries) = std::fs::read_dir(mods_dir) else { return library };
         let mut mods: Vec<(String, std::path::PathBuf)> = entries
             .filter_map(Result::ok)

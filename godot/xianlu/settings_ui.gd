@@ -28,10 +28,15 @@ var hp_chk: CheckButton
 var bar_chk: CheckButton
 var hover_chk: CheckButton
 var perma_chk: CheckButton
+var export_save_btn: Button
+var import_save_btn: Button
+var save_status_lbl: Label
 var close_btn: Button
 var labels: Array[Label] = []
 
 var _on_changed: Callable
+var _on_export_save: Callable
+var _on_import_save: Callable
 var _zoom_count := 5
 
 
@@ -178,12 +183,39 @@ func build(_ui_layer: CanvasLayer, theme, zoom_steps: Array, on_changed: Callabl
 	)
 	svbox.add_child(perma_chk)
 
+	var r_backup := _make_row(svbox, theme, "Save Backup:")
+	var bhbox := HBoxContainer.new()
+	bhbox.add_theme_constant_override("separation", 8)
+	r_backup.add_child(bhbox)
+	export_save_btn = theme.make_button("Export Save JSON", 13, false)
+	export_save_btn.pressed.connect(func() -> void:
+		if _on_export_save.is_valid() and save_status_lbl != null:
+			save_status_lbl.text = str(_on_export_save.call())
+	)
+	bhbox.add_child(export_save_btn)
+	import_save_btn = theme.make_button("Import Clipboard", 13, false)
+	import_save_btn.pressed.connect(func() -> void:
+		if _on_import_save.is_valid() and save_status_lbl != null:
+			save_status_lbl.text = str(_on_import_save.call())
+	)
+	bhbox.add_child(import_save_btn)
+
+	save_status_lbl = theme.make_label(12)
+	save_status_lbl.text = "Saves use user:// (IndexedDB in Browser); export JSON anytime to back up."
+	save_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	svbox.add_child(save_status_lbl)
+
 	var sfoot := HBoxContainer.new()
 	sfoot.alignment = BoxContainer.ALIGNMENT_END
 	svbox.add_child(sfoot)
 	close_btn = theme.make_button("Done (Esc)", 15, true)
 	close_btn.pressed.connect(func() -> void: panel.visible = false)
 	sfoot.add_child(close_btn)
+
+
+func set_save_callbacks(on_export: Callable, on_import: Callable) -> void:
+	_on_export_save = on_export
+	_on_import_save = on_import
 
 
 func _make_row(parent: VBoxContainer, theme, caption: String) -> HBoxContainer:
@@ -221,4 +253,10 @@ func retheme(theme, bg_col: Color, panel_col: Color, hi_col: Color, text_col: Co
 		l.add_theme_color_override("font_color", text_col)
 	for chk in [hp_chk, bar_chk, hover_chk, perma_chk]:
 		chk.add_theme_color_override("font_color", text_col)
+	if save_status_lbl != null:
+		save_status_lbl.add_theme_color_override("font_color", dim_col)
+	if export_save_btn != null:
+		theme.restyle_button(export_save_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
+	if import_save_btn != null:
+		theme.restyle_button(import_save_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
 	theme.restyle_button(close_btn, bg_col, panel_col, hi_col, text_col, dim_col, true)

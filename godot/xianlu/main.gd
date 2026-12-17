@@ -115,8 +115,11 @@ func _ready() -> void:
 			mods_dir = packaged_mods
 		elif DirAccess.dir_exists_absolute(exe_mods.path_join("core")):
 			mods_dir = exe_mods
-		else:
+		elif DirAccess.dir_exists_absolute(dev_mods.path_join("core")):
 			mods_dir = dev_mods
+		else:
+			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://mods"))
+			mods_dir = ProjectSettings.globalize_path("user://mods")
 
 	theme = UiThemeScript.new()
 	settings_ui = $UiLayer/SettingsModal
@@ -127,6 +130,16 @@ func _ready() -> void:
 	_apply_settings(false, true)
 
 	sim = XianluSim.new()
+	var use_sandbox_saves := (
+		OS.has_feature("web")
+		or OS.has_feature("android")
+		or OS.has_feature("ios")
+		or OS.has_feature("macos")
+		or not DirAccess.dir_exists_absolute(mods_dir.path_join("core"))
+	)
+	if use_sandbox_saves:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://saves"))
+		sim.set_save_path(ProjectSettings.globalize_path("user://saves/quicksave.json"))
 	map_renderer.sim = sim
 	title_char_ui.sim = sim
 	title_char_ui.mods_dir = mods_dir
@@ -202,6 +215,7 @@ func _build_scene_modules() -> void:
 	settings_ui.build(ui_layer, theme, map_renderer.ZOOM_STEPS, func(update_zoom: bool) -> void:
 		_apply_settings(true, update_zoom)
 	)
+	settings_ui.set_save_callbacks(_export_save_backup, _import_save_backup)
 	ui_layer.move_child(status_ui, 1)
 	ui_layer.move_child(settings_ui, -1)
 
@@ -294,6 +308,52 @@ func _enter_playing() -> void:
 	_refresh()
 
 
+func _flush_web_quicksave(json_text: String) -> void:
+	if json_text == "" or not OS.has_feature("web"):
+		return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://saves"))
+	var f := FileAccess.open("user://saves/quicksave.json", FileAccess.WRITE)
+	if f != null:
+		f.store_string(json_text)
+		f.close()
+
+
+func _export_save_backup() -> String:
+	if sim == null:
+		return "Simulation not ready."
+	var json_text: String = sim.export_save_json(mods_dir)
+	if json_text == "":
+		return "No live run or quicksave to export yet."
+	DisplayServer.clipboard_set(json_text)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://saves"))
+	var f := FileAccess.open("user://saves/xianlu_backup.json", FileAccess.WRITE)
+	if f != null:
+		f.store_string(json_text)
+		f.close()
+	if OS.has_feature("web"):
+		JavaScriptBridge.download_buffer(json_text.to_utf8_buffer(), "xianlu_save.json", "application/json")
+		return "Downloaded xianlu_save.json & copied JSON to clipboard."
+	return "Copied save JSON to clipboard & wrote user://saves/xianlu_backup.json."
+
+
+func _import_save_backup() -> String:
+	if sim == null:
+		return "Simulation not ready."
+	var clip := DisplayServer.clipboard_get().strip_edges()
+	if clip == "":
+		return "Clipboard is empty — copy a Xianlu save JSON first."
+	var res: Dictionary = sim.import_save_json(mods_dir, clip)
+	var ok := bool(res.get("ok", false))
+	var msg := str(res.get("message", "Import failed."))
+	if ok:
+		_flush_web_quicksave(clip)
+		if screen_mode == ScreenMode.PLAYING:
+			_refresh()
+		else:
+			title_char_ui.show_title()
+	return msg
+
+
 func _on_toolbar_action(action: String) -> void:
 	if action == "settings":
 		_open_settings()
@@ -303,6 +363,8 @@ func _on_toolbar_action(action: String) -> void:
 		return
 	if sim != null:
 		sim.trigger_ui_action(action)
+		if action == "save":
+			_flush_web_quicksave(sim.export_save_json(mods_dir))
 		_refresh()
 
 
@@ -443,3 +505,5 @@ func _unhandled_input(event: InputEvent) -> void:
 			hold_timer = 0.0
 			repeat_timer = 0.0
 		sim.key_input(key, event.shift_pressed)
+		if key == KEY_F2:
+			_flush_web_quicksave(sim.export_save_json(mods_dir))

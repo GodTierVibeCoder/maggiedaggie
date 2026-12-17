@@ -18,7 +18,7 @@ use sim_core::portrait::PortraitOverride;
 use sim_core::rng::SimRng;
 use sim_core::species::PlayableSpecies;
 use sim_core::{CharacterSpec, GridPos, SaveGame, Tile, WorldConfig, character_backgrounds};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 struct XianluExtension;
 
@@ -61,6 +61,7 @@ pub struct XianluSim {
     fe: Option<Frontend>,
     preloaded: Option<PreloadedMods>,
     weaver: Option<HistoryWeaverPreview>,
+    save_path_override: Option<PathBuf>,
     #[base]
     base: Base<RefCounted>,
 }
@@ -68,7 +69,7 @@ pub struct XianluSim {
 #[godot_api]
 impl IRefCounted for XianluSim {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { fe: None, preloaded: None, weaver: None, base }
+        Self { fe: None, preloaded: None, weaver: None, save_path_override: None, base }
     }
 }
 
@@ -345,7 +346,8 @@ impl XianluSim {
         let needs_load = self.preloaded.as_ref().is_none_or(|p| p.mods_dir != mods_dir);
         if needs_load {
             let path = Path::new(mods_dir);
-            let (content, mod_report) = sim_core::content::load_mods_dir_resilient(path).map_err(|e| e.to_string())?;
+            let (content, mod_report) =
+                sim_core::content::load_mods_dir_or_embedded(path).map_err(|e| e.to_string())?;
             let sprites = match content.palettes.get(REFERENCE_PALETTE) {
                 Some(reference) => SpriteIndexLibrary::load(path, &reference.colors),
                 None => SpriteIndexLibrary::default(),
@@ -358,6 +360,102 @@ impl XianluSim {
             });
         }
         Ok(self.preloaded.as_ref().expect("preloaded just populated"))
+    }
+
+    fn resolved_save_path(&self, mods_str: &str) -> PathBuf {
+        self.save_path_override
+            .clone()
+            .unwrap_or_else(|| default_save_path(Path::new(mods_str)))
+    }
+
+    #[func]
+    fn set_save_path(&mut self, save_path: GString) {
+        let trimmed = save_path.to_string();
+        let pb = (!trimmed.trim().is_empty()).then(|| PathBuf::from(trimmed.trim()));
+        if let (Some(fe), Some(path)) = (self.fe.as_mut(), pb.as_ref()) {
+            fe.game.save_path = path.clone();
+        }
+        self.save_path_override = pb;
+    }
+
+    #[func]
+    fn export_save_json(&mut self, mods_dir: GString) -> GString {
+        if let Some(fe) = self.fe.as_mut()
+            && let Ok(json) = fe.game.export_save_json()
+        {
+            return GString::from(json.as_str());
+        }
+        let path = self.resolved_save_path(&mods_dir.to_string());
+        if path.exists()
+            && let Ok(raw) = std::fs::read_to_string(&path)
+            && SaveGame::from_json(&raw).is_ok()
+        {
+            return GString::from(raw.as_str());
+        }
+        GString::new()
+    }
+
+    #[func]
+    fn import_save_json(&mut self, mods_dir: GString, json_text: GString) -> Dictionary {
+        let mut out = Dictionary::new();
+        let mods_str = mods_dir.to_string();
+        if let Err(e) = self.ensure_preloaded(&mods_str) {
+            out.set("ok", false);
+            out.set("message", GString::from(e.as_str()));
+            return out;
+        }
+        let save_path = self.resolved_save_path(&mods_str);
+        let raw = json_text.to_string();
+        if let Some(fe) = self.fe.as_mut() {
+            fe.game.save_path = save_path;
+            match fe.game.import_save_json(&raw) {
+                Ok(msg) => {
+                    fe.reset_to_gameplay();
+                    out.set("ok", true);
+                    out.set("message", GString::from(msg.as_str()));
+                }
+                Err(e) => {
+                    out.set("ok", false);
+                    out.set("message", GString::from(e.as_str()));
+                }
+            }
+            return out;
+        }
+
+        let pre = self.preloaded.as_ref().expect("preloaded");
+        let save = match SaveGame::from_json(&raw) {
+            Ok(s) => s,
+            Err(e) => {
+                out.set("ok", false);
+                out.set("message", GString::from(format!("Invalid save JSON: {e}").as_str()));
+                return out;
+            }
+        };
+        if let Err(e) = sim_core::Simulation::load(pre.content.clone(), &save) {
+            out.set("ok", false);
+            out.set("message", GString::from(format!("Incompatible save data: {e}").as_str()));
+            return out;
+        }
+        if let Some(parent) = save_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Err(e) = save.write_to(&save_path) {
+            out.set("ok", false);
+            out.set("message", GString::from(format!("Could not write quicksave: {e}").as_str()));
+            return out;
+        }
+        let pname = save
+            .entities
+            .iter()
+            .find(|e| e.player || e.commander_cursor)
+            .and_then(|e| e.name.as_deref())
+            .unwrap_or("Wanderer");
+        let msg = format!("Imported {pname} · Turn {} · {} into quicksave slot.", save.ticks, save.zone_name);
+        out.set("ok", true);
+        out.set("message", GString::from(msg.as_str()));
+        out
     }
 
     #[func]
@@ -385,7 +483,7 @@ impl XianluSim {
         d.set("mod_count", pre.mod_report.loaded_mods.len() as i64);
         d.set("mod_errors", pre.mod_report.errors.len() as i64);
 
-        let save_path = default_save_path(Path::new(&mods_str));
+        let save_path = self.resolved_save_path(&mods_str);
         let mut has_quicksave = false;
         let mut quicksave_summary = String::new();
         if save_path.exists()
@@ -921,7 +1019,7 @@ impl XianluSim {
             continent_size,
             history_years,
         };
-        let save_path = default_save_path(Path::new(&mods_str));
+        let save_path = self.resolved_save_path(&mods_str);
         match Frontend::from_preloaded(
             pre.content.clone(),
             pre.mod_report.clone(),
@@ -959,7 +1057,7 @@ impl XianluSim {
         let biome_str = biome.to_string();
         let biome_override = (!biome_str.is_empty()).then_some(biome_str);
         let config = WorldConfig { seed: seed as u64, biome: biome_override, ..Default::default() };
-        let save_path = default_save_path(Path::new(&mods_str));
+        let save_path = self.resolved_save_path(&mods_str);
         match Frontend::from_preloaded(
             pre.content.clone(),
             pre.mod_report.clone(),

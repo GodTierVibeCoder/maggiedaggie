@@ -123,8 +123,48 @@ impl Game {
         if self.outcome == AdvanceOutcome::PlayerDead {
             return Err("The dead cannot save.".to_string());
         }
+        if let Some(parent) = self.save_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let _ = std::fs::create_dir_all(parent);
+        }
         self.sim.save().write_to(&self.save_path).map_err(|e| e.to_string())?;
         Ok(format!("Saved to {}.", self.save_path.display()))
+    }
+
+    /// Serialize the live run into JSON for clipboard backup or Web download.
+    pub fn export_save_json(&mut self) -> Result<String, String> {
+        if self.outcome == AdvanceOutcome::PlayerDead {
+            return Err("The dead cannot export a save.".to_string());
+        }
+        Ok(self.sim.save().to_json())
+    }
+
+    /// Validate and load a save JSON string into the live session and quicksave slot.
+    pub fn import_save_json(&mut self, json: &str) -> Result<String, String> {
+        let save = SaveGame::from_json(json).map_err(|e| e.to_string())?;
+        let mut sim = Simulation::load(self.content.clone(), &save).map_err(|e| e.to_string())?;
+        if !self.save_path.as_os_str().is_empty() {
+            if let Some(parent) = self.save_path.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = save.write_to(&self.save_path);
+        }
+        let pname = save
+            .entities
+            .iter()
+            .find(|e| e.player || e.commander_cursor)
+            .and_then(|e| e.name.as_deref())
+            .unwrap_or("Wanderer")
+            .to_string();
+        self.outcome = sim.advance_until_input();
+        self.sim = sim;
+        self.seed = save.seed;
+        self.generation += 1;
+        self.revision += 1;
+        Ok(format!("Imported {pname} · Turn {} · {}.", save.ticks, save.zone_name))
     }
 
     /// Replace the current game with the quicksave.

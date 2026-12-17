@@ -110,7 +110,8 @@ impl Frontend {
         load_quicksave: bool,
         open_profile: bool,
     ) -> Result<Self, String> {
-        let (content, mod_report) = sim_core::content::load_mods_dir_resilient(mods_dir).map_err(|e| e.to_string())?;
+        let (content, mod_report) =
+            sim_core::content::load_mods_dir_or_embedded(mods_dir).map_err(|e| e.to_string())?;
         let sprites = match content.palettes.get(REFERENCE_PALETTE) {
             Some(reference) => SpriteIndexLibrary::load(mods_dir, &reference.colors),
             None => SpriteIndexLibrary::default(),
@@ -1220,6 +1221,14 @@ impl Frontend {
         }
         self.sync_generation();
         self.record_turn_cues(prev_pos);
+    }
+
+    /// Clear open menus/modals back to live map input after an external save import.
+    pub fn reset_to_gameplay(&mut self) {
+        self.ui.mode = InputMode::Normal;
+        self.ui.menu = None;
+        self.sync_generation();
+        self.ui.revision += 1;
     }
 }
 

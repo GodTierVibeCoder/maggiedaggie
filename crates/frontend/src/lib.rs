@@ -178,4 +178,30 @@ mod tests {
         fe.trigger_action("save");
         assert!(fe.ui_revision() > ow_rev);
     }
+
+    #[test]
+    fn embedded_core_sprites_and_save_json_export_import_work_without_mods_folder() {
+        let mut fe = Frontend::load(
+            std::path::Path::new("__nonexistent_wasm_sandbox__"),
+            777,
+            None,
+            false,
+            false,
+            false,
+        )
+        .expect("embedded core mods & sprites should load without disk mods folder");
+        assert!(fe.sprites.len() >= 200, "got {} sprites", fe.sprites.len());
+        assert!(fe.sprites.problems.is_empty(), "{:?}", fe.sprites.problems);
+
+        let before_hash = fe.game.sim.state_hash();
+        let json = fe.game.export_save_json().expect("export save json");
+        assert!(json.contains("\"seed\""));
+
+        assert!(fe.game.import_save_json("{broken").is_err());
+        assert_eq!(fe.game.sim.state_hash(), before_hash);
+
+        let summary = fe.game.import_save_json(&json).expect("import valid save json");
+        assert!(summary.contains("Imported"));
+        assert_eq!(fe.game.sim.state_hash(), before_hash);
+    }
 }

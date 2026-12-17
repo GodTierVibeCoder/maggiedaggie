@@ -1,0 +1,255 @@
+name: Multi-Platform Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_TEMPLATE_DIR: 4.8.stable
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Workspace Tests & Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  build-web:
+    name: Browser HTML5 (WebGL2 + WASM nothreads)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: wasm32-unknown-emscripten
+          components: rust-src
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.64
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: web
+      - name: Build godot_bridge WebAssembly (nothreads)
+        env:
+          RUSTFLAGS: "-C link-args=-sSIDE_MODULE=2"
+        run: |
+          cargo +nightly build -Zbuild-std --target wasm32-unknown-emscripten --release -p godot_bridge --features web-nothreads
+          mkdir -p godot/xianlu/bin
+          cp target/wasm32-unknown-emscripten/release/godot_bridge.wasm godot/xianlu/bin/godot_bridge.nothreads.wasm
+      - name: Install Godot ${{ env.GODOT_VERSION }} & Export Templates
+        run: |
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          curl -sSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q -j templates.tpz "templates/*" -d "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+      - name: Export Web HTML5 Package
+        run: |
+          mkdir -p dist/web
+          sed -i '/\[autoload\]/,/^$/d;/\[editor_plugins\]/,/^$/d' godot/xianlu/project.godot
+          /tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path godot/xianlu --export-release "Web" ../../dist/web/index.html
+          cp docs/ROADMAP_PUBLIC.md dist/web/ROADMAP.md
+          cp docs/PLAYING.md dist/web/PLAYING.md
+          (cd dist/web && zip -r ../xianlu-web-itch.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xianlu-web-itch
+          path: dist/xianlu-web-itch.zip
+
+  build-linux:
+    name: Linux & Steam Deck (x86_64)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux
+      - run: cargo build --release -p godot_bridge
+      - name: Package Portable Linux Release
+        run: |
+          mkdir -p /tmp/tpl dist/xianlu-linux/scenes
+          curl -sSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q -j templates.tpz "templates/linux_release.x86_64" -d /tmp/tpl
+          cp /tmp/tpl/linux_release.x86_64 dist/xianlu-linux/xianlu.x86_64
+          chmod +x dist/xianlu-linux/xianlu.x86_64
+          cp target/release/libgodot_bridge.so dist/xianlu-linux/libgodot_bridge.so
+          cp godot/xianlu/*.gd godot/xianlu/main.tscn godot/xianlu/palette.gdshader godot/xianlu/icon.* dist/xianlu-linux/
+          cp godot/xianlu/scenes/*.tscn dist/xianlu-linux/scenes/
+          sed '/\[autoload\]/,/^$/d;/\[editor_plugins\]/,/^$/d' godot/xianlu/project.godot > dist/xianlu-linux/project.godot
+          cat > dist/xianlu-linux/xianlu.gdextension <<'EOF'
+          [configuration]
+          entry_symbol = "gdext_rust_init"
+          compatibility_minimum = 4.1
+          reloadable = false
+
+          [libraries]
+          linux.debug.x86_64 = "res://libgodot_bridge.so"
+          linux.release.x86_64 = "res://libgodot_bridge.so"
+          EOF
+          mkdir -p dist/xianlu-linux/.godot
+          printf 'res://xianlu.gdextension\n' > dist/xianlu-linux/.godot/extension_list.cfg
+          cp -r mods dist/xianlu-linux/mods
+          cp docs/ROADMAP_PUBLIC.md dist/xianlu-linux/ROADMAP.md
+          cp docs/PLAYING.md dist/xianlu-linux/PLAYING.md
+          cp docs/ITCH_README.txt dist/xianlu-linux/README.txt
+          tar -czf dist/xianlu-linux-x86_64.tar.gz -C dist xianlu-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xianlu-linux-x86_64
+          path: dist/xianlu-linux-x86_64.tar.gz
+
+  build-macos:
+    name: macOS Universal (Apple Silicon + Intel)
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos
+      - name: Build Universal macOS dylib
+        run: |
+          cargo build --release --target aarch64-apple-darwin -p godot_bridge
+          cargo build --release --target x86_64-apple-darwin -p godot_bridge
+          mkdir -p godot/xianlu/bin
+          lipo -create \
+            target/aarch64-apple-darwin/release/libgodot_bridge.dylib \
+            target/x86_64-apple-darwin/release/libgodot_bridge.dylib \
+            -output godot/xianlu/bin/libgodot_bridge.macos.universal.dylib
+      - name: Install Godot ${{ env.GODOT_VERSION }} & Export Universal App
+        run: |
+          curl -sSL -o godot_macos.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_macos.universal.zip"
+          unzip -q godot_macos.zip -d /tmp/godot_mac
+          mkdir -p "$HOME/Library/Application Support/Godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          curl -sSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q -j templates.tpz "templates/*" -d "$HOME/Library/Application Support/Godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          mkdir -p dist/macos
+          python3 -c '
+          import pathlib, re
+          p = pathlib.Path("godot/xianlu/project.godot")
+          s = re.sub(r"\[autoload\][\s\S]*?(?=\n\[|\Z)", "", p.read_text())
+          s = re.sub(r"\[editor_plugins\][\s\S]*?(?=\n\[|\Z)", "", s)
+          p.write_text(s)
+          '
+          /tmp/godot_mac/Godot.app/Contents/MacOS/Godot --headless --path godot/xianlu --export-release "macOS" ../../dist/macos/Xianlu.app
+          codesign --force --deep --sign - dist/macos/Xianlu.app
+          cp docs/ROADMAP_PUBLIC.md dist/macos/ROADMAP.md
+          cp docs/PLAYING.md dist/macos/PLAYING.md
+          (cd dist/macos && zip -ry ../xianlu-macos-universal.zip Xianlu.app ROADMAP.md PLAYING.md)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xianlu-macos-universal
+          path: dist/xianlu-macos-universal.zip
+
+  build-android:
+    name: Android APK (arm64 + x86_64)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+      - name: Install Android NDK & cargo-ndk
+        run: |
+          sdkmanager "ndk;26.3.11579264"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> $GITHUB_ENV
+          cargo install cargo-ndk --locked
+      - name: Build Android Shared Libraries
+        run: |
+          mkdir -p godot/xianlu/bin
+          cargo ndk -t arm64-v8a -p 24 build --release -p godot_bridge
+          cargo ndk -t x86_64 -p 24 build --release -p godot_bridge
+          cp target/aarch64-linux-android/release/libgodot_bridge.so godot/xianlu/bin/libgodot_bridge.android.arm64.so
+          cp target/x86_64-linux-android/release/libgodot_bridge.so godot/xianlu/bin/libgodot_bridge.android.x86_64.so
+      - name: Install Godot ${{ env.GODOT_VERSION }} & Export Android APK
+        run: |
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          curl -sSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q -j templates.tpz "templates/*" -d "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          keytool -genkey -v -keystore /tmp/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<'EOF'
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/debug_keystore = "/tmp/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          mkdir -p dist/android
+          sed -i '/\[autoload\]/,/^$/d;/\[editor_plugins\]/,/^$/d' godot/xianlu/project.godot
+          /tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path godot/xianlu --export-release "Android" ../../dist/android/xianlu-android-arm64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xianlu-android-apk
+          path: dist/android/xianlu-android-arm64.apk
+
+  build-windows:
+    name: Windows x86_64
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows
+      - name: Download Godot ${{ env.GODOT_VERSION }} & Build Itch Zip
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_win64.exe.zip" -OutFile godot_win.zip
+          Expand-Archive godot_win.zip -DestinationPath C:\godot_bin
+          $tplDir = Join-Path $env:APPDATA "Godot\export_templates\${{ env.GODOT_TEMPLATE_DIR }}"
+          New-Item -ItemType Directory -Force -Path $tplDir | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_export_templates.tpz" -OutFile templates.zip
+          Expand-Archive templates.zip -DestinationPath C:\godot_tpl
+          Copy-Item C:\godot_tpl\templates\* $tplDir -Force
+          powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -GodotExe "C:\godot_bin\Godot_v${{ env.GODOT_VERSION }}_win64.exe" -Itch -NoShortcut
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xianlu-win64-alpha
+          path: dist/xianlu-win64-alpha.zip
+
+  github-release:
+    name: Publish Multi-Platform GitHub Release
+    needs: [build-web, build-linux, build-macos, build-android, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/**/*
+          generate_release_notes: true

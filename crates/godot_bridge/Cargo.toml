@@ -7,6 +7,11 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+default = []
+web-nothreads = ["godot/experimental-wasm", "godot/experimental-wasm-nothreads"]
+web-threads = ["godot/experimental-wasm"]
+
 [dependencies]
 godot.workspace = true
 sim_core.workspace = true

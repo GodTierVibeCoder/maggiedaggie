@@ -11,7 +11,7 @@ license = "MIT OR Apache-2.0"
 godot = { version = "0.2", default-features = false, features = ["lazy-function-tables"] }
 sim_core = { path = "crates/sim_core" }
 frontend = { path = "crates/frontend" }
-bevy_ecs = "0.20"
+bevy_ecs = { version = "0.20", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 rand_chacha = "0.10"
