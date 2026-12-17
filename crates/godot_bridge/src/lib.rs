@@ -62,6 +62,7 @@ pub struct XianluSim {
     preloaded: Option<PreloadedMods>,
     weaver: Option<HistoryWeaverPreview>,
     save_path_override: Option<PathBuf>,
+    vi_keys_override: bool,
     #[base]
     base: Base<RefCounted>,
 }
@@ -69,7 +70,7 @@ pub struct XianluSim {
 #[godot_api]
 impl IRefCounted for XianluSim {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { fe: None, preloaded: None, weaver: None, save_path_override: None, base }
+        Self { fe: None, preloaded: None, weaver: None, save_path_override: None, vi_keys_override: false, base }
     }
 }
 
@@ -376,6 +377,15 @@ impl XianluSim {
             fe.game.save_path = path.clone();
         }
         self.save_path_override = pb;
+    }
+
+    #[func]
+    fn set_vi_keys(&mut self, enabled: bool) {
+        self.vi_keys_override = enabled;
+        if let Some(fe) = self.fe.as_mut() {
+            fe.ui.vi_keys = enabled;
+            fe.ui.revision = fe.ui.revision.saturating_add(1);
+        }
     }
 
     #[func]
@@ -1030,7 +1040,8 @@ impl XianluSim {
             load_quicksave,
             false,
         ) {
-            Ok(fe) => {
+            Ok(mut fe) => {
+                fe.ui.vi_keys = self.vi_keys_override;
                 self.fe = Some(fe);
                 GString::new()
             }
@@ -1068,7 +1079,8 @@ impl XianluSim {
             load_quicksave,
             open_profile,
         ) {
-            Ok(fe) => {
+            Ok(mut fe) => {
+                fe.ui.vi_keys = self.vi_keys_override;
                 self.fe = Some(fe);
                 GString::new()
             }

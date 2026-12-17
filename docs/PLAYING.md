@@ -16,7 +16,7 @@ From the **Title Screen** (`仙 路 · XIANLU`) you can:
 
 | Action | Keys | Mouse / Toolbar |
 |---|---|---|
-| Move / attack | `WASD+QEZC`, arrows, `hjklyubn`, numpad | Left-click tile to walk; Right-click tile for menu |
+| Move / attack | `WASD+QEZC`, arrows, numpad (optional `hjklyubn` Vi-keys toggle in Settings) | Left-click tile to walk; Right-click tile for menu |
 | Wait | `.` or `Space` | Own tile → Wait a turn |
 | Pick up | `g` or `,` | Own tile → Pick up … |
 | Inventory & Relics | `i` (`a-z` picks item, `PgUp`/`PgDn` pages) | `[Inv (i)]` button; Refine/Inscribe/Socket/Blood-Bind in item menu |
@@ -26,6 +26,7 @@ From the **Title Screen** (`仙 路 · XIANLU`) you can:
 | Techniques 1–9 | `1`–`9` then aim (`Tab` cycles targets) | Left-click to cast; Right-click / `Esc` cancels |
 | Crafting & Alchemy | `r` (pills, forging, arrays, herbs, puppets, beast taming) | `[Craft (r)]` button |
 | Family, Romance & Succession | `t` | `[Clan (t)]` button; Right-click adjacent NPC to court, swear bonds, marry |
+| Quest Journal & Contracts | `j` (or `Shift+J`) | `[Quests (j)]` button |
 | Jianghu Overworld / Chronicles | `Tab` / `F7` | `[Overworld (Tab)]` / `[Chronicles (F7)]` buttons |
 | Sect Mode (Colony) | `F6` (Right-click tiles to designate facilities) | `[Sect (F6)]` button |
 | Heavenly Court & Planes | `]` (Tribulation Ascension, Celestial Exam, Offices, Edicts) | `[Court (])]` button |

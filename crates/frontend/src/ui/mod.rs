@@ -375,6 +375,7 @@ pub struct UiState {
     pub profile_tab: usize,
     pub chronicles_tab: usize,
     pub feng_shui_overlay: bool,
+    pub vi_keys: bool,
     pub victory_dismissed: bool,
     pub revision: u64,
     pub last_window: (f32, f32),
@@ -395,6 +396,7 @@ impl Default for UiState {
             profile_tab: 0,
             chronicles_tab: 0,
             feng_shui_overlay: false,
+            vi_keys: false,
             victory_dismissed: false,
             revision: 0,
             last_window: (1280.0, 720.0),
@@ -409,7 +411,15 @@ impl UiState {
         let next_rev = self.revision.saturating_add(1);
         let last_window = self.last_window;
         let fs_overlay = self.feng_shui_overlay;
-        *self = Self { info, revision: next_rev, last_window, feng_shui_overlay: fs_overlay, ..Default::default() };
+        let vi_keys = self.vi_keys;
+        *self = Self {
+            info,
+            revision: next_rev,
+            last_window,
+            feng_shui_overlay: fs_overlay,
+            vi_keys,
+            ..Default::default()
+        };
     }
 }
 
@@ -492,7 +502,7 @@ pub struct ModalSnapshot {
     pub footer: String,
 }
 
-pub const HELP_NORMAL: &str = "Move: WASD+QEZC/arrows   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Overworld: Tab   Sect: F6   Court: ]   Chronicles: F7   Nemeses: F8   Controls: ?/F1   Esc: Menu";
+pub const HELP_NORMAL: &str = "Move: WASD+QEZC/arrows   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Quests: j   Family: t   Overworld: Tab   Sect: F6   Court: ]   Chronicles: F7   Nemeses: F8   Controls: ?/F1   Esc: Menu";
 pub const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 pub const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
 pub const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";

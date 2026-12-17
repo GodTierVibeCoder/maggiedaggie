@@ -8,15 +8,19 @@ extends Node2D
 
 const UiThemeScript = preload("res://ui_theme.gd")
 const REPEAT_DELAY := 0.24
-const DIR_KEYCODES := [
-	KEY_W, KEY_UP, KEY_K, KEY_KP_8,
-	KEY_S, KEY_DOWN, KEY_J, KEY_KP_2,
-	KEY_A, KEY_LEFT, KEY_H, KEY_KP_4,
-	KEY_D, KEY_RIGHT, KEY_L, KEY_KP_6,
-	KEY_Q, KEY_Y, KEY_KP_7,
-	KEY_E, KEY_U, KEY_KP_9,
-	KEY_Z, KEY_B, KEY_KP_1,
-	KEY_C, KEY_N, KEY_KP_3,
+const BASE_DIR_KEYCODES := [
+	KEY_W, KEY_UP, KEY_KP_8,
+	KEY_S, KEY_DOWN, KEY_KP_2,
+	KEY_A, KEY_LEFT, KEY_KP_4,
+	KEY_D, KEY_RIGHT, KEY_KP_6,
+	KEY_Q, KEY_KP_7,
+	KEY_E, KEY_KP_9,
+	KEY_Z, KEY_KP_1,
+	KEY_C, KEY_KP_3,
+]
+const VI_DIR_KEYCODES := [
+	KEY_K, KEY_J, KEY_H, KEY_L,
+	KEY_Y, KEY_U, KEY_B, KEY_N,
 ]
 
 enum ScreenMode { TITLE, CHAR_CREATE, PLAYING }
@@ -130,6 +134,7 @@ func _ready() -> void:
 	_apply_settings(false, true)
 
 	sim = XianluSim.new()
+	sim.set_vi_keys(bool(settings_ui.settings.get("vi_keys", false)))
 	var use_sandbox_saves := (
 		OS.has_feature("web")
 		or OS.has_feature("android")
@@ -241,6 +246,8 @@ func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
 		status_ui.set_toolbar_visible(bool(s.show_toolbar))
 		if not bool(s.show_hover_tooltip):
 			status_ui.set_hover_text("")
+	if sim != null:
+		sim.set_vi_keys(bool(s.get("vi_keys", false)))
 
 	if reapply_visuals:
 		drawn_ui_revision = -1
@@ -500,10 +507,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif key == KEY_EQUAL or key == KEY_KP_ADD:
 			map_renderer.step_zoom(1)
 			return
-		if DIR_KEYCODES.has(key):
+		if _is_dir_keycode(key):
 			held_dir_key = key
 			hold_timer = 0.0
 			repeat_timer = 0.0
 		sim.key_input(key, event.shift_pressed)
 		if key == KEY_F2:
 			_flush_web_quicksave(sim.export_save_json(mods_dir))
+
+
+func _is_dir_keycode(key: int) -> bool:
+	if BASE_DIR_KEYCODES.has(key):
+		return true
+	return settings_ui != null and bool(settings_ui.settings.get("vi_keys", false)) and VI_DIR_KEYCODES.has(key)

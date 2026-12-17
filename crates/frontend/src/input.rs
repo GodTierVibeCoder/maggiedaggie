@@ -28,15 +28,27 @@ pub enum Key {
 
 impl Key {
     pub fn direction(self) -> Option<Direction> {
+        self.direction_with_vi(false)
+    }
+
+    pub fn direction_with_vi(self, vi_keys: bool) -> Option<Direction> {
         match self {
-            Key::W | Key::Up | Key::K | Key::Kp8 => Some(Direction::N),
-            Key::S | Key::Down | Key::J | Key::Kp2 => Some(Direction::S),
-            Key::A | Key::Left | Key::H | Key::Kp4 => Some(Direction::W),
-            Key::D | Key::Right | Key::L | Key::Kp6 => Some(Direction::E),
-            Key::Q | Key::Y | Key::Kp7 => Some(Direction::NW),
-            Key::E | Key::U | Key::Kp9 => Some(Direction::NE),
-            Key::Z | Key::B | Key::Kp1 => Some(Direction::SW),
-            Key::C | Key::N | Key::Kp3 => Some(Direction::SE),
+            Key::W | Key::Up | Key::Kp8 => Some(Direction::N),
+            Key::S | Key::Down | Key::Kp2 => Some(Direction::S),
+            Key::A | Key::Left | Key::Kp4 => Some(Direction::W),
+            Key::D | Key::Right | Key::Kp6 => Some(Direction::E),
+            Key::Q | Key::Kp7 => Some(Direction::NW),
+            Key::E | Key::Kp9 => Some(Direction::NE),
+            Key::Z | Key::Kp1 => Some(Direction::SW),
+            Key::C | Key::Kp3 => Some(Direction::SE),
+            Key::K if vi_keys => Some(Direction::N),
+            Key::J if vi_keys => Some(Direction::S),
+            Key::H if vi_keys => Some(Direction::W),
+            Key::L if vi_keys => Some(Direction::E),
+            Key::Y if vi_keys => Some(Direction::NW),
+            Key::U if vi_keys => Some(Direction::NE),
+            Key::B if vi_keys => Some(Direction::SW),
+            Key::N if vi_keys => Some(Direction::SE),
             _ => None,
         }
     }
@@ -597,7 +609,7 @@ impl Frontend {
                 || (key == Key::BracketRight && kind == PanelKind::HeavenlyCourt)
                 || (key == Key::BracketLeft && kind == PanelKind::ModReport)
                 || (shift && key == Key::M && kind == PanelKind::WorldAtlas)
-                || (shift && key == Key::J && kind == PanelKind::QuestLog)
+                || (key == Key::J && (shift || !self.ui.vi_keys) && kind == PanelKind::QuestLog)
                 || (shift && key == Key::I && kind == PanelKind::ImperialCourt)
                 || (shift && key == Key::B && kind == PanelKind::AscensionPaths)
                 || (shift && key == Key::L && kind == PanelKind::TianjiScrolls)
@@ -643,7 +655,7 @@ impl Frontend {
             return;
         }
 
-        let dir = key.direction();
+        let dir = key.direction_with_vi(self.ui.vi_keys);
         match self.ui.mode {
             InputMode::Look => {
                 if key == Key::Escape {
@@ -682,7 +694,7 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::EnterLocalTile);
                 } else if shift && key == Key::Comma {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Ascend));
-                } else if shift && key == Key::J {
+                } else if key == Key::J && (shift || !self.ui.vi_keys) {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenQuestLog);
                 } else if shift && key == Key::I {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenImperialCourt);

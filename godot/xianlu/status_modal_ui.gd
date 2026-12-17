@@ -287,7 +287,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		["Map (Tab)", "overworld", false],
 		["Atlas (M)", "world_atlas", true],
 		["Sect (F6)", "sect", false],
-		["Quests (J)", "quests", false],
+		["Quests (j)", "quests", false],
 		["Empire (I)", "empire", false],
 		["Paths (B)", "body_soul", false],
 		["Scrolls (L)", "leaderboards", false],

@@ -442,12 +442,22 @@
         fe.handle_mouse_click(true, (10.0, 10.0), (0, 0), (1280.0, 800.0));
         assert_eq!(fe.ui.mode, InputMode::Normal);
 
-        // 3. QuestLog accepts quest via `[1]` hotkey and surfaces feedback inside the open modal.
-        fe.handle_key(Key::J, true);
+        // 3. Lowercase `j` opens/toggles QuestLog by default (`vi_keys == false`) without moving South;
+        //    accepting a quest via `[1]` surfaces inline feedback, and opting into `vi_keys` restores South walk + Shift+J.
+        let pos_before_j = fe.game.sim.player_pos();
+        fe.handle_key(Key::J, false);
         assert_eq!(fe.ui.mode, InputMode::Modal(PanelKind::QuestLog));
+        assert_eq!(fe.game.sim.player_pos(), pos_before_j);
         fe.handle_key(Key::Digit1, false);
         let modal = fe.modal_snapshot().expect("quest modal open with inline feedback");
         assert!(modal.lines.iter().any(|(l, _)| l.starts_with(">> ")), "{:?}", modal.lines);
+        fe.handle_key(Key::J, false);
+        assert_eq!(fe.ui.mode, InputMode::Normal);
+        fe.ui.vi_keys = true;
+        fe.handle_key(Key::J, false);
+        assert_eq!(fe.ui.mode, InputMode::Normal);
+        fe.handle_key(Key::J, true);
+        assert_eq!(fe.ui.mode, InputMode::Modal(PanelKind::QuestLog));
     }
 
 

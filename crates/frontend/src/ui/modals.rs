@@ -968,7 +968,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
 pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
     let lines = vec![
         ("1. Movement, Mouse & Exploration".to_string(), highlight),
-        ("  WASD+QEZC / Arrows / Numpad / Vi (hjklyubn) : Step or bump-attack hostiles (bumps never harm peaceful folk)".to_string(), text),
+        ("  WASD+QEZC / Arrows / Numpad (optional Vi hjklyubn in Settings) : Step or bump-attack hostiles (bumps never harm peaceful folk)".to_string(), text),
         ("  Left-click tile / Auto-explore (o)         : Pathfind to clicked tile or auto-explore floor".to_string(), text),
         ("  Right-click tile or person                 : Open subcategorized Actions Menu (`▸` expands, `← Back` returns)".to_string(), text),
         ("  . or Space / > or <                        : Wait 1 turn / Descend or Ascend stairs".to_string(), text),
@@ -998,7 +998,8 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  F8                                         : Nemesis Hierarchy Board (ranks, grudges, scars, blood brothers)".to_string(), text),
         ("  Right-click Corpse / Captive / Broker      : Organ Alchemy & Puppets / Prison Breaks & Cages / Auctions".to_string(), text),
         ("  F6                                         : Sect Hall & Colony Mode (Commander Cursor, Jobs, Facilities, Sect War)".to_string(), text),
-        ("  Shift+I / Shift+J / Shift+M                : Jade Imperial Palace (Longqi & Throne) / Quest Log / World Atlas".to_string(), text),
+        ("  j (or Shift+J)                             : Open Quest Journal & Commissions (Esc or j closes)".to_string(), text),
+        ("  Shift+I / Shift+M                          : Jade Imperial Palace (Longqi & Throne) / World Atlas".to_string(), text),
         ("  Shift+B                                    : Ti Xiu Body-Tempering, Pure Soul Sovereign & Xinmo Mind-Sea".to_string(), text),
         ("  Shift+L                                    : Tianji Continental Leaderboards, Bounties, Epithets & Dual Masks".to_string(), text),
         ("  Shift+W                                    : Faction Diplomacy, Treaties, Caravans & Mountain-Gate Sieges".to_string(), text),

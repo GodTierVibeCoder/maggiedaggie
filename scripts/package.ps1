@@ -116,6 +116,7 @@ New-Item -ItemType Directory -Force -Path $destGodot | Out-Null
 robocopy (Join-Path $root 'mods') (Join-Path $dest 'mods') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "copying mods failed ($LASTEXITCODE)" }
 Copy-Item (Join-Path $root 'docs\PLAYING.md') (Join-Path $dest 'PLAYING.md') -Force
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $dest 'LICENSE') -Force
 [System.IO.File]::WriteAllText((Join-Path $dest 'BUILD.txt'), "xianlu build $buildLabel`n", [System.Text.UTF8Encoding]::new($false))
 
 if (-not $NoShortcut) {
@@ -187,6 +188,7 @@ windows.release.x86_64 = "res://godot_bridge.dll"
     Copy-Item (Join-Path $root 'docs\ROADMAP_PUBLIC.md') (Join-Path $itchDest 'ROADMAP.md') -Force
     Copy-Item (Join-Path $root 'docs\PLAYING.md') (Join-Path $itchDest 'PLAYING.md') -Force
     Copy-Item (Join-Path $root 'docs\MODDING.md') (Join-Path $itchDest 'MODDING.md') -Force
+    Copy-Item (Join-Path $root 'LICENSE') (Join-Path $itchDest 'LICENSE') -Force
     [System.IO.File]::WriteAllText((Join-Path $itchDest 'BUILD.txt'), "Xianlu Early Alpha ($buildLabel)`n", [System.Text.UTF8Encoding]::new($false))
 
     Compress-Archive -Path (Join-Path $itchDest '*') -DestinationPath $zipPath -CompressionLevel Optimal

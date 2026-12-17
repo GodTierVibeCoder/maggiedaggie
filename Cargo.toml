@@ -5,7 +5,7 @@ members = ["crates/sim_core", "crates/frontend", "crates/sprite_tool", "crates/g
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 
 [workspace.dependencies]
 godot = { version = "0.2", default-features = false, features = ["lazy-function-tables"] }

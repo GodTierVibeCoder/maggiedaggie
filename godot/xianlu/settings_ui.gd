@@ -14,6 +14,7 @@ var settings := {
 	"show_toolbar": true,
 	"show_hover_tooltip": true,
 	"default_permadeath": false,
+	"vi_keys": false,
 	"sfx_volume": 2,
 }
 
@@ -28,6 +29,7 @@ var hp_chk: CheckButton
 var bar_chk: CheckButton
 var hover_chk: CheckButton
 var perma_chk: CheckButton
+var vi_chk: CheckButton
 var export_save_btn: Button
 var import_save_btn: Button
 var save_status_lbl: Label
@@ -183,6 +185,15 @@ func build(_ui_layer: CanvasLayer, theme, zoom_steps: Array, on_changed: Callabl
 	)
 	svbox.add_child(perma_chk)
 
+	vi_chk = CheckButton.new()
+	vi_chk.text = "Enable Vi-keys movement (hjkl + yubn; 'j' opens Quests when off)"
+	vi_chk.toggled.connect(func(on: bool) -> void:
+		settings.vi_keys = on
+		save_to_disk()
+		_on_changed.call(false)
+	)
+	svbox.add_child(vi_chk)
+
 	var r_backup := _make_row(svbox, theme, "Save Backup:")
 	var bhbox := HBoxContainer.new()
 	bhbox.add_theme_constant_override("separation", 8)
@@ -242,6 +253,8 @@ func sync_controls() -> void:
 	bar_chk.set_pressed_no_signal(bool(settings.show_toolbar))
 	hover_chk.set_pressed_no_signal(bool(settings.show_hover_tooltip))
 	perma_chk.set_pressed_no_signal(bool(settings.default_permadeath))
+	if vi_chk != null:
+		vi_chk.set_pressed_no_signal(bool(settings.vi_keys))
 
 
 func retheme(theme, bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, dim_col: Color) -> void:
@@ -251,8 +264,9 @@ func retheme(theme, bg_col: Color, panel_col: Color, hi_col: Color, text_col: Co
 	title_lbl.add_theme_color_override("font_color", hi_col)
 	for l in labels:
 		l.add_theme_color_override("font_color", text_col)
-	for chk in [hp_chk, bar_chk, hover_chk, perma_chk]:
-		chk.add_theme_color_override("font_color", text_col)
+	for chk in [hp_chk, bar_chk, hover_chk, perma_chk, vi_chk]:
+		if chk != null:
+			chk.add_theme_color_override("font_color", text_col)
 	if save_status_lbl != null:
 		save_status_lbl.add_theme_color_override("font_color", dim_col)
 	if export_save_btn != null:
