@@ -599,6 +599,7 @@ impl Simulation {
 
     fn switch_plane(&mut self, target_world: &str) -> Result<(), String> {
         let player = self.controlled_creature().ok_or("No embodied controller.")?;
+        crate::nemesis::withdraw_all(self.world_mut());
         let leader_id = self.world().get::<StableId>(player).map(|s| s.0);
         let companions: Vec<Entity> = self
             .world()

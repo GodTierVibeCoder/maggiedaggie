@@ -23,7 +23,7 @@ pub enum Key {
     Kp1, Kp2, Kp3, Kp4, Kp5, Kp6, Kp7, Kp8, Kp9,
     Period, Comma, Slash, Space, Enter, Escape, Tab,
     PageUp, PageDown, BracketLeft, BracketRight,
-    F1, F2, F3, F5, F6, F7,
+    F1, F2, F3, F5, F6, F7, F8,
 }
 
 impl Key {
@@ -347,6 +347,7 @@ impl Frontend {
         if let InputMode::Modal(kind) = self.ui.mode {
             if key == Key::Escape
                 || (key == Key::F7 && kind == PanelKind::Chronicles)
+                || (key == Key::F8 && kind == PanelKind::NemesisBoard)
                 || (key == Key::F6 && kind == PanelKind::SectOverview)
                 || (key == Key::BracketRight && kind == PanelKind::HeavenlyCourt)
                 || (key == Key::BracketLeft && kind == PanelKind::ModReport)
@@ -448,6 +449,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenSectMenu);
                 } else if key == Key::F7 {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenChronicles);
+                } else if key == Key::F8 {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenNemesisBoard);
                 } else if key == Key::BracketRight {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenHeavenlyCourtMenu);
                 } else if key == Key::BracketLeft {
@@ -715,6 +718,14 @@ impl Frontend {
                     toggle_off(&mut self.ui);
                 } else {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenChronicles);
+                }
+            }
+            "nemeses" => {
+                if cur_mode == InputMode::Modal(PanelKind::NemesisBoard) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    self.ui.menu = None;
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenNemesisBoard);
                 }
             }
             "mod_report" => {

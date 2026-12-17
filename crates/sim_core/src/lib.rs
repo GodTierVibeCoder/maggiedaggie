@@ -28,6 +28,7 @@ pub mod knowledge;
 pub mod mapgen;
 pub mod meridians;
 pub mod names;
+pub mod nemesis;
 pub mod oaths;
 pub mod portrait;
 pub mod profile;

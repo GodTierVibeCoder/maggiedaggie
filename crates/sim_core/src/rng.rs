@@ -22,6 +22,8 @@ pub mod streams {
     pub const PERSONA: u64 = 5;
     /// Jianghu overworld and off-screen background world simulation.
     pub const WORLD_SIM: u64 = 6;
+    /// Nemesis board rolls (flee, cheat death, capture, off-screen rivalry, ambushes).
+    pub const NEMESIS: u64 = 7;
 }
 
 /// Deterministic random number generator resource.

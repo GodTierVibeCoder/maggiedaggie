@@ -26,6 +26,7 @@ pub enum PanelKind {
     HeavenlyCourt,
     ModReport,
     Controls,
+    NemesisBoard,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -105,6 +106,8 @@ pub enum MenuCommand {
     OpenOverworld,
     TravelSite(u16),
     OpenChronicles,
+    OpenNemesisBoard,
+    NemesisVerdict(Entity, sim_core::nemesis::NemesisVerdict),
     OpenSectMenu,
     OpenSectOverview,
     FoundSect,
@@ -368,7 +371,7 @@ pub struct ModalSnapshot {
     pub footer: String,
 }
 
-pub const HELP_NORMAL: &str = "Move: WASD+QEZC/arrows   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Overworld: Tab   Sect: F6   Court: ]   Chronicles: F7   Controls: ?/F1   Esc: Menu";
+pub const HELP_NORMAL: &str = "Move: WASD+QEZC/arrows   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Overworld: Tab   Sect: F6   Court: ]   Chronicles: F7   Nemeses: F8   Controls: ?/F1   Esc: Menu";
 pub const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
 pub const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
 pub const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";
@@ -1152,6 +1155,66 @@ pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
             }
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::NemesisBoard => {
+            let board = game.sim.nemesis_board().clone();
+            let reg = game.sim.content().clone();
+            let title = "Hierarchy Board — Nemeses of the Jianghu (F8 / Esc to close)".to_string();
+            let hunting = board.records.iter().filter(|r| r.is_active() && r.knows_player && r.grudge >= 20).count();
+            let mut lines = vec![
+                (
+                    format!("Rivals hunting you: {hunting}    Trophies held against you: {}", board.records.iter().map(|r| r.trophies.len()).sum::<usize>()),
+                    if hunting > 0 { danger } else { highlight },
+                ),
+                ("Probe a nemesis (Divine Sense) to learn every strength & weakness. Beat one below 1/4 health, then".to_string(), dim),
+                ("stand beside them and right-click: Combat ▸ Subjugate / Humiliate / Show mercy.".to_string(), dim),
+            ];
+            if board.records.is_empty() {
+                lines.push((String::new(), text));
+                lines.push(("No one in the Jianghu has marked you yet. Survive long enough and they will.".to_string(), dim));
+            }
+            let mut last_faction = String::new();
+            for r in board.ranked() {
+                if r.faction != last_faction {
+                    last_faction = r.faction.clone();
+                    let fname = reg.factions.get(&r.faction).map_or_else(|| r.faction.replace('_', " "), |f| f.name.clone());
+                    lines.push((String::new(), text));
+                    lines.push((format!("== {fname} =="), highlight));
+                }
+                let bar_len = (r.grudge.clamp(0, 100) / 10) as usize;
+                let grudge = format!("{}{}", "#".repeat(bar_len), ".".repeat(10 - bar_len));
+                let slot = match r.status {
+                    sim_core::nemesis::NemesisStatus::Active if r.knows_player && r.grudge >= 20 => danger,
+                    sim_core::nemesis::NemesisStatus::Active => text,
+                    sim_core::nemesis::NemesisStatus::Turned | sim_core::nemesis::NemesisStatus::Reconciled => highlight,
+                    _ => dim,
+                };
+                lines.push((format!("  {} — Lv {}  Grudge [{grudge}]  ({})", r.title(), r.level, r.status_label()), slot));
+                let mut strengths: Vec<String> = Vec::new();
+                let mut weaknesses: Vec<String> = Vec::new();
+                for t in r.known_traits() {
+                    let entry = format!("{} ({})", t.label(), t.description());
+                    if t.is_strength() {
+                        strengths.push(entry);
+                    } else {
+                        weaknesses.push(entry);
+                    }
+                }
+                let hidden = r.hidden_traits();
+                let unknown = if hidden > 0 { format!("  + {hidden} unknown") } else { String::new() };
+                let fmt = |v: &[String]| if v.is_empty() { "?".to_string() } else { v.join(", ") };
+                lines.push((format!("      Strengths: {}  |  Weaknesses: {}{unknown}", fmt(&strengths), fmt(&weaknesses)), dim));
+                if !r.scars.is_empty() {
+                    lines.push((format!("      Scars: {}", r.scars.join("; ")), dim));
+                }
+                for t in &r.trophies {
+                    lines.push((format!("      Carries YOUR {}", t.name.clone().unwrap_or_else(|| "treasure".to_string())), danger));
+                }
+                if let Some(h) = r.history.last() {
+                    lines.push((format!("      [Day {}] {}", h.day, h.text), dim));
+                }
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
         PanelKind::SectOverview => {
             let ov = game.sim.sect_overview();
             let title = if ov.state.founded {
@@ -1339,6 +1402,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("5. Jianghu Overworld, Sect Colony & Immortal Realm".to_string(), highlight),
         ("  Tab / F7                                   : Overworld Travel between sites / Jianghu Chronicles, Factions & Legends".to_string(), text),
         ("  Walk into N/S/E/W map border               : Hike tile-by-tile onto neighboring overland wilderness & towns".to_string(), text),
+        ("  F8                                         : Nemesis Hierarchy Board (ranks, grudges, scars, trophies, intel)".to_string(), text),
         ("  F6                                         : Sect Hall & Colony Mode (Commander Cursor, Jobs, Facilities, Sect War)".to_string(), text),
         ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
         (String::new(), text),
@@ -1610,6 +1674,12 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             }
             items.push(MenuItem::new(format!("Threaten {name}"), MenuCommand::Act(Action::Threaten(npc))));
             items.push(MenuItem::new(format!("Insult {name}"), MenuCommand::Act(Action::Insult(npc))));
+            if game.sim.nemesis_verdict_available(npc) {
+                use sim_core::nemesis::NemesisVerdict as V;
+                items.push(MenuItem::new(format!("Subjugate {name} (soul-brand, -karma)"), MenuCommand::NemesisVerdict(npc, V::Subjugate)));
+                items.push(MenuItem::new(format!("Humiliate & cast out {name}"), MenuCommand::NemesisVerdict(npc, V::Humiliate)));
+                items.push(MenuItem::new(format!("Show mercy to {name} (+karma)"), MenuCommand::NemesisVerdict(npc, V::Mercy)));
+            }
         }
         TileSubcategory::NpcStatus(npc) => {
             let name = creature_name(npc);
@@ -1661,6 +1731,7 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             items.push(MenuItem::new("Clan & family tree... (t)", MenuCommand::OpenFamilyTree));
             items.push(MenuItem::new("Jianghu overworld... (Tab)", MenuCommand::OpenOverworld));
             items.push(MenuItem::new("Jianghu chronicles & map... (F7)", MenuCommand::OpenChronicles));
+            items.push(MenuItem::new("Nemesis hierarchy board... (F8)", MenuCommand::OpenNemesisBoard));
             items.push(MenuItem::new("Sect command & colony... (F6)", MenuCommand::OpenSectMenu));
             items.push(MenuItem::new("Heavenly Court & planes... (])", MenuCommand::OpenHeavenlyCourtMenu));
             items.push(MenuItem::new("Auto-collect rules... (p)", MenuCommand::OpenCollectSettings));
@@ -1760,6 +1831,7 @@ pub fn system_menu(game: &mut Game) -> Vec<MenuItem> {
         items.push(MenuItem::new("Heavenly Court & planes (])", MenuCommand::OpenHeavenlyCourtMenu));
         items.push(MenuItem::new("Jianghu overworld (Tab)", MenuCommand::OpenOverworld));
         items.push(MenuItem::new("Jianghu chronicles & map (F7)", MenuCommand::OpenChronicles));
+        items.push(MenuItem::new("Nemesis hierarchy board (F8)", MenuCommand::OpenNemesisBoard));
         items.push(MenuItem::new("Clan & family tree (t)", MenuCommand::OpenFamilyTree));
         items.push(MenuItem::new("Auto-collect settings (p)", MenuCommand::OpenCollectSettings));
         items.push(MenuItem::new("Mod load & validation report ([)", MenuCommand::OpenModReport));
@@ -2200,6 +2272,18 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.mode = InputMode::Modal(PanelKind::Chronicles);
             ui.menu = None;
         }
+        MenuCommand::OpenNemesisBoard => {
+            ui.mode = InputMode::Modal(PanelKind::NemesisBoard);
+            ui.menu = None;
+        }
+        MenuCommand::NemesisVerdict(target, verdict) => match game.sim.nemesis_verdict(target, verdict) {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
         MenuCommand::OpenSectMenu => {
             let ov = game.sim.sect_overview();
             let mut entries = Vec::new();
@@ -2573,6 +2657,23 @@ pub fn capitalize(s: &str) -> String {
 mod tests {
     use super::*;
     use crate::{Frontend, Key};
+
+    #[test]
+    fn f8_opens_the_nemesis_hierarchy_board_and_toggles_closed() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 42, None, false, false, false).unwrap();
+        fe.handle_key(Key::F8, false);
+        assert_eq!(fe.ui.mode, InputMode::Modal(PanelKind::NemesisBoard));
+        let modal = fe.modal_snapshot().expect("board modal");
+        assert!(modal.title.contains("Hierarchy Board"), "{}", modal.title);
+        let body: Vec<&str> = modal.lines.iter().map(|(l, _)| l.as_str()).collect();
+        assert!(body.iter().any(|l| l.contains("Warlord Elder")), "{body:#?}");
+        assert!(body.iter().any(|l| l.contains("unknown")), "traits stay hidden until learned: {body:#?}");
+        fe.handle_key(Key::F8, false);
+        assert_eq!(fe.ui.mode, InputMode::Normal);
+        fe.trigger_action("nemeses");
+        assert_eq!(fe.ui.mode, InputMode::Modal(PanelKind::NemesisBoard));
+    }
 
     #[test]
     fn ui_revision_remains_strictly_monotonic_across_overworld_travel() {

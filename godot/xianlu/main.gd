@@ -62,6 +62,7 @@ func _ready() -> void:
 	var profile_tab_arg := -1
 	var skip_title := false
 	var screen_arg := ""
+	var action_arg := ""
 
 	var args := OS.get_cmdline_user_args()
 	var idx := 0
@@ -92,6 +93,8 @@ func _ready() -> void:
 		elif arg == "--screen" and idx + 1 < args.size():
 			idx += 1
 			screen_arg = args[idx]
+		elif arg.begins_with("--action="):
+			action_arg = arg.trim_prefix("--action=")
 		elif arg == "--skip-title":
 			skip_title = true
 		elif arg == "--permadeath":
@@ -154,6 +157,9 @@ func _ready() -> void:
 		_enter_playing()
 		if profile_tab_arg >= 0:
 			sim.trigger_ui_action("profile_tab:%d" % profile_tab_arg)
+			_refresh()
+		if action_arg != "":
+			sim.trigger_ui_action(action_arg)
 			_refresh()
 	else:
 		_show_title_screen()

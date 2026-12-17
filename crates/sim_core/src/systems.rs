@@ -1018,11 +1018,13 @@ pub fn knockback_entity(world: &mut World, attacker: Entity, target: Entity, for
 }
 
 fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amount: i32) {
-    if !is_alive(world, target) {
+    if !is_alive(world, target) || crate::nemesis::player_is_captive(world, target) {
         return;
     }
     let Some(mut health) = world.get_mut::<Health>(target) else { return };
+    let hp_before = health.current;
     health.current -= amount.max(0);
+    let (hp_after, hp_max) = (health.current, health.max);
     let low_hp = health.current > 0 && health.current * 100 <= health.max * 35;
     let dead = health.current <= 0;
     if low_hp && amount > 0 {
@@ -1030,6 +1032,8 @@ fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amou
     }
     if dead {
         world.resource_mut::<EventQueue>().push(SimEvent::Died { entity: target, killer: source });
+    } else if amount > 0 {
+        crate::nemesis::try_flee(world, target, source, hp_before, hp_after, hp_max);
     }
 }
 
@@ -1037,6 +1041,10 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
     if !is_alive(world, entity) {
         return;
     }
+    if crate::nemesis::try_capture_player(world, entity, killer) {
+        return;
+    }
+    crate::nemesis::on_death(world, entity, killer);
     if let Some(killer) = killer
         && is_alive(world, killer)
     {

@@ -273,6 +273,7 @@ impl Simulation {
         }
         let mut sim = Self::with_map(content, config.seed, &biome.id, layout.map.clone())?;
         sim.world.resource_mut::<crate::world_sim::WorldState>().overland_active = true;
+        crate::nemesis::seed_board(&mut sim.world);
         let mut zone_names = vec![sim.zone_name().to_string(); biomes.len()];
         if let Some(realm) = &realm {
             let realm_zone = sim.generate_zone_name(realm);
@@ -317,6 +318,7 @@ impl Simulation {
         }
         let mut world = World::new();
         crate::social::install(&mut world);
+        crate::nemesis::install(&mut world);
         let mut name_rng = NameRng(SimRng::derive(seed, streams::NAMES));
         let biome = &content.biomes[biome_id];
         let zone_name = biome
@@ -1030,6 +1032,7 @@ impl Simulation {
                     return AdvanceOutcome::NoActors;
                 }
                 self.tick_schedule.run(&mut self.world);
+                self.resolve_nemesis_events();
                 continue;
             };
 
@@ -1094,6 +1097,7 @@ impl Simulation {
                 let (aname, _) = label(&self.world, avatar);
                 push_log_seen(&mut self.world, &[avatar], format!("{} materialises from the dying storm!", capitalize_first(&aname)));
             }
+            self.resolve_nemesis_events();
 
             let spent = self.world.resource::<TurnOutcome>().spent;
             if (spent || !is_player)
@@ -1328,7 +1332,12 @@ impl Simulation {
                             } else {
                                 ""
                             };
-                            format!("{}{tag} HP {}/{}", dn.0, h.current, h.max)
+                            let shown = self
+                                .world
+                                .get::<crate::nemesis::NemesisMark>(e)
+                                .and_then(|m| self.world.resource::<crate::nemesis::NemesisBoard>().get(m.0))
+                                .map_or_else(|| dn.0.clone(), |r| format!("{} [Nemesis Lv {}]", r.title(), r.level));
+                            format!("{shown}{tag} HP {}/{}", h.current, h.max)
                         } else {
                             dn.0.clone()
                         }

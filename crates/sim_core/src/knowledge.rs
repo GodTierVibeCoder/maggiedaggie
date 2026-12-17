@@ -204,6 +204,7 @@ fn perform_probe(world: &mut World, actor: Entity, target: Entity) -> Result<(),
     if diff + roll >= 14 {
         if world.get::<DirectPlayerControl>(actor).is_some() {
             reveal_to_player(world, target, KNOW_ALL);
+            crate::nemesis::reveal_all(world, target);
         }
         crate::skills::practice(world, actor, SkillId::DivineVigilance, 2);
         push_log_seen(

@@ -277,7 +277,8 @@ impl Simulation {
         let target = target as u8;
 
         // 1. Freeze the current floor (everything except the travellers: the traveller, their
-        //    living companions, and everything any of them carries).
+        //    living companions, and everything any of them carries). Nemeses slip away instead.
+        crate::nemesis::withdraw_all(self.world_mut());
         let world = self.world_mut();
         let leader_id = world.get::<StableId>(player).map(|id| id.0);
         let companions: Vec<Entity> = world

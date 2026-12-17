@@ -116,7 +116,8 @@ fn aimed_strikes_disarm_shatter_dantian_and_knockback_through_interior_walls() {
     let player = sim.player().unwrap();
     sim.world_mut().get_mut::<sim_core::components::Combat>(player).unwrap().accuracy = 100;
     for _ in 0..8 {
-        if sim.world().get::<sim_core::components::Dead>(target2).is_some() {
+        // Dead, or fled on an escape talisman (V2.5 nemesis system) — either ends the duel.
+        if sim.world().get_entity(target2).is_err() || sim.world().get::<sim_core::components::Dead>(target2).is_some() {
             break;
         }
         sim.world_mut().get_mut::<sim_core::components::Health>(target2).unwrap().current = 50;

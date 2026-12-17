@@ -99,6 +99,7 @@ func build(ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		["Sect (F6)", "sect", false],
 		["Court (])", "court", false],
 		["Chronicles (F7)", "chronicles", false],
+		["Nemeses (F8)", "nemeses", false],
 		["Controls (?)", "controls", true],
 		["Save (F2)", "save", false],
 		["Settings", "settings", false],

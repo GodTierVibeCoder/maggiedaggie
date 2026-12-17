@@ -241,6 +241,8 @@ pub enum ReplayCommand {
     StartAuto(RecordedAction),
     AutoSteps(u32),
     CancelAuto,
+    /// Judgement passed on a beaten nemesis (by stable id).
+    NemesisVerdict { target: u64, verdict: crate::nemesis::NemesisVerdict },
 }
 
 /// World seed + every command submitted since generation.
@@ -382,6 +384,9 @@ pub struct EntitySave {
     pub wallet: Option<Wallet>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skills: Option<crate::skills::LearnedSkills>,
+    /// Board id when this creature is a nemesis.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nemesis: Option<u64>,
 }
 
 /// A complete snapshot of a simulation.
@@ -443,6 +448,9 @@ pub struct SaveGame {
     /// Hidden Yandere Obsession & Concealment tracks.
     #[serde(default)]
     pub obsession: crate::oaths::ObsessionLedger,
+    /// Faction Hierarchy Board of nemeses.
+    #[serde(default)]
+    pub nemesis: crate::nemesis::NemesisBoard,
 }
 
 #[derive(Debug)]
@@ -547,6 +555,7 @@ impl Simulation {
             knowledge: world.resource::<crate::knowledge::NpcKnowledge>().clone(),
             oaths: world.resource::<crate::oaths::OathLedger>().clone(),
             obsession: world.resource::<crate::oaths::ObsessionLedger>().clone(),
+            nemesis: world.resource::<crate::nemesis::NemesisBoard>().clone(),
         }
     }
 
@@ -578,6 +587,7 @@ impl Simulation {
         world.insert_resource(save.knowledge.clone());
         world.insert_resource(save.oaths.clone());
         world.insert_resource(save.obsession.clone());
+        world.insert_resource(save.nemesis.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -671,6 +681,11 @@ impl Simulation {
                 }
                 ReplayCommand::CancelAuto => {
                     sim.replay_cancel_auto();
+                }
+                ReplayCommand::NemesisVerdict { target, verdict } => {
+                    if let Some(e) = sim.stable_id_map().get(target).copied() {
+                        let _ = sim.nemesis_verdict(e, *verdict);
+                    }
                 }
             }
         }
@@ -807,6 +822,7 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         colonist_ai: world.get::<crate::sect::ColonistAi>(e).cloned(),
         wallet: world.get::<Wallet>(e).cloned(),
         skills: world.get::<crate::skills::LearnedSkills>(e).cloned(),
+        nemesis: world.get::<crate::nemesis::NemesisMark>(e).map(|m| m.0),
     }
 }
 
@@ -853,6 +869,7 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.colonist_ai);
     opt!(s.wallet);
     opt!(s.skills);
+    opt!(s.nemesis.map(crate::nemesis::NemesisMark));
     if s.commander_cursor {
         e.insert(crate::sect::CommanderCursor);
     }

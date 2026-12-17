@@ -124,6 +124,7 @@ fn map_godot_key(code: i64) -> Option<FeKey> {
         GKey::F5 => FeKey::F5,
         GKey::F6 => FeKey::F6,
         GKey::F7 => FeKey::F7,
+        GKey::F8 => FeKey::F8,
         _ => return None,
     })
 }

@@ -745,6 +745,7 @@ pub fn step_background_days(world: &mut World, days: u32) {
     } else {
         let _ = cur_tick;
     }
+    crate::nemesis::step_days(world, days);
 }
 
 impl Simulation {
@@ -759,7 +760,15 @@ impl Simulation {
     /// Travel across the Jianghu overworld to `site_id`, preserving companions, inventory, and
     /// frozen site state while advancing off-screen world days.
     pub fn travel_to_site(&mut self, site_id: u16) -> Result<String, String> {
-        if let Some(hostile) = self.player().and_then(|p| crate::cultivation::hostile_in_view(self.world_mut(), p)) {
+        self.travel_to_site_with(site_id, true, true)
+    }
+
+    /// [`Simulation::travel_to_site`] with optional hostile check and replay recording (captors
+    /// hauling a defeated player away skip both).
+    pub(crate) fn travel_to_site_with(&mut self, site_id: u16, check_hostiles: bool, record: bool) -> Result<String, String> {
+        if check_hostiles
+            && let Some(hostile) = self.player().and_then(|p| crate::cultivation::hostile_in_view(self.world_mut(), p))
+        {
             return Err(format!("Cannot travel the Jianghu with {hostile} nearby!"));
         }
         let (cur_id, dist_days, _target_exists, site_name, biome_id, realm_biome, kind) = {
@@ -777,6 +786,7 @@ impl Simulation {
         };
 
         // 1. Freeze current site (all non-traveller entities + Dungeon + active floor).
+        crate::nemesis::withdraw_all(self.world_mut());
         let world = self.world_mut();
         let player = world
             .query_filtered::<(Entity, &StableId), With<DirectPlayerControl>>()
@@ -952,8 +962,11 @@ impl Simulation {
             );
         }
 
+        self.garrison_site_nemeses();
         self.refresh_vision();
-        self.push_replay(crate::save::ReplayCommand::TravelSite(site_id));
+        if record {
+            self.push_replay(crate::save::ReplayCommand::TravelSite(site_id));
+        }
         let msg = format!(
             "After {dist_days} day(s) on the road, you arrive at {site_name} ({}).",
             kind.label()
@@ -1072,6 +1085,7 @@ impl Simulation {
             (p.x as f32 / (ow - 1.0), p.y as f32 / (oh - 1.0))
         };
 
+        crate::nemesis::withdraw_all(self.world_mut());
         let world = self.world_mut();
         let player = world
             .query_filtered::<(Entity, &StableId), With<DirectPlayerControl>>()
@@ -1327,6 +1341,7 @@ impl Simulation {
             }
         }
 
+        self.garrison_site_nemeses();
         self.refresh_vision();
         if record_replay {
             self.push_replay(crate::save::ReplayCommand::StepOverland { dx, dy });
