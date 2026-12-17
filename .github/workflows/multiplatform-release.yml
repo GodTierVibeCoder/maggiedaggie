@@ -195,7 +195,7 @@ jobs:
       - name: Configure Android NDK & Build Shared Libraries
         run: |
           ANDROID_SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          NDK_HOME="${ANDROID_NDK_ROOT:-${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}}"
           if [ -z "$NDK_HOME" ] || [ ! -d "$NDK_HOME" ]; then
             NDK_HOME=$(ls -d "$ANDROID_SDK/ndk/"* 2>/dev/null | sort -V | tail -n 1 || true)
           fi
@@ -207,10 +207,12 @@ jobs:
           fi
           echo "ANDROID_HOME=$ANDROID_SDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$NDK_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_HOME" >> "$GITHUB_ENV"
           export ANDROID_NDK_HOME="$NDK_HOME"
+          export ANDROID_NDK_ROOT="$NDK_HOME"
+          export CARGO_NDK_PLATFORM=24
           mkdir -p godot/xianlu/bin
-          cargo ndk -t arm64-v8a -p 24 build --release -p godot_bridge
-          cargo ndk -t x86_64 -p 24 build --release -p godot_bridge
+          cargo ndk -t arm64-v8a -t x86_64 build --release -p godot_bridge
           cp target/aarch64-linux-android/release/libgodot_bridge.so godot/xianlu/bin/libgodot_bridge.android.arm64.so
           cp target/x86_64-linux-android/release/libgodot_bridge.so godot/xianlu/bin/libgodot_bridge.android.x86_64.so
       - name: Install Godot ${{ env.GODOT_VERSION }} & Export Android APK
