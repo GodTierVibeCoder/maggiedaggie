@@ -26,6 +26,7 @@ pub use crate::worldgen::{OVERWORLD_H, OVERWORLD_W};
 pub enum SiteKind {
     Village,
     MarketTown,
+    ImperialCapital,
     Sect,
     BanditFortress,
     SecretRealm,
@@ -37,6 +38,7 @@ impl SiteKind {
         match self {
             Self::Village => "Village",
             Self::MarketTown => "Market Town",
+            Self::ImperialCapital => "Imperial Capital",
             Self::Sect => "Sect",
             Self::BanditFortress => "Stronghold",
             Self::SecretRealm => "Secret Realm",
@@ -48,6 +50,7 @@ impl SiteKind {
         match self {
             Self::Village => 'V',
             Self::MarketTown => 'M',
+            Self::ImperialCapital => 'K',
             Self::Sect => 'S',
             Self::BanditFortress => 'B',
             Self::SecretRealm => 'R',
@@ -879,7 +882,7 @@ pub fn step_background_days(world: &mut World, days: u32) {
                     .sites
                     .iter()
                     .enumerate()
-                    .filter(|(_, s)| matches!(s.kind, SiteKind::Village | SiteKind::MarketTown | SiteKind::Sect))
+                    .filter(|(_, s)| matches!(s.kind, SiteKind::Village | SiteKind::MarketTown | SiteKind::ImperialCapital | SiteKind::Sect))
                     .map(|(i, _)| i)
                     .collect();
                 if !settled.is_empty() {
@@ -930,6 +933,7 @@ pub fn step_background_days(world: &mut World, days: u32) {
     }
     crate::nemesis::step_days(world, days);
     crate::commerce::restock_settlement_merchants(world);
+    crate::mortal_empire::tick_dynasty_day(world, cur_day + 1);
 }
 
 impl Simulation {
@@ -1179,7 +1183,7 @@ impl Simulation {
 
         self.garrison_site_nemeses();
         crate::commerce::restock_settlement_merchants(self.world_mut());
-        if kind != SiteKind::MarketTown {
+        if !matches!(kind, SiteKind::MarketTown | SiteKind::ImperialCapital) {
             self.maybe_trigger_auction_robbery();
         }
         self.refresh_vision();

@@ -317,6 +317,8 @@ pub enum ReplayCommand {
     },
     SectPolitics(crate::sect_politics::SectPoliticsAction),
     QuestAction { quest_id: u32, claim: bool },
+    /// V3.5 Mortal Emperor, Jade Imperial Palace Career & Longqi.
+    ImperialAction(crate::mortal_empire::ImperialAction),
 }
 
 /// World seed + every command submitted since generation.
@@ -576,6 +578,8 @@ pub struct SaveGame {
     pub sect_politics: crate::sect_politics::SectPoliticsState,
     #[serde(default)]
     pub quest_log: crate::quests::QuestLog,
+    #[serde(default)]
+    pub mortal_empire: crate::mortal_empire::MortalEmpireState,
 }
 
 #[derive(Debug)]
@@ -702,6 +706,10 @@ impl Simulation {
                 .get_resource::<crate::quests::QuestLog>()
                 .cloned()
                 .unwrap_or_default(),
+            mortal_empire: world
+                .get_resource::<crate::mortal_empire::MortalEmpireState>()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -740,6 +748,7 @@ impl Simulation {
         world.insert_resource(save.tutorial.clone());
         world.insert_resource(save.sect_politics.clone());
         world.insert_resource(save.quest_log.clone());
+        world.insert_resource(save.mortal_empire.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -1041,6 +1050,9 @@ impl Simulation {
                     } else {
                         let _ = sim.accept_quest_inner(*quest_id, false);
                     }
+                }
+                ReplayCommand::ImperialAction(act) => {
+                    let _ = sim.imperial_action_inner(*act, false);
                 }
             }
         }

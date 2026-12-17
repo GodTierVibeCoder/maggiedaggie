@@ -124,3 +124,19 @@ min_dist_from_start = 24
 max_dist_from_start = 52
 min_dist_any = 8
 connect_road = true
+
+[[site_anchor]]
+id = "jade_imperial_capital"
+order = 9
+name = "Jade Imperial Capital"
+kind = "imperial_capital"
+faction = "mortal_imperial_court"
+biome_id = "jade_imperial_capital"
+realm_biome = "jade_imperial_capital"
+danger = 2
+prosperity = 98
+preferred_terrains = ["plains", "spirit_valley"]
+min_dist_from_start = 18
+max_dist_from_start = 40
+min_dist_any = 9
+connect_road = true

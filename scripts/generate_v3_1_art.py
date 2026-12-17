@@ -430,7 +430,9 @@ def build_tile_48(name: str) -> SlotCanvas:
     if name.endswith("_wall") or name == "wall":
         # Rich bevelled masonry with top cap & carved mortar
         base = (1, 3, 5, 7)
-        if "jade" in name or "bamboo" in name:
+        if "imperial" in name:
+            base = (24, 25, 29, 31)
+        elif "jade" in name or "bamboo" in name:
             base = (16, 17, 18, 19)
         elif "empyrean" in name:
             base = (28, 29, 30, 31)
@@ -453,7 +455,9 @@ def build_tile_48(name: str) -> SlotCanvas:
 
     if name.endswith("_floor") or name == "floor":
         ramp = (2, 3, 4, 5)
-        if "jade" in name or "azure" in name:
+        if "imperial" in name:
+            ramp = (16, 17, 21, 29)
+        elif "jade" in name or "azure" in name:
             ramp = (16, 17, 18, 19)
         elif "bamboo" in name:
             ramp = (8, 16, 17, 18)
@@ -813,6 +817,7 @@ def emit_all_sprites() -> None:
         "jianghu_impostor": dict(variant="impostor", cloth_ramp=(2, 3, 4, 5), weapon="jian"),
         "censorate_inquisitor": dict(variant="censor", cloth_ramp=(24, 25, 26, 27), hat="court_crown", weapon="jian"),
         "heavenly_enforcer": dict(variant="enforcer", cloth_ramp=(28, 29, 29, 31), hat="court_crown", halo=True, weapon="staff"),
+        "imperial_guard": dict(variant="imperial_guard", cloth_ramp=(24, 25, 26, 29), hat="court_crown", broad=True, weapon="jian"),
         "player_yao_beast": dict(variant="player_yao_beast", cloth_ramp=(12, 13, 14, 15), hat="fox_ears", fox_tail=True),
         "player_sword_spirit": dict(variant="sword_sp", skin_ramp=(19, 30, 31), hair_ramp=(30, 30, 31), cloth_ramp=(12, 13, 14, 15), aura_slot=30, weapon="jian"),
         "player_jiangshi": dict(variant="jiangshi", skin_ramp=(18, 21, 22), cloth_ramp=(1, 2, 3, 4), hat="talisman"),
@@ -826,6 +831,7 @@ def emit_all_sprites() -> None:
     extra = [
         "silk_face_veil", "porcelain_fox_mask", "jade_bone_sculpting_salve",
         "folding_spirit_skiff", "wind_steed_bridle",
+        "jade_imperial_capital_floor", "jade_imperial_capital_wall", "imperial_guard",
         "overlay_mask_veil", "overlay_mask_fox", "overlay_hat_bamboo",
         "overlay_wep_sword", "overlay_wep_sabre", "overlay_wep_spear",
         "overlay_severed_arm", "overlay_extra_arm",

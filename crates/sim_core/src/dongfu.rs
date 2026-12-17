@@ -53,7 +53,11 @@ pub fn jurisdiction_at(ws: &WorldState, ox: i32, oy: i32) -> Option<(u16, String
             s.procedural_tag.is_none()
                 && matches!(
                     s.kind,
-                    SiteKind::Village | SiteKind::MarketTown | SiteKind::Sect | SiteKind::BanditFortress
+                    SiteKind::Village
+                        | SiteKind::MarketTown
+                        | SiteKind::ImperialCapital
+                        | SiteKind::Sect
+                        | SiteKind::BanditFortress
                 )
         })
         .filter_map(|s| {

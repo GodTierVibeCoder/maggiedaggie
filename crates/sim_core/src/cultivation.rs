@@ -1714,12 +1714,13 @@ pub fn technique_cost(world: &World, actor: Entity, tech: &crate::content::Techn
         .as_ref()
         .and_then(|part| crate::meridians::part_condition(world, actor, part))
         .is_some_and(|(_, c)| c == PartCondition::Blocked);
-    if blocked {
+    let final_cost = if blocked {
         let percent = world.resource::<ContentRegistry>().rules.blocked_technique_cost_percent as i32;
         (base_cost * percent + 99) / 100
     } else {
         base_cost
-    }
+    };
+    final_cost + crate::mortal_empire::longqi_qi_cost_surcharge(world, actor, final_cost)
 }
 
 fn technique_power_percent(world: &World, actor: Entity, tech: &crate::content::TechniqueDef) -> i32 {

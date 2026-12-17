@@ -360,6 +360,27 @@ impl Frontend {
                     return;
                 }
             }
+            if kind == PanelKind::ImperialCourt
+                && let Some(slot) = key.menu_slot()
+            {
+                use sim_core::mortal_empire::ImperialAction;
+                let act = match slot {
+                    0 => Some(ImperialAction::TakeImperialExam),
+                    1 => Some(ImperialAction::EnlistOrPromoteMilitary),
+                    2 => Some(ImperialAction::ToggleWarFormation),
+                    3 => Some(ImperialAction::PoliceRogueCultivators),
+                    4 => Some(ImperialAction::BackPrince(0)),
+                    5 => Some(ImperialAction::CurbEunuchsAndConsorts),
+                    6 => Some(ImperialAction::BecomeStatePreceptor),
+                    7 => Some(ImperialAction::SuppressRebellion),
+                    8 => Some(ImperialAction::UsurpDragonThrone),
+                    _ => None,
+                };
+                if let Some(a) = act {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::ImperialAct(a));
+                    return;
+                }
+            }
             if key == Key::Escape
                 || (key == Key::F7 && kind == PanelKind::Chronicles)
                 || (key == Key::F8 && kind == PanelKind::NemesisBoard)
@@ -368,6 +389,7 @@ impl Frontend {
                 || (key == Key::BracketLeft && kind == PanelKind::ModReport)
                 || (shift && key == Key::M && kind == PanelKind::WorldAtlas)
                 || (shift && key == Key::J && kind == PanelKind::QuestLog)
+                || (shift && key == Key::I && kind == PanelKind::ImperialCourt)
                 || ((key == Key::F1 || (shift && key == Key::Slash)) && kind == PanelKind::Controls)
             {
                 self.ui.mode = InputMode::Normal;
@@ -446,6 +468,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Ascend));
                 } else if shift && key == Key::J {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenQuestLog);
+                } else if shift && key == Key::I {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenImperialCourt);
                 } else if let Some(dir) = dir {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
                 } else if matches!(key, Key::Period | Key::Space | Key::Kp5) {
@@ -763,6 +787,13 @@ impl Frontend {
                     toggle_off(&mut self.ui);
                 } else {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenQuestLog);
+                }
+            }
+            "empire" => {
+                if cur_mode == InputMode::Modal(PanelKind::ImperialCourt) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenImperialCourt);
                 }
             }
             "sect_overview" => {

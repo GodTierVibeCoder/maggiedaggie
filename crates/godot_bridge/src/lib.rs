@@ -1688,6 +1688,7 @@ impl XianluSim {
                     match s.kind {
                         SiteKind::Village => [236, 226, 178],
                         SiteKind::MarketTown => [246, 198, 92],
+                        SiteKind::ImperialCapital => [255, 215, 64],
                         SiteKind::Sect => [116, 204, 248],
                         SiteKind::BanditFortress => [228, 86, 86],
                         SiteKind::SecretRealm => [198, 132, 248],

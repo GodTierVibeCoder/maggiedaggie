@@ -1271,6 +1271,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ));
             entries.push(MenuItem::new("Sect Hall, Peaks & Politics overview (F6 Modal)", MenuCommand::OpenSectOverview));
             entries.push(MenuItem::new("Quest Log & Commissions ▸", MenuCommand::OpenQuestLog));
+            entries.push(MenuItem::new("Jade Imperial Palace & Throne ▸", MenuCommand::OpenImperialCourt));
             if !ov.state.founded {
                 entries.push(MenuItem::new("Found Sect on this ground", MenuCommand::FoundSect));
             } else {
@@ -1357,6 +1358,17 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.mode = InputMode::Modal(PanelKind::QuestLog);
             ui.menu = None;
         }
+        MenuCommand::OpenImperialCourt => {
+            ui.mode = InputMode::Modal(PanelKind::ImperialCourt);
+            ui.menu = None;
+        }
+        MenuCommand::ImperialAct(act) => match game.sim.imperial_action(act) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
         MenuCommand::AcceptQuest(qid) => match game.sim.accept_quest(qid) {
             Ok(msg) => {
                 game.revision += 1;

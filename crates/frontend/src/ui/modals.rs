@@ -477,6 +477,61 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             }
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::ImperialCourt => {
+            let emp = game.sim.mortal_empire();
+            let crown_lbl = if emp.player_is_emperor { "PLAYER EMPIRE" } else { "Imperial Regency" };
+            let title = format!("Jade Imperial Capital — {} [{crown_lbl}] (Shift+I / Esc)", emp.dynasty_name);
+            let dq_slot = if emp.dragon_qi >= 65 { highlight } else if emp.dragon_qi >= 35 { text } else { danger };
+            let mut lines = vec![
+                (format!("Reigning Sovereign : {}   |   Dragon-Qi (Longqi): {}%", emp.emperor_name, emp.dragon_qi), dq_slot),
+                (format!("Civil Career Track : {}   |   Merit: {}", emp.civil_rank.label(), emp.imperial_merit), text),
+                (
+                    format!(
+                        "Military Track     : {}   |   War-Formation: {}",
+                        emp.military_rank.label(),
+                        if emp.war_formation_active { "ENGAGED" } else { "Standby" }
+                    ),
+                    text,
+                ),
+                (
+                    format!(
+                        "State Preceptor    : {}   |   Throne Status: {}",
+                        if emp.is_state_preceptor { "Yes (Guoshi — Longqi Exempt)" } else { "No" },
+                        if emp.player_is_emperor { "Dragon Throne Held" } else { "Vassal / Challenger" }
+                    ),
+                    highlight,
+                ),
+                (
+                    format!(
+                        "Court Factions     : Eunuchs {}%  |  Consort Clans {}%  |  Rebellion Unrest {}%",
+                        emp.eunuch_influence, emp.consort_influence, emp.rebellion_unrest
+                    ),
+                    if emp.rebellion_unrest >= 50 { danger } else { dim },
+                ),
+                (String::new(), text),
+                ("Rival Imperial Princes Vying for Succession:".to_string(), highlight),
+            ];
+            for p in &emp.princes {
+                let tag = if p.backed_by_player { " [BACKED]" } else { "" };
+                lines.push((
+                    format!("  * {} ({}) — Influence {}%{}", p.name, p.clique, p.influence, tag),
+                    if p.backed_by_player { highlight } else { text },
+                ));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Palace Actions (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("  [1] Sit Imperial Civil Exam (Promote Scholarly -> Chancellor)".to_string(), text));
+            lines.push(("  [2] Drill / Enlist Military (Border Soldier -> Enfeoffed Duke)".to_string(), text));
+            lines.push(("  [3] Engage/Furl Army War-Formation   [4] Dragon-Guard Police Rogues".to_string(), text));
+            lines.push(("  [5] Back Crown Prince Coalition      [6] Curb Eunuchs & Consort Clans".to_string(), text));
+            lines.push(("  [7] Claim State Preceptor (Guoshi)   [8] Crush Warlord Rebellions".to_string(), text));
+            lines.push(("  [9] Usurp the Mortal Dragon Throne & Found Dynasty".to_string(), highlight));
+            if let Some(latest) = emp.edicts_log.last() {
+                lines.push((String::new(), text));
+                lines.push((format!("Latest Edict: {latest}"), dim));
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 
@@ -514,6 +569,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  F8                                         : Nemesis Hierarchy Board (ranks, grudges, scars, blood brothers)".to_string(), text),
         ("  Right-click Corpse / Captive / Broker      : Organ Alchemy & Puppets / Prison Breaks & Cages / Auctions".to_string(), text),
         ("  F6                                         : Sect Hall & Colony Mode (Commander Cursor, Jobs, Facilities, Sect War)".to_string(), text),
+        ("  Shift+I / Shift+J / Shift+M                : Jade Imperial Palace (Longqi & Throne) / Quest Log / World Atlas".to_string(), text),
         ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
         (String::new(), text),
         ("6. Camera, System & Modding".to_string(), highlight),

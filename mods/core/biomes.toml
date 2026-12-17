@@ -559,3 +559,55 @@ height = 40
 max_rooms = 10
 room_min_size = 4
 room_max_size = 9
+
+[[biome]]
+id = "jade_imperial_capital"
+name = "Jade Imperial Capital"
+kind = "settlement"
+description = "Vermilion palisades, Six Ministry yamens, and the Dragon-Vein Throne Hall anchored by an Imperial Jade Seal."
+leads_to = ["misty_bamboo_forest", "weeping_jade_caverns"]
+palette = [
+  "#100d14", "#1a1420", "#251c2d", "#33273d", "#42334f", "#534163", "#67517a", "#7e6594",
+  "#38241d", "#4c3127", "#634133", "#7d5342", "#966853", "#b07f66", "#caa082", "#e4c2a3",
+  "#1c4738", "#27614c", "#357d62", "#479c7b", "#64ba96", "#8fd6b4", "#beebd2", "#e8faf0",
+  "#661722", "#8f2230", "#bd3240", "#e04f58", "#e89242", "#f5ca56", "#82d8e8", "#fcf6e3",
+]
+spawn_weight = 0
+creatures_per_room = [1, 2]
+items_per_room = [0, 1]
+place_name_pool = "village_place"
+floors = 2
+spawns = [
+  { creature = "imperial_guard", weight = 4 },
+  { creature = "merchant", weight = 3 },
+  { creature = "villager", weight = 2 },
+  { creature = "sect_disciple", weight = 1 },
+  { creature = "herbalist", weight = 1 },
+]
+loot = [
+  { item = "spirit_stone", weight = 2 },
+  { item = "copper_cash", weight = 4 },
+  { item = "meat_bun", weight = 2 },
+]
+
+[biome.roles]
+floor = 17
+floor_alt = 18
+wall = 25
+floor_remembered = 3
+wall_remembered = 5
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 29
+ui_danger = 26
+
+[biome.map]
+style = "market"
+width = 64
+height = 42
+max_rooms = 10
+room_min_size = 4
+room_max_size = 7

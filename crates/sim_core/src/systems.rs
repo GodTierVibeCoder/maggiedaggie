@@ -902,6 +902,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     let weapon_skill_lv = weapon_skill.map_or(0, |sk| crate::skills::skill_level(world, attacker, sk) as i32);
     let body_strike = world.get::<ThreePaths>(attacker).map_or(0, |p| p.body_stage as i32);
     let (_, _, species_dmg, _, _) = crate::species::stat_modifiers_for(world, attacker);
+    let (war_dmg, _) = crate::mortal_empire::war_formation_combat_bonus(world, attacker);
     let (_, _, _, _, target_species_armor) = crate::species::stat_modifiers_for(world, target);
     let armor = armor + target_species_armor;
     let demonic_pct = cultivation::demonic_power_bonus_pct(world, attacker);
@@ -933,7 +934,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
         let (hit, amount, heavy_trauma) = {
             let mut rng = world.resource_mut::<SimRng>();
             let hit = rng.chance(effective_acc);
-            let roll = rng.range_inclusive(damage.min, damage.max) + body_strike + weapon_skill_lv / 2 + species_dmg;
+            let roll = rng.range_inclusive(damage.min, damage.max) + body_strike + weapon_skill_lv / 2 + species_dmg + war_dmg;
             let eff_dmg_pct = dmg_pct as i32 + demonic_pct + fervor_dmg_pct;
             let scaled = if eff_dmg_pct == 100 { roll } else { (roll * eff_dmg_pct + 50) / 100 };
             let amount = (scaled - armor).max(0);
@@ -1226,6 +1227,11 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
         }
     }
     crate::oaths::record_fallen_elder_ancestor(world, entity);
+    if let Some(killer) = killer
+        && is_alive(world, killer)
+    {
+        crate::mortal_empire::on_imperial_casualty(world, killer, entity);
+    }
     crate::dungeon::on_creature_death(world, entity, killer);
     let (name, is_player) = label(world, entity);
     let seen = witnessed(world, &[entity]);

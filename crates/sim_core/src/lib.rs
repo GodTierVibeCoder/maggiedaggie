@@ -33,6 +33,7 @@ pub mod knowledge;
 pub mod mapgen;
 pub mod meridians;
 pub mod mishaps;
+pub mod mortal_empire;
 pub mod names;
 pub mod nemesis;
 pub mod oaths;

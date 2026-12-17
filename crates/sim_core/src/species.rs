@@ -502,7 +502,10 @@ pub fn tick_species(world: &mut World) {
                 let ws = world.resource::<WorldState>();
                 if ws.overworld_pos.is_none() {
                     ws.sites.get(ws.current_site as usize).and_then(|s| {
-                        matches!(s.kind, SiteKind::Village | SiteKind::MarketTown | SiteKind::Sect)
+                        matches!(
+                            s.kind,
+                            SiteKind::Village | SiteKind::MarketTown | SiteKind::ImperialCapital | SiteKind::Sect
+                        )
                             .then(|| (s.id, s.name.clone(), s.faction.clone()))
                     })
                 } else {

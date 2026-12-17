@@ -1671,7 +1671,7 @@ impl Simulation {
                 let (cx, cy) = ws.player_overworld_pos();
                 ws.sites
                     .iter()
-                    .filter(|s| matches!(s.kind, SiteKind::Village | SiteKind::MarketTown))
+                    .filter(|s| matches!(s.kind, SiteKind::Village | SiteKind::MarketTown | SiteKind::ImperialCapital))
                     .min_by_key(|s| ((s.x - cx).abs().max((s.y - cy).abs()), s.id))
                     .map(|s| (s.id, s.name.clone()))
             } else {

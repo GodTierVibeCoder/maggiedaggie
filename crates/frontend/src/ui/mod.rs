@@ -27,6 +27,7 @@ pub enum PanelKind {
     NemesisBoard,
     WorldAtlas,
     QuestLog,
+    ImperialCourt,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -214,6 +215,8 @@ pub enum MenuCommand {
     SectPoliticsAct(sim_core::sect_politics::SectPoliticsAction),
     ContestPeakBudget(sim_core::sect_politics::SectPeak),
     CouncilVote(sim_core::sect_politics::CouncilMotion, u32),
+    OpenImperialCourt,
+    ImperialAct(sim_core::mortal_empire::ImperialAction),
     Close,
 }
 

@@ -91,3 +91,13 @@ goal = "dominate"
 initial_power = 200
 initial_wealth = 140
 rivals = ["orthodox_court", "censorate_clique"]
+
+[[faction]]
+id = "mortal_imperial_court"
+name = "Great Qian Imperial Dynasty"
+description = "The Dragon-Vein mortal empire governing the Six Ministries, Golden-Scale Guards, and Provincial Examinations beneath the Jade Seal."
+goal = "righteous_order"
+initial_power = 155
+initial_wealth = 260
+allies = ["willow_ford", "emerald_market"]
+rivals = ["black_wind_bandits", "undead"]

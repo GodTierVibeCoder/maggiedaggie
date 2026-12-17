@@ -40,6 +40,7 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
   - **Constrained Procedural Worldgen**: Data-driven `[[site_anchor]]` landmarks connected by A* Imperial Roads plus ~20 procedural caves, tombs, herb valleys, dragon veins, and ruins (half hidden until explored, sensed, or revealed by teahouse leads).
   - **Freeform *Dongfu* ("Build Anywhere") & Feng Shui Geomancy**: Excavate cave walls (`Dig Wall`), build walls, doorways, pill furnaces, anvils, spirit wells, meditation daises, and herb plots anywhere; acquire legal *Crimson Land Deeds* or cloak hermit abodes behind *Illusion Arrays* vs. faction land patrols; tune Five-Element room Feng Shui (*Supreme Grotto-Heaven* through *Baleful Yin Lair*, *Scorching Wood* furnace hazards) and pass ancestral estates to heirs.
   - **Mountain-Gate 1v1 Honor Challenges, 8-Fighter Tournaments & Teahouse Rumors**: Climb legal non-lethal 4-rung *Shanmen* sect honor ladders (with sore-loser masked elder ambushes), win 3-round tournament brackets, hear 3-tier distorted teahouse rumors revealing hidden sites, and confront swaggering `jianghu_impostor` frauds.
+  - **Jade Imperial Capital, Mortal Career & Dragon-Qi (*Longqi*) (`Shift+I`)**: Serve in dual Civil (`Tongsheng -> Grand Chancellor`) and Military (`Border Soldier -> Enfeoffed Duke`) ladders, command Dragon-Qi War-Formations, mediate Prince succession wars & Eunuch/Consort intrigue as **State Preceptor (*Guoshi*)**, or usurp the Dragon Throne beneath Heaven Karma retribution for slaughtering imperial soldiers.
 - **Title Screen, Character Creation & Settings**: Customize portrait, sex, age, origin story, Spirit Root, personality traits, innate Physique, Wanderer vs. Sect Founder start, and Checkpoint vs. Permadeath.
 - **Tactical Turn-Based Exploration & Combat**:
   - 32-color biome palettes, pixel-art sprites & procedural synth SFX.
@@ -73,9 +74,8 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ## Planned Next — Continental World, Legends, Empire, Body/Demon Paths & 4-Plane Heaven
 
-V1.0–V3.4 milestones are complete! Next up on the **V3 Expansion Roadmap**:
+V1.0–V3.5 milestones are complete! Next up on the **V3 Expansion Roadmap**:
 
-- **V3.5 — Mortal Emperor, Jade Imperial Palace Career & Imperial Dragon-Qi (*Longqi*)**: Rise through Civil Exams, Imperial Night-Watchmen, or Frontier Generals, navigate Prince succession wars & *Guoshi* sect schemes under Dragon-Qi War-Formations, or usurp the Dragon Throne.
 - **V3.6 — Rootless Body-Tempering Ascension (*Ti Xiu*), Pure Soul Sovereign & Playable Heart Demon (*Xinmo*)**: Punch through Ascension with `0` Spirit Root via Yao-blood baths, beast feasts, and 500 kg shackles; master astral Soul Domains; or start inside an NPC host's Mind-Sea as a **Heart Demon** to whisper, win a Soul Duel, and hijack their life.
 - **V3.7 — Rumor-Driven Jianghu Leaderboards (*Tianji Scrolls*), Epithets, Dual Masks, NPC Coalitions & Grand Tournaments**: Uncover `???` entries across 4 continental rolls, run masked dual identities, plant false rumors, face Shadow assassins & Crusade coalitions, and fight in Continental Grand Tournaments.
 - **V3.8 — Dynamic Faction Territory Wars & Playable Sect Mountain-Gate Sieges**: Living border conquest, caravan raids/escorts, marriage diplomacy, and multi-wave Mountain-Gate Siege & Defense battles.

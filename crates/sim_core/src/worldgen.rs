@@ -501,6 +501,7 @@ fn parse_site_kind(s: &str) -> SiteKind {
     match s {
         "village" => SiteKind::Village,
         "market_town" => SiteKind::MarketTown,
+        "imperial_capital" => SiteKind::ImperialCapital,
         "sect" => SiteKind::Sect,
         "bandit_fortress" => SiteKind::BanditFortress,
         "secret_realm" => SiteKind::SecretRealm,

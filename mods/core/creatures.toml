@@ -770,3 +770,29 @@ techniques = ["sword_qi", "cloud_step"]
 equipment = [{ item = "spirit_iron_jian" }, { item = "padded_robe" }]
 inventory = [{ item = "immortal_spirit_jade", chance = 75 }]
 insight = 15
+
+[[creature]]
+id = "imperial_guard"
+name = "Golden-Scale Imperial Guard"
+sprite = "imperial_guard"
+description = "A mortal garrison champion clad in dragon-scale brigandine whose Dragon-Qi formation halberd can wound even rogue immortals."
+glyph = "G"
+palette_index = 29
+max_hp = 38
+speed = 105
+damage = [3, 6]
+accuracy = 82
+armor = 4
+sight_radius = 10
+faction = "mortal_imperial_court"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [22, 46]
+carry_capacity = 48.0
+realm = "qi_condensation"
+method = "rustic_breathing"
+techniques = ["iron_palm"]
+equipment = [{ item = "spirit_iron_jian" }, { item = "padded_robe" }]
+inventory = [{ item = "copper_cash", chance = 75 }, { item = "minor_healing_pill", chance = 30 }]
+insight = 8

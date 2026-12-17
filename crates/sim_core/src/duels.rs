@@ -431,7 +431,7 @@ impl crate::sim::Simulation {
             let Some(site) = ws.sites.get(ws.current_site as usize) else {
                 return Err("No tournament square here.".to_string());
             };
-            let ok = matches!(site.kind, SiteKind::MarketTown | SiteKind::Sect);
+            let ok = matches!(site.kind, SiteKind::MarketTown | SiteKind::ImperialCapital | SiteKind::Sect);
             let mut names: Vec<String> = ws.npcs.iter().filter(|n| n.alive).take(4).map(|n| n.name.clone()).collect();
             for rec in self.world().resource::<NemesisBoard>().ranked().into_iter().take(3) {
                 names.push(rec.title());
@@ -484,7 +484,7 @@ impl crate::sim::Simulation {
                 && ws
                     .sites
                     .get(ws.current_site as usize)
-                    .is_some_and(|s| matches!(s.kind, SiteKind::Village | SiteKind::MarketTown | SiteKind::Sect))
+                    .is_some_and(|s| matches!(s.kind, SiteKind::Village | SiteKind::MarketTown | SiteKind::ImperialCapital | SiteKind::Sect))
         };
         if !valid_site {
             return Err("There is no teahouse in the wilds; head into a Village or Market Town.".to_string());

@@ -421,6 +421,7 @@ impl Simulation {
         world.insert_resource(crate::sect::SectState::default());
         world.insert_resource(crate::sect_politics::SectPoliticsState::default());
         world.insert_resource(crate::quests::QuestLog::default());
+        world.insert_resource(crate::mortal_empire::MortalEmpireState::default());
         world.insert_resource(crate::immortal::ImmortalState::default());
         let world_state = crate::world_sim::WorldState::seeded_full(
             seed,
@@ -1534,6 +1535,7 @@ impl Simulation {
                                 crate::world_sim::SiteKind::Sect if is_imm => "ow_immortal_palace",
                                 crate::world_sim::SiteKind::Village => "ow_village",
                                 crate::world_sim::SiteKind::MarketTown => "ow_market_town",
+                                crate::world_sim::SiteKind::ImperialCapital => "ow_immortal_palace",
                                 crate::world_sim::SiteKind::Sect => "ow_sect_gate",
                                 crate::world_sim::SiteKind::BanditFortress => "ow_bandit_stronghold",
                                 crate::world_sim::SiteKind::SecretRealm | crate::world_sim::SiteKind::Wilds => {
