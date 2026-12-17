@@ -541,7 +541,11 @@ impl crate::sim::Simulation {
             }
         }
 
+        let rev_cnt = crate::tianji_scrolls::uncover_batch(self.world_mut(), 3);
         let mut parts = vec![latest_rumor];
+        if rev_cnt > 0 {
+            parts.push(format!("Tianji rumors uncovered {rev_cnt} hidden leaderboard entries!"));
+        }
         if let Some(l) = lead {
             parts.push(l);
         }

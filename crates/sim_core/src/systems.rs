@@ -1183,6 +1183,8 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
         crate::commerce::award_kill_merit(world, killer, entity);
         if world.get::<DirectPlayerControl>(killer).is_some() {
             crate::quests::on_kill_quest_progress(world);
+            let demon_slayer = world.get::<Faction>(entity).is_some_and(|f| f.0 == "willow_ford" || f.0 == "mortal_imperial_court");
+            crate::tianji_scrolls::on_witnessed_feat(world, 5, demon_slayer);
         }
         cultivation::grant_insight(world, killer, entity);
         crate::social::propagate_harm(world, killer, entity, true);

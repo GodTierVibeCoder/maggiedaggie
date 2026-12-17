@@ -321,6 +321,8 @@ pub enum ReplayCommand {
     ImperialAction(crate::mortal_empire::ImperialAction),
     /// V3.6 Body-Tempering (*Ti Xiu*), Pure Soul Sovereign & Playable Heart Demon (*Xinmo*).
     AscensionPath(crate::ascension_paths::AscensionPathAction),
+    /// V3.7 Tianji Leaderboards, Dual-Identity Masks, Shadow Contracts & Grand Tournaments.
+    TianjiAction(crate::tianji_scrolls::TianjiAction),
 }
 
 /// World seed + every command submitted since generation.
@@ -584,6 +586,8 @@ pub struct SaveGame {
     pub mortal_empire: crate::mortal_empire::MortalEmpireState,
     #[serde(default)]
     pub ascension_paths: crate::ascension_paths::AscensionPathsState,
+    #[serde(default)]
+    pub tianji: crate::tianji_scrolls::TianjiState,
 }
 
 #[derive(Debug)]
@@ -718,6 +722,10 @@ impl Simulation {
                 .get_resource::<crate::ascension_paths::AscensionPathsState>()
                 .cloned()
                 .unwrap_or_default(),
+            tianji: world
+                .get_resource::<crate::tianji_scrolls::TianjiState>()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -758,6 +766,7 @@ impl Simulation {
         world.insert_resource(save.quest_log.clone());
         world.insert_resource(save.mortal_empire.clone());
         world.insert_resource(save.ascension_paths.clone());
+        world.insert_resource(save.tianji.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -1065,6 +1074,9 @@ impl Simulation {
                 }
                 ReplayCommand::AscensionPath(act) => {
                     let _ = sim.ascension_path_action_inner(*act, false);
+                }
+                ReplayCommand::TianjiAction(act) => {
+                    let _ = sim.tianji_action_inner(*act, false);
                 }
             }
         }

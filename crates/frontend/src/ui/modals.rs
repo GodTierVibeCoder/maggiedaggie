@@ -602,6 +602,66 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             ];
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::TianjiScrolls => {
+            use sim_core::tianji_scrolls::RankingBoard;
+            let tj = game.sim.tianji();
+            let epithet = tj.player_epithet.as_deref().unwrap_or("Unheralded Wanderer");
+            let mask_str = if tj.mask_active {
+                format!("MASKED ({} · \"{}\")", tj.masked_alias, tj.masked_epithet)
+            } else {
+                "Open Identity".to_string()
+            };
+            let title = format!("Tianji Pavilion Continental Scrolls — \"{epithet}\" (Shift+L / Esc)");
+            let mut lines = vec![
+                (
+                    format!(
+                        "Active Persona: {mask_str}   |   Bounty: {}c (True: {}c / Masked: {}c)",
+                        tj.active_bounty(),
+                        tj.unmasked_bounty,
+                        tj.masked_bounty
+                    ),
+                    if tj.active_bounty() > 0 { danger } else { highlight },
+                ),
+                (
+                    format!(
+                        "Street Fame: {}   |   Bandits Cower: {}   |   Face Discount: {}%   |   Tournaments Won: {}",
+                        tj.street_fame,
+                        if tj.bandits_cower { "Yes" } else { "No" },
+                        tj.merchant_face_discount_pct,
+                        tj.tournaments_won
+                    ),
+                    text,
+                ),
+            ];
+            for board in RankingBoard::ALL {
+                lines.push((String::new(), text));
+                lines.push((format!("{}:", board.label()), highlight));
+                for e in tj.board_entries(board) {
+                    let stat_tag = if e.eliminated { " [FALLEN]" } else { "" };
+                    let ptag = if e.is_player { " <YOU>" } else { "" };
+                    lines.push((
+                        format!(
+                            "  #{} {} — {} ({}, {} · Power {}){stat_tag}{ptag}",
+                            e.rank,
+                            e.display_name(),
+                            e.display_title(),
+                            e.realm_or_grade,
+                            e.faction,
+                            e.power_score
+                        ),
+                        if e.is_player { highlight } else if e.revealed { text } else { dim },
+                    ));
+                }
+            }
+            lines.push((String::new(), text));
+            lines.push(("Scroll Actions (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("  [1] Buy Tianji Booklet (12c -> Reveal 4 ???)   [2] Inspect Notice Boards".to_string(), text));
+            lines.push(("  [3] Toggle Thousand-Faces Dual Mask           [4] Proclaim Witnessed Epithet".to_string(), text));
+            lines.push(("  [5] Plant False Relic Rumor (20c -> Coalition)  [6] Shadow Pavilion Contract (35c)".to_string(), text));
+            lines.push(("  [7] Launch Righteous Crusade Coalition          [8] Challenge Ranked Tianjiao".to_string(), text));
+            lines.push(("  [9] Enter Continental Heavenly Pride Grand Tournament".to_string(), highlight));
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 
@@ -641,6 +701,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  F6                                         : Sect Hall & Colony Mode (Commander Cursor, Jobs, Facilities, Sect War)".to_string(), text),
         ("  Shift+I / Shift+J / Shift+M                : Jade Imperial Palace (Longqi & Throne) / Quest Log / World Atlas".to_string(), text),
         ("  Shift+B                                    : Ti Xiu Body-Tempering, Pure Soul Sovereign & Xinmo Mind-Sea".to_string(), text),
+        ("  Shift+L                                    : Tianji Continental Leaderboards, Bounties, Epithets & Dual Masks".to_string(), text),
         ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
         (String::new(), text),
         ("6. Camera, System & Modding".to_string(), highlight),

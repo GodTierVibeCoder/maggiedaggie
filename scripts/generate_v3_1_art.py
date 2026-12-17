@@ -708,7 +708,7 @@ def build_tile_48(name: str) -> SlotCanvas:
         c.disc(34, 24, 7, 7, 4)
         c.disc(34, 24, 3, 3, None)
         c.line(18, 24, 30, 24, 6)
-    elif "manual" in name or name in ("weeping_jade_sutra", "technique_scroll", "land_deed", "talisman", "jade_slip_manual"):
+    elif "manual" in name or name in ("weeping_jade_sutra", "technique_scroll", "tianji_jade_scroll", "land_deed", "talisman", "jade_slip_manual"):
         col = 30 if "jade" in name else (26 if "blood" in name else (29 if "talisman" in name or "deed" in name else 25))
         c.rect(14, 10, 20, 28, col)
         c.rect(16, 13, 16, 22, 31)
@@ -728,6 +728,12 @@ def build_tile_48(name: str) -> SlotCanvas:
             c.disc(24, 24, 11, 11, 28)
             c.disc(24, 24, 8, 8, 29)
             c.rect(22, 22, 5, 5, None)
+    elif name == "thousand_faces_mask":
+        c.disc(24, 24, 12, 13, 29)
+        c.disc(24, 24, 9, 10, 31)
+        c.rect(18, 19, 4, 3, 13)
+        c.rect(27, 19, 4, 3, 27)
+        c.line(20, 29, 28, 29, 25)
     elif name in ("pill_furnace", "sword_scar_stele", "sealing_array_flag", "formation_flag", "illusion_banner", "sealing_chains"):
         if name == "pill_furnace":
             c.disc(24, 26, 13, 11, 28)
@@ -852,6 +858,7 @@ def emit_all_sprites() -> None:
         "mind_sea_arena_floor", "mind_sea_arena_wall",
         "player_heart_demon", "natal_soul_avatar",
         "black_iron_shackles", "yao_blood_tub_essence",
+        "thousand_faces_mask", "tianji_jade_scroll",
         "overlay_mask_veil", "overlay_mask_fox", "overlay_hat_bamboo",
         "overlay_wep_sword", "overlay_wep_sabre", "overlay_wep_spear",
         "overlay_severed_arm", "overlay_extra_arm",

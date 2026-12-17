@@ -42,6 +42,7 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
   - **Mountain-Gate 1v1 Honor Challenges, 8-Fighter Tournaments & Teahouse Rumors**: Climb legal non-lethal 4-rung *Shanmen* sect honor ladders (with sore-loser masked elder ambushes), win 3-round tournament brackets, hear 3-tier distorted teahouse rumors revealing hidden sites, and confront swaggering `jianghu_impostor` frauds.
   - **Jade Imperial Capital, Mortal Career & Dragon-Qi (*Longqi*) (`Shift+I`)**: Serve in dual Civil (`Tongsheng -> Grand Chancellor`) and Military (`Border Soldier -> Enfeoffed Duke`) ladders, command Dragon-Qi War-Formations, mediate Prince succession wars & Eunuch/Consort intrigue as **State Preceptor (*Guoshi*)**, or usurp the Dragon Throne beneath Heaven Karma retribution for slaughtering imperial soldiers.
   - **Rootless *Ti Xiu*, Pure Soul Sovereign & Playable Heart Demon (`Shift+B`)**: Ascend 9 Body-Tempering realms even with `0` Spirit Root via Beast-Meat Feasts, Boiling Yao-Blood Baths, 500 kg Shackles & unshielded Sky-Thunder punches; wield Telekinetic Blade Arrays & Illusion Domains; or start inside an NPC host's **Mind-Sea Arena** as Species #6 (*Xinmo*) to seize their vessel & wear their Social Masquerade.
+  - **Rumor-Driven *Tianji* Leaderboards & Dual-Mask Personas (`Shift+L`)**: Uncover `???` entries across 4 continental rolls (Heaven Roll, *Tianjiao Bang*, Scarlet Bounties, Divine Relics), earn Street-Fame Epithets & merchant face discounts, isolate bounties behind a **Thousand-Faces Skin Mask**, hire **Shadow Pavilion** assassins, spark **Crusade Coalitions**, or win Continental Grand Tournaments.
 - **Title Screen, Character Creation & Settings**: Customize portrait, sex, age, origin story, Spirit Root, personality traits, innate Physique, Wanderer vs. Sect Founder start, and Checkpoint vs. Permadeath.
 - **Tactical Turn-Based Exploration & Combat**:
   - 32-color biome palettes, pixel-art sprites & procedural synth SFX.
@@ -75,9 +76,8 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ## Planned Next — Continental World, Legends, Empire, Body/Demon Paths & 4-Plane Heaven
 
-V1.0–V3.6 milestones are complete! Next up on the **V3 Expansion Roadmap**:
+V1.0–V3.7 milestones are complete! Next up on the **V3 Expansion Roadmap**:
 
-- **V3.7 — Rumor-Driven Jianghu Leaderboards (*Tianji Scrolls*), Epithets, Dual Masks, NPC Coalitions & Grand Tournaments**: Uncover `???` entries across 4 continental rolls, run masked dual identities, plant false rumors, face Shadow assassins & Crusade coalitions, and fight in Continental Grand Tournaments.
 - **V3.8 — Dynamic Faction Territory Wars & Playable Sect Mountain-Gate Sieges**: Living border conquest, caravan raids/escorts, marriage diplomacy, and multi-wave Mountain-Gate Siege & Defense battles.
 - **V3.9 — Emergent Alchemy, Natal Treasures (*Benming Fabao*), Embodied Artifact Spirits, Memory Puppets, *Gu* Jars & Banquets**: Custom cauldron explosions, Dantian-grown living treasures whose spirits manifest & go rogue if masterless, memory-keeping Corpse Puppets, *Gu* parasites, Yao hotpots, aged wines, and Zither/Calligraphy arts.
 - **V3.10 — Five-Phase Tile Chemistry, Acupoints (*Dianxue*), Leash Poisons, Physician Medicine, Combo/Bloodline Arts & Spirit-Ice Hibernation**: Conductive water lightning, steam fog, collapsing pillars, pressure-point strikes, 30-day antidote leashes, Bloodline Purity breeding (`1%→100%`), and Century Spirit-Ice self-entombment.

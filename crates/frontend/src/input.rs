@@ -402,6 +402,27 @@ impl Frontend {
                     return;
                 }
             }
+            if kind == PanelKind::TianjiScrolls
+                && let Some(slot) = key.menu_slot()
+            {
+                use sim_core::tianji_scrolls::TianjiAction;
+                let act = match slot {
+                    0 => Some(TianjiAction::BuyTianjiBooklet),
+                    1 => Some(TianjiAction::InspectNoticeBoard),
+                    2 => Some(TianjiAction::ToggleThousandFacesMask),
+                    3 => Some(TianjiAction::ClaimFeatEpithet),
+                    4 => Some(TianjiAction::PlantFalseRumor(1)),
+                    5 => Some(TianjiAction::HireShadowPavilion(6)),
+                    6 => Some(TianjiAction::LaunchCrusadeCoalition),
+                    7 => Some(TianjiAction::ChallengeRankedTianjiao(0)),
+                    8 => Some(TianjiAction::EnterContinentalGrandTournament),
+                    _ => None,
+                };
+                if let Some(a) = act {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::TianjiAct(a));
+                    return;
+                }
+            }
             if key == Key::Escape
                 || (key == Key::F7 && kind == PanelKind::Chronicles)
                 || (key == Key::F8 && kind == PanelKind::NemesisBoard)
@@ -412,6 +433,7 @@ impl Frontend {
                 || (shift && key == Key::J && kind == PanelKind::QuestLog)
                 || (shift && key == Key::I && kind == PanelKind::ImperialCourt)
                 || (shift && key == Key::B && kind == PanelKind::AscensionPaths)
+                || (shift && key == Key::L && kind == PanelKind::TianjiScrolls)
                 || ((key == Key::F1 || (shift && key == Key::Slash)) && kind == PanelKind::Controls)
             {
                 self.ui.mode = InputMode::Normal;
@@ -494,6 +516,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenImperialCourt);
                 } else if shift && key == Key::B {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenAscensionPaths);
+                } else if shift && key == Key::L {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenTianjiScrolls);
                 } else if let Some(dir) = dir {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
                 } else if matches!(key, Key::Period | Key::Space | Key::Kp5) {
@@ -825,6 +849,13 @@ impl Frontend {
                     toggle_off(&mut self.ui);
                 } else {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenAscensionPaths);
+                }
+            }
+            "leaderboards" => {
+                if cur_mode == InputMode::Modal(PanelKind::TianjiScrolls) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenTianjiScrolls);
                 }
             }
             "sect_overview" => {

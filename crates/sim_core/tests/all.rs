@@ -76,6 +76,8 @@ mod v3_4_sects_politics_and_quests;
 mod v3_5_mortal_emperor_and_longqi;
 #[path = "suite/v3_6_tixiu_soul_and_playable_xinmo.rs"]
 mod v3_6_tixiu_soul_and_playable_xinmo;
+#[path = "suite/v3_7_tianji_leaderboards_and_masks.rs"]
+mod v3_7_tianji_leaderboards_and_masks;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

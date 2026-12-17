@@ -1239,3 +1239,34 @@ palette_index = 27
 weight = 0.5
 value = 75
 material = "spirit_fungus"
+
+# --- V3.7 Tianji Scrolls & Thousand-Faces Dual Mask ---------------------------
+
+[[item]]
+id = "thousand_faces_mask"
+name = "thousand-faces human skin mask"
+sprite = "thousand_faces_mask"
+description = "A paper-thin spirit-silk visage mask that lets you walk under a second Jianghu identity with separate notoriety and bounties."
+category = "armor"
+grade = "spirit"
+glyph = "&"
+palette_index = 31
+weight = 0.2
+value = 120
+material = "cloth"
+equip = "head"
+armor = 1
+durability = 60
+
+[[item]]
+id = "tianji_jade_scroll"
+name = "tianji pavilion seasonal booklet"
+sprite = "tianji_jade_scroll"
+description = "A gilt-edged slip listing the season's four Tianji continental rolls of Heaven Masters, Prodigies, Bounties, and Divine Relics."
+category = "tool"
+grade = "spirit"
+glyph = "?"
+palette_index = 30
+weight = 0.3
+value = 40
+material = "spirit_jade"

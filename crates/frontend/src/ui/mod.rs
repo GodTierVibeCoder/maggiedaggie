@@ -29,6 +29,7 @@ pub enum PanelKind {
     QuestLog,
     ImperialCourt,
     AscensionPaths,
+    TianjiScrolls,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -220,6 +221,8 @@ pub enum MenuCommand {
     ImperialAct(sim_core::mortal_empire::ImperialAction),
     OpenAscensionPaths,
     AscensionPathAct(sim_core::ascension_paths::AscensionPathAction),
+    OpenTianjiScrolls,
+    TianjiAct(sim_core::tianji_scrolls::TianjiAction),
     Close,
 }
 
