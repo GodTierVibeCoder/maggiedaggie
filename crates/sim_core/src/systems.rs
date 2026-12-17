@@ -1181,6 +1181,31 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
         grant_rescue_gratitude(world, killer, entity);
         let is_beast_or_guardian = world.get::<Faction>(entity).is_some_and(|f| f.0 == "beasts")
             || world.get::<crate::dungeon::RealmGuardian>(entity).is_some();
+        if is_beast_or_guardian || world.get::<crate::nemesis::NemesisMark>(entity).is_some() {
+            let victim_name = label(world, entity).0;
+            let day = (world.resource::<GameTime>().ticks / TICKS_PER_DAY) as u32 + 1;
+            let (kname, yr, era_name) = {
+                let kn = label(world, killer).0;
+                let (yr, era) = world
+                    .get_resource::<crate::world_sim::WorldState>()
+                    .map_or_else(|| (1, "Age of Dawning Meridians".to_string()), |ws| (ws.history.current_year, ws.history.active_era_name().to_string()));
+                (kn, yr, era)
+            };
+            if let Some(wep) = world.get::<Body>(killer).and_then(|b| b.equipped().next())
+                && let Some(mut inst) = world.get_mut::<ItemInstance>(wep)
+            {
+                let h = inst.history.get_or_insert_with(|| crate::world_history::ItemHistory {
+                    artifact_title: None,
+                    creator: kname.clone(),
+                    forged_year: yr,
+                    era_name,
+                    past_owners: vec![kname.clone()],
+                    notable_kills: Vec::new(),
+                    provenance_events: Vec::new(),
+                });
+                h.notable_kills.push(format!("Slew {} (Day {day})", capitalize(&victim_name)));
+            }
+        }
         if is_beast_or_guardian {
             crate::skills::practice(world, killer, crate::skills::SkillId::OrganButchery, 1);
         }

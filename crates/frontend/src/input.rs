@@ -5,7 +5,7 @@ use crate::sprites::SpriteIndexLibrary;
 use crate::ui::{
     ContextMenu, EndScreenSnapshot, HudSnapshot, InputMode, InventorySnapshot, MENU_MAX_ROWS, MenuCommand, MenuSnapshot,
     ModalSnapshot, PanelKind, ProfileSnapshot, TargetPurpose, UiState, build_end_screen, build_hud, build_item_menu,
-    build_menu_snapshot, build_modal, build_profile, build_tile_menu, execute, inventory_row_at, menu_contains,
+    build_menu_snapshot, build_modal_with_tab, build_profile, build_tile_menu, execute, inventory_row_at, menu_contains,
     menu_row_at, next_target, pick_up_here, refresh_inventory_cache, system_menu,
 };
 use sim_core::content::{ModValidationReport, REFERENCE_PALETTE};
@@ -345,6 +345,21 @@ impl Frontend {
             return;
         }
         if let InputMode::Modal(kind) = self.ui.mode {
+            if kind == PanelKind::Chronicles {
+                if let Some(slot) = key.menu_slot().filter(|s| *s < 5) {
+                    self.ui.chronicles_tab = slot;
+                    self.ui.revision += 1;
+                    return;
+                } else if matches!(key, Key::Tab | Key::Right | Key::BracketRight) {
+                    self.ui.chronicles_tab = (self.ui.chronicles_tab + 1) % 5;
+                    self.ui.revision += 1;
+                    return;
+                } else if matches!(key, Key::Left | Key::BracketLeft) {
+                    self.ui.chronicles_tab = (self.ui.chronicles_tab + 4) % 5;
+                    self.ui.revision += 1;
+                    return;
+                }
+            }
             if key == Key::Escape
                 || (key == Key::F7 && kind == PanelKind::Chronicles)
                 || (key == Key::F8 && kind == PanelKind::NemesisBoard)
@@ -676,7 +691,7 @@ impl Frontend {
 
     pub fn modal_snapshot(&mut self) -> Option<ModalSnapshot> {
         match self.ui.mode {
-            InputMode::Modal(kind) => Some(build_modal(&mut self.game, kind)),
+            InputMode::Modal(kind) => Some(build_modal_with_tab(&mut self.game, kind, self.ui.chronicles_tab)),
             _ => None,
         }
     }
@@ -833,6 +848,12 @@ impl Frontend {
             other if other.starts_with("profile_tab:") => {
                 if let Ok(idx) = other.trim_start_matches("profile_tab:").parse::<usize>() {
                     self.ui.profile_tab = idx.min(crate::ui::PROFILE_TABS.len() - 1);
+                    self.ui.revision += 1;
+                }
+            }
+            other if other.starts_with("chronicles_tab:") => {
+                if let Ok(idx) = other.trim_start_matches("chronicles_tab:").parse::<usize>() {
+                    self.ui.chronicles_tab = idx.min(4);
                     self.ui.revision += 1;
                 }
             }

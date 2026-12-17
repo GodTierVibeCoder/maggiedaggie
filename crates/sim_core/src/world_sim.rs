@@ -189,6 +189,8 @@ pub struct WorldState {
     pub rumors: Vec<crate::duels::RumorEntry>,
     #[serde(default)]
     pub deeds_recorded: Vec<String>,
+    #[serde(default)]
+    pub history: crate::world_history::WorldHistoryLedger,
 }
 
 impl Default for WorldState {
@@ -230,6 +232,7 @@ impl Default for WorldState {
             has_impostor_decoy: false,
             rumors: Vec::new(),
             deeds_recorded: Vec::new(),
+            history: crate::world_history::WorldHistoryLedger::default(),
         }
     }
 }
@@ -253,6 +256,17 @@ impl WorldState {
         start_zone_name: &str,
         reg: &ContentRegistry,
         continent_size: crate::worldgen::ContinentSize,
+    ) -> Self {
+        Self::seeded_full(seed, start_biome_id, start_zone_name, reg, continent_size, 400)
+    }
+
+    pub fn seeded_full(
+        seed: u64,
+        start_biome_id: &str,
+        start_zone_name: &str,
+        reg: &ContentRegistry,
+        continent_size: crate::worldgen::ContinentSize,
+        history_years: u32,
     ) -> Self {
         let mut rng = SimRng::derive(seed, streams::WORLD_SIM);
 
@@ -302,7 +316,7 @@ impl WorldState {
         } else {
             None
         };
-        let (grid, sites) = crate::worldgen::generate_world_map_sized(
+        let (mut grid, mut sites) = crate::worldgen::generate_world_map_sized(
             seed,
             start_zone_name,
             start_kind,
@@ -312,10 +326,9 @@ impl WorldState {
             reg,
             continent_size,
         );
-        let overworld_explored = grid.initial_explored(&sites);
+        // Seed roving parties & base Jianghu roster before weaving history so WORLD_SIM RNG stays isolated.
         let roving_parties = crate::overworld_map::seed_roving_parties(&grid, &sites, &mut rng);
 
-        // Seed 16 living background Jianghu cultivators across factions & settlements.
         let mortal_realms: Vec<_> = reg.realm_ladder().into_iter().filter(|r| r.tier == Tier::Mortal).collect();
         let pool = reg.name_pools.get("jianghu_person");
         let npc_factions = ["azure_cloud_sect", "emerald_market", "willow_ford", "black_wind_bandits", "jianghu"];
@@ -349,11 +362,53 @@ impl WorldState {
             next_npc_id += 1;
         }
 
-        let chronicles = vec![ChronicleEntry {
+        let mut history = crate::world_history::WorldHistoryLedger::new(seed, history_years);
+        history.step_years(reg, &mut grid, &mut sites, history_years);
+        let overworld_explored = grid.initial_explored(&sites);
+
+        // Apply ancestral clan lineages & historical grudges onto living rosters without perturbing RNG.
+        for (i, npc) in npcs.iter_mut().enumerate() {
+            if let Some(anc) = history.figures.get(i) {
+                let given = npc.name.split_whitespace().last().unwrap_or(&npc.name);
+                npc.name = format!("{} {given}", anc.clan);
+                npc.titles.push(format!("Descendant of {}", anc.name));
+            }
+        }
+        for bf in &history.blood_feuds {
+            if let Some(f) = factions.get_mut(&bf.faction_a) {
+                let g = f.grudges.entry(bf.faction_b.clone()).or_insert(0);
+                *g = (*g + (bf.intensity / 3).min(25)).min(85);
+            }
+            if let Some(f) = factions.get_mut(&bf.faction_b) {
+                let g = f.grudges.entry(bf.faction_a.clone()).or_insert(0);
+                *g = (*g + (bf.intensity / 3).min(25)).min(85);
+            }
+        }
+
+        let mut chronicles = vec![ChronicleEntry {
             day: 1,
             category: "Era".to_string(),
-            text: format!("A new cycle opens in the Jianghu above {start_zone_name}."),
+            text: format!(
+                "Year {} ({}) opens above {start_zone_name}. {} fallen sects & {} relic legends echo across the provinces.",
+                history.current_year,
+                history.active_era_name(),
+                history.fallen_sects.len(),
+                history.relics.len()
+            ),
         }];
+        for (yr, ev) in history.timeline.iter().rev().take(4).rev() {
+            chronicles.push(ChronicleEntry {
+                day: 1,
+                category: format!("Yr {yr}"),
+                text: ev.clone(),
+            });
+        }
+        let legends: Vec<String> = history
+            .fallen_sects
+            .iter()
+            .take(4)
+            .map(|fs| format!("Yr {}: Ruins of {} fell to {}", fs.fall_year, fs.sect_name, fs.destroyer_faction))
+            .collect();
 
         Self {
             rng: rng.state(),
@@ -369,7 +424,7 @@ impl WorldState {
             factions,
             npcs,
             chronicles,
-            legends: Vec::new(),
+            legends,
             pending_heavenfall_site: None,
             grid,
             in_overworld_map: false,
@@ -388,13 +443,14 @@ impl WorldState {
             has_impostor_decoy: false,
             rumors: Vec::new(),
             deeds_recorded: Vec::new(),
+            history,
         }
     }
 
     pub fn push_chronicle(&mut self, day: u32, category: impl Into<String>, text: impl Into<String>) {
         self.chronicles.push(ChronicleEntry { day, category: category.into(), text: text.into() });
-        if self.chronicles.len() > 120 {
-            let overflow = self.chronicles.len() - 120;
+        if self.chronicles.len() > 250 {
+            let overflow = self.chronicles.len() - 250;
             self.chronicles.drain(0..overflow);
         }
     }

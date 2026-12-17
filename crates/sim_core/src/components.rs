@@ -72,6 +72,9 @@ pub struct ItemInstance {
     /// Remnant Nascent Soul ("Grandpa-in-a-Ring") housed inside an `ancient_soul_ring`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ring_soul: Option<crate::possession::RingSoulData>,
+    /// Historical provenance ledger (creator, year forged, past owners, famous kills & ruins).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<crate::world_history::ItemHistory>,
 }
 
 pub const HARVEST_ROOT: u8 = 1 << 0;

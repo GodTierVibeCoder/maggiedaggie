@@ -146,6 +146,13 @@ pub struct WorldConfig {
     /// Continental overworld dimensions preset (`Compact` 80x50, `Continental` 220x140 default, `Grand` 300x180).
     #[serde(default)]
     pub continent_size: crate::worldgen::ContinentSize,
+    /// Pre-game historical years to simulate cleanly (`150` / `400` / `1000`, or Weaver pause year).
+    #[serde(default = "default_history_years")]
+    pub history_years: u32,
+}
+
+fn default_history_years() -> u32 {
+    400
 }
 
 impl Default for WorldConfig {
@@ -157,6 +164,7 @@ impl Default for WorldConfig {
             sect_mode: false,
             character: None,
             continent_size: crate::worldgen::ContinentSize::Continental,
+            history_years: 400,
         }
     }
 }
@@ -305,18 +313,14 @@ impl Simulation {
         if config.character.is_some() && biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
             crate::mapgen::carve_surface_edge_trails(&mut layout.map);
         }
-        let mut sim = Self::with_map(content, config.seed, &biome.id, layout.map.clone())?;
-        if config.continent_size != crate::worldgen::ContinentSize::Continental {
-            let zname = sim.zone_name().to_string();
-            let ws = crate::world_sim::WorldState::seeded_with_size(
-                config.seed,
-                &biome.id,
-                &zname,
-                sim.content(),
-                config.continent_size,
-            );
-            sim.world.insert_resource(ws);
-        }
+        let mut sim = Self::with_map_config(
+            content,
+            config.seed,
+            &biome.id,
+            layout.map.clone(),
+            config.continent_size,
+            config.history_years,
+        )?;
         sim.world.resource_mut::<crate::world_sim::WorldState>().overland_active = true;
         crate::nemesis::seed_board(&mut sim.world);
         let mut zone_names = vec![sim.zone_name().to_string(); biomes.len()];
@@ -365,6 +369,17 @@ impl Simulation {
 
     /// Build an empty simulation around a prepared map (for scenarios and tests).
     pub fn with_map(content: ContentRegistry, seed: u64, biome_id: &str, map: TileMap) -> Result<Self, SimError> {
+        Self::with_map_config(content, seed, biome_id, map, crate::worldgen::ContinentSize::Continental, 400)
+    }
+
+    pub(crate) fn with_map_config(
+        content: ContentRegistry,
+        seed: u64,
+        biome_id: &str,
+        map: TileMap,
+        continent_size: crate::worldgen::ContinentSize,
+        history_years: u32,
+    ) -> Result<Self, SimError> {
         if !content.biomes.contains_key(biome_id) {
             return Err(SimError::UnknownBiome(biome_id.to_string()));
         }
@@ -405,11 +420,13 @@ impl Simulation {
         world.insert_resource(crate::sect::SettlementJobBoard::default());
         world.insert_resource(crate::sect::SectState::default());
         world.insert_resource(crate::immortal::ImmortalState::default());
-        let world_state = crate::world_sim::WorldState::seeded(
+        let world_state = crate::world_sim::WorldState::seeded_full(
             seed,
             biome_id,
             &world.resource::<ZoneName>().0,
             world.resource::<ContentRegistry>(),
+            continent_size,
+            history_years,
         );
         world.insert_resource(world_state);
         world.insert_resource(crate::knowledge::NpcKnowledge::default());
@@ -954,6 +971,7 @@ impl Simulation {
             organ: None,
             inscribed_art: None,
             ring_soul: None,
+            history: None,
         })
     }
 

@@ -23,6 +23,8 @@ pub struct RingSoulData {
     pub malicious: bool,
     #[serde(default)]
     pub exorcised: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub historical_note: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -41,15 +43,35 @@ pub fn init_ring_soul_on_spawn(world: &mut World, item: Entity) {
     let seed = world.resource::<WorldSeed>().0;
     let mut rng = SimRng::derive(seed ^ sid.wrapping_mul(0xD1B5_4A32_D192_ED03), streams::SKILLS);
 
-    let surnames = ["Gu", "Mo", "Shen", "Yao", "Bai", "Han", "Xue", "Ouyang"];
-    let titles = ["Old Demon", "Sword Patriarch", "Sovereign Remnant", "Blind Alchemist", "Gilded Ancestor"];
-    let mentor_name = format!(
-        "{} {}",
-        surnames[rng.below(surnames.len() as u32) as usize],
-        titles[rng.below(titles.len() as u32) as usize]
-    );
-    let daos = ["sword", "flame", "soul", "seal", "blood", "void"];
-    let dao = daos[rng.below(daos.len() as u32) as usize].to_string();
+    let historical_match = world.get_resource::<crate::world_sim::WorldState>().and_then(|ws| {
+        let candidates: Vec<_> = ws
+            .history
+            .figures
+            .iter()
+            .filter_map(|f| match &f.fate {
+                crate::world_history::FigureFate::RemnantRingSoul { relic_name, grudge_against } => {
+                    Some((f.name.clone(), f.dao.clone(), format!("{relic_name}; felled by {grudge_against}")))
+                }
+                _ => None,
+            })
+            .collect();
+        (!candidates.is_empty()).then(|| candidates[(sid as usize) % candidates.len()].clone())
+    });
+
+    let (mentor_name, dao, historical_note) = if let Some((hname, hdao, hnote)) = historical_match {
+        (hname, hdao, Some(hnote))
+    } else {
+        let surnames = ["Gu", "Mo", "Shen", "Yao", "Bai", "Han", "Xue", "Ouyang"];
+        let titles = ["Old Demon", "Sword Patriarch", "Sovereign Remnant", "Blind Alchemist", "Gilded Ancestor"];
+        let mentor_name = format!(
+            "{} {}",
+            surnames[rng.below(surnames.len() as u32) as usize],
+            titles[rng.below(titles.len() as u32) as usize]
+        );
+        let daos = ["sword", "flame", "soul", "seal", "blood", "void"];
+        let dao = daos[rng.below(daos.len() as u32) as usize].to_string();
+        (mentor_name, dao, None)
+    };
     let malicious = rng.chance(55);
     let secret_skill_id = world
         .resource_mut::<SkillRegistry>()
@@ -64,6 +86,7 @@ pub fn init_ring_soul_on_spawn(world: &mut World, item: Entity) {
             erosion: 10,
             malicious,
             exorcised: false,
+            historical_note,
         });
     }
     if let Some(mut dn) = world.get_mut::<DisplayName>(item) {
@@ -131,6 +154,7 @@ fn resolve_ring_takeover_contest(world: &mut World, host: Entity, ring_e: Entity
             erosion: 100,
             malicious: true,
             exorcised: false,
+            historical_note: None,
         });
 
     if rng.chance(win_chance) {

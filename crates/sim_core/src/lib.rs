@@ -55,6 +55,7 @@ pub mod species;
 pub mod surfaces;
 pub mod systems;
 pub mod tutorial;
+pub mod world_history;
 pub mod world_sim;
 pub mod worldgen;
 

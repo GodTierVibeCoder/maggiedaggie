@@ -33,8 +33,24 @@ var char_summary_panel: PanelContainer
 var char_summary_lbl: Label
 var char_tab_origin_btn: Button
 var char_tab_portrait_btn: Button
+var char_tab_weaver_btn: Button
 var char_origin_vbox: VBoxContainer
 var char_portrait_vbox: VBoxContainer
+var char_weaver_vbox: VBoxContainer
+var weaver_span_opt: OptionButton
+var weaver_play_btn: Button
+var weaver_status_lbl: Label
+var weaver_counts_lbl: Label
+var weaver_map_tex: TextureRect
+var _weaver_map_cache := []
+var weaver_legend_lbl: Label
+var weaver_cat_btns: Array[Button] = []
+var weaver_playing := false
+var weaver_accum := 0.0
+var weaver_current_year := 400
+var weaver_target_years := 400
+var weaver_category := 0
+var weaver_initialized_key := ""
 var char_scenario_opt: OptionButton
 var char_species_opt: OptionButton
 var char_sandbox_chk: CheckBox
@@ -256,13 +272,17 @@ func _build_char_create_screen() -> void:
 	tab_bar.add_theme_constant_override("separation", 8)
 	right_col.add_child(tab_bar)
 	char_tab_origin_btn = _theme.make_button("Origin, Species & Destiny", 13, true)
-	char_tab_origin_btn.pressed.connect(func() -> void: _set_char_tab(false))
+	char_tab_origin_btn.pressed.connect(func() -> void: _set_char_tab(0))
 	tab_bar.add_child(char_tab_origin_btn)
 	char_all_buttons.append(char_tab_origin_btn)
 	char_tab_portrait_btn = _theme.make_button("Portrait Studio (18 Layers & L/R Eyes)", 13, false)
-	char_tab_portrait_btn.pressed.connect(func() -> void: _set_char_tab(true))
+	char_tab_portrait_btn.pressed.connect(func() -> void: _set_char_tab(1))
 	tab_bar.add_child(char_tab_portrait_btn)
 	char_all_buttons.append(char_tab_portrait_btn)
+	char_tab_weaver_btn = _theme.make_button("World History Weaver (Legends)", 13, false)
+	char_tab_weaver_btn.pressed.connect(func() -> void: _set_char_tab(2))
+	tab_bar.add_child(char_tab_weaver_btn)
+	char_all_buttons.append(char_tab_weaver_btn)
 
 	var right_scroll := ScrollContainer.new()
 	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -284,6 +304,13 @@ func _build_char_create_screen() -> void:
 	char_portrait_vbox.add_theme_constant_override("separation", 4)
 	char_portrait_vbox.visible = false
 	right_stack.add_child(char_portrait_vbox)
+
+	char_weaver_vbox = VBoxContainer.new()
+	char_weaver_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	char_weaver_vbox.add_theme_constant_override("separation", 6)
+	char_weaver_vbox.visible = false
+	right_stack.add_child(char_weaver_vbox)
+	_build_weaver_tab()
 
 	var form := char_origin_vbox
 
@@ -444,11 +471,156 @@ func _build_char_create_screen() -> void:
 	char_all_buttons.append(char_start_btn)
 
 
-func _set_char_tab(portrait_mode: bool) -> void:
-	char_origin_vbox.visible = not portrait_mode
-	char_portrait_vbox.visible = portrait_mode
-	char_tab_origin_btn.disabled = not portrait_mode
-	char_tab_portrait_btn.disabled = portrait_mode
+func _set_char_tab(tab_idx: int) -> void:
+	char_origin_vbox.visible = (tab_idx == 0)
+	char_portrait_vbox.visible = (tab_idx == 1)
+	char_weaver_vbox.visible = (tab_idx == 2)
+	char_tab_origin_btn.disabled = (tab_idx == 0)
+	char_tab_portrait_btn.disabled = (tab_idx == 1)
+	char_tab_weaver_btn.disabled = (tab_idx == 2)
+	if tab_idx == 2:
+		_ensure_weaver_initialized(false)
+
+
+func _build_weaver_tab() -> void:
+	var ctrl_row := HBoxContainer.new()
+	ctrl_row.add_theme_constant_override("separation", 6)
+	char_weaver_vbox.add_child(ctrl_row)
+
+	weaver_span_opt = OptionButton.new()
+	weaver_span_opt.add_item("150 Yrs (Recent)", 150)
+	weaver_span_opt.add_item("400 Yrs (Standard)", 400)
+	weaver_span_opt.add_item("1,000 Yrs (Mythic)", 1000)
+	weaver_span_opt.selected = 1
+	weaver_span_opt.item_selected.connect(func(i: int) -> void:
+		weaver_target_years = weaver_span_opt.get_item_id(i)
+		weaver_playing = false
+		_ensure_weaver_initialized(true)
+	)
+	ctrl_row.add_child(weaver_span_opt)
+
+	weaver_play_btn = _theme.make_button("Play", 12, true)
+	weaver_play_btn.pressed.connect(func() -> void:
+		_ensure_weaver_initialized(false)
+		weaver_playing = not weaver_playing
+		weaver_play_btn.text = "Pause" if weaver_playing else "Play"
+	)
+	ctrl_row.add_child(weaver_play_btn)
+	char_all_buttons.append(weaver_play_btn)
+
+	for pair in [["+10 Yrs", 10], ["+50 Yrs", 50], ["Fast-Fwd", 1000]]:
+		var step_yrs: int = pair[1]
+		var b: Button = _theme.make_button(str(pair[0]), 12, false)
+		b.pressed.connect(func() -> void:
+			_ensure_weaver_initialized(false)
+			weaver_playing = false
+			weaver_play_btn.text = "Play"
+			_step_weaver(step_yrs)
+		)
+		ctrl_row.add_child(b)
+		char_all_buttons.append(b)
+
+	var embark_btn: Button = _theme.make_button("Embark Here", 12, true)
+	embark_btn.pressed.connect(_on_begin_cultivation)
+	ctrl_row.add_child(embark_btn)
+	char_all_buttons.append(embark_btn)
+
+	weaver_status_lbl = _theme.make_label(14)
+	char_weaver_vbox.add_child(weaver_status_lbl)
+	char_all_labels.append(weaver_status_lbl)
+	weaver_counts_lbl = _theme.make_label(12)
+	char_weaver_vbox.add_child(weaver_counts_lbl)
+	char_all_labels.append(weaver_counts_lbl)
+
+	var map_frame: PanelContainer = _theme.make_panel(4, true)
+	char_weaver_vbox.add_child(map_frame)
+	weaver_map_tex = TextureRect.new()
+	weaver_map_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	weaver_map_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	weaver_map_tex.custom_minimum_size = Vector2(440, 220)
+	map_frame.add_child(weaver_map_tex)
+
+	var cat_row := HBoxContainer.new()
+	cat_row.add_theme_constant_override("separation", 6)
+	char_weaver_vbox.add_child(cat_row)
+	var cat_names := ["1. Eras & Events", "2. Figures & Clans", "3. Wars & Scars", "4. Fallen Sects", "5. Relics & Manuals"]
+	for i in cat_names.size():
+		var cidx: int = i
+		var cb: Button = _theme.make_button(cat_names[i], 11, i == 0)
+		cb.pressed.connect(func() -> void:
+			weaver_category = cidx
+			_refresh_weaver_encyclopedia()
+		)
+		cat_row.add_child(cb)
+		weaver_cat_btns.append(cb)
+		char_all_buttons.append(cb)
+
+	weaver_legend_lbl = _theme.make_label(12)
+	char_weaver_vbox.add_child(weaver_legend_lbl)
+	char_all_labels.append(weaver_legend_lbl)
+
+
+func _ensure_weaver_initialized(force: bool) -> void:
+	if sim == null:
+		return
+	var wseed := maxi(1, int(char_seed_edit.text)) if char_seed_edit.text.is_valid_int() else char_world_seed
+	var sizes: Array = char_options_data.get("continent_sizes", [])
+	var sz_id := str(sizes[char_continent_opt.selected].id) if char_continent_opt.selected >= 0 and char_continent_opt.selected < sizes.size() else "continental"
+	var key := "%d:%s:%d" % [wseed, sz_id, weaver_target_years]
+	if not force and weaver_initialized_key == key:
+		return
+	weaver_initialized_key = key
+	var snap: Dictionary = sim.weaver_reset(wseed, sz_id, weaver_target_years)
+	_apply_weaver_snapshot(snap)
+
+
+func _step_weaver(delta_years: int) -> void:
+	if sim == null:
+		return
+	var snap: Dictionary = sim.weaver_step(delta_years)
+	_apply_weaver_snapshot(snap)
+
+
+func _apply_weaver_snapshot(snap: Dictionary) -> void:
+	if not snap.has("current_year"):
+		return
+	weaver_current_year = int(snap.current_year)
+	weaver_target_years = int(snap.target_years)
+	if bool(snap.get("finished", false)):
+		weaver_playing = false
+		if weaver_play_btn != null:
+			weaver_play_btn.text = "Play"
+	weaver_status_lbl.text = "Year %d / %d — %s (%s)" % [
+		weaver_current_year, weaver_target_years, str(snap.era_name), str(snap.era_theme)
+	]
+	weaver_counts_lbl.text = "Figures: %d   Wars & Scars (Violet): %d   Fallen Sects (Red Ruins): %d   Relics: %d" % [
+		int(snap.figures_count), int(snap.conflicts_count), int(snap.fallen_count), int(snap.relics_count)
+	]
+	_theme.update_rgba_texture(weaver_map_tex, _weaver_map_cache, int(snap.width), int(snap.height), snap.rgba)
+	_refresh_weaver_encyclopedia()
+
+
+func _refresh_weaver_encyclopedia() -> void:
+	if sim == null or weaver_legend_lbl == null:
+		return
+	var arr: PackedStringArray = sim.weaver_encyclopedia(weaver_category)
+	weaver_legend_lbl.text = "\n".join(arr) if not arr.is_empty() else "(Press Play or +50 Yrs to weave history.)"
+
+
+func _process(delta: float) -> void:
+	if not char_panel.visible or not weaver_playing:
+		return
+	weaver_accum += delta
+	if weaver_accum >= 0.12:
+		weaver_accum = 0.0
+		_step_weaver(10)
+
+
+func open_weaver_preview(step_yrs: int = 300) -> void:
+	_set_char_tab(2)
+	_ensure_weaver_initialized(true)
+	if step_yrs > 0:
+		_step_weaver(step_yrs)
 
 
 func _rebuild_portrait_studio() -> void:
@@ -721,7 +893,8 @@ func show_title() -> Dictionary:
 func open_char_create(sect_mode: bool, default_permadeath: bool) -> void:
 	title_backdrop.visible = false
 	char_panel.visible = true
-	_set_char_tab(false)
+	weaver_playing = false
+	_set_char_tab(0)
 	var scenarios: Array = char_options_data.get("scenarios", [])
 	if sect_mode:
 		_select_opt_by_id(char_scenario_opt, scenarios, "sect_outer_disciple")
@@ -818,6 +991,7 @@ func _collect_char_spec() -> Dictionary:
 	return {
 		"seed": wseed,
 		"continent_size": sz_id,
+		"history_years": weaver_current_year if char_weaver_vbox != null and char_weaver_vbox.visible else weaver_target_years,
 		"scenario": sc_id,
 		"species": sp_id,
 		"unbound_sandbox": char_sandbox_chk.button_pressed,

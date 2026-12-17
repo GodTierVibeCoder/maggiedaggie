@@ -2,6 +2,10 @@ use super::*;
 use crate::game::Game;
 
 pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
+    build_modal_with_tab(game, kind, 0)
+}
+
+pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: usize) -> ModalSnapshot {
     let roles = game.palette_roles();
     let text = roles.ui_text.0;
     let dim = roles.ui_text_dim.0;
@@ -54,52 +58,76 @@ pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
             let ws = game.sim.world_state();
             let discovered_count = ws.sites.iter().filter(|s| s.discovered).count();
             let total_sites = ws.sites.len();
-            let title = format!("The Jianghu — Day {} (F7 / Esc to close)", ws.last_simulated_day + 1);
-            let mut lines = vec![
-                (format!("Regional Minimap (25x13 around @)   Sites: {discovered_count}/{total_sites}"), highlight),
-                (format!("Parcel: {jurisdiction}   Dongfu Estates: {}", ws.dongfu_parcels.len()), dim),
+            let tab = chronicles_tab % 5;
+            let tab_names = [
+                "[1] Live Jianghu & Eras",
+                "[2] Historical Figures",
+                "[3] Wars & Scars",
+                "[4] Fallen Sects",
+                "[5] Relics & Manuals",
             ];
-            for row in ws.overworld_viewport_ascii(12, 6) {
-                lines.push((format!("  {row}"), text));
-            }
-            if !ws.rumors.is_empty() {
+            let tabs_bar: String = tab_names
+                .iter()
+                .enumerate()
+                .map(|(i, n)| if i == tab { format!(">>{n}<<") } else { (*n).to_string() })
+                .collect::<Vec<_>>()
+                .join("  ");
+            let title = format!(
+                "Legends Encyclopedia & Jianghu — Year {} / Day {} (1-5 / Tab / Esc)",
+                ws.history.current_year,
+                ws.last_simulated_day + 1
+            );
+            let mut lines = vec![(tabs_bar, highlight), (String::new(), text)];
+
+            if tab == 0 {
+                lines.push((
+                    format!(
+                        "Regional Minimap (25x13 around @)   Sites: {discovered_count}/{total_sites}   Active Era: {}",
+                        ws.history.active_era_name()
+                    ),
+                    highlight,
+                ));
+                lines.push((format!("Parcel: {jurisdiction}   Dongfu Estates: {}", ws.dongfu_parcels.len()), dim));
+                for row in ws.overworld_viewport_ascii(12, 6) {
+                    lines.push((format!("  {row}"), text));
+                }
+                if !ws.rumors.is_empty() {
+                    lines.push((String::new(), text));
+                    lines.push(("Teahouse Rumor Mill:".to_string(), highlight));
+                    for r in ws.rumors.iter().rev().take(4) {
+                        lines.push((format!("  * [Day {}] {}", r.day, r.rendered), text));
+                    }
+                }
                 lines.push((String::new(), text));
-                lines.push(("Teahouse Rumor Mill:".to_string(), highlight));
-                for r in ws.rumors.iter().rev().take(4) {
-                    lines.push((format!("  * [Day {}] {}", r.day, r.rendered), text));
+                lines.push(("Regional Powers & Wars:".to_string(), highlight));
+                for f in ws.factions.values() {
+                    let wars = if f.wars.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" [WAR: {}]", f.wars.iter().cloned().collect::<Vec<_>>().join(", "))
+                    };
+                    let slot = if f.wars.is_empty() { text } else { danger };
+                    lines.push((format!("  {} — Power {}, Wealth {}{wars}", f.name, f.power, f.wealth), slot));
+                }
+                lines.push((String::new(), text));
+                for (l, hi) in ws.history.encyclopedia_lines(0) {
+                    lines.push((l, if hi { highlight } else { dim }));
+                }
+                lines.push((String::new(), text));
+                lines.push(("Recent Jianghu Chronicles:".to_string(), highlight));
+                for c in ws.chronicles.iter().rev().take(10) {
+                    lines.push((format!("  [Day {} · {}] {}", c.day, c.category, c.text), dim));
+                }
+            } else {
+                for (l, hi) in ws.history.encyclopedia_lines(tab) {
+                    lines.push((l, if hi { highlight } else { text }));
                 }
             }
-            if !ws.ancestral_dongfu_notes.is_empty() {
-                lines.push((String::new(), text));
-                lines.push(("Ancestral Dongfu Estates:".to_string(), highlight));
-                for note in ws.ancestral_dongfu_notes.iter().rev().take(3) {
-                    lines.push((format!("  * {note}"), dim));
-                }
+            ModalSnapshot {
+                title,
+                lines,
+                footer: "Keys: 1-5 or Tab/[/] switch Legends categories   |   Esc or F7 to close".to_string(),
             }
-            lines.push((String::new(), text));
-            lines.push(("Regional Powers & Wars:".to_string(), highlight));
-            for f in ws.factions.values() {
-                let wars = if f.wars.is_empty() {
-                    String::new()
-                } else {
-                    format!(" [WAR: {}]", f.wars.iter().cloned().collect::<Vec<_>>().join(", "))
-                };
-                let slot = if f.wars.is_empty() { text } else { danger };
-                lines.push((format!("  {} — Power {}, Wealth {}{wars}", f.name, f.power, f.wealth), slot));
-            }
-            if !ws.legends.is_empty() {
-                lines.push((String::new(), text));
-                lines.push(("Hall of Legends:".to_string(), highlight));
-                for leg in ws.legends.iter().rev().take(6) {
-                    lines.push((format!("  * {leg}"), highlight));
-                }
-            }
-            lines.push((String::new(), text));
-            lines.push(("Recent Jianghu Chronicles:".to_string(), highlight));
-            for c in ws.chronicles.iter().rev().take(12) {
-                lines.push((format!("  [Day {} · {}] {}", c.day, c.category, c.text), dim));
-            }
-            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
         PanelKind::NemesisBoard => {
             let board = game.sim.nemesis_board().clone();

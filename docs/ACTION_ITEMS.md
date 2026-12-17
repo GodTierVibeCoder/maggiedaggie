@@ -258,11 +258,11 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Zoomable Full-Screen World Atlas (`M`) with toggleable map overlays (*Terrain*, *Faction Territory*, *Spirit-Vein Density*, *Historical Ruins & Rumors*) and click-anywhere A* auto-travel
 
 ### V3.3 — *Dwarf Fortress* Live World-History Weaver, Legends Encyclopedia, Causal Ruins & `ItemHistory` Provenance
-- [ ] Deterministic `streams::WORLD_HISTORY` pre-game simulation engine (`150 / 400 / 1,000` years across named Historical Eras) stepped incrementally for live preview during World Creation
-- [ ] Interactive World History Weaver UI in Character/World Creation: animated timeline & map preview showing sect rises, wars, calamities, dynasties, and fallen immortals year-by-year with `[Pause]`, `[Step]`, `[Fast-Forward]`, and `[Embark in This Era]`
-- [ ] Cross-linked **Legends Encyclopedia** (accessible pre-embark and in-game via `F7`): browsable *Eras & Timeline*, *Historical Figures & Clans*, *Wars & Calamities*, *Fallen Sects & Dynasties*, and *Famous Relics & Lost Manuals* (with active rumors)
-- [ ] Causal historical artifacts etched directly onto the playable map: razed sects become named multi-floor ruins containing the slain Patriarch's corpse/spirit tablet and lost manuals; historical "Grandpas-in-Rings" & Sealed Ancients originate from real recorded eras; ancient clashes leave **Sword-Scar Canyons** and **Thunder Craters**
-- [ ] `ItemHistory` provenance ledger component tracking creator, year forged, famous battles/kills, past owners, and theft/loss trails, plus Turn-1 NPC lineages and multi-generational blood feuds inherited from simulated history
+- [x] Deterministic `streams::WORLD_HISTORY` pre-game simulation engine (`150 / 400 / 1,000` years across named Historical Eras) stepped incrementally for live preview during World Creation
+- [x] Interactive World History Weaver UI in Character/World Creation: animated timeline & map preview showing sect rises, wars, calamities, dynasties, and fallen immortals year-by-year with `[Pause]`, `[Step]`, `[Fast-Forward]`, and `[Embark in This Era]`
+- [x] Cross-linked **Legends Encyclopedia** (accessible pre-embark and in-game via `F7`): browsable *Eras & Timeline*, *Historical Figures & Clans*, *Wars & Calamities*, *Fallen Sects & Dynasties*, and *Famous Relics & Lost Manuals* (with active rumors)
+- [x] Causal historical artifacts etched directly onto the playable map: razed sects become named multi-floor ruins containing the slain Patriarch's corpse/spirit tablet and lost manuals; historical "Grandpas-in-Rings" & Sealed Ancients originate from real recorded eras; ancient clashes leave **Sword-Scar Canyons** and **Thunder Craters**
+- [x] `ItemHistory` provenance ledger component tracking creator, year forged, famous battles/kills, past owners, and theft/loss trails, plus Turn-1 NPC lineages and multi-generational blood feuds inherited from simulated history
 
 ### V3.4 — Living Sect Membership, Deep Inner-Sect Politics, 5 Sect Scenarios & Systemic Quest / Reputation Engine (`J`)
 - [ ] Unified NPC & Player Sect Membership career ladder (`Sweeper/Servant -> Outer -> Inner -> Core / Peak Master's Personal Disciple -> Hall/Peak Elder -> Young Sect Master Heir -> Patriarch`, plus defection & breakaway founding) unified with `SectState` (`F6`)

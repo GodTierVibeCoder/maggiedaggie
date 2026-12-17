@@ -282,10 +282,14 @@
         fe.handle_key(Key::M, true);
         assert!(fe.modal_snapshot().is_none());
 
-        // Chronicles modal renders the 25x13 regional minimap & estate summary cleanly.
+        // Chronicles & Legends Encyclopedia (F7) renders 5 switchable categories cleanly.
         execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenChronicles);
-        let chron = build_modal(&mut fe.game, PanelKind::Chronicles);
+        let chron = fe.modal_snapshot().unwrap();
+        assert!(chron.title.contains("Legends Encyclopedia"));
         assert!(chron.lines.iter().any(|(l, _)| l.contains("Regional Minimap (25x13")));
+        fe.handle_key(Key::Digit4, false);
+        let fallen_tab = fe.modal_snapshot().unwrap();
+        assert!(fallen_tab.lines.iter().any(|(l, _)| l.contains("Fallen Sects")));
         fe.ui.mode = InputMode::Normal;
 
         // Pressing '>' (`Shift+.`) in Overworld steps down into the local parcel.

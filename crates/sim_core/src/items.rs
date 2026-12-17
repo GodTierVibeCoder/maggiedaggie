@@ -43,6 +43,7 @@ pub(crate) fn build_standard_instance(reg: &ContentRegistry, def: &ItemDef) -> O
         organ: None,
         inscribed_art: None,
         ring_soul: None,
+        history: None,
     })
 }
 

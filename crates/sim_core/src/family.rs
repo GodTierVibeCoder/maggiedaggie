@@ -785,6 +785,26 @@ fn toggle_heirloom(world: &mut World, actor: Entity, item: Entity) -> Result<(),
         }
     };
     let msg = if added {
+        let actor_name = crate::systems::label(world, actor).0;
+        let yr = world
+            .get_resource::<crate::world_sim::WorldState>()
+            .map_or(1, |ws| ws.history.current_year)
+            + (world.resource::<GameTime>().ticks / crate::systems::TICKS_PER_DAY / 365) as u32;
+        let era = world
+            .get_resource::<crate::world_sim::WorldState>()
+            .map_or_else(|| "Age of Dawning Meridians".to_string(), |ws| ws.history.active_era_name().to_string());
+        if let Some(mut inst) = world.get_mut::<ItemInstance>(item) {
+            let h = inst.history.get_or_insert_with(|| crate::world_history::ItemHistory {
+                artifact_title: Some(item_name.clone()),
+                creator: actor_name.clone(),
+                forged_year: yr,
+                era_name: era,
+                past_owners: vec![actor_name.clone()],
+                notable_kills: Vec::new(),
+                provenance_events: Vec::new(),
+            });
+            h.provenance_events.push(format!("Yr {yr}: Consecrated as a Clan Heirloom by {actor_name}."));
+        }
         format!("Consecrated the {item_name} as a clan heirloom.")
     } else {
         format!("Removed heirloom mark from the {item_name}.")

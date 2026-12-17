@@ -161,6 +161,9 @@ func _ready() -> void:
 		_show_title_screen()
 		if screen_arg == "charcreate":
 			_open_char_create(false)
+		elif screen_arg == "weaver":
+			_open_char_create(false)
+			title_char_ui.open_weaver_preview(300)
 		elif screen_arg == "settings":
 			_open_settings()
 		elif screen_arg == "controls":

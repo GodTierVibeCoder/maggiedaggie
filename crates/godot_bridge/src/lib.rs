@@ -40,11 +40,19 @@ struct PreloadedMods {
     sprites: SpriteIndexLibrary,
 }
 
+struct HistoryWeaverPreview {
+    seed: u64,
+    grid: sim_core::worldgen::OverworldGrid,
+    sites: Vec<sim_core::world_sim::OverworldSite>,
+    ledger: sim_core::world_history::WorldHistoryLedger,
+}
+
 #[derive(GodotClass)]
 #[class(base = RefCounted)]
 pub struct XianluSim {
     fe: Option<Frontend>,
     preloaded: Option<PreloadedMods>,
+    weaver: Option<HistoryWeaverPreview>,
     #[base]
     base: Base<RefCounted>,
 }
@@ -52,7 +60,7 @@ pub struct XianluSim {
 #[godot_api]
 impl IRefCounted for XianluSim {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { fe: None, preloaded: None, base }
+        Self { fe: None, preloaded: None, weaver: None, base }
     }
 }
 
@@ -837,6 +845,7 @@ impl XianluSim {
         let sect_mode = dict_bool(&spec, "sect_mode", false);
         let load_quicksave = dict_bool(&spec, "load_quicksave", false);
         let continent_size = sim_core::worldgen::ContinentSize::from_id(&dict_str(&spec, "continent_size"));
+        let history_years = dict_i64(&spec, "history_years", 400).clamp(0, 1000) as u32;
 
         let custom_char = if load_quicksave {
             None
@@ -861,6 +870,7 @@ impl XianluSim {
             sect_mode,
             character: custom_char,
             continent_size,
+            history_years,
         };
         let save_path = default_save_path(Path::new(&mods_str));
         match Frontend::from_preloaded(
@@ -1779,5 +1789,135 @@ impl XianluSim {
             }
             Err(e) => GString::from(e.as_str()),
         }
+    }
+
+    #[func]
+    fn weaver_reset(&mut self, seed: i64, continent_size: GString, target_years: i32) -> Dictionary {
+        let Some(pre) = self.preloaded.as_ref() else { return Dictionary::new() };
+        let wseed = seed.max(1) as u64;
+        let csize = sim_core::worldgen::ContinentSize::from_id(&continent_size.to_string());
+        let tgt = target_years.clamp(50, 1000) as u32;
+        let (grid, sites) = sim_core::worldgen::generate_world_map_sized(
+            wseed,
+            "Willow Ford",
+            sim_core::world_sim::SiteKind::Village,
+            "willow_ford",
+            "river_village",
+            Some("misty_bamboo_forest".to_string()),
+            &pre.content,
+            csize,
+        );
+        let ledger = sim_core::world_history::WorldHistoryLedger::new(wseed, tgt);
+        self.weaver = Some(HistoryWeaverPreview { seed: wseed, grid, sites, ledger });
+        self.weaver_snapshot_dict()
+    }
+
+    #[func]
+    fn weaver_step(&mut self, delta_years: i32) -> Dictionary {
+        let Some(pre) = self.preloaded.as_ref() else { return Dictionary::new() };
+        if self.weaver.is_none() {
+            return self.weaver_reset(42, GString::from("continental"), 400);
+        }
+        if let Some(wv) = self.weaver.as_mut() {
+            let rem = wv.ledger.target_years.saturating_sub(wv.ledger.current_year);
+            let step = (delta_years.max(0) as u32).min(rem);
+            if step > 0 {
+                wv.ledger.step_years(&pre.content, &mut wv.grid, &mut wv.sites, step);
+            }
+        }
+        self.weaver_snapshot_dict()
+    }
+
+    #[func]
+    fn weaver_encyclopedia(&self, category: i32) -> PackedStringArray {
+        let mut out = PackedStringArray::new();
+        let Some(wv) = self.weaver.as_ref() else { return out };
+        for (line, _) in wv.ledger.encyclopedia_lines(category.max(0) as usize) {
+            out.push(&line);
+        }
+        out
+    }
+
+    fn weaver_snapshot_dict(&self) -> Dictionary {
+        use sim_core::worldgen::OverworldTerrain;
+        use sim_core::world_sim::SiteKind;
+        let mut d = Dictionary::new();
+        let Some(wv) = self.weaver.as_ref() else { return d };
+        let (w, h) = (wv.grid.width(), wv.grid.height());
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let t = wv.grid.get(x, y);
+                let pcol = wv.grid.province_at(x, y).atlas_rgba();
+                let col = match t {
+                    OverworldTerrain::DeepWater => [24u8, 68, 114],
+                    OverworldTerrain::River => [52, 124, 178],
+                    OverworldTerrain::Road => [198, 168, 108],
+                    OverworldTerrain::SpiritValley => [78, 218, 192],
+                    OverworldTerrain::SnowPeaks => [226, 236, 246],
+                    OverworldTerrain::HighPeaks => [146, 152, 162],
+                    OverworldTerrain::Hills => [((pcol[0] as u16 + 116) / 2) as u8, ((pcol[1] as u16 + 112) / 2) as u8, ((pcol[2] as u16 + 96) / 2) as u8],
+                    OverworldTerrain::BambooForest => [(pcol[0] as f32 * 0.65) as u8, ((pcol[1] as u16 + 128) / 2) as u8, (pcol[2] as f32 * 0.72) as u8],
+                    OverworldTerrain::SpiritMarsh => [(pcol[0] as f32 * 0.72) as u8, ((pcol[1] as u16 + 98) / 2) as u8, ((pcol[2] as u16 + 124) / 2) as u8],
+                    OverworldTerrain::Plains => [pcol[0], pcol[1], pcol[2]],
+                };
+                let k = ((y * w + x) * 4) as usize;
+                rgba[k] = col[0];
+                rgba[k + 1] = col[1];
+                rgba[k + 2] = col[2];
+                rgba[k + 3] = 255;
+            }
+        }
+        let mut paint_sq = |mx: i32, my: i32, rad: i32, c: [u8; 3]| {
+            for dy in -rad..=rad {
+                for dx in -rad..=rad {
+                    let (nx, ny) = (mx + dx, my + dy);
+                    if (0..w).contains(&nx) && (0..h).contains(&ny) {
+                        let k = ((ny * w + nx) * 4) as usize;
+                        rgba[k] = c[0];
+                        rgba[k + 1] = c[1];
+                        rgba[k + 2] = c[2];
+                        rgba[k + 3] = 255;
+                    }
+                }
+            }
+        };
+        for s in &wv.sites {
+            let tag = s.procedural_tag.as_deref().unwrap_or("");
+            let c = if tag.starts_with("causal_ruin:") {
+                [238, 68, 76]
+            } else if tag.starts_with("sword_scar_canyon:") || tag.starts_with("thunder_crater:") {
+                [216, 134, 255]
+            } else if tag == "provincial_teleport_array" {
+                [255, 224, 96]
+            } else {
+                match s.kind {
+                    SiteKind::Village | SiteKind::MarketTown => [244, 208, 120],
+                    SiteKind::Sect => [116, 204, 248],
+                    _ => [164, 224, 152],
+                }
+            };
+            paint_sq(s.x, s.y, if tag.starts_with("causal_ruin:") || tag.starts_with("sword_scar") { 2 } else { 1 }, c);
+        }
+
+        let mut events = PackedStringArray::new();
+        for (yr, ev) in wv.ledger.timeline.iter().rev().take(12) {
+            events.push(&format!("[Yr {yr}] {ev}"));
+        }
+        d.set("seed", wv.seed as i64);
+        d.set("current_year", wv.ledger.current_year as i64);
+        d.set("target_years", wv.ledger.target_years as i64);
+        d.set("era_name", GString::from(wv.ledger.active_era_name()));
+        d.set("era_theme", GString::from(wv.ledger.active_era_theme()));
+        d.set("width", w as i64);
+        d.set("height", h as i64);
+        d.set("rgba", PackedByteArray::from(rgba.as_slice()));
+        d.set("recent_events", events);
+        d.set("figures_count", wv.ledger.figures.len() as i64);
+        d.set("conflicts_count", wv.ledger.conflicts.len() as i64);
+        d.set("fallen_count", wv.ledger.fallen_sects.len() as i64);
+        d.set("relics_count", wv.ledger.relics.len() as i64);
+        d.set("finished", wv.ledger.current_year >= wv.ledger.target_years);
+        d
     }
 }

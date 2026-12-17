@@ -109,11 +109,27 @@ pub(crate) fn spawn_crafted_item(world: &mut World, actor: Entity, item_id: &str
         }
         let rng_sub = if bonus_score >= 25 { 2 } else if bonus_score >= 10 { 1 } else { 0 };
         let q_mut = quality.take();
+        let actor_name = label(world, actor).0;
+        let (yr, era_name) = world
+            .get_resource::<crate::world_sim::WorldState>()
+            .map_or_else(
+                || (1, "Age of Dawning Meridians".to_string()),
+                |ws| (ws.history.current_year, ws.history.active_era_name().to_string()),
+            );
         grade.zip(q_mut).map(|(g, q)| {
             let sub = rng_sub.min(g.sub_grades.len().saturating_sub(1) as u8);
             let durability = def.durability.map(|base| {
                 let max = ((base as u64 * q.durability_percent as u64) / 100).max(1) as u32;
                 Durability { current: max, max }
+            });
+            let history = (g.order >= 1 || bonus_score >= 15).then(|| crate::world_history::ItemHistory {
+                artifact_title: None,
+                creator: actor_name.clone(),
+                forged_year: yr,
+                era_name: era_name.clone(),
+                past_owners: vec![actor_name.clone()],
+                notable_kills: Vec::new(),
+                provenance_events: vec![format!("Yr {yr} ({era_name}): Tempered into {} grade by {actor_name}.", g.name)],
             });
             ItemInstance {
                 grade: g.id,
@@ -128,6 +144,7 @@ pub(crate) fn spawn_crafted_item(world: &mut World, actor: Entity, item_id: &str
                 organ: None,
                 inscribed_art: None,
                 ring_soul: None,
+                history,
             }
         })
     };
@@ -328,8 +345,28 @@ fn refine_item(world: &mut World, actor: Entity, item: Entity) -> Result<(), Str
     } else {
         return Err("Need a low/mid spirit stone or spirit-iron ore to refine.".to_string());
     }
+    let actor_name = label(world, actor).0;
+    let (yr, era_name) = world
+        .get_resource::<crate::world_sim::WorldState>()
+        .map_or_else(
+            || (1, "Age of Dawning Meridians".to_string()),
+            |ws| (ws.history.current_year, ws.history.active_era_name().to_string()),
+        );
     if let Some(mut inst) = world.get_mut::<ItemInstance>(item) {
         inst.refinement += 1;
+        let new_ref = inst.refinement;
+        if new_ref >= 3 {
+            let h = inst.history.get_or_insert_with(|| crate::world_history::ItemHistory {
+                artifact_title: None,
+                creator: actor_name.clone(),
+                forged_year: yr,
+                era_name: era_name.clone(),
+                past_owners: vec![actor_name.clone()],
+                notable_kills: Vec::new(),
+                provenance_events: Vec::new(),
+            });
+            h.provenance_events.push(format!("Yr {yr}: Refined to +{new_ref} by {actor_name}."));
+        }
     }
     crate::cultivation::gain_soul_exp(world, actor, 5);
     crate::skills::practice(world, actor, crate::skills::SkillId::FurnaceTamer, 1);

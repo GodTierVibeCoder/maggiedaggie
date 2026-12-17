@@ -28,6 +28,8 @@ pub mod streams {
     pub const COMMERCE: u64 = 8;
     /// Deterministic skill awakening, procedural NPC skills, ring remnant souls & custom arts.
     pub const SKILLS: u64 = 9;
+    /// Deterministic pre-game world-history weaving (eras, fallen sects, scars, relics & feuds).
+    pub const WORLD_HISTORY: u64 = 10;
 }
 
 /// Deterministic random number generator resource.

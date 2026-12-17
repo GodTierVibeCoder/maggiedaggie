@@ -208,17 +208,104 @@ pub fn seed_procedural_site_bonuses(sim: &mut Simulation, site_idx: usize) {
         "sealed_ruin" => {
             if let Ok(prisoner) = sim.spawn_creature("sealed_ancient_cultivator", spot, false) {
                 let psid = sim.world().get::<StableId>(prisoner).map_or(1, |s| s.0);
+                let hist = sim.world_state().history.figures.iter().find_map(|f| match &f.fate {
+                    crate::world_history::FigureFate::SealedAncient { .. } => Some((f.name.clone(), f.dao.clone())),
+                    _ => None,
+                });
+                let (pname, pdao) = hist.unwrap_or_else(|| ("Chain-Bound Elder".to_string(), "seal".to_string()));
                 let seed = sim.seed();
                 let skill_id = sim
                     .world_mut()
                     .resource_mut::<crate::skills::SkillRegistry>()
-                    .insert_generated(seed ^ psid ^ 0xA9C1_0001, "Chain-Bound Elder".into(), Some("seal"));
-                sim.world_mut().entity_mut(prisoner).insert(AncientPrisoner {
-                    skill_id,
-                    dao: "seal".to_string(),
-                    righteous: psid.is_multiple_of(2),
-                    bargained: false,
-                });
+                    .insert_generated(seed ^ psid ^ 0xA9C1_0001, pname.clone(), Some(&pdao));
+                sim.world_mut().entity_mut(prisoner).insert((
+                    DisplayName(pname),
+                    AncientPrisoner {
+                        skill_id,
+                        dao: pdao,
+                        righteous: psid.is_multiple_of(2),
+                        bargained: false,
+                    },
+                ));
+            }
+        }
+        other if other.starts_with("sword_scar_canyon:") => {
+            let _ = sim.spawn_item("sword_scar_stele", spot);
+            crate::surfaces::place_surface(sim.world_mut(), spot, SurfaceKind::SpiritVein, None);
+        }
+        other if other.starts_with("thunder_crater:") => {
+            crate::surfaces::place_surface(sim.world_mut(), spot, SurfaceKind::SpiritSpring, None);
+            let _ = sim.spawn_item("mid_spirit_stone", spot);
+        }
+        other if other.starts_with("causal_ruin:") => {
+            if let Ok(rid) = other.trim_start_matches("causal_ruin:").parse::<u16>()
+                && let Some(rec) = sim.world_state().history.fallen_sects.get(rid as usize).cloned()
+            {
+                let corpse_id = sim.next_stable_id();
+                sim.world_mut().spawn((
+                    corpse_id,
+                    spot,
+                    DisplayName(format!("Patriarch {}'s Remains ({})", rec.patriarch_name, rec.sect_name)),
+                    Appearance { glyph: '%', palette_index: 28, sprite: Some("corpse".into()) },
+                    Corpse { decay_ticks: 0, harvested: 0 },
+                ));
+                let manual_spot = sim.nearest_free_cell_except(spot, &[]).unwrap_or(spot);
+                let art_num = {
+                    let mut reg = sim.world_mut().resource_mut::<crate::dao_creation::CustomArtsRegistry>();
+                    let n = reg.next_id.max(1);
+                    reg.next_id = n + 1;
+                    n
+                };
+                let art_id = format!("custom_art_{art_num}");
+                let tdef = crate::dao_creation::CustomTechniqueDef {
+                    id: art_id.clone(),
+                    name: rec.lost_manual_name.clone(),
+                    description: format!("Lost secret scripture recovered from Ruins of {}.", rec.sect_name),
+                    effect: crate::content::TechniqueEffect::Bolt,
+                    qi_cost: 5,
+                    damage: Some(crate::content::IntRange { min: 10, max: 16 }),
+                    heal: 0,
+                    range: 5,
+                    accuracy_bonus: 12,
+                    min_realm: None,
+                    element: None,
+                    dao: Some(rec.dao.clone()),
+                    meridian: Some("ren_vessel".to_string()),
+                    grade: "earth".to_string(),
+                    perfection: 85,
+                    flaws: Vec::new(),
+                    creator_name: rec.patriarch_name.clone(),
+                    revisions: 1,
+                };
+                sim.world_mut().resource_mut::<crate::dao_creation::CustomArtsRegistry>().techniques.insert(art_id.clone(), tdef);
+                if let Ok(slip) = sim.spawn_item("inscribed_jade_slip", manual_spot) {
+                    if let Some(mut inst) = sim.world_mut().get_mut::<ItemInstance>(slip) {
+                        inst.inscribed_art = Some(art_id);
+                    }
+                    if let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(slip) {
+                        dn.0 = format!("Lost Manual ({})", rec.lost_manual_name);
+                    }
+                }
+                let relic_spot = sim.nearest_free_cell_except(spot, &[]).unwrap_or(spot);
+                if let Ok(relic) = sim.spawn_item("spirit_iron_jian", relic_spot) {
+                    let era = sim.world_state().history.active_era_name().to_string();
+                    if let Some(mut inst) = sim.world_mut().get_mut::<ItemInstance>(relic) {
+                        inst.grade = "earth".to_string();
+                        inst.refinement = 3;
+                        inst.history = Some(crate::world_history::ItemHistory {
+                            artifact_title: Some(rec.relic_name.clone()),
+                            creator: rec.patriarch_name.clone(),
+                            forged_year: rec.fall_year.saturating_sub(15),
+                            era_name: era,
+                            past_owners: vec![rec.patriarch_name.clone()],
+                            notable_kills: vec![format!("Defended {} against {}", rec.sect_name, rec.destroyer_faction)],
+                            provenance_events: vec![format!("Yr {}: entombed alongside Patriarch {}", rec.fall_year, rec.patriarch_name)],
+                        });
+                    }
+                    if let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(relic) {
+                        dn.0 = rec.relic_name;
+                    }
+                }
             }
         }
         _ => {}

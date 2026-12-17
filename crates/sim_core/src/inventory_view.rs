@@ -211,6 +211,18 @@ impl Simulation {
             {
                 make.push(format!("artifact spirit: {sname}"));
             }
+            if let Some(h) = &inst.history {
+                lines.push(format!("Provenance: Forged by {} in Year {} ({})", h.creator, h.forged_year, h.era_name));
+                if !h.past_owners.is_empty() {
+                    lines.push(format!("Past Owners: {}", h.past_owners.join(" -> ")));
+                }
+                if !h.notable_kills.is_empty() {
+                    lines.push(format!("Notable Kills: {}", h.notable_kills.join("; ")));
+                }
+                for ev in h.provenance_events.iter().rev().take(3).rev() {
+                    lines.push(format!("  History: {ev}"));
+                }
+            }
         }
         if let Some(required) = items::item_def(self.world(), item)
             .and_then(|d| self.content().grade_of(d))

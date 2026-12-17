@@ -68,6 +68,8 @@ mod v2_9_court_corruption_and_overworld_art;
 mod v3_1_visuals_and_persona;
 #[path = "suite/v3_2_continental_overworld.rs"]
 mod v3_2_continental_overworld;
+#[path = "suite/v3_3_world_history_weaver.rs"]
+mod v3_3_world_history_weaver;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]
