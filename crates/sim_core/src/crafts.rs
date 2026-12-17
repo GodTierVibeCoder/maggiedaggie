@@ -125,6 +125,7 @@ pub(crate) fn spawn_crafted_item(world: &mut World, actor: Entity, item_id: &str
                 sockets: Vec::new(),
                 bound_to: None,
                 spirit_id: None,
+                organ: None,
             }
         })
     };
@@ -779,6 +780,7 @@ pub fn tick_crafts(world: &mut World) {
     }
 
     crate::oaths::tick_obsession_and_tablets(world);
+    crate::organs::tick_corpses_and_stolen_qi(world);
 }
 
 /// Immediately ripen all crops (called when a year passes during Seclusion).

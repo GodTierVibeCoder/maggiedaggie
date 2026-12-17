@@ -746,6 +746,7 @@ pub fn step_background_days(world: &mut World, days: u32) {
         let _ = cur_tick;
     }
     crate::nemesis::step_days(world, days);
+    crate::commerce::restock_settlement_merchants(world);
 }
 
 impl Simulation {
@@ -963,6 +964,10 @@ impl Simulation {
         }
 
         self.garrison_site_nemeses();
+        crate::commerce::restock_settlement_merchants(self.world_mut());
+        if kind != SiteKind::MarketTown {
+            self.maybe_trigger_auction_robbery();
+        }
         self.refresh_vision();
         if record {
             self.push_replay(crate::save::ReplayCommand::TravelSite(site_id));
@@ -1342,6 +1347,10 @@ impl Simulation {
         }
 
         self.garrison_site_nemeses();
+        crate::commerce::restock_settlement_merchants(self.world_mut());
+        if self.world_state().overworld_pos.is_some() || self.biome().id != "market_town" {
+            self.maybe_trigger_auction_robbery();
+        }
         self.refresh_vision();
         if record_replay {
             self.push_replay(crate::save::ReplayCommand::StepOverland { dx, dy });

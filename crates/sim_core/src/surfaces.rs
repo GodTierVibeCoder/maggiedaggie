@@ -213,8 +213,26 @@ pub fn tick_surfaces_and_tribulation(world: &mut World) {
             .collect()
     };
     for (e, kind) in victims {
+        if kind == SurfaceKind::Fire
+            && world
+                .get::<crate::nemesis::NemesisMark>(e)
+                .and_then(|m| world.resource::<crate::nemesis::NemesisBoard>().get(m.0))
+                .is_some_and(|r| r.adapted_element.as_deref() == Some("fire"))
+        {
+            continue;
+        }
         let amount = match kind {
-            SurfaceKind::Fire => 2,
+            SurfaceKind::Fire => {
+                match world.get_mut::<crate::components::ElementalDamageTaken>(e) {
+                    Some(mut track) => *track.0.entry("fire".to_string()).or_insert(0) += 2,
+                    None => {
+                        let mut m = std::collections::BTreeMap::new();
+                        m.insert("fire".to_string(), 2);
+                        world.entity_mut(e).insert(crate::components::ElementalDamageTaken(m));
+                    }
+                }
+                2
+            }
             SurfaceKind::PoisonMist => 1,
             _ => continue,
         };

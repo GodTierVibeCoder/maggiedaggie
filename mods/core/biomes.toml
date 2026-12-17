@@ -232,6 +232,7 @@ spawns = [
   { creature = "herbalist", weight = 2 },
   { creature = "blacksmith", weight = 2 },
   { creature = "sect_disciple", weight = 1 },
+  { creature = "shadow_broker", weight = 1 },
 ]
 loot = [
   { item = "copper_cash", weight = 4 },

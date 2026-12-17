@@ -223,7 +223,7 @@ pub struct OverlayCellView {
 }
 
 pub struct Simulation {
-    world: World,
+    pub(crate) world: World,
     turn_schedule: Schedule,
     tick_schedule: Schedule,
     vision_schedule: Schedule,
@@ -294,6 +294,7 @@ impl Simulation {
             sim.apply_character_spec(player, config.seed, spec);
         }
         sim.populate_floor(&biome, &layout, 0, floors)?;
+        crate::commerce::restock_settlement_merchants(sim.world_mut());
         if config.sect_mode {
             let _ = sim.found_sect(None);
             let _ = sim.toggle_sect_control();
@@ -363,6 +364,7 @@ impl Simulation {
         world.insert_resource(crate::knowledge::NpcKnowledge::default());
         world.insert_resource(crate::oaths::OathLedger::default());
         world.insert_resource(crate::oaths::ObsessionLedger::default());
+        world.insert_resource(crate::commerce::CommerceState::default());
         let rules = world.resource::<ContentRegistry>().auto_collect.clone().unwrap_or_default();
         world.insert_resource(rules);
 
@@ -639,18 +641,45 @@ impl Simulation {
             } else {
                 None
             };
+            let is_npc_cultivator = !player_controlled && def.realm.as_deref().is_some_and(|r| r != "mortal");
+            let final_root = if is_npc_cultivator && root.as_deref() == Some("no_root") {
+                let mut organ_rng = crate::portrait::persona_rng(self.seed() ^ 0x096A_0001, id);
+                crate::portrait::roll_spirit_root(self.content(), &mut organ_rng, true).or(root)
+            } else {
+                root
+            };
+            let final_physique = if physique.is_none() && !player_controlled && def.ai == AiKind::Hostile {
+                let mut organ_rng = crate::portrait::persona_rng(self.seed() ^ 0x096A_0002, id);
+                if organ_rng.chance(12) {
+                    crate::portrait::roll_physique(self.content(), &mut organ_rng)
+                } else {
+                    None
+                }
+            } else {
+                physique
+            };
             let mut e = self.world.entity_mut(creature);
             e.insert((persona, PersonalityTraits(traits), RomancePref::default()));
             if !player_controlled && def.ai == AiKind::Neutral {
                 let mut purse = Wallet::default();
                 match def.id.as_str() {
+                    "merchant" => {
+                        purse.copper = rng.range_inclusive(100, 180) as u64;
+                        purse.low_stones = rng.range_inclusive(6, 12) as u32;
+                        purse.mid_stones = rng.range_inclusive(1, 2) as u32;
+                    }
+                    "shadow_broker" => {
+                        purse.copper = rng.range_inclusive(150, 250) as u64;
+                        purse.low_stones = rng.range_inclusive(10, 18) as u32;
+                        purse.mid_stones = rng.range_inclusive(2, 4) as u32;
+                    }
                     "herbalist" | "blacksmith" => {
-                        purse.copper = rng.range_inclusive(35, 75) as u64;
-                        purse.low_stones = rng.range_inclusive(2, 4) as u32;
+                        purse.copper = rng.range_inclusive(45, 95) as u64;
+                        purse.low_stones = rng.range_inclusive(3, 6) as u32;
                     }
                     "sect_elder" => {
-                        purse.copper = rng.range_inclusive(50, 90) as u64;
-                        purse.low_stones = rng.range_inclusive(4, 7) as u32;
+                        purse.copper = rng.range_inclusive(60, 110) as u64;
+                        purse.low_stones = rng.range_inclusive(5, 8) as u32;
                         purse.mid_stones = 1;
                     }
                     "village_elder" | "sect_disciple" => {
@@ -663,10 +692,10 @@ impl Simulation {
                 }
                 e.insert(purse);
             }
-            if let Some(root) = root {
+            if let Some(root) = final_root {
                 e.insert(SpiritRoot(root));
             }
-            if let Some(phys) = physique {
+            if let Some(phys) = final_physique {
                 e.insert(InnatePhysiques(vec![phys]));
             } else {
                 e.insert(InnatePhysiques::default());
@@ -684,6 +713,10 @@ impl Simulation {
             .or_else(|| self.content().lowest_realm())
             .cloned();
         if let Some(realm) = realm {
+            let core_grade = (realm.order >= 4).then(|| {
+                let mut core_rng = crate::portrait::persona_rng(self.seed() ^ 0xC04E_0003, id);
+                core_rng.range_inclusive(2, 6) as u8
+            });
             self.world.entity_mut(creature).insert((
                 Cultivation {
                     realm: realm.id.clone(),
@@ -693,7 +726,7 @@ impl Simulation {
                     breakthrough_aid: 0,
                     heart_demon: 0,
                     karma: 0,
-                    golden_core_grade: None,
+                    golden_core_grade: core_grade,
                     pill_repeats: Default::default(),
                     last_spar_day: 0,
                     last_train_day: 0,
@@ -812,6 +845,7 @@ impl Simulation {
             sockets: Vec::new(),
             bound_to: None,
             spirit_id: None,
+            organ: None,
         })
     }
 
@@ -1185,15 +1219,14 @@ impl Simulation {
             Option<&CreatureKind>,
             Option<&ItemKind>,
             Has<HostileAi>,
-            Option<&Mutations>,
-            Option<&InnatePhysiques>,
+            (Option<&Mutations>, Option<&InnatePhysiques>, Has<CorpsePuppet>),
         )>();
         let reg = self.world.resource::<ContentRegistry>();
         let vision = self.world.resource::<PlayerVision>();
         let mut views: Vec<EntityView> = query
             .iter(&self.world)
             .map(
-                |(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind, hostile_ai, mutations, physiques)| {
+                |(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind, hostile_ai, (mutations, physiques, is_puppet))| {
                     let mut sprite_tags: Vec<String> = mutations
                         .map(|m| {
                             m.0.iter()
@@ -1205,6 +1238,10 @@ impl Simulation {
                         sprite_tags.extend(
                             phys.0.iter().filter_map(|id| reg.physiques.get(id).and_then(|d| d.sprite_tag.clone())),
                         );
+                    }
+                    if is_puppet {
+                        sprite_tags.push("withered_tint".to_string());
+                        sprite_tags.push("eye_tint".to_string());
                     }
                     EntityView {
                         entity,
@@ -1219,7 +1256,7 @@ impl Simulation {
                         is_player: is_player || cursor_e == Some(entity),
                         is_creature,
                         hostile: match (faction, &player_faction) {
-                            (Some(f), Some(pf)) => is_creature && !is_player && hostile_ai && f != pf,
+                            (Some(f), Some(pf)) => is_creature && !dead && !is_player && hostile_ai && f != pf,
                             _ => false,
                         },
                         dead,
@@ -1229,7 +1266,7 @@ impl Simulation {
                 },
             )
             .collect();
-        views.sort_by_key(|v| (v.is_creature, v.id));
+        views.sort_by_key(|v| (if v.dead { 0u8 } else if v.is_creature { 2 } else { 1 }, v.id));
         views
     }
 
@@ -1327,6 +1364,10 @@ impl Simulation {
                             };
                             let tag = if is_player {
                                 " [You]"
+                            } else if self.world.get::<CagedCaptive>(e).is_some() {
+                                " [Captive]"
+                            } else if self.world.get::<CorpsePuppet>(e).is_some() {
+                                " [Corpse Puppet]"
                             } else if hostile {
                                 " [Hostile]"
                             } else {
@@ -1462,13 +1503,21 @@ impl Simulation {
             {
                 line.push_str(&format!(", {}", species.name));
             }
-            if let Some((hp, max)) = view.health {
+            if view.dead {
+                line.push_str(" (corpse)");
+            } else if let Some((hp, max)) = view.health {
                 line.push_str(&format!(" [{hp}/{max} HP]"));
             }
             if view.is_player {
                 line.push_str(" (you)");
+            } else if self.world.get::<CagedCaptive>(entity).is_some() {
+                line.push_str(" (shackled captive)");
+            } else if self.world.get::<CorpsePuppet>(entity).is_some() {
+                line.push_str(" (corpse puppet)");
             } else if view.hostile {
                 line.push_str(" (hostile)");
+            } else if let Some(door) = self.world.get::<PrisonDoor>(entity) {
+                line.push_str(&format!(" [Locked bars, HP {}]", door.hp));
             }
             let entity = view.entity;
             let description = if let Some(kind) = self.world.get::<CreatureKind>(entity) {

@@ -137,3 +137,40 @@ description = "Spin spirit silk and beast-core threads into a portable confining
 inputs = [{ item = "spirit_stone", count = 1 }, { item = "beast_core", count = 1 }]
 output = "sealing_cage_flag"
 min_realm = "body_tempering"
+
+[[recipe]]
+id = "brew_forbidden_marrow_pill"
+name = "Brew Forbidden Marrow Pill"
+discipline = "alchemy"
+description = "Refine a harvested spirit root and crimson blood ginseng inside a pill furnace into safe marrow power."
+inputs = [{ item = "harvested_spirit_root", count = 1 }, { item = "blood_ginseng", count = 1 }]
+output = "forbidden_marrow_pill"
+station = "bronze_pill_furnace"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "brew_crimson_core_elixir"
+name = "Brew Crimson Nine-Turn Core Elixir"
+discipline = "alchemy"
+description = "Distill a plundered Golden Core with nine-petal frost lotus into a potent breakthrough elixir."
+inputs = [{ item = "harvested_golden_core", count = 1 }, { item = "frost_lotus", count = 1 }]
+output = "crimson_core_elixir"
+station = "bronze_pill_furnace"
+min_realm = "foundation_establishment"
+
+[[recipe]]
+id = "inscribe_corpse_refining_talisman"
+name = "Inscribe Corpse-Refining Talisman"
+discipline = "puppetry"
+description = "Bind yin beast-core ink onto funeral silk to reanimate fresh corpses as obedient puppets."
+inputs = [{ item = "beast_core", count = 1 }, { item = "spirit_stone", count = 1 }]
+output = "corpse_refining_talisman"
+min_realm = "body_tempering"
+
+[[recipe]]
+id = "forge_meridian_sealing_chains"
+name = "Forge Meridian-Sealing Chains"
+discipline = "forging"
+description = "Hammer spirit iron into qi-locking fetters capable of restraining weakened cultivators."
+inputs = [{ item = "spirit_iron_ore", count = 2 }, { item = "spirit_stone", count = 1 }]
+output = "meridian_sealing_chains"

@@ -424,6 +424,9 @@ impl Simulation {
             (false, false) => format!("You climb back up to floor {} of {total}.", target + 1),
         };
         push_log(world, text);
+        if target > 0 {
+            self.maybe_trigger_auction_robbery();
+        }
         self.refresh_vision();
     }
 

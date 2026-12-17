@@ -119,6 +119,7 @@ pub fn update_vision(
         &mut Viewshed,
         Has<DirectPlayerControl>,
         Has<crate::sect::ColonistAi>,
+        Has<Dead>,
         Option<&Cultivation>,
         Option<&ThreePaths>,
     )>,
@@ -145,7 +146,10 @@ pub fn update_vision(
         *has_player = true;
         visible.union_with(&compute_fov(&map, *cpos, 12));
     }
-    for (pos, vision, mut viewshed, is_player, is_colonist, cultivation, paths) in &mut seers {
+    for (pos, vision, mut viewshed, is_player, is_colonist, dead, cultivation, paths) in &mut seers {
+        if dead && !is_player {
+            continue;
+        }
         let effective_radius = if night { (vision.radius - 2).max(3) } else { vision.radius };
         let key = (*pos, effective_radius);
         if map_changed || viewshed.computed_for != Some(key) {
@@ -450,6 +454,7 @@ pub fn resolve_intent(
     >,
     occupants: Query<(Entity, &GridPos, &Faction, &DisplayName, Has<HostileAi>), (With<BlocksMovement>, Without<Dead>)>,
     mut cages: Query<(Entity, &GridPos, &mut PlacedFormation)>,
+    prison_doors: Query<&GridPos, With<PrisonDoor>>,
 ) {
     let Some(actor) = current.0 else { return };
     let Ok((pos, sid, faction, mut intent, mut travel, is_player, actor_hostile, is_cursor)) = actors.get_mut(actor) else { return };
@@ -473,6 +478,14 @@ pub fn resolve_intent(
                     travel.0 = None;
                 }
                 outcome.spent = true;
+                return;
+            }
+            if is_player && prison_doors.iter().any(|dp| *dp == to) {
+                log.push(
+                    time.ticks,
+                    "Locked spirit-iron bars block the cell! Right-click the bars or jailer to escape, or meditate to erode your seal.",
+                );
+                travel.0 = None;
                 return;
             }
             let occupant = occupants.iter().find(|(e, p, ..)| *e != actor && **p == to);
@@ -895,6 +908,27 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
             let verb = if a_is_player { "hit" } else { "hits" };
             let aim_note = aim.map_or_else(String::new, |a| format!(" (aimed at {})", a.label()));
             push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with}{aim_note} for {amount} damage."));
+            if let Some(we) = w_entity
+                && let Some(inst) = world.get::<ItemInstance>(we).cloned()
+            {
+                let mut weapon_elems = Vec::new();
+                let reg = world.resource::<ContentRegistry>();
+                for eid in &inst.enchantments {
+                    if let Some(el) = reg.enchantments.get(eid).and_then(|ed| ed.element) {
+                        weapon_elems.push(el.label().to_string());
+                    }
+                }
+                for el in weapon_elems {
+                    match world.get_mut::<ElementalDamageTaken>(target) {
+                        Some(mut track) => *track.0.entry(el).or_insert(0) += amount,
+                        None => {
+                            let mut m = std::collections::BTreeMap::new();
+                            m.insert(el, amount);
+                            world.entity_mut(target).insert(ElementalDamageTaken(m));
+                        }
+                    }
+                }
+            }
             world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount });
 
             if let Some(aim_part) = aim {
@@ -1030,6 +1064,11 @@ fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amou
     if low_hp && amount > 0 {
         crate::skills::practice(world, target, crate::skills::SkillId::ScarBody, 1);
     }
+    if amount > 0
+        && let Some(src) = source
+    {
+        crate::nemesis::record_mistreatment(world, src, target);
+    }
     if dead {
         world.resource_mut::<EventQueue>().push(SimEvent::Died { entity: target, killer: source });
     } else if amount > 0 {
@@ -1048,6 +1087,7 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
     if let Some(killer) = killer
         && is_alive(world, killer)
     {
+        crate::commerce::award_kill_merit(world, killer, entity);
         cultivation::grant_insight(world, killer, entity);
         crate::social::propagate_harm(world, killer, entity, true);
         grant_rescue_gratitude(world, killer, entity);
@@ -1073,9 +1113,17 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
     crate::dungeon::on_creature_death(world, entity, killer);
     let (name, is_player) = label(world, entity);
     let seen = witnessed(world, &[entity]);
+    let corpse = if is_player { None } else { crate::organs::should_leave_corpse(world, entity) };
     let mut e = world.entity_mut(entity);
     e.insert((Dead, Intent(None), AutoTravel(None)));
-    e.remove::<BlocksMovement>();
+    e.remove::<BlocksMovement>()
+        .remove::<HostileAi>()
+        .remove::<NeutralAi>()
+        .remove::<Meditating>()
+        .remove::<crate::explore::AutoExplore>();
+    if let Some(c) = corpse {
+        e.insert(c);
+    }
     items::drop_everything(world, entity);
     if is_player {
         push_log(world, "You die...");
@@ -1162,8 +1210,8 @@ pub(crate) fn tick_settlement_gossip(world: &mut World) {
     }
 }
 
-/// Remove dead non-player creatures. Dead player bodies stay so the client can show them.
-pub fn despawn_dead(mut commands: Commands, dead: Query<Entity, (With<Dead>, Without<DirectPlayerControl>)>) {
+/// Remove dead non-player creatures without a preserved [`Corpse`].
+pub fn despawn_dead(mut commands: Commands, dead: Query<Entity, (With<Dead>, Without<DirectPlayerControl>, Without<Corpse>)>) {
     for entity in &dead {
         commands.entity(entity).despawn();
     }

@@ -193,6 +193,7 @@ fn ask_about(world: &mut World, actor: Entity, target: Entity) -> Result<(), Str
 
 fn insult(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
     person_in_reach(world, actor, target)?;
+    crate::nemesis::record_mistreatment(world, actor, target);
     let traits = traits_of(world, target);
     let mut loss = INSULT_OPINION as i64;
     for t in &traits {
@@ -538,6 +539,7 @@ fn train(world: &mut World, actor: Entity, target: Entity) -> Result<(), String>
 fn threaten(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
     non_hostile_person(world, actor, target)?;
     crate::oaths::check_threaten_oath_violation(world, actor, target);
+    crate::nemesis::record_mistreatment(world, actor, target);
     crate::cultivation::add_heart_demon(world, actor, 8, -8);
     let (name, _) = label(world, target);
     let actor_power = combat_power(world, actor);

@@ -40,6 +40,7 @@ pub(crate) fn build_standard_instance(reg: &ContentRegistry, def: &ItemDef) -> O
         sockets: Vec::new(),
         bound_to: None,
         spirit_id: None,
+        organ: None,
     })
 }
 
@@ -138,6 +139,9 @@ pub fn display_name(world: &World, item: Entity) -> String {
         name.push_str(" [Spirit]");
     } else if inst.bound_to.is_some() {
         name.push_str(" [Bound]");
+    }
+    if let Some(org) = &inst.organ {
+        name.push_str(&format!(" [{} of {}]", org.kind.label(), org.donor_name));
     }
     name
 }
@@ -648,6 +652,9 @@ pub fn use_verb(world: &World, item: Entity) -> Option<String> {
     if def.enshrines_tablet {
         return Some("enshrine".to_string());
     }
+    if def.grafts_organ {
+        return Some("graft".to_string());
+    }
     let liquid = def.liquid.as_ref()?;
     let drinkable = world.resource::<ContentRegistry>().materials.get(liquid).is_some_and(|m| m.drink.is_some());
     (drinkable && def.charges.is_some()).then(|| "drink".to_string())
@@ -726,6 +733,7 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
         && def.deploys_puppet.is_none()
         && def.talisman_technique.is_none()
         && !def.enshrines_tablet
+        && !def.grafts_organ
         && world.get::<Charges>(item).is_none_or(|c| c.0 == 0)
     {
         return Err(format!("The {name} is empty."));
@@ -923,6 +931,10 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         && let Ok(anc_name) = crate::oaths::enshrine_spirit_tablet(world, actor)
     {
         push_log_seen(world, &[actor], format!("{} enshrines an Ancestral Spirit Tablet for {anc_name}!", capitalize(&who)));
+        consume(world, actor, item);
+        return;
+    }
+    if def.grafts_organ && crate::organs::apply_graft_organ(world, actor, item) {
         consume(world, actor, item);
         return;
     }

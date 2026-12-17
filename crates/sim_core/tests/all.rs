@@ -54,6 +54,8 @@ mod v2_3_cultivation;
 mod v2_4_social_oaths;
 #[path = "suite/v2_5_nemesis.rs"]
 mod v2_5_nemesis;
+#[path = "suite/v2_5_full.rs"]
+mod v2_5_full;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

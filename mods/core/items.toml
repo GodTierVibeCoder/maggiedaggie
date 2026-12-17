@@ -850,3 +850,122 @@ weight = 0.8
 value = 55
 material = "cloth"
 deploys_formation = "secluded_love_cage_array"
+
+# --- V2.5 Organ Alchemy, Captivity Chains & Corpse Puppeting ------------------------
+
+[[item]]
+id = "harvested_spirit_root"
+name = "severed spirit root"
+sprite = "harvested_organ"
+description = "A glowing meridian-veined spirit root preserved in spirit-silk; graft into your own body or refine inside a pill furnace."
+category = "material"
+grade = "spirit"
+glyph = "&"
+palette_index = 26
+weight = 0.4
+value = 140
+material = "bone"
+grafts_organ = true
+tags = ["demonic", "contraband"]
+
+[[item]]
+id = "bloodline_essence"
+name = "condensed bloodline essence"
+sprite = "harvested_organ"
+description = "Throbbing scarlet-gold marrow distilled from an innate physique or sovereign beast; graft to inherit foreign traits."
+category = "material"
+grade = "spirit"
+glyph = "&"
+palette_index = 27
+weight = 0.3
+value = 180
+material = "bone"
+grafts_organ = true
+tags = ["demonic", "contraband"]
+
+[[item]]
+id = "harvested_golden_core"
+name = "plundered golden core"
+sprite = "golden_core"
+description = "A condensed Core Formation dantian pearl still humming with its former master's qi; graft directly or brew into an elixir."
+category = "material"
+grade = "earth"
+glyph = "*"
+palette_index = 29
+weight = 0.5
+value = 320
+material = "spirit_jade"
+grafts_organ = true
+tags = ["demonic", "contraband"]
+
+[[item]]
+id = "captive_nascent_soul"
+name = "sealed nascent soul"
+sprite = "golden_core"
+description = "A miniature astral infant imprisoned within spirit-bone jade; devouring or grafting it shakes heaven and karma alike."
+category = "material"
+grade = "heaven"
+glyph = "*"
+palette_index = 30
+weight = 0.2
+value = 600
+material = "spirit_jade"
+grafts_organ = true
+tags = ["demonic", "contraband"]
+
+[[item]]
+id = "forbidden_marrow_pill"
+name = "Forbidden Marrow-Tempering Pill"
+sprite = "marrow_pill"
+description = "A dark-crimson forbidden elixir boiled from harvested spirit roots; washes sinew and meridians clean at steep toxicity."
+category = "pill"
+grade = "spirit"
+glyph = "!"
+palette_index = 26
+weight = 0.1
+value = 220
+material = "spirit_fungus"
+pill_toxicity = 24
+tags = ["demonic"]
+on_use = { verb = "swallow", heal = 25, qi = 20, body_exp = 35, mend_meridians = 2, breakthrough_bonus = 12, message = "Forbidden marrow heat scorches your veins!" }
+
+[[item]]
+id = "crimson_core_elixir"
+name = "Crimson Nine-Turn Core Elixir"
+sprite = "marrow_pill"
+description = "A forbidden heaven-defying elixir condensed from a plundered Golden Core to force bottlenecks open."
+category = "pill"
+grade = "earth"
+glyph = "!"
+palette_index = 28
+weight = 0.1
+value = 380
+material = "spirit_jade"
+pill_toxicity = 30
+tags = ["demonic"]
+on_use = { verb = "swallow", heal = 35, qi = 40, soul_exp = 30, breakthrough_bonus = 28, message = "Borrowed core radiance slams against your bottleneck!" }
+
+[[item]]
+id = "corpse_refining_talisman"
+name = "corpse-refining puppet talisman"
+sprite = "talisman"
+description = "A cinnabar funeral seal that nails a remnant soul back into a fresh corpse to obey as a Corpse Puppet."
+category = "trinket"
+glyph = "~"
+palette_index = 26
+weight = 0.2
+value = 95
+material = "cloth"
+tags = ["demonic"]
+
+[[item]]
+id = "meridian_sealing_chains"
+name = "spirit-iron meridian chains"
+sprite = "sealing_chains"
+description = "Heavy spirit-iron fetters lined with qi-suppressing needles for shackling weakened foes."
+category = "tool"
+glyph = "="
+palette_index = 14
+weight = 1.5
+value = 75
+material = "iron"

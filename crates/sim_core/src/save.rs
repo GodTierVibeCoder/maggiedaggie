@@ -243,6 +243,27 @@ pub enum ReplayCommand {
     CancelAuto,
     /// Judgement passed on a beaten nemesis (by stable id).
     NemesisVerdict { target: u64, verdict: crate::nemesis::NemesisVerdict },
+    /// Extract an organ from an adjacent corpse or captive.
+    HarvestOrgan { target: u64, kind: OrganKind },
+    /// Reanimate an adjacent corpse into a loyal corpse puppet.
+    RefineCorpsePuppet { target: u64 },
+    /// Stronghold prison escape / parley action.
+    PrisonAction(PrisonAction),
+    /// Shackle an adjacent weakened enemy into captivity.
+    ShackleCaptive { target: u64 },
+    /// Manage an adjacent captive (ransom, interrogate, indoctrinate).
+    CaptiveAction { target: u64, act: CaptiveAction },
+    /// Sect merit donations & exchanges.
+    SectDonateStones(u32),
+    SectDonateItem(u64),
+    SectMeritExchange(u8),
+    /// Live multi-round Black-Market Auction actions.
+    OpenAuction,
+    AuctionBid { jump: bool },
+    AuctionIntimidate,
+    AuctionPass,
+    AuctionConsign(u64),
+    AuctionStalkWinner(u8),
 }
 
 /// World seed + every command submitted since generation.
@@ -387,6 +408,22 @@ pub struct EntitySave {
     /// Board id when this creature is a nemesis.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nemesis: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corpse: Option<Corpse>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grafted_organs: Option<GraftedOrgans>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corpse_puppet: Option<CorpsePuppet>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meridian_seal: Option<MeridianSeal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prison_door: Option<PrisonDoor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prison_warden: Option<PrisonWarden>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caged_captive: Option<CagedCaptive>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elemental_damage: Option<ElementalDamageTaken>,
 }
 
 /// A complete snapshot of a simulation.
@@ -451,6 +488,9 @@ pub struct SaveGame {
     /// Faction Hierarchy Board of nemeses.
     #[serde(default)]
     pub nemesis: crate::nemesis::NemesisBoard,
+    /// Restocking merchant state, sect merit balance, live auction & post-auction ambushes.
+    #[serde(default)]
+    pub commerce: crate::commerce::CommerceState,
 }
 
 #[derive(Debug)]
@@ -556,6 +596,7 @@ impl Simulation {
             oaths: world.resource::<crate::oaths::OathLedger>().clone(),
             obsession: world.resource::<crate::oaths::ObsessionLedger>().clone(),
             nemesis: world.resource::<crate::nemesis::NemesisBoard>().clone(),
+            commerce: world.resource::<crate::commerce::CommerceState>().clone(),
         }
     }
 
@@ -588,6 +629,7 @@ impl Simulation {
         world.insert_resource(save.oaths.clone());
         world.insert_resource(save.obsession.clone());
         world.insert_resource(save.nemesis.clone());
+        world.insert_resource(save.commerce.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -686,6 +728,60 @@ impl Simulation {
                     if let Some(e) = sim.stable_id_map().get(target).copied() {
                         let _ = sim.nemesis_verdict(e, *verdict);
                     }
+                }
+                ReplayCommand::HarvestOrgan { target, kind } => {
+                    if let Some(e) = sim.stable_id_map().get(target).copied() {
+                        let _ = sim.harvest_organ(e, *kind);
+                    }
+                }
+                ReplayCommand::RefineCorpsePuppet { target } => {
+                    if let Some(e) = sim.stable_id_map().get(target).copied() {
+                        let _ = sim.refine_corpse_puppet(e);
+                    }
+                }
+                ReplayCommand::PrisonAction(act) => {
+                    let _ = sim.prison_action(*act);
+                }
+                ReplayCommand::ShackleCaptive { target } => {
+                    if let Some(e) = sim.stable_id_map().get(target).copied() {
+                        let _ = sim.shackle_captive(e);
+                    }
+                }
+                ReplayCommand::CaptiveAction { target, act } => {
+                    if let Some(e) = sim.stable_id_map().get(target).copied() {
+                        let _ = sim.captive_action(e, *act);
+                    }
+                }
+                ReplayCommand::SectDonateStones(n) => {
+                    let _ = sim.sect_merit_donate_stones(*n);
+                }
+                ReplayCommand::SectDonateItem(item) => {
+                    if let Some(e) = sim.stable_id_map().get(item).copied() {
+                        let _ = sim.sect_merit_donate_item(e);
+                    }
+                }
+                ReplayCommand::SectMeritExchange(idx) => {
+                    let _ = sim.sect_merit_exchange(*idx);
+                }
+                ReplayCommand::OpenAuction => {
+                    let _ = sim.open_auction();
+                }
+                ReplayCommand::AuctionBid { jump } => {
+                    let _ = sim.auction_bid(*jump);
+                }
+                ReplayCommand::AuctionIntimidate => {
+                    let _ = sim.auction_intimidate();
+                }
+                ReplayCommand::AuctionPass => {
+                    let _ = sim.auction_pass();
+                }
+                ReplayCommand::AuctionConsign(item) => {
+                    if let Some(e) = sim.stable_id_map().get(item).copied() {
+                        let _ = sim.auction_consign(e);
+                    }
+                }
+                ReplayCommand::AuctionStalkWinner(idx) => {
+                    let _ = sim.auction_stalk_winner(*idx);
                 }
             }
         }
@@ -823,6 +919,14 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         wallet: world.get::<Wallet>(e).cloned(),
         skills: world.get::<crate::skills::LearnedSkills>(e).cloned(),
         nemesis: world.get::<crate::nemesis::NemesisMark>(e).map(|m| m.0),
+        corpse: world.get::<Corpse>(e).copied(),
+        grafted_organs: world.get::<GraftedOrgans>(e).cloned(),
+        corpse_puppet: world.get::<CorpsePuppet>(e).cloned(),
+        meridian_seal: world.get::<MeridianSeal>(e).cloned(),
+        prison_door: world.get::<PrisonDoor>(e).cloned(),
+        prison_warden: world.get::<PrisonWarden>(e).cloned(),
+        caged_captive: world.get::<CagedCaptive>(e).cloned(),
+        elemental_damage: world.get::<ElementalDamageTaken>(e).cloned(),
     }
 }
 
@@ -870,6 +974,14 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.wallet);
     opt!(s.skills);
     opt!(s.nemesis.map(crate::nemesis::NemesisMark));
+    opt!(s.corpse);
+    opt!(s.grafted_organs);
+    opt!(s.corpse_puppet);
+    opt!(s.meridian_seal);
+    opt!(s.prison_door);
+    opt!(s.prison_warden);
+    opt!(s.caged_captive);
+    opt!(s.elemental_damage);
     if s.commander_cursor {
         e.insert(crate::sect::CommanderCursor);
     }

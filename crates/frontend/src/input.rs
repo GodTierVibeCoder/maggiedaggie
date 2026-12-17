@@ -230,7 +230,7 @@ impl Frontend {
         self.game.generation
     }
 
-    fn sync_generation(&mut self) {
+    pub(crate) fn sync_generation(&mut self) {
         if self.seen_generation != self.game.generation {
             self.ui.mode = InputMode::Normal;
             self.ui.menu = None;

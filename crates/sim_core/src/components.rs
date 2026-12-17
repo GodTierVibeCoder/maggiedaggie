@@ -63,6 +63,62 @@ pub struct ItemInstance {
     /// Awakened Artifact Spirit [`StableId`] in `SocialGraph`.
     #[serde(default)]
     pub spirit_id: Option<u64>,
+    /// Harvested organ / root / core / nascent soul provenance when this item is a biological specimen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organ: Option<OrganSpecimen>,
+}
+
+pub const HARVEST_ROOT: u8 = 1 << 0;
+pub const HARVEST_BLOODLINE: u8 = 1 << 1;
+pub const HARVEST_CORE: u8 = 1 << 2;
+pub const HARVEST_SOUL: u8 = 1 << 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrganKind {
+    SpiritRoot,
+    BloodlineEssence,
+    GoldenCore,
+    NascentSoul,
+}
+
+impl OrganKind {
+    pub fn mask(self) -> u8 {
+        match self {
+            Self::SpiritRoot => HARVEST_ROOT,
+            Self::BloodlineEssence => HARVEST_BLOODLINE,
+            Self::GoldenCore => HARVEST_CORE,
+            Self::NascentSoul => HARVEST_SOUL,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SpiritRoot => "Spirit Root",
+            Self::BloodlineEssence => "Bloodline Essence",
+            Self::GoldenCore => "Golden Core",
+            Self::NascentSoul => "Nascent Soul",
+        }
+    }
+
+    pub fn item_id(self) -> &'static str {
+        match self {
+            Self::SpiritRoot => "harvested_spirit_root",
+            Self::BloodlineEssence => "bloodline_essence",
+            Self::GoldenCore => "harvested_golden_core",
+            Self::NascentSoul => "captive_nascent_soul",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrganSpecimen {
+    pub kind: OrganKind,
+    pub payload: String,
+    pub grade: u8,
+    pub donor_id: u64,
+    pub donor_name: String,
+    pub donor_faction: String,
 }
 
 impl ItemInstance {
@@ -247,6 +303,87 @@ pub struct HostileAi;
 /// Marks a dead creature; it no longer acts or blocks.
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct Dead;
+
+/// Persistent corpse state for named people, cultivators, and major beasts until decay.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Corpse {
+    pub decay_ticks: u32,
+    #[serde(default)]
+    pub harvested: u8,
+}
+
+/// Grafted chimera spirit root and stolen organ provenance carried inside a cultivator.
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GraftedOrgans {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chimera_root: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub records: Vec<OrganSpecimen>,
+}
+
+/// Marks a reanimated corpse puppet forged from a named cultivator or beast corpse.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CorpsePuppet {
+    pub donor_id: u64,
+    pub donor_name: String,
+    pub donor_faction: String,
+}
+
+/// Active meridian-sealing needles/chains locking a captured player's qi circulation.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MeridianSeal {
+    pub layers: u8,
+    pub captor_id: Option<u64>,
+    pub faction: String,
+    pub ransom_copper: u64,
+    pub chest_pos: GridPos,
+}
+
+/// Locked prison cell bars (keeps FOV open across the threshold while blocking prisoner exit).
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrisonDoor {
+    pub hp: i32,
+    pub lock_dc: i32,
+    pub faction: String,
+    pub ransom_copper: u64,
+}
+
+/// Stronghold jailer guarding a prisoner cell (supports bribe / ransom or turning hostile).
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrisonWarden {
+    pub faction: String,
+    pub ransom_copper: u64,
+    pub chest_pos: GridPos,
+}
+
+/// Shackled/caged NPC held captive by the player.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CagedCaptive {
+    pub captor_id: u64,
+    pub orig_faction: String,
+    pub interrogations: u8,
+}
+
+/// Tracks cumulative elemental damage suffered so surviving Nemeses adapt counter-elements.
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ElementalDamageTaken(pub std::collections::BTreeMap<String, i32>);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrisonAction {
+    PickLock,
+    SmashDoor,
+    BribeWarden,
+    PayRansom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptiveAction {
+    Ransom,
+    Interrogate,
+    Indoctrinate,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

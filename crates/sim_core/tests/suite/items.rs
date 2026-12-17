@@ -179,12 +179,12 @@ fn dead_creatures_drop_their_belongings() {
         world.get_mut::<Health>(jaw).unwrap().current = 1;
     }
     for _ in 0..30 {
-        if sim.entity_views().iter().all(|v| v.entity != jaw) {
+        if sim.entity_views().iter().all(|v| v.entity != jaw || v.dead) {
             break;
         }
         act(&mut sim, Action::Attack(jaw));
     }
-    assert!(sim.entity_views().iter().all(|v| v.entity != jaw), "bandit should be dead");
+    assert!(sim.entity_views().iter().all(|v| v.entity != jaw || v.dead), "bandit should be dead");
     assert!(sim.items_at(jaw_pos).iter().any(|i| i.entity == club), "its club lies where it fell");
 }
 

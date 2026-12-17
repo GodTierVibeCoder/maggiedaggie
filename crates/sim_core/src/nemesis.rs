@@ -132,6 +132,10 @@ pub enum NemesisStatus {
     /// Believed dead; secretly recovering until `return_day`.
     Missing { return_day: u32 },
     Slain,
+    /// Held captive in the player's shackles or cage.
+    Captured,
+    /// Refined into the player's corpse puppet.
+    Puppeted,
     /// Soul-branded into the player's service.
     Turned,
     /// Spared enough times that the feud is over.
@@ -209,6 +213,12 @@ pub struct NemesisRecord {
     pub cheated_death: u32,
     #[serde(default)]
     pub encounters: u32,
+    /// Element this rival adapted to resist (-50% damage taken) after surviving it.
+    #[serde(default)]
+    pub adapted_element: Option<String>,
+    /// Sworn blood-brother id on this board (avenges death immediately, never duels).
+    #[serde(default)]
+    pub blood_brother: Option<u64>,
 }
 
 impl NemesisRecord {
@@ -244,6 +254,8 @@ impl NemesisRecord {
             NemesisStatus::Active => "Unaware of you",
             NemesisStatus::Missing { .. } => "Slain? (body never found)",
             NemesisStatus::Slain => "Slain",
+            NemesisStatus::Captured => "Shackled captive",
+            NemesisStatus::Puppeted => "Corpse puppet",
             NemesisStatus::Turned => "Soul-branded follower",
             NemesisStatus::Reconciled => "Feud ended",
         }
@@ -442,10 +454,22 @@ pub fn seed_board(world: &mut World) {
             times_fled: 0,
             cheated_death: 0,
             encounters: 0,
+            adapted_element: None,
+            blood_brother: None,
         };
         let fname = reg.factions.get(&def.faction).map_or_else(|| def.faction.replace('_', " "), |f| f.name.clone());
         rec.remember(1, "Rank", format!("Holds the rank of {} in the {fname}.", rec.rank_label()));
         board.records.push(rec);
+    }
+    if board.records.len() >= 2 {
+        let a_id = board.records[0].id;
+        let a_name = board.records[0].name.clone();
+        let b_id = board.records[1].id;
+        let b_name = board.records[1].name.clone();
+        board.records[0].blood_brother = Some(b_id);
+        board.records[1].blood_brother = Some(a_id);
+        board.records[0].remember(1, "Blood Brother", format!("Swore blood-brotherhood with {b_name}."));
+        board.records[1].remember(1, "Blood Brother", format!("Swore blood-brotherhood with {a_name}."));
     }
     world.insert_resource(board);
 }
@@ -491,9 +515,20 @@ fn ensure_record(world: &mut World, e: Entity) -> Option<u64> {
         times_fled: 0,
         cheated_death: 0,
         encounters: 1,
+        adapted_element: None,
+        blood_brother: None,
     });
     world.entity_mut(e).insert(NemesisMark(id));
     Some(id)
+}
+
+fn dominant_element_damage(world: &World, e: Entity) -> Option<String> {
+    let dmg = world.get::<ElementalDamageTaken>(e)?;
+    dmg.0
+        .iter()
+        .filter(|(_, amt)| **amt >= 4)
+        .max_by(|(ka, va), (kb, vb)| va.cmp(vb).then(kb.cmp(ka)))
+        .map(|(k, _)| k.clone())
 }
 
 /// Promote (or create) the board record for hostile person `e` because of `reason`.
@@ -506,6 +541,7 @@ pub fn promote(world: &mut World, e: Entity, reason: Promotion) -> Option<u64> {
     let place = zone(world);
     let pname = player_info(world).map_or_else(|| "the wanderer".to_string(), |p| p.2);
     let mut rng = event_rng(world, id ^ 0xABCD_1234);
+    let adapted = dominant_element_damage(world, e);
     let old_rank;
     let (new_rank, title) = {
         let mut board = world.resource_mut::<NemesisBoard>();
@@ -525,12 +561,24 @@ pub fn promote(world: &mut World, e: Entity, reason: Promotion) -> Option<u64> {
                     r.add_trait(NemesisTrait::EscapeArtist, true);
                 }
                 r.remember(day, "Escape", format!("Fled from {pname} at {place} on an escape talisman."));
+                if let Some(el) = &adapted
+                    && r.adapted_element.as_ref() != Some(el)
+                {
+                    r.adapted_element = Some(el.clone());
+                    r.remember(day, "Adaptation", format!("Tempered body and guard against {el} arts."));
+                }
             }
             Promotion::LeftForDead => {
                 r.cheated_death += 1;
                 r.grudge += 40;
                 r.status = NemesisStatus::Missing { return_day: day + 4 + rng.below(7) };
                 r.remember(day, "Defeat", format!("Left for dead by {pname} at {place}."));
+                if let Some(el) = &adapted
+                    && r.adapted_element.as_ref() != Some(el)
+                {
+                    r.adapted_element = Some(el.clone());
+                    r.remember(day, "Adaptation", format!("Survived {el} wounds and forged resistance to {el} qi."));
+                }
             }
             Promotion::CapturedPlayer => {
                 r.status = NemesisStatus::Active;
@@ -540,6 +588,11 @@ pub fn promote(world: &mut World, e: Entity, reason: Promotion) -> Option<u64> {
                 r.grudge = r.grudge.max(30);
                 r.epithet = format!("Breaker of {pname}");
                 r.remember(day, "Victory", format!("Defeated and captured {pname} at {place}."));
+                if let Some(el) = &adapted
+                    && r.adapted_element.as_ref() != Some(el)
+                {
+                    r.adapted_element = Some(el.clone());
+                }
             }
             Promotion::KilledPlayer => {
                 r.status = NemesisStatus::Active;
@@ -694,6 +747,17 @@ pub(crate) fn on_death(world: &mut World, victim: Entity, killer: Option<Entity>
     if !is_enabled(world) {
         return;
     }
+    // Corpse puppet companion dying shatters instead of spawning another nemesis feud.
+    if world.get::<CorpsePuppet>(victim).is_some() {
+        if let Some(id) = world.get::<NemesisMark>(victim).map(|m| m.0)
+            && let Some(r) = world.resource_mut::<NemesisBoard>().get_mut(id)
+        {
+            r.status = NemesisStatus::Slain;
+        }
+        let (vname, _) = label(world, victim);
+        push_log_seen(world, &[victim], format!("{vname} shatters into silent ash!"));
+        return;
+    }
     let player = player_info(world);
     let pid = player.as_ref().map(|p| p.1);
     let killer_candidate = killer.filter(|k| is_candidate(world, *k));
@@ -763,7 +827,50 @@ pub(crate) fn on_death(world: &mut World, victim: Entity, killer: Option<Entity>
             }
         }
     }
+    trigger_blood_brother_vengeance(world, id);
     push_world_chronicle(world, day, format!("{pname} slew {title} at {place}."));
+}
+
+/// Immediately rouse a fallen nemesis's sworn blood brother for vengeance ambush.
+pub(crate) fn trigger_blood_brother_vengeance(world: &mut World, id: u64) {
+    let day = current_day(world);
+    let bro_name = {
+        let mut board = world.resource_mut::<NemesisBoard>();
+        let Some((bro_id, fallen_name)) = board.get(id).and_then(|r| Some((r.blood_brother?, r.name.clone()))) else {
+            return;
+        };
+        let Some(bro) = board.get_mut(bro_id) else { return };
+        if !bro.is_active() {
+            return;
+        }
+        bro.grudge = 100;
+        bro.knows_player = true;
+        bro.level = (bro.level + 1).min(MAX_LEVEL);
+        bro.epithet = format!("Avenger of {fallen_name}");
+        bro.remember(day, "Blood Oath", format!("Swore immediate blood-brother vengeance for {fallen_name}!"));
+        let bro_name = bro.name.clone();
+        if board.pending_ambush.is_none() {
+            board.pending_ambush = Some(bro_id);
+        }
+        (bro_name, fallen_name)
+    };
+    push_world_chronicle(world, day, format!("{} rides out to avenge blood-brother {}!", bro_name.0, bro_name.1));
+}
+
+/// Turned followers remember every blow, insult, or threat from their master.
+pub(crate) fn record_mistreatment(world: &mut World, attacker: Entity, victim: Entity) {
+    if !is_enabled(world) || world.get::<DirectPlayerControl>(attacker).is_none() {
+        return;
+    }
+    let Some(id) = world.get::<NemesisMark>(victim).map(|m| m.0) else { return };
+    let day = current_day(world);
+    let mut board = world.resource_mut::<NemesisBoard>();
+    if let Some(r) = board.get_mut(id)
+        && r.status == NemesisStatus::Turned
+    {
+        r.grudge = (r.grudge + 35).min(100);
+        r.remember(day, "Betrayed?", "Fumed under mistreatment by their soul-brand master.");
+    }
 }
 
 /// Daily off-screen life of the board (called from `step_background_days`).
@@ -827,7 +934,12 @@ fn step_one_day(world: &mut World, day: u32, present: &BTreeSet<u64>) {
                     continue;
                 }
                 for (bi, b) in board.records.iter().enumerate() {
-                    if off_map(b) && b.faction == a.faction && b.rank == a.rank + 1 && a.level + 3 >= b.level {
+                    if off_map(b)
+                        && b.faction == a.faction
+                        && b.rank == a.rank + 1
+                        && a.blood_brother != Some(b.id)
+                        && a.level + 3 >= b.level
+                    {
                         pair = Some((ai, bi));
                         break 'outer;
                     }
@@ -925,10 +1037,44 @@ fn step_one_day(world: &mut World, day: u32, present: &BTreeSet<u64>) {
                     times_fled: 0,
                     cheated_death: 0,
                     encounters: 0,
+                    adapted_element: None,
+                    blood_brother: None,
                 };
                 rec.remember(day, "Rank", "Rose from the rank and file to Enforcer Captain.");
                 board.records.push(rec);
                 chronicle.push(format!("A new Enforcer Captain rises among the bandits: {name}."));
+            }
+        }
+
+        // Occasionally two unbonded officers of the same faction swear blood-brotherhood.
+        if rng.chance(3) {
+            let mut found = None;
+            'pairs: for (ai, a) in board.records.iter().enumerate() {
+                if !a.is_active() || a.blood_brother.is_some() {
+                    continue;
+                }
+                for (bi, b) in board.records.iter().enumerate().skip(ai + 1) {
+                    if b.is_active() && b.blood_brother.is_none() && b.faction == a.faction {
+                        found = Some((ai, bi));
+                        break 'pairs;
+                    }
+                }
+            }
+            if let Some((ai, bi)) = found {
+                let (aid, aname) = (board.records[ai].id, board.records[ai].name.clone());
+                let (bid, bname) = (board.records[bi].id, board.records[bi].name.clone());
+                board.records[ai].blood_brother = Some(bid);
+                board.records[bi].blood_brother = Some(aid);
+                board.records[ai].remember(day, "Blood Brother", format!("Swore blood-brotherhood with {bname}."));
+                board.records[bi].remember(day, "Blood Brother", format!("Swore blood-brotherhood with {aname}."));
+                chronicle.push(format!("{aname} and {bname} swore sworn blood-brotherhood."));
+            }
+        }
+
+        // Turned followers chafe if rank outstrips master's respect (+grudge drift).
+        for r in board.records.iter_mut() {
+            if r.status == NemesisStatus::Turned && (r.personality.iter().any(|t| matches!(t.as_str(), "treacherous" | "ambitious" | "proud" | "scheming"))) && rng.chance(15) {
+                r.grudge = (r.grudge + 3).min(100);
             }
         }
     }
@@ -1001,6 +1147,36 @@ fn apply_record_stats(world: &mut World, e: Entity, rec: &NemesisRecord) {
     if let Some(mut en) = world.get_mut::<Energy>(e) {
         en.speed = (en.speed + speed).max(1);
     }
+    let upgrade_realm = match rec.rank {
+        0 | 1 => None,
+        2 => Some(("foundation_establishment", None)),
+        3 => Some(("core_formation", Some(((5 - rec.rank as i32).clamp(2, 5)) as u8))),
+        _ => Some(("nascent_soul", Some(2))),
+    };
+    if let Some((target_realm, core_grade)) = upgrade_realm {
+        let cur_order = {
+            let reg = world.resource::<ContentRegistry>();
+            world
+                .get::<Cultivation>(e)
+                .and_then(|c| reg.realms.get(&c.realm))
+                .map_or(0, |r| r.order)
+        };
+        let dst = world.resource::<ContentRegistry>().realms.get(target_realm).cloned();
+        if let Some(dst) = dst
+            && dst.order > cur_order
+        {
+            if let Some(mut cult) = world.get_mut::<Cultivation>(e) {
+                cult.realm = dst.id.clone();
+                if cult.golden_core_grade.is_none() {
+                    cult.golden_core_grade = core_grade;
+                }
+            }
+            if let Some(mut q) = world.get_mut::<Qi>(e) {
+                q.max = q.max.max(dst.max_qi);
+                q.current = q.max;
+            }
+        }
+    }
 }
 
 fn taunt(rec: &NemesisRecord, pname: &str) -> String {
@@ -1045,8 +1221,82 @@ impl Simulation {
         if let Some(captor) = self.world_mut().resource_mut::<PendingCapture>().0.take() {
             self.resolve_capture(captor);
         }
+        self.check_turned_betrayals();
         self.arm_tribulation_ambush();
         self.resolve_pending_ambush();
+    }
+
+    fn check_turned_betrayals(&mut self) {
+        if self.is_sect_mode() {
+            return;
+        }
+        let Some((player, pid, pname)) = player_info(self.world_mut()) else { return };
+        let Some(ppos) = self.world().get::<GridPos>(player).copied() else { return };
+        let player_low = self.world().get::<Health>(player).is_some_and(|h| h.current * 4 <= h.max);
+        let player_order = {
+            let reg = self.content();
+            self.world()
+                .get::<Cultivation>(player)
+                .and_then(|c| reg.realms.get(&c.realm).map(|r| r.order))
+                .unwrap_or(0)
+        };
+        let day = current_day(self.world());
+        let candidates: Vec<(Entity, u64, GridPos, u32)> = {
+            let reg = self.content().clone();
+            let world = self.world_mut();
+            let mut q = world.query_filtered::<(Entity, &NemesisMark, &Companion, &GridPos, Option<&Cultivation>), Without<Dead>>();
+            q.iter(world)
+                .filter(|(_, _, comp, _, _)| comp.leader == pid)
+                .map(|(e, mark, _, pos, cult)| {
+                    let ord = cult.and_then(|c| reg.realms.get(&c.realm).map(|r| r.order)).unwrap_or(0);
+                    (e, mark.0, *pos, ord)
+                })
+                .collect()
+        };
+        for (e, id, pos, comp_order) in candidates {
+            let should_betray = {
+                let Some(rec) = self.world().resource::<NemesisBoard>().get(id) else { continue };
+                if rec.status != NemesisStatus::Turned {
+                    continue;
+                }
+                let shifty = rec.personality.iter().any(|t| matches!(t.as_str(), "scheming" | "treacherous" | "cruel"));
+                let out_realms = comp_order > player_order + 1 && rec.grudge >= 35;
+                rec.grudge >= 65
+                    || out_realms
+                    || (player_low && pos.chebyshev(ppos) <= 5 && (rec.grudge >= 20 || shifty))
+            };
+            if !should_betray {
+                continue;
+            }
+            let (orig_faction, title, orig_sid) = {
+                let orig_sid = self.world().get::<StableId>(e).map_or(0, |s| s.0);
+                let world = self.world_mut();
+                let mut board = world.resource_mut::<NemesisBoard>();
+                let Some(rec) = board.get_mut(id) else { continue };
+                rec.status = NemesisStatus::Active;
+                rec.rank = (rec.rank + 1).min(MAX_RANK);
+                rec.grudge = rec.grudge.max(70);
+                rec.epithet = "the Oathbreaker".to_string();
+                rec.remember(day, "Betrayal", format!("Shattered the soul-brand and betrayed {pname}!"));
+                (rec.faction.clone(), rec.title(), orig_sid)
+            };
+            {
+                let world = self.world_mut();
+                world
+                    .entity_mut(e)
+                    .remove::<Companion>()
+                    .remove::<crate::sect::ColonistAi>()
+                    .insert((HostileAi, Faction(orig_faction)));
+                let mut graph = world.resource_mut::<crate::social::SocialGraph>();
+                graph.bond(StableId(orig_sid), StableId(pid), crate::social::Bond::Nemesis);
+                graph.bond(StableId(pid), StableId(orig_sid), crate::social::Bond::Nemesis);
+            }
+            push_log(
+                self.world_mut(),
+                format!("BETRAYAL! {title} shatters your soul-brand! \"Did you think chains hold a cultivator forever, {pname}?!\""),
+            );
+            push_world_chronicle(self.world_mut(), day, format!("{title} broke free and betrayed {pname}!"));
+        }
     }
 
     fn arm_tribulation_ambush(&mut self) {
@@ -1096,13 +1346,28 @@ impl Simulation {
         let Some((player, _, pname)) = player_info(self.world_mut()) else { return };
         let Some(ppos) = self.world().get::<GridPos>(player).copied() else { return };
         let valid = self.world().resource::<NemesisBoard>().get(id).is_some_and(|r| r.is_active());
-        let already = {
+        let on_map: Option<Entity> = {
             let world = self.world_mut();
-            let mut q = world.query::<&NemesisMark>();
-            q.iter(world).any(|m| m.0 == id)
+            let mut q = world.query_filtered::<(Entity, &NemesisMark), Without<Dead>>();
+            q.iter(world).find(|(_, m)| m.0 == id).map(|(e, _)| e)
         };
-        if !valid || already {
+        if !valid {
             self.world_mut().resource_mut::<NemesisBoard>().pending_ambush = None;
+            return;
+        }
+        if let Some(existing) = on_map {
+            let title = {
+                let mut board = self.world_mut().resource_mut::<NemesisBoard>();
+                board.pending_ambush = None;
+                board.get(id).map_or_else(|| "Your nemesis".to_string(), NemesisRecord::title)
+            };
+            if let Ok(mut em) = self.world_mut().get_entity_mut(existing) {
+                em.insert((HostileAi, AutoTravel(Some(ppos))));
+            }
+            push_log(
+                self.world_mut(),
+                format!("{title} lets out a blood-curdling roar across the map and charges straight at you!"),
+            );
             return;
         }
         let cells: Vec<GridPos> = self
@@ -1256,6 +1521,24 @@ impl Simulation {
         let captor_pos = self.world().get::<GridPos>(captor).copied();
         let captor_name = if captor_alive { capitalize(&label(self.world(), captor).0) } else { "Your captor".to_string() };
         let personality: Vec<String> = self.world().get::<PersonalityTraits>(captor).map(|t| t.0.clone()).unwrap_or_default();
+        let pre_rank = if captor_alive {
+            self.world()
+                .get::<NemesisMark>(captor)
+                .and_then(|m| self.nemesis_board().get(m.0))
+                .map_or(0, |r| r.rank)
+        } else {
+            0
+        };
+        let is_chief = captor_alive && self.world().get::<CreatureKind>(captor).is_some_and(|k| k.0 == "bandit_chief");
+        let at_fortress = {
+            let ws = self.world_state();
+            ws.overworld_pos.is_none()
+                && ws
+                    .sites
+                    .get(ws.current_site as usize)
+                    .is_some_and(|s| s.kind == SiteKind::BanditFortress)
+        };
+        let stronghold_prison = pre_rank >= 1 || is_chief || at_fortress;
         let id = if captor_alive { promote(self.world_mut(), captor, Promotion::CapturedPlayer) } else { None };
         let day = current_day(self.world());
         let mut lines: Vec<String> = Vec::new();
@@ -1295,7 +1578,15 @@ impl Simulation {
             lines.push(format!("{captor_name} took your {item_name} as a trophy."));
         }
 
-        // Fate by personality.
+        if stronghold_prison {
+            self.imprison_player_in_stronghold(captor, id);
+            for l in lines {
+                push_log(self.world_mut(), l);
+            }
+            return;
+        }
+
+        // Fate by personality (minor Rank-0 road bandit dump flow).
         let mut rng = event_rng(self.world(), id.unwrap_or(0) ^ 0xFA7E_0000);
         let fate = capture_fate(&personality, &mut rng);
         match fate {
@@ -1454,8 +1745,15 @@ impl Simulation {
                 let cowardly = self.nemesis_board().get(id).is_some_and(|r| r.traits.contains(&NemesisTrait::Cowardly));
                 let chance = (55 + diff * 12 + if cowardly { 15 } else { 0 }).clamp(10, 90) as u32;
                 if event_rng(self.world(), id ^ 0x5B5B_0000).chance(chance) {
+                    let player_fac = self
+                        .world()
+                        .get::<Faction>(player)
+                        .map_or_else(|| "jianghu".to_string(), |f| f.0.clone());
                     let world = self.world_mut();
-                    world.entity_mut(target).remove::<HostileAi>().insert(Companion { leader: pid });
+                    world
+                        .entity_mut(target)
+                        .remove::<HostileAi>()
+                        .insert((Companion { leader: pid }, Faction(player_fac)));
                     if let Some(mut c) = world.get_mut::<Cultivation>(player) {
                         c.karma -= 5;
                     }
@@ -1478,11 +1776,15 @@ impl Simulation {
                 }
             }
             NemesisVerdict::Humiliate => {
+                let adapted = dominant_element_damage(self.world(), target);
                 let world = self.world_mut();
                 if let Some(r) = world.resource_mut::<NemesisBoard>().get_mut(id) {
                     r.rank = r.rank.saturating_sub(1);
                     r.grudge = (r.grudge + 25).min(100);
                     r.add_trait(NemesisTrait::Cowardly, true);
+                    if let Some(el) = adapted {
+                        r.adapted_element = Some(el);
+                    }
                     r.remember(day, "Shame", format!("Humiliated before witnesses and cast out by {pname}."));
                 }
                 withdraw_entity(world, target);

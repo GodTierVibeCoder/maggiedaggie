@@ -464,3 +464,50 @@ ai = "hostile"
 armor = 1
 realm = "foundation_establishment"
 insight = 45
+
+[[creature]]
+id = "shadow_broker"
+name = "Black-Market Broker"
+sprite = "merchant"
+description = "A veiled auctioneer in silk sleeves who trades seized spirit roots, stolen cores, and contraband manuals."
+glyph = "M"
+palette_index = 27
+max_hp = 34
+speed = 105
+damage = [2, 5]
+accuracy = 82
+sight_radius = 9
+faction = "emerald_market"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [28, 65]
+carry_capacity = 55.0
+realm = "foundation_establishment"
+method = "rustic_breathing"
+techniques = ["cloud_step"]
+inventory = [{ item = "corpse_refining_talisman", chance = 70 }, { item = "meridian_sealing_chains", chance = 70 }, { item = "mid_spirit_stone", chance = 60 }]
+insight = 6
+
+[[creature]]
+id = "masked_cutthroat"
+name = "masked auction cutthroat"
+sprite = "jackal_bandit"
+description = "A black-veiled ambush assassin haunting market roads to relieve winners of their auction prizes."
+glyph = "b"
+palette_index = 26
+max_hp = 24
+speed = 105
+damage = [3, 6]
+accuracy = 78
+sight_radius = 9
+faction = "black_wind_bandits"
+ai = "hostile"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [20, 44]
+carry_capacity = 35.0
+realm = "qi_condensation"
+equipment = [{ item = "notched_dao" }, { item = "padded_robe" }]
+inventory = [{ item = "copper_cash", chance = 80 }, { item = "spirit_stone", chance = 50 }]
+insight = 5

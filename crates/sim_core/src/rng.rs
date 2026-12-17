@@ -24,6 +24,8 @@ pub mod streams {
     pub const WORLD_SIM: u64 = 6;
     /// Nemesis board rolls (flee, cheat death, capture, off-screen rivalry, ambushes).
     pub const NEMESIS: u64 = 7;
+    /// Restocking shops, sect merit exchanges & black-market auctions.
+    pub const COMMERCE: u64 = 8;
 }
 
 /// Deterministic random number generator resource.

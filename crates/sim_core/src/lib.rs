@@ -10,6 +10,8 @@
 //! - Ordered collections only (`BTreeMap`/`BTreeSet`/`Vec`); never iterate a `HashMap`.
 //! - Player control is just a component ([`components::DirectPlayerControl`]).
 
+pub mod captivity;
+pub mod commerce;
 pub mod components;
 pub mod content;
 pub mod crafts;
@@ -30,6 +32,7 @@ pub mod meridians;
 pub mod names;
 pub mod nemesis;
 pub mod oaths;
+pub mod organs;
 pub mod portrait;
 pub mod profile;
 pub mod rng;

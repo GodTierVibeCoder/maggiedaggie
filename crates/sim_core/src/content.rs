@@ -668,6 +668,9 @@ pub struct ItemDef {
     /// Enshrines an ancestral/master spirit tablet on the floor when used.
     #[serde(default)]
     pub enshrines_tablet: bool,
+    /// Harvested organ / core / bloodline / nascent soul specimen grafted when used.
+    #[serde(default)]
+    pub grafts_organ: bool,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(skip)]

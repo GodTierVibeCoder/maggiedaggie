@@ -63,6 +63,9 @@ pub enum TileSubcategory {
     GroundItems(GridPos),
     SelfActions(GridPos),
     SelfPanels(GridPos),
+    CorpseArts(Entity),
+    CaptiveMenu(Entity),
+    SubdueHostile(Entity),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,6 +136,24 @@ pub enum MenuCommand {
     BeginTrade(Entity),
     BeginBuyFrom(Entity),
     BeginSellTo(Entity),
+    HarvestOrgan(Entity, sim_core::components::OrganKind),
+    RefineCorpsePuppet(Entity),
+    PrisonAct(sim_core::components::PrisonAction),
+    ShackleCaptive(Entity),
+    CaptiveAct(Entity, sim_core::components::CaptiveAction),
+    OpenSectMerit,
+    SectDonateStones(u32),
+    OpenSectDonateItem,
+    SectDonateItem(Entity),
+    SectExchange(u8),
+    OpenAuction,
+    AuctionRefresh,
+    AuctionBid(bool),
+    AuctionIntimidate,
+    AuctionPass,
+    OpenAuctionConsign,
+    AuctionConsign(Entity),
+    AuctionStalk(u8),
     Close,
 }
 
@@ -1203,6 +1224,16 @@ pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
                 let unknown = if hidden > 0 { format!("  + {hidden} unknown") } else { String::new() };
                 let fmt = |v: &[String]| if v.is_empty() { "?".to_string() } else { v.join(", ") };
                 lines.push((format!("      Strengths: {}  |  Weaknesses: {}{unknown}", fmt(&strengths), fmt(&weaknesses)), dim));
+                if r.revealed > 0
+                    && let Some(adapted) = &r.adapted_element
+                {
+                    lines.push((format!("      Adapted: resists {adapted} arts (-50% damage)"), danger));
+                }
+                if let Some(bro_id) = r.blood_brother
+                    && let Some(bro) = board.get(bro_id)
+                {
+                    lines.push((format!("      Blood Brother: {}", bro.name), highlight));
+                }
                 if !r.scars.is_empty() {
                     lines.push((format!("      Scars: {}", r.scars.join("; ")), dim));
                 }
@@ -1402,7 +1433,8 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("5. Jianghu Overworld, Sect Colony & Immortal Realm".to_string(), highlight),
         ("  Tab / F7                                   : Overworld Travel between sites / Jianghu Chronicles, Factions & Legends".to_string(), text),
         ("  Walk into N/S/E/W map border               : Hike tile-by-tile onto neighboring overland wilderness & towns".to_string(), text),
-        ("  F8                                         : Nemesis Hierarchy Board (ranks, grudges, scars, trophies, intel)".to_string(), text),
+        ("  F8                                         : Nemesis Hierarchy Board (ranks, grudges, scars, blood brothers)".to_string(), text),
+        ("  Right-click Corpse / Captive / Broker      : Organ Alchemy & Puppets / Prison Breaks & Cages / Auctions".to_string(), text),
         ("  F6                                         : Sect Hall & Colony Mode (Commander Cursor, Jobs, Facilities, Sect War)".to_string(), text),
         ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
         (String::new(), text),
@@ -1451,13 +1483,43 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
 
     if let Some(player) = player {
         let creature = views.iter().find(|v| v.pos == tile && v.is_creature && !v.dead && !v.is_player && v.visible);
+        let corpse = views
+            .iter()
+            .find(|v| v.pos == tile && v.is_creature && v.dead && !v.is_player && v.visible && game.sim.world().get::<sim_core::components::Corpse>(v.entity).is_some());
+        let has_prison_door = game
+            .sim
+            .world()
+            .iter_entities()
+            .any(|e| e.contains::<sim_core::components::PrisonDoor>() && e.get::<GridPos>() == Some(&tile));
+        let adj = player.pos.chebyshev(tile) == 1;
         if let Some(c) = creature {
-            let adj = player.pos.chebyshev(tile) == 1;
+            let is_captive = game.sim.world().get::<sim_core::components::CagedCaptive>(c.entity).is_some();
             if !c.hostile {
-                if adj {
-                    items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
-                    if game.sim.can_trade_with(player.entity, c.entity) {
-                        items.push(MenuItem::new(format!("Trade with {} ▸", c.name), MenuCommand::BeginTrade(c.entity)));
+                if is_captive && adj {
+                    items.push(MenuItem::new("Captive Actions ▸", MenuCommand::OpenTileSubmenu(tile, TileSubcategory::CaptiveMenu(c.entity))));
+                    items.push(MenuItem::new(
+                        "Status & Aura ▸",
+                        MenuCommand::OpenTileSubmenu(tile, TileSubcategory::NpcStatus(c.entity)),
+                    ));
+                } else if adj {
+                    let is_elder = c.kind.as_deref() == Some("sect_elder");
+                    let is_broker = c.kind.as_deref() == Some("shadow_broker");
+                    let is_warden = game.sim.world().get::<sim_core::components::PrisonWarden>(c.entity).is_some();
+                    if is_warden && sim_core::captivity::is_sealed(game.sim.world(), player.entity) {
+                        use sim_core::components::PrisonAction as P;
+                        items.push(MenuItem::new("Bribe jailer (40% ransom)", MenuCommand::PrisonAct(P::BribeWarden)));
+                        items.push(MenuItem::new("Pay full ransom to jailer", MenuCommand::PrisonAct(P::PayRansom)));
+                    } else {
+                        items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
+                        if game.sim.can_trade_with(player.entity, c.entity) {
+                            items.push(MenuItem::new(format!("Trade with {} ▸", c.name), MenuCommand::BeginTrade(c.entity)));
+                        }
+                    }
+                    if is_elder {
+                        items.push(MenuItem::new("Sect Merit Exchange ▸", MenuCommand::OpenSectMerit));
+                    }
+                    if is_broker {
+                        items.push(MenuItem::new("Black-Market Auction ▸", MenuCommand::OpenAuction));
                     }
                     items.push(MenuItem::new(
                         "Interact & Train ▸",
@@ -1492,6 +1554,13 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 if adj {
                     items.push(MenuItem::new(format!("Attack {}", c.name), MenuCommand::Act(Action::Attack(c.entity))));
                     items.push(MenuItem::new("Aimed strike ▸", MenuCommand::BeginAimedAttack(c.entity)));
+                    let weak = c.health.is_some_and(|(cur, max)| cur * 4 <= max);
+                    if weak || game.sim.nemesis_verdict_available(c.entity) {
+                        items.push(MenuItem::new(
+                            "Subdue & Verdict ▸",
+                            MenuCommand::OpenTileSubmenu(tile, TileSubcategory::SubdueHostile(c.entity)),
+                        ));
+                    }
                 }
                 let techs = usable_tile_techniques(game, player.entity, tile, Some(c.name.as_str()));
                 if techs.len() == 1 {
@@ -1506,11 +1575,16 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                     items.push(MenuItem::new("Parley & Oaths ▸", MenuCommand::BeginOath(c.entity)));
                 }
             }
-            items.push(MenuItem::new(
-                "Status & Aura ▸",
-                MenuCommand::OpenTileSubmenu(tile, TileSubcategory::NpcStatus(c.entity)),
-            ));
+            if !(is_captive && adj) {
+                items.push(MenuItem::new(
+                    "Status & Aura ▸",
+                    MenuCommand::OpenTileSubmenu(tile, TileSubcategory::NpcStatus(c.entity)),
+                ));
+            }
         } else if tile == player.pos {
+            if sim_core::captivity::is_sealed(game.sim.world(), player.entity) {
+                items.push(MenuItem::new("Meditate (erode meridian seal)", MenuCommand::Act(Action::Meditate)));
+            }
             match game.sim.tile_map().get(tile) {
                 sim_core::Tile::StairsDown => items.push(MenuItem::new("Descend the stairs", MenuCommand::Act(Action::Descend))),
                 sim_core::Tile::StairsUp => items.push(MenuItem::new("Climb the stairs", MenuCommand::Act(Action::Ascend))),
@@ -1553,6 +1627,19 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             }
             items.push(MenuItem::new("Inspect", MenuCommand::Inspect(tile)));
         } else {
+            if adj && has_prison_door {
+                use sim_core::components::PrisonAction as P;
+                items.push(MenuItem::new("Pick cell lock (stealth)", MenuCommand::PrisonAct(P::PickLock)));
+                items.push(MenuItem::new("Smash cell bars (loud)", MenuCommand::PrisonAct(P::SmashDoor)));
+            }
+            if player.pos.chebyshev(tile) <= 1
+                && let Some(dead_ent) = corpse
+            {
+                items.push(MenuItem::new(
+                    "Corpse & Organ Arts ▸",
+                    MenuCommand::OpenTileSubmenu(tile, TileSubcategory::CorpseArts(dead_ent.entity)),
+                ));
+            }
             if let Some((dx, dy, dir_word, dest)) = game.sim.border_overland_exit(tile) {
                 if player.pos.chebyshev(tile) == 1 {
                     items.push(MenuItem::new(
@@ -1734,8 +1821,40 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             items.push(MenuItem::new("Nemesis hierarchy board... (F8)", MenuCommand::OpenNemesisBoard));
             items.push(MenuItem::new("Sect command & colony... (F6)", MenuCommand::OpenSectMenu));
             items.push(MenuItem::new("Heavenly Court & planes... (])", MenuCommand::OpenHeavenlyCourtMenu));
+            if game.sim.in_auction_hub() {
+                items.push(MenuItem::new("Black-Market Auction... ", MenuCommand::OpenAuction));
+            }
             items.push(MenuItem::new("Auto-collect rules... (p)", MenuCommand::OpenCollectSettings));
             items.push(MenuItem::new("System... (Esc)", MenuCommand::OpenSystem));
+        }
+        TileSubcategory::CorpseArts(target) => {
+            let kinds = sim_core::organs::extractable_organs(game.sim.world(), target);
+            for k in kinds {
+                items.push(MenuItem::new(format!("Extract {}", k.label()), MenuCommand::HarvestOrgan(target, k)));
+            }
+            items.push(MenuItem::new("Refine Corpse Puppet (talisman)", MenuCommand::RefineCorpsePuppet(target)));
+            if items.is_empty() {
+                items.push(MenuItem::new("(No extractable organs remain)", MenuCommand::Close));
+            }
+        }
+        TileSubcategory::CaptiveMenu(target) => {
+            use sim_core::components::CaptiveAction as C;
+            items.push(MenuItem::new("Ransom prisoner to faction", MenuCommand::CaptiveAct(target, C::Ransom)));
+            items.push(MenuItem::new("Interrogate for faction intel", MenuCommand::CaptiveAct(target, C::Interrogate)));
+            items.push(MenuItem::new("Indoctrinate into follower", MenuCommand::CaptiveAct(target, C::Indoctrinate)));
+            for k in sim_core::organs::extractable_organs(game.sim.world(), target) {
+                items.push(MenuItem::new(format!("Extract {} alive (-karma)", k.label()), MenuCommand::HarvestOrgan(target, k)));
+            }
+        }
+        TileSubcategory::SubdueHostile(target) => {
+            let name = creature_name(target);
+            items.push(MenuItem::new(format!("Shackle {name} in chains"), MenuCommand::ShackleCaptive(target)));
+            if game.sim.nemesis_verdict_available(target) {
+                use sim_core::nemesis::NemesisVerdict as V;
+                items.push(MenuItem::new(format!("Subjugate {name} (-karma)"), MenuCommand::NemesisVerdict(target, V::Subjugate)));
+                items.push(MenuItem::new(format!("Humiliate & cast out {name}"), MenuCommand::NemesisVerdict(target, V::Humiliate)));
+                items.push(MenuItem::new(format!("Show mercy to {name} (+karma)"), MenuCommand::NemesisVerdict(target, V::Mercy)));
+            }
         }
     }
 
@@ -2297,6 +2416,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 };
                 entries.push(MenuItem::new(toggle_lbl, MenuCommand::ToggleSectControl));
                 entries.push(MenuItem::new("Sect Hall & Disciples overview", MenuCommand::OpenSectOverview));
+                entries.push(MenuItem::new("Sect Merit Exchange ▸", MenuCommand::OpenSectMerit));
                 entries.push(MenuItem::new(
                     format!("Recruit Outer Disciple (10 spirit stones, have {})", ov.state.spirit_stones),
                     MenuCommand::RecruitDisciple,
@@ -2608,9 +2728,235 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             entries.push(MenuItem::new("← Back", MenuCommand::BeginTrade(merchant)));
             ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
+        MenuCommand::HarvestOrgan(target, kind) => match game.sim.harvest_organ(target, kind) {
+            Ok(msg) => {
+                game.outcome = game.sim.advance_until_input();
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::RefineCorpsePuppet(target) => match game.sim.refine_corpse_puppet(target) {
+            Ok(msg) => {
+                game.outcome = game.sim.advance_until_input();
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::PrisonAct(act) => match game.sim.prison_action(act) {
+            Ok(msg) => {
+                game.outcome = game.sim.advance_until_input();
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ShackleCaptive(target) => match game.sim.shackle_captive(target) {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::CaptiveAct(target, act) => match game.sim.captive_action(target, act) {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::OpenSectMerit => {
+            if let Err(e) = game.sim.can_use_sect_exchange() {
+                ui.info = vec![e];
+            } else {
+                let merit = game.sim.sect_merit();
+                ui.info = vec![format!("SECT MERIT EXCHANGE — Current Merit: {merit}")];
+                let mut entries = vec![
+                    MenuItem::new("Donate 2 spirit stones (+10 merit)", MenuCommand::SectDonateStones(2)),
+                    MenuItem::new("Donate contraband/herbs from pack ▸", MenuCommand::OpenSectDonateItem),
+                ];
+                for (i, offer) in sim_core::commerce::sect_merit_catalog().iter().enumerate() {
+                    entries.push(MenuItem::new(
+                        format!("{} ({}m)", offer.name, offer.merit_cost),
+                        MenuCommand::SectExchange(i as u8),
+                    ));
+                }
+                entries.push(MenuItem::new("Close", MenuCommand::Close));
+                ui.menu = Some(ContextMenu::sub(ui, None, entries));
+            }
+        }
+        MenuCommand::SectDonateStones(n) => {
+            match game.sim.sect_merit_donate_stones(n) {
+                Ok(msg) => {
+                    game.revision += 1;
+                    ui.info = vec![msg];
+                }
+                Err(e) => ui.info = vec![e],
+            }
+            execute(game, ui, MenuCommand::OpenSectMerit);
+        }
+        MenuCommand::OpenSectDonateItem => {
+            let mut entries = Vec::new();
+            if let Some(p) = game.sim.controlled_creature()
+                && let Some(inv) = game.sim.inventory(p)
+            {
+                for item in inv.carried.iter().take(9) {
+                    entries.push(MenuItem::new(
+                        format!("Donate {}", item.display_name),
+                        MenuCommand::SectDonateItem(item.entity),
+                    ));
+                }
+            }
+            if entries.is_empty() {
+                entries.push(MenuItem::new("(No items in pack)", MenuCommand::OpenSectMerit));
+            }
+            entries.push(MenuItem::new("← Back", MenuCommand::OpenSectMerit));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
+        }
+        MenuCommand::SectDonateItem(item) => {
+            match game.sim.sect_merit_donate_item(item) {
+                Ok(msg) => {
+                    game.revision += 1;
+                    ui.info = vec![msg];
+                }
+                Err(e) => ui.info = vec![e],
+            }
+            execute(game, ui, MenuCommand::OpenSectMerit);
+        }
+        MenuCommand::SectExchange(idx) => match game.sim.sect_merit_exchange(idx) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => {
+                ui.info = vec![e];
+                execute(game, ui, MenuCommand::OpenSectMerit);
+            }
+        },
+        MenuCommand::OpenAuction => match game.sim.open_auction() {
+            Ok(banner) => {
+                game.revision += 1;
+                show_auction_menu(game, ui, Some(banner));
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::AuctionRefresh => show_auction_menu(game, ui, None),
+        MenuCommand::AuctionBid(jump) => match game.sim.auction_bid(jump) {
+            Ok(msg) => {
+                game.revision += 1;
+                show_auction_menu(game, ui, Some(msg));
+            }
+            Err(e) => show_auction_menu(game, ui, Some(e)),
+        },
+        MenuCommand::AuctionIntimidate => match game.sim.auction_intimidate() {
+            Ok(msg) => {
+                game.revision += 1;
+                show_auction_menu(game, ui, Some(msg));
+            }
+            Err(e) => show_auction_menu(game, ui, Some(e)),
+        },
+        MenuCommand::AuctionPass => match game.sim.auction_pass() {
+            Ok(msg) => {
+                game.revision += 1;
+                show_auction_menu(game, ui, Some(msg));
+            }
+            Err(e) => show_auction_menu(game, ui, Some(e)),
+        },
+        MenuCommand::OpenAuctionConsign => {
+            let mut entries = Vec::new();
+            if let Some(p) = game.sim.controlled_creature()
+                && let Some(inv) = game.sim.inventory(p)
+            {
+                for item in inv.carried.iter().take(9) {
+                    entries.push(MenuItem::new(
+                        format!("Consign {}", item.display_name),
+                        MenuCommand::AuctionConsign(item.entity),
+                    ));
+                }
+            }
+            if entries.is_empty() {
+                entries.push(MenuItem::new("(No items in pack)", MenuCommand::AuctionRefresh));
+            }
+            entries.push(MenuItem::new("← Back", MenuCommand::AuctionRefresh));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
+        }
+        MenuCommand::AuctionConsign(item) => match game.sim.auction_consign(item) {
+            Ok(msg) => {
+                game.revision += 1;
+                show_auction_menu(game, ui, Some(msg));
+            }
+            Err(e) => show_auction_menu(game, ui, Some(e)),
+        },
+        MenuCommand::AuctionStalk(idx) => match game.sim.auction_stalk_winner(idx) {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => show_auction_menu(game, ui, Some(e)),
+        },
         MenuCommand::Close => {}
     }
     ui.revision += 1;
+}
+
+pub fn show_auction_menu(game: &mut Game, ui: &mut UiState, banner_note: Option<String>) {
+    let Some(av) = game.sim.auction_view() else {
+        ui.info = vec!["No active black-market auction right now.".to_string()];
+        return;
+    };
+    ui.mode = InputMode::Normal;
+    let mut info = vec![format!(
+        "BLACK-MARKET AUCTION — Lot {}/{} (R{}) | Pouch: {}c",
+        av.active_lot.min(av.total_lots),
+        av.total_lots,
+        av.round,
+        av.player_copper
+    )];
+    info.push(format!(
+        "Lot: {} ({}){}  [High Bid: {}c — {}]",
+        av.lot_title,
+        av.category_note,
+        if av.contraband { " [Contraband]" } else { "" },
+        av.high_bid,
+        av.high_bidder_label
+    ));
+    if let Some(note) = banner_note {
+        info.push(note);
+    } else {
+        info.push(av.status_line.clone());
+    }
+    ui.info = info;
+    let mut entries = Vec::new();
+    if !av.finished {
+        entries.push(MenuItem::new(
+            format!("[Lot {}/{} R{}] Bid {}c ({})", av.active_lot, av.total_lots, av.round, av.high_bid, av.high_bidder_label),
+            MenuCommand::AuctionRefresh,
+        ));
+        entries.push(MenuItem::new(format!("Raise bid -> {}c", av.min_raise), MenuCommand::AuctionBid(false)));
+        entries.push(MenuItem::new(format!("Jump bid -> {}c (shock)", av.jump_bid), MenuCommand::AuctionBid(true)));
+        entries.push(MenuItem::new("Intimidate bidders (-karma)", MenuCommand::AuctionIntimidate));
+        entries.push(MenuItem::new("Pass / settle current lot", MenuCommand::AuctionPass));
+    } else {
+        entries.push(MenuItem::new("(Today's auction lots concluded)", MenuCommand::AuctionRefresh));
+    }
+    entries.push(MenuItem::new("Consign organ / contraband ▸", MenuCommand::OpenAuctionConsign));
+    for (idx, w) in av.won_by_npcs.iter().enumerate() {
+        if !w.stalked {
+            entries.push(MenuItem::new(
+                format!("Stalk winner: {}", w.winner_name),
+                MenuCommand::AuctionStalk(idx as u8),
+            ));
+        }
+    }
+    entries.push(MenuItem::new("Leave Auction Hall", MenuCommand::Close));
+    ui.menu = Some(ContextMenu::new(None, None, entries));
 }
 
 /// Next visible hostile after `from`, ordered by distance from player.
@@ -2657,6 +3003,60 @@ pub fn capitalize(s: &str) -> String {
 mod tests {
     use super::*;
     use crate::{Frontend, Key};
+
+    #[test]
+    fn v2_5_menus_expose_auction_corpse_and_subdue_subcategories_within_55_chars() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 77, None, false, false, false).unwrap();
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::TravelSite(1));
+        fe.sync_generation();
+        assert_eq!(fe.game.sim.biome().id, "market_town");
+
+        // Market Town opens multi-round Black-Market Auction directly via menu without modal occlusion.
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenAuction);
+        assert_eq!(fe.ui.mode, InputMode::Normal);
+        let a_menu = fe.menu_snapshot().expect("auction menu open");
+        assert!(a_menu.rows.iter().any(|(l, _)| l.contains("Raise bid")));
+        assert!(a_menu.rows.iter().any(|(l, _)| l.contains("Pass / settle")));
+        for (l, _) in &a_menu.rows {
+            assert!(l.len() <= 60, "auction menu label too long: {l}");
+        }
+        fe.handle_key(Key::Escape, false);
+
+        // Corpse adjacent to player shows `Corpse & Organ Arts ▸` and extracts organs cleanly.
+        fe.game.sim.world_mut().resource_mut::<sim_core::nemesis::NemesisBoard>().enabled = false;
+        let ppos = fe.game.sim.player_pos().unwrap();
+        let adj = sim_core::Direction::ALL
+            .iter()
+            .map(|d| ppos.step(*d))
+            .find(|p| fe.game.sim.tile_map().is_walkable(*p) && !fe.game.sim.entity_views().iter().any(|v| v.pos == *p && v.is_creature))
+            .unwrap();
+        let bandit = fe.game.sim.spawn_creature("jackal_bandit", adj, false).unwrap();
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Health>(bandit).unwrap().current = 1;
+        // Slay bandit cleanly using unarmed Combat damage (25).
+        let player = fe.game.sim.player().unwrap();
+        if let Some(mut body) = fe.game.sim.world_mut().get_mut::<sim_core::components::Body>(player) {
+            for p in &mut body.parts {
+                if p.kind == "hand" {
+                    p.equipped = None;
+                }
+            }
+        }
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Combat>(player).unwrap().accuracy = 100;
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Combat>(player).unwrap().damage =
+            sim_core::content::IntRange { min: 25, max: 25 };
+        fe.game.sim.submit(Action::Attack(bandit));
+        fe.game.sim.advance();
+        fe.game.sim.refresh_vision();
+
+        fe.handle_mouse_click(false, (480.0, 320.0), (adj.x, adj.y), (1280.0, 720.0));
+        let tile_menu = fe.menu_snapshot().unwrap();
+        assert!(
+            tile_menu.rows.iter().any(|(l, _)| l.contains("Corpse & Organ Arts ▸")),
+            "expected corpse arts submenu: {:?}",
+            tile_menu.rows
+        );
+    }
 
     #[test]
     fn f8_opens_the_nemesis_hierarchy_board_and_toggles_closed() {

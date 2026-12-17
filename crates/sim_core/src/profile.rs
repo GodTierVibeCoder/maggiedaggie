@@ -117,6 +117,17 @@ impl Simulation {
             badges.extend(c.physiques.iter().map(|p| p.badge.clone()));
             badges.extend(c.wounds.iter().cloned());
         }
+        if let Some(grafts) = world.get::<GraftedOrgans>(who) {
+            if grafts.chimera_root.is_some() {
+                badges.push("Chimera Root".to_string());
+            }
+            if !grafts.records.is_empty() {
+                badges.push("Stolen Qi".to_string());
+            }
+        }
+        if world.get::<MeridianSeal>(who).is_some_and(|s| s.layers > 0) {
+            badges.push("Meridians Sealed".to_string());
+        }
         let physiques = world
             .get::<InnatePhysiques>(who)
             .map(|p| {
@@ -303,10 +314,18 @@ impl Simulation {
             pending_tribulation,
             skills,
             unawakened_skills,
-            spirit_root: world
-                .get::<SpiritRoot>(who)
-                .and_then(|r| self.content().spirit_roots.get(&r.0))
-                .map(|r| (r.name.clone(), r.progress_percent)),
+            spirit_root: world.get::<SpiritRoot>(who).and_then(|r| {
+                let primary = self.content().spirit_roots.get(&r.0)?;
+                let chimera = world
+                    .get::<GraftedOrgans>(who)
+                    .and_then(|g| g.chimera_root.as_ref())
+                    .and_then(|id| self.content().spirit_roots.get(id));
+                let name = match chimera {
+                    Some(sec) => format!("{} + {} [Chimera]", primary.name, sec.name),
+                    None => primary.name.clone(),
+                };
+                Some((name, crate::cultivation::root_percent(world, who)))
+            }),
             companion: world.get::<Companion>(who).is_some_and(|c| Some(c.leader) == player_id.map(|p| p.0)),
             recruit_threshold: (world.get::<NeutralAi>(who).is_some() && world.get::<Persona>(who).is_some())
                 .then(|| crate::interact::recruit_threshold(world, who)),

@@ -445,20 +445,25 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
     }
 }
 
-/// Percent of normal cultivation speed from the spirit root (100 without one).
+/// Percent of normal cultivation speed from the spirit root (supports Chimera grafted secondary root).
 pub fn root_percent(world: &World, e: Entity) -> u32 {
-    world
+    let reg = world.resource::<ContentRegistry>();
+    let primary = world
         .get::<SpiritRoot>(e)
-        .and_then(|r| world.resource::<ContentRegistry>().spirit_roots.get(&r.0))
-        .map_or(100, |r| r.progress_percent)
+        .and_then(|r| reg.spirit_roots.get(&r.0))
+        .map_or(100, |r| r.progress_percent);
+    let chimera = world
+        .get::<GraftedOrgans>(e)
+        .and_then(|g| g.chimera_root.as_ref())
+        .and_then(|id| reg.spirit_roots.get(id))
+        .map(|r| r.progress_percent);
+    match chimera {
+        Some(sec) => (primary.max(sec) + primary.min(sec) / 5).min(195),
+        None => primary,
+    }
 }
 
-/// Focused spirit-root element resonance (+25% exact match, +12% generating, -25% opposing).
-pub fn element_affinity_percent(world: &World, e: Entity, method_elem: Option<Element>) -> u32 {
-    let Some(elem) = method_elem else { return 100 };
-    let Some(root) = world.get::<SpiritRoot>(e).and_then(|r| world.resource::<ContentRegistry>().spirit_roots.get(&r.0)) else {
-        return 100;
-    };
+fn root_affinity(root: &crate::content::SpiritRootDef, elem: Element) -> u32 {
     let focused = !root.elements.is_empty() && (root.elements.len() <= 2 || root.mutated);
     if !focused {
         return 100;
@@ -472,6 +477,22 @@ pub fn element_affinity_percent(world: &World, e: Entity, method_elem: Option<El
     } else {
         100
     }
+}
+
+/// Focused spirit-root element resonance (+25% exact match, +12% generating, -25% opposing).
+pub fn element_affinity_percent(world: &World, e: Entity, method_elem: Option<Element>) -> u32 {
+    let Some(elem) = method_elem else { return 100 };
+    let reg = world.resource::<ContentRegistry>();
+    let primary = world
+        .get::<SpiritRoot>(e)
+        .and_then(|r| reg.spirit_roots.get(&r.0))
+        .map_or(100, |r| root_affinity(r, elem));
+    let chimera = world
+        .get::<GraftedOrgans>(e)
+        .and_then(|g| g.chimera_root.as_ref())
+        .and_then(|id| reg.spirit_roots.get(id))
+        .map_or(0, |r| root_affinity(r, elem));
+    primary.max(chimera)
 }
 
 /// Attack/technique bonus percent from negative Demonic Karma when using demonic arts or blood-bound relics.
@@ -513,15 +534,20 @@ fn dominant_element(world: &World, e: Entity) -> Option<Element> {
         .and_then(|p| p.0.iter().filter_map(|id| reg.physiques.get(id).and_then(|d| d.element)).next())
 }
 
-/// Elemental damage multiplier combining focused root, Five-Phase cycle, and tile surfaces.
+/// Elemental damage multiplier combining focused root, chimera root, Five-Phase cycle, Nemesis adaptation, and tile surfaces.
 fn element_damage_percent(world: &World, attacker: Entity, victim: Entity, tech_elem: Option<Element>, dao: Option<&str>) -> i32 {
     let mut pct = 100i32;
     let reg = world.resource::<ContentRegistry>();
     if let Some(elem) = tech_elem {
-        if let Some(root) = world.get::<SpiritRoot>(attacker).and_then(|r| reg.spirit_roots.get(&r.0))
-            && (root.elements.len() <= 2 || root.mutated)
-            && root.elements.contains(&elem)
-        {
+        let primary_match = world.get::<SpiritRoot>(attacker).and_then(|r| reg.spirit_roots.get(&r.0)).is_some_and(|root| {
+            (root.elements.len() <= 2 || root.mutated) && root.elements.contains(&elem)
+        });
+        let chimera_match = world
+            .get::<GraftedOrgans>(attacker)
+            .and_then(|g| g.chimera_root.as_ref())
+            .and_then(|id| reg.spirit_roots.get(id))
+            .is_some_and(|root| (root.elements.len() <= 2 || root.mutated) && root.elements.contains(&elem));
+        if primary_match || chimera_match {
             pct += 20;
         }
         if let Some(def_elem) = dominant_element(world, victim) {
@@ -530,6 +556,13 @@ fn element_damage_percent(world: &World, attacker: Entity, victim: Entity, tech_
             } else if def_elem.overcomes() == elem {
                 pct -= 20;
             }
+        }
+        if world
+            .get::<crate::nemesis::NemesisMark>(victim)
+            .and_then(|m| world.resource::<crate::nemesis::NemesisBoard>().get(m.0))
+            .is_some_and(|r| r.adapted_element.as_deref() == Some(elem.label()))
+        {
+            pct -= 50;
         }
     }
     if let Some(vpos) = world.get::<GridPos>(victim).copied()
@@ -543,7 +576,7 @@ fn element_damage_percent(world: &World, attacker: Entity, victim: Entity, tech_
             pct += 35;
         }
     }
-    pct.max(30)
+    pct.max(25)
 }
 
 /// Name of the nearest visible hostile creature of another faction, if any.
@@ -617,6 +650,9 @@ pub(crate) fn add_progress(world: &mut World, actor: Entity, amount: u32) {
 }
 
 fn meditation_done(world: &World, actor: Entity) -> bool {
+    if crate::captivity::is_sealed(world, actor) {
+        return false;
+    }
     let qi_full = world.get::<Qi>(actor).is_none_or(|q| q.current >= q.max);
     let hp_full = world.get::<Health>(actor).is_none_or(|h| h.current >= h.max);
     qi_full && hp_full && !can_progress(world, actor) && !has_blocked_meridian(world, actor)
@@ -678,7 +714,17 @@ fn validate_meditate(world: &mut World, actor: Entity) -> Result<(), String> {
         return Err("You don't know how to cultivate.".to_string());
     }
     let already = world.get::<Meditating>(actor).is_some();
-    if let Some(enemy) = hostile_in_view(world, actor) {
+    let sealed = crate::captivity::is_sealed(world, actor);
+    if sealed {
+        if let Some(pos) = world.get::<GridPos>(actor).copied()
+            && let Some(fac) = world.get::<Faction>(actor).map(|f| f.0.clone())
+        {
+            let mut q = world.query_filtered::<(&GridPos, &Faction, &DisplayName), (With<HostileAi>, Without<Dead>)>();
+            if let Some((_, _, adj_name)) = q.iter(world).find(|(p, f, _)| f.0 != fac && p.chebyshev(pos) <= 1) {
+                return Err(format!("Cannot meditate with {} right beside you!", adj_name.0));
+            }
+        }
+    } else if let Some(enemy) = hostile_in_view(world, actor) {
         return Err(if already {
             format!("Your meditation is broken: you sense the {enemy}.")
         } else {
@@ -787,6 +833,13 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
         return;
     };
     let before = meditation_snapshot(world, actor);
+    if let Some(seal_msg) = crate::captivity::erode_seal_on_meditate(world, actor) {
+        push_log_seen(world, &[actor], seal_msg);
+        if !crate::captivity::is_sealed(world, actor) {
+            world.entity_mut(actor).remove::<Meditating>();
+        }
+        return;
+    }
     let standing_surface = world.get::<GridPos>(actor).copied().and_then(|p| world.resource::<SurfaceMap>().get(p).map(|c| c.kind));
     let actor_karma = world.get::<Cultivation>(actor).map_or(0, |c| c.karma);
 
@@ -928,6 +981,9 @@ pub fn breakthrough_chance(world: &World, actor: Entity) -> Option<u32> {
 }
 
 fn validate_breakthrough(world: &mut World, actor: Entity) -> Result<(), String> {
+    if crate::captivity::is_sealed(world, actor) {
+        return Err("Silver meridian-sealing needles lock your dantian!".to_string());
+    }
     if world.resource::<TribulationState>().active.is_some() {
         return Err("A Heavenly Tribulation is already descending upon this realm!".to_string());
     }
@@ -1503,6 +1559,9 @@ pub fn technique_range(world: &World, actor: Entity, tech: &crate::content::Tech
 
 /// Why `actor` can't use technique `slot` on `target` right now (`Ok` if it can).
 pub fn technique_usable(world: &mut World, actor: Entity, slot: u8, target: GridPos) -> Result<(), String> {
+    if crate::captivity::is_sealed(world, actor) {
+        return Err("Silver meridian-sealing needles lock your dantian!".to_string());
+    }
     let tech = technique_at(world, actor, slot).ok_or("You don't know that technique.")?;
     if let Some(min) = &tech.min_realm {
         let reg = world.resource::<ContentRegistry>();
@@ -1561,7 +1620,11 @@ pub fn technique_usable(world: &mut World, actor: Entity, slot: u8, target: Grid
             if target == pos || pos.chebyshev(target) > range {
                 return Err(format!("{} reaches {range} cells.", tech.name));
             }
-            if !sees || !world.resource::<TileMap>().is_walkable(target) || living_blocker_at(world, target, actor).is_some() {
+            if !sees
+                || !world.resource::<TileMap>().is_walkable(target)
+                || living_blocker_at(world, target, actor).is_some()
+                || crate::captivity::blocks_prison_door(world, actor, target).is_some()
+            {
                 return Err("You can't land there.".to_string());
             }
         }
@@ -1654,6 +1717,27 @@ fn technique_hit(world: &mut World, actor: Entity, victim: Entity, tech: &crate:
         push_log_seen(world, &[actor, victim], format!("{tech_name} glances off {victim_name}."));
     } else {
         push_log_seen(world, &[actor, victim], format!("{tech_name} hits {victim_name} for {roll} damage!"));
+        if let Some(elem) = tech.element {
+            let adapted = world
+                .get::<crate::nemesis::NemesisMark>(victim)
+                .and_then(|m| world.resource::<crate::nemesis::NemesisBoard>().get(m.0))
+                .is_some_and(|r| r.adapted_element.as_deref() == Some(elem.label()));
+            if adapted {
+                push_log_seen(
+                    world,
+                    &[actor, victim],
+                    format!("{}'s {}-warded body shrugs off half the force!", capitalize(&victim_name), elem.label()),
+                );
+            }
+            match world.get_mut::<ElementalDamageTaken>(victim) {
+                Some(mut track) => *track.0.entry(elem.label().to_string()).or_insert(0) += roll,
+                None => {
+                    let mut m = std::collections::BTreeMap::new();
+                    m.insert(elem.label().to_string(), roll);
+                    world.entity_mut(victim).insert(ElementalDamageTaken(m));
+                }
+            }
+        }
         world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: victim, source: Some(actor), amount: roll });
         record_technique_practice(world, actor, &tech.id, tech.dao.as_deref(), 12, 3);
         match evo_special.as_deref() {
@@ -1777,6 +1861,7 @@ pub fn handle_technique(world: &mut World, actor: Entity, slot: u8, target: Grid
         }
         TechniqueEffect::Leap => {
             if !crate::oaths::blocks_sealing_cage(world, actor, from, target)
+                && crate::captivity::blocks_prison_door(world, actor, target).is_none()
                 && let Some(mut pos) = world.get_mut::<GridPos>(actor)
             {
                 *pos = target;
@@ -1837,6 +1922,7 @@ pub fn fire_talisman_technique(world: &mut World, actor: Entity, tech_id: &str) 
                 })
                 .max_by_key(|p| from.chebyshev(*p));
             if let Some(dest) = best
+                && crate::captivity::blocks_prison_door(world, actor, dest).is_none()
                 && let Some(mut p) = world.get_mut::<GridPos>(actor)
             {
                 *p = dest;
