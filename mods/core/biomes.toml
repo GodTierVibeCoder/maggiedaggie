@@ -611,3 +611,46 @@ height = 42
 max_rooms = 10
 room_min_size = 4
 room_max_size = 7
+
+[[biome]]
+id = "mind_sea_arena"
+name = "Inner Mind-Sea Consciousness"
+description = "A psychic horizon of violet lotus ripples and crimson vow-scars inside a cultivator's Sea of Consciousness."
+palette = [
+  "#090710", "#120d1d", "#1d152e", "#291e40", "#382954", "#483669", "#5c4682", "#745b9e",
+  "#241d26", "#362b38", "#4a3b4d", "#5e4c61", "#756078", "#8d7691", "#a890ab", "#c7b0c9",
+  "#1e3d42", "#2b565c", "#3a7078", "#4c8f96", "#64b2b8", "#88d4d9", "#b5eff2", "#e3fcfc",
+  "#571525", "#801e33", "#ab2b43", "#d43f55", "#e87e42", "#f5be56", "#87d6f5", "#faf2ff",
+]
+spawn_weight = 0
+creatures_per_room = [1, 1]
+items_per_room = [0, 1]
+place_name_pool = "ruin_zone"
+floors = 1
+spawns = [
+  { creature = "heart_demon_shadow", weight = 4 },
+]
+loot = [
+  { item = "spirit_stone", weight = 2 },
+]
+
+[biome.roles]
+floor = 2
+floor_alt = 3
+wall = 25
+floor_remembered = 1
+wall_remembered = 4
+stairs_down = 29
+ui_background = 0
+ui_panel = 1
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 29
+ui_danger = 27
+
+[biome.map]
+width = 28
+height = 20
+max_rooms = 4
+room_min_size = 4
+room_max_size = 7

@@ -432,6 +432,8 @@ def build_tile_48(name: str) -> SlotCanvas:
         base = (1, 3, 5, 7)
         if "imperial" in name:
             base = (24, 25, 29, 31)
+        elif "mind_sea" in name:
+            base = (2, 4, 13, 27)
         elif "jade" in name or "bamboo" in name:
             base = (16, 17, 18, 19)
         elif "empyrean" in name:
@@ -457,6 +459,8 @@ def build_tile_48(name: str) -> SlotCanvas:
         ramp = (2, 3, 4, 5)
         if "imperial" in name:
             ramp = (16, 17, 21, 29)
+        elif "mind_sea" in name:
+            ramp = (1, 3, 6, 14)
         elif "jade" in name or "azure" in name:
             ramp = (16, 17, 18, 19)
         elif "bamboo" in name:
@@ -693,6 +697,17 @@ def build_tile_48(name: str) -> SlotCanvas:
         else:
             c.disc(24, 24, 10, 10, hue)
             c.disc(21, 20, 4, 4, 31)
+    elif name == "yao_blood_tub_essence":
+        c.disc(24, 29, 13, 8, 25)
+        c.disc(24, 25, 11, 6, 27)
+        c.disc(21, 23, 4, 2, 29)
+        c.rect(14, 18, 20, 3, 28)
+    elif name == "black_iron_shackles":
+        c.disc(14, 24, 7, 7, 4)
+        c.disc(14, 24, 3, 3, None)
+        c.disc(34, 24, 7, 7, 4)
+        c.disc(34, 24, 3, 3, None)
+        c.line(18, 24, 30, 24, 6)
     elif "manual" in name or name in ("weeping_jade_sutra", "technique_scroll", "land_deed", "talisman", "jade_slip_manual"):
         col = 30 if "jade" in name else (26 if "blood" in name else (29 if "talisman" in name or "deed" in name else 25))
         c.rect(14, 10, 20, 28, col)
@@ -818,6 +833,8 @@ def emit_all_sprites() -> None:
         "censorate_inquisitor": dict(variant="censor", cloth_ramp=(24, 25, 26, 27), hat="court_crown", weapon="jian"),
         "heavenly_enforcer": dict(variant="enforcer", cloth_ramp=(28, 29, 29, 31), hat="court_crown", halo=True, weapon="staff"),
         "imperial_guard": dict(variant="imperial_guard", cloth_ramp=(24, 25, 26, 29), hat="court_crown", broad=True, weapon="jian"),
+        "player_heart_demon": dict(variant="heart_demon", skin_ramp=(13, 14, 15), hair_ramp=(1, 24, 27), cloth_ramp=(24, 25, 26, 27), aura_slot=27),
+        "natal_soul_avatar": dict(variant="sect_elder", skin_ramp=(20, 30, 31), hair_ramp=(30, 30, 31), cloth_ramp=(12, 13, 29, 31), halo=True, weapon="jian"),
         "player_yao_beast": dict(variant="player_yao_beast", cloth_ramp=(12, 13, 14, 15), hat="fox_ears", fox_tail=True),
         "player_sword_spirit": dict(variant="sword_sp", skin_ramp=(19, 30, 31), hair_ramp=(30, 30, 31), cloth_ramp=(12, 13, 14, 15), aura_slot=30, weapon="jian"),
         "player_jiangshi": dict(variant="jiangshi", skin_ramp=(18, 21, 22), cloth_ramp=(1, 2, 3, 4), hat="talisman"),
@@ -832,6 +849,9 @@ def emit_all_sprites() -> None:
         "silk_face_veil", "porcelain_fox_mask", "jade_bone_sculpting_salve",
         "folding_spirit_skiff", "wind_steed_bridle",
         "jade_imperial_capital_floor", "jade_imperial_capital_wall", "imperial_guard",
+        "mind_sea_arena_floor", "mind_sea_arena_wall",
+        "player_heart_demon", "natal_soul_avatar",
+        "black_iron_shackles", "yao_blood_tub_essence",
         "overlay_mask_veil", "overlay_mask_fox", "overlay_hat_bamboo",
         "overlay_wep_sword", "overlay_wep_sabre", "overlay_wep_spear",
         "overlay_severed_arm", "overlay_extra_arm",

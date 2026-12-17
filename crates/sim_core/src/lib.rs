@@ -10,6 +10,7 @@
 //! - Ordered collections only (`BTreeMap`/`BTreeSet`/`Vec`); never iterate a `HashMap`.
 //! - Player control is just a component ([`components::DirectPlayerControl`]).
 
+pub mod ascension_paths;
 pub mod captivity;
 pub mod commerce;
 pub mod components;

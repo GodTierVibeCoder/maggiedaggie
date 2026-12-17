@@ -417,8 +417,9 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
         mods.speed += limb_spd;
         mods.accuracy += limb_acc;
         let (sp_hp, sp_spd, _sp_dmg, sp_acc, _sp_arm) = crate::species::stat_modifiers_for(world, e);
-        mods.max_hp += sp_hp;
-        mods.speed += sp_spd;
+        let (path_hp, _path_dmg, _path_arm, path_spd) = crate::ascension_paths::tixiu_and_soul_bonuses(world, e);
+        mods.max_hp += sp_hp + path_hp;
+        mods.speed += sp_spd + path_spd;
         mods.accuracy += sp_acc;
         (
             (def.max_hp + mods.max_hp).max(1),

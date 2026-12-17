@@ -287,6 +287,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		["Sect (F6)", "sect", false],
 		["Quests (J)", "quests", false],
 		["Empire (I)", "empire", false],
+		["Paths (B)", "body_soul", false],
 		["Court (])", "court", false],
 		["Logs (F7)", "chronicles", false],
 		["Rivals (F8)", "nemeses", false],

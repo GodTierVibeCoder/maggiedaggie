@@ -1,0 +1,726 @@
+//! V3.6 Rootless Body-Tempering Ascension (*Ti Xiu*), Pure Soul Sovereign & Playable Heart Demon (*Xinmo*).
+
+use crate::components::*;
+use crate::dungeon::{Dungeon, floor_layout, rows_to_tileset, tileset_rows};
+use crate::fov::TileSet;
+use crate::grid::{GridPos, Tile, TileMap};
+use crate::save::{EntitySave, ReplayCommand, save_entity, spawn_entities};
+use crate::sim::{ActiveBiome, Simulation, ZoneName};
+use crate::species::{NonHumanState, PlayableSpecies, species_of};
+use crate::surfaces::SurfaceMap;
+use crate::systems::{GameTime, PlayerVision, TICKS_PER_DAY, push_log};
+use crate::world_sim::{SiteSnapshot, WorldState};
+use bevy_ecs::prelude::{Entity, Resource, With, Without, World};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+/// Full 9-Realm Body-Tempering Ascension Path (*Ti Xiu*), executable with `0` Spirit Root or shattered Dantian.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BodyTemperingRealm {
+    #[default]
+    Untempered,
+    SinewAndSkin,
+    BronzeBones,
+    IronViscera,
+    VisceralBloodFurnace,
+    GoldenJadeMarrow,
+    DiamondVajraSovereign,
+    DragonElephantSaint,
+    UndyingMartialSaint,
+    ShatterVoidBodyGod,
+}
+
+impl BodyTemperingRealm {
+    pub const fn tier(self) -> u8 {
+        match self {
+            Self::Untempered => 0,
+            Self::SinewAndSkin => 1,
+            Self::BronzeBones => 2,
+            Self::IronViscera => 3,
+            Self::VisceralBloodFurnace => 4,
+            Self::GoldenJadeMarrow => 5,
+            Self::DiamondVajraSovereign => 6,
+            Self::DragonElephantSaint => 7,
+            Self::UndyingMartialSaint => 8,
+            Self::ShatterVoidBodyGod => 9,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Untempered => "Mortal Frame (Untempered)",
+            Self::SinewAndSkin => "1. Sinew & Skin",
+            Self::BronzeBones => "2. Bronze Bones",
+            Self::IronViscera => "3. Iron-Clad Viscera",
+            Self::VisceralBloodFurnace => "4. Visceral Blood-Furnace",
+            Self::GoldenJadeMarrow => "5. Golden Jade Marrow",
+            Self::DiamondVajraSovereign => "6. Diamond Vajra Sovereign",
+            Self::DragonElephantSaint => "7. Dragon-Elephant Body Saint",
+            Self::UndyingMartialSaint => "8. Undying Martial Saint",
+            Self::ShatterVoidBodyGod => "9. Shatter-Void Body God (Ascended)",
+        }
+    }
+
+    pub const fn next(self) -> Option<Self> {
+        match self {
+            Self::Untempered => Some(Self::SinewAndSkin),
+            Self::SinewAndSkin => Some(Self::BronzeBones),
+            Self::BronzeBones => Some(Self::IronViscera),
+            Self::IronViscera => Some(Self::VisceralBloodFurnace),
+            Self::VisceralBloodFurnace => Some(Self::GoldenJadeMarrow),
+            Self::GoldenJadeMarrow => Some(Self::DiamondVajraSovereign),
+            Self::DiamondVajraSovereign => Some(Self::DragonElephantSaint),
+            Self::DragonElephantSaint => Some(Self::UndyingMartialSaint),
+            Self::UndyingMartialSaint => Some(Self::ShatterVoidBodyGod),
+            Self::ShatterVoidBodyGod => None,
+        }
+    }
+
+    pub const fn required_crucible(self) -> i32 {
+        match self {
+            Self::ShatterVoidBodyGod => 0,
+            _ => 25 + self.tier() as i32 * 14,
+        }
+    }
+}
+
+/// Natural crucible hazard choices for flesh-forging (*Ti Xiu*).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CrucibleHazard {
+    LavaCrucible,
+    GlacierAbyss,
+    TitanGravity,
+}
+
+impl CrucibleHazard {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::LavaCrucible => "Earth-Fire Lava Crucible",
+            Self::GlacierAbyss => "Extreme-Yin Glacier Abyss",
+            Self::TitanGravity => "Nine-Earth Titan Gravity Chamber",
+        }
+    }
+}
+
+/// Interactive V3.6 actions across *Ti Xiu* Body-Tempering, Pure Soul Sovereign, and *Xinmo* Mind-Sea.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AscensionPathAction {
+    FeastBeastMeat,
+    BoilingYaoBloodBath,
+    ToggleWeightedShackles,
+    TemperInHazard(CrucibleHazard),
+    BreakthroughBodyRealm,
+    PunchAscensionThunder,
+    RefineSoulSense,
+    AstralNightProjection,
+    CastIllusionDomain,
+    FormTelekineticBladeArray,
+    WhisperHostFlaw,
+    EnterMindSea,
+    ConquerOrExitMindSea,
+    MaintainMasquerade,
+    PlantDemonSeed,
+    BodyHopDemonSeed,
+    ContinueAsHeartDemon,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TiXiuTrack {
+    pub realm: BodyTemperingRealm,
+    pub blood_vitality: i32,
+    pub max_blood_vitality: i32,
+    pub crucible_progress: i32,
+    pub shackles_worn: bool,
+    pub unlatched_burst_turns: u16,
+}
+
+impl Default for TiXiuTrack {
+    fn default() -> Self {
+        Self {
+            realm: BodyTemperingRealm::Untempered,
+            blood_vitality: 25,
+            max_blood_vitality: 35,
+            crucible_progress: 0,
+            shackles_worn: false,
+            unlatched_burst_turns: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SoulSovereignTrack {
+    pub soul_tier: u8,
+    pub soul_force: i32,
+    pub max_soul_force: i32,
+    pub astral_projection_turns: u16,
+    pub illusion_domain_turns: u16,
+    pub telekinetic_blades: u8,
+}
+
+impl Default for SoulSovereignTrack {
+    fn default() -> Self {
+        Self {
+            soul_tier: 0,
+            soul_force: 20,
+            max_soul_force: 30,
+            astral_projection_turns: 0,
+            illusion_domain_turns: 0,
+            telekinetic_blades: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct XinmoTrack {
+    pub host_name: String,
+    pub host_realm: String,
+    pub host_obsession: u8,
+    pub erosion: i32,
+    pub seized_body: bool,
+    pub masquerade: i32,
+    pub demon_seeds: u8,
+    pub in_mind_sea: bool,
+    pub return_pos: Option<GridPos>,
+    pub saved_outer_snapshot: Option<Box<SiteSnapshot>>,
+}
+
+impl Default for XinmoTrack {
+    fn default() -> Self {
+        Self {
+            host_name: "Senior Disciple Lin Xuan".to_string(),
+            host_realm: "foundation_establishment".to_string(),
+            host_obsession: 64,
+            erosion: 25,
+            seized_body: false,
+            masquerade: 85,
+            demon_seeds: 0,
+            in_mind_sea: false,
+            return_pos: None,
+            saved_outer_snapshot: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Resource, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AscensionPathsState {
+    pub tixiu: TiXiuTrack,
+    pub soul: SoulSovereignTrack,
+    pub xinmo: XinmoTrack,
+}
+
+/// `(max_hp_bonus, melee_dmg_bonus, armor_bonus, speed_delta)` from active V3.6 Body-Tempering & Pure Soul paths.
+pub fn tixiu_and_soul_bonuses(world: &World, actor: Entity) -> (i32, i32, i32, i32) {
+    if world.get::<DirectPlayerControl>(actor).is_none() {
+        return (0, 0, 0, 0);
+    }
+    let Some(ap) = world.get_resource::<AscensionPathsState>() else {
+        return (0, 0, 0, 0);
+    };
+    let tier = ap.tixiu.realm.tier() as i32;
+    let burst = if ap.tixiu.unlatched_burst_turns > 0 { 1 } else { 0 };
+    let hp_bonus = tier * 16;
+    let dmg_bonus = tier * 3 + burst * 4 + (ap.soul.telekinetic_blades as i32) * 2;
+    let armor_bonus = tier * 2;
+    let speed_delta = if ap.tixiu.shackles_worn {
+        -20
+    } else if burst > 0 {
+        25
+    } else {
+        0
+    } + (ap.soul.soul_tier as i32) * 2;
+    (hp_bonus, dmg_bonus, armor_bonus, speed_delta)
+}
+
+/// True when *Ti Xiu* Blood-Qi furnace (Realm 4+: Visceral Blood-Furnace) incinerates pill toxins, poison mist & hostile soul seizure.
+pub fn tixiu_incinerates_poison_and_possession(world: &World, actor: Entity) -> bool {
+    if world.get::<DirectPlayerControl>(actor).is_none() {
+        return false;
+    }
+    world
+        .get_resource::<AscensionPathsState>()
+        .is_some_and(|ap| ap.tixiu.realm >= BodyTemperingRealm::VisceralBloodFurnace)
+}
+
+/// Gain crucible progress while training or fighting wearing 500 kg Black-Iron Shackles.
+pub fn on_shackled_exertion(world: &mut World, attacker: Entity) {
+    if world.get::<DirectPlayerControl>(attacker).is_none() {
+        return;
+    }
+    let Some(mut ap) = world.get_resource_mut::<AscensionPathsState>() else { return };
+    if ap.tixiu.shackles_worn {
+        ap.tixiu.crucible_progress += 3;
+        ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + 1).min(ap.tixiu.max_blood_vitality);
+    }
+}
+
+/// Thunder lightning or Blood-Furnace Body-Saints shatter a Heart Demon's Social Masquerade.
+pub fn apply_xinmo_counter_exposure(world: &mut World, target: Entity, is_thunder_or_blood_saint: bool) {
+    if !is_thunder_or_blood_saint || species_of(world, target) != PlayableSpecies::HeartDemon {
+        return;
+    }
+    if let Some(mut ap) = world.get_resource_mut::<AscensionPathsState>()
+        && ap.xinmo.seized_body
+    {
+        ap.xinmo.masquerade = (ap.xinmo.masquerade - 25).max(0);
+    }
+}
+
+/// Per-turn duration countdown for shackles burst, astral projection, and illusion domain.
+pub fn tick_ascension_paths(world: &mut World) {
+    let Some(mut ap) = world.get_resource_mut::<AscensionPathsState>() else { return };
+    ap.tixiu.unlatched_burst_turns = ap.tixiu.unlatched_burst_turns.saturating_sub(1);
+    ap.soul.astral_projection_turns = ap.soul.astral_projection_turns.saturating_sub(1);
+    ap.soul.illusion_domain_turns = ap.soul.illusion_domain_turns.saturating_sub(1);
+}
+
+fn consume_one_inventory_item(world: &mut World, actor: Entity, ids: &[&str]) -> Option<String> {
+    let inv = world.get::<Inventory>(actor)?.items.clone();
+    for item_e in inv {
+        if let Some(kind) = world.get::<ItemKind>(item_e).map(|k| k.0.clone())
+            && ids.contains(&kind.as_str())
+        {
+            if let Some(mut inv_mut) = world.get_mut::<Inventory>(actor) {
+                inv_mut.items.retain(|e| *e != item_e);
+            }
+            world.despawn(item_e);
+            return Some(kind);
+        }
+    }
+    None
+}
+
+impl Simulation {
+    pub fn ascension_paths(&self) -> &AscensionPathsState {
+        self.world().resource::<AscensionPathsState>()
+    }
+
+    pub fn ascension_path_action(&mut self, act: AscensionPathAction) -> Result<String, String> {
+        self.ascension_path_action_inner(act, true)
+    }
+
+    pub(crate) fn ascension_path_action_inner(&mut self, act: AscensionPathAction, record: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY) as u32 + 1;
+        let is_xinmo = species_of(self.world(), player) == PlayableSpecies::HeartDemon;
+
+        let msg = match act {
+            AscensionPathAction::FeastBeastMeat => {
+                let consumed = consume_one_inventory_item(self.world_mut(), player, &["meat_bun", "beast_core", "lingzhi"]);
+                let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                let bonus = if consumed.is_some() { 26 } else { 14 };
+                ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + bonus).min(ap.tixiu.max_blood_vitality);
+                ap.tixiu.crucible_progress += if consumed.is_some() { 20 } else { 12 };
+                let (bv, max_bv, cp) = (ap.tixiu.blood_vitality, ap.tixiu.max_blood_vitality, ap.tixiu.crucible_progress);
+                if let Some(it) = consumed {
+                    format!("Devoured [{it}] in a raging flesh-feast (Blood-Vitality {bv}/{max_bv}, Crucible {cp}).")
+                } else {
+                    format!("Circulated breath over coarse rations (Blood-Vitality {bv}/{max_bv}, Crucible {cp}).")
+                }
+            }
+            AscensionPathAction::BoilingYaoBloodBath => {
+                let essence = consume_one_inventory_item(self.world_mut(), player, &["yao_blood_tub_essence"]);
+                let vitality = self.world().resource::<AscensionPathsState>().tixiu.blood_vitality;
+                if essence.is_none() && vitality < 15 {
+                    return Err("Need Boiling Yao-Blood Essence or 15 Blood-Vitality to endure a flesh-crucible bath.".to_string());
+                }
+                let cp = {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    if essence.is_none() {
+                        ap.tixiu.blood_vitality -= 15;
+                    } else {
+                        ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + 10).min(ap.tixiu.max_blood_vitality);
+                    }
+                    ap.tixiu.crucible_progress += 36;
+                    ap.tixiu.crucible_progress
+                };
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                    h.current = (h.current - 2).max(1);
+                }
+                format!("Submerged in boiling Yao-blood! Sinew and marrow roar (+36 Crucible -> {cp}).")
+            }
+            AscensionPathAction::ToggleWeightedShackles => {
+                let worn = {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.tixiu.shackles_worn = !ap.tixiu.shackles_worn;
+                    if !ap.tixiu.shackles_worn {
+                        ap.tixiu.unlatched_burst_turns = 12;
+                    }
+                    ap.tixiu.shackles_worn
+                };
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                if worn {
+                    "Locked 500 kg Black-Iron Shackles onto ankles and wrists (-20 Speed, gains Crucible on combat!).".to_string()
+                } else {
+                    "Unlatched the 500 kg Shackles — explosive kinetic lightness surges (+25 Speed, +4 Dmg for 12 turns)!".to_string()
+                }
+            }
+            AscensionPathAction::TemperInHazard(hazard) => {
+                let bv = self.world().resource::<AscensionPathsState>().tixiu.blood_vitality;
+                if bv < 10 {
+                    return Err("Need at least 10 Blood-Vitality to temper inside a primordial hazard.".to_string());
+                }
+                let cp = {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.tixiu.blood_vitality -= 10;
+                    ap.tixiu.crucible_progress += 34;
+                    ap.tixiu.crucible_progress
+                };
+                format!("Tempered bone and viscera inside {} (+34 Crucible -> {cp}).", hazard.label())
+            }
+            AscensionPathAction::BreakthroughBodyRealm => {
+                let (next, req, cp) = {
+                    let ap = self.world().resource::<AscensionPathsState>();
+                    let cur = ap.tixiu.realm;
+                    (cur.next(), cur.required_crucible(), ap.tixiu.crucible_progress)
+                };
+                let next_realm = next.ok_or("You already stand at the summit of Shatter-Void Body God!")?;
+                if cp < req {
+                    return Err(format!("Crucible tempering incomplete ({cp}/{req}) for {}.", next_realm.label()));
+                }
+                {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.tixiu.crucible_progress -= req;
+                    ap.tixiu.realm = next_realm;
+                    ap.tixiu.max_blood_vitality += 20;
+                    ap.tixiu.blood_vitality = ap.tixiu.max_blood_vitality;
+                }
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                format!(
+                    "Body-Tempering Breakthrough! Forged [{}] (Works with 0 Spirit Root; Blood-Vitality refilled).",
+                    next_realm.label()
+                )
+            }
+            AscensionPathAction::PunchAscensionThunder => {
+                let cur = self.world().resource::<AscensionPathsState>().tixiu.realm;
+                if cur < BodyTemperingRealm::UndyingMartialSaint {
+                    return Err("Reach 8. Undying Martial Saint (or Shatter-Void) before punching through Ascension Thunder unshielded.".to_string());
+                }
+                {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.tixiu.realm = BodyTemperingRealm::ShatterVoidBodyGod;
+                    ap.tixiu.blood_vitality = ap.tixiu.max_blood_vitality;
+                }
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                {
+                    let mut imm = self.world_mut().resource_mut::<crate::immortal::ImmortalState>();
+                    imm.ascended = true;
+                }
+                self.world_mut().resource_mut::<WorldState>().push_chronicle(
+                    day,
+                    "Ti Xiu Ascension",
+                    "A rootless Martial Saint punched straight through the Nine-Heavens Tribulation barehanded!".to_string(),
+                );
+                "With a thunderous fist that cracks the sky, you shatter Ascension Thunder unshielded (Ti Xiu Immortal Ascension unlocked)!".to_string()
+            }
+            AscensionPathAction::RefineSoulSense => {
+                let (tier, sf, max_sf) = {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    if ap.soul.soul_tier < 6 {
+                        ap.soul.soul_tier += 1;
+                    }
+                    ap.soul.max_soul_force += 15;
+                    ap.soul.soul_force = ap.soul.max_soul_force;
+                    (ap.soul.soul_tier, ap.soul.soul_force, ap.soul.max_soul_force)
+                };
+                if let Some(mut tp) = self.world_mut().get_mut::<ThreePaths>(player) {
+                    tp.soul_stage = tp.soul_stage.max(tier);
+                }
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                format!("Pure Soul Sovereign refined to Tier {tier}/6 (Soul-Force {sf}/{max_sf})!")
+            }
+            AscensionPathAction::AstralNightProjection => {
+                {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.soul.astral_projection_turns = 20;
+                    ap.soul.soul_force = (ap.soul.soul_force + 12).min(ap.soul.max_soul_force);
+                }
+                // Unlock NPC hidden motives/secret lore via Astral Sight.
+                let visible_npcs: Vec<u64> = self
+                    .world()
+                    .iter_entities()
+                    .filter(|e| e.get::<DirectPlayerControl>().is_none() && e.get::<CreatureKind>().is_some() && e.get::<Dead>().is_none())
+                    .filter_map(|e| e.get::<StableId>().map(|s| s.0))
+                    .collect();
+                let mut know = self.world_mut().resource_mut::<crate::knowledge::NpcKnowledge>();
+                for sid in &visible_npcs {
+                    know.unlock(StableId(*sid), u16::MAX);
+                }
+                format!(
+                    "Projected Astral Yin-Soul for 20 turns (unlocked secrets on {} nearby souls).",
+                    visible_npcs.len()
+                )
+            }
+            AscensionPathAction::CastIllusionDomain => {
+                let sf = self.world().resource::<AscensionPathsState>().soul.soul_force;
+                if sf < 8 {
+                    return Err("Need 8 Soul-Force to unfurl an Illusion Domain.".to_string());
+                }
+                let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                ap.soul.soul_force -= 8;
+                ap.soul.illusion_domain_turns = 12;
+                "Mind-Maze Illusion Domain unfurled for 12 turns! Foes lose sight inside lotus phantoms.".to_string()
+            }
+            AscensionPathAction::FormTelekineticBladeArray => {
+                let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                let target_blades = (1 + ap.soul.soul_tier).min(6);
+                ap.soul.telekinetic_blades = target_blades;
+                format!(
+                    "Divine Sense lifts a {target_blades}-Blade Telekinetic Flying Array (+{} ranged/melee sword damage)!",
+                    target_blades * 2
+                )
+            }
+            AscensionPathAction::WhisperHostFlaw => {
+                let (ero, obs) = {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    let gain = if ap.xinmo.host_obsession >= 50 { 28 } else { 20 };
+                    ap.xinmo.erosion = (ap.xinmo.erosion + gain).min(100);
+                    ap.soul.soul_force = (ap.soul.soul_force + 10).min(ap.soul.max_soul_force);
+                    (ap.xinmo.erosion, ap.xinmo.host_obsession)
+                };
+                format!("Whispered into {}'s obsession ({obs}%) & pill toxicity (Mind-Sea Erosion {ero}%).", self.ascension_paths().xinmo.host_name)
+            }
+            AscensionPathAction::EnterMindSea => {
+                if self.ascension_paths().xinmo.in_mind_sea {
+                    return Err("Already inside the Mind-Sea Arena!".to_string());
+                }
+                let player_pos = self.player_pos().ok_or("Nowhere to stand.")?;
+                let _ = player_pos;
+                // Snapshot current outer site cleanly before entering Mind-Sea chamber.
+                let companions: Vec<Entity> = {
+                    let mut q = self.world_mut().query_filtered::<Entity, With<Companion>>();
+                    q.iter(self.world()).collect()
+                };
+                let mut travellers = BTreeSet::from([player]);
+                for member in std::iter::once(player).chain(companions.iter().copied()) {
+                    travellers.insert(member);
+                    if let Some(inv) = self.world().get::<Inventory>(member) {
+                        travellers.extend(inv.items.iter().copied());
+                    }
+                    if let Some(body) = self.world().get::<Body>(member) {
+                        travellers.extend(body.equipped());
+                    }
+                }
+                let mut staying: Vec<(u64, Entity)> = self
+                    .world_mut()
+                    .query::<(Entity, &StableId)>()
+                    .iter(self.world())
+                    .filter(|(e, _)| !travellers.contains(e))
+                    .map(|(e, id)| (id.0, e))
+                    .collect();
+                staying.sort();
+                let active_entities: Vec<EntitySave> = staying.iter().map(|(id, e)| save_entity(self.world(), *id, *e)).collect();
+                for (_, e) in &staying {
+                    self.world_mut().despawn(*e);
+                }
+                let old_map = self.world().resource::<TileMap>().clone();
+                let active_explored = tileset_rows(&self.world().resource::<PlayerVision>().explored, &old_map);
+                let active_surfaces = std::mem::take(&mut *self.world_mut().resource_mut::<SurfaceMap>());
+                let old_dungeon = self.world().resource::<Dungeon>().clone();
+                let snap = SiteSnapshot {
+                    biome: self.world().resource::<ActiveBiome>().0.clone(),
+                    zone_name: self.world().resource::<ZoneName>().0.clone(),
+                    dungeon: old_dungeon,
+                    active_map: old_map.to_ascii(),
+                    active_explored,
+                    active_entities,
+                    active_surfaces,
+                };
+                {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.xinmo.in_mind_sea = true;
+                    ap.xinmo.return_pos = Some(player_pos);
+                    ap.xinmo.saved_outer_snapshot = Some(Box::new(snap));
+                }
+                let reg = self.content().clone();
+                let mind_biome = reg
+                    .biomes
+                    .get("mind_sea_arena")
+                    .cloned()
+                    .ok_or("Missing `mind_sea_arena` biome.")?;
+                let layout = floor_layout(&mind_biome, self.seed() ^ 0x511D_5EA1, 0, 1);
+                {
+                    let w = self.world_mut();
+                    w.insert_resource(ActiveBiome("mind_sea_arena".to_string()));
+                    w.insert_resource(ZoneName("Inner Mind-Sea Consciousness".to_string()));
+                    w.insert_resource(Dungeon {
+                        floor: 0,
+                        total: 1,
+                        cleared: false,
+                        stored: Vec::new(),
+                        biomes: vec!["mind_sea_arena".to_string()],
+                        zone_names: vec!["Inner Mind-Sea Consciousness".to_string()],
+                        seed_offset: 0x511D_5EA1,
+                    });
+                    w.insert_resource(layout.map.clone());
+                }
+                let entry = layout.rooms.first().map_or_else(|| GridPos::new(4, 4), |r| r.center());
+                let foe_spot = layout.rooms.last().map_or_else(|| GridPos::new(entry.x + 3, entry.y), |r| r.center());
+                if let Ok(mut pem) = self.world_mut().get_entity_mut(player) {
+                    pem.insert((entry, AutoTravel(None), Intent(None)));
+                }
+                for (i, c) in companions.iter().enumerate() {
+                    if let Ok(mut cem) = self.world_mut().get_entity_mut(*c) {
+                        cem.insert(GridPos::new(entry.x + (i as i32) + 1, entry.y));
+                    }
+                }
+                let foe_id = if is_xinmo { "natal_soul_avatar" } else { "heart_demon_shadow" };
+                if let Ok(foe) = self.spawn_creature(foe_id, foe_spot, false)
+                    && is_xinmo
+                {
+                    let erosion = self.ascension_paths().xinmo.erosion;
+                    if let Some(mut hp) = self.world_mut().get_mut::<Health>(foe) {
+                        let mult = (100 - erosion / 2).clamp(35, 100);
+                        hp.max = (hp.max * mult / 100).max(12);
+                        hp.current = hp.max;
+                    }
+                }
+                {
+                    let mut pv = self.world_mut().resource_mut::<PlayerVision>();
+                    pv.explored = TileSet::for_map(&layout.map);
+                }
+                self.refresh_vision();
+                if is_xinmo {
+                    "Descended into the Host's Mind-Sea Arena! Slay the Natal Soul Avatar (or erode to 85%+) to seize their life!".to_string()
+                } else {
+                    "Meditated inward into your own Mind-Sea Arena! Slay your Heart-Demon Shadow to purify your Dao-heart.".to_string()
+                }
+            }
+            AscensionPathAction::ConquerOrExitMindSea => {
+                if !self.ascension_paths().xinmo.in_mind_sea {
+                    return Err("You are not currently inside a Mind-Sea Arena.".to_string());
+                }
+                let guard_id = if is_xinmo { "natal_soul_avatar" } else { "heart_demon_shadow" };
+                let foe_alive = self
+                    .world()
+                    .iter_entities()
+                    .any(|e| e.get::<Dead>().is_none() && e.get::<CreatureKind>().is_some_and(|k| k.0 == guard_id));
+                let erosion = self.ascension_paths().xinmo.erosion;
+                if is_xinmo && foe_alive && erosion < 85 {
+                    return Err("Defeat the Host's Natal Soul Avatar (or push Erosion >= 85%) to seize the vessel!".to_string());
+                }
+                if !is_xinmo && foe_alive {
+                    return Err("Defeat your Heart-Demon Shadow before closing the Mind-Sea!".to_string());
+                }
+
+                // Despawn any remaining arena creatures before restoring outer snapshot cleanly.
+                let arena_folks: Vec<Entity> = self
+                    .world_mut()
+                    .query_filtered::<Entity, (With<CreatureKind>, Without<DirectPlayerControl>, Without<Companion>)>()
+                    .iter(self.world())
+                    .collect();
+                for e in arena_folks {
+                    self.world_mut().despawn(e);
+                }
+                let (ret_pos, snap) = {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    (ap.xinmo.return_pos.take(), ap.xinmo.saved_outer_snapshot.take())
+                };
+                if let Some(s) = snap {
+                    let rows: Vec<&str> = s.active_map.iter().map(String::as_str).collect();
+                    let map = TileMap::from_ascii(&rows);
+                    let explored = rows_to_tileset(&s.active_explored, &map);
+                    let w = self.world_mut();
+                    w.insert_resource(ActiveBiome(s.biome));
+                    w.insert_resource(ZoneName(s.zone_name));
+                    w.insert_resource(s.dungeon);
+                    w.insert_resource(map.clone());
+                    w.insert_resource(s.active_surfaces);
+                    spawn_entities(w, &s.active_entities);
+                    w.resource_mut::<PlayerVision>().explored = explored;
+                    let safe_pos = ret_pos
+                        .filter(|p| map.in_bounds(*p) && map.get(*p).is_walkable())
+                        .or_else(|| map.find(Tile::StairsUp))
+                        .or_else(|| map.iter().find(|(_, t)| t.is_walkable()).map(|(p, _)| p))
+                        .unwrap_or_else(|| GridPos::new(map.width() / 2, map.height() / 2));
+                    if let Ok(mut pem) = w.get_entity_mut(player) {
+                        pem.insert((safe_pos, AutoTravel(None), Intent(None)));
+                    }
+                }
+                let host_realm = {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.xinmo.in_mind_sea = false;
+                    if is_xinmo {
+                        ap.xinmo.seized_body = true;
+                        ap.xinmo.masquerade = 92;
+                    }
+                    ap.xinmo.host_realm.clone()
+                };
+                if is_xinmo {
+                    let has_realm = self.content().realms.contains_key(&host_realm);
+                    if has_realm && let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
+                        c.realm = host_realm.clone();
+                    }
+                    crate::cultivation::recompute_stats(self.world_mut(), player);
+                    self.refresh_vision();
+                    format!("Natal Soul shattered! You seize the host vessel & {host_realm} cultivation (Social Masquerade 92%)!")
+                } else {
+                    if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
+                        c.heart_demon = c.heart_demon.saturating_sub(35);
+                        c.breakthrough_aid += 10;
+                    }
+                    self.refresh_vision();
+                    "Mind-Sea purified! Cleared -35 Heart Demon and gained +10% breakthrough insight.".to_string()
+                }
+            }
+            AscensionPathAction::MaintainMasquerade => {
+                let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                ap.xinmo.masquerade = (ap.xinmo.masquerade + 22).min(100);
+                format!("Smoothed mortal expressions & Qi veil (Social Masquerade {}%).", ap.xinmo.masquerade)
+            }
+            AscensionPathAction::PlantDemonSeed => {
+                let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                if ap.xinmo.demon_seeds >= 5 {
+                    return Err("Maximum 5 Dormant Demon-Seeds can be anchored concurrently.".to_string());
+                }
+                ap.xinmo.demon_seeds += 1;
+                format!("Planted a hidden Xinmo Demon-Seed in a passing disciple ({}/5 anchored).", ap.xinmo.demon_seeds)
+            }
+            AscensionPathAction::BodyHopDemonSeed => {
+                let left = {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    if ap.xinmo.demon_seeds == 0 {
+                        return Err("No dormant Demon-Seeds planted to escape into!".to_string());
+                    }
+                    ap.xinmo.demon_seeds -= 1;
+                    ap.xinmo.seized_body = true;
+                    ap.xinmo.masquerade = 85;
+                    ap.xinmo.demon_seeds
+                };
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                    h.current = h.max;
+                }
+                format!("Body-hopped through a dormant Demon-Seed into a fresh vessel! ({left} seeds left, full HP, 85% Masquerade).")
+            }
+            AscensionPathAction::ContinueAsHeartDemon => {
+                self.world_mut().entity_mut(player).insert(NonHumanState::new(PlayableSpecies::HeartDemon));
+                if let Some(mut app) = self.world_mut().get_mut::<Appearance>(player) {
+                    app.sprite = Some(PlayableSpecies::HeartDemon.default_sprite().to_string());
+                }
+                {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.xinmo.seized_body = true;
+                    ap.xinmo.masquerade = 80;
+                    ap.xinmo.erosion = 100;
+                }
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                    h.current = h.max;
+                }
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                "Your victorious Heart Demon takes over the vessel — continue the Dao path as an awakened Xinmo!".to_string()
+            }
+        };
+
+        if record {
+            self.push_replay(ReplayCommand::AscensionPath(act));
+        }
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+}

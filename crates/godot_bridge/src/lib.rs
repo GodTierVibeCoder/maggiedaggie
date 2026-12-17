@@ -671,6 +671,7 @@ impl XianluSim {
                 PlayableSpecies::YinGhost => "player_jiangshi",
                 PlayableSpecies::PlantSpirit => "player_plant_spirit",
                 PlayableSpecies::BronzeAutomaton => "player_automaton",
+                PlayableSpecies::HeartDemon => "player_heart_demon",
             });
         let persona = sim_core::components::Persona { sex, age: age.max(1) };
         let portrait = sim_core::portrait::build_custom_portrait(

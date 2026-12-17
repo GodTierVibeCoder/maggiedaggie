@@ -1211,3 +1211,31 @@ palette_index = 29
 weight = 0.8
 value = 110
 material = "leather"
+
+# --- V3.6 Body-Tempering (*Ti Xiu*) Artifacts & Baths ---------------------------
+
+[[item]]
+id = "black_iron_shackles"
+name = "500kg black-iron shackles"
+sprite = "black_iron_shackles"
+description = "Gravity-condensed shackles worn by Body-Temperers. Burden movement in exchange for relentless Sinew & Marrow growth."
+category = "tool"
+grade = "spirit"
+glyph = "%"
+palette_index = 5
+weight = 8.0
+value = 60
+material = "iron"
+
+[[item]]
+id = "yao_blood_tub_essence"
+name = "boiling yao-blood bath essence"
+sprite = "yao_blood_tub_essence"
+description = "Condensed crimson demon-beast essence boiled in spirit herbs to temper skin, bones, and viscera without spirit roots."
+category = "pill"
+grade = "spirit"
+glyph = "!"
+palette_index = 27
+weight = 0.5
+value = 75
+material = "spirit_fungus"

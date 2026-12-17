@@ -74,6 +74,8 @@ mod v3_3_world_history_weaver;
 mod v3_4_sects_politics_and_quests;
 #[path = "suite/v3_5_mortal_emperor_and_longqi.rs"]
 mod v3_5_mortal_emperor_and_longqi;
+#[path = "suite/v3_6_tixiu_soul_and_playable_xinmo.rs"]
+mod v3_6_tixiu_soul_and_playable_xinmo;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

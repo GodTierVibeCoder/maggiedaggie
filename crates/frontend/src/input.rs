@@ -381,6 +381,27 @@ impl Frontend {
                     return;
                 }
             }
+            if kind == PanelKind::AscensionPaths
+                && let Some(slot) = key.menu_slot()
+            {
+                use sim_core::ascension_paths::{AscensionPathAction, CrucibleHazard};
+                let act = match slot {
+                    0 => Some(AscensionPathAction::FeastBeastMeat),
+                    1 => Some(AscensionPathAction::BoilingYaoBloodBath),
+                    2 => Some(AscensionPathAction::ToggleWeightedShackles),
+                    3 => Some(AscensionPathAction::TemperInHazard(CrucibleHazard::LavaCrucible)),
+                    4 => Some(AscensionPathAction::BreakthroughBodyRealm),
+                    5 => Some(AscensionPathAction::PunchAscensionThunder),
+                    6 => Some(AscensionPathAction::RefineSoulSense),
+                    7 => Some(AscensionPathAction::EnterMindSea),
+                    8 => Some(AscensionPathAction::ConquerOrExitMindSea),
+                    _ => None,
+                };
+                if let Some(a) = act {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::AscensionPathAct(a));
+                    return;
+                }
+            }
             if key == Key::Escape
                 || (key == Key::F7 && kind == PanelKind::Chronicles)
                 || (key == Key::F8 && kind == PanelKind::NemesisBoard)
@@ -390,6 +411,7 @@ impl Frontend {
                 || (shift && key == Key::M && kind == PanelKind::WorldAtlas)
                 || (shift && key == Key::J && kind == PanelKind::QuestLog)
                 || (shift && key == Key::I && kind == PanelKind::ImperialCourt)
+                || (shift && key == Key::B && kind == PanelKind::AscensionPaths)
                 || ((key == Key::F1 || (shift && key == Key::Slash)) && kind == PanelKind::Controls)
             {
                 self.ui.mode = InputMode::Normal;
@@ -470,6 +492,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenQuestLog);
                 } else if shift && key == Key::I {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenImperialCourt);
+                } else if shift && key == Key::B {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenAscensionPaths);
                 } else if let Some(dir) = dir {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
                 } else if matches!(key, Key::Period | Key::Space | Key::Kp5) {
@@ -794,6 +818,13 @@ impl Frontend {
                     toggle_off(&mut self.ui);
                 } else {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenImperialCourt);
+                }
+            }
+            "body_soul" => {
+                if cur_mode == InputMode::Modal(PanelKind::AscensionPaths) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenAscensionPaths);
                 }
             }
             "sect_overview" => {

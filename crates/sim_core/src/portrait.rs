@@ -261,6 +261,12 @@ pub fn build_custom_portrait(
             }
             set_slot_part(PortraitSlot::Headwear, "head_bronze_visor");
         }
+        PlayableSpecies::HeartDemon => {
+            if style.skin_tones.len() >= 5 {
+                portrait.skin = 4;
+            }
+            set_slot_part(PortraitSlot::Mark, "mark_scar");
+        }
     }
 
     if let Some(o) = ovr {

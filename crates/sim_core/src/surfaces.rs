@@ -214,7 +214,10 @@ pub fn tick_surfaces_and_tribulation(world: &mut World) {
     };
     for (e, kind) in victims {
         let sp = crate::species::species_of(world, e);
-        if kind == SurfaceKind::PoisonMist && sp == crate::species::PlayableSpecies::BronzeAutomaton {
+        if kind == SurfaceKind::PoisonMist
+            && (sp == crate::species::PlayableSpecies::BronzeAutomaton
+                || crate::ascension_paths::tixiu_incinerates_poison_and_possession(world, e))
+        {
             continue;
         }
         if kind == SurfaceKind::PoisonMist && sp == crate::species::PlayableSpecies::PlantSpirit {

@@ -480,7 +480,7 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
     for sc in reg.scenarios.values() {
         let valid_species = matches!(
             sc.species.as_str(),
-            "human" | "spirit_beast" | "sword_spirit" | "yin_ghost" | "plant_spirit" | "bronze_automaton"
+            "human" | "spirit_beast" | "sword_spirit" | "yin_ghost" | "plant_spirit" | "bronze_automaton" | "heart_demon"
         );
         if !valid_species {
             err(&sc.source, format!("scenario `{}` names unknown species `{}`", sc.id, sc.species));

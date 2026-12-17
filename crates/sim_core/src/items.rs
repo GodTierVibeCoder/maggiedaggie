@@ -279,9 +279,10 @@ pub fn total_armor(world: &World, actor: Entity) -> i32 {
     let (_, ward_armor) = crate::crafts::formation_bonuses_at(world, actor);
     let sect_armor = crate::sect::sect_ward_armor(world, actor);
     let (_, war_armor) = crate::mortal_empire::war_formation_combat_bonus(world, actor);
+    let (_, _, path_armor, _) = crate::ascension_paths::tixiu_and_soul_bonuses(world, actor);
     let worn: i32 =
         world.get::<Body>(actor).map(|b| b.equipped().map(|e| effective_armor(world, e, Some(actor))).sum()).unwrap_or(0);
-    natural + body_bonus + ward_armor + sect_armor + war_armor + worn
+    natural + body_bonus + ward_armor + sect_armor + war_armor + path_armor + worn
 }
 
 /// Equipped items that currently provide armor (they wear when their owner is hit).
@@ -803,7 +804,11 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         let sp = crate::species::species_of(world, actor);
         let mut dulled = false;
         let mut resist_pct = 100i32;
-        if def.pill_toxicity > 0 && world.get::<Cultivation>(actor).is_some() && sp != crate::species::PlayableSpecies::BronzeAutomaton {
+        if def.pill_toxicity > 0
+            && world.get::<Cultivation>(actor).is_some()
+            && sp != crate::species::PlayableSpecies::BronzeAutomaton
+            && !crate::ascension_paths::tixiu_incinerates_poison_and_possession(world, actor)
+        {
             let tox_now = world.get::<PillToxicity>(actor).map_or(0, |t| t.0);
             if tox_now >= 50 {
                 dulled = true;

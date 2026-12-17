@@ -903,6 +903,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     let body_strike = world.get::<ThreePaths>(attacker).map_or(0, |p| p.body_stage as i32);
     let (_, _, species_dmg, _, _) = crate::species::stat_modifiers_for(world, attacker);
     let (war_dmg, _) = crate::mortal_empire::war_formation_combat_bonus(world, attacker);
+    let (_, path_dmg, _, _) = crate::ascension_paths::tixiu_and_soul_bonuses(world, attacker);
     let (_, _, _, _, target_species_armor) = crate::species::stat_modifiers_for(world, target);
     let armor = armor + target_species_armor;
     let demonic_pct = cultivation::demonic_power_bonus_pct(world, attacker);
@@ -934,7 +935,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
         let (hit, amount, heavy_trauma) = {
             let mut rng = world.resource_mut::<SimRng>();
             let hit = rng.chance(effective_acc);
-            let roll = rng.range_inclusive(damage.min, damage.max) + body_strike + weapon_skill_lv / 2 + species_dmg + war_dmg;
+            let roll = rng.range_inclusive(damage.min, damage.max) + body_strike + weapon_skill_lv / 2 + species_dmg + war_dmg + path_dmg;
             let eff_dmg_pct = dmg_pct as i32 + demonic_pct + fervor_dmg_pct;
             let scaled = if eff_dmg_pct == 100 { roll } else { (roll * eff_dmg_pct + 50) / 100 };
             let amount = (scaled - armor).max(0);
@@ -963,6 +964,9 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
             push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with}, but the blow glances off."));
         } else {
             dealt_damage = true;
+            crate::ascension_paths::on_shackled_exertion(world, attacker);
+            let target_blood_furnace = crate::ascension_paths::tixiu_incinerates_poison_and_possession(world, target);
+            crate::ascension_paths::apply_xinmo_counter_exposure(world, attacker, target_blood_furnace);
             cultivation::gain_body_exp(world, attacker, 2);
             cultivation::gain_body_exp(world, target, 2);
             let verb = if a_is_player { "hit" } else { "hits" };

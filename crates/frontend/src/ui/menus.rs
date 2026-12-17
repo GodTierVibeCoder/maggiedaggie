@@ -670,6 +670,13 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
                 PS::BronzeAutomaton => {
                     items.push(MenuItem::new("Stoke Chest Furnace ▸", MenuCommand::OpenStokeFurnace));
                 }
+                PS::HeartDemon => {
+                    use sim_core::ascension_paths::AscensionPathAction as A;
+                    items.push(MenuItem::new("Whisper Host Obsession (+Erosion)", MenuCommand::AscensionPathAct(A::WhisperHostFlaw)));
+                    items.push(MenuItem::new("Enter / Conquer Mind-Sea Arena", MenuCommand::AscensionPathAct(A::EnterMindSea)));
+                    items.push(MenuItem::new("Maintain Social Masquerade (+22%)", MenuCommand::AscensionPathAct(A::MaintainMasquerade)));
+                    items.push(MenuItem::new("Plant Dormant Demon-Seed", MenuCommand::AscensionPathAct(A::PlantDemonSeed)));
+                }
                 PS::Human => {
                     items.push(MenuItem::new("(No non-human species arts)", MenuCommand::Close));
                 }
@@ -1272,6 +1279,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             entries.push(MenuItem::new("Sect Hall, Peaks & Politics overview (F6 Modal)", MenuCommand::OpenSectOverview));
             entries.push(MenuItem::new("Quest Log & Commissions ▸", MenuCommand::OpenQuestLog));
             entries.push(MenuItem::new("Jade Imperial Palace & Throne ▸", MenuCommand::OpenImperialCourt));
+            entries.push(MenuItem::new("Ti Xiu Body, Soul & Xinmo Paths ▸", MenuCommand::OpenAscensionPaths));
             if !ov.state.founded {
                 entries.push(MenuItem::new("Found Sect on this ground", MenuCommand::FoundSect));
             } else {
@@ -1363,6 +1371,17 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.menu = None;
         }
         MenuCommand::ImperialAct(act) => match game.sim.imperial_action(act) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::OpenAscensionPaths => {
+            ui.mode = InputMode::Modal(PanelKind::AscensionPaths);
+            ui.menu = None;
+        }
+        MenuCommand::AscensionPathAct(act) => match game.sim.ascension_path_action(act) {
             Ok(msg) => {
                 game.revision += 1;
                 ui.info = vec![msg];

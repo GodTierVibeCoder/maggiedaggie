@@ -157,7 +157,9 @@ fn resolve_ring_takeover_contest(world: &mut World, host: Entity, ring_e: Entity
             historical_note: None,
         });
 
-    if rng.chance(win_chance) {
+    if crate::ascension_paths::tixiu_incinerates_poison_and_possession(world, host)
+        || rng.chance(win_chance)
+    {
         if let Some(mut inst) = world.get_mut::<ItemInstance>(ring_e)
             && let Some(ref mut rs) = inst.ring_soul
         {

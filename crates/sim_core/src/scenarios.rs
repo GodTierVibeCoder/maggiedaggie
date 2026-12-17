@@ -172,6 +172,12 @@ pub fn apply_scenario_setup(sim: &mut crate::sim::Simulation, spec: Option<&Char
     {
         c.method = Some(method_id.clone());
     }
+    if let Some(root_id) = &sc.spirit_root
+        && spec.spirit_root.is_none()
+        && sim.content().spirit_roots.contains_key(root_id)
+    {
+        sim.world_mut().entity_mut(player).insert(SpiritRoot(root_id.clone()));
+    }
     if sc.karma != 0
         && let Some(mut c) = sim.world_mut().get_mut::<Cultivation>(player)
     {

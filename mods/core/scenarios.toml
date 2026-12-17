@@ -232,3 +232,31 @@ equipment = ["spirit_iron_jian"]
 items = ["inscribed_jade_slip", "minor_healing_pill"]
 spirit_stones = 3
 nemesis_grudge = 45
+
+[[scenario]]
+id = "rootless_body_temperer"
+name = "Rootless Mortal Body-Temperer (Ti Xiu)"
+difficulty = "Challenging"
+difficulty_order = 2
+description = "Born with zero Spirit Root, you forge skin, bones, blood furnace, and jade marrow until your bare fists shatter sky thunder."
+species = "human"
+locked_species = false
+destiny_points = 12
+spirit_root = "no_root"
+equipment = []
+items = ["meat_bun", "yao_blood_tub_essence", "black_iron_shackles"]
+spirit_stones = 1
+
+[[scenario]]
+id = "parasitic_heart_demon"
+name = "Parasitic Heart Demon (Xinmo)"
+difficulty = "Unforgiving"
+difficulty_order = 4
+description = "Awaken as a shadowy Xinmo coiled inside an obsessed cultivator's Mind-Sea: whisper madness, defeat their Natal Soul, and claim their life."
+species = "heart_demon"
+locked_species = true
+destiny_points = 15
+equipment = []
+items = ["minor_healing_pill"]
+spirit_stones = 1
+karma = -25

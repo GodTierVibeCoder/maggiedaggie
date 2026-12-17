@@ -532,6 +532,76 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             }
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::AscensionPaths => {
+            let ap = game.sim.ascension_paths();
+            let sp = game.sim.player_species();
+            let req = ap.tixiu.realm.required_crucible();
+            let title = format!("Rootless Ti Xiu, Pure Soul Sovereign & Xinmo Mind-Sea [{}] (Shift+B / Esc)", sp.label());
+            let lines = vec![
+                ("1. Rootless Body-Tempering Ascension (Ti Xiu — works with 0 Spirit Root):".to_string(), highlight),
+                (
+                    format!(
+                        "  Body Realm: {}   |   Crucible Progress: {}/{}",
+                        ap.tixiu.realm.label(),
+                        ap.tixiu.crucible_progress,
+                        req
+                    ),
+                    text,
+                ),
+                (
+                    format!(
+                        "  Blood-Vitality: {}/{}   |   500 kg Black-Iron Shackles: {}   |   Burst Turns: {}",
+                        ap.tixiu.blood_vitality,
+                        ap.tixiu.max_blood_vitality,
+                        if ap.tixiu.shackles_worn { "WORN (-20 spd, +3/hit)" } else { "Unlatched" },
+                        ap.tixiu.unlatched_burst_turns
+                    ),
+                    text,
+                ),
+                (String::new(), text),
+                ("2. Pure Soul / Divine-Sense Sovereign:".to_string(), highlight),
+                (
+                    format!(
+                        "  Soul Tier: {}/6   |   Soul-Force: {}/{}   |   Telekinetic Blades: {}",
+                        ap.soul.soul_tier, ap.soul.soul_force, ap.soul.max_soul_force, ap.soul.telekinetic_blades
+                    ),
+                    text,
+                ),
+                (
+                    format!(
+                        "  Astral Night-Projection: {}t   |   Illusion Domain: {}t",
+                        ap.soul.astral_projection_turns, ap.soul.illusion_domain_turns
+                    ),
+                    dim,
+                ),
+                (String::new(), text),
+                ("3. Playable Heart Demon (Xinmo) & Mind-Sea Arena:".to_string(), highlight),
+                (
+                    format!(
+                        "  Host: {} ({})   |   Obsession {}%   |   Erosion {}%",
+                        ap.xinmo.host_name, ap.xinmo.host_realm, ap.xinmo.host_obsession, ap.xinmo.erosion
+                    ),
+                    if ap.xinmo.in_mind_sea { danger } else { text },
+                ),
+                (
+                    format!(
+                        "  Vessel Seized: {}   |   Social Masquerade: {}%   |   Demon-Seeds: {}/5",
+                        if ap.xinmo.seized_body { "YES" } else { "Inside Mind-Sea" },
+                        ap.xinmo.masquerade,
+                        ap.xinmo.demon_seeds
+                    ),
+                    text,
+                ),
+                (String::new(), text),
+                ("Path Actions (Press 1-9 while open):".to_string(), highlight),
+                ("  [1] Beast-Meat Feast (+Blood-Vitality)   [2] Boiling Yao-Blood Bath (+36 Crucible)".to_string(), text),
+                ("  [3] Toggle 500 kg Black-Iron Shackles    [4] Lava Crucible Bone-Tempering".to_string(), text),
+                ("  [5] Body-Tempering Breakthrough (1..9)   [6] Punch Ascension Sky-Thunder (Saint+)".to_string(), highlight),
+                ("  [7] Refine Pure Soul + Telekinetic Array [8] Whisper Host Flaw / Enter Mind-Sea Arena".to_string(), text),
+                ("  [9] Conquer or Exit Mind-Sea Arena & Purge / Seize Vessel".to_string(), highlight),
+            ];
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 
@@ -570,6 +640,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  Right-click Corpse / Captive / Broker      : Organ Alchemy & Puppets / Prison Breaks & Cages / Auctions".to_string(), text),
         ("  F6                                         : Sect Hall & Colony Mode (Commander Cursor, Jobs, Facilities, Sect War)".to_string(), text),
         ("  Shift+I / Shift+J / Shift+M                : Jade Imperial Palace (Longqi & Throne) / Quest Log / World Atlas".to_string(), text),
+        ("  Shift+B                                    : Ti Xiu Body-Tempering, Pure Soul Sovereign & Xinmo Mind-Sea".to_string(), text),
         ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
         (String::new(), text),
         ("6. Camera, System & Modding".to_string(), highlight),

@@ -153,6 +153,10 @@ pub fn generate_persona_stats(
         PlayableSpecies::YinGhost => sanity = sanity.saturating_sub(12),
         PlayableSpecies::SpiritBeast => beauty = (beauty + 6).clamp(-100, 95),
         PlayableSpecies::BronzeAutomaton => presence = presence.saturating_add(10).min(100),
+        PlayableSpecies::HeartDemon => {
+            presence = presence.saturating_add(12).min(100);
+            sanity = sanity.saturating_sub(8);
+        }
         _ => {}
     }
 

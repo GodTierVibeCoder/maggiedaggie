@@ -28,6 +28,7 @@ pub enum PanelKind {
     WorldAtlas,
     QuestLog,
     ImperialCourt,
+    AscensionPaths,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -217,6 +218,8 @@ pub enum MenuCommand {
     CouncilVote(sim_core::sect_politics::CouncilMotion, u32),
     OpenImperialCourt,
     ImperialAct(sim_core::mortal_empire::ImperialAction),
+    OpenAscensionPaths,
+    AscensionPathAct(sim_core::ascension_paths::AscensionPathAction),
     Close,
 }
 

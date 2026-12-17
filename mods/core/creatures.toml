@@ -796,3 +796,53 @@ techniques = ["iron_palm"]
 equipment = [{ item = "spirit_iron_jian" }, { item = "padded_robe" }]
 inventory = [{ item = "copper_cash", chance = 75 }, { item = "minor_healing_pill", chance = 30 }]
 insight = 8
+
+[[creature]]
+id = "playable_heart_demon"
+name = "mind-sea heart demon"
+sprite = "player_heart_demon"
+description = "A sentient obsidian-crimson Xinmo born inside an obsessed cultivator's fractured Dao-heart."
+glyph = "@"
+palette_index = 27
+max_hp = 24
+speed = 110
+damage = [2, 4]
+accuracy = 85
+sight_radius = 10
+faction = "jianghu"
+ai = "none"
+body = "humanoid"
+age = [1, 30]
+name_pool = "jianghu_person"
+carry_capacity = 38.0
+equipment = []
+inventory = [{ item = "minor_healing_pill" }]
+realm = "mortal"
+method = "rustic_breathing"
+techniques = ["iron_palm"]
+
+[[creature]]
+id = "natal_soul_avatar"
+name = "Host Natal Soul Sovereign"
+sprite = "natal_soul_avatar"
+description = "The crystallized primal soul guardian defending a cultivator's Inner Mind-Sea against parasitic seizure."
+glyph = "S"
+palette_index = 30
+max_hp = 48
+speed = 105
+damage = [4, 7]
+accuracy = 84
+armor = 2
+sight_radius = 10
+faction = "orthodox_court"
+ai = "hostile"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [22, 65]
+carry_capacity = 40.0
+realm = "foundation_establishment"
+method = "azure_cloud_sutra"
+techniques = ["sword_qi"]
+equipment = [{ item = "spirit_iron_jian" }]
+inventory = [{ item = "spirit_stone" }]
+insight = 18

@@ -27,16 +27,18 @@ pub enum PlayableSpecies {
     YinGhost,
     PlantSpirit,
     BronzeAutomaton,
+    HeartDemon,
 }
 
 impl PlayableSpecies {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Human,
         Self::SpiritBeast,
         Self::SwordSpirit,
         Self::YinGhost,
         Self::PlantSpirit,
         Self::BronzeAutomaton,
+        Self::HeartDemon,
     ];
 
     pub fn from_id(s: &str) -> Self {
@@ -46,6 +48,7 @@ impl PlayableSpecies {
             "yin_ghost" => Self::YinGhost,
             "plant_spirit" => Self::PlantSpirit,
             "bronze_automaton" => Self::BronzeAutomaton,
+            "heart_demon" => Self::HeartDemon,
             _ => Self::Human,
         }
     }
@@ -58,6 +61,7 @@ impl PlayableSpecies {
             Self::YinGhost => "yin_ghost",
             Self::PlantSpirit => "plant_spirit",
             Self::BronzeAutomaton => "bronze_automaton",
+            Self::HeartDemon => "heart_demon",
         }
     }
 
@@ -69,6 +73,7 @@ impl PlayableSpecies {
             Self::YinGhost => "Yin Ghost / Jiangshi",
             Self::PlantSpirit => "Plant / Shrine Spirit",
             Self::BronzeAutomaton => "Sundered Bronze Automaton",
+            Self::HeartDemon => "Heart Demon (Xinmo)",
         }
     }
 
@@ -80,6 +85,7 @@ impl PlayableSpecies {
             Self::YinGhost => "Nocturnal undead: phases through 1-tile walls & stitches corpses, but fears midday sun.",
             Self::PlantSpirit => "Roots into earth to heal & speed herb growth 2x; vulnerable to open fire.",
             Self::BronzeAutomaton => "4-to-6 armed construct immune to poison/pill toxicity, powered by spirit stones.",
+            Self::HeartDemon => "Mind-Sea parasite: whispers madness into an obsessed host, wins the Soul Duel, and wears their social life.",
         }
     }
 
@@ -91,6 +97,7 @@ impl PlayableSpecies {
             Self::YinGhost => "playable_jiangshi",
             Self::PlantSpirit => "playable_plant_spirit",
             Self::BronzeAutomaton => "playable_automaton",
+            Self::HeartDemon => "playable_heart_demon",
         }
     }
 
@@ -102,6 +109,7 @@ impl PlayableSpecies {
             Self::YinGhost => "player_jiangshi",
             Self::PlantSpirit => "player_plant_spirit",
             Self::BronzeAutomaton => "player_automaton",
+            Self::HeartDemon => "player_heart_demon",
         }
     }
 }
@@ -192,6 +200,13 @@ impl NonHumanState {
                 let arms = 4 + self.extra_arms_installed;
                 format!("[AUTOMATON {arms}-ARM · FUEL {}]", self.furnace_fuel)
             }
+            PlayableSpecies::HeartDemon => {
+                if disguise_active {
+                    "[XINMO · VESSEL MASK]".to_string()
+                } else {
+                    "[XINMO PARASITE]".to_string()
+                }
+            }
         }
     }
 }
@@ -210,6 +225,10 @@ pub fn is_socially_disguised(world: &World, entity: Entity) -> bool {
         || st.human_form
         || st.disguise_turns > 0
         || (st.species == PlayableSpecies::SwordSpirit && st.riding_wielder)
+        || (st.species == PlayableSpecies::HeartDemon
+            && world
+                .get_resource::<crate::ascension_paths::AscensionPathsState>()
+                .is_some_and(|ap| ap.xinmo.seized_body && ap.xinmo.masquerade >= 35))
     {
         return true;
     }
@@ -278,6 +297,7 @@ pub fn stat_modifiers_for(world: &World, e: Entity) -> (i32, i32, i32, i32, i32)
                 (0, -10, 0, 0, 1)
             }
         }
+        PlayableSpecies::HeartDemon => (0, 5, 2, 4, 0),
     }
 }
 
@@ -482,7 +502,7 @@ pub fn tick_species(world: &mut World) {
                     }
                 }
             }
-            PlayableSpecies::Human => {}
+            PlayableSpecies::Human | PlayableSpecies::HeartDemon => {}
         }
 
         // Write updated NonHumanState before disguise patrol check.

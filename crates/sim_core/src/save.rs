@@ -319,6 +319,8 @@ pub enum ReplayCommand {
     QuestAction { quest_id: u32, claim: bool },
     /// V3.5 Mortal Emperor, Jade Imperial Palace Career & Longqi.
     ImperialAction(crate::mortal_empire::ImperialAction),
+    /// V3.6 Body-Tempering (*Ti Xiu*), Pure Soul Sovereign & Playable Heart Demon (*Xinmo*).
+    AscensionPath(crate::ascension_paths::AscensionPathAction),
 }
 
 /// World seed + every command submitted since generation.
@@ -580,6 +582,8 @@ pub struct SaveGame {
     pub quest_log: crate::quests::QuestLog,
     #[serde(default)]
     pub mortal_empire: crate::mortal_empire::MortalEmpireState,
+    #[serde(default)]
+    pub ascension_paths: crate::ascension_paths::AscensionPathsState,
 }
 
 #[derive(Debug)]
@@ -710,6 +714,10 @@ impl Simulation {
                 .get_resource::<crate::mortal_empire::MortalEmpireState>()
                 .cloned()
                 .unwrap_or_default(),
+            ascension_paths: world
+                .get_resource::<crate::ascension_paths::AscensionPathsState>()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -749,6 +757,7 @@ impl Simulation {
         world.insert_resource(save.sect_politics.clone());
         world.insert_resource(save.quest_log.clone());
         world.insert_resource(save.mortal_empire.clone());
+        world.insert_resource(save.ascension_paths.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -1053,6 +1062,9 @@ impl Simulation {
                 }
                 ReplayCommand::ImperialAction(act) => {
                     let _ = sim.imperial_action_inner(*act, false);
+                }
+                ReplayCommand::AscensionPath(act) => {
+                    let _ = sim.ascension_path_action_inner(*act, false);
                 }
             }
         }

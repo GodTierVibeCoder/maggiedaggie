@@ -1429,6 +1429,8 @@ pub struct ScenarioDef {
     pub start_world: Option<String>,
     #[serde(default)]
     pub court_office: Option<String>,
+    #[serde(default)]
+    pub spirit_root: Option<String>,
     #[serde(skip)]
     pub source: String,
 }

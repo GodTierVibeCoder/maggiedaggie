@@ -422,6 +422,7 @@ impl Simulation {
         world.insert_resource(crate::sect_politics::SectPoliticsState::default());
         world.insert_resource(crate::quests::QuestLog::default());
         world.insert_resource(crate::mortal_empire::MortalEmpireState::default());
+        world.insert_resource(crate::ascension_paths::AscensionPathsState::default());
         world.insert_resource(crate::immortal::ImmortalState::default());
         let world_state = crate::world_sim::WorldState::seeded_full(
             seed,
@@ -451,6 +452,7 @@ impl Simulation {
                 crate::crafts::tick_crafts,
                 crate::dongfu::tick_dongfu,
                 crate::species::tick_species,
+                crate::ascension_paths::tick_ascension_paths,
                 crate::persona_stats::tick_persona_stats,
                 crate::sect::tick_sect,
                 crate::world_sim::tick_world_sim,
