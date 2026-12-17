@@ -323,6 +323,8 @@ pub enum ReplayCommand {
     AscensionPath(crate::ascension_paths::AscensionPathAction),
     /// V3.7 Tianji Leaderboards, Dual-Identity Masks, Shadow Contracts & Grand Tournaments.
     TianjiAction(crate::tianji_scrolls::TianjiAction),
+    /// V3.8 Dynamic Faction Territory Wars, Diplomacy, Caravans & Mountain-Gate Sieges.
+    WarDiplomacy(crate::faction_wars::WarDiplomacyAction),
 }
 
 /// World seed + every command submitted since generation.
@@ -588,6 +590,8 @@ pub struct SaveGame {
     pub ascension_paths: crate::ascension_paths::AscensionPathsState,
     #[serde(default)]
     pub tianji: crate::tianji_scrolls::TianjiState,
+    #[serde(default)]
+    pub diplomacy: crate::faction_wars::FactionDiplomacyState,
 }
 
 #[derive(Debug)]
@@ -726,6 +730,10 @@ impl Simulation {
                 .get_resource::<crate::tianji_scrolls::TianjiState>()
                 .cloned()
                 .unwrap_or_default(),
+            diplomacy: world
+                .get_resource::<crate::faction_wars::FactionDiplomacyState>()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -767,6 +775,7 @@ impl Simulation {
         world.insert_resource(save.mortal_empire.clone());
         world.insert_resource(save.ascension_paths.clone());
         world.insert_resource(save.tianji.clone());
+        world.insert_resource(save.diplomacy.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -1077,6 +1086,9 @@ impl Simulation {
                 }
                 ReplayCommand::TianjiAction(act) => {
                     let _ = sim.tianji_action_inner(*act, false);
+                }
+                ReplayCommand::WarDiplomacy(act) => {
+                    let _ = sim.war_diplomacy_action_inner(*act, false);
                 }
             }
         }

@@ -30,6 +30,7 @@ pub enum PanelKind {
     ImperialCourt,
     AscensionPaths,
     TianjiScrolls,
+    FactionDiplomacy,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -223,6 +224,8 @@ pub enum MenuCommand {
     AscensionPathAct(sim_core::ascension_paths::AscensionPathAction),
     OpenTianjiScrolls,
     TianjiAct(sim_core::tianji_scrolls::TianjiAction),
+    OpenFactionDiplomacy,
+    WarDiplomacyAct(sim_core::faction_wars::WarDiplomacyAction),
     Close,
 }
 

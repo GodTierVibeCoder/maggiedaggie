@@ -23,6 +23,7 @@ pub mod duels;
 pub mod dungeon;
 pub mod events;
 pub mod explore;
+pub mod faction_wars;
 pub mod family;
 pub mod fov;
 pub mod grid;

@@ -288,9 +288,9 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] **Masked Dual-Identities (*Thousand-Faces Skin Mask*)**, planting false rumors via *Tianji* brokers, **Shadow Pavilion** assassin contracts, autonomous **NPC-vs-NPC Nemesis wars / Crusade Coalitions**, and periodic **Continental Heavenly Pride Grand Tournaments**
 
 ### V3.8 — Dynamic Faction Territory Wars, Diplomacy, Supply Caravans & Playable Sect Mountain-Gate Sieges
-- [ ] Living continental territory borders (`WorldState`): factions capture, raid, raze, tax, and rebuild overworld towns, villages, and spirit mines over time
-- [ ] Faction diplomacy & political actions: formal alliances, non-aggression pacts, political marriage treaties, tribute levies, bounties, and intercepting or escorting overland supply caravans
-- [ ] Playable multi-wave **Sect Mountain-Gate Siege & Defense** battles: assault rival sect mountain gates or defend your *Dongfu*/Sect behind player-built Guardian, Trap, and Sealing Arrays
+- [x] Living continental territory borders (`WorldState`): factions capture, raid, raze, tax, and rebuild overworld towns, villages, and spirit mines over time
+- [x] Faction diplomacy & political actions: formal alliances, non-aggression pacts, political marriage treaties, tribute levies, bounties, and intercepting or escorting overland supply caravans
+- [x] Playable multi-wave **Sect Mountain-Gate Siege & Defense** battles: assault rival sect mountain gates or defend your *Dongfu*/Sect behind player-built Guardian, Trap, and Sealing Arrays
 
 ### V3.9 — Emergent Alchemy, Natal Treasures (*Benming Fabao*), Embodied Artifact Spirits, Memory Puppets, *Gu* Jars & Banquets
 - [ ] Emergent property-driven Alchemy combining herbs, cores, organs, and cauldron fire control—where overheating risks roof-shattering furnace explosions and toxic/hallucinogenic slag

@@ -1281,6 +1281,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             entries.push(MenuItem::new("Jade Imperial Palace & Throne ▸", MenuCommand::OpenImperialCourt));
             entries.push(MenuItem::new("Ti Xiu Body, Soul & Xinmo Paths ▸", MenuCommand::OpenAscensionPaths));
             entries.push(MenuItem::new("Tianji Scrolls, Bounties & Masks ▸", MenuCommand::OpenTianjiScrolls));
+            entries.push(MenuItem::new("Faction Wars, Treaties & Sieges ▸", MenuCommand::OpenFactionDiplomacy));
             if !ov.state.founded {
                 entries.push(MenuItem::new("Found Sect on this ground", MenuCommand::FoundSect));
             } else {
@@ -1394,6 +1395,17 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.menu = None;
         }
         MenuCommand::TianjiAct(act) => match game.sim.tianji_action(act) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::OpenFactionDiplomacy => {
+            ui.mode = InputMode::Modal(PanelKind::FactionDiplomacy);
+            ui.menu = None;
+        }
+        MenuCommand::WarDiplomacyAct(act) => match game.sim.war_diplomacy_action(act) {
             Ok(msg) => {
                 game.revision += 1;
                 ui.info = vec![msg];

@@ -78,6 +78,8 @@ mod v3_5_mortal_emperor_and_longqi;
 mod v3_6_tixiu_soul_and_playable_xinmo;
 #[path = "suite/v3_7_tianji_leaderboards_and_masks.rs"]
 mod v3_7_tianji_leaderboards_and_masks;
+#[path = "suite/v3_8_faction_wars_and_gate_sieges.rs"]
+mod v3_8_faction_wars_and_gate_sieges;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

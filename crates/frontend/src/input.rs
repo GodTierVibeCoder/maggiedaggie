@@ -423,6 +423,28 @@ impl Frontend {
                     return;
                 }
             }
+            if kind == PanelKind::FactionDiplomacy
+                && let Some(slot) = key.menu_slot()
+            {
+                use sim_core::faction_wars::WarDiplomacyAction as W;
+                let has_siege = self.game.sim.diplomacy().active_siege.is_some();
+                let act = match slot {
+                    0 => Some(W::SignAlliance(0)),
+                    1 => Some(W::SignNonAggression(1)),
+                    2 => Some(W::BrokerMarriageTreaty(2)),
+                    3 => Some(W::CollectTributeOrTax(1)),
+                    4 => Some(W::PostWarBounty(4)),
+                    5 => Some(W::DispatchOrEscortCaravan),
+                    6 => Some(W::InterceptRivalCaravan),
+                    7 => Some(W::CaptureOrRaidSite(3)),
+                    8 => Some(if has_siege { W::AdvanceSiegeWave } else { W::LaunchMountainGateSiege(true) }),
+                    _ => None,
+                };
+                if let Some(a) = act {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::WarDiplomacyAct(a));
+                    return;
+                }
+            }
             if key == Key::Escape
                 || (key == Key::F7 && kind == PanelKind::Chronicles)
                 || (key == Key::F8 && kind == PanelKind::NemesisBoard)
@@ -434,6 +456,7 @@ impl Frontend {
                 || (shift && key == Key::I && kind == PanelKind::ImperialCourt)
                 || (shift && key == Key::B && kind == PanelKind::AscensionPaths)
                 || (shift && key == Key::L && kind == PanelKind::TianjiScrolls)
+                || (shift && key == Key::W && kind == PanelKind::FactionDiplomacy)
                 || ((key == Key::F1 || (shift && key == Key::Slash)) && kind == PanelKind::Controls)
             {
                 self.ui.mode = InputMode::Normal;
@@ -518,6 +541,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenAscensionPaths);
                 } else if shift && key == Key::L {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenTianjiScrolls);
+                } else if shift && key == Key::W {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenFactionDiplomacy);
                 } else if let Some(dir) = dir {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
                 } else if matches!(key, Key::Period | Key::Space | Key::Kp5) {
@@ -856,6 +881,13 @@ impl Frontend {
                     toggle_off(&mut self.ui);
                 } else {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenTianjiScrolls);
+                }
+            }
+            "diplomacy" => {
+                if cur_mode == InputMode::Modal(PanelKind::FactionDiplomacy) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenFactionDiplomacy);
                 }
             }
             "sect_overview" => {

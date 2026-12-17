@@ -662,6 +662,79 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             lines.push(("  [9] Enter Continental Heavenly Pride Grand Tournament".to_string(), highlight));
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::FactionDiplomacy => {
+            let dip = game.sim.diplomacy();
+            let array_pwr = sim_core::faction_wars::player_defense_array_power(game.sim.world());
+            let title = "Jianghu Faction Wars, Diplomacy, Caravans & Mountain-Gate Sieges (Shift+W / Esc)".to_string();
+            let mut lines = vec![
+                (
+                    format!(
+                        "Campaign Tally: Captured {}   |   Rebuilt {}   |   Sieges Won {}   |   Array Defense Power: {}",
+                        dip.sites_captured, dip.sites_rebuilt, dip.sieges_won, array_pwr
+                    ),
+                    highlight,
+                ),
+                (String::new(), text),
+                ("Active Treaties & Territorial Wars:".to_string(), highlight),
+            ];
+            for p in &dip.pacts {
+                let slot = match p.kind {
+                    sim_core::faction_wars::TreatyKind::War | sim_core::faction_wars::TreatyKind::Hostile => danger,
+                    sim_core::faction_wars::TreatyKind::Alliance | sim_core::faction_wars::TreatyKind::MarriageTreaty => highlight,
+                    _ => text,
+                };
+                lines.push((
+                    format!(
+                        "  {} <-> {} : {} (Tribute {}S/yr, Exp Day {})",
+                        p.faction_a, p.faction_b, p.kind.label(), p.tribute_stones, p.expiry_day
+                    ),
+                    slot,
+                ));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Overland Supply Caravans:".to_string(), highlight));
+            for c in &dip.caravans {
+                let st = if c.intercepted {
+                    "RAIDED"
+                } else if c.arrived {
+                    "ARRIVED"
+                } else if c.escorted {
+                    "ESCORTED"
+                } else {
+                    "EN ROUTE"
+                };
+                lines.push((
+                    format!(
+                        "  #{} {} [{} · {}d left] ({}c + {}S)",
+                        c.id, c.route_label, st, c.days_left, c.cargo_copper, c.cargo_stones
+                    ),
+                    if c.intercepted { dim } else { text },
+                ));
+            }
+            if let Some(s) = &dip.active_siege {
+                lines.push((String::new(), text));
+                lines.push((
+                    format!(
+                        "ACTIVE MOUNTAIN-GATE SIEGE: {} ({} Wave {}/{} · Enemy Str {} vs Arrays {})",
+                        s.site_name,
+                        if s.defending { "Defending" } else { "Assaulting" },
+                        s.wave,
+                        s.max_waves,
+                        s.enemy_strength,
+                        s.defense_arrays_power
+                    ),
+                    danger,
+                ));
+            }
+            lines.push((String::new(), text));
+            lines.push(("War & Diplomacy Actions (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("  [1] Sign Formal Alliance (Azure Cloud)   [2] Sign Non-Aggression Pact".to_string(), text));
+            lines.push(("  [3] Broker Marriage Treaty Alliance      [4] Collect Territory Tax & Tribute".to_string(), text));
+            lines.push(("  [5] Declare War & Post Bounty            [6] Escort / Dispatch Supply Caravan".to_string(), text));
+            lines.push(("  [7] Intercept Rival Supply Caravan       [8] Capture Frontier Site / Rebuild".to_string(), text));
+            lines.push(("  [9] Launch or Advance Mountain-Gate Siege Wave (with Arrays!)".to_string(), highlight));
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 
@@ -702,6 +775,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  Shift+I / Shift+J / Shift+M                : Jade Imperial Palace (Longqi & Throne) / Quest Log / World Atlas".to_string(), text),
         ("  Shift+B                                    : Ti Xiu Body-Tempering, Pure Soul Sovereign & Xinmo Mind-Sea".to_string(), text),
         ("  Shift+L                                    : Tianji Continental Leaderboards, Bounties, Epithets & Dual Masks".to_string(), text),
+        ("  Shift+W                                    : Faction Diplomacy, Treaties, Caravans & Mountain-Gate Sieges".to_string(), text),
         ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
         (String::new(), text),
         ("6. Camera, System & Modding".to_string(), highlight),
