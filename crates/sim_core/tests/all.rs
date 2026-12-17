@@ -80,6 +80,8 @@ mod v3_6_tixiu_soul_and_playable_xinmo;
 mod v3_7_tianji_leaderboards_and_masks;
 #[path = "suite/v3_8_faction_wars_and_gate_sieges.rs"]
 mod v3_8_faction_wars_and_gate_sieges;
+#[path = "suite/v3_9_emergent_alchemy_and_natal_fabao.rs"]
+mod v3_9_emergent_alchemy_and_natal_fabao;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

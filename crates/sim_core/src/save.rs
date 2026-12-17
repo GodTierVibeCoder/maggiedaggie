@@ -325,6 +325,8 @@ pub enum ReplayCommand {
     TianjiAction(crate::tianji_scrolls::TianjiAction),
     /// V3.8 Dynamic Faction Territory Wars, Diplomacy, Caravans & Mountain-Gate Sieges.
     WarDiplomacy(crate::faction_wars::WarDiplomacyAction),
+    /// V3.9 Emergent Alchemy, Natal Treasures (*Benming Fabao*), Gu Jars, Puppets & Banquets.
+    NatalAlchemy(crate::natal_alchemy::NatalAlchemyAction),
 }
 
 /// World seed + every command submitted since generation.
@@ -592,6 +594,8 @@ pub struct SaveGame {
     pub tianji: crate::tianji_scrolls::TianjiState,
     #[serde(default)]
     pub diplomacy: crate::faction_wars::FactionDiplomacyState,
+    #[serde(default)]
+    pub natal_alchemy: crate::natal_alchemy::NatalAlchemyState,
 }
 
 #[derive(Debug)]
@@ -734,6 +738,10 @@ impl Simulation {
                 .get_resource::<crate::faction_wars::FactionDiplomacyState>()
                 .cloned()
                 .unwrap_or_default(),
+            natal_alchemy: world
+                .get_resource::<crate::natal_alchemy::NatalAlchemyState>()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -776,6 +784,7 @@ impl Simulation {
         world.insert_resource(save.ascension_paths.clone());
         world.insert_resource(save.tianji.clone());
         world.insert_resource(save.diplomacy.clone());
+        world.insert_resource(save.natal_alchemy.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -1089,6 +1098,9 @@ impl Simulation {
                 }
                 ReplayCommand::WarDiplomacy(act) => {
                     let _ = sim.war_diplomacy_action_inner(*act, false);
+                }
+                ReplayCommand::NatalAlchemy(act) => {
+                    let _ = sim.natal_alchemy_action_inner(*act, false);
                 }
             }
         }

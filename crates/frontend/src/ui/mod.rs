@@ -31,6 +31,7 @@ pub enum PanelKind {
     AscensionPaths,
     TianjiScrolls,
     FactionDiplomacy,
+    AlchemyNatal,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -226,6 +227,8 @@ pub enum MenuCommand {
     TianjiAct(sim_core::tianji_scrolls::TianjiAction),
     OpenFactionDiplomacy,
     WarDiplomacyAct(sim_core::faction_wars::WarDiplomacyAction),
+    OpenAlchemyNatal,
+    NatalAlchemyAct(sim_core::natal_alchemy::NatalAlchemyAction),
     Close,
 }
 

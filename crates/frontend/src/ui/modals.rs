@@ -735,6 +735,53 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             lines.push(("  [9] Launch or Advance Mountain-Gate Siege Wave (with Arrays!)".to_string(), highlight));
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::AlchemyNatal => {
+            let player_e = game.sim.player().unwrap_or(sim_core::Entity::PLACEHOLDER);
+            let (fdmg, farm) = sim_core::natal_alchemy::natal_fabao_combat_bonus(game.sim.world(), player_e);
+            let na = game.sim.natal_alchemy();
+            let title = "Emergent Alchemy, Natal Treasure (Benming Fabao), Puppets & Gu Jars (Shift+N / Esc)".to_string();
+            let mut lines = vec![
+                (
+                    format!(
+                        "Natal Fabao: {} (Tier {}/9, Nourish {})   |   Spirit: {} (Loyalty {}%)",
+                        na.natal.bound_name, na.natal.evolution_tier, na.natal.dantian_nourishment, na.natal.spirit_name, na.natal.spirit_loyalty
+                    ),
+                    if na.natal.shattered || na.natal.rogue_masterless { danger } else { highlight },
+                ),
+                (
+                    format!(
+                        "Combat Aura: +{fdmg} Dmg / +{farm} Armor   |   Phantom Avatar: {}   |   Gu King Rank: {}/5",
+                        if na.natal.phantom_avatar_active { "MANIFESTED" } else { "Dormant" },
+                        na.gu_rank
+                    ),
+                    text,
+                ),
+                (
+                    format!(
+                        "Buried Aged Wines: {}   |   Banquets Hosted: {}   |   Calligraphy Harmony: +{}%   |   Explosions: {}",
+                        na.buried_wines, na.banquets_hosted, na.calligraphy_harmony_pct, na.cauldron_explosions
+                    ),
+                    dim,
+                ),
+                (String::new(), text),
+                ("Memory-Keeping Corpse Puppets:".to_string(), highlight),
+            ];
+            if na.puppets.is_empty() {
+                lines.push(("  (None refined yet — bind slain Nemeses' lifetime techniques & memories!)".to_string(), dim));
+            } else {
+                for p in &na.puppets {
+                    lines.push((format!("  * {} [Art: {}] — \"{}\"", p.original_name, p.retained_technique, p.haunting_memory), text));
+                }
+            }
+            lines.push((String::new(), text));
+            lines.push(("Workshop Actions (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("  [1] Emergent Cauldron (Fierce Fire)   [2] Cauldron Overdrive (Explosion Risk!)".to_string(), text));
+            lines.push(("  [3] Quench Gear in Yao Blood          [4] Forge / Nurture Natal Benming Fabao".to_string(), highlight));
+            lines.push(("  [5] Project / Tame Artifact Spirit    [6] Refine Memory-Keeping Corpse Puppet".to_string(), text));
+            lines.push(("  [7] Cultivate Hundred-Venom Gu Jar    [8] Yao Hotpot + Aged Spirit-Wine & Banquet".to_string(), text));
+            lines.push(("  [9] Play Clear-Mind Frost-Jade Guqin & Feng Shui Calligraphy".to_string(), highlight));
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 
@@ -776,6 +823,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  Shift+B                                    : Ti Xiu Body-Tempering, Pure Soul Sovereign & Xinmo Mind-Sea".to_string(), text),
         ("  Shift+L                                    : Tianji Continental Leaderboards, Bounties, Epithets & Dual Masks".to_string(), text),
         ("  Shift+W                                    : Faction Diplomacy, Treaties, Caravans & Mountain-Gate Sieges".to_string(), text),
+        ("  Shift+N                                    : Emergent Alchemy, Natal Benming Fabao, Puppets & Gu Jars".to_string(), text),
         ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
         (String::new(), text),
         ("6. Camera, System & Modding".to_string(), highlight),

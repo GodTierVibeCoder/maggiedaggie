@@ -37,6 +37,7 @@ pub mod meridians;
 pub mod mishaps;
 pub mod mortal_empire;
 pub mod names;
+pub mod natal_alchemy;
 pub mod nemesis;
 pub mod oaths;
 pub mod organs;

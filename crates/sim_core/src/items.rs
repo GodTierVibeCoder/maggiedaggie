@@ -280,9 +280,10 @@ pub fn total_armor(world: &World, actor: Entity) -> i32 {
     let sect_armor = crate::sect::sect_ward_armor(world, actor);
     let (_, war_armor) = crate::mortal_empire::war_formation_combat_bonus(world, actor);
     let (_, _, path_armor, _) = crate::ascension_paths::tixiu_and_soul_bonuses(world, actor);
+    let (_, fabao_armor) = crate::natal_alchemy::natal_fabao_combat_bonus(world, actor);
     let worn: i32 =
         world.get::<Body>(actor).map(|b| b.equipped().map(|e| effective_armor(world, e, Some(actor))).sum()).unwrap_or(0);
-    natural + body_bonus + ward_armor + sect_armor + war_armor + path_armor + worn
+    natural + body_bonus + ward_armor + sect_armor + war_armor + path_armor + fabao_armor + worn
 }
 
 /// Equipped items that currently provide armor (they wear when their owner is hit).

@@ -445,6 +445,27 @@ impl Frontend {
                     return;
                 }
             }
+            if kind == PanelKind::AlchemyNatal
+                && let Some(slot) = key.menu_slot()
+            {
+                use sim_core::natal_alchemy::{CauldronFire, NatalAlchemyAction as N, QuenchMedium};
+                let act = match slot {
+                    0 => Some(N::BrewEmergentCauldron(CauldronFire::FierceYangFire)),
+                    1 => Some(N::BrewEmergentCauldron(CauldronFire::HeavenlyOverdrive)),
+                    2 => Some(N::CustomQuenchGear(QuenchMedium::YaoBloodQuench)),
+                    3 => Some(N::ForgeOrNurtureNatalFabao),
+                    4 => Some(N::ProjectArtifactSpiritAvatar),
+                    5 => Some(N::RefineMemoryCorpsePuppet),
+                    6 => Some(N::CultivateHundredVenomGu),
+                    7 => Some(N::CookYaoHotpotAndWine),
+                    8 => Some(N::PlayZitherAndCalligraphy(false)),
+                    _ => None,
+                };
+                if let Some(a) = act {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::NatalAlchemyAct(a));
+                    return;
+                }
+            }
             if key == Key::Escape
                 || (key == Key::F7 && kind == PanelKind::Chronicles)
                 || (key == Key::F8 && kind == PanelKind::NemesisBoard)
@@ -457,6 +478,7 @@ impl Frontend {
                 || (shift && key == Key::B && kind == PanelKind::AscensionPaths)
                 || (shift && key == Key::L && kind == PanelKind::TianjiScrolls)
                 || (shift && key == Key::W && kind == PanelKind::FactionDiplomacy)
+                || (shift && key == Key::N && kind == PanelKind::AlchemyNatal)
                 || ((key == Key::F1 || (shift && key == Key::Slash)) && kind == PanelKind::Controls)
             {
                 self.ui.mode = InputMode::Normal;
@@ -543,6 +565,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenTianjiScrolls);
                 } else if shift && key == Key::W {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenFactionDiplomacy);
+                } else if shift && key == Key::N {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenAlchemyNatal);
                 } else if let Some(dir) = dir {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
                 } else if matches!(key, Key::Period | Key::Space | Key::Kp5) {
@@ -888,6 +912,13 @@ impl Frontend {
                     toggle_off(&mut self.ui);
                 } else {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenFactionDiplomacy);
+                }
+            }
+            "natal" => {
+                if cur_mode == InputMode::Modal(PanelKind::AlchemyNatal) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenAlchemyNatal);
                 }
             }
             "sect_overview" => {

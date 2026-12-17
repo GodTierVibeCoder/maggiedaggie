@@ -904,6 +904,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     let (_, _, species_dmg, _, _) = crate::species::stat_modifiers_for(world, attacker);
     let (war_dmg, _) = crate::mortal_empire::war_formation_combat_bonus(world, attacker);
     let (_, path_dmg, _, _) = crate::ascension_paths::tixiu_and_soul_bonuses(world, attacker);
+    let (fabao_dmg, _) = crate::natal_alchemy::natal_fabao_combat_bonus(world, attacker);
     let (_, _, _, _, target_species_armor) = crate::species::stat_modifiers_for(world, target);
     let armor = armor + target_species_armor;
     let demonic_pct = cultivation::demonic_power_bonus_pct(world, attacker);
@@ -935,7 +936,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
         let (hit, amount, heavy_trauma) = {
             let mut rng = world.resource_mut::<SimRng>();
             let hit = rng.chance(effective_acc);
-            let roll = rng.range_inclusive(damage.min, damage.max) + body_strike + weapon_skill_lv / 2 + species_dmg + war_dmg + path_dmg;
+            let roll = rng.range_inclusive(damage.min, damage.max) + body_strike + weapon_skill_lv / 2 + species_dmg + war_dmg + path_dmg + fabao_dmg;
             let eff_dmg_pct = dmg_pct as i32 + demonic_pct + fervor_dmg_pct;
             let scaled = if eff_dmg_pct == 100 { roll } else { (roll * eff_dmg_pct + 50) / 100 };
             let amount = (scaled - armor).max(0);

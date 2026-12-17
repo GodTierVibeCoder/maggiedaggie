@@ -1270,3 +1270,57 @@ palette_index = 30
 weight = 0.3
 value = 40
 material = "spirit_jade"
+
+# --- V3.9 Emergent Alchemy, Gu Jars, Aged Wine & Guqin -------------------------
+
+[[item]]
+id = "hundred_venom_gu_jar"
+name = "hundred-venom Gu refining jar"
+sprite = "hundred_venom_gu_jar"
+description = "A lacquered blood-ceramic vessel where venomous beasts and insects devour one another until a Sovereign Gu King hatches."
+category = "tool"
+grade = "spirit"
+glyph = "U"
+palette_index = 25
+weight = 1.4
+value = 85
+material = "spirit_jade"
+
+[[item]]
+id = "aged_spirit_wine"
+name = "century-buried peach spirit wine"
+sprite = "aged_spirit_wine"
+description = "Mellow amber spirit liquor buried beneath blossoming plum roots; warms meridians and sharpens sword-intent."
+category = "food"
+grade = "spirit"
+glyph = "%"
+palette_index = 29
+weight = 0.8
+value = 55
+material = "wood"
+
+[[item]]
+id = "jade_guqin_zither"
+name = "seven-string frost-jade guqin"
+sprite = "jade_guqin_zither"
+description = "A Dao-inscribed zither able to soothe demonic agitation or unleash invisible Seven-Kill sonic blades."
+category = "trinket"
+grade = "earth"
+glyph = "="
+palette_index = 19
+weight = 2.2
+value = 130
+material = "spirit_jade"
+
+[[item]]
+id = "hallucinogenic_pill_slag"
+name = "hallucinogenic cauldron slag"
+sprite = "hallucinogenic_pill_slag"
+description = "Purple-fuming elixir dregs scraped from an overheated furnace explosion; induces strange visions and Dao insights."
+category = "pill"
+grade = "mortal"
+glyph = "!"
+palette_index = 13
+weight = 0.3
+value = 12
+material = "spirit_fungus"

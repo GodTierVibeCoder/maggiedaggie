@@ -734,6 +734,25 @@ def build_tile_48(name: str) -> SlotCanvas:
         c.rect(18, 19, 4, 3, 13)
         c.rect(27, 19, 4, 3, 27)
         c.line(20, 29, 28, 29, 25)
+    elif name == "hundred_venom_gu_jar":
+        c.disc(24, 28, 12, 11, 25)
+        c.disc(24, 27, 8, 7, 16)
+        c.rect(17, 14, 14, 5, 29)
+        c.disc(24, 24, 3, 3, 27)
+    elif name == "aged_spirit_wine":
+        c.disc(24, 30, 11, 9, 9)
+        c.disc(24, 20, 7, 6, 11)
+        c.rect(21, 11, 6, 4, 26)
+        c.rect(19, 26, 10, 6, 29)
+    elif name == "jade_guqin_zither":
+        c.rect(8, 20, 32, 9, 18)
+        c.rect(10, 22, 28, 5, 19)
+        for sy in (22, 24, 26):
+            c.line(10, sy, 38, sy, 29)
+    elif name == "hallucinogenic_pill_slag":
+        c.disc(24, 27, 11, 7, 13)
+        c.disc(21, 24, 6, 4, 27)
+        c.disc(29, 25, 4, 3, 20)
     elif name in ("pill_furnace", "sword_scar_stele", "sealing_array_flag", "formation_flag", "illusion_banner", "sealing_chains"):
         if name == "pill_furnace":
             c.disc(24, 26, 13, 11, 28)
@@ -859,6 +878,7 @@ def emit_all_sprites() -> None:
         "player_heart_demon", "natal_soul_avatar",
         "black_iron_shackles", "yao_blood_tub_essence",
         "thousand_faces_mask", "tianji_jade_scroll",
+        "hundred_venom_gu_jar", "aged_spirit_wine", "jade_guqin_zither", "hallucinogenic_pill_slag",
         "overlay_mask_veil", "overlay_mask_fox", "overlay_hat_bamboo",
         "overlay_wep_sword", "overlay_wep_sabre", "overlay_wep_spear",
         "overlay_severed_arm", "overlay_extra_arm",

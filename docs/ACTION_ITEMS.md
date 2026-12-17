@@ -293,9 +293,9 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Playable multi-wave **Sect Mountain-Gate Siege & Defense** battles: assault rival sect mountain gates or defend your *Dongfu*/Sect behind player-built Guardian, Trap, and Sealing Arrays
 
 ### V3.9 — Emergent Alchemy, Natal Treasures (*Benming Fabao*), Embodied Artifact Spirits, Memory Puppets, *Gu* Jars & Banquets
-- [ ] Emergent property-driven Alchemy combining herbs, cores, organs, and cauldron fire control—where overheating risks roof-shattering furnace explosions and toxic/hallucinogenic slag
-- [ ] Custom blade/armor quenching (spirit springs, Yao blood, tribulation lightning) and Dantian-nurtured **Natal Treasures (*Benming Fabao*)** scaling across realms alongside **Embodied Artifact Spirits** that project phantom avatars and can go rogue if masterless (at Dantian backlash risk if shattered)
-- [ ] **Memory-Keeping Corpse Puppets** retaining slain Nemeses' lifetime techniques & haunting memories, plus **Hundred-Venom *Gu* Jars**, Yao-beast hotpots, buried aged Spirit-Wines, alliance/poisoned Banquets, combat/soothing Zither music, and Feng Shui Dao Calligraphy scrolls
+- [x] Emergent property-driven Alchemy combining herbs, cores, organs, and cauldron fire control—where overheating risks roof-shattering furnace explosions and toxic/hallucinogenic slag
+- [x] Custom blade/armor quenching (spirit springs, Yao blood, tribulation lightning) and Dantian-nurtured **Natal Treasures (*Benming Fabao*)** scaling across realms alongside **Embodied Artifact Spirits** that project phantom avatars and can go rogue if masterless (at Dantian backlash risk if shattered)
+- [x] **Memory-Keeping Corpse Puppets** retaining slain Nemeses' lifetime techniques & haunting memories, plus **Hundred-Venom *Gu* Jars**, Yao-beast hotpots, buried aged Spirit-Wines, alliance/poisoned Banquets, combat/soothing Zither music, and Feng Shui Dao Calligraphy scrolls
 
 ### V3.10 — Five-Phase Tile Chemistry, Acupoints (*Dianxue*), Leash Poisons, Physician Medicine, Combo/Bloodline Arts & Lifespan Entombment
 - [ ] Expanded Five-Phase tile chemistry: conductive lightning arcing across water/blood puddles, freeze/steam sight-blocking fog, ignited wine gourds, destructible collapsing cave pillars, and unburied corpses raising midnight *Jiangshi*
