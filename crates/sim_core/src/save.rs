@@ -331,6 +331,8 @@ pub enum ReplayCommand {
     MartialMedicine(crate::martial_medicine::MartialMedicineAction),
     /// V3.11 Beast Ecology, Yao-King Beast Tides, Mounts, Herb Cross-Breeding, Heavenly Flames & Mijing.
     EcologyPhenomena(crate::ecology_phenomena::PhenomenaAction),
+    /// V3.12 Four-Plane Immortal Overworlds, Celestial Politics, Peach Rebellion, Time Dilation & Diyu Reincarnation.
+    CelestialDiyu(crate::diyu_celestial::CelestialDiyuAction),
 }
 
 /// World seed + every command submitted since generation.
@@ -604,6 +606,8 @@ pub struct SaveGame {
     pub martial_medicine: crate::martial_medicine::MartialMedicineState,
     #[serde(default)]
     pub ecology: crate::ecology_phenomena::EcologyPhenomenaState,
+    #[serde(default)]
+    pub celestial_diyu: crate::diyu_celestial::CelestialDiyuState,
 }
 
 #[derive(Debug)]
@@ -758,6 +762,10 @@ impl Simulation {
                 .get_resource::<crate::ecology_phenomena::EcologyPhenomenaState>()
                 .cloned()
                 .unwrap_or_default(),
+            celestial_diyu: world
+                .get_resource::<crate::diyu_celestial::CelestialDiyuState>()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -803,6 +811,7 @@ impl Simulation {
         world.insert_resource(save.natal_alchemy.clone());
         world.insert_resource(save.martial_medicine.clone());
         world.insert_resource(save.ecology.clone());
+        world.insert_resource(save.celestial_diyu.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -1125,6 +1134,9 @@ impl Simulation {
                 }
                 ReplayCommand::EcologyPhenomena(act) => {
                     let _ = sim.ecology_action_inner(*act, false);
+                }
+                ReplayCommand::CelestialDiyu(act) => {
+                    let _ = sim.celestial_diyu_action_inner(*act, false);
                 }
             }
         }

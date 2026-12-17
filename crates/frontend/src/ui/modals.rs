@@ -904,6 +904,63 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             lines.push(("  [9] Cast Hexagram Divination (Safe / Tianji Overreach)".to_string(), highlight));
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::CelestialDiyu => {
+            let cd = game.sim.celestial_diyu();
+            let imm = game.sim.immortal_state();
+            let law = sim_core::diyu_celestial::ImmortalPlaneLaw::from_world_id(&imm.current_world);
+            let title = "4-Plane Immortal Overworlds, Celestial Polities, Peach Rebellion & Diyu Underworld (Shift+U / Esc)".to_string();
+            let mut lines = vec![
+                (
+                    format!(
+                        "Active Plane: {}   |   Physics: {}   |   Emperor: {}",
+                        law.label(),
+                        law.physics_rule(),
+                        if cd.is_celestial_emperor { "YOU (Empyrean Mandate)" } else { "Jade Sovereign" }
+                    ),
+                    highlight,
+                ),
+                (
+                    format!(
+                        "Cross-World Dilation: 1:{} ({})   |   Faith Fiefdoms: {}   |   Incense Power: {}",
+                        cd.configured_time_dilation,
+                        if cd.time_dilation_override_active { "Custom Tuned" } else { "Default" },
+                        cd.faith_fiefdoms,
+                        cd.incense_power
+                    ),
+                    text,
+                ),
+                (
+                    format!(
+                        "Peach Banquets: {}   |   Vault Heists: {}   |   Ascension Pool Spawns: {}   |   Audit Heat: {}%",
+                        cd.peach_banquets_attended, cd.vault_heists_staged, cd.ascension_pool_spawns, imm.purge_heat
+                    ),
+                    if cd.vault_heists_staged > 0 { danger } else { text },
+                ),
+                (
+                    format!(
+                        "Diyu Book of Life & Death Rescues: {}   |   Reincarnation Cycle: #{}   |   Sealed Memories: {}%",
+                        cd.souls_rescued_book_of_life, cd.reincarnation_cycle, cd.awakened_memory_pct
+                    ),
+                    highlight,
+                ),
+                (String::new(), text),
+                ("4 Immortal Planes & Living Celestial Polities:".to_string(), highlight),
+            ];
+            for pl in &cd.polities {
+                lines.push((
+                    format!("  * [{}] {} — {} (Standing {:+})", pl.kind.label(), pl.name, pl.leader_name, pl.standing),
+                    text,
+                ));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Celestial, Faith & Underworld Actions (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("  [1] Survey Immortal Plane Overworld & Physics   [2] Parley / Provoke Celestial Polity".to_string(), text));
+            lines.push(("  [3] Establish Lower-World Faith/Incense Fiefdom [4] Materialize Kin/Rival at Ascension Pool".to_string(), text));
+            lines.push(("  [5] Attend Millennial Peach Banquet             [6] Stage Great Sage Peach & Pill Vault Heist".to_string(), text));
+            lines.push(("  [7] Usurp Celestial Emperor Throne              [8] Tune 1:12-1:60 Cross-World Time Dilation".to_string(), highlight));
+            lines.push(("  [9] Descend Diyu Yellow Springs: Rescue Soul from Book of Life & Death / Reincarnate".to_string(), highlight));
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 
@@ -948,6 +1005,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  Shift+N                                    : Emergent Alchemy, Natal Benming Fabao, Puppets & Gu Jars".to_string(), text),
         ("  Shift+P                                    : Five-Phase Chemistry, Dianxue, Physician, Bloodline & Spirit-Ice".to_string(), text),
         ("  Shift+E                                    : Beast Ecology, Tides, Mounts, Flames, Mijing & Hexagram Divination".to_string(), text),
+        ("  Shift+U                                    : 4-Plane Immortal Overworlds, Polities, Peach Heist & Diyu Underworld".to_string(), text),
         ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
         (String::new(), text),
         ("6. Camera, System & Modding".to_string(), highlight),

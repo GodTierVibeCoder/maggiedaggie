@@ -26,13 +26,24 @@ factions = ["orthodox_court", "censorate_clique"]
 [[world]]
 id = "star_iron_battlefield"
 name = "Shattered Star Battlefield"
-description = "A drifting ruin-world of broken astral banners where the Heavenly Court wages war against void rebels."
+description = "A drifting ruin-world of broken astral banners and crushing Titan-Gravity where the Heavenly Court wages war against void rebels."
 tier = "immortal"
 time_ratio = 24
 qi_density_percent = 350
 max_realm = "taiyi_golden_immortal"
 biomes = ["star_ruin_abyss"]
 factions = ["orthodox_court", "void_rebel_host"]
+
+[[world]]
+id = "eternal_night_nether_heaven"
+name = "Eternal-Night Nether Heaven"
+description = "An eclipsed immortal sky ruled by Demon Kingdoms and abyssal Yin constellations where dead saints trade secret sutras."
+tier = "immortal"
+time_ratio = 30
+qi_density_percent = 420
+max_realm = "taiyi_golden_immortal"
+biomes = ["star_ruin_abyss", "jade_cloud_terrace"]
+factions = ["void_rebel_host", "undead"]
 
 [[world]]
 id = "empyrean_court_capital"

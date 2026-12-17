@@ -18,6 +18,7 @@ pub mod content;
 pub mod crafts;
 pub mod cultivation;
 pub mod dao_creation;
+pub mod diyu_celestial;
 pub mod dongfu;
 pub mod duels;
 pub mod dungeon;

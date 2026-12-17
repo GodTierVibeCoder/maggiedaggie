@@ -34,6 +34,7 @@ pub enum PanelKind {
     AlchemyNatal,
     PhysicianArts,
     EcologyDivination,
+    CelestialDiyu,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -204,6 +205,7 @@ pub enum MenuCommand {
     StokeFurnace(Entity),
     StokeFurnacePouch,
     GhostPhase(sim_core::Direction),
+    OpenCourtWorldsMenu,
     OpenCourtOfficesMenu,
     OpenCourtCorruptionMenu,
     OpenCourtAuditMenu,
@@ -235,6 +237,8 @@ pub enum MenuCommand {
     MartialMedicineAct(sim_core::martial_medicine::MartialMedicineAction),
     OpenEcologyDivination,
     EcologyPhenomenaAct(sim_core::ecology_phenomena::PhenomenaAction),
+    OpenCelestialDiyu,
+    CelestialDiyuAct(sim_core::diyu_celestial::CelestialDiyuAction),
     Close,
 }
 

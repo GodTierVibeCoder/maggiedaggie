@@ -428,6 +428,7 @@ impl Simulation {
         world.insert_resource(crate::natal_alchemy::NatalAlchemyState::default());
         world.insert_resource(crate::martial_medicine::MartialMedicineState::default());
         world.insert_resource(crate::ecology_phenomena::EcologyPhenomenaState::default());
+        world.insert_resource(crate::diyu_celestial::CelestialDiyuState::default());
         world.insert_resource(crate::immortal::ImmortalState::default());
         let world_state = crate::world_sim::WorldState::seeded_full(
             seed,

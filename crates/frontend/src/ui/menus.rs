@@ -1447,6 +1447,17 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
             Err(e) => ui.info = vec![e],
         },
+        MenuCommand::OpenCelestialDiyu => {
+            ui.mode = InputMode::Modal(PanelKind::CelestialDiyu);
+            ui.menu = None;
+        }
+        MenuCommand::CelestialDiyuAct(act) => match game.sim.celestial_diyu_action(act) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
         MenuCommand::AcceptQuest(qid) => match game.sim.accept_quest(qid) {
             Ok(msg) => {
                 game.revision += 1;
@@ -1542,12 +1553,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                     short_label(&format!("Sit Celestial Exam (Merit: {})", ov.merit), 54),
                     MenuCommand::TakeCelestialExam,
                 ));
-                for (i, (_, name, ratio, qi)) in ov.available_worlds.iter().enumerate() {
-                    entries.push(MenuItem::new(
-                        short_label(&format!("Travel: {name} ({ratio}x, {qi}% qi)"), 54),
-                        MenuCommand::TravelWorld(i as u16),
-                    ));
-                }
+                entries.push(MenuItem::new("Travel Across 5 Realms & Planes ▸", MenuCommand::OpenCourtWorldsMenu));
                 entries.push(MenuItem::new("Court Offices, Factions & Edicts ▸", MenuCommand::OpenCourtOfficesMenu));
                 entries.push(MenuItem::new("Corrupt Bureaucracy & Altar ▸", MenuCommand::OpenCourtCorruptionMenu));
                 let audit_lbl = if ov.pending_audit {
@@ -1562,6 +1568,19 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(ContextMenu::new(None, None, entries));
+        }
+        MenuCommand::OpenCourtWorldsMenu => {
+            let ov = game.sim.immortal_overview();
+            let mut entries = Vec::new();
+            for (i, (_, name, ratio, qi)) in ov.available_worlds.iter().enumerate() {
+                entries.push(MenuItem::new(
+                    short_label(&format!("Travel: {name} ({ratio}x, {qi}% qi)"), 54),
+                    MenuCommand::TravelWorld(i as u16),
+                ));
+            }
+            entries.push(MenuItem::new("← Back", MenuCommand::OpenHeavenlyCourtMenu));
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::OpenCourtOfficesMenu => {
             let ov = game.sim.immortal_overview();

@@ -509,6 +509,27 @@ impl Frontend {
                     return;
                 }
             }
+            if kind == PanelKind::CelestialDiyu
+                && let Some(slot) = key.menu_slot()
+            {
+                use sim_core::diyu_celestial::CelestialDiyuAction as C;
+                let act = match slot {
+                    0 => Some(C::SurveyPlaneOverworldAndPhysics(1)),
+                    1 => Some(C::EngageCelestialPolity(0, false)),
+                    2 => Some(C::EstablishLowerWorldFaithFiefdom),
+                    3 => Some(C::MaterializeAtAscensionPool),
+                    4 => Some(C::AttendMillennialPeachBanquet),
+                    5 => Some(C::StagePeachAndPillVaultHeist),
+                    6 => Some(C::UsurpCelestialEmperor),
+                    7 => Some(C::SetCrossWorldTimeDilation(60)),
+                    8 => Some(C::DescendYellowSpringsSoulRescue),
+                    _ => None,
+                };
+                if let Some(a) = act {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::CelestialDiyuAct(a));
+                    return;
+                }
+            }
             if key == Key::Escape
                 || (key == Key::F7 && kind == PanelKind::Chronicles)
                 || (key == Key::F8 && kind == PanelKind::NemesisBoard)
@@ -524,6 +545,7 @@ impl Frontend {
                 || (shift && key == Key::N && kind == PanelKind::AlchemyNatal)
                 || (shift && key == Key::P && kind == PanelKind::PhysicianArts)
                 || (shift && key == Key::E && kind == PanelKind::EcologyDivination)
+                || (shift && key == Key::U && kind == PanelKind::CelestialDiyu)
                 || ((key == Key::F1 || (shift && key == Key::Slash)) && kind == PanelKind::Controls)
             {
                 self.ui.mode = InputMode::Normal;
@@ -614,6 +636,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenAlchemyNatal);
                 } else if shift && key == Key::E {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenEcologyDivination);
+                } else if shift && key == Key::U {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenCelestialDiyu);
                 } else if let Some(dir) = dir {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
                 } else if matches!(key, Key::Period | Key::Space | Key::Kp5) {
@@ -982,6 +1006,13 @@ impl Frontend {
                     toggle_off(&mut self.ui);
                 } else {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenEcologyDivination);
+                }
+            }
+            "celestial" => {
+                if cur_mode == InputMode::Modal(PanelKind::CelestialDiyu) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenCelestialDiyu);
                 }
             }
             "sect_overview" => {

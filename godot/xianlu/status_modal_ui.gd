@@ -293,6 +293,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		["Fabao (N)", "natal", false],
 		["Arts (P)", "physician", false],
 		["World (E)", "phenomena", false],
+		["Heaven (U)", "celestial", true],
 		["Court (])", "court", false],
 		["Logs (F7)", "chronicles", false],
 		["Rivals (F8)", "nemeses", false],

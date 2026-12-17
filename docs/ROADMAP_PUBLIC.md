@@ -77,10 +77,14 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Planned Next — Continental World, Legends, Empire, Body/Demon Paths & 4-Plane Heaven
+## Completed — V3 Expansion Saga (V3.1–V3.12 Complete!)
 
-V1.0–V3.11 milestones are complete! Next up to complete the **V3 Expansion Roadmap**:
+All twelve V3 Expansion milestones (**V1.0–V3.12**) are now playable:
+- **V3.1–V3.4**: Sleek 48×48 / 96×96 Layered Pixel Art, Beauty/Mad-Daoist Psychology, Selectable Continental Overworld (`80×50` to `300×180`), Causal World History Weaver, Living Sect Peaks & 4-Stream Quests.
+- **V3.5–V3.8**: Jade Imperial Palace & Throne Usurpation, Rootless Body-Tempering (*Ti Xiu*), Playable Heart Demon (*Xinmo*), *Tianji* Leaderboards & Dual Masks, and Dynamic Faction Territory Wars & 3-Wave Mountain-Gate Sieges.
+- **V3.9–V3.12**: Emergent Cauldron Explosions & Natal *Benming Fabao*, Five-Phase Tile Chemistry & *Dianxue* Acupoints, Beast Ecology & 10-Prodigy *Mijing* Scrambles, Hexagram Divination, All 4 Walkable Immortal Plane Overworlds, Millennial Peach Banquets/Heist Rebellions, Faith Fiefdoms, `1:12–1:60` Cross-World Time Dilation, and *Diyu* Book of Life & Death Reincarnation.
 
-- **V3.12 — Full 4-Plane Immortal Overworlds, Living Celestial Politics, Peach Banquet / Rebellion & *Diyu* Underworld**: Walkable Overworlds across all 4 Immortal planes with living Ministries/Ancient Clans/Demon Kingdoms, Lower-World Faith fiefdoms, Millennial Peach Banquets/rebellions, physical Ascension Pool spawns, usurping the Celestial Emperor, and Yellow Springs reincarnation.
+## Planned Next — V4 Deep Simulation & World Polish
+Future V4 updates will layer even deeper physical choreography, custom cauldron recipes, animated overland caravans/herald armies, interactive *Palace Jinshi* exams, and cross-plane NPC schedules atop this unified ECS engine.
 
 Share your ideas and bug reports in the **itch.io comments**!

@@ -190,12 +190,16 @@ pub fn tick_immortal(world: &mut World) {
         return;
     }
 
-    // 1. Differential time flow for the Mortal Realm left behind.
-    let time_ratio = world
+    // 1. Differential time flow for the Mortal Realm left behind (`1:12..=1:60` configurable).
+    let base_ratio = world
         .resource::<ContentRegistry>()
         .worlds
         .get(&cur_world)
         .map_or(1, |w| w.time_ratio);
+    let time_ratio = world
+        .get_resource::<crate::diyu_celestial::CelestialDiyuState>()
+        .filter(|cd| cd.time_dilation_override_active)
+        .map_or(base_ratio, |cd| cd.configured_time_dilation.clamp(12, 60) as u32);
     if cur_world != "mortal_jianghu" && time_ratio > 1 {
         let mortal_days = delta_days.saturating_mul(time_ratio);
         step_stored_mortal_plane(world, mortal_days);
@@ -441,11 +445,12 @@ fn build_world_state_for_plane(seed: u64, world_id: &str, reg: &ContentRegistry)
             });
         }
     }
+    let (plane_grid, plane_explored, start_pos) = build_immortal_overworld_grid(world_id, &sites);
     WorldState {
         rng: rng.state(),
         current_site: 0,
         overland_active: true,
-        overworld_pos: None,
+        overworld_pos: start_pos,
         wilderness_snapshots: Vec::new(),
         last_simulated_day: 0,
         next_npc_id: 2_000_100,
@@ -460,8 +465,73 @@ fn build_world_state_for_plane(seed: u64, world_id: &str, reg: &ContentRegistry)
         }],
         legends: Vec::new(),
         pending_heavenfall_site: None,
+        grid: plane_grid,
+        overworld_explored: plane_explored,
         ..WorldState::default()
     }
+}
+
+fn build_immortal_overworld_grid(
+    world_id: &str,
+    sites: &[OverworldSite],
+) -> (crate::worldgen::OverworldGrid, Vec<String>, Option<(i32, i32)>) {
+    use crate::worldgen::{OverworldGrid, OverworldTerrain as T};
+    let (w, h) = (80i32, 50i32);
+    let mut rows = Vec::with_capacity(h as usize);
+    for y in 0..h {
+        let mut row = String::with_capacity(w as usize);
+        for x in 0..w {
+            let v = ((x * 37 + y * 53 + x * y * 13) & 31) as u32;
+            let terrain = if x == 0 || y == 0 || x == w - 1 || y == h - 1 {
+                T::HighPeaks
+            } else {
+                match world_id {
+                    "jade_cloud_heaven" => match v {
+                        0..=6 => T::SpiritValley,
+                        7..=9 => T::HighPeaks,
+                        10..=11 => T::River,
+                        _ => T::Plains,
+                    },
+                    "star_iron_battlefield" => match v {
+                        0..=8 => T::Hills,
+                        9..=12 => T::HighPeaks,
+                        _ => T::Plains,
+                    },
+                    "eternal_night_nether_heaven" => match v {
+                        0..=6 => T::SpiritMarsh,
+                        7..=9 => T::River,
+                        10..=14 => T::BambooForest,
+                        _ => T::Plains,
+                    },
+                    _ => match v {
+                        0..=7 => T::SpiritValley,
+                        8..=10 => T::SnowPeaks,
+                        11..=14 => T::Road,
+                        _ => T::Plains,
+                    },
+                }
+            };
+            row.push(terrain.code());
+        }
+        rows.push(row);
+    }
+    let mut grid = OverworldGrid { rows };
+    for s in sites {
+        grid.set(s.x, s.y, T::Road);
+    }
+    for pair in sites.windows(2) {
+        let (x0, y0) = (pair[0].x, pair[0].y);
+        let (x1, y1) = (pair[1].x, pair[1].y);
+        for x in x0.min(x1)..=x0.max(x1) {
+            grid.set(x, y0, T::Road);
+        }
+        for y in y0.min(y1)..=y0.max(y1) {
+            grid.set(x1, y, T::Road);
+        }
+    }
+    let explored = grid.initial_explored(sites);
+    let start_pos = sites.first().map(|s| (s.x, s.y)).or(Some((w / 2, h / 2)));
+    (grid, explored, start_pos)
 }
 
 impl Simulation {

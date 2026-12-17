@@ -86,6 +86,8 @@ mod v3_9_emergent_alchemy_and_natal_fabao;
 mod v3_10_chemistry_dianxue_and_bloodlines;
 #[path = "suite/v3_11_beast_ecology_and_mijing.rs"]
 mod v3_11_beast_ecology_and_mijing;
+#[path = "suite/v3_12_four_immortal_planes_and_diyu.rs"]
+mod v3_12_four_immortal_planes_and_diyu;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]
