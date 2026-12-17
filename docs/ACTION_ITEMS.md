@@ -237,9 +237,17 @@ Done *before* save/load so the save format is built around them from day one.
 
 ---
 
-## V3 Continental World, *Dwarf Fortress* History, Sect Intrigue & Visual Overhaul Roadmap
+## V3 Visual Overhaul, Continental World, *Dwarf Fortress* History, Mortal Empire, Body/Demon Paths & 4-Plane Immortal Roadmap
 
-### V3.1 — Configurable Continental Overworld (`~220×140`), 6 Climate Provinces, Seamless Edge-Walking, Boats/Teleport Gates & World Atlas
+### V3.1 — Pixel-Art First: `32×32` Map Sprites, `64×64` Portraits, 2.5D Autotiling, Paperdoll Gear, Realm Auras & Combat VFX
+- [ ] Style-prototype sheet sign-off first (before-vs-after `32×32` characters, `2×2` `64×64` boss scale, 2.5D connected courtyard/river/combat VFX scene, and `64×64` portraits shown to user before full asset rollout)
+- [ ] Upgrade `sprite_tool` & map art pipeline from `24×24` to **`32×32` map sprites** and **`64×64` 11-layer portraits** using 4-tone directional shading ramps and selective colored outlines ("sel-out") within `< 1 MB` total asset overhead
+- [ ] Y-sorted **Tall (`32×48`) and `2×2` (`64×64`) sprites** for Sect Pagodas, Mountain Gates, Ancient Statues, Imperial Palaces, Flood Dragons, and Yao-King Bosses
+- [ ] **16-Mask 2.5D Connected Autotiling** (seamless rivers, coastlines, roads, walls with 2.5D fronts + floor cast shadows) and 4 seeded floor/grass texture variants
+- [ ] **Modular Map Paperdoll Compositing**: render equipped weapons, robes, hats/veils, severed-limb prosthetics, extra automaton arms, and active mounts right on map actors (preserving UI status-badge fallback)
+- [ ] **Idle Life, Realm Auras & Fast Combat VFX**: grounded drop-shadows, 2-frame breathing/levitating idles, orbiting flying swords, Golden Core / Blood-Qi / Yin / Demonic realm auras, animated water/vein shimmer, plus `<100 ms` non-blocking melee lunges, slash/element arcs, hit-flashes, floating damage numbers, and sky-to-tile Tribulation lightning bolts
+
+### V3.2 — Configurable Continental Overworld (`~220×140`), 6 Climate Provinces, Seamless Edge-Walking, Boats/Teleport Gates & World Atlas
 - [ ] Configurable world-gen continent size presets (`80×50` Compact, `220×140` Continental default, `300×180` Grand Continent) with bounded provincial highway A* so generation completes in `< 150 ms`
 - [ ] 6 distinct Climate Macro-Provinces (*Central Jade Plains*, *Western Salt Desert*, *Northern Frozen Peaks*, *Southern Miasma Rainforests & Marshes*, *Sundered Heavenfall Badlands & Volcanic Rifts*, *Eastern Dragon-Sea & Mist Archipelago*) with province-specific biomes, weather, herbs, and hazards
 - [ ] Seamless edge-to-edge local walking (stepping off East/West/North/South borders of `[x, y]` loads directly onto the matching edge of `[x+dx, y+dy]`), alongside `Tab` Overworld toggle
@@ -247,55 +255,57 @@ Done *before* save/load so the save format is built around them from day one.
 - [ ] Mortal & cultivator overland traversal: river/sea Spirit-Skiffs, tameable overland mounts, and inter-province Teleport Arrays before Foundation Sword-Flight
 - [ ] Zoomable Full-Screen World Atlas (`M`) with toggleable map overlays (*Terrain*, *Faction Territory*, *Spirit-Vein Density*, *Historical Ruins & Rumors*) and click-anywhere A* auto-travel
 
-### V3.2 — *Dwarf Fortress* Live World-History Weaver, Legends Encyclopedia, Causal Ruins & `ItemHistory` Provenance
+### V3.3 — *Dwarf Fortress* Live World-History Weaver, Legends Encyclopedia, Causal Ruins & `ItemHistory` Provenance
 - [ ] Deterministic `streams::WORLD_HISTORY` pre-game simulation engine (`150 / 400 / 1,000` years across named Historical Eras) stepped incrementally for live preview during World Creation
-- [ ] Interactive World History Weaver UI in Character/World Creation: animated timeline & map preview showing sect rises, wars, calamities, and fallen immortals year-by-year with `[Pause]`, `[Step]`, `[Fast-Forward]`, and `[Embark in This Era]`
-- [ ] Cross-linked **Legends Encyclopedia** (accessible pre-embark and in-game via `F7`): browsable *Eras & Timeline*, *Historical Figures & Clans*, *Wars & Calamities*, *Fallen Sects*, and *Famous Relics & Lost Manuals* (with active rumors)
+- [ ] Interactive World History Weaver UI in Character/World Creation: animated timeline & map preview showing sect rises, wars, calamities, dynasties, and fallen immortals year-by-year with `[Pause]`, `[Step]`, `[Fast-Forward]`, and `[Embark in This Era]`
+- [ ] Cross-linked **Legends Encyclopedia** (accessible pre-embark and in-game via `F7`): browsable *Eras & Timeline*, *Historical Figures & Clans*, *Wars & Calamities*, *Fallen Sects & Dynasties*, and *Famous Relics & Lost Manuals* (with active rumors)
 - [ ] Causal historical artifacts etched directly onto the playable map: razed sects become named multi-floor ruins containing the slain Patriarch's corpse/spirit tablet and lost manuals; historical "Grandpas-in-Rings" & Sealed Ancients originate from real recorded eras; ancient clashes leave **Sword-Scar Canyons** and **Thunder Craters**
 - [ ] `ItemHistory` provenance ledger component tracking creator, year forged, famous battles/kills, past owners, and theft/loss trails, plus Turn-1 NPC lineages and multi-generational blood feuds inherited from simulated history
 
-### V3.3 — Living Sect Membership, Deep Inner-Sect Politics, Sect Scenarios & Systemic Quest / Reputation Engine
+### V3.4 — Living Sect Membership, Deep Inner-Sect Politics, 5 Sect Scenarios & Systemic Quest / Reputation Engine (`J`)
 - [ ] Unified NPC & Player Sect Membership career ladder (`Sweeper/Servant -> Outer -> Inner -> Core / Peak Master's Personal Disciple -> Hall/Peak Elder -> Young Sect Master Heir -> Patriarch`, plus defection & breakaway founding) unified with `SectState` (`F6`)
 - [ ] Deep Inner-Sect Politics & Peak Rivalry: competing Peaks/Halls (*Sword, Pill Cauldron, Formation, Beast Valley, Law-Enforcement, Shadow Intelligence*) contesting Spirit-Vein shares & budgets, **Council of Elders** votes on Doctrine/wars/succession (with bribery & blackmail), and **Patriarch Succession Coups** when leadership is weakened in seclusion
 - [ ] Inner-Sect Social Drama & Justice: Senior/Junior extortion & bullying, romantic rivalries & inter-sect political marriages, framing rivals before the **Law-Enforcement Hall** (Punishment Cliff, merit stripping, crippling, expulsion), 5-floor Scripture Pavilions, and **7-Year Recruitment Trials**
 - [ ] **5 New Sect Starting Scenarios**: *Bullied Sweeper with a Secret Ring*, *Favored Peak Master's Youngest Disciple*, *Demonic Survival-Pit Initiate*, *Undercover Rival-Sect Mole*, and *Last Survivor of a Ruined Worldgen Sect*
 - [ ] **4-Stream Systemic Quest & Reputation Engine (`QuestLog` / `J`)**: Sect Task Hall duties, Town/Guild Commission Boards, Personal NPC Vow Quests, and World Event Calls driving 6 Reputation Privilege Tiers (`Hated -> Suspicious -> Neutral -> Respected -> Revered -> Honorary Elder`)
 
-### V3.4 — Rumor-Driven Jianghu Leaderboards (*Tianji Scrolls*), Dynamic Epithets, Masked Dual-Identities & Grand Tournaments
-- [ ] 4 live continental rankings (**Peerless Masters Heaven Roll**, **Heavenly Pride Prodigy Roll / `Tianjiao Bang`**, **Scarlet Most-Wanted Bounty Roll**, **Divine Relics & Heavenly Flames Roll**) hidden behind `???` fog-of-war until uncovered via Teahouse gossip, seasonal *Tianji Pavilion* booklets, notice boards, interrogations, or firsthand encounters
-- [ ] Dynamic Epithets & Street Recognition earned from witnessed feats (bandits flee, face discounts, wandering frauds impersonating the player) and proactive challenges from ranked *Tianjiao* rivals
-- [ ] **Masked Dual-Identities (*Thousand-Faces Skin Mask*)**, paying *Tianji* brokers to plant false rumors on Nemeses, **Shadow Pavilion** assassin contracts, and periodic traveling **Continental Heavenly Pride Grand Tournaments**
+### V3.5 — Mortal Emperor, Jade Imperial Palace Career, Imperial Dragon-Qi (*Longqi*) & Dynastic Succession Wars
+- [ ] Playable **Jade Imperial Capital** landmark & dual Imperial career ladders: **Civil / Scholarly Track** (*County/Provincial/Palace Exams -> Magistrate -> Governor -> Six Ministries -> Dragon-Guard Night-Watchman policing rogue cultivators -> Grand Chancellor*) and **Military Track** (*Border Soldier -> Golden-Scale Guard -> Frontier General -> Grand Marshal / Enfeoffed Duke*)
+- [ ] **Imperial Dragon-Qi (*Longqi*) & Army War-Formations**: the Capital's Dragon Vein & Imperial Jade Seal suppress hostile cultivator Qi inside Imperial cities, empower linked mortal soldier formations led by Generals, and bring heavy Heaven Karma against sects slaughtering royalty
+- [ ] **Imperial Court & Dynastic Intrigue**: rival **Imperial Princes** vying for succession, Eunuch cabals, Consort clans, sects meddling as **State Preceptors (*Guoshi*)**, peasant/warlord rebellions, and usurping the Mortal Dragon Throne to found a player Dynasty
 
-### V3.5 — Dynamic Faction Territory Wars, Diplomacy, Supply Caravans & Playable Sect Mountain-Gate Sieges
+### V3.6 — Rootless Body-Tempering Ascension (*Ti Xiu*), Pure Soul Sovereign & Playable Heart Demon (*Xinmo*)
+- [ ] Full **9-Realm Parallel Body-Tempering Ascension Path (*Ti Xiu*)**: *Sinew & Skin -> Bronze Bones -> Visceral Blood-Furnace -> Golden Jade Marrow -> Diamond Vajra Sovereign -> Undying Martial Saint*—usable with `0` Spirit Root (or shattered Dantian) all the way to punching through Ascension Thunder unshielded
+- [ ] Flesh-crucible training mechanics: **Blood-Vitality** pool fueled by giant beast-meat feasts, boiling Yao-blood baths, 500 kg Black-Iron weighted shackles, lava/glacier/gravity tempering, and high-tier Blood-Qi incineration countering poisons & *Duoshe* possession
+- [ ] **Path 3 — Pure Soul / Divine-Sense Sovereign**: astral night-projection spying, playable Illusion Domains, puppet legions, and multi-blade telekinesis
+- [ ] **Playable Heart Demon (*Xinmo*, Species #6) & Mind-Sea Inner Dungeon**: begin as a Parasitic Whisperer inside an NPC host exploiting `Obsession`, pill toxicity & broken oaths -> battle their **Natal Soul Avatar** inside a playable **Mind-Sea Arena** -> seize their body/rank/lineage while maintaining a **Social Masquerade** (Thunder & Body-Saint counters, Demon-Seed body-hopping, plus optional *"Continue as Your Victorious Heart Demon"* on Tribulation soul-loss; also lets normal cultivators enter and purge their own Mind-Sea)
+
+### V3.7 — Rumor-Driven Jianghu Leaderboards (*Tianji Scrolls*), Epithets, Dual Masks, NPC-vs-NPC Coalitions & Grand Tournaments
+- [ ] 4 live continental rankings (**Peerless Masters Heaven Roll**, **Heavenly Pride Prodigy Roll / `Tianjiao Bang`**, **Scarlet Most-Wanted Bounty Roll**, **Divine Relics & Heavenly Flames Roll**) hidden behind `???` fog-of-war until uncovered via Teahouse gossip, seasonal *Tianji Pavilion* booklets, notice boards, interrogations, or firsthand encounters
+- [ ] Dynamic Epithets & Street Recognition earned from witnessed feats (bandits flee, face discounts, wandering frauds impersonating the player) and proactive duels from ranked *Tianjiao* rivals
+- [ ] **Masked Dual-Identities (*Thousand-Faces Skin Mask*)**, planting false rumors via *Tianji* brokers, **Shadow Pavilion** assassin contracts, autonomous **NPC-vs-NPC Nemesis wars / Crusade Coalitions**, and periodic **Continental Heavenly Pride Grand Tournaments**
+
+### V3.8 — Dynamic Faction Territory Wars, Diplomacy, Supply Caravans & Playable Sect Mountain-Gate Sieges
 - [ ] Living continental territory borders (`WorldState`): factions capture, raid, raze, tax, and rebuild overworld towns, villages, and spirit mines over time
 - [ ] Faction diplomacy & political actions: formal alliances, non-aggression pacts, political marriage treaties, tribute levies, bounties, and intercepting or escorting overland supply caravans
 - [ ] Playable multi-wave **Sect Mountain-Gate Siege & Defense** battles: assault rival sect mountain gates or defend your *Dongfu*/Sect behind player-built Guardian, Trap, and Sealing Arrays
 
-### V3.6 — Emergent Alchemy, Natal Treasures (*Benming Fabao*), *Gu*-Worm Jars, Banquets & Scholarly Dao Arts
+### V3.9 — Emergent Alchemy, Natal Treasures (*Benming Fabao*), Embodied Artifact Spirits, Memory Puppets, *Gu* Jars & Banquets
 - [ ] Emergent property-driven Alchemy combining herbs, cores, organs, and cauldron fire control—where overheating risks roof-shattering furnace explosions and toxic/hallucinogenic slag
-- [ ] Custom blade/armor quenching (spirit springs, Yao blood, tribulation lightning) and Dantian-nurtured **Natal Treasures (*Benming Fabao*)** scaling across realms alongside a speaking Artifact Spirit (at Dantian backlash risk if shattered)
-- [ ] **Hundred-Venom *Gu* Jars** sealing insects/beasts to breed implantable or tea-slipped symbiotic *Gu* parasites, plus Yao-beast hotpots, buried aged Spirit-Wines, alliance/poisoned Banquets, combat/soothing Zither music, and Feng Shui Dao Calligraphy scrolls
+- [ ] Custom blade/armor quenching (spirit springs, Yao blood, tribulation lightning) and Dantian-nurtured **Natal Treasures (*Benming Fabao*)** scaling across realms alongside **Embodied Artifact Spirits** that project phantom avatars and can go rogue if masterless (at Dantian backlash risk if shattered)
+- [ ] **Memory-Keeping Corpse Puppets** retaining slain Nemeses' lifetime techniques & haunting memories, plus **Hundred-Venom *Gu* Jars**, Yao-beast hotpots, buried aged Spirit-Wines, alliance/poisoned Banquets, combat/soothing Zither music, and Feng Shui Dao Calligraphy scrolls
 
-### V3.7 — Five-Phase Tile Chemistry, Acupoints (*Dianxue*), Leash Poisons, Physician Medicine & Lifespan Self-Entombment
+### V3.10 — Five-Phase Tile Chemistry, Acupoints (*Dianxue*), Leash Poisons, Physician Medicine, Combo/Bloodline Arts & Lifespan Entombment
 - [ ] Expanded Five-Phase tile chemistry: conductive lightning arcing across water/blood puddles, freeze/steam sight-blocking fog, ignited wine gourds, destructible collapsing cave pillars, and unburied corpses raising midnight *Jiangshi*
-- [ ] Wuxia pressure-point **Acupoint Strikes (*Dianxue*)** (mute spells, root legs, disarm, delayed internal rupture) and 30-day antidote-leash control pills (`Three-Corpse Brain Pill`) forcing captive/spy obedience
-- [ ] **Physician Diagnosis & Acupuncture** (curing wealthy elders' hidden seals/curses/*Gu* for favors or secretly planting flaws) and *Five Decays* aging twilight with **Ancient Spirit-Ice Self-Entombment**
+- [ ] Wuxia pressure-point **Acupoint Strikes (*Dianxue*)** (mute spells, root legs, disarm, delayed internal rupture), 30-day antidote-leash control pills (`Three-Corpse Brain Pill`), and **Physician Diagnosis & Acupuncture** (curing elders' hidden curses/*Gu* or covertly planting flaws)
+- [ ] Multi-hit **Combo Chains**, AoE shapes & **Bloodline-Locked Clan Secret Arts** (`dao_creation.rs`), **Bloodline Purity (`1%->100%`) / Atavism & Dual-Physique Breeding** (`family.rs`), and *Five Decays* aging twilight with **Ancient Spirit-Ice Self-Entombment**
 
-### V3.8 — Beast Ecology, Yao-King Beast Tides, Spirit-Herb Cross-Breeding, Heavenly Flames & Evolving Mounts/Familiars
-- [ ] Dynamic beast population ecology & migrations across climate provinces culminating in regional **Yao-King Beast Tides** threatening cities and sect borders
-- [ ] Hatchable eggs, tameable spirit-beast mounts, and evolving battle familiars with loyalty, dietary core feeding, mutations, and overworld riding speed bonuses
-- [ ] *Dongfu* & Sect Spirit-Field agriculture: plant, irrigate with spirit springs, protect from pests, and cross-breed rare mutated spirit herbs
-- [ ] World-wandering & cavern-sealed **Sentient Beast Flames & Heavenly Flames**: hunt, subdue via soul-trials, and bond flames into your alchemy furnace or inner flame technique
+### V3.11 — Beast Ecology, Yao-King Beast Tides, Spirit-Herb Cross-Breeding, Heavenly Flames, Mounts & Wacky Phenomena / *Mijing* Scrambles
+- [ ] Dynamic beast population ecology & migrations across climate provinces culminating in regional **Yao-King Beast Tides**, hatchable/tameable evolving mounts & battle familiars, mutated Spirit-Field herb cross-breeding, and huntable sentient **Beast/Heavenly Flames**
+- [ ] Full-moon **Midnight Ghost Markets**, wandering **Mirage Cities**, *Caves of Qud*-style **Sundering Anomaly Zones** & timed **Heavenfall Star-Iron Meteors**
+- [ ] Age/realm-gated multi-rival **Secret-Realm (*Mijing*) Treasure Scrambles** where 10+ rival prodigies enter and backstab through 3-stage trials, plus **Hexagram Fate Divination** with *Tianji* lightning/lifespan backlash
 
-### V3.9 — Wacky Phenomena, Multi-Rival *Mijing* Scrambles, Hexagram Divination, Multi-World Immortal Chain & The Ghost Underworld (*Diyu*)
-- [ ] Full-moon **Midnight Ghost Markets**, wandering **Mirage Cities**, *Caves of Qud*-style **Sundering Anomaly Zones** (warped gravity, elemental inversion tiles, memory fog, talking 1,000-year spirit trees), and timed **Heavenfall Star-Iron Meteor** crashes
-- [ ] Age/realm-gated multi-rival **Secret-Realm (*Mijing*) Treasure Scrambles** where 10+ rival prodigies enter and race through 3-stage inheritance trials, plus **Hexagram Fate Divination** with *Tianji* lightning/lifespan backlash
-- [ ] Data-driven `mods/core/worlds.toml` **Multi-World Immortal Realm Chain (`3+` planes)** (*Titan-Gravity Wastes, Eternal-Night Nether Sea, Upper Empyrean Jade Court*) with `1:12–1:60` mortal time dilation & cross-plane family observation/intervention
-- [ ] **The Ghost Underworld (*Diyu*) & Same-World Reincarnation**: traverse Yellow Springs to erase your name or rescue souls from the **Book of Life & Death**, or reincarnate and re-awaken past-life memories
-
-### V3.10 — `32×32` Map Sprites, `64×64` Portraits, 2.5D Autotiling, Paperdoll Gear, Realm Auras & Combat VFX
-- [ ] Upgrade `sprite_tool` & map art pipeline from `24×24` to **`32×32` map sprites** and **`64×64` 11-layer portraits** using 4-tone directional shading ramps and selective colored outlines ("sel-out") within `< 1 MB` total asset overhead
-- [ ] Y-sorted **Tall (`32×48`) and `2×2` (`64×64`) sprites** for Sect Pagodas, Mountain Gates, Ancient Statues, Flood Dragons, and Yao-King Bosses
-- [ ] **16-Mask 2.5D Connected Autotiling** (seamless rivers, coastlines, roads, walls with 2.5D fronts + cast shadows) and multi-variant seeded floor/grass textures
-- [ ] **Modular Map Paperdoll Compositing**: render equipped weapons, robes, hats/veils, severed-limb prosthetics, extra automaton arms, and active mounts right on map actors (preserving UI status-badge fallback)
-- [ ] **Idle Life, Realm Auras & Fast Combat VFX**: grounded drop-shadows, 2-frame breathing/levitating idles, orbiting flying swords, Golden Core / Yin / Demonic realm auras, animated water/vein shimmer, plus `<100 ms` non-blocking melee lunges, slash/element arcs, hit-flashes, floating damage numbers, and sky-to-tile Tribulation lightning bolts
+### V3.12 — Full 4-Plane Immortal Overworlds, Living Celestial Ministry & Clan Politics, Peach Banquet / Rebellion & *Diyu* Underworld
+- [ ] Walkable/flyable **Overworld maps for all 4 Immortal Worlds** (*Jade Cloud Lower Heaven & Astral Frontier*, *Sundered Titan-Gravity Wastes*, *Eternal-Night Nether Heaven & Demon Sovereignty*, *Thirty-Third Empyrean Jade Court*) with distinct physical rules, biomes, and beasts
+- [ ] Living Celestial Ministry NPCs, Ancient Immortal Clans & Demon Kingdoms in `SocialGraph` + `NemesisBoard`, **Lower-World Faith/Incense Fiefdoms**, physical **Ascension Pool** spawns for `AscendedKin`/Nemeses, **Millennial Peach Banquets** (or Sun-Wukong heist rebellion), and usurping the **Celestial Emperor**
+- [ ] Configurable `1:12–1:60` cross-world time dilation (mortal descendants ascending to join or confront you) and **The Ghost Underworld (*Diyu*)** (Yellow Springs soul rescues from the Book of Life & Death & same-world Reincarnation with sealed past-life memories)
