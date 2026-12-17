@@ -825,6 +825,85 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             lines.push(("  [9] Temper Bloodline Purity & Ancient Spirit-Ice Self-Entombment".to_string(), highlight));
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::EcologyDivination => {
+            let eco = game.sim.ecology();
+            let title = "Beast Ecology, Yao-King Tides, Mounts, Heavenly Flames, Mijing & Hexagram Divination (Shift+E / Esc)".to_string();
+            let fam_lbl = eco
+                .mount_familiar
+                .as_ref()
+                .map_or_else(|| "None Bonded".to_string(), |f| format!("{} (Stage {}/3, +{})", f.name, f.stage, f.combat_bonus));
+            let tide_lbl = eco
+                .active_beast_tide_province
+                .map_or_else(|| "Calm (None)".to_string(), |p| format!("ERUPTING in {}", p.name()));
+            let mut lines = vec![
+                (
+                    format!(
+                        "Active Beast Tide: {}   |   Tides Repelled: {}   |   Mount/Familiar: {}",
+                        tide_lbl, eco.tides_repelled, fam_lbl
+                    ),
+                    highlight,
+                ),
+                (
+                    format!(
+                        "Mutant Herb Strains: {}   |   Tamed Flames ({}): {}",
+                        eco.mutant_strains_bred,
+                        eco.tamed_flames.len(),
+                        if eco.tamed_flames.is_empty() { "None".to_string() } else { eco.tamed_flames.join(", ") }
+                    ),
+                    text,
+                ),
+                (
+                    format!(
+                        "Ghost Market: {} ({} trades)   |   Mirage City: {} ({} entered)",
+                        if eco.ghost_market_open { "OPEN (Full Moon)" } else { "Veiled" },
+                        eco.ghost_market_trades,
+                        eco.mirage_city_province.name(),
+                        eco.mirage_discoveries
+                    ),
+                    text,
+                ),
+                (
+                    format!(
+                        "Anomaly Ring: {}/9   |   Star-Iron Meteor: {}d ({} mined)   |   Foresight: {} (Tianji Backlashes: {})",
+                        eco.anomaly_zone_depth,
+                        eco.active_meteor_days_left,
+                        eco.meteors_harvested,
+                        eco.divination_foresight,
+                        eco.tianji_backlash_count
+                    ),
+                    danger,
+                ),
+                (
+                    format!(
+                        "Mijing Scramble: {} [Stage {}/3, {} rivals left, {} relics claimed]",
+                        eco.mijing.realm_name, eco.mijing.stage, eco.mijing.rivals_remaining, eco.mijing.relics_claimed
+                    ),
+                    highlight,
+                ),
+                (String::new(), text),
+                ("6-Province Beast Ecology:".to_string(), highlight),
+            ];
+            for p in &eco.provinces {
+                lines.push((
+                    format!(
+                        "  * {}: pop {}/200 (flux {:+}){}",
+                        p.province.name(),
+                        p.beast_population,
+                        p.migration_flux,
+                        if p.beast_tide_active { " [YAO-KING TIDE!]" } else { "" }
+                    ),
+                    if p.beast_tide_active { danger } else { text },
+                ));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Ecology, Phenomena & Divination Actions (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("  [1] Trigger / Repel Yao-King Beast Tide   [2] Hatch / Evolve Spirit-Beast Mount".to_string(), text));
+            lines.push(("  [3] Cross-Breed Mutant Spirit Herbs       [4] Hunt Sentient Heavenly/Beast Flame".to_string(), text));
+            lines.push(("  [5] Enter Midnight Ghost Market           [6] Explore Mirage City / Sundering Anomaly".to_string(), text));
+            lines.push(("  [7] Mine Heavenfall Star-Iron Meteor      [8] Enter 10-Prodigy Mijing Scramble (Age<=120)".to_string(), highlight));
+            lines.push(("  [9] Cast Hexagram Divination (Safe / Tianji Overreach)".to_string(), highlight));
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 
@@ -868,6 +947,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  Shift+W                                    : Faction Diplomacy, Treaties, Caravans & Mountain-Gate Sieges".to_string(), text),
         ("  Shift+N                                    : Emergent Alchemy, Natal Benming Fabao, Puppets & Gu Jars".to_string(), text),
         ("  Shift+P                                    : Five-Phase Chemistry, Dianxue, Physician, Bloodline & Spirit-Ice".to_string(), text),
+        ("  Shift+E                                    : Beast Ecology, Tides, Mounts, Flames, Mijing & Hexagram Divination".to_string(), text),
         ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
         (String::new(), text),
         ("6. Camera, System & Modding".to_string(), highlight),

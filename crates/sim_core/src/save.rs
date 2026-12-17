@@ -329,6 +329,8 @@ pub enum ReplayCommand {
     NatalAlchemy(crate::natal_alchemy::NatalAlchemyAction),
     /// V3.10 Five-Phase Tile Chemistry, Acupoints (*Dianxue*), Leash Pills, Combos & Spirit-Ice.
     MartialMedicine(crate::martial_medicine::MartialMedicineAction),
+    /// V3.11 Beast Ecology, Yao-King Beast Tides, Mounts, Herb Cross-Breeding, Heavenly Flames & Mijing.
+    EcologyPhenomena(crate::ecology_phenomena::PhenomenaAction),
 }
 
 /// World seed + every command submitted since generation.
@@ -600,6 +602,8 @@ pub struct SaveGame {
     pub natal_alchemy: crate::natal_alchemy::NatalAlchemyState,
     #[serde(default)]
     pub martial_medicine: crate::martial_medicine::MartialMedicineState,
+    #[serde(default)]
+    pub ecology: crate::ecology_phenomena::EcologyPhenomenaState,
 }
 
 #[derive(Debug)]
@@ -750,6 +754,10 @@ impl Simulation {
                 .get_resource::<crate::martial_medicine::MartialMedicineState>()
                 .cloned()
                 .unwrap_or_default(),
+            ecology: world
+                .get_resource::<crate::ecology_phenomena::EcologyPhenomenaState>()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -794,6 +802,7 @@ impl Simulation {
         world.insert_resource(save.diplomacy.clone());
         world.insert_resource(save.natal_alchemy.clone());
         world.insert_resource(save.martial_medicine.clone());
+        world.insert_resource(save.ecology.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -1113,6 +1122,9 @@ impl Simulation {
                 }
                 ReplayCommand::MartialMedicine(act) => {
                     let _ = sim.martial_medicine_action_inner(*act, false);
+                }
+                ReplayCommand::EcologyPhenomena(act) => {
+                    let _ = sim.ecology_action_inner(*act, false);
                 }
             }
         }

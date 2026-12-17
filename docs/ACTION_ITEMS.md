@@ -303,9 +303,9 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Multi-hit **Combo Chains**, AoE shapes & **Bloodline-Locked Clan Secret Arts** (`dao_creation.rs`), **Bloodline Purity (`1%->100%`) / Atavism & Dual-Physique Breeding** (`family.rs`), and *Five Decays* aging twilight with **Ancient Spirit-Ice Self-Entombment**
 
 ### V3.11 — Beast Ecology, Yao-King Beast Tides, Spirit-Herb Cross-Breeding, Heavenly Flames, Mounts & Wacky Phenomena / *Mijing* Scrambles
-- [ ] Dynamic beast population ecology & migrations across climate provinces culminating in regional **Yao-King Beast Tides**, hatchable/tameable evolving mounts & battle familiars, mutated Spirit-Field herb cross-breeding, and huntable sentient **Beast/Heavenly Flames**
-- [ ] Full-moon **Midnight Ghost Markets**, wandering **Mirage Cities**, *Caves of Qud*-style **Sundering Anomaly Zones** & timed **Heavenfall Star-Iron Meteors**
-- [ ] Age/realm-gated multi-rival **Secret-Realm (*Mijing*) Treasure Scrambles** where 10+ rival prodigies enter and backstab through 3-stage trials, plus **Hexagram Fate Divination** with *Tianji* lightning/lifespan backlash
+- [x] Dynamic beast population ecology & migrations across climate provinces culminating in regional **Yao-King Beast Tides**, hatchable/tameable evolving mounts & battle familiars, mutated Spirit-Field herb cross-breeding, and huntable sentient **Beast/Heavenly Flames**
+- [x] Full-moon **Midnight Ghost Markets**, wandering **Mirage Cities**, *Caves of Qud*-style **Sundering Anomaly Zones** & timed **Heavenfall Star-Iron Meteors**
+- [x] Age/realm-gated multi-rival **Secret-Realm (*Mijing*) Treasure Scrambles** where 10+ rival prodigies enter and backstab through 3-stage trials, plus **Hexagram Fate Divination** with *Tianji* lightning/lifespan backlash
 
 ### V3.12 — Full 4-Plane Immortal Overworlds, Living Celestial Ministry & Clan Politics, Peach Banquet / Rebellion & *Diyu* Underworld
 - [ ] Walkable/flyable **Overworld maps for all 4 Immortal Worlds** (*Jade Cloud Lower Heaven & Astral Frontier*, *Sundered Titan-Gravity Wastes*, *Eternal-Night Nether Heaven & Demon Sovereignty*, *Thirty-Third Empyrean Jade Court*) with distinct physical rules, biomes, and beasts

@@ -488,6 +488,27 @@ impl Frontend {
                     return;
                 }
             }
+            if kind == PanelKind::EcologyDivination
+                && let Some(slot) = key.menu_slot()
+            {
+                use sim_core::ecology_phenomena::PhenomenaAction as P;
+                let act = match slot {
+                    0 => Some(P::MigrateAndCheckBeastTide(0)),
+                    1 => Some(P::HatchOrEvolveFamiliar),
+                    2 => Some(P::CrossBreedSpiritHerbs),
+                    3 => Some(P::HuntSentientFlame),
+                    4 => Some(P::VisitMidnightGhostMarket),
+                    5 => Some(P::ExploreMirageCity),
+                    6 => Some(P::HarvestHeavenfallMeteor),
+                    7 => Some(P::AdvanceMijingScramble),
+                    8 => Some(P::CastHexagramDivination(false)),
+                    _ => None,
+                };
+                if let Some(a) = act {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::EcologyPhenomenaAct(a));
+                    return;
+                }
+            }
             if key == Key::Escape
                 || (key == Key::F7 && kind == PanelKind::Chronicles)
                 || (key == Key::F8 && kind == PanelKind::NemesisBoard)
@@ -502,6 +523,7 @@ impl Frontend {
                 || (shift && key == Key::W && kind == PanelKind::FactionDiplomacy)
                 || (shift && key == Key::N && kind == PanelKind::AlchemyNatal)
                 || (shift && key == Key::P && kind == PanelKind::PhysicianArts)
+                || (shift && key == Key::E && kind == PanelKind::EcologyDivination)
                 || ((key == Key::F1 || (shift && key == Key::Slash)) && kind == PanelKind::Controls)
             {
                 self.ui.mode = InputMode::Normal;
@@ -590,6 +612,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenFactionDiplomacy);
                 } else if shift && key == Key::N {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenAlchemyNatal);
+                } else if shift && key == Key::E {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenEcologyDivination);
                 } else if let Some(dir) = dir {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
                 } else if matches!(key, Key::Period | Key::Space | Key::Kp5) {
@@ -951,6 +975,13 @@ impl Frontend {
                     toggle_off(&mut self.ui);
                 } else {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenPhysicianArts);
+                }
+            }
+            "phenomena" => {
+                if cur_mode == InputMode::Modal(PanelKind::EcologyDivination) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenEcologyDivination);
                 }
             }
             "sect_overview" => {

@@ -79,9 +79,8 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ## Planned Next — Continental World, Legends, Empire, Body/Demon Paths & 4-Plane Heaven
 
-V1.0–V3.10 milestones are complete! Next up on the **V3 Expansion Roadmap**:
+V1.0–V3.11 milestones are complete! Next up to complete the **V3 Expansion Roadmap**:
 
-- **V3.11 — Beast Ecology, Yao-King Beast Tides, Spirit Farming, Heavenly Flames & Wacky Phenomena / *Mijing* Scrambles**: Migrating herds, Beast Tides, evolving mounts/familiars, cross-bred spirit herbs, huntable Flames, Ghost Markets, Mirage Cities, multi-rival Secret Realm races, and Hexagram Divination.
 - **V3.12 — Full 4-Plane Immortal Overworlds, Living Celestial Politics, Peach Banquet / Rebellion & *Diyu* Underworld**: Walkable Overworlds across all 4 Immortal planes with living Ministries/Ancient Clans/Demon Kingdoms, Lower-World Faith fiefdoms, Millennial Peach Banquets/rebellions, physical Ascension Pool spawns, usurping the Celestial Emperor, and Yellow Springs reincarnation.
 
 Share your ideas and bug reports in the **itch.io comments**!

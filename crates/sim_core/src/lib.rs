@@ -21,6 +21,7 @@ pub mod dao_creation;
 pub mod dongfu;
 pub mod duels;
 pub mod dungeon;
+pub mod ecology_phenomena;
 pub mod events;
 pub mod explore;
 pub mod faction_wars;

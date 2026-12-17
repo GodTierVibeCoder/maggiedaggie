@@ -84,6 +84,8 @@ mod v3_8_faction_wars_and_gate_sieges;
 mod v3_9_emergent_alchemy_and_natal_fabao;
 #[path = "suite/v3_10_chemistry_dianxue_and_bloodlines.rs"]
 mod v3_10_chemistry_dianxue_and_bloodlines;
+#[path = "suite/v3_11_beast_ecology_and_mijing.rs"]
+mod v3_11_beast_ecology_and_mijing;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

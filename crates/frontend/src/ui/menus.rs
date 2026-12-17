@@ -1436,6 +1436,17 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
             Err(e) => ui.info = vec![e],
         },
+        MenuCommand::OpenEcologyDivination => {
+            ui.mode = InputMode::Modal(PanelKind::EcologyDivination);
+            ui.menu = None;
+        }
+        MenuCommand::EcologyPhenomenaAct(act) => match game.sim.ecology_action(act) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
         MenuCommand::AcceptQuest(qid) => match game.sim.accept_quest(qid) {
             Ok(msg) => {
                 game.revision += 1;

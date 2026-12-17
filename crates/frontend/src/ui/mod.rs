@@ -33,6 +33,7 @@ pub enum PanelKind {
     FactionDiplomacy,
     AlchemyNatal,
     PhysicianArts,
+    EcologyDivination,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -232,6 +233,8 @@ pub enum MenuCommand {
     NatalAlchemyAct(sim_core::natal_alchemy::NatalAlchemyAction),
     OpenPhysicianArts,
     MartialMedicineAct(sim_core::martial_medicine::MartialMedicineAction),
+    OpenEcologyDivination,
+    EcologyPhenomenaAct(sim_core::ecology_phenomena::PhenomenaAction),
     Close,
 }
 

@@ -1324,3 +1324,45 @@ palette_index = 13
 weight = 0.3
 value = 12
 material = "spirit_fungus"
+
+# --- V3.11 Beast Ecology, Mutant Spirit Herbs, Star-Iron & Heavenly Flames -----
+
+[[item]]
+id = "golden_mutant_spirit_herb"
+name = "golden mutant spirit-lotus"
+sprite = "lingzhi"
+description = "A luminous nine-veined mutant alchemy herb bred in spirit-rich fields; doubles cauldron refinement efficacy."
+category = "material"
+grade = "earth"
+glyph = "%"
+palette_index = 29
+weight = 0.2
+value = 140
+material = "spirit_fungus"
+
+[[item]]
+id = "heavenfall_star_iron"
+name = "heavenfall star-iron ingot"
+sprite = "spirit_stone"
+description = "Dense meteoritic star-iron torn from the upper firmament; rings like a dragon bell when quenched into Natal treasures."
+category = "material"
+grade = "earth"
+glyph = "*"
+palette_index = 30
+weight = 2.0
+value = 180
+material = "iron"
+
+[[item]]
+id = "sentient_beast_flame_seed"
+name = "subdued heavenly flame seed"
+sprite = "beast_core"
+description = "A sentient lotus-spark of Heaven-Earth Beast Flame coiled quietly inside a jade talisman."
+category = "trinket"
+grade = "heaven"
+glyph = "^"
+palette_index = 28
+weight = 0.1
+value = 260
+material = "spirit_jade"
+furnace_bonus = 35

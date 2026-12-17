@@ -937,6 +937,7 @@ pub fn step_background_days(world: &mut World, days: u32) {
     crate::tianji_scrolls::on_day_tick(world, cur_day + 1);
     crate::faction_wars::step_territory_day(world, cur_day + 1);
     crate::martial_medicine::step_medicine_day(world, cur_day + 1);
+    crate::ecology_phenomena::step_ecology_day(world, cur_day + 1);
 }
 
 impl Simulation {
