@@ -344,3 +344,47 @@ Done *before* save/load so the save format is built around them from day one.
 
 ### V4.6 — Verification, Itch.io Showcase Pack & 4 Metadata Promo Images
 - [x] Verify all V1–V4 deterministic test suites (`cargo test --workspace`), strict `clippy -D warnings`, `scripts\package.ps1 -Itch` (`< 1 GB`), 6–8 `1280x800` live showcase screenshots, and all 4 itch.io Promo Images (`21:9` Wide Cover, Transparent Horizontal Logo, Square Favicon, `1200x630` Social Card)
+
+---
+
+## V5 — Deep Jianghu Simulation, Physical Realms, Tactical Choreography & Celestial Arenas
+
+### V5.1 — Regional Weather, Monsoon Currents, Cartography Scrolls & Provincial Customs
+- [ ] **Procedural Regional Weather & Seasonal Monsoon Currents**: Tie `ClimateProvince` wind/humidity maps to `folding_spirit_skiff` sailing speeds across `EasternDragonSea` and sandstorm visibility penalties in `WesternSaltDesert`
+- [ ] **Cartography Fog-Revealing Scrolls & Paid Mapmakers**: Let wandering Cartographers in Market Towns sell partial continental World Atlas charts covering specific provinces rather than revealing everything by foot alone
+- [ ] **Provincial Customs, Toll Ferries & Smuggling Checkpoints**: Bridges and major Imperial highway border gates between neighboring provinces inspect demonic karma, contraband beasts, and wanted bounties unless bribed or bypassed on Spirit-Skiffs across wild waters
+
+### V5.2 — Counterfeit Relics, Era-Stratified Ruin Archaeology & Multi-Peak Sect Architecture
+- [ ] **Artifact Stele Rubbings & Counterfeit Relic Forging**: Let high-Inscription cultivators copy genuine `ItemHistory` lineages onto forged jade slips or counterfeit swords to bait greedy Auction bidders (with Scholar-appraisal checks!)
+- [ ] **Archaeology & Era-Stratified Ruin Architects**: Distinct visual floor tilesets and guardian archetypes per historical Era (*Age of Dawning Meridians* stone tablets vs. *Crimson Lotus Schism* blood altars) inside `causal_ruin:` sites
+- [ ] **Playable 7-Year Sect Tournament Brackets & Inner-Peak Physical Architecture**: Generate distinct architectural peak courtyards (Sword Peak cliffside sparring rings, Punishment Cliff solitude caves, 5-story Scripture Tower interior stairs) on Azure Cloud Peaks rather than a single flat compound
+
+### V5.3 — Palace Jinshi Trivia, Dragon-Throne Chamber, Dynastic Decrees & Host-Cycle Xinmo
+- [ ] **Palace Examination Trivia & Physical Dragon-Throne Room Map**: Turn Imperial Palace *Jinshi* exams into interactive poetry/law/stratagem choices affecting Eunuch vs. Six Ministries loyalty, and reserve a dedicated Throne Hall inner chamber floor inside `jade_imperial_capital`
+- [ ] **Dynastic Mandate Decrees & Tax/Levies**: Let a player-Emperor issue realm-wide decrees taxing sects, drafting border armies across overland settlements, or stripping orthodox privileges via Imperial Censors
+- [ ] **Playable NPC Host Day-Cycle & Inner-Voice Temptation Dialogue (*Xinmo*)**: Let a parasitic *Xinmo* watch their unwitting NPC host patrol sect halls during passive turns and choose contextual whispered temptations during conversations with the host's lovers and elders
+
+### V5.4 — Environmental Crucibles, Printable Tianji Pamphlets & Face-Value Merchant Pricing
+- [ ] **Environmental Crucible Tiles Inside Local Biomes**: Turn active volcano lava tiles, glacier chasms, and sword-gravity shrines inside overworld caverns directly into in-world *Ti Xiu* body-tempering spots with hazard tick feedback
+- [ ] **Printable Seasonal *Tianji* Pamphlets & Interactive Broker Auctions**: Issue physical `tianji_jade_scroll` pamphlets into merchants' 3-day restocking tables that decrypt specific `???` slots on read, and let high-fame players pay *Tianji* brokers to erase masked aliases once exposed
+- [ ] **Face-Value Merchant Pricing Hook**: Wire `tianji.merchant_face_discount_pct` and `merchant_face_surcharge` directly into `commerce::effective_price` for non-Neutral famed players while preserving 100% baseline fixed prices for deterministic tests
+
+### V5.5 — Animated Atlas Caravans, Tactical Siege Choreography & Embodied Fabao / Wine Cellars
+- [ ] **Animated Overworld Caravan Token Icons**: Draw marching camel/cart pixel tokens on the interactive World Atlas (`Shift+M`) showing active `SupplyCaravan` routes and ambush flashpoints in real time
+- [ ] **Playable Siege Wall Breaches & Array Trigger Choreography**: Have individual `PlacedFormation` trap glyphs fire visible AoE bolts against approaching Wave 1–3 siege captains turn-by-turn inside the Sect entrance courtyard
+- [ ] **Physical Artifact Spirit Companions & Multi-Stage Aged Wine Cellars**: Spawn an embodied `natal_fabao` entity onto local dungeon tiles as an orbiting companion sprite during `ProjectArtifactSpiritAvatar`, and increase `aged_spirit_wine` Qi potency dynamically with `GameTime` burial age
+
+### V5.6 — Five-Element Cauldron Synergies, Steam-Fog FOV & Spirit-Ice Crisis Wakeups
+- [ ] **Alchemy Cauldron Elemental Synergy Table**: Let multi-slot ingredient combinations (e.g., Wood herb + Water essence + Fire Beast Core) synthesize bespoke Five-Element custom pills with persistent recipe discovery notebooks
+- [ ] **True-Sight Obstruction on `SteamFog` Tiles**: Hook `SurfaceKind::SteamFog` directly into `fov::compute_fov` opacity checks so billowing steam shields rogues from ranged Sword Qi locks in tight corridors
+- [ ] **Live Heir Crisis Wakeup During Spirit-Ice Entombment**: Interrupt multi-decade `EntombInSpiritIce` hibernation automatically if an heir or Clan Spirit Tablet sends an ancestral blood-distress signal during a Sect Siege
+
+### V5.7 — Local-Grid Yao-King Heralds, Atlas Divination Omen Pins & Ten-Hall Diyu Map
+- [ ] **Visible Local-Grid Herald & Roaming Yao-King Arena**: Spawn a physical multi-tile Yao-King Herald mini-boss and roving beast packs onto the active local chunk whenever a province enters `beast_tide_active`
+- [ ] **Hexagram Divination Omen Pinning on World Atlas**: Render predicted Heavenfall Meteor impact coordinates and Mirage City mist circles directly as pulsing glyph pins on `PanelKind::WorldAtlas`
+- [ ] **Dedicated Ten-Hall *Diyu* Ghost Floor Map**: Turn `DescendYellowSpringsSoulRescue` into a navigable multi-room Underworld floor tileset (Naihe Bridge, Three-Lives Stone, Yama's Ledger Hall) with Ox-Head & Horse-Face Wardens and Hell-Judge dialogue
+
+### V5.8 — Physical Yaochi Vault Heist, Past-Life Technique Unlocks & Cross-World Faith Decrees
+- [ ] **Physical Yaochi Peach Orchard & Laoshan Pill Furnace Steal Encounter**: Let `StagePeachAndPillVaultHeist` transition into a stealth/rush raid map on `empyrean_court_capital` where players dodge Celestial Marshals while stuffing immortal peaches before alarm bells chime
+- [ ] **Awakened Past-Life Technique Slot Unlocks on Reincarnation**: Automatically restore 1 lost signature Dao technique (`CustomArtsRegistry` / previous cycle spell) whenever `awakened_memory_pct` crosses `50%` and `100%` during Foundation/Golden Core breakthroughs
+- [ ] **Cross-World Faith Decree Broadcasting**: Let a crowned Celestial Emperor toggle Lower-World Shrine taxation or Miracle Rain edicts that visibly change NPC goodwill across stored mortal settlements upon descending through the Astral Gate
