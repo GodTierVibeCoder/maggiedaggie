@@ -26,15 +26,16 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
         Some(p) => {
             let (hp, max) = p.health.unwrap_or((0, 0));
             let sect_tag = if game.sim.is_sect_mode() {
-                " [SECT COMMANDER]"
+                " [SECT COMMANDER]".to_string()
             } else if game.sim.in_overworld_map() {
+                let (ow_w, ow_h) = game.sim.world_state().ow_dims();
                 if game.sim.sword_flight_active() {
-                    " [OVERWORLD 80x50] [SWORD-FLIGHT]"
+                    format!(" [OVERWORLD {ow_w}x{ow_h}] [SWORD-FLIGHT]")
                 } else {
-                    " [OVERWORLD 80x50]"
+                    format!(" [OVERWORLD {ow_w}x{ow_h}]")
                 }
             } else {
-                ""
+                String::new()
             };
             let species_tag = game.sim.non_human_state().map_or_else(String::new, |st| {
                 let disguised = sim_core::species::is_socially_disguised(game.sim.world(), p.entity);

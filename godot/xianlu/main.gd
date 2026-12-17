@@ -97,6 +97,8 @@ func _ready() -> void:
 			load_save = true
 		elif arg == "--profile":
 			open_profile = true
+		elif arg == "--atlas":
+			action_arg = "world_atlas"
 		elif arg.begins_with("--profile-tab="):
 			profile_tab_arg = int(arg.trim_prefix("--profile-tab="))
 		elif arg == "--profile-tab" and idx + 1 < args.size():

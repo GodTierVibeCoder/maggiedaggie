@@ -1187,7 +1187,17 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 entries.push(MenuItem::new("Enter local area here (>)", MenuCommand::EnterLocalTile));
                 entries.push(MenuItem::new("Toggle Sword-Flight", MenuCommand::ToggleSwordFlight));
             } else if cur_floor == 0 && !ws.grid.is_empty() {
-                entries.push(MenuItem::new("Step onto 80x50 Overworld Map", MenuCommand::EnterOverworld));
+                entries.push(MenuItem::new(
+                    format!("Step onto {}x{} Overworld Map", ws.grid.width(), ws.grid.height()),
+                    MenuCommand::EnterOverworld,
+                ));
+            }
+            entries.push(MenuItem::new("Open Continental World Atlas (Shift+M)", MenuCommand::OpenWorldAtlas));
+            for s in ws.sites.iter().filter(|s| s.discovered && s.procedural_tag.as_deref() == Some("provincial_teleport_array")) {
+                entries.push(MenuItem::new(
+                    short_label(&format!("Teleport Array -> {} [{},{}]", s.name, s.x, s.y), 54),
+                    MenuCommand::TravelProvincialArray(s.id),
+                ));
             }
             for s in ws.sites.iter().filter(|s| s.discovered) {
                 let dist = ((cur.0 - s.x).abs().max((cur.1 - s.y).abs()) / 3).max(1);
@@ -1213,6 +1223,19 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(ContextMenu::new(None, None, entries));
         }
+        MenuCommand::OpenWorldAtlas => {
+            ui.mode = InputMode::Modal(PanelKind::WorldAtlas);
+            ui.menu = None;
+        }
+        MenuCommand::TravelProvincialArray(site_id) => match game.sim.travel_provincial_array(site_id) {
+            Ok(msg) => {
+                game.outcome = game.sim.advance_until_input();
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
         MenuCommand::TravelSite(site_id) => match game.sim.travel_to_site(site_id) {
             Ok(msg) => {
                 game.outcome = game.sim.advance_until_input();

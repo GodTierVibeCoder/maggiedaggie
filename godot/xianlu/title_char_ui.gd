@@ -51,6 +51,7 @@ var char_trait2_opt: OptionButton
 var char_phys_opt: OptionButton
 var char_mode_opt: OptionButton
 var char_death_opt: OptionButton
+var char_continent_opt: OptionButton
 var char_seed_edit: LineEdit
 var char_roll_face_btn: Button
 var char_roll_all_btn: Button
@@ -408,6 +409,12 @@ func _build_char_create_screen() -> void:
 	char_death_opt.item_selected.connect(func(_i: int) -> void: update_char_preview())
 	mode_row.add_child(char_death_opt)
 
+	var world_row := _make_form_row(form, "Continent Size:")
+	char_continent_opt = OptionButton.new()
+	char_continent_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	char_continent_opt.item_selected.connect(func(_i: int) -> void: update_char_preview())
+	world_row.add_child(char_continent_opt)
+
 	var seed_row := _make_form_row(form, "World Seed:")
 	char_seed_edit = LineEdit.new()
 	char_seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -621,6 +628,12 @@ func populate_options() -> void:
 	for p in char_options_data.get("physiques", []):
 		char_phys_opt.add_item("%s (%s)" % [str(p.name), str(p.kind).capitalize()])
 
+	char_continent_opt.clear()
+	for cs in char_options_data.get("continent_sizes", []):
+		char_continent_opt.add_item(str(cs.label))
+	if char_continent_opt.item_count > 1:
+		char_continent_opt.selected = 1
+
 	_refresh_trait2_choices()
 	_rebuild_portrait_studio()
 	_on_scenario_selected()
@@ -799,8 +812,12 @@ func _collect_char_spec() -> Dictionary:
 		else:
 			part_ids.append("")
 
+	var sizes: Array = char_options_data.get("continent_sizes", [])
+	var sz_id := str(sizes[char_continent_opt.selected].id) if char_continent_opt.selected >= 0 and char_continent_opt.selected < sizes.size() else "continental"
+
 	return {
 		"seed": wseed,
+		"continent_size": sz_id,
 		"scenario": sc_id,
 		"species": sp_id,
 		"unbound_sandbox": char_sandbox_chk.button_pressed,
@@ -904,6 +921,10 @@ func _update_char_summary() -> void:
 	elif char_phys_opt.selected - 2 >= 0 and char_phys_opt.selected - 2 < phys_list.size():
 		var p: Dictionary = phys_list[char_phys_opt.selected - 2]
 		lines.append("Physique: %s — %s" % [str(p.name), str(p.description)])
+
+	var sizes: Array = char_options_data.get("continent_sizes", [])
+	if char_continent_opt.selected >= 0 and char_continent_opt.selected < sizes.size():
+		lines.append("World Scale: %s" % str(sizes[char_continent_opt.selected].label))
 
 	char_summary_lbl.text = "\n".join(lines)
 

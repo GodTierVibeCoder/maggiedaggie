@@ -1183,3 +1183,31 @@ palette_index = 22
 weight = 0.2
 value = 95
 material = "spirit_fungus"
+
+# --- V3.2 Overland Skiffs & Mount Bridles -------------------------------------
+
+[[item]]
+id = "folding_spirit_skiff"
+name = "folding cypress spirit-skiff"
+sprite = "folding_spirit_skiff"
+description = "A rune-carved pocket skiff that unfolds onto water, letting you sail rivers and the Eastern Dragon-Sea without Sword-Flight."
+category = "tool"
+grade = "spirit"
+glyph = "="
+palette_index = 30
+weight = 1.8
+value = 85
+material = "wood"
+
+[[item]]
+id = "wind_steed_bridle"
+name = "wind-steed bridle"
+sprite = "wind_steed_bridle"
+description = "A silver-belled courier bridle that summons a swift steppe steed across overland trails (-45% travel time)."
+category = "trinket"
+grade = "spirit"
+glyph = "~"
+palette_index = 29
+weight = 0.8
+value = 110
+material = "leather"

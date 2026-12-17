@@ -25,6 +25,7 @@ pub enum PanelKind {
     ModReport,
     Controls,
     NemesisBoard,
+    WorldAtlas,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -202,6 +203,8 @@ pub enum MenuCommand {
     SculptVisage,
     UnmaskHorrify,
     WashSpiritSpring,
+    TravelProvincialArray(u16),
+    OpenWorldAtlas,
     Close,
 }
 

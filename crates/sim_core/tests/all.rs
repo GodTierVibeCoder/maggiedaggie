@@ -66,6 +66,8 @@ mod v2_8_species_scenarios_tutorial;
 mod v2_9_court_corruption_and_overworld_art;
 #[path = "suite/v3_1_visuals_and_persona.rs"]
 mod v3_1_visuals_and_persona;
+#[path = "suite/v3_2_continental_overworld.rs"]
+mod v3_2_continental_overworld;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

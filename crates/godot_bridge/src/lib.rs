@@ -563,6 +563,21 @@ impl XianluSim {
         }
         d.set("color_counts", cc);
         d.set("color_swatches", swatches);
+        let mut sizes_arr = Array::new();
+        for cs in [
+            sim_core::worldgen::ContinentSize::Compact,
+            sim_core::worldgen::ContinentSize::Continental,
+            sim_core::worldgen::ContinentSize::Grand,
+        ] {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(cs.id()));
+            item.set("label", GString::from(cs.label()));
+            let (sw, sh) = cs.dimensions();
+            item.set("width", sw as i64);
+            item.set("height", sh as i64);
+            sizes_arr.push(&item);
+        }
+        d.set("continent_sizes", sizes_arr);
         d
     }
 
@@ -821,6 +836,7 @@ impl XianluSim {
         let permadeath = dict_bool(&spec, "permadeath", false);
         let sect_mode = dict_bool(&spec, "sect_mode", false);
         let load_quicksave = dict_bool(&spec, "load_quicksave", false);
+        let continent_size = sim_core::worldgen::ContinentSize::from_id(&dict_str(&spec, "continent_size"));
 
         let custom_char = if load_quicksave {
             None
@@ -844,6 +860,7 @@ impl XianluSim {
             protagonist: "wanderer".to_string(),
             sect_mode,
             character: custom_char,
+            continent_size,
         };
         let save_path = default_save_path(Path::new(&mods_str));
         match Frontend::from_preloaded(
@@ -1478,5 +1495,289 @@ impl XianluSim {
             },
         };
         GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
+    }
+
+    #[func]
+    fn world_atlas_data(&mut self, overlay_mode: i32) -> Dictionary {
+        use sim_core::worldgen::{ClimateProvince, OverworldTerrain};
+        use sim_core::world_sim::SiteKind;
+        let mut d = Dictionary::new();
+        let Some(fe) = self.fe.as_ref() else { return d };
+        let sim = &fe.game.sim;
+        let ws = sim.world_state();
+        let (w, h) = (ws.grid.width(), ws.grid.height());
+        if w <= 0 || h <= 0 {
+            return d;
+        }
+        let (px, py) = ws.player_overworld_pos();
+        let cur_prov = ws.grid.province_at(px, py);
+        let cur_ter = ws.grid.get(px, py);
+        let has_skiff = sim.player_has_skiff();
+        let has_mount = sim.player_has_mount();
+
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let t = ws.grid.get(x, y);
+                let prov = ws.grid.province_at(x, y);
+                let mut col: [u8; 3] = match overlay_mode {
+                    1 => {
+                        // Faction territory overlay (nearest discovered site within 24 tiles).
+                        let mut best_d2 = 24 * 24 + 1;
+                        let mut fac = "";
+                        for s in &ws.sites {
+                            let d2 = (x - s.x) * (x - s.x) + (y - s.y) * (y - s.y);
+                            if d2 < best_d2 {
+                                best_d2 = d2;
+                                fac = s.faction.as_str();
+                            }
+                        }
+                        let base = match t {
+                            OverworldTerrain::River | OverworldTerrain::DeepWater => [26u8, 62, 98],
+                            OverworldTerrain::HighPeaks | OverworldTerrain::SnowPeaks => [120, 128, 136],
+                            _ => match fac {
+                                "azure_sword_sect" => [72, 134, 198],
+                                "crimson_lotus_cult" => [182, 66, 74],
+                                "iron_palm_league" => [184, 126, 62],
+                                "imperial_court" => [146, 98, 186],
+                                "jade_merchant_guild" => [72, 168, 118],
+                                "player_sect" => [226, 196, 86],
+                                _ => [64, 72, 70],
+                            },
+                        };
+                        if fac.is_empty() || matches!(t, OverworldTerrain::River | OverworldTerrain::DeepWater) {
+                            base
+                        } else {
+                            let fade = ((best_d2 as f32).sqrt() / 24.0).clamp(0.0, 0.7);
+                            [
+                                (base[0] as f32 * (1.0 - fade * 0.45)) as u8,
+                                (base[1] as f32 * (1.0 - fade * 0.45)) as u8,
+                                (base[2] as f32 * (1.0 - fade * 0.45)) as u8,
+                            ]
+                        }
+                    }
+                    2 => {
+                        // Spirit-vein density heat map.
+                        let mut vein = match prov {
+                            ClimateProvince::CentralJadePlains | ClimateProvince::SunderedHeavenfallBadlands => 35i32,
+                            ClimateProvince::NorthernFrozenPeaks | ClimateProvince::EasternDragonSea => 25,
+                            _ => 18,
+                        };
+                        if t == OverworldTerrain::SpiritValley {
+                            vein += 65;
+                        } else if t == OverworldTerrain::Road {
+                            vein += 12;
+                        } else if t == OverworldTerrain::DeepWater {
+                            vein = 12;
+                        }
+                        for &(dx, dy, _) in &ws.dongfu_parcels {
+                            let md = (x - dx).abs().max((y - dy).abs());
+                            if md < 10 {
+                                vein += (10 - md) * 5;
+                            }
+                        }
+                        for s in ws.sites.iter().filter(|s| s.kind == SiteKind::SecretRealm) {
+                            let md = (x - s.x).abs().max((y - s.y).abs());
+                            if md < 12 {
+                                vein += (12 - md) * 4;
+                            }
+                        }
+                        let heat = vein.clamp(0, 100) as f32 / 100.0;
+                        [
+                            (22.0 + heat * 96.0) as u8,
+                            (34.0 + heat * 192.0) as u8,
+                            (48.0 + heat * 176.0) as u8,
+                        ]
+                    }
+                    3 => {
+                        // Landmarks, Teleport Arrays & Exploration fog.
+                        let explored_row = ws.overworld_explored.get(y as usize);
+                        let seen = explored_row
+                            .and_then(|r| r.as_bytes().get(x as usize))
+                            .is_some_and(|&b| b == b'#');
+                        let pcol = prov.atlas_rgba();
+                        let base = match t {
+                            OverworldTerrain::DeepWater => [26u8, 66, 108],
+                            OverworldTerrain::River => [46, 104, 152],
+                            OverworldTerrain::Road => [186, 156, 98],
+                            OverworldTerrain::HighPeaks | OverworldTerrain::SnowPeaks => [182, 192, 204],
+                            OverworldTerrain::SpiritValley => [78, 212, 184],
+                            _ => [pcol[0], pcol[1], pcol[2]],
+                        };
+                        if seen {
+                            base
+                        } else {
+                            [base[0] / 3, base[1] / 3, base[2] / 3]
+                        }
+                    }
+                    _ => {
+                        // Terrain & 6 Macro-Provinces.
+                        let pcol = prov.atlas_rgba();
+                        match t {
+                            OverworldTerrain::DeepWater => [24u8, 68, 114],
+                            OverworldTerrain::River => [52, 124, 178],
+                            OverworldTerrain::Road => [198, 168, 108],
+                            OverworldTerrain::SpiritValley => [78, 218, 192],
+                            OverworldTerrain::SnowPeaks => [226, 236, 246],
+                            OverworldTerrain::HighPeaks => [146, 152, 162],
+                            OverworldTerrain::Hills => [
+                                ((pcol[0] as u16 + 116) / 2) as u8,
+                                ((pcol[1] as u16 + 112) / 2) as u8,
+                                ((pcol[2] as u16 + 96) / 2) as u8,
+                            ],
+                            OverworldTerrain::BambooForest => [
+                                (pcol[0] as f32 * 0.65) as u8,
+                                ((pcol[1] as u16 + 128) / 2) as u8,
+                                (pcol[2] as f32 * 0.72) as u8,
+                            ],
+                            OverworldTerrain::SpiritMarsh => [
+                                (pcol[0] as f32 * 0.72) as u8,
+                                ((pcol[1] as u16 + 98) / 2) as u8,
+                                ((pcol[2] as u16 + 124) / 2) as u8,
+                            ],
+                            OverworldTerrain::Plains => [pcol[0], pcol[1], pcol[2]],
+                        }
+                    }
+                };
+                if !ws.dongfu_parcels.is_empty() && ws.dongfu_parcels.iter().any(|&(dx, dy, _)| dx == x && dy == y) {
+                    col = [242, 206, 92];
+                }
+                let idx = ((y * w + x) * 4) as usize;
+                rgba[idx] = col[0];
+                rgba[idx + 1] = col[1];
+                rgba[idx + 2] = col[2];
+                rgba[idx + 3] = 255;
+            }
+        }
+
+        let mut paint_marker = |mx: i32, my: i32, rad: i32, col: [u8; 3]| {
+            for dy in -rad..=rad {
+                for dx in -rad..=rad {
+                    let (nx, ny) = (mx + dx, my + dy);
+                    if (0..w).contains(&nx) && (0..h).contains(&ny) {
+                        let k = ((ny * w + nx) * 4) as usize;
+                        rgba[k] = col[0];
+                        rgba[k + 1] = col[1];
+                        rgba[k + 2] = col[2];
+                        rgba[k + 3] = 255;
+                    }
+                }
+            }
+        };
+
+        let mut sites_arr = Array::new();
+        for s in &ws.sites {
+            if !s.discovered && overlay_mode != 2 {
+                continue;
+            }
+            if s.discovered {
+                let is_array = s.procedural_tag.as_deref() == Some("provincial_teleport_array");
+                let scol = if is_array {
+                    [255, 224, 96]
+                } else {
+                    match s.kind {
+                        SiteKind::Village => [236, 226, 178],
+                        SiteKind::MarketTown => [246, 198, 92],
+                        SiteKind::Sect => [116, 204, 248],
+                        SiteKind::BanditFortress => [228, 86, 86],
+                        SiteKind::SecretRealm => [198, 132, 248],
+                        SiteKind::Wilds => [146, 222, 146],
+                    }
+                };
+                paint_marker(s.x, s.y, 1, scol);
+                let mut sd = Dictionary::new();
+                sd.set("id", s.id as i64);
+                sd.set("name", GString::from(s.name.as_str()));
+                sd.set("kind", GString::from(s.kind.label()));
+                sd.set("tag", GString::from(s.procedural_tag.as_deref().unwrap_or("")));
+                sd.set("x", s.x as i64);
+                sd.set("y", s.y as i64);
+                sd.set("faction", GString::from(s.faction.as_str()));
+                sd.set("cleared", s.cleared);
+                sd.set("province", GString::from(ws.grid.province_at(s.x, s.y).name()));
+                sites_arr.push(&sd);
+            }
+        }
+        paint_marker(px, py, 1, [255, 64, 64]);
+        let pidx = ((py.clamp(0, h - 1) * w + px.clamp(0, w - 1)) * 4) as usize;
+        rgba[pidx] = 255;
+        rgba[pidx + 1] = 255;
+        rgba[pidx + 2] = 255;
+
+        d.set("width", w as i64);
+        d.set("height", h as i64);
+        d.set("rgba", PackedByteArray::from(rgba.as_slice()));
+        d.set("player_x", px as i64);
+        d.set("player_y", py as i64);
+        d.set("province", GString::from(cur_prov.name()));
+        d.set("terrain", GString::from(cur_ter.label()));
+        d.set("has_skiff", has_skiff);
+        d.set("has_mount", has_mount);
+        d.set("sword_flight", ws.sword_flight);
+        d.set("in_overworld", sim.in_overworld_map());
+        d.set("sites", sites_arr);
+        d
+    }
+
+    #[func]
+    fn atlas_tile_info(&self, tx: i32, ty: i32) -> GString {
+        let Some(fe) = self.fe.as_ref() else { return GString::new() };
+        let ws = fe.game.sim.world_state();
+        let (w, h) = (ws.grid.width(), ws.grid.height());
+        if tx < 0 || ty < 0 || tx >= w || ty >= h {
+            return GString::new();
+        }
+        let prov = ws.grid.province_at(tx, ty);
+        let ter = ws.grid.get(tx, ty);
+        let site_note = ws
+            .sites
+            .iter()
+            .filter(|s| s.discovered && (s.x - tx).abs().max((s.y - ty).abs()) <= 2)
+            .min_by_key(|s| (s.x - tx).abs() + (s.y - ty).abs())
+            .map_or(String::new(), |s| format!(" · {} [{}]", s.name, s.kind.label()));
+        let s = format!("[{tx},{ty}] {} · {}{site_note}", prov.name(), ter.label());
+        GString::from(s.as_str())
+    }
+
+    #[func]
+    fn atlas_travel_to(&mut self, tx: i32, ty: i32) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("No active game.");
+        };
+        if !fe.game.sim.in_overworld_map()
+            && let Err(e) = fe.game.sim.enter_overworld()
+        {
+            return GString::from(e.as_str());
+        }
+        let (w, h) = fe.game.sim.world_state().ow_dims();
+        let goal = GridPos::new(tx.clamp(1, (w - 2).max(1)), ty.clamp(1, (h - 2).max(1)));
+        fe.game.sim.submit(sim_core::Action::TravelTo(goal));
+        fe.game.outcome = fe.game.sim.advance_until_input();
+        fe.ui.mode = frontend::ui::InputMode::Normal;
+        fe.game.generation += 1;
+        fe.game.revision += 1;
+        fe.ui.revision += 1;
+        let (px, py) = fe.game.sim.world_state().player_overworld_pos();
+        let prov = fe.game.sim.world_state().grid.province_at(px, py).name();
+        let msg = format!("Arrived at [{px},{py}] ({prov}). Press '>' to enter local tile.");
+        GString::from(msg.as_str())
+    }
+
+    #[func]
+    fn atlas_teleport_array(&mut self, site_id: i64) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("No active game.");
+        };
+        match fe.game.sim.travel_provincial_array(site_id as u16) {
+            Ok(msg) => {
+                fe.game.outcome = fe.game.sim.advance_until_input();
+                fe.ui.mode = frontend::ui::InputMode::Normal;
+                fe.game.generation += 1;
+                fe.game.revision += 1;
+                fe.ui.revision += 1;
+                GString::from(msg.as_str())
+            }
+            Err(e) => GString::from(e.as_str()),
+        }
     }
 }

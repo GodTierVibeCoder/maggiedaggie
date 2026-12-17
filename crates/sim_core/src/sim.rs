@@ -143,11 +143,21 @@ pub struct WorldConfig {
     /// Optional protagonist customisation applied deterministically after spawning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub character: Option<CharacterSpec>,
+    /// Continental overworld dimensions preset (`Compact` 80x50, `Continental` 220x140 default, `Grand` 300x180).
+    #[serde(default)]
+    pub continent_size: crate::worldgen::ContinentSize,
 }
 
 impl Default for WorldConfig {
     fn default() -> Self {
-        Self { seed: 0, biome: None, protagonist: "wanderer".to_string(), sect_mode: false, character: None }
+        Self {
+            seed: 0,
+            biome: None,
+            protagonist: "wanderer".to_string(),
+            sect_mode: false,
+            character: None,
+            continent_size: crate::worldgen::ContinentSize::Continental,
+        }
     }
 }
 
@@ -296,6 +306,17 @@ impl Simulation {
             crate::mapgen::carve_surface_edge_trails(&mut layout.map);
         }
         let mut sim = Self::with_map(content, config.seed, &biome.id, layout.map.clone())?;
+        if config.continent_size != crate::worldgen::ContinentSize::Continental {
+            let zname = sim.zone_name().to_string();
+            let ws = crate::world_sim::WorldState::seeded_with_size(
+                config.seed,
+                &biome.id,
+                &zname,
+                sim.content(),
+                config.continent_size,
+            );
+            sim.world.insert_resource(ws);
+        }
         sim.world.resource_mut::<crate::world_sim::WorldState>().overland_active = true;
         crate::nemesis::seed_board(&mut sim.world);
         let mut zone_names = vec![sim.zone_name().to_string(); biomes.len()];
@@ -1206,8 +1227,8 @@ impl Simulation {
                     self.change_floor(traveller, delta);
                 }
             }
-            if let Some((dx, dy, _from_pos)) = self.world.resource_mut::<crate::world_sim::PendingOverlandStep>().0.take() {
-                match self.enter_overworld_with_step(dx, dy, false) {
+            if let Some((dx, dy, from_pos)) = self.world.resource_mut::<crate::world_sim::PendingOverlandStep>().0.take() {
+                match self.step_overland(dx, dy, Some(from_pos), false) {
                     Ok(_) => self.world.resource_mut::<TurnOutcome>().spent = true,
                     Err(msg) => {
                         let tick = self.world.resource::<GameTime>().ticks;

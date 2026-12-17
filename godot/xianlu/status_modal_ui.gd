@@ -78,6 +78,23 @@ var modal_close_btn: Button
 var last_modal_title := ""
 var title_modal_kind := ""
 
+var world_atlas_panel: PanelContainer
+var world_atlas_title: Label
+var world_atlas_close_btn: Button
+var world_atlas_tab_btns: Array[Button] = []
+var world_atlas_zoom_btns: Array[Button] = []
+var world_atlas_scroll: ScrollContainer
+var world_atlas_tex: TextureRect
+var _world_atlas_cache := []
+var world_atlas_info_lbl: Label
+var world_atlas_footer_lbl: Label
+var world_atlas_arrays_box: VBoxContainer
+var world_atlas_overlay_mode := 0
+var world_atlas_zoom := 1
+var _world_atlas_w := 220
+var _world_atlas_h := 140
+var _world_atlas_btns_list: Array[Button] = []
+
 var _theme
 var _callbacks := {}
 
@@ -194,6 +211,11 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	atlas_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	atlas_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	atlas_rect.custom_minimum_size = Vector2(198, 108)
+	atlas_rect.mouse_filter = Control.MOUSE_FILTER_STOP
+	atlas_rect.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_callbacks.toolbar_action.call("world_atlas")
+	)
 	avbox.add_child(atlas_rect)
 	atlas_loc_lbl = theme.make_label(11)
 	avbox.add_child(atlas_loc_lbl)
@@ -261,6 +283,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		["Status (f)", "profile", false],
 		["Clan (t)", "family", false],
 		["Map (Tab)", "overworld", false],
+		["Atlas (M)", "world_atlas", true],
 		["Sect (F6)", "sect", false],
 		["Court (])", "court", false],
 		["Logs (F7)", "chronicles", false],
@@ -451,6 +474,8 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	modal_footer = theme.make_label(13)
 	mvbox.add_child(modal_footer)
 
+	_build_world_atlas_modal(theme)
+
 
 func set_gameplay_visible(vis: bool) -> void:
 	top_panel.visible = vis
@@ -462,6 +487,8 @@ func set_gameplay_visible(vis: bool) -> void:
 		inv_panel.visible = false
 		profile_panel.visible = false
 		end_panel.visible = false
+		if world_atlas_panel != null:
+			world_atlas_panel.visible = false
 
 
 func set_toolbar_visible(vis: bool) -> void:
@@ -816,8 +843,17 @@ func _refresh_end_screen(bg_col: Color, text_col: Color, dim_col: Color) -> void
 func display_modal_dict(m: Dictionary) -> void:
 	if not bool(m.get("active", false)):
 		modal_panel.visible = false
+		if world_atlas_panel != null:
+			world_atlas_panel.visible = false
 		last_modal_title = ""
 		return
+	var title_s := str(m.get("title", ""))
+	if title_s.begins_with("Continental World Atlas") and world_atlas_panel != null:
+		modal_panel.visible = false
+		_refresh_world_atlas_modal(title_s)
+		return
+	if world_atlas_panel != null:
+		world_atlas_panel.visible = false
 	modal_panel.visible = true
 	var hi_col: Color = _theme.role("ui_highlight")
 	var text_col: Color = _theme.role("ui_text")
@@ -827,7 +863,6 @@ func display_modal_dict(m: Dictionary) -> void:
 	var panel_col: Color = _theme.role("ui_panel")
 	_theme.set_panel_bg(modal_panel, bg_col, hi_col)
 	_theme.restyle_button(modal_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false)
-	var title_s := str(m.get("title", ""))
 	if title_s != last_modal_title:
 		last_modal_title = title_s
 		modal_scroll.scroll_vertical = 0
@@ -844,3 +879,183 @@ func display_modal_dict(m: Dictionary) -> void:
 	modal_footer.text = str(m.get("footer", ""))
 	modal_footer.add_theme_font_size_override("font_size", _theme.scaled_font(13))
 	modal_footer.add_theme_color_override("font_color", dim_col)
+
+
+func _build_world_atlas_modal(theme) -> void:
+	world_atlas_panel = theme.make_panel(12, true)
+	world_atlas_panel.visible = false
+	world_atlas_panel.anchor_left = 0.04
+	world_atlas_panel.anchor_right = 0.96
+	world_atlas_panel.anchor_top = 0.06
+	world_atlas_panel.anchor_bottom = 0.94
+	add_child(world_atlas_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 6)
+	world_atlas_panel.add_child(vbox)
+
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 6)
+	vbox.add_child(hdr)
+	world_atlas_title = theme.make_label(20)
+	world_atlas_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(world_atlas_title)
+
+	var tabs := ["Terrain & Provinces", "Faction Territory", "Spirit-Vein Density", "Landmarks & Fog"]
+	for i in tabs.size():
+		var tidx := i
+		var b: Button = theme.make_button(tabs[i], 12, i == 0)
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func() -> void:
+			world_atlas_overlay_mode = tidx
+			_refresh_world_atlas_modal(world_atlas_title.text)
+		)
+		hdr.add_child(b)
+		world_atlas_tab_btns.append(b)
+
+	for zi in [1, 2, 3]:
+		var zval: int = zi
+		var zb: Button = theme.make_button("%dx" % zval, 12, zval == 1)
+		zb.focus_mode = Control.FOCUS_NONE
+		zb.pressed.connect(func() -> void:
+			world_atlas_zoom = zval
+			_refresh_world_atlas_modal(world_atlas_title.text)
+		)
+		hdr.add_child(zb)
+		world_atlas_zoom_btns.append(zb)
+
+	world_atlas_close_btn = theme.make_button("Close (Esc)", 12, false)
+	world_atlas_close_btn.focus_mode = Control.FOCUS_NONE
+	world_atlas_close_btn.pressed.connect(func() -> void:
+		if sim != null:
+			sim.trigger_ui_action("world_atlas")
+	)
+	hdr.add_child(world_atlas_close_btn)
+
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 10)
+	vbox.add_child(body)
+
+	world_atlas_scroll = ScrollContainer.new()
+	world_atlas_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	world_atlas_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(world_atlas_scroll)
+
+	world_atlas_tex = TextureRect.new()
+	world_atlas_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	world_atlas_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	world_atlas_tex.mouse_filter = Control.MOUSE_FILTER_STOP
+	world_atlas_tex.gui_input.connect(_on_world_atlas_input)
+	world_atlas_scroll.add_child(world_atlas_tex)
+
+	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(270, 0)
+	side.add_theme_constant_override("separation", 6)
+	body.add_child(side)
+
+	world_atlas_info_lbl = theme.make_label(13)
+	side.add_child(world_atlas_info_lbl)
+
+	var arr_hdr: Label = theme.make_label(13)
+	arr_hdr.text = "Provincial Teleport Arrays & Major Sites:"
+	side.add_child(arr_hdr)
+
+	var arr_scroll := ScrollContainer.new()
+	arr_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(arr_scroll)
+	world_atlas_arrays_box = VBoxContainer.new()
+	world_atlas_arrays_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	world_atlas_arrays_box.add_theme_constant_override("separation", 4)
+	arr_scroll.add_child(world_atlas_arrays_box)
+
+	world_atlas_footer_lbl = theme.make_label(13)
+	vbox.add_child(world_atlas_footer_lbl)
+
+
+func _atlas_coords_from_pos(pos: Vector2) -> Vector2i:
+	var sz := world_atlas_tex.size
+	if sz.x <= 0.0 or sz.y <= 0.0:
+		return Vector2i(-1, -1)
+	var tx := clampi(int(floor(pos.x * float(_world_atlas_w) / sz.x)), 0, _world_atlas_w - 1)
+	var ty := clampi(int(floor(pos.y * float(_world_atlas_h) / sz.y)), 0, _world_atlas_h - 1)
+	return Vector2i(tx, ty)
+
+
+func _on_world_atlas_input(ev: InputEvent) -> void:
+	if sim == null:
+		return
+	if ev is InputEventMouseMotion:
+		var tc := _atlas_coords_from_pos(ev.position)
+		if tc.x >= 0:
+			world_atlas_footer_lbl.text = sim.atlas_tile_info(tc.x, tc.y) + "   |   Left-click map to travel here"
+	elif ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		var tc := _atlas_coords_from_pos(ev.position)
+		if tc.x >= 0:
+			world_atlas_footer_lbl.text = sim.atlas_travel_to(tc.x, tc.y)
+
+
+func _refresh_world_atlas_modal(title_s: String) -> void:
+	if sim == null:
+		return
+	world_atlas_panel.visible = true
+	var hi_col: Color = _theme.role("ui_highlight")
+	var text_col: Color = _theme.role("ui_text")
+	var dim_col: Color = _theme.role("ui_text_dim")
+	var bg_col: Color = _theme.role("ui_background")
+	bg_col.a = 0.96
+	var panel_col: Color = _theme.role("ui_panel")
+	_theme.set_panel_bg(world_atlas_panel, bg_col, hi_col)
+	world_atlas_title.text = title_s
+	world_atlas_title.add_theme_color_override("font_color", hi_col)
+	_theme.restyle_button(world_atlas_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
+	for i in world_atlas_tab_btns.size():
+		_theme.restyle_button(world_atlas_tab_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, i == world_atlas_overlay_mode, 12)
+	for i in world_atlas_zoom_btns.size():
+		_theme.restyle_button(world_atlas_zoom_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, (i + 1) == world_atlas_zoom, 12)
+
+	var d: Dictionary = sim.world_atlas_data(world_atlas_overlay_mode)
+	if not d.has("width"):
+		return
+	_world_atlas_w = int(d.width)
+	_world_atlas_h = int(d.height)
+	_theme.update_rgba_texture(world_atlas_tex, _world_atlas_cache, _world_atlas_w, _world_atlas_h, d.rgba)
+	world_atlas_tex.custom_minimum_size = Vector2(_world_atlas_w * 3 * world_atlas_zoom, _world_atlas_h * 3 * world_atlas_zoom)
+
+	world_atlas_info_lbl.text = (
+		"Pos: [%d,%d] · %dx%d\nProvince: %s\nTerrain: %s\nSkiff: %s | Mount: %s\nSword-Flight: %s" % [
+			int(d.player_x), int(d.player_y), _world_atlas_w, _world_atlas_h,
+			str(d.province), str(d.terrain),
+			"Ready" if bool(d.has_skiff) else "None",
+			"Ready (-45%)" if bool(d.has_mount) else "None",
+			"Active" if bool(d.sword_flight) else "Off",
+		]
+	)
+	world_atlas_info_lbl.add_theme_color_override("font_color", text_col)
+	world_atlas_footer_lbl.add_theme_color_override("font_color", hi_col)
+	if world_atlas_footer_lbl.text == "":
+		world_atlas_footer_lbl.text = "Hover over the map to inspect climate provinces, or click anywhere to chart overland travel."
+
+	for c in world_atlas_arrays_box.get_children():
+		c.queue_free()
+	var sites: Array = d.get("sites", [])
+	var shown := 0
+	for s in sites:
+		var is_array := str(s.get("tag", "")) == "provincial_teleport_array"
+		if is_array or shown < 10:
+			var prefix := "[ARRAY] " if is_array else ""
+			var btn: Button = _theme.make_button("%s%s [%d,%d]" % [prefix, str(s.name), int(s.x), int(s.y)], 11, is_array)
+			btn.focus_mode = Control.FOCUS_NONE
+			var sid := int(s.id)
+			var sx := int(s.x)
+			var sy := int(s.y)
+			btn.pressed.connect(func() -> void:
+				if is_array:
+					world_atlas_footer_lbl.text = sim.atlas_teleport_array(sid)
+				else:
+					world_atlas_footer_lbl.text = sim.atlas_travel_to(sx, sy)
+			)
+			_theme.restyle_button(btn, bg_col, panel_col, hi_col, text_col, dim_col, is_array, 11)
+			world_atlas_arrays_box.add_child(btn)
+			shown += 1

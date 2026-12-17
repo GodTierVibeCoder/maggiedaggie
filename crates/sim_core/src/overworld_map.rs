@@ -11,7 +11,7 @@ use crate::sim::{ActiveBiome, Simulation, ZoneName};
 use crate::surfaces::{SurfaceKind, SurfaceMap};
 use crate::systems::{GameTime, PlayerVision, TICKS_PER_DAY, capitalize, push_log};
 use crate::world_sim::{OverworldSite, SiteSnapshot, WorldState, tick_world_sim};
-use crate::worldgen::{OVERWORLD_H, OVERWORLD_W, OverworldGrid, OverworldTerrain};
+use crate::worldgen::{OverworldGrid, OverworldTerrain};
 use bevy_ecs::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -382,6 +382,9 @@ pub fn on_overworld_player_turn(sim: &mut Simulation, prev_pos: GridPos, spent: 
 
     if moved {
         let mut extra_ticks = if flight_on { 60 } else { terrain.move_ticks() };
+        if sim.player_has_mount() && !flight_on {
+            extra_ticks = (extra_ticks * 55 / 100).max(40);
+        }
         extra_ticks = extra_ticks.saturating_sub(1);
         sim.world_mut().resource_mut::<GameTime>().ticks += extra_ticks;
         tick_world_sim(sim.world_mut());
@@ -393,14 +396,26 @@ pub fn on_overworld_player_turn(sim: &mut Simulation, prev_pos: GridPos, spent: 
             } else {
                 true
             };
-            if drained && terrain.walkable_on_foot() {
+            let has_skiff = sim.player_has_skiff();
+            if drained && terrain.walkable_with(false, has_skiff) {
                 sim.world_mut().resource_mut::<WorldState>().sword_flight = false;
                 let (sites, grid) = {
                     let ws = sim.world().resource::<WorldState>();
                     (ws.sites.clone(), ws.grid.clone())
                 };
-                *sim.world_mut().resource_mut::<TileMap>() = grid.to_tile_map(&sites, false);
+                *sim.world_mut().resource_mut::<TileMap>() = grid.to_tile_map_passable(&sites, false, has_skiff);
                 push_log(sim.world_mut(), "Your dantian runs dry; your flying sword drops cleanly to the road.");
+            }
+        }
+        // Subtle climate hazard whisper on remote macro-provinces.
+        let ticks = sim.time().ticks;
+        if ticks.is_multiple_of(1200) && !sim.world_state().grid.is_empty() {
+            let prov = sim.world_state().grid.province_at(now_pos.x, now_pos.y);
+            if prov != crate::worldgen::ClimateProvince::CentralJadePlains {
+                push_log(
+                    sim.world_mut(),
+                    format!("[{}] {}", prov.name(), prov.weather_hazard_note()),
+                );
             }
         }
     }
@@ -467,7 +482,8 @@ pub fn on_overworld_player_turn(sim: &mut Simulation, prev_pos: GridPos, spent: 
             };
             let dx = (gx - party.x).signum();
             let dy = (gy - party.y).signum();
-            let (nx, ny) = ((party.x + dx).clamp(1, OVERWORLD_W - 2), (party.y + dy).clamp(1, OVERWORLD_H - 2));
+            let (gw, gh) = (grid.width().max(4), grid.height().max(4));
+            let (nx, ny) = ((party.x + dx).clamp(1, gw - 2), (party.y + dy).clamp(1, gh - 2));
             if grid.get(nx, ny).walkable_on_foot() {
                 party.x = nx;
                 party.y = ny;
@@ -587,7 +603,8 @@ impl Simulation {
                 let ws = self.world_state();
                 (ws.sites.clone(), ws.grid.clone())
             };
-            let new_map = grid.to_tile_map(&sites, next);
+            let has_skiff = self.player_has_skiff();
+            let new_map = grid.to_tile_map_passable(&sites, next, has_skiff);
             *self.world_mut().resource_mut::<TileMap>() = new_map;
             self.refresh_vision();
         }
@@ -626,14 +643,16 @@ impl Simulation {
             return Err("This scenario has no 80x50 Overworld grid.".to_string());
         }
 
+        let has_skiff = self.player_has_skiff();
         let (player, _) = freeze_current_chunk(self, true)?;
         let (target_x, target_y, map, explored_rows) = {
             let mut ws = self.world_mut().resource_mut::<WorldState>();
             let (cx, cy) = ws.player_overworld_pos();
-            let cand_x = (cx + dx).clamp(1, OVERWORLD_W - 2);
-            let cand_y = (cy + dy).clamp(1, OVERWORLD_H - 2);
+            let (ow_w, ow_h) = ws.ow_dims();
+            let cand_x = (cx + dx).clamp(1, (ow_w - 2).max(1));
+            let cand_y = (cy + dy).clamp(1, (ow_h - 2).max(1));
             let flight = ws.sword_flight;
-            let (tx, ty) = if flight || ws.grid.get(cand_x, cand_y).walkable_on_foot() {
+            let (tx, ty) = if ws.grid.get(cand_x, cand_y).walkable_with(flight, has_skiff) {
                 (cand_x, cand_y)
             } else {
                 (cx, cy)
@@ -641,7 +660,7 @@ impl Simulation {
             ws.overland_active = true;
             ws.in_overworld_map = true;
             ws.overworld_pos = Some((tx, ty));
-            let map = ws.grid.to_tile_map(&ws.sites, flight);
+            let map = ws.grid.to_tile_map_passable(&ws.sites, flight, has_skiff);
             if ws.overworld_explored.is_empty() {
                 ws.overworld_explored = ws.grid.initial_explored(&ws.sites);
             }
@@ -779,7 +798,7 @@ impl Simulation {
         } else {
             let cur_world = self.immortal_state().current_world.clone();
             let restored = self.world_mut().resource_mut::<WorldState>().take_wilderness_snapshot(ox, oy);
-            let terrain = self.world_state().grid.get(ox, oy);
+            let _terrain = self.world_state().grid.get(ox, oy);
             let (map, explored, zone_label) = match restored {
                 Some(snap) => {
                     let rows: Vec<&str> = snap.active_map.iter().map(String::as_str).collect();
@@ -787,6 +806,7 @@ impl Simulation {
                     let explored = rows_to_tileset(&snap.active_explored, &map);
                     let zname = snap.zone_name.clone();
                     let w = self.world_mut();
+                    w.resource_mut::<WorldState>().wilderness_dirty = true;
                     w.insert_resource(ActiveBiome(snap.biome));
                     w.insert_resource(ZoneName(snap.zone_name));
                     w.insert_resource(snap.dungeon);
@@ -796,34 +816,10 @@ impl Simulation {
                     (map, explored, zname)
                 }
                 None => {
-                    let reg = self.content().clone();
-                    let pref = terrain.local_biome(cur_world != "mortal_jianghu");
-                    let mut biome = reg.biomes.get(pref).or_else(|| reg.biomes.values().next()).cloned().ok_or("No biome.")?;
-                    biome.floors = 1;
-                    biome.guardian = None;
-                    let zone_name = format!("{} [{ox},{oy}]", terrain.label());
-                    let cell_offset = ((ox as u64).wrapping_mul(31) ^ (oy as u64).wrapping_mul(997) ^ 0xA5A5_5A5A)
-                        .wrapping_mul(0x9E37_79B9_7F4A_7C15);
-                    let layout = crate::mapgen::wilderness(&biome.map, &mut SimRng::derive(self.seed() ^ cell_offset, streams::MAPGEN + 100));
-                    let w = self.world_mut();
-                    w.insert_resource(ActiveBiome(biome.id.clone()));
-                    w.insert_resource(ZoneName(zone_name.clone()));
-                    w.insert_resource(Dungeon {
-                        floor: 0,
-                        total: 1,
-                        cleared: false,
-                        stored: Vec::new(),
-                        biomes: vec![biome.id.clone()],
-                        zone_names: vec![zone_name.clone()],
-                        seed_offset: cell_offset,
-                    });
-                    w.insert_resource(layout.map.clone());
-                    self.populate_floor(&biome, &layout, 0, 1).map_err(|e| format!("{e}"))?;
-                    if terrain == OverworldTerrain::SpiritValley {
-                        crate::surfaces::place_surface(self.world_mut(), GridPos::new(layout.map.width() / 2, layout.map.height() / 2), SurfaceKind::SpiritVein, None);
-                    }
-                    let explored = TileSet::for_map(&layout.map);
-                    (layout.map, explored, zone_name)
+                    self.world_mut().resource_mut::<WorldState>().wilderness_dirty = false;
+                    let (map, explored) = spawn_wilderness_chunk(self, &cur_world, ox, oy)?;
+                    let zname = self.zone_name().to_string();
+                    (map, explored, zname)
                 }
             };
             let target = GridPos::new(map.width() / 2, map.height() / 2);
@@ -837,6 +833,133 @@ impl Simulation {
         let _ = crate::duels::maybe_trigger_sore_loser_ambush(self);
         self.refresh_vision();
         self.push_replay(crate::save::ReplayCommand::EnterLocalTile);
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+}
+
+/// Generate a 2-floor province-matched wilderness parcel + underground cavern floor on demand.
+pub(crate) fn spawn_wilderness_chunk(sim: &mut Simulation, cur_world: &str, ox: i32, oy: i32) -> Result<(TileMap, TileSet), String> {
+    let reg = sim.content().clone();
+    let terrain = sim.world_state().grid.get(ox, oy);
+    let prov = sim.world_state().grid.province_at(ox, oy);
+    let pref = terrain.local_biome(cur_world != "mortal_jianghu");
+    let mut surface_biome = reg.biomes.get(pref).or_else(|| reg.biomes.values().next()).cloned().ok_or("No biome.")?;
+    let cavern_id = if cur_world != "mortal_jianghu" {
+        pref
+    } else {
+        reg.biomes.get(prov.local_biome_id()).map_or(surface_biome.id.as_str(), |b| b.id.as_str())
+    };
+    let cavern_name = format!("{} ({})", prov.cavern_name(), ox * 100 + oy);
+    surface_biome.floors = 2;
+    surface_biome.guardian = None;
+    let zone_name = if cur_world != "mortal_jianghu" {
+        format!("{} [{ox},{oy}]", terrain.label())
+    } else {
+        format!("{} · {} [{ox},{oy}]", prov.name(), terrain.label())
+    };
+    let cell_offset = ((ox as u64).wrapping_mul(31) ^ (oy as u64).wrapping_mul(997) ^ 0xA5A5_5A5A)
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let cell_seed = sim.seed() ^ cell_offset;
+    let mut layout = crate::mapgen::wilderness(&surface_biome.map, &mut SimRng::derive(cell_seed, streams::MAPGEN + 100));
+    let cave_x = (layout.map.width() / 2 + 4).min(layout.map.width() - 3);
+    let cave_y = (layout.map.height() / 2 - 2).max(2);
+    if layout.map.is_walkable(GridPos::new(cave_x, cave_y)) {
+        layout.map.set(GridPos::new(cave_x, cave_y), Tile::StairsDown);
+    }
+    let w = sim.world_mut();
+    w.insert_resource(ActiveBiome(surface_biome.id.clone()));
+    w.insert_resource(ZoneName(zone_name.clone()));
+    w.insert_resource(Dungeon {
+        floor: 0,
+        total: 2,
+        cleared: false,
+        stored: Vec::new(),
+        biomes: vec![surface_biome.id.clone(), cavern_id.to_string()],
+        zone_names: vec![zone_name, cavern_name],
+        seed_offset: cell_offset,
+    });
+    w.insert_resource(layout.map.clone());
+    sim.populate_floor(&surface_biome, &layout, 0, 2).map_err(|e| format!("{e}"))?;
+    let center = GridPos::new(layout.map.width() / 2, layout.map.height() / 2);
+    if terrain == OverworldTerrain::SpiritValley || (ox + oy).rem_euclid(4) == 0 {
+        crate::surfaces::place_surface(sim.world_mut(), center, SurfaceKind::SpiritSpring, None);
+    } else if terrain == OverworldTerrain::SpiritMarsh || prov == crate::worldgen::ClimateProvince::SouthernMiasmaRainforest {
+        crate::surfaces::place_surface(sim.world_mut(), center, SurfaceKind::PoisonMist, Some(18));
+    }
+    let explored = TileSet::for_map(&layout.map);
+    Ok((layout.map, explored))
+}
+
+impl Simulation {
+    pub fn player_has_skiff(&self) -> bool {
+        let Some(p) = self.player_readonly() else { return false };
+        let inv_hit = self.world().get::<Inventory>(p).is_some_and(|inv| {
+            inv.items.iter().any(|&it| self.world().get::<ItemKind>(it).is_some_and(|k| k.0 == "folding_spirit_skiff"))
+        });
+        let eq_hit = self.world().get::<Body>(p).is_some_and(|b| {
+            b.equipped().any(|it| self.world().get::<ItemKind>(it).is_some_and(|k| k.0 == "folding_spirit_skiff"))
+        });
+        inv_hit || eq_hit
+    }
+
+    pub fn player_has_mount(&self) -> bool {
+        let Some(p) = self.player_readonly() else { return false };
+        let inv_hit = self.world().get::<Inventory>(p).is_some_and(|inv| {
+            inv.items.iter().any(|&it| self.world().get::<ItemKind>(it).is_some_and(|k| k.0 == "wind_steed_bridle"))
+        });
+        let eq_hit = self.world().get::<Body>(p).is_some_and(|b| {
+            b.equipped().any(|it| self.world().get::<ItemKind>(it).is_some_and(|k| k.0 == "wind_steed_bridle"))
+        });
+        inv_hit || eq_hit
+    }
+
+    /// Warp between discovered Inter-Province Ancient Teleport Arrays (cost 2 low stones if mortal).
+    pub fn travel_provincial_array(&mut self, site_id: u16) -> Result<String, String> {
+        self.travel_provincial_array_inner(site_id, true)
+    }
+
+    pub(crate) fn travel_provincial_array_inner(&mut self, site_id: u16, record_replay: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let dest = self
+            .world_state()
+            .sites
+            .get(site_id as usize)
+            .cloned()
+            .ok_or("Unknown teleport hub.")?;
+        if dest.procedural_tag.as_deref() != Some("provincial_teleport_array") {
+            return Err("Destination is not a Provincial Teleport Array.".to_string());
+        }
+        if !dest.discovered {
+            return Err("You have not attuned to that Provincial Array yet.".to_string());
+        }
+        let foundation_up = crate::persona_stats::is_foundation_or_higher(self.world(), player);
+        if !foundation_up {
+            let paid = self
+                .world_mut()
+                .get_mut::<Wallet>(player)
+                .is_some_and(|mut w| w.pay_copper_value(40));
+            if !paid {
+                return Err("Mortal travelers need 2 low Spirit Stones (40c) to power the Provincial Teleport Array.".to_string());
+            }
+        }
+        if !self.in_overworld_map() {
+            self.enter_overworld_with_step(0, 0, false)?;
+        }
+        {
+            let mut ws = self.world_mut().resource_mut::<WorldState>();
+            ws.overworld_pos = Some((dest.x, dest.y));
+            ws.in_overworld_map = true;
+        }
+        if let Some(mut gp) = self.world_mut().get_mut::<GridPos>(player) {
+            *gp = GridPos::new(dest.x, dest.y);
+        }
+        self.refresh_vision();
+        let prov = self.world_state().grid.province_at(dest.x, dest.y);
+        let msg = format!("Array runes flare! Space folds instantly to {} in {} [{},{}].", dest.name, prov.name(), dest.x, dest.y);
+        if record_replay {
+            self.push_replay(crate::save::ReplayCommand::TravelProvincialArray(site_id));
+        }
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

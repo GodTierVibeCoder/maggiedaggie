@@ -29,8 +29,8 @@ fn overworld_sites_and_factions_load_and_render_map() {
     assert!(ws.factions.len() >= 6);
     assert!(ws.npcs.len() >= 10, "background Jianghu cultivators seeded");
     let map = sim.overworld_ascii_map();
-    assert_eq!(map.len(), 50);
-    assert_eq!(map[0].chars().count(), 80);
+    assert_eq!(map.len(), 140);
+    assert_eq!(map[0].chars().count(), 220);
     assert!(map.iter().any(|r| r.contains('@')));
 }
 
@@ -102,7 +102,7 @@ fn overland_edge_walking_crosses_wilderness_into_market_town_and_saves() {
     assert_eq!(sim.time().day(), 1);
     sim.world_mut().resource_mut::<sim_core::systems::GameTime>().ticks = 0;
 
-    // Walk east off the village outer border (w - 2 -> w - 1) onto the live 80x50 Overworld!
+    // Walk east off the village outer border (w - 2 -> w - 1) directly onto the matching edge of [x+1, y]!
     let (w, h) = (sim.tile_map().width(), sim.tile_map().height());
     let player = sim.player().unwrap();
     *sim.world_mut().get_mut::<GridPos>(player).unwrap() = GridPos::new(w - 2, h / 2);
@@ -110,9 +110,14 @@ fn overland_edge_walking_crosses_wilderness_into_market_town_and_saves() {
     sim.submit(Action::Move(Direction::E));
     sim.advance_until_input();
 
-    assert!(sim.in_overworld_map(), "walking off a surface border should enter the live 80x50 Overworld");
+    assert!(!sim.in_overworld_map(), "seamless border walk should load the neighboring local zone directly");
     let stepped = sim.world_state().player_overworld_pos();
-    assert!(stepped.0 >= start_ow.0 && stepped.1 == start_ow.1);
+    assert!(stepped.0 > start_ow.0 && stepped.1 == start_ow.1);
+    assert!(sim.player_pos().unwrap().x <= 2, "stepping East off [x,y] should land near the West edge of [x+1,y]");
+
+    // Pressing Tab (enter_overworld) enters the live Continental Overworld map.
+    sim.enter_overworld().unwrap();
+    assert!(sim.in_overworld_map());
 
     // Move onto Green Bamboo Market on the Overworld and enter (`>`) its local chunk.
     let mkt = (sim.world_state().sites[1].x, sim.world_state().sites[1].y);

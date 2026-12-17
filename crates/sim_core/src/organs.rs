@@ -715,6 +715,7 @@ impl Simulation {
             crate::cultivation::add_heart_demon(self.world_mut(), player, raw_demon, karma_delta);
         }
         crate::skills::practice(self.world_mut(), player, SkillId::OrganButchery, 1);
+        self.world_mut().resource_mut::<crate::world_sim::WorldState>().mark_wilderness_dirty();
         crate::persona_stats::adjust_hygiene(self.world_mut(), player, -22);
         if !is_beast {
             crate::persona_stats::adjust_sanity(self.world_mut(), player, -4, "carving warm organs");

@@ -351,6 +351,7 @@ impl Frontend {
                 || (key == Key::F6 && kind == PanelKind::SectOverview)
                 || (key == Key::BracketRight && kind == PanelKind::HeavenlyCourt)
                 || (key == Key::BracketLeft && kind == PanelKind::ModReport)
+                || (shift && key == Key::M && kind == PanelKind::WorldAtlas)
                 || ((key == Key::F1 || (shift && key == Key::Slash)) && kind == PanelKind::Controls)
             {
                 self.ui.mode = InputMode::Normal;
@@ -437,6 +438,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenSystem);
                 } else if key == Key::I {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenInventory);
+                } else if shift && key == Key::M {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenWorldAtlas);
                 } else if key == Key::M {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Meditate));
                 } else if key == Key::O {
@@ -728,6 +731,13 @@ impl Frontend {
                     toggle_off(&mut self.ui);
                 } else {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenChronicles);
+                }
+            }
+            "world_atlas" => {
+                if cur_mode == InputMode::Modal(PanelKind::WorldAtlas) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenWorldAtlas);
                 }
             }
             "nemeses" => {

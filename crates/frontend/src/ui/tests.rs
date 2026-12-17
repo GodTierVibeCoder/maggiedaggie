@@ -269,11 +269,18 @@
         }
         fe.handle_key(Key::Escape, false);
 
-        // Tab enters the live 80x50 Overworld and updates HUD tag; > returns cleanly.
+        // Tab enters the live Continental Overworld and updates HUD tag; > returns cleanly.
         fe.handle_key(Key::Tab, false);
         assert!(fe.game.sim.in_overworld_map());
         let hud = build_hud(&mut fe.game, &fe.ui);
-        assert!(hud.status.contains("[OVERWORLD 80x50]"), "HUD missing overworld badge: {}", hud.status);
+        assert!(hud.status.contains("[OVERWORLD 220x140]"), "HUD missing overworld badge: {}", hud.status);
+
+        // Shift+M toggles the interactive World Atlas modal cleanly.
+        fe.handle_key(Key::M, true);
+        let atlas = fe.modal_snapshot().unwrap();
+        assert!(atlas.title.starts_with("Continental World Atlas"));
+        fe.handle_key(Key::M, true);
+        assert!(fe.modal_snapshot().is_none());
 
         // Chronicles modal renders the 25x13 regional minimap & estate summary cleanly.
         execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenChronicles);

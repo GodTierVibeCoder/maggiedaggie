@@ -20,7 +20,7 @@ use crate::sim::{ActiveBiome, NextStableId, Simulation};
 use crate::skills::LearnedSkills;
 use crate::social::{add_reputation, reputation_of};
 use crate::systems::{GameTime, label, push_log, push_log_seen};
-use crate::world_sim::{OVERWORLD_H, OVERWORLD_W, WorldState};
+use crate::world_sim::WorldState;
 use bevy_ecs::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1815,7 +1815,8 @@ impl Simulation {
                     .into_iter()
                     .find(|&(dx, dy)| {
                         let (nx, ny) = (cx + dx, cy + dy);
-                        (0..OVERWORLD_W).contains(&nx) && (0..OVERWORLD_H).contains(&ny) && ws.site_at(nx, ny).is_none()
+                        let (ow_w, ow_h) = (ws.grid.width(), ws.grid.height());
+                        (0..ow_w).contains(&nx) && (0..ow_h).contains(&ny) && ws.site_at(nx, ny).is_none()
                     })
             } else {
                 None

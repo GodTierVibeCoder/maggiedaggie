@@ -658,6 +658,19 @@ def build_tile_48(name: str) -> SlotCanvas:
             for dy in range(11):
                 hw = 3 + dy * 2
                 c.rect(24 - hw, 14 + dy, hw * 2 + 1, 1, 29 if dy < 5 else 28)
+    elif name in ("folding_spirit_skiff", "wind_steed_bridle"):
+        if name == "folding_spirit_skiff":
+            for dy in range(10):
+                hw = 17 - dy
+                c.rect(24 - hw, 22 + dy, hw * 2 + 1, 1, 11 if dy < 4 else 9)
+            c.rect(10, 22, 29, 2, 29)
+            c.line(24, 9, 24, 22, 10)
+            c.rect(25, 10, 10, 10, 31)
+        else:
+            c.disc(24, 22, 9, 8, 9)
+            c.rect(18, 28, 12, 6, 29)
+            c.disc(17, 31, 2, 2, 30)
+            c.disc(31, 31, 2, 2, 30)
     elif name in ("padded_robe", "veil_cloak_talisman"):
         c.disc(24, 26, 11, 14, 14 if "robe" in name else 30)
         c.rect(15, 14, 18, 24, 13 if "robe" in name else 18)
@@ -812,6 +825,7 @@ def emit_all_sprites() -> None:
     existing = sorted(p.stem for p in SPRITES_DIR.glob("*.txt"))
     extra = [
         "silk_face_veil", "porcelain_fox_mask", "jade_bone_sculpting_salve",
+        "folding_spirit_skiff", "wind_steed_bridle",
         "overlay_mask_veil", "overlay_mask_fox", "overlay_hat_bamboo",
         "overlay_wep_sword", "overlay_wep_sabre", "overlay_wep_spear",
         "overlay_severed_arm", "overlay_extra_arm",

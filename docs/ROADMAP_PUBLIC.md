@@ -4,7 +4,14 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Playable Right Now (Alpha V3.1)
+## Playable Right Now (Alpha V3.2)
+
+- **Configurable Continental Overworld (`220×140`), 6 Climate Macro-Provinces & Interactive World Atlas (New in V3.2)**:
+  - **Selectable Continent Sizes**: Start on `80×50` Compact, `220×140` Continental (default), or `300×180` Grand Continent with bounded provincial A\* highway carving (`RoadPathScratch`).
+  - **6 Climate Macro-Provinces**: Explore *Central Jade Plains*, *Western Salt Desert*, *Northern Frozen Peaks*, *Southern Miasma Rainforests*, *Sundered Heavenfall Badlands*, and *Eastern Dragon-Sea Archipelago*, each with signature terrain, weather flavor, and cavern biomes.
+  - **Seamless Edge-to-Edge Walking & Sparse 2-Floor Wilderness**: Walk directly off the N/S/E/W border of any surface parcel to enter the adjacent wilderness tile (complete with hidden underground caverns) while untouched wilderness consumes `0 KB` of save data; press `Tab` anytime for strategic overland view.
+  - **Spirit-Skiffs, Mounts & Provincial Teleport Arrays**: Cross rivers/seas using `folding_spirit_skiff`, speed overland marches `-45%` with `wind_steed_bridle`, and warp across provinces via discovered Ancient Teleport Arrays before Foundation Sword-Flight.
+  - **Zoomable Continental World Atlas (`Shift+M` / Minimap)**: Toggle *Terrain & Provinces*, *Faction Territory*, *Spirit-Vein Density*, and *Landmarks & Fog* overlays at `1x / 2x / 3x` zoom, inspect any tile, or click anywhere to auto-travel.
 
 - **48×48 Pixel Art Overhaul, 96×96 18-Layer Portraits, Sleek Jade-Lacquer UI & `PersonaStats` (New in V3.1)**:
   - **High-Craft `48×48` Pixel Art, `2×2` (`96×96`) Bosses & `48×72` Tall Structures**: All `137` sprites upgraded to 4-tone directional shading and selective colored outlines (`<120 KB` total PNG footprint), Y-sorted `2×2` bosses (*Corpse King*, *Elder Spirit Boar*, *Fallen Star Monarch*, *Astral Fiend*) and `48×72` *Shanmen* sect gates / Empyrean Palaces / Ancestral Tablets, 2.5D connected wall drop-shadows, grounded actor shadows, idle breathing motion, and `<110 ms` slash/hit-flash & floating damage popups.
@@ -58,9 +65,8 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ## Planned Next — Continental World, Legends, Empire, Body/Demon Paths & 4-Plane Heaven
 
-V1.0–V3.1 milestones are complete! Next up on the **V3 Expansion Roadmap**:
+V1.0–V3.2 milestones are complete! Next up on the **V3 Expansion Roadmap**:
 
-- **V3.2 — Continental Overworld (`~220×140` Default), 6 Provinces & Seamless Edge-Walking**: Explore 6 climate provinces (Plains, Salt Desert, Frozen Peaks, Miasma Rainforest, Sundered Badlands, Eastern Sea & Islands), enter any random wilderness tile with hidden caves, walk seamlessly across local map borders (`[x,y]` → `[x+1,y]`), travel by Spirit-Skiff / mount / Teleport Array, and view the zoomable **World Atlas (`M`)**.
 - **V3.3 — *Dwarf Fortress* Live History Weaver, Legends Encyclopedia & Causal Ruins**: Watch `150–1,000` years of wars, sect falls, dynasties, and calamities unfold live during World Creation (with Pause & **Embark in This Era**), browse the **Legends Encyclopedia**, raid historical ruins bearing dead Patriarchs and `ItemHistory` provenance relics, and meet Turn-1 clans carrying ancestral feuds.
 - **V3.4 — Deep Sect Membership, Inner-Sect Politics, 5 Sect Scenarios & Quest / Reputation Engine (`J`)**: Join and climb any sect from Sweeper to Patriarch amid Peak rivalries, Elder Council votes, Law-Enforcement frames, political marriages, succession coups, and **5 new Sect Scenarios**—paired with a 4-stream **Quest Log & Reputation** system.
 - **V3.5 — Mortal Emperor, Jade Imperial Palace Career & Imperial Dragon-Qi (*Longqi*)**: Rise through Civil Exams, Imperial Night-Watchmen, or Frontier Generals, navigate Prince succession wars & *Guoshi* sect schemes under Dragon-Qi War-Formations, or usurp the Dragon Throne.

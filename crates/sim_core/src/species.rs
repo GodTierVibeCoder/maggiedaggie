@@ -577,11 +577,17 @@ pub fn item_is_automaton_fuel(world: &World, item: Entity) -> Option<(u32, i32)>
 }
 
 impl crate::sim::Simulation {
-    fn player_readonly(&self) -> Option<Entity> {
-        self.world()
-            .iter_entities()
-            .find(|e| e.contains::<DirectPlayerControl>())
-            .map(|e| e.id())
+    pub(crate) fn player_readonly(&self) -> Option<Entity> {
+        let mut out: Option<(u64, Entity)> = None;
+        for e in self.world().iter_entities() {
+            if e.contains::<DirectPlayerControl>()
+                && let Some(id) = e.get::<StableId>()
+                && out.is_none_or(|(best, _)| id.0 < best)
+            {
+                out = Some((id.0, e.id()));
+            }
+        }
+        out.map(|(_, e)| e)
     }
 
     pub fn player_species(&self) -> PlayableSpecies {

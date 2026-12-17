@@ -334,6 +334,41 @@ pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
         PanelKind::Controls => build_controls_modal(highlight, text, dim),
+        PanelKind::WorldAtlas => {
+            let ws = game.sim.world_state();
+            let (ow, oh) = (ws.grid.width(), ws.grid.height());
+            let pos = ws.player_overworld_pos();
+            let prov = ws.grid.province_at(pos.0, pos.1);
+            let terrain = ws.grid.get(pos.0, pos.1);
+            let has_skiff = game.sim.player_has_skiff();
+            let has_mount = game.sim.player_has_mount();
+            let title = format!("Continental World Atlas — {}x{} (Shift+M / Esc to close)", ow, oh);
+            let mut lines = vec![
+                (format!("Position: [{},{}]   Province: {}   Terrain: {}", pos.0, pos.1, prov.name(), terrain.label()), highlight),
+                (format!(
+                    "Travel Aids: Skiff={}   Mount={}   Sword-Flight={}",
+                    if has_skiff { "Yes" } else { "No" },
+                    if has_mount { "Yes (-45% delay)" } else { "No" },
+                    if ws.sword_flight { "Active" } else { "Off" }
+                ), text),
+                (String::new(), text),
+                ("Regional Overview around @:".to_string(), highlight),
+            ];
+            for row in ws.overworld_viewport_ascii(24, 9) {
+                lines.push((format!("  {row}"), text));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Discovered Provincial Teleport Arrays:".to_string(), highlight));
+            let arrays: Vec<_> = ws.sites.iter().filter(|s| s.discovered && s.procedural_tag.as_deref() == Some("provincial_teleport_array")).collect();
+            if arrays.is_empty() {
+                lines.push(("  (Explore all 6 macro-provinces to attune ancient teleport arrays.)".to_string(), dim));
+            } else {
+                for s in arrays {
+                    lines.push((format!("  * {} [{},{}] ({})", s.name, s.x, s.y, ws.grid.province_at(s.x, s.y).name()), text));
+                }
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 

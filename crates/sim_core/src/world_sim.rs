@@ -144,6 +144,8 @@ pub struct WorldState {
     pub overworld_pos: Option<(i32, i32)>,
     #[serde(default)]
     pub wilderness_snapshots: Vec<WildernessCellSnapshot>,
+    #[serde(default)]
+    pub wilderness_dirty: bool,
     pub last_simulated_day: u32,
     pub next_npc_id: u64,
     pub day_age_accum: u32,
@@ -198,6 +200,7 @@ impl Default for WorldState {
             overland_active: false,
             overworld_pos: None,
             wilderness_snapshots: Vec::new(),
+            wilderness_dirty: false,
             last_simulated_day: 0,
             next_npc_id: 1_000_000,
             day_age_accum: 0,
@@ -235,6 +238,22 @@ impl WorldState {
     /// Build the Jianghu overworld map, factions, and named off-screen cultivators cleanly
     /// using an isolated `WORLD_SIM` RNG stream so local floor/combat RNG stays unchanged.
     pub fn seeded(seed: u64, start_biome_id: &str, start_zone_name: &str, reg: &ContentRegistry) -> Self {
+        Self::seeded_with_size(
+            seed,
+            start_biome_id,
+            start_zone_name,
+            reg,
+            crate::worldgen::ContinentSize::Continental,
+        )
+    }
+
+    pub fn seeded_with_size(
+        seed: u64,
+        start_biome_id: &str,
+        start_zone_name: &str,
+        reg: &ContentRegistry,
+        continent_size: crate::worldgen::ContinentSize,
+    ) -> Self {
         let mut rng = SimRng::derive(seed, streams::WORLD_SIM);
 
         let mut factions = BTreeMap::new();
@@ -283,7 +302,7 @@ impl WorldState {
         } else {
             None
         };
-        let (grid, sites) = crate::worldgen::generate_world_map(
+        let (grid, sites) = crate::worldgen::generate_world_map_sized(
             seed,
             start_zone_name,
             start_kind,
@@ -291,6 +310,7 @@ impl WorldState {
             start_biome_id,
             start_realm_biome,
             reg,
+            continent_size,
         );
         let overworld_explored = grid.initial_explored(&sites);
         let roving_parties = crate::overworld_map::seed_roving_parties(&grid, &sites, &mut rng);
@@ -341,6 +361,7 @@ impl WorldState {
             overland_active: false,
             overworld_pos: None,
             wilderness_snapshots: Vec::new(),
+            wilderness_dirty: false,
             last_simulated_day: 0,
             next_npc_id,
             day_age_accum: 0,
@@ -387,10 +408,25 @@ impl WorldState {
         self.sites.iter().find(|s| s.x == x && s.y == y)
     }
 
+    pub fn ow_dims(&self) -> (i32, i32) {
+        if self.grid.is_empty() {
+            (OVERWORLD_W, OVERWORLD_H)
+        } else {
+            (self.grid.width(), self.grid.height())
+        }
+    }
+
+    pub fn mark_wilderness_dirty(&mut self) {
+        if self.overworld_pos.is_some() && !self.in_overworld_map {
+            self.wilderness_dirty = true;
+        }
+    }
+
+    /// Sparse persistence: untouched wilderness tiles add 0 KB save overhead.
     pub fn upsert_wilderness_snapshot(&mut self, x: i32, y: i32, snapshot: SiteSnapshot) {
         if let Some(cell) = self.wilderness_snapshots.iter_mut().find(|c| c.x == x && c.y == y) {
             cell.snapshot = snapshot;
-        } else {
+        } else if self.wilderness_dirty {
             self.wilderness_snapshots.push(WildernessCellSnapshot { x, y, snapshot });
             self.wilderness_snapshots.sort_by_key(|c| (c.x, c.y));
         }
@@ -420,14 +456,16 @@ impl WorldState {
     }
 
     pub fn overland_destination_label(&self, cur_world: &str, x: i32, y: i32) -> Option<String> {
-        if !(0..OVERWORLD_W).contains(&x) || !(0..OVERWORLD_H).contains(&y) {
+        let (ow_w, ow_h) = self.ow_dims();
+        if !(0..ow_w).contains(&x) || !(0..ow_h).contains(&y) {
             return None;
         }
         Some(match self.site_at(x, y) {
             Some(s) if s.discovered => format!("{} ({})", s.name, s.kind.label()),
             _ => {
                 if !self.grid.is_empty() {
-                    format!("{} [{x},{y}]", self.grid.get(x, y).label())
+                    let prov = self.grid.province_at(x, y);
+                    format!("{} · {} [{x},{y}]", prov.name(), self.grid.get(x, y).label())
                 } else {
                     Self::wilderness_name(cur_world, x, y)
                 }
@@ -435,22 +473,23 @@ impl WorldState {
         })
     }
 
-    /// 80x50 ASCII regional map (`@` marks player's current cell).
+    /// ASCII regional map (`@` marks player's current cell).
     pub fn overworld_ascii_map(&self) -> Vec<String> {
+        let (ow_w, ow_h) = self.ow_dims();
         let mut grid: Vec<Vec<char>> = if !self.grid.is_empty() {
-            (0..OVERWORLD_H)
-                .map(|y| (0..OVERWORLD_W).map(|x| self.grid.get(x, y).code()).collect())
+            (0..ow_h)
+                .map(|y| (0..ow_w).map(|x| self.grid.get(x, y).code()).collect())
                 .collect()
         } else {
-            vec![vec!['.'; OVERWORLD_W as usize]; OVERWORLD_H as usize]
+            vec![vec!['.'; ow_w as usize]; ow_h as usize]
         };
         for s in &self.sites {
-            if s.discovered && (0..OVERWORLD_W).contains(&s.x) && (0..OVERWORLD_H).contains(&s.y) {
+            if s.discovered && (0..ow_w).contains(&s.x) && (0..ow_h).contains(&s.y) {
                 grid[s.y as usize][s.x as usize] = s.kind.symbol();
             }
         }
         let (px, py) = self.player_overworld_pos();
-        if (0..OVERWORLD_W).contains(&px) && (0..OVERWORLD_H).contains(&py) {
+        if (0..ow_w).contains(&px) && (0..ow_h).contains(&py) {
             grid[py as usize][px as usize] = '@';
         }
         grid.into_iter().map(|row| row.into_iter().collect()).collect()
@@ -458,6 +497,7 @@ impl WorldState {
 
     /// `(2*half_w+1) x (2*half_h+1)` ASCII viewport centered on the player for UI panels.
     pub fn overworld_viewport_ascii(&self, half_w: i32, half_h: i32) -> Vec<String> {
+        let (ow_w, ow_h) = self.ow_dims();
         let (px, py) = self.player_overworld_pos();
         let mut out = Vec::new();
         for dy in -half_h..=half_h {
@@ -467,7 +507,7 @@ impl WorldState {
                 let x = px + dx;
                 let ch = if x == px && y == py {
                     '@'
-                } else if !(0..OVERWORLD_W).contains(&x) || !(0..OVERWORLD_H).contains(&y) {
+                } else if !(0..ow_w).contains(&x) || !(0..ow_h).contains(&y) {
                     ' '
                 } else if let Some(s) = self.site_at(x, y).filter(|s| s.discovered) {
                     s.kind.symbol()
@@ -1172,17 +1212,29 @@ impl Simulation {
         if let Some(hostile) = self.player().and_then(|p| crate::cultivation::hostile_in_view(self.world_mut(), p)) {
             return Err(format!("Cannot leave the area while {hostile} is in sight!"));
         }
-        let (cx, cy, cur_site, cur_world) = {
+        let (cx, cy, cur_site, cur_world, ow_w, ow_h) = {
             let ws = self.world().resource::<WorldState>();
             if !ws.overland_active || ws.sites.is_empty() {
                 return Err("No overland regions exist here.".to_string());
             }
             let (cx, cy) = ws.player_overworld_pos();
-            (cx, cy, ws.current_site, self.immortal_state().current_world.clone())
+            let (ow_w, ow_h) = ws.ow_dims();
+            (cx, cy, ws.current_site, self.immortal_state().current_world.clone(), ow_w, ow_h)
         };
         let (nx, ny) = (cx + dx, cy + dy);
-        if !(0..OVERWORLD_W).contains(&nx) || !(0..OVERWORLD_H).contains(&ny) {
+        if !(0..ow_w).contains(&nx) || !(0..ow_h).contains(&ny) {
             return Err("Impassable border peaks and sea-mists bar the way further.".to_string());
+        }
+        let has_skiff = self.player_has_skiff();
+        let flight = self.sword_flight_active();
+        if !self.world_state().grid.is_empty()
+            && self.world_state().site_at(nx, ny).is_none()
+            && !self.world_state().grid.get(nx, ny).walkable_with(flight, has_skiff)
+        {
+            return Err(format!(
+                "You cannot cross {} without Sword-Flight or a Spirit-Skiff.",
+                self.world_state().grid.get(nx, ny).label()
+            ));
         }
         let dir_word = match (dx, dy) {
             (0, -1) => "north",
@@ -1289,8 +1341,11 @@ impl Simulation {
             }
         };
 
-        // 2. Advance half a day on foot and step off-screen world life when crossing into new day.
-        self.world_mut().resource_mut::<GameTime>().ticks += TICKS_PER_DAY / 2;
+        // 2. Advance travel ticks in world time (reduced by 45% with wind-steed mount).
+        let has_mount = self.player_has_mount();
+        let mount_mult = if has_mount { 55 } else { 100 };
+        let ticks_delta = ((TICKS_PER_DAY / 2) * mount_mult / 100).max(40);
+        self.world_mut().resource_mut::<GameTime>().ticks += ticks_delta;
         tick_world_sim(self.world_mut());
 
         // 3. Restore or generate destination tile/site.
@@ -1368,6 +1423,7 @@ impl Simulation {
                     let map = TileMap::from_ascii(&rows);
                     let explored = rows_to_tileset(&snap.active_explored, &map);
                     let w = self.world_mut();
+                    w.resource_mut::<WorldState>().wilderness_dirty = true;
                     w.insert_resource(ActiveBiome(snap.biome));
                     w.insert_resource(ZoneName(snap.zone_name));
                     w.insert_resource(snap.dungeon);
@@ -1377,39 +1433,8 @@ impl Simulation {
                     (map, explored)
                 }
                 None => {
-                    let reg = self.content().clone();
-                    let preferred = if cur_world != "mortal_jianghu" { "star_ruin_abyss" } else { "misty_bamboo_forest" };
-                    let mut biome = reg
-                        .biomes
-                        .get(preferred)
-                        .or_else(|| reg.biomes.values().next())
-                        .cloned()
-                        .ok_or("No biomes loaded.")?;
-                    biome.floors = 1;
-                    biome.guardian = None;
-                    let zone_name = WorldState::wilderness_name(&cur_world, x, y);
-                    let cell_offset = ((x as u64).wrapping_mul(31) ^ (y as u64).wrapping_mul(997) ^ 0xA5A5_5A5A)
-                        .wrapping_mul(0x9E37_79B9_7F4A_7C15);
-                    let cell_seed = self.seed() ^ cell_offset;
-                    let layout = crate::mapgen::wilderness(&biome.map, &mut SimRng::derive(cell_seed, streams::MAPGEN + 100));
-                    {
-                        let w = self.world_mut();
-                        w.insert_resource(ActiveBiome(biome.id.clone()));
-                        w.insert_resource(ZoneName(zone_name.clone()));
-                        w.insert_resource(Dungeon {
-                            floor: 0,
-                            total: 1,
-                            cleared: false,
-                            stored: Vec::new(),
-                            biomes: vec![biome.id.clone()],
-                            zone_names: vec![zone_name],
-                            seed_offset: cell_offset,
-                        });
-                        w.insert_resource(layout.map.clone());
-                    }
-                    self.populate_floor(&biome, &layout, 0, 1).map_err(|e| format!("{e}"))?;
-                    let explored = TileSet::for_map(&layout.map);
-                    (layout.map, explored)
+                    self.world_mut().resource_mut::<WorldState>().wilderness_dirty = false;
+                    crate::overworld_map::spawn_wilderness_chunk(self, &cur_world, x, y)?
                 }
             },
         };

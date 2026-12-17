@@ -65,6 +65,7 @@ pub fn jurisdiction_at(ws: &WorldState, ox: i32, oy: i32) -> Option<(u16, String
 }
 
 fn record_dongfu_parcel(ws: &mut WorldState, ox: i32, oy: i32) {
+    ws.mark_wilderness_dirty();
     if let Some(entry) = ws.dongfu_parcels.iter_mut().find(|(x, y, _)| *x == ox && *y == oy) {
         entry.2 = entry.2.saturating_add(1);
     } else {

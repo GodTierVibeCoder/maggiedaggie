@@ -302,6 +302,8 @@ pub enum ReplayCommand {
     SculptVisage,
     UnmaskHorrify,
     WashSpiritSpring,
+    /// V3.2 Inter-province Teleport Array jump.
+    TravelProvincialArray(u16),
 }
 
 /// World seed + every command submitted since generation.
@@ -990,6 +992,9 @@ impl Simulation {
                 }
                 ReplayCommand::WashSpiritSpring => {
                     let _ = sim.wash_spirit_spring_inner(false);
+                }
+                ReplayCommand::TravelProvincialArray(site_id) => {
+                    let _ = sim.travel_provincial_array_inner(*site_id, false);
                 }
             }
         }

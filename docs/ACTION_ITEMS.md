@@ -250,12 +250,12 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] **`PersonaStats`, Double-Edged Beauty, Foundation+ Bone-Sculpting & `"Mad Daoist"` Psychosis**: 8-stat `PersonaStats` (`Beauty`, `Presence`, `Wit`, `Constitution`, `Willpower`, `Fortune`, `Hygiene`, `Sanity`), veil/mask mitigation (`silk_face_veil`, `porcelain_fox_mask`), `-60..-100` unmasked revulsion/vomiting/aggro & `Unmask & Horrify`, `+75..+100` mortal charm/obsession hazard, Foundation+ risky `Sculpt Bone Visage` (`jade_bone_sculpting_salve`), Immortal-Realm Beauty neutralization (+35 Sundering Dread), and `Sanity <= 35` Mad Daoist evasion + whisper logs
 
 ### V3.2 — Configurable Continental Overworld (`~220×140`), 6 Climate Provinces, Seamless Edge-Walking, Boats/Teleport Gates & World Atlas
-- [ ] Configurable world-gen continent size presets (`80×50` Compact, `220×140` Continental default, `300×180` Grand Continent) with bounded provincial highway A* so generation completes in `< 150 ms`
-- [ ] 6 distinct Climate Macro-Provinces (*Central Jade Plains*, *Western Salt Desert*, *Northern Frozen Peaks*, *Southern Miasma Rainforests & Marshes*, *Sundered Heavenfall Badlands & Volcanic Rifts*, *Eastern Dragon-Sea & Mist Archipelago*) with province-specific biomes, weather, herbs, and hazards
-- [ ] Seamless edge-to-edge local walking (stepping off East/West/North/South borders of `[x, y]` loads directly onto the matching edge of `[x+dx, y+dy]`), alongside `Tab` Overworld toggle
-- [ ] Deep non-civilization wilderness exploration: every random wilderness tile generates terrain-matched multi-floor unmapped caverns & micro-POIs with sparse dirty-delta persistence (`0 KB` save overhead for untouched wilderness tiles)
-- [ ] Mortal & cultivator overland traversal: river/sea Spirit-Skiffs, tameable overland mounts, and inter-province Teleport Arrays before Foundation Sword-Flight
-- [ ] Zoomable Full-Screen World Atlas (`M`) with toggleable map overlays (*Terrain*, *Faction Territory*, *Spirit-Vein Density*, *Historical Ruins & Rumors*) and click-anywhere A* auto-travel
+- [x] Configurable world-gen continent size presets (`80×50` Compact, `220×140` Continental default, `300×180` Grand Continent) with bounded provincial highway A* so generation completes in `< 150 ms`
+- [x] 6 distinct Climate Macro-Provinces (*Central Jade Plains*, *Western Salt Desert*, *Northern Frozen Peaks*, *Southern Miasma Rainforests & Marshes*, *Sundered Heavenfall Badlands & Volcanic Rifts*, *Eastern Dragon-Sea & Mist Archipelago*) with province-specific biomes, weather, herbs, and hazards
+- [x] Seamless edge-to-edge local walking (stepping off East/West/North/South borders of `[x, y]` loads directly onto the matching edge of `[x+dx, y+dy]`), alongside `Tab` Overworld toggle
+- [x] Deep non-civilization wilderness exploration: every random wilderness tile generates terrain-matched multi-floor unmapped caverns & micro-POIs with sparse dirty-delta persistence (`0 KB` save overhead for untouched wilderness tiles)
+- [x] Mortal & cultivator overland traversal: river/sea Spirit-Skiffs, tameable overland mounts, and inter-province Teleport Arrays before Foundation Sword-Flight
+- [x] Zoomable Full-Screen World Atlas (`M`) with toggleable map overlays (*Terrain*, *Faction Territory*, *Spirit-Vein Density*, *Historical Ruins & Rumors*) and click-anywhere A* auto-travel
 
 ### V3.3 — *Dwarf Fortress* Live World-History Weaver, Legends Encyclopedia, Causal Ruins & `ItemHistory` Provenance
 - [ ] Deterministic `streams::WORLD_HISTORY` pre-game simulation engine (`150 / 400 / 1,000` years across named Historical Eras) stepped incrementally for live preview during World Creation

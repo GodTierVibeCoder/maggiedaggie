@@ -495,6 +495,7 @@ pub fn handle_picked_up(world: &mut World, actor: Entity, item: Entity) {
     crate::dao_creation::teach_slip_to_holder_on_pickup(world, actor, item);
     if world.get::<DirectPlayerControl>(actor).is_some() {
         crate::tutorial::mark_step(world, crate::tutorial::BIT_LOOT_PILL);
+        world.resource_mut::<crate::world_sim::WorldState>().mark_wilderness_dirty();
     }
     let (who, is_player) = label(world, actor);
     let name = item_name(world, item);
@@ -513,6 +514,9 @@ pub fn handle_dropped(world: &mut World, actor: Entity, item: Entity) {
         return;
     }
     place_on_ground(world, item, pos);
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        world.resource_mut::<crate::world_sim::WorldState>().mark_wilderness_dirty();
+    }
     let (who, is_player) = label(world, actor);
     let name = item_name(world, item);
     push_log_seen(world, &[actor], format!("{} {} the {name}.", capitalize(&who), verb(is_player, "drop", "drops")));
@@ -612,6 +616,9 @@ pub fn drop_everything(world: &mut World, actor: Entity) {
     }
     for item in items {
         place_on_ground(world, item, pos);
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        world.resource_mut::<crate::world_sim::WorldState>().mark_wilderness_dirty();
+    }
     }
     if let Some(mut wallet) = world.get_mut::<Wallet>(actor) {
         let taken = *wallet;
