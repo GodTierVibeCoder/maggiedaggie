@@ -1,4 +1,4 @@
-//! Emergent "learn-by-doing" proficiencies (`Dual Wielding` + 12 hidden martial/cultivation skills).
+//! Skills: foundational martial, footwork, cultivation, and craft proficiencies (`Dual Wielding` + 12 hidden skills).
 //!
 //! Creatures start without awakened skills (`level == 0`). Repeated practice through actual
 //! actions awakens a skill at Lv 1 and advances it up to Lv 10, turning steep untrained penalties
@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 pub const MAX_SKILL_LEVEL: u8 = 10;
 
-/// Every emergent learn-by-doing proficiency.
+/// Every core skill proficiency.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SkillId {

@@ -51,7 +51,7 @@ pub struct ProfileView {
     pub technique_bars: Vec<(String, u32, u32, String)>,
     pub golden_core: Option<String>,
     pub pending_tribulation: Option<String>,
-    /// Awakened learn-by-doing skills: `(name, level, xp, xp_next, description)`.
+    /// Awakened skills: `(name, level, xp, xp_next, description)`.
     pub skills: Vec<(String, u8, u32, u32, String)>,
     pub unawakened_skills: usize,
     /// Spirit root name and its cultivation speed percent.

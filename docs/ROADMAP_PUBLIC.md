@@ -4,14 +4,19 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Playable Right Now (Alpha V2.4)
+## Playable Right Now (Alpha V2.5)
 
 - **Title Screen, Character Creation & Settings**: Customize portrait, sex, age, origin story, Spirit Root, personality traits, innate Physique, Wanderer vs. Sect Founder start, and Checkpoint vs. Permadeath.
 - **Tactical Turn-Based Exploration & Combat**:
   - 32-color biome palettes, pixel-art sprites & procedural synth SFX.
   - **Aimed Strikes & Limbs**: Target Arms, Legs, Head, or Lower Dantian; severe wounds cripple stats or sever limbs; smash foes through interior walls. Fit bronze/spirit-wood prosthetics or regrow limbs with high-grade rebirth elixirs.
-  - **Learn-by-Doing Skills & Branching Dao Arts**: 13 practical proficiencies plus combat-weighted Technique Mastery (`Initial -> Minor -> Major -> Perfect -> Dao`) with live XP gauges (`Skills & Arts` tab) and player-chosen branching Dao evolutions at Tier 4.
+  - **Skills & Branching Dao Arts**: Practical proficiencies plus combat-weighted Technique Mastery (`Initial -> Minor -> Major -> Perfect -> Dao`) with live XP gauges (`Skills & Arts` tab) and player-chosen branching Dao evolutions at Tier 4.
   - **6-Tab Status Window (`f`) & Aura Fog**: NPC stats, concealed motives (`33` personality traits with outer social masks), and secrets are masked behind Divine Sense / trust; earn trust, **Probe (`p`)**, or burn incense at a Spirit Tablet to pierce their veil.
+- **Organ Alchemy, Stronghold Prison Breaks, Auctions & Nemesis System (New in V2.5)**:
+  - **Organ Alchemy & Corpse Puppets**: Named cultivators and major beasts leave persistent corpses; extract and graft Spirit Roots (forming Chimera Roots), Golden Cores, Bloodlines, or Nascent Souls, refine Corpse Puppets, or brew forbidden marrow elixirs.
+  - **Hybrid Captivity & Prison Breaks**: Powerful Nemesis officers lock defeated captives inside playable Stronghold brig cells under `MeridianSeal` suppression (`Pick Lock`, `Smash Bars`, `Meditate` to erode seals, bribe, or ransom); shackle weakened enemies with Meridian-Sealing Chains to interrogate, turn, ransom, or harvest.
+  - **3-Day Restocking Commerce, Sect Merit & Black-Market Auctions**: Merchants restock every 3 days, Sect Elders offer Merit exchanges, and **Black-Market Auctions** pit you against rival NPCs and Nemeses in multi-round bidding (with aura intimidation, contraband consignment, stalking winners, and post-auction ambushes).
+  - **Full *Shadow of War* Hierarchy Board (`F8`)**: Ranked faction officers flee with escape talismans, adapt counter-elements, swear blood-brother vengeance ambushes, cheat death scarred, betray cruel masters as *the Oathbreaker*, and keep full feud histories across active chunks and saves.
 - **Deep NPC Psychology, Oaths & Personal Lineage**:
   - **33 Personalities, Social Masks & Obsessive Romance**: Hidden `Obsession` + `Concealment` tracks with eerie mask-slipping dialogue, map & cross-floor stalking, keepsake theft, rival sabotage, crimson **Red-Thread Seclusion Array** traps, or **Ride-or-Die** battle devotion.
   - **Binding Heart-Demon Oaths**: Swear ceasefire parleys, surrender vows, 100%-par Blood Trade Pacts, and lifelong Fidelity vows—enforced by literal "own-hand" wording loopholes (environmental fire & tribulation lightning spare the swearer) and sky-thunder meridian backlash.
@@ -28,18 +33,19 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Planned Upcoming Updates (V2.5 – V2.8)
+## Planned Upcoming Updates (V2.6 – V2.9)
 
-### V2.5 — Organ Alchemy, Captivity & Full *Shadow of War* Nemesis System
-- Harvest, store, graft, and brew extracted Spirit Roots, Bloodline Cores, and Golden Cores.
-- *Kenshi*-style capture, meridian-sealing chains, cages, prison breaks, and underground black-market auctions.
-- Dynamic **Faction Hierarchy & Nemesis** promotions for surviving foes, grudge ambushes, vendetta heirs, and scarred comebacks.
+### V2.6 — Unified Skills, Dao Technique Creation, Sealing Arrays, Possession & Wacky Deviations
+- Expand `Skills` across martial styles, footwork, cultivation habits, and crafts—plus **procedural unique NPC signature skills**, slow self-awakening, **Fortuitous Encounters (*Qiyu*)**, and learning from NPCs via tuition, friendships/romance, extortion, or Divine Sense combat observation.
+- Create your own **Martial Arts** (Foundation Establishment+) and **Cultivation Scriptures** (Core Formation+) scaled by Dao comprehension—including playable flawed drafts revisable in seclusion and transcribable onto **Jade-Slip Manuals**.
+- Deploy **Sealing Arrays** to trap and Qi-suppress captives or drain them to power your arrays; interact with **Ancient Sealed Beings** in ruins; survive/exploit **Body Possession (*Duoshe*)**, **"Grandpa-in-a-Ring" remnant souls**, **Sentient Escaping Pills**, and wacky Qi-deviation mishaps.
 
-### V2.6 — Multi-Region 80×50 Overworld, Constrained Procedural Worldgen & Freeform *Dongfu*
-- Walkable/flyable **Multi-Region 2D Sprite Overworld**, distance-constrained procedural world generation + roving caravans/Nemeses, and building hermit caves & workshops **anywhere** with Land Deeds & Illusion Arrays.
+### V2.7 — Multi-Region 80×50 Overworld, Freeform *Dongfu*, Feng Shui & Gate Challenges
+- Walkable/flyable **Multi-Region 80×50 Overworld**, distance-constrained procedural worldgen + roving caravans/Nemeses, and building hermit caves & workshops **anywhere** with Land Deeds, Illusion Arrays, and **Feng Shui Geomancy**.
+- **Mountain-Gate 1v1 Honor Challenges**, playable tournament brackets, and wildly exaggerated teahouse rumors.
 
-### V2.7 — Playable Non-Human Origins, Point-Buy Scenarios & Tutorial
+### V2.8 — Playable Non-Human Origins, Point-Buy Scenarios & Tutorial
 - Asymmetric non-human starts (**Spirit Beast**, **Sword/Treasure Spirit**, **Yin Ghost / Jiangshi**, **Plant Spirit**, **Bronze Automaton**) plus deep Point-Buy Creator & optional **Willow Ford Tutorial Scenario**.
 
-### V2.8 — Corrupt Heavenly Court Bureaucracy & Modular UI Polish
-- Corrupt Immortal Court powers (rigging lower-realm tribulations, editing karmic ledgers, dodging Censorate audits) and modular Godot UI scene polish.
+### V2.9 — Corrupt Heavenly Court Bureaucracy, Modular UI & Final Overworld Art Polish
+- Corrupt Immortal Court powers (rigging lower-realm tribulations, editing karmic ledgers, dodging Censorate audits), modular Godot UI scenes, and detailed pixel-art overworld/landmark sprites.

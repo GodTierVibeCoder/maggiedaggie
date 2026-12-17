@@ -905,7 +905,7 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                         highlight,
                     ));
                 }
-                lines.push(("AWAKENED LEARN-BY-DOING SKILLS:".to_string(), highlight));
+                lines.push(("SKILLS:".to_string(), highlight));
                 if profile.skills.is_empty() {
                     lines.push((format!("  None awakened yet — {} hidden skills awaken naturally through repeated practice!", profile.unawakened_skills), dim));
                 } else {
