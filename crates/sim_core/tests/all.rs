@@ -96,6 +96,8 @@ mod v4_2_regional_towns_furniture_traps_basements;
 mod v4_3_two_stage_crafting_feng_shui_architect;
 #[path = "suite/v4_4_char_family_origins_schedules.rs"]
 mod v4_4_char_family_origins_schedules;
+#[path = "suite/v4_5_playtest_and_progression.rs"]
+mod v4_5_playtest_and_progression;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

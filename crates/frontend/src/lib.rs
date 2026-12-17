@@ -100,4 +100,82 @@ mod tests {
         assert!(arch_menu.rows.iter().any(|(l, _)| l.contains("Lay Wood Floor")));
         fe.handle_key(Key::Escape, false);
     }
+
+    #[test]
+    fn playtest_frontend_full_ui_modals_v4_crafting_and_overworld_transition() {
+        let mut fe = Frontend::load(&mods_dir(), 777, None, false, false, false).unwrap();
+        let mut rev = fe.ui_revision();
+
+        // 1. Every modal trigger_action opens cleanly with non-empty title & content and toggles off.
+        let modal_actions = [
+            "family",
+            "chronicles",
+            "world_atlas",
+            "quests",
+            "empire",
+            "body_soul",
+            "leaderboards",
+            "diplomacy",
+            "natal",
+            "physician",
+            "phenomena",
+            "celestial",
+            "sect_overview",
+            "nemeses",
+            "mod_report",
+            "controls",
+        ];
+        for action in modal_actions {
+            fe.trigger_action(action);
+            let modal = fe
+                .modal_snapshot()
+                .unwrap_or_else(|| panic!("trigger_action(\"{action}\") failed to open modal"));
+            assert!(!modal.title.trim().is_empty(), "empty modal title for {action}");
+            assert!(!modal.lines.is_empty(), "empty modal lines for {action}");
+            let next_rev = fe.ui_revision();
+            assert!(next_rev > rev, "revision must advance when opening {action}");
+            fe.trigger_action(action);
+            assert!(fe.modal_snapshot().is_none(), "trigger_action(\"{action}\") failed to toggle off");
+            rev = fe.ui_revision();
+        }
+
+        // 2. Menu/overlay trigger actions: profile tabs, crafting, cultivation, sect, court, feng shui, architect.
+        fe.trigger_action("profile");
+        for tab in 0..6 {
+            fe.trigger_action(&format!("profile_tab:{tab}"));
+            let prof = fe.profile_snapshot().expect("profile open");
+            assert_eq!(prof.active_tab, tab);
+            assert!(!prof.tabs[tab].is_empty());
+        }
+        fe.trigger_action("profile");
+        assert!(fe.profile_snapshot().is_none());
+
+        for menu_action in ["crafting", "cultivation", "sect", "court", "architect"] {
+            fe.trigger_action(menu_action);
+            let m = fe
+                .menu_snapshot()
+                .unwrap_or_else(|| panic!("trigger_action(\"{menu_action}\") failed to open menu"));
+            assert!(!m.rows.is_empty(), "empty menu rows for {menu_action}");
+            fe.handle_key(Key::Escape, false);
+            assert!(fe.menu_snapshot().is_none(), "Escape failed to close {menu_action}");
+        }
+
+        fe.trigger_action("feng_shui_overlay");
+        assert!(fe.ui.feng_shui_overlay);
+        fe.trigger_action("feng_shui_overlay");
+        assert!(!fe.ui.feng_shui_overlay);
+
+        // 3. Overworld transition + travel + save/load round-trip.
+        fe.trigger_action("overworld");
+        let ow_rev = fe.ui_revision();
+        assert!(ow_rev > rev);
+        if fe.game.sim.in_overworld_map() {
+            let start_pos = fe.game.sim.player_pos().unwrap();
+            fe.handle_key(Key::D, false);
+            let after_pos = fe.game.sim.player_pos().unwrap();
+            assert_ne!(start_pos, after_pos, "expected player movement on overworld map");
+        }
+        fe.trigger_action("save");
+        assert!(fe.ui_revision() > ow_rev);
+    }
 }

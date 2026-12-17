@@ -213,13 +213,14 @@ pub fn decide_auto_travel(
     current: Res<CurrentActor>,
     map: Res<TileMap>,
     time: Res<GameTime>,
+    content: Res<ContentRegistry>,
     mut log: ResMut<MessageLog>,
     mut travellers: Query<
         (&GridPos, &Faction, Option<&Viewshed>, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>),
         Without<Dead>,
     >,
     others: Query<
-        (Entity, &GridPos, &Faction, &DisplayName, &StableId, Has<HostileAi>),
+        (Entity, &GridPos, &Faction, &DisplayName, &StableId, Has<HostileAi>, Option<&PlacedFurniture>),
         (With<BlocksMovement>, Without<Dead>),
     >,
 ) {
@@ -238,9 +239,9 @@ pub fn decide_auto_travel(
     let sees = |p: GridPos| viewshed.is_some_and(|v| v.visible.contains(p));
     let spotted = others
         .iter()
-        .filter(|(e, p, f, _, _, hostile)| *e != actor && *hostile && f.0 != faction.0 && sees(**p))
-        .min_by_key(|(_, p, _, _, id, _)| (pos.chebyshev(**p), **id));
-    if let Some((_, _, _, name, _, _)) = spotted {
+        .filter(|(e, p, f, _, _, hostile, _)| *e != actor && *hostile && f.0 != faction.0 && sees(**p))
+        .min_by_key(|(_, p, _, _, id, _, _)| (pos.chebyshev(**p), **id));
+    if let Some((_, _, _, name, _, _, _)) = spotted {
         if is_player {
             log.push(time.ticks, format!("You stop: you spot the {}.", name.0));
         }
@@ -248,7 +249,11 @@ pub fn decide_auto_travel(
         return;
     }
 
-    let occupied: BTreeSet<GridPos> = others.iter().filter(|(e, ..)| *e != actor).map(|(_, p, ..)| *p).collect();
+    let occupied: BTreeSet<GridPos> = others
+        .iter()
+        .filter(|(e, .., pf)| *e != actor && !pf.is_some_and(|f| crate::furniture::is_unlocked_closed_door(&content, f)))
+        .map(|(_, p, ..)| *p)
+        .collect();
     match map.find_dry_preferred_path(pos, goal, |p| occupied.contains(&p)) {
         Some(path) if !path.is_empty() => {
             intent.0 = Direction::toward(pos, path[0]).map(Action::Move);
@@ -320,10 +325,11 @@ pub fn decide_neutral_action(
     current: Res<CurrentActor>,
     map: Res<TileMap>,
     time: Res<GameTime>,
+    content: Res<ContentRegistry>,
     obsession: Res<crate::oaths::ObsessionLedger>,
     mut rng: ResMut<SimRng>,
     mut ai: Query<(&GridPos, &StableId, Option<&Home>, Option<&NpcSchedule>, &mut Intent), (With<NeutralAi>, Without<Dead>)>,
-    blockers: Query<(Entity, &StableId, &GridPos), (With<BlocksMovement>, Without<Dead>)>,
+    blockers: Query<(Entity, &StableId, &GridPos, Option<&PlacedFurniture>), (With<BlocksMovement>, Without<Dead>)>,
 ) {
     let Some(actor) = current.0 else { return };
     let Ok((pos, sid, home, sched_opt, mut intent)) = ai.get_mut(actor) else { return };
@@ -334,7 +340,11 @@ pub fn decide_neutral_action(
     let home = home.map_or(pos, |h| h.0);
     let sched = sched_opt.copied();
     let square = map.find(Tile::StairsDown).unwrap_or(home);
-    let occupied: BTreeSet<GridPos> = blockers.iter().filter(|(e, ..)| *e != actor).map(|(_, _, p)| *p).collect();
+    let occupied: BTreeSet<GridPos> = blockers
+        .iter()
+        .filter(|(e, .., pf)| *e != actor && !pf.is_some_and(|f| crate::furniture::is_unlocked_closed_door(&content, f)))
+        .map(|(_, _, p, _)| *p)
+        .collect();
     let free = |p: GridPos| map.is_walkable(p) && !map.get(p).is_water() && !occupied.contains(&p);
 
     let path_step = |goal: GridPos| -> Option<Action> {
@@ -352,7 +362,7 @@ pub fn decide_neutral_action(
                     Some(crate::oaths::ObsessionResolution::Tempered | crate::oaths::ObsessionResolution::RideOrDie)
                 )
         })
-        .and_then(|e| blockers.iter().find(|(_, id, _)| id.0 == e.target).map(|(_, _, p)| *p));
+        .and_then(|e| blockers.iter().find(|(_, id, ..)| id.0 == e.target).map(|(_, _, p, _)| *p));
     if let Some(tp) = stalk_pos {
         let d = pos.chebyshev(tp);
         let action = if d > 4 {

@@ -398,7 +398,7 @@ pub fn evaluate_feng_shui_with_cells(world: &World, origin: GridPos) -> (FengShu
             .map(|(p, pf)| (*p, pf))
             .collect();
 
-        let mut furn_elems: Vec<(Element, GridPos, String)> = Vec::new();
+        let mut furn_elems: Vec<(Element, GridPos, String, String)> = Vec::new();
         let mut furn_bonus_sum = 0i32;
         let mut role_rank = 0u8;
         for (fp, pf) in &interior_furn {
@@ -407,7 +407,7 @@ pub fn evaluate_feng_shui_with_cells(world: &World, origin: GridPos) -> (FengShu
                 furn_bonus_sum += fdef.feng_shui_score + mat_fs;
                 if let Some(elem) = fdef.element.or_else(|| reg.materials.get(&pf.material).and_then(|m| m.element)) {
                     let fname = fdef.name.clone();
-                    furn_elems.push((elem, *fp, fname));
+                    furn_elems.push((elem, *fp, fname, pf.def_id.clone()));
                 }
                 let (cand_role, cand_rank) = match pf.def_id.as_str() {
                     "medicinal_bath_tub" => (RoomRole::Bathhouse, 10),
@@ -438,11 +438,16 @@ pub fn evaluate_feng_shui_with_cells(world: &World, origin: GridPos) -> (FengShu
         let mut clash_pts = 0i32;
         for i in 0..furn_elems.len() {
             for j in (i + 1)..furn_elems.len() {
-                let (e1, p1, ref n1) = furn_elems[i];
-                let (e2, p2, ref n2) = furn_elems[j];
+                let (e1, p1, ref n1, ref id1) = furn_elems[i];
+                let (e2, p2, ref n2, ref id2) = furn_elems[j];
                 if p1.chebyshev(p2) > 4 {
                     continue;
                 }
+                let is_smithy_pair = matches!(
+                    (id1.as_str(), id2.as_str()),
+                    ("smelting_furnace", "smithing_anvil" | "weapon_rack" | "iron_vault_chest")
+                        | ("smithing_anvil" | "weapon_rack" | "iron_vault_chest", "smelting_furnace")
+                );
                 let generates = matches!(
                     (e1, e2),
                     (Element::Wood, Element::Fire)
@@ -456,15 +461,16 @@ pub fn evaluate_feng_shui_with_cells(world: &World, origin: GridPos) -> (FengShu
                         | (Element::Water, Element::Metal)
                         | (Element::Wood, Element::Water)
                 );
-                let clashes = matches!(
-                    (e1, e2),
-                    (Element::Water, Element::Fire)
-                        | (Element::Fire, Element::Water)
-                        | (Element::Fire, Element::Metal)
-                        | (Element::Metal, Element::Fire)
-                        | (Element::Metal, Element::Wood)
-                        | (Element::Wood, Element::Metal)
-                );
+                let clashes = !is_smithy_pair
+                    && matches!(
+                        (e1, e2),
+                        (Element::Water, Element::Fire)
+                            | (Element::Fire, Element::Water)
+                            | (Element::Fire, Element::Metal)
+                            | (Element::Metal, Element::Fire)
+                            | (Element::Metal, Element::Wood)
+                            | (Element::Wood, Element::Metal)
+                    );
                 if generates && harmony_pts < 12 {
                     harmony_pts += 6;
                 } else if clashes {
@@ -1177,11 +1183,13 @@ pub fn tick_feng_shui_exposure(world: &mut World, actor: Entity, bonus_meditatio
             || report.molten_slag_clash);
     let good_room = matches!(report.grade, FengShuiGrade::SupremeGrottoHeaven | FengShuiGrade::AuspiciousAbode);
 
-    let (baleful_now, auspicious_now) = {
+    let (prev_baleful, prev_auspicious, baleful_now, auspicious_now) = {
         if world.get::<FengShuiExposure>(actor).is_none() {
             world.entity_mut(actor).insert(FengShuiExposure::default());
         }
         let mut exp = world.get_mut::<FengShuiExposure>(actor).unwrap();
+        let prev_b = exp.baleful_ticks;
+        let prev_a = exp.auspicious_ticks;
         if bad_room {
             exp.baleful_ticks = exp.baleful_ticks.saturating_add(step);
             exp.auspicious_ticks = exp.auspicious_ticks.saturating_sub(step);
@@ -1191,18 +1199,29 @@ pub fn tick_feng_shui_exposure(world: &mut World, actor: Entity, bonus_meditatio
         } else {
             exp.baleful_ticks = exp.baleful_ticks.saturating_sub(2);
         }
-        (exp.baleful_ticks, exp.auspicious_ticks)
+        (prev_b, prev_a, exp.baleful_ticks, exp.auspicious_ticks)
+    };
+
+    let crossed_interval = |prev: u32, now: u32, start: u32, period: u32| -> bool {
+        if now <= prev || now < start || period == 0 {
+            return false;
+        }
+        let prev_k = if prev < start { None } else { Some((prev - start) / period) };
+        let now_k = (now - start) / period;
+        prev_k.is_none_or(|k| now_k > k)
     };
 
     if bad_room {
-        if baleful_now >= 25 && baleful_now.is_multiple_of(15) {
+        let mut triggered_harm = false;
+        if crossed_interval(prev_baleful, baleful_now, 25, 15) {
             crate::cultivation::add_heart_demon(world, actor, 4, 0);
             if let Some(mut ps) = world.get_mut::<crate::persona_stats::PersonaStats>(actor) {
                 ps.sanity = ps.sanity.saturating_sub(4);
             }
             push_log_seen(world, &[actor], "Noxious Baleful Feng Shui in this chamber erodes your Dao-heart! (+4 Heart-Demon)");
+            triggered_harm = true;
         }
-        if baleful_now >= 55 && (baleful_now - 55).is_multiple_of(20) {
+        if crossed_interval(prev_baleful, baleful_now, 55, 20) {
             if let Some((mname, cond)) = crate::meridians::injure_random_meridian(world, actor) {
                 push_log_seen(world, &[actor], format!("Elemental room clash twists your {mname} ({})!", cond.label()));
             }
@@ -1215,8 +1234,9 @@ pub fn tick_feng_shui_exposure(world: &mut World, actor: Entity, bonus_meditatio
             if died {
                 world.resource_mut::<crate::events::EventQueue>().push(crate::events::SimEvent::Died { entity: actor, killer: None });
             }
+            triggered_harm = true;
         }
-        if baleful_now >= 90 && (baleful_now - 90).is_multiple_of(15) {
+        if crossed_interval(prev_baleful, baleful_now, 90, 15) {
             push_log_seen(world, &[actor], "Fatal Baleful Feng Shui collapse ruptures your dantian channels!");
             let died = if let Some(mut h) = world.get_mut::<Health>(actor) {
                 h.current -= 14;
@@ -1227,8 +1247,17 @@ pub fn tick_feng_shui_exposure(world: &mut World, actor: Entity, bonus_meditatio
             if died {
                 world.resource_mut::<crate::events::EventQueue>().push(crate::events::SimEvent::Died { entity: actor, killer: None });
             }
+            triggered_harm = true;
         }
-    } else if good_room && auspicious_now > 0 && auspicious_now.is_multiple_of(10) {
+        if triggered_harm && world.get::<crate::components::Meditating>(actor).is_some() {
+            world.entity_mut(actor).remove::<crate::components::Meditating>();
+            push_log_seen(
+                world,
+                &[actor],
+                "You break off meditation as foul Feng Shui threatens your dantian!",
+            );
+        }
+    } else if good_room && crossed_interval(prev_auspicious, auspicious_now, 10, 10) {
         if let Some(mut qi) = world.get_mut::<Qi>(actor) {
             qi.current = (qi.current + 2).min(qi.max);
         }

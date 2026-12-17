@@ -42,6 +42,11 @@ fn mat_ramp_tag(reg: &ContentRegistry, mat_id: &str) -> Vec<String> {
         .map_or_else(Vec::new, |r| vec![format!("mat_ramp_{r}")])
 }
 
+/// Returns `true` when `pf` is a closed, unlocked `Door` furniture piece that actors can bump open.
+pub fn is_unlocked_closed_door(reg: &ContentRegistry, pf: &PlacedFurniture) -> bool {
+    pf.closed && !pf.locked && reg.furniture.get(&pf.def_id).is_some_and(|d| d.category == FurnitureCategory::Door)
+}
+
 /// Spawn a furniture entity in `world` from `furniture.toml` (`def_id` + optional material override).
 pub fn spawn_furniture(
     world: &mut World,
@@ -257,7 +262,7 @@ pub fn populate_floor_architecture(
         match role {
             BuildingRole::Teahouse => {
                 try_place(sim, "cooking_hearth", Some(mat_stone), tl, None);
-                try_place(sim, "wine_brewing_vat", Some("stone"), tr, None);
+                try_place(sim, "spirit_bonsai", None, tr, None);
                 try_place(sim, "tea_table", Some(mat_wood), mid, None);
                 try_place(sim, "street_lantern", None, bl, None);
                 try_place(sim, "folding_screen", Some("spirit_silk"), br, None);
@@ -265,7 +270,7 @@ pub fn populate_floor_architecture(
             BuildingRole::Bathhouse => {
                 try_place(sim, "medicinal_bath_tub", Some(mat_wood), mid, None);
                 try_place(sim, "medicinal_bath_tub", Some("spirit_jade"), tl, None);
-                try_place(sim, "iron_brazier", Some("bronze"), tr, None);
+                try_place(sim, "spirit_bonsai", None, tr, None);
                 try_place(sim, "folding_screen", Some("spirit_silk"), bl, None);
             }
             BuildingRole::Smithy => {
@@ -294,7 +299,9 @@ pub fn populate_floor_architecture(
             }
             BuildingRole::SilkAtelier => {
                 try_place(sim, "spirit_loom", Some(mat_wood), tl, None);
-                try_place(sim, "armor_stand", Some("wood"), tr, None);
+                if let Some(chest) = try_place(sim, "wooden_chest", Some(mat_wood), tr, None) {
+                    stock_furniture_chest(sim, chest, &["spirit_silk", "cloth_roll"], &mut rng);
+                }
                 try_place(sim, "folding_screen", Some("spirit_silk"), bl, None);
             }
             BuildingRole::ScriptureLibrary => {
@@ -306,14 +313,14 @@ pub fn populate_floor_architecture(
             BuildingRole::GuardBarracks => {
                 try_place(sim, "weapon_rack", Some("iron"), tl, None);
                 try_place(sim, "armor_stand", Some("iron"), tr, None);
-                try_place(sim, "straw_bed", Some(mat_wood), bl, None);
+                try_place(sim, "stone_guardian_lion", Some(mat_stone), bl, None);
                 if let Some(chest) = try_place(sim, "iron_vault_chest", Some("iron"), br, Some(ChestTrapKind::SoulAlarmBell)) {
                     stock_furniture_chest(sim, chest, &["flying_needle", "copper_cash"], &mut rng);
                 }
             }
             BuildingRole::MerchantManor => {
                 try_place(sim, "jade_meditation_bed", Some("spirit_jade"), tl, None);
-                try_place(sim, "ancestral_altar", Some("ironwood"), tr, None);
+                try_place(sim, "wine_brewing_vat", Some("stone"), tr, None);
                 try_place(sim, "relic_pedestal", Some("spirit_jade"), mid, None);
                 let trap = if idx.is_multiple_of(2) { Some(ChestTrapKind::PoisonNeedle) } else { Some(ChestTrapKind::NumbingMiasma) };
                 if let Some(chest) = try_place(sim, "iron_vault_chest", Some("bronze"), bl, trap) {

@@ -192,9 +192,13 @@ pub fn decide_auto_explore(world: &mut World) {
 
     // Breadth-first search to the nearest frontier or collectable item.
     let map = world.resource::<TileMap>().clone();
+    let reg = world.resource::<ContentRegistry>().clone();
     let occupied: BTreeSet<GridPos> = {
-        let mut q = world.query_filtered::<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>();
-        q.iter(world).filter(|(e, _)| *e != actor).map(|(_, p)| *p).collect()
+        let mut q = world.query_filtered::<(Entity, &GridPos, Option<&PlacedFurniture>), (With<BlocksMovement>, Without<Dead>)>();
+        q.iter(world)
+            .filter(|(e, _, pf)| *e != actor && !pf.is_some_and(|f| crate::furniture::is_unlocked_closed_door(&reg, f)))
+            .map(|(_, p, _)| *p)
+            .collect()
     };
     let is_frontier = |p: GridPos| {
         Direction::ALL.iter().any(|d| {
