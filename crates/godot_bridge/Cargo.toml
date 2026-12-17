@@ -11,6 +11,8 @@ crate-type = ["cdylib"]
 godot.workspace = true
 sim_core.workspace = true
 frontend.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

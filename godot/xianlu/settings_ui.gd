@@ -1,4 +1,4 @@
-extends RefCounted
+extends Control
 ## Persistent Settings dialog (window mode, font scale, default zoom, repeat speed, SFX volume).
 
 const SETTINGS_PATH := "user://settings.cfg"
@@ -57,15 +57,17 @@ func auto_step_interval() -> float:
 	return AUTO_STEP_INTERVALS[clampi(int(settings.repeat_speed), 0, AUTO_STEP_INTERVALS.size() - 1)]
 
 
-func build(ui_layer: CanvasLayer, theme, zoom_steps: Array, on_changed: Callable) -> void:
+func build(_ui_layer: CanvasLayer, theme, zoom_steps: Array, on_changed: Callable) -> void:
 	_on_changed = on_changed
 	_zoom_count = zoom_steps.size()
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel = theme.make_panel(18)
 	panel.visible = false
 	panel.anchor_left = 0.24
 	panel.anchor_right = 0.76
 	panel.anchor_top = 0.14
-	ui_layer.add_child(panel)
+	add_child(panel)
 
 	var svbox := VBoxContainer.new()
 	svbox.add_theme_constant_override("separation", 10)

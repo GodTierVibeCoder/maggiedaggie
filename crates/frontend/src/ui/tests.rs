@@ -334,4 +334,75 @@
         }
     }
 
+    #[test]
+    fn v2_9_corrupt_court_menus_and_overworld_sprites_resolve_cleanly() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let spec = sim_core::CharacterSpec {
+            scenario: Some("newly_ascended_court_envoy".to_string()),
+            ..Default::default()
+        };
+        let cfg = sim_core::WorldConfig {
+            seed: 42,
+            character: Some(spec),
+            ..Default::default()
+        };
+        let content = sim_core::load_mods_dir(&mods_dir).unwrap();
+        let sprites = crate::SpriteIndexLibrary::load(&mods_dir, &content.palettes["reference"].colors);
+        for key in [
+            "ow_plains",
+            "ow_bamboo_forest",
+            "ow_spirit_marsh",
+            "ow_river",
+            "ow_deep_water",
+            "ow_hills",
+            "ow_high_peaks",
+            "ow_snow_peaks",
+            "ow_spirit_valley",
+            "ow_road",
+            "ow_village",
+            "ow_market_town",
+            "ow_sect_gate",
+            "ow_bandit_stronghold",
+            "ow_secret_realm",
+            "ow_herb_valley",
+            "ow_dragon_vein",
+            "ow_ancient_tomb",
+            "ow_qiyu_stele",
+            "ow_sealed_ruin",
+            "ow_dongfu_estate",
+            "ow_immortal_palace",
+            "ow_sect_patrol",
+            "ow_bandit_raiders",
+            "ow_nemesis_hunter",
+            "censorate_inquisitor",
+        ] {
+            assert!(sprites.index_rgba(key, &[]).is_some(), "missing V2.9 sprite `{key}`");
+        }
+
+        let save = std::env::temp_dir().join("xianlu_v2_9_ui_test.save");
+        let mut fe = Frontend::from_preloaded(content, Default::default(), sprites, save, cfg, false, false, false).unwrap();
+
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenHeavenlyCourtMenu);
+        let root_m = fe.menu_snapshot().unwrap();
+        assert!(root_m.rows.len() <= 10, "court root menu too cluttered: {:?}", root_m.rows);
+        assert!(root_m.rows.iter().any(|(l, _)| l.contains("Corrupt Bureaucracy")));
+        for (row, _) in &root_m.rows {
+            assert!(row.chars().count() <= 58, "court root row too long: {row}");
+        }
+
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenCourtCorruptionMenu);
+        let corrupt_m = fe.menu_snapshot().unwrap();
+        assert!(corrupt_m.rows.iter().any(|(l, _)| l.contains("Tribulations")));
+        for (row, _) in &corrupt_m.rows {
+            assert!(row.chars().count() <= 58, "corrupt menu row too long: {row}");
+        }
+
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenCourtAuditMenu);
+        let audit_m = fe.menu_snapshot().unwrap();
+        assert!(audit_m.rows.iter().any(|(l, _)| l.contains("Bribe Censorate Auditor")));
+        for (row, _) in &audit_m.rows {
+            assert!(row.chars().count() <= 58, "audit menu row too long: {row}");
+        }
+    }
+
 

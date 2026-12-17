@@ -1,4 +1,4 @@
-extends RefCounted
+extends Control
 ## Title Screen and Character Creation UI.
 
 var sim: XianluSim
@@ -78,17 +78,19 @@ var _theme
 var _callbacks := {}
 
 
-func build(ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
+func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	_theme = theme
 	_callbacks = callbacks
-	_build_title_screen(ui_layer)
-	_build_char_create_screen(ui_layer)
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_title_screen()
+	_build_char_create_screen()
 
 
-func _build_title_screen(ui_layer: CanvasLayer) -> void:
+func _build_title_screen() -> void:
 	title_backdrop = ColorRect.new()
 	title_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	ui_layer.add_child(title_backdrop)
+	add_child(title_backdrop)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -153,14 +155,14 @@ func _build_title_screen(ui_layer: CanvasLayer) -> void:
 	tvbox.add_child(title_meta)
 
 
-func _build_char_create_screen(ui_layer: CanvasLayer) -> void:
+func _build_char_create_screen() -> void:
 	char_panel = _theme.make_panel(16)
 	char_panel.visible = false
 	char_panel.anchor_left = 0.06
 	char_panel.anchor_right = 0.94
 	char_panel.anchor_top = 0.04
 	char_panel.anchor_bottom = 0.96
-	ui_layer.add_child(char_panel)
+	add_child(char_panel)
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL

@@ -86,6 +86,10 @@ foreach ($f in @('main.tscn', 'palette.gdshader', 'icon.png', 'icon.ico', 'icon.
 Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gd' | ForEach-Object {
     Copy-Item $_.FullName (Join-Path $dest $_.Name) -Force
 }
+if (Test-Path (Join-Path $root 'godot\xianlu\scenes')) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $dest 'scenes') | Out-Null
+    Copy-Item (Join-Path $root 'godot\xianlu\scenes\*.tscn') (Join-Path $dest 'scenes') -Force
+}
 $gdext = @"
 [configuration]
 entry_symbol = "gdext_rust_init"
@@ -148,6 +152,10 @@ if ($Itch) {
     }
     Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gd' | ForEach-Object {
         Copy-Item $_.FullName (Join-Path $itchDest $_.Name) -Force
+    }
+    if (Test-Path (Join-Path $root 'godot\xianlu\scenes')) {
+        New-Item -ItemType Directory -Force -Path (Join-Path $itchDest 'scenes') | Out-Null
+        Copy-Item (Join-Path $root 'godot\xianlu\scenes\*.tscn') (Join-Path $itchDest 'scenes') -Force
     }
 
     $itchGdext = @"

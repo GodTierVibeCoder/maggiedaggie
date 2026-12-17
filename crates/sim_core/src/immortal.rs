@@ -37,7 +37,24 @@ pub struct PlaneSnapshot {
     pub active_site: SiteSnapshot,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CourtCorruptionAction {
+    BlessKinTribulation,
+    OrbitalSmiteNemesis(u64),
+    WhitewashOwnKarma,
+    PlantFabricatedBounty(u8),
+    SmuggleAltarJade,
+    SmuggleAltarScripture,
+    BribeCensorAuditor,
+    BurnJadeLedgers,
+    FrameRivalOfficial,
+    DefyAuditSquad,
+    ExtortCorruptLords,
+}
+
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ImmortalState {
     pub current_world: String,
     pub ascended: bool,
@@ -54,6 +71,11 @@ pub struct ImmortalState {
     pub last_exam_order: Option<u32>,
     pub ascended_kin: Vec<AscendedKin>,
     pub stored_planes: BTreeMap<String, PlaneSnapshot>,
+    pub corruption_evidence: i32,
+    pub pending_audit: bool,
+    pub smuggled_altar_blessings: u32,
+    pub tribulation_blessings: u32,
+    pub forged_bounty_factions: Vec<String>,
 }
 
 impl Default for ImmortalState {
@@ -74,6 +96,11 @@ impl Default for ImmortalState {
             last_exam_order: None,
             ascended_kin: Vec::new(),
             stored_planes: BTreeMap::new(),
+            corruption_evidence: 0,
+            pending_audit: false,
+            smuggled_altar_blessings: 0,
+            tribulation_blessings: 0,
+            forged_bounty_factions: Vec::new(),
         }
     }
 }
@@ -92,6 +119,12 @@ pub struct ImmortalOverviewView {
     pub active_edict: Option<String>,
     pub purge_heat: i32,
     pub celestial_war_active: bool,
+    pub corruption_evidence: i32,
+    pub pending_audit: bool,
+    pub smuggled_altar_blessings: u32,
+    pub tribulation_blessings: u32,
+    pub mortal_nemeses: Vec<(u64, String, u8)>,
+    pub mortal_factions: Vec<(String, String, i32)>,
     pub available_worlds: Vec<(String, String, u32, u32)>,
     pub offices: Vec<(String, String, String, u8, i32, bool)>,
     pub ascended_kin: Vec<AscendedKin>,
@@ -206,6 +239,10 @@ pub fn tick_immortal(world: &mut World) {
         let triggered_purge = {
             let mut imm = world.resource_mut::<ImmortalState>();
             imm.purge_heat = (imm.purge_heat + heat_delta).clamp(0, 100);
+            if office_rank < 6 && (imm.corruption_evidence >= 50 || imm.purge_heat >= 75) && !imm.pending_audit {
+                imm.pending_audit = true;
+                imm.active_edict = Some("Imperial Censorate Audit Summons".to_string());
+            }
             if imm.purge_heat >= 85 && office_rank < 6 {
                 imm.purge_heat = 25;
                 imm.active_edict = Some("Censorate Investigation".to_string());
@@ -236,6 +273,8 @@ fn step_stored_mortal_plane(world: &mut World, mortal_days: u32) {
     let mut newly_ascended: Vec<AscendedKin> = Vec::new();
     {
         let mut imm = world.resource_mut::<ImmortalState>();
+        let bless_bonus = ((imm.tribulation_blessings + imm.smuggled_altar_blessings) * 8).min(35);
+        let forged_bounties = imm.forged_bounty_factions.clone();
         imm.mortal_days_accum += mortal_days;
         let years_gained = imm.mortal_days_accum / 30;
         imm.mortal_days_accum %= 30;
@@ -243,6 +282,11 @@ fn step_stored_mortal_plane(world: &mut World, mortal_days: u32) {
 
         let Some(mortal) = imm.stored_planes.get_mut("mortal_jianghu") else { return };
         let ws = &mut mortal.world_state;
+        for fid in &forged_bounties {
+            if let Some(fac) = ws.factions.get_mut(fid) {
+                fac.power = (fac.power - 2).max(5);
+            }
+        }
         let mut rng = SimRng::from_state(ws.rng);
         ws.last_simulated_day += mortal_days;
         let mday = ws.last_simulated_day + 1;
@@ -272,12 +316,12 @@ fn step_stored_mortal_plane(world: &mut World, mortal_days: u32) {
                     });
                     continue;
                 }
-                if rng.chance(15) && npc.realm_idx + 1 < mortal_realms.len() {
+                if rng.chance(15 + bless_bonus) && npc.realm_idx + 1 < mortal_realms.len() {
                     npc.realm_idx += 1;
                     npc.lifespan = mortal_realms[npc.realm_idx].1;
                 }
                 // High-realm mortal elites/kin ascend to the Immortal Realm across passing eras!
-                if npc.realm_idx >= mortal_realms.len().saturating_sub(2) && rng.chance(18) {
+                if npc.realm_idx >= mortal_realms.len().saturating_sub(2) && rng.chance(18 + bless_bonus) {
                     npc.alive = false;
                     newly_ascended.push(AscendedKin {
                         name: npc.name.clone(),
@@ -291,7 +335,7 @@ fn step_stored_mortal_plane(world: &mut World, mortal_days: u32) {
             }
 
             // Descendants from the player's own mortal clan/sect may shatter the gate!
-            if years_gained >= 1 && rng.chance(35) {
+            if years_gained >= 1 && rng.chance(35 + bless_bonus / 2) {
                 let desc_name = name_pool
                     .as_ref()
                     .map_or_else(|| format!("Descendant #{}", ws.last_simulated_day), |p| crate::names::generate(p, &mut rng));
@@ -454,6 +498,24 @@ impl Simulation {
             })
             .collect();
         offices.sort_by_key(|o| o.3);
+        let mortal_nemeses: Vec<(u64, String, u8)> = self
+            .world()
+            .resource::<crate::nemesis::NemesisBoard>()
+            .records
+            .iter()
+            .filter(|r| r.status == crate::nemesis::NemesisStatus::Active)
+            .map(|r| (r.id, r.name.clone(), r.rank))
+            .collect();
+        let mortal_ws = imm
+            .stored_planes
+            .get("mortal_jianghu")
+            .map(|p| &p.world_state)
+            .unwrap_or_else(|| self.world().resource::<WorldState>());
+        let mortal_factions: Vec<(String, String, i32)> = mortal_ws
+            .factions
+            .values()
+            .map(|f| (f.id.clone(), f.name.clone(), f.power))
+            .collect();
         ImmortalOverviewView {
             current_world_name: wdef.map_or_else(|| imm.current_world.clone(), |w| w.name.clone()),
             time_ratio: wdef.map_or(1, |w| w.time_ratio),
@@ -467,6 +529,12 @@ impl Simulation {
             active_edict: imm.active_edict.clone(),
             purge_heat: imm.purge_heat,
             celestial_war_active: imm.celestial_war_active,
+            corruption_evidence: imm.corruption_evidence,
+            pending_audit: imm.pending_audit,
+            smuggled_altar_blessings: imm.smuggled_altar_blessings,
+            tribulation_blessings: imm.tribulation_blessings,
+            mortal_nemeses,
+            mortal_factions,
             available_worlds,
             offices,
             ascended_kin: imm.ascended_kin.clone(),
@@ -601,7 +669,7 @@ impl Simulation {
         Ok(format!("Arrived in {wname}."))
     }
 
-    fn switch_plane(&mut self, target_world: &str) -> Result<(), String> {
+    pub(crate) fn switch_plane(&mut self, target_world: &str) -> Result<(), String> {
         let player = self.controlled_creature().ok_or("No embodied controller.")?;
         crate::nemesis::withdraw_all(self.world_mut());
         let leader_id = self.world().get::<StableId>(player).map(|s| s.0);
@@ -885,6 +953,357 @@ impl Simulation {
             }
         };
         self.push_replay(ReplayCommand::IssueEdict(edict_kind));
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    pub fn court_corruption_action(&mut self, act: CourtCorruptionAction) -> Result<String, String> {
+        self.court_corruption_inner(act, true)
+    }
+
+    pub(crate) fn court_corruption_inner(&mut self, act: CourtCorruptionAction, record: bool) -> Result<String, String> {
+        if !self.immortal_state().ascended {
+            return Err("Only an ascended Immortal in the Heavenly Court may alter decrees or ledgers.".to_string());
+        }
+        let player = self.controlled_creature().ok_or("No embodied immortal in control.")?;
+        let office_id = self.immortal_state().office.clone();
+        let office_rank = office_id
+            .as_ref()
+            .and_then(|id| self.content().offices.get(id).map(|o| o.rank))
+            .unwrap_or(0);
+
+        let mut msg = match act {
+            CourtCorruptionAction::BlessKinTribulation => {
+                if office_rank < 1 {
+                    return Err("Hold at least a Rank-1 Court Office to cloak lower-realm tribulations.".to_string());
+                }
+                {
+                    let mut clan = self.world_mut().resource_mut::<ClanState>();
+                    clan.reputation += 25;
+                }
+                let day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
+                let promoted = {
+                    let max_mortal_idx = self
+                        .content()
+                        .realm_ladder()
+                        .into_iter()
+                        .filter(|r| r.tier == Tier::Mortal)
+                        .count()
+                        .saturating_sub(1);
+                    let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+                    imm.tribulation_blessings += 1;
+                    imm.corruption_evidence = (imm.corruption_evidence + 14).min(100);
+                    imm.purge_heat = (imm.purge_heat + 10).min(100);
+                    if let Some(mortal) = imm.stored_planes.get_mut("mortal_jianghu") {
+                        let ws = &mut mortal.world_state;
+                        if let Some(npc) = ws.npcs.iter_mut().find(|n| n.alive && n.realm_idx < max_mortal_idx) {
+                            npc.realm_idx += 1;
+                            let name = npc.name.clone();
+                            ws.chronicles.push(ChronicleEntry {
+                                day,
+                                category: "Blessing".to_string(),
+                                text: format!("A golden thunder-shield parted {name}'s sky bottleneck cleanly!"),
+                            });
+                            Some(name)
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                };
+                if let Some(n) = promoted {
+                    format!("Rigged lower-realm tribulation thunder for {n} (+25 Clan Rep, +Tribulation Ward).")
+                } else {
+                    "Sealed a golden lightning talisman across your mortal bloodline's tribulation clouds (+25 Clan Rep).".to_string()
+                }
+            }
+            CourtCorruptionAction::OrbitalSmiteNemesis(target_id) => {
+                if office_rank < 1 {
+                    return Err("Hold at least a Rank-1 Court Office to direct Ministry of Thunder strikes.".to_string());
+                }
+                let smitten = {
+                    let mut board = self.world_mut().resource_mut::<crate::nemesis::NemesisBoard>();
+                    let idx = if target_id == 0 {
+                        board
+                            .records
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, r)| r.status == crate::nemesis::NemesisStatus::Active)
+                            .max_by_key(|(_, r)| (r.rank, r.grudge))
+                            .map(|(i, _)| i)
+                    } else {
+                        board
+                            .records
+                            .iter()
+                            .position(|r| r.id == target_id && r.status == crate::nemesis::NemesisStatus::Active)
+                    };
+                    if let Some(i) = idx {
+                        let rec = &mut board.records[i];
+                        rec.status = crate::nemesis::NemesisStatus::Slain;
+                        Some((rec.id, rec.name.clone(), rec.faction.clone()))
+                    } else {
+                        None
+                    }
+                };
+                let Some((nid, nname, nfac)) = smitten else {
+                    return Err("No active Mortal Nemesis remains on your Hierarchy Board to strike down.".to_string());
+                };
+                // Also strike live entity if currently loaded on floor.
+                let live: Vec<Entity> = self
+                    .world()
+                    .iter_entities()
+                    .filter(|e| e.get::<crate::nemesis::NemesisMark>().is_some_and(|m| m.0 == nid) && !e.contains::<Dead>())
+                    .map(|e| e.id())
+                    .collect();
+                for e in live {
+                    if let Ok(mut em) = self.world_mut().get_entity_mut(e) {
+                        em.insert(Dead);
+                    }
+                }
+                if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
+                    cult.heart_demon = cult.heart_demon.saturating_sub(10);
+                    cult.karma -= 8;
+                }
+                let day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
+                {
+                    let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+                    imm.corruption_evidence = (imm.corruption_evidence + 22).min(100);
+                    imm.purge_heat = (imm.purge_heat + 18).min(100);
+                    if let Some(mortal) = imm.stored_planes.get_mut("mortal_jianghu") {
+                        mortal.world_state.chronicles.push(ChronicleEntry {
+                            day,
+                            category: "Smite".to_string(),
+                            text: format!("{nname} ({nfac}) was obliterated by unscheduled Ministry of Thunder bolts!"),
+                        });
+                    }
+                }
+                format!("Falsified a Heaven-Defying charge and orbital-smote mortal rival {nname} (-10 Heart Demon)!")
+            }
+            CourtCorruptionAction::WhitewashOwnKarma => {
+                if office_rank < 2 {
+                    return Err("Requires Rank 2 (Jade Ledger Attendant) or higher to alter Karmic Registers.".to_string());
+                }
+                if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
+                    cult.karma = cult.karma.max(0) + 15;
+                }
+                {
+                    let mut rep = self.world_mut().resource_mut::<crate::social::Reputation>();
+                    for score in rep.0.values_mut() {
+                        if *score < 0 {
+                            *score = 0;
+                        }
+                    }
+                }
+                {
+                    let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+                    imm.corruption_evidence = (imm.corruption_evidence + 18).min(100);
+                    imm.purge_heat = (imm.purge_heat + 12).min(100);
+                }
+                "Scraped dark ink off your Jade Karmic Slip (+15 virtuous Karma & wiped negative mortal bounties)!".to_string()
+            }
+            CourtCorruptionAction::PlantFabricatedBounty(fac_idx) => {
+                if office_rank < 2 {
+                    return Err("Requires Rank 2 (Jade Ledger Attendant) or higher to issue fabricated bounties.".to_string());
+                }
+                let (fac_id, fac_name) = match fac_idx {
+                    0 => ("black_wind_bandits", "Black Wind Stronghold"),
+                    1 => ("azure_cloud_sect", "Azure Cloud Sect"),
+                    _ => ("emerald_market", "Emerald Market Guild"),
+                };
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.add(CurrencyKind::ImmortalSpiritJade, 1);
+                }
+                if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
+                    cult.karma -= 10;
+                }
+                {
+                    let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+                    imm.corruption_evidence = (imm.corruption_evidence + 20).min(100);
+                    imm.purge_heat = (imm.purge_heat + 15).min(100);
+                    if !imm.forged_bounty_factions.iter().any(|s| s == fac_id) {
+                        imm.forged_bounty_factions.push(fac_id.to_string());
+                    }
+                    if let Some(mortal) = imm.stored_planes.get_mut("mortal_jianghu")
+                        && let Some(f) = mortal.world_state.factions.get_mut(fac_id)
+                    {
+                        f.power = (f.power - 18).max(5);
+                        f.wealth = (f.wealth - 20).max(5);
+                    }
+                }
+                format!("Framed {fac_name} as demon-tainted in the Celestial Edict Ledger (+1 Immortal Spirit Jade kickback)!")
+            }
+            CourtCorruptionAction::SmuggleAltarJade => {
+                let paid_wallet = self.world_mut().get_mut::<Wallet>(player).is_some_and(|mut w| {
+                    w.spend(CurrencyKind::ImmortalSpiritJade, 1) || w.spend(CurrencyKind::SpiritStone, 3)
+                });
+                if !paid_wallet {
+                    let merit = self.immortal_state().merit;
+                    if merit < 15 {
+                        return Err("Need 1 Immortal Jade, 3 Spirit Stones, or 15 Court Merit to smuggle down the altar.".to_string());
+                    }
+                    self.world_mut().resource_mut::<ImmortalState>().merit -= 15;
+                }
+                {
+                    let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+                    imm.smuggled_altar_blessings += 1;
+                    imm.corruption_evidence = (imm.corruption_evidence + 12).min(100);
+                    imm.purge_heat = (imm.purge_heat + 8).min(100);
+                }
+                self.world_mut().resource_mut::<ClanState>().reputation += 30;
+                if self.immortal_state().current_world != "mortal_jianghu" {
+                    step_stored_mortal_plane(self.world_mut(), 30);
+                }
+                "Smuggled celestial jade & qi down your clan's Ancestral Incense Altar (+1 Altar Drop, +30 Clan Rep)!".to_string()
+            }
+            CourtCorruptionAction::SmuggleAltarScripture => {
+                if self.immortal_state().merit < 10 {
+                    return Err("Need 10 Court Merit to transcribe & smuggle a secret canon down the altar.".to_string());
+                }
+                {
+                    let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+                    imm.merit -= 10;
+                    imm.smuggled_altar_blessings += 2;
+                    imm.corruption_evidence = (imm.corruption_evidence + 16).min(100);
+                    imm.purge_heat = (imm.purge_heat + 12).min(100);
+                }
+                self.world_mut().resource_mut::<ClanState>().reputation += 40;
+                if self.immortal_state().current_world != "mortal_jianghu" {
+                    step_stored_mortal_plane(self.world_mut(), 30);
+                }
+                "Whispered forbidden Immortal scripture down the Ancestral Altar (+2 Altar Drops, +40 Clan Rep)!".to_string()
+            }
+            CourtCorruptionAction::BribeCensorAuditor => {
+                let paid_wallet = self.world_mut().get_mut::<Wallet>(player).is_some_and(|mut w| {
+                    w.spend(CurrencyKind::ImmortalSpiritJade, 1) || w.spend(CurrencyKind::SpiritStone, 4)
+                });
+                if !paid_wallet {
+                    if self.immortal_state().merit < 30 {
+                        return Err("Need 1 Immortal Jade, 4 Spirit Stones, or 30 Merit to grease the Censorate envoy's palm.".to_string());
+                    }
+                    self.world_mut().resource_mut::<ImmortalState>().merit -= 30;
+                }
+                {
+                    let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+                    imm.corruption_evidence = imm.corruption_evidence.saturating_sub(45);
+                    imm.purge_heat = imm.purge_heat.saturating_sub(35);
+                    imm.pending_audit = false;
+                    imm.active_edict = Some("Censorate Inquiry Quashed".to_string());
+                }
+                "Pressed celestial jade under the Censorate Auditor's teacup — audit docket mysteriously vanished!".to_string()
+            }
+            CourtCorruptionAction::BurnJadeLedgers => {
+                let has_qi = self.world().get::<Qi>(player).is_some_and(|q| q.current >= 6);
+                if !has_qi {
+                    return Err("Need 6 Qi to ignite soul-fire over the Ministry Jade Archive.".to_string());
+                }
+                if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
+                    q.current -= 6;
+                }
+                let spawn_raid = {
+                    let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+                    imm.corruption_evidence = 5;
+                    imm.pending_audit = false;
+                    imm.purge_heat = (imm.purge_heat + 15).min(100);
+                    imm.purge_heat >= 90
+                };
+                if spawn_raid {
+                    let pos = self.world().get::<GridPos>(player).copied().unwrap_or_default();
+                    let spot = self
+                        .tile_map()
+                        .iter()
+                        .filter(|(p, t)| t.is_walkable() && p.chebyshev(pos) >= 3)
+                        .map(|(p, _)| p)
+                        .next()
+                        .unwrap_or(pos);
+                    let _ = self.spawn_creature("censorate_inquisitor", spot, false);
+                }
+                "Azure qi-flames reduced incriminating jade tallies to drifting ash (Evidence 5%, +15 Heat)!".to_string()
+            }
+            CourtCorruptionAction::FrameRivalOfficial => {
+                let silver = crate::skills::skill_level(self.world(), player, crate::skills::SkillId::SilverTongue);
+                let merit = self.immortal_state().merit;
+                if silver < 2 && merit < 20 {
+                    return Err("Need Silver-Tongued skill Lv2 or 20 Court Merit to frame a rival colleague cleanly.".to_string());
+                }
+                if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
+                    cult.karma -= 12;
+                }
+                {
+                    let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+                    if silver < 2 {
+                        imm.merit -= 10;
+                    }
+                    imm.corruption_evidence = 0;
+                    imm.purge_heat = imm.purge_heat.saturating_sub(40);
+                    imm.pending_audit = false;
+                    imm.merit += 15;
+                    imm.active_edict = Some("Rival Ministry Official Impeached".to_string());
+                }
+                "Pinning forged tribute tallies on a rival bureau chief cleared your ledger completely (+15 Merit, Evidence 0%)!".to_string()
+            }
+            CourtCorruptionAction::DefyAuditSquad => {
+                let pos = self.world().get::<GridPos>(player).copied().unwrap_or_default();
+                let mut spots: Vec<GridPos> = self
+                    .tile_map()
+                    .iter()
+                    .filter(|(p, t)| t.is_walkable() && p.chebyshev(pos) >= 3)
+                    .map(|(p, _)| p)
+                    .collect();
+                if spots.is_empty() {
+                    spots = self.tile_map().iter().filter(|(p, t)| t.is_walkable() && *p != pos).map(|(p, _)| p).collect();
+                }
+                let mut spawned = 0;
+                for s in spots.into_iter().take(2) {
+                    if self.spawn_creature("censorate_inquisitor", s, false).is_ok() {
+                        spawned += 1;
+                    }
+                }
+                {
+                    let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+                    imm.pending_audit = false;
+                    imm.purge_heat = 20;
+                    imm.corruption_evidence = 15;
+                    imm.active_edict = Some("Defied Censorate Warrant".to_string());
+                }
+                format!("You shatter the Censorate warrant seal — {spawned} Imperial Censorate Inquisitor(s) teleport in to arrest you!")
+            }
+            CourtCorruptionAction::ExtortCorruptLords => {
+                if office_rank < 6 {
+                    return Err("Only an Imperial Censor (Rank 6+) or higher can audit & extort corrupt lords.".to_string());
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.add(CurrencyKind::ImmortalSpiritJade, 1);
+                }
+                {
+                    let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+                    imm.corruption_evidence = 0;
+                    imm.purge_heat = 0;
+                    imm.pending_audit = false;
+                    imm.merit += 25;
+                    imm.active_edict = Some("Censorate 'Inspection' Levy".to_string());
+                }
+                "Your Censorate inspection terrified lower-ministry lords into 'voluntary silence gifts' (+1 Immortal Jade, +25 Merit)!".to_string()
+            }
+        };
+
+        // Check if audit summons now opens.
+        let trigger_audit = {
+            let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+            if office_rank < 6 && (imm.corruption_evidence >= 50 || imm.purge_heat >= 75) && !imm.pending_audit {
+                imm.pending_audit = true;
+                imm.active_edict = Some("Imperial Censorate Audit Summons".to_string());
+                true
+            } else {
+                false
+            }
+        };
+        if trigger_audit {
+            msg.push_str(" [WARNING: Imperial Censorate Audit Docket opened!]");
+        }
+        if record {
+            self.push_replay(ReplayCommand::CourtCorruption(act));
+        }
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

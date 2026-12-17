@@ -1330,36 +1330,111 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             let ov = game.sim.immortal_overview();
             let mut entries = Vec::new();
             if !ov.ascended {
-                entries.push(MenuItem::new("Summon Ascension Tribulation (Tribulation Peak)", MenuCommand::AscendImmortal));
+                entries.push(MenuItem::new("Challenge Ascension Tribulation", MenuCommand::AscendImmortal));
             } else {
+                entries.push(MenuItem::new("Heavenly Court & Worlds Chronicle", MenuCommand::OpenHeavenlyCourtPanel));
                 entries.push(MenuItem::new(
-                    format!("Take Celestial Examination (Merit: {})", ov.merit),
+                    short_label(&format!("Sit Celestial Exam (Merit: {})", ov.merit), 54),
                     MenuCommand::TakeCelestialExam,
                 ));
                 for (i, (_, name, ratio, qi)) in ov.available_worlds.iter().enumerate() {
                     entries.push(MenuItem::new(
-                        format!("Travel World: {name} ({ratio}x time, {qi}% qi)"),
+                        short_label(&format!("Travel: {name} ({ratio}x, {qi}% qi)"), 54),
                         MenuCommand::TravelWorld(i as u16),
                     ));
                 }
-                for (i, (_, name, ministry, rank, merit_req, held)) in ov.offices.iter().enumerate() {
-                    let tag = if *held { " [Held]" } else { "" };
-                    entries.push(MenuItem::new(
-                        format!("Claim Office R{rank}: {name} ({ministry}, {merit_req} merit){tag}"),
-                        MenuCommand::ClaimOffice(i as u16),
-                    ));
-                }
-                entries.push(MenuItem::new("Pledge Faction: Heavenly Court Ministries", MenuCommand::PledgeCourtFaction(0)));
-                entries.push(MenuItem::new("Pledge Faction: Imperial Censorate Clique", MenuCommand::PledgeCourtFaction(1)));
-                entries.push(MenuItem::new("Pledge Faction: Shattered Heaven Rebels", MenuCommand::PledgeCourtFaction(2)));
-                entries.push(MenuItem::new("Issue Edict: Decree of Immortal Rain", MenuCommand::IssueEdict(0)));
-                entries.push(MenuItem::new("Issue Edict: Astral Crusade Decree", MenuCommand::IssueEdict(1)));
-                entries.push(MenuItem::new("Issue Edict: Imperial Amnesty Seal", MenuCommand::IssueEdict(2)));
+                entries.push(MenuItem::new("Court Offices, Factions & Edicts ▸", MenuCommand::OpenCourtOfficesMenu));
+                entries.push(MenuItem::new("Corrupt Bureaucracy & Altar ▸", MenuCommand::OpenCourtCorruptionMenu));
+                let audit_lbl = if ov.pending_audit {
+                    "! Imperial Censorate Audit Defense ▸"
+                } else {
+                    "Imperial Censorate & Audits ▸"
+                };
+                entries.push(MenuItem::new(audit_lbl, MenuCommand::OpenCourtAuditMenu));
             }
-            entries.push(MenuItem::new("Heavenly Court & Worlds Chronicle", MenuCommand::OpenHeavenlyCourtPanel));
+            if !ov.ascended {
+                entries.push(MenuItem::new("Heavenly Court & Worlds Chronicle", MenuCommand::OpenHeavenlyCourtPanel));
+            }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(ContextMenu::new(None, None, entries));
         }
+        MenuCommand::OpenCourtOfficesMenu => {
+            let ov = game.sim.immortal_overview();
+            let mut entries = Vec::new();
+            for (i, (_, name, _ministry, rank, merit_req, held)) in ov.offices.iter().enumerate() {
+                let tag = if *held { " [Held]" } else { "" };
+                entries.push(MenuItem::new(
+                    short_label(&format!("Office R{rank}: {name} ({merit_req}m){tag}"), 54),
+                    MenuCommand::ClaimOffice(i as u16),
+                ));
+            }
+            entries.push(MenuItem::new("Pledge: Heavenly Court Ministries", MenuCommand::PledgeCourtFaction(0)));
+            entries.push(MenuItem::new("Pledge: Imperial Censorate Clique", MenuCommand::PledgeCourtFaction(1)));
+            entries.push(MenuItem::new("Pledge: Shattered Heaven Rebels", MenuCommand::PledgeCourtFaction(2)));
+            entries.push(MenuItem::new("Edict: Decree of Immortal Rain", MenuCommand::IssueEdict(0)));
+            entries.push(MenuItem::new("Edict: Astral Crusade Decree", MenuCommand::IssueEdict(1)));
+            entries.push(MenuItem::new("Edict: Imperial Amnesty Seal", MenuCommand::IssueEdict(2)));
+            entries.push(MenuItem::new("← Back", MenuCommand::OpenHeavenlyCourtMenu));
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
+        }
+        MenuCommand::OpenCourtCorruptionMenu => {
+            use sim_core::immortal::CourtCorruptionAction as C;
+            let ov = game.sim.immortal_overview();
+            let mut entries = vec![
+                MenuItem::new("Bless Mortal Kin Tribulations (+Ward)", MenuCommand::CourtCorruptionAct(C::BlessKinTribulation)),
+            ];
+            if let Some((nid, nname, nrank)) = ov.mortal_nemeses.first() {
+                entries.push(MenuItem::new(
+                    short_label(&format!("Orbital-Smite {nname} (R{nrank})"), 54),
+                    MenuCommand::CourtCorruptionAct(C::OrbitalSmiteNemesis(*nid)),
+                ));
+            } else {
+                entries.push(MenuItem::new("Orbital-Smite Top Mortal Nemesis", MenuCommand::CourtCorruptionAct(C::OrbitalSmiteNemesis(0))));
+            }
+            entries.push(MenuItem::new("Whitewash Own Jade Karmic Ledger", MenuCommand::CourtCorruptionAct(C::WhitewashOwnKarma)));
+            entries.push(MenuItem::new("Frame Black Wind Bandits (+1 Jade)", MenuCommand::CourtCorruptionAct(C::PlantFabricatedBounty(0))));
+            entries.push(MenuItem::new("Frame Azure Cloud Sect (+1 Jade)", MenuCommand::CourtCorruptionAct(C::PlantFabricatedBounty(1))));
+            entries.push(MenuItem::new("Smuggle Jade Down Ancestral Altar", MenuCommand::CourtCorruptionAct(C::SmuggleAltarJade)));
+            entries.push(MenuItem::new("Smuggle Scripture Down Altar (10m)", MenuCommand::CourtCorruptionAct(C::SmuggleAltarScripture)));
+            entries.push(MenuItem::new("← Back", MenuCommand::OpenHeavenlyCourtMenu));
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
+        }
+        MenuCommand::OpenCourtAuditMenu => {
+            use sim_core::immortal::CourtCorruptionAction as C;
+            let ov = game.sim.immortal_overview();
+            let mut entries = vec![
+                MenuItem::new(
+                    short_label(
+                        &format!(
+                            "Status: Evidence {}% | Heat {}%{}",
+                            ov.corruption_evidence,
+                            ov.purge_heat,
+                            if ov.pending_audit { " [AUDIT!]" } else { "" }
+                        ),
+                        54,
+                    ),
+                    MenuCommand::Close,
+                ),
+                MenuItem::new("Bribe Censorate Auditor (-Evidence)", MenuCommand::CourtCorruptionAct(C::BribeCensorAuditor)),
+                MenuItem::new("Burn Archive Jade Ledgers (6 Qi)", MenuCommand::CourtCorruptionAct(C::BurnJadeLedgers)),
+                MenuItem::new("Frame Rival Court Official (+Merit)", MenuCommand::CourtCorruptionAct(C::FrameRivalOfficial)),
+                MenuItem::new("Defy Warrant & Fight Inquisitors!", MenuCommand::CourtCorruptionAct(C::DefyAuditSquad)),
+                MenuItem::new("Extort Corrupt Lords (Censor R6+)", MenuCommand::CourtCorruptionAct(C::ExtortCorruptLords)),
+                MenuItem::new("← Back", MenuCommand::OpenHeavenlyCourtMenu),
+                MenuItem::new("Cancel", MenuCommand::Close),
+            ];
+            let _ = &mut entries;
+            ui.menu = Some(ContextMenu::sub(ui, None, entries));
+        }
+        MenuCommand::CourtCorruptionAct(act) => match game.sim.court_corruption_action(act) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
         MenuCommand::OpenHeavenlyCourtPanel => {
             ui.mode = InputMode::Modal(PanelKind::HeavenlyCourt);
             ui.menu = None;

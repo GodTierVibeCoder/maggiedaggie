@@ -1,0 +1,25 @@
+# 24x24 V2.9 pixel-art sprite: ow_road
+hggggh899999999998gghggg
+gggghg8a9aab9aba98ghgggg
+ggghgg8b9aba9baa98hggggh
+gghggg8a9baa9aab98gggghg
+ghgggg899999999998ggghgg
+hggggh8b9aba9baa98gghggg
+gggghg8a9baa9aab98ghgggg
+ggghgg8a9aab9aba98hggggh
+gghggg899999999998gggghg
+ghgggg8a9baa9aab98ggghgg
+hggggh8a9aab9aba98gghggg
+gggghg8b9aba9baa98ghgggg
+ggghgg899999999998hggggh
+gghggg8a9aab9aba98gggghg
+ghgggg8b9aba9baa98ggghgg
+hggggh8a9baa9aab98gghggg
+gggghg899999999998ghgggg
+ggghgg8b9aba9baa98hggggh
+gghggg8a9baa9aab98gggghg
+ghgggg8a9aab9aba98ggghgg
+hggggh899999999998gghggg
+gggghg8a9baa9aab98ghgggg
+ggghgg8a9aab9aba98hggggh
+gghggg8b9aba9baa98gggghg

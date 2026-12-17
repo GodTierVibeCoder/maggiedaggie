@@ -135,3 +135,21 @@ items = ["flying_needle", "heaven_opening_pill", "blood_tempering_pill"]
 karma = -30
 nemesis_grudge = 55
 reputation = { azure_cloud_sect = -30, black_wind_bandits = -40 }
+
+[[scenario]]
+id = "newly_ascended_court_envoy"
+name = "Newly Ascended Court Envoy"
+difficulty = "Hard"
+difficulty_order = 3
+description = "Begin directly in Jade Cloud Lower Heaven as a newly ascended True Immortal Thunder Envoy watching over your mortal clan across a 1:12 time gap."
+species = "human"
+locked_species = false
+destiny_points = 13
+start_world = "jade_cloud_heaven"
+court_office = "thunder_patrol_envoy"
+realm = "true_immortal"
+method = "empyrean_monarch_canon"
+techniques = ["sword_qi", "cloud_step"]
+equipment = ["spirit_iron_jian", "padded_robe"]
+items = ["immortal_spirit_jade", "minor_healing_pill"]
+spirit_stones = 5

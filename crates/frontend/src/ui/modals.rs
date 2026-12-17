@@ -255,6 +255,16 @@ pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
                     ),
                     if ov.purge_heat >= 60 || ov.celestial_war_active { danger } else { text },
                 ),
+                (
+                    format!(
+                        "Corruption Evidence: {}% | Censorate Audit: {} | Altar Drops: {} | Rigged Wards: {}",
+                        ov.corruption_evidence,
+                        if ov.pending_audit { "SUMMONS OPEN!" } else { "Clear" },
+                        ov.smuggled_altar_blessings,
+                        ov.tribulation_blessings
+                    ),
+                    if ov.pending_audit || ov.corruption_evidence >= 50 { danger } else { dim },
+                ),
             ];
             if let Some(p) = &ov.patron {
                 lines.push((format!("  Patron: {p}"), highlight));

@@ -7,12 +7,6 @@ extends Node2D
 ## `--profile`, `--profile-tab=<n>`.
 
 const UiThemeScript = preload("res://ui_theme.gd")
-const MapRendererScript = preload("res://map_renderer.gd")
-const SettingsUiScript = preload("res://settings_ui.gd")
-const TitleCharUiScript = preload("res://title_char_ui.gd")
-const StatusModalUiScript = preload("res://status_modal_ui.gd")
-const SfxScript = preload("res://sfx.gd")
-
 const REPEAT_DELAY := 0.24
 const DIR_KEYCODES := [
 	KEY_W, KEY_UP, KEY_K, KEY_KP_8,
@@ -33,9 +27,9 @@ var screen_mode: int = ScreenMode.TITLE
 
 var theme
 var map_renderer: Node2D
-var settings_ui
-var title_char_ui
-var status_ui
+var settings_ui: Control
+var title_char_ui: Control
+var status_ui: Control
 var sfx: Node
 var ui_layer: CanvasLayer
 
@@ -123,7 +117,7 @@ func _ready() -> void:
 			mods_dir = dev_mods
 
 	theme = UiThemeScript.new()
-	settings_ui = SettingsUiScript.new()
+	settings_ui = $UiLayer/SettingsModal
 	settings_ui.load_from_disk()
 	theme.font_scale_idx = clampi(int(settings_ui.settings.font_scale), 0, 2)
 
@@ -172,24 +166,18 @@ func _ready() -> void:
 
 
 func _build_scene_modules() -> void:
-	sfx = SfxScript.new()
-	add_child(sfx)
-
-	map_renderer = MapRendererScript.new()
+	sfx = $Sfx
+	map_renderer = $MapViewport
 	map_renderer.setup(theme)
-	add_child(map_renderer)
-
-	ui_layer = CanvasLayer.new()
-	add_child(ui_layer)
-
-	status_ui = StatusModalUiScript.new()
+	ui_layer = $UiLayer
+	status_ui = $UiLayer/HudModalLayer
 	status_ui.build(ui_layer, theme, {
 		"toolbar_action": _on_toolbar_action,
 		"return_to_title": _show_title_screen,
 		"close_modal": func() -> void: status_ui.close_modal(screen_mode == ScreenMode.PLAYING),
 	})
 
-	title_char_ui = TitleCharUiScript.new()
+	title_char_ui = $UiLayer/TitleCharScreen
 	title_char_ui.build(ui_layer, theme, {
 		"open_char_create": _open_char_create,
 		"open_title_modal": func(k: String) -> void: status_ui.open_title_modal(k),
@@ -203,8 +191,8 @@ func _build_scene_modules() -> void:
 	settings_ui.build(ui_layer, theme, map_renderer.ZOOM_STEPS, func(update_zoom: bool) -> void:
 		_apply_settings(true, update_zoom)
 	)
-	ui_layer.move_child(status_ui.modal_panel, -1)
-	ui_layer.move_child(settings_ui.panel, -1)
+	ui_layer.move_child(status_ui, 1)
+	ui_layer.move_child(settings_ui, -1)
 
 
 func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:

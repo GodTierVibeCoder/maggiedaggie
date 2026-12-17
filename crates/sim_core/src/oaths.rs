@@ -1136,6 +1136,42 @@ pub fn offer_incense(world: &mut World, actor: Entity, tablet: Entity) -> Result
         if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
             cult.heart_demon = cult.heart_demon.saturating_sub(15);
         }
+        // V2.9 Cross-World Ancestral Incense Blessings & Celestial Altar Smuggling!
+        let smuggled_drop = {
+            let mut imm = world.resource_mut::<crate::immortal::ImmortalState>();
+            if imm.smuggled_altar_blessings > 0 {
+                imm.smuggled_altar_blessings -= 1;
+                true
+            } else {
+                false
+            }
+        };
+        let has_ascended_kin = world
+            .resource::<crate::family::ClanState>()
+            .ancestors
+            .iter()
+            .any(|a| a.realm.contains("Immortal") || a.cause.contains("Ascended"));
+        if smuggled_drop {
+            if let Some(mut w) = world.get_mut::<Wallet>(actor) {
+                w.add(CurrencyKind::HighSpiritStone, 1);
+            }
+            if let Some(mut q) = world.get_mut::<Qi>(actor) {
+                q.current = q.max;
+            }
+            if let Some(mut c) = world.get_mut::<Cultivation>(actor) {
+                c.breakthrough_aid += 25;
+            }
+            notes.push("CELESTIAL ALTAR DROP (+1 High Spirit Stone, +25% breakthrough aid)".to_string());
+        } else if has_ascended_kin && world.resource_mut::<crate::rng::SimRng>().chance(50) {
+            if let Some(mut w) = world.get_mut::<Wallet>(actor) {
+                w.add(CurrencyKind::SpiritStone, 1);
+            }
+            if let Some(mut c) = world.get_mut::<Cultivation>(actor) {
+                c.breakthrough_aid += 15;
+            }
+            world.resource_mut::<crate::immortal::ImmortalState>().tribulation_blessings += 1;
+            notes.push("Ascended Ancestor's Blessing (+1S, +15% aid, +Tribulation Ward)".to_string());
+        }
         // Ancestor counsel pierces concealed traits & obsession within 8 tiles!
         let suspects: Vec<(Entity, String)> = {
             let mut q = world.query_filtered::<(Entity, &GridPos), (With<Persona>, Without<Dead>)>();

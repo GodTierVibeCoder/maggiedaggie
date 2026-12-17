@@ -518,6 +518,16 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
                 err(&sc.source, format!("scenario `{}` names unknown reputation faction `{fac}`", sc.id));
             }
         }
+        if let Some(w) = &sc.start_world
+            && !reg.worlds.contains_key(w)
+        {
+            err(&sc.source, format!("scenario `{}` names unknown start_world `{w}`", sc.id));
+        }
+        if let Some(o) = &sc.court_office
+            && !reg.offices.contains_key(o)
+        {
+            err(&sc.source, format!("scenario `{}` names unknown court_office `{o}`", sc.id));
+        }
     }
     for g in reg.grades.values() {
         if g.sub_grades.is_empty() {

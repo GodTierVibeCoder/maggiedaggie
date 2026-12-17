@@ -1469,6 +1469,12 @@ pub fn tick_tribulation(world: &mut World) {
                 eff_dmg = (eff_dmg - shield).max(1);
                 notes.push(format!("Golden Merit -{shield}"));
             }
+            let court_blessing = world.get::<DirectPlayerControl>(*victim).is_some()
+                && world.resource::<crate::immortal::ImmortalState>().tribulation_blessings > 0;
+            if court_blessing {
+                eff_dmg = (eff_dmg * 75 / 100).max(1);
+                notes.push("Rigged Court Thunder-Ward -25%".to_string());
+            }
             if let Some(ward_name) = consume_sacrificial_tribulation_item(world, *victim) {
                 eff_dmg = (eff_dmg / 4).max(1);
                 notes.push(format!("{ward_name} shattered"));

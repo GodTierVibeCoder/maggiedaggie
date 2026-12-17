@@ -1,0 +1,91 @@
+//! Typed JSON view-models serializing `frontend` UI snapshots for modular Godot scenes.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HudVm {
+    pub status: String,
+    pub status_danger: bool,
+    pub help: String,
+    pub info: String,
+    pub log_lines: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TextSlotVm {
+    pub text: String,
+    pub slot: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ModalVm {
+    pub active: bool,
+    pub title: String,
+    pub footer: String,
+    pub lines: Vec<TextSlotVm>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GaugeVm {
+    pub label: String,
+    pub value_text: String,
+    pub ratio: f32,
+    pub slot: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ProfileVm {
+    pub active: bool,
+    pub title: String,
+    pub portrait_size: u32,
+    pub active_tab: usize,
+    pub can_probe: bool,
+    pub tabs: Vec<String>,
+    pub gauges: Vec<GaugeVm>,
+    pub footer: String,
+    pub lines: Vec<TextSlotVm>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MenuRowVm {
+    pub label: String,
+    pub hovered: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MenuVm {
+    pub active: bool,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub row_height: f32,
+    pub padding: f32,
+    pub footer: Option<String>,
+    pub rows: Vec<MenuRowVm>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct InventoryRowVm {
+    pub label: String,
+    pub slot: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct InventoryVm {
+    pub active: bool,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub row_height: f32,
+    pub padding: f32,
+    pub rows: Vec<InventoryRowVm>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct EndScreenVm {
+    pub active: bool,
+    pub title: String,
+    pub title_slot: u8,
+    pub footer: String,
+    pub lines: Vec<String>,
+}

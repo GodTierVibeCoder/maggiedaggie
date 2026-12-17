@@ -1,0 +1,25 @@
+# 24x24 V2.9 pixel-art sprite: ow_bamboo_forest
+hggghgghggghgghggghgghgg
+ggggiigggggiigggggiigggg
+ggg0iigggg0iigggg0iigggg
+ghg0iikghg0iikghg0iikghg
+ggghiijggghiijggghiijggg
+ggg0lkgggg0lkgggg0lkgggg
+ggh0iigggh0iigggh0iigggh
+hgg0iighgg0iighgg0iighgg
+ggg0iigggg0iigggg0iigggg
+ggg0iigggg0iigggg0iigggg
+ghghiijghghiijghghiijghg
+ggg0lkhggg0lkhggg0lkhggg
+ggg0iigggg0iigggg0iigggg
+ggh0iigggh0iigggh0iigggh
+hgg0iighgg0iighgg0iighgg
+ggg0iigggg0iigggg0iigggg
+ggghiijggghiijggghiijggg
+ghg0lkgghg0lkgghg0lkgghg
+ggg0iihggg0iihggg0iihggg
+ggg0iigggg0iigggg0iigggg
+ggh0iigggh0iigggh0iigggh
+hgg0iighgg0iighgg0iighgg
+ggggiigggggiigggggiigggg
+ggghgggggghgggggghgggggg

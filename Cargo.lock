@@ -613,6 +613,8 @@ version = "0.1.0"
 dependencies = [
  "frontend",
  "godot",
+ "serde",
+ "serde_json",
  "sim_core",
 ]
 

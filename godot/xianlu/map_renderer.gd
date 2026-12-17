@@ -17,6 +17,7 @@ var sprites_layer: MapSpriteLayer
 var overlay_layer: MapOverlayLayer
 
 var index_textures := {}  # "key|tags" -> ImageTexture (or null)
+var ow_terrain_textures := {}  # 10..19 -> Texture2D
 var floor_tex: Texture2D
 var wall_tex: Texture2D
 var stairs_down_tex: Texture2D
@@ -110,6 +111,18 @@ func update_biome_textures(biome: String) -> void:
 	stairs_down_tex = _first_index_sprite(["%s_stairs_down" % biome, "stairs_down"])
 	stairs_up_tex = _first_index_sprite(["%s_stairs_up" % biome, "stairs_up"])
 	corpse_tex = _load_index_sprite("corpse")
+	ow_terrain_textures = {
+		10: _load_index_sprite("ow_plains"),
+		11: _load_index_sprite("ow_bamboo_forest"),
+		12: _load_index_sprite("ow_spirit_marsh"),
+		13: _load_index_sprite("ow_river"),
+		14: _load_index_sprite("ow_deep_water"),
+		15: _load_index_sprite("ow_hills"),
+		16: _load_index_sprite("ow_high_peaks"),
+		17: _load_index_sprite("ow_snow_peaks"),
+		18: _load_index_sprite("ow_spirit_valley"),
+		19: _load_index_sprite("ow_road"),
+	}
 
 
 func update_world_data() -> void:
@@ -198,6 +211,7 @@ func _draw_terrain_fallback(canvas: CanvasItem) -> void:
 	var c_floor: Color = theme.role("floor")
 	var c_floor_alt: Color = theme.role("floor_alt")
 	var c_floor_rem: Color = theme.role("floor_remembered")
+	var fog_mod := Color(0.5, 0.5, 0.5, 1.0)
 	for y in range(b.position.y, b.end.y):
 		var row_off := y * map_size.x
 		for x in range(b.position.x, b.end.x):
@@ -205,6 +219,9 @@ func _draw_terrain_fallback(canvas: CanvasItem) -> void:
 			var code := tiles[i]
 			if code == 0:
 				continue
+			if code >= 10 and code <= 19:
+				if ow_terrain_textures.get(code) != null:
+					continue
 			var is_wall := code == 2
 			if has_wall_tex if is_wall else has_floor_tex:
 				continue
@@ -235,6 +252,7 @@ func _draw_sprites(canvas: CanvasItem) -> void:
 	var su_rects: Array[Rect2] = []
 	var su_dim_rects: Array[Rect2] = []
 
+	var fog_mod := Color(0.5, 0.5, 0.5, 1.0)
 	for y in range(b.position.y, b.end.y):
 		var row_off := y * map_size.x
 		for x in range(b.position.x, b.end.x):
@@ -244,6 +262,11 @@ func _draw_sprites(canvas: CanvasItem) -> void:
 				continue
 			var seen := visible_cells[i] == 1
 			var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
+			if code >= 10 and code <= 19:
+				var otex: Texture2D = ow_terrain_textures.get(code)
+				if otex != null:
+					canvas.draw_texture_rect(otex, rect, false, Color.WHITE if seen else fog_mod)
+					continue
 			if code == 2:
 				if wall_tex != null:
 					if seen:
@@ -267,7 +290,6 @@ func _draw_sprites(canvas: CanvasItem) -> void:
 					else:
 						su_dim_rects.append(rect)
 
-	var fog_mod := Color(0.5, 0.5, 0.5, 1.0)
 	if floor_tex != null:
 		for r in floor_dim_rects:
 			canvas.draw_texture_rect(floor_tex, r, false, fog_mod)
@@ -288,6 +310,19 @@ func _draw_sprites(canvas: CanvasItem) -> void:
 			canvas.draw_texture_rect(stairs_up_tex, r, false, fog_mod)
 		for r in su_rects:
 			canvas.draw_texture_rect(stairs_up_tex, r, false, Color.WHITE)
+
+	for o in overlays:
+		var sp_key := str(o.get("sprite", ""))
+		if sp_key == "":
+			continue
+		var ox := int(o.x)
+		var oy := int(o.y)
+		if ox < b.position.x or ox >= b.end.x or oy < b.position.y or oy >= b.end.y:
+			continue
+		var otex := _load_index_sprite(sp_key)
+		if otex != null:
+			var oseen := visible_cells[oy * map_size.x + ox] == 1
+			canvas.draw_texture_rect(otex, Rect2(ox * TILE, oy * TILE, TILE, TILE), false, Color.WHITE if oseen else fog_mod)
 
 	for i in entities.size():
 		var e: Dictionary = entities[i]
@@ -326,6 +361,7 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 	var has_sd_tex := stairs_down_tex != null
 	var has_su_tex := stairs_up_tex != null
 
+	var fog_mod := Color(0.5, 0.5, 0.5, 1.0)
 	for y in range(b.position.y, b.end.y):
 		var row_off := y * map_size.x
 		for x in range(b.position.x, b.end.x):
@@ -346,12 +382,24 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 		var oy := int(o.y)
 		if ox < b.position.x or ox >= b.end.x or oy < b.position.y or oy >= b.end.y:
 			continue
-		var orect := Rect2(ox * TILE, oy * TILE, TILE, TILE)
-		var ocol: Color = theme.slot_color(int(o.palette_index))
-		var ofill := ocol
-		ofill.a = 0.22
-		canvas.draw_rect(orect, ofill, true)
-		canvas.draw_string(font, orect.position + Vector2(TILE * 0.14, TILE * 0.42), str(o.glyph), HORIZONTAL_ALIGNMENT_LEFT, -1, int(TILE * 0.42), ocol)
+		var sp_key := str(o.get("sprite", ""))
+		var has_sp := sp_key != "" and _load_index_sprite(sp_key) != null
+		if not has_sp:
+			var orect := Rect2(ox * TILE, oy * TILE, TILE, TILE)
+			var ocol: Color = theme.slot_color(int(o.palette_index))
+			var ofill := ocol
+			ofill.a = 0.22
+			canvas.draw_rect(orect, ofill, true)
+			canvas.draw_string(font, orect.position + Vector2(TILE * 0.14, TILE * 0.42), str(o.glyph), HORIZONTAL_ALIGNMENT_LEFT, -1, int(TILE * 0.42), ocol)
+		var btext := str(o.get("banner", ""))
+		if btext != "" and camera.zoom.x >= 0.75:
+			var tsz := font.get_string_size(btext, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			var bw := tsz.x + 8.0
+			var bx := (ox + 0.5) * TILE - bw * 0.5
+			var by := (oy + 1.0) * TILE + 1.0
+			canvas.draw_rect(Rect2(bx, by, bw, 15.0), Color(0.04, 0.04, 0.08, 0.80), true)
+			canvas.draw_rect(Rect2(bx, by, bw, 15.0), Color(hi_col.r, hi_col.g, hi_col.b, 0.55), false, 1.0)
+			canvas.draw_string(font, Vector2(bx + 4.0, by + 11.5), btext, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, hi_col)
 
 	for pass_creatures in [false, true]:
 		for i in entities.size():

@@ -1,4 +1,4 @@
-extends RefCounted
+extends Control
 ## Gameplay HUD, pooled context menu, inventory, 6-tab Elin Status Window, end screen & modals.
 
 var sim: XianluSim
@@ -60,9 +60,16 @@ var _theme
 var _callbacks := {}
 
 
-func build(ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
+func _parse_json_dict(raw: String) -> Dictionary:
+	var v: Variant = JSON.parse_string(raw)
+	return v if v is Dictionary else {}
+
+
+func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	_theme = theme
 	_callbacks = callbacks
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# Top HUD bar
 	top_panel = theme.make_panel()
@@ -70,7 +77,7 @@ func build(ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	top_panel.offset_left = 8
 	top_panel.offset_top = 8
 	top_panel.offset_right = -8
-	ui_layer.add_child(top_panel)
+	add_child(top_panel)
 	var top_vbox := VBoxContainer.new()
 	top_vbox.add_theme_constant_override("separation", 3)
 	top_panel.add_child(top_vbox)
@@ -124,14 +131,14 @@ func build(ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	bottom_panel.offset_top = -170
 	bottom_panel.offset_right = -8
 	bottom_panel.offset_bottom = -8
-	ui_layer.add_child(bottom_panel)
+	add_child(bottom_panel)
 	log_label = theme.make_label(14)
 	bottom_panel.add_child(log_label)
 
 	# Pooled floating context menu
 	menu_panel = theme.make_panel()
 	menu_panel.visible = false
-	ui_layer.add_child(menu_panel)
+	add_child(menu_panel)
 	menu_box = VBoxContainer.new()
 	menu_box.add_theme_constant_override("separation", 0)
 	menu_panel.add_child(menu_box)
@@ -142,7 +149,7 @@ func build(ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	# Inventory panel
 	inv_panel = theme.make_panel()
 	inv_panel.visible = false
-	ui_layer.add_child(inv_panel)
+	add_child(inv_panel)
 	inv_box = VBoxContainer.new()
 	inv_box.add_theme_constant_override("separation", 0)
 	inv_panel.add_child(inv_box)
@@ -154,7 +161,7 @@ func build(ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	profile_panel.anchor_right = 0.94
 	profile_panel.anchor_top = 0.09
 	profile_panel.anchor_bottom = 0.89
-	ui_layer.add_child(profile_panel)
+	add_child(profile_panel)
 	var phbox := HBoxContainer.new()
 	phbox.add_theme_constant_override("separation", 18)
 	profile_panel.add_child(phbox)
@@ -234,7 +241,7 @@ func build(ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	end_panel.anchor_left = 0.22
 	end_panel.anchor_right = 0.78
 	end_panel.anchor_top = 0.24
-	ui_layer.add_child(end_panel)
+	add_child(end_panel)
 	var evbox := VBoxContainer.new()
 	evbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	evbox.add_theme_constant_override("separation", 8)
@@ -271,7 +278,7 @@ func build(ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	modal_panel.anchor_right = 0.88
 	modal_panel.anchor_top = 0.10
 	modal_panel.anchor_bottom = 0.88
-	ui_layer.add_child(modal_panel)
+	add_child(modal_panel)
 	var mvbox := VBoxContainer.new()
 	mvbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mvbox.add_theme_constant_override("separation", 8)
@@ -361,7 +368,7 @@ func refresh_gameplay(vp: Vector2) -> void:
 	_theme.set_panel_bg(top_panel, panel_col, dim_col)
 	_theme.set_panel_bg(bottom_panel, panel_col, dim_col)
 
-	var h: Dictionary = sim.hud()
+	var h: Dictionary = _parse_json_dict(sim.hud_json())
 	hud_label.text = str(h.get("status", ""))
 	hud_label.add_theme_color_override("font_color", danger_col if bool(h.get("status_danger", false)) else text_col)
 	help_label.text = str(h.get("help", ""))
@@ -372,7 +379,9 @@ func refresh_gameplay(vp: Vector2) -> void:
 	info_label.add_theme_color_override("font_color", hi_col)
 	hover_label.add_theme_color_override("font_color", dim_col)
 
-	var log_arr: PackedStringArray = h.get("log_lines", PackedStringArray())
+	var log_arr: PackedStringArray = PackedStringArray()
+	for line in h.get("log_lines", []):
+		log_arr.append(str(line))
 	log_label.text = "\n".join(log_arr)
 	log_label.add_theme_color_override("font_color", text_col)
 
@@ -380,12 +389,12 @@ func refresh_gameplay(vp: Vector2) -> void:
 	_refresh_inventory(vp, bg_col, hi_col)
 	_refresh_profile(bg_col, panel_col, text_col, hi_col, dim_col)
 	_refresh_end_screen(bg_col, text_col, dim_col)
-	display_modal_dict(sim.modal_panel())
+	display_modal_dict(_parse_json_dict(sim.modal_panel_json()))
 
 
 func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Color) -> void:
-	var m: Dictionary = sim.menu()
-	if not m.has("rows"):
+	var m: Dictionary = _parse_json_dict(sim.menu_json())
+	if not bool(m.get("active", false)):
 		menu_panel.visible = false
 		return
 	var rows: Array = m.rows
@@ -418,7 +427,7 @@ func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Co
 			rl.add_theme_font_size_override("font_size", font_sz)
 			rl.add_theme_color_override("font_color", text_col)
 
-	if m.has("footer"):
+	if m.get("footer") != null and str(m.get("footer")) != "":
 		menu_footer_lbl.visible = true
 		menu_footer_lbl.text = str(m.footer)
 		menu_footer_lbl.add_theme_font_size_override("font_size", _theme.scaled_font(12))
@@ -429,8 +438,8 @@ func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Co
 
 
 func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
-	var inv: Dictionary = sim.inventory_panel(vp.x, vp.y)
-	if not inv.has("rows"):
+	var inv: Dictionary = _parse_json_dict(sim.inventory_panel_json(vp.x, vp.y))
+	if not bool(inv.get("active", false)):
 		inv_panel.visible = false
 		return
 	inv_panel.visible = true
@@ -450,8 +459,8 @@ func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
 
 
 func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: Color, dim_col: Color) -> void:
-	var p: Dictionary = sim.profile_panel()
-	if not p.has("title"):
+	var p: Dictionary = _parse_json_dict(sim.profile_panel_json())
+	if not bool(p.get("active", false)):
 		profile_panel.visible = false
 		last_profile_title = ""
 		last_profile_tab = -1
@@ -474,7 +483,10 @@ func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: 
 	_theme.restyle_button(profile_probe_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 13)
 	_theme.restyle_button(profile_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
 
-	var tabs: PackedStringArray = p.get("tabs", PackedStringArray())
+	var tabs_raw: Array = p.get("tabs", [])
+	var tabs := PackedStringArray()
+	for t in tabs_raw:
+		tabs.append(str(t))
 	while profile_tab_btns.size() < tabs.size():
 		var idx := profile_tab_btns.size()
 		var tb: Button = _theme.make_button("", 12, false)
@@ -550,7 +562,7 @@ func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: 
 			fill_sb.bg_color = _theme.slot_color(int(g.get("slot", 0)))
 
 	var psize := int(p.get("portrait_size", 0))
-	var rgba: PackedByteArray = p.get("portrait_rgba", PackedByteArray())
+	var rgba: PackedByteArray = sim.profile_portrait_rgba() if psize > 0 else PackedByteArray()
 	if _theme.update_rgba_texture(profile_portrait, _profile_portrait_cache, psize, psize, rgba):
 		profile_portrait.visible = true
 		profile_no_portrait.visible = false
@@ -571,27 +583,27 @@ func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: 
 
 
 func _refresh_end_screen(bg_col: Color, text_col: Color, dim_col: Color) -> void:
-	var e: Dictionary = sim.end_screen()
-	if not e.has("title"):
+	var e: Dictionary = _parse_json_dict(sim.end_screen_json())
+	if not bool(e.get("active", false)):
 		end_panel.visible = false
 		return
 	end_panel.visible = true
 	_theme.set_panel_bg(end_panel, bg_col, _theme.role("ui_highlight"))
 	end_title.text = str(e.title)
 	end_title.add_theme_color_override("font_color", _theme.slot_color(int(e.title_slot)))
-	var lines: PackedStringArray = e.lines
-	_theme.ensure_label_pool(end_lines_box, lines.size(), 16)
-	for i in lines.size():
+	var lines_raw: Array = e.get("lines", [])
+	_theme.ensure_label_pool(end_lines_box, lines_raw.size(), 16)
+	for i in lines_raw.size():
 		var lbl := end_lines_box.get_child(i) as Label
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.text = lines[i]
+		lbl.text = str(lines_raw[i])
 		lbl.add_theme_color_override("font_color", text_col)
 	end_footer.text = str(e.footer)
 	end_footer.add_theme_color_override("font_color", dim_col)
 
 
 func display_modal_dict(m: Dictionary) -> void:
-	if not m.has("title"):
+	if (m.has("active") and not bool(m.get("active", false))) or not m.has("title"):
 		modal_panel.visible = false
 		last_modal_title = ""
 		return

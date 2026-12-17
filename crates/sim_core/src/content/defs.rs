@@ -1425,6 +1425,10 @@ pub struct ScenarioDef {
     pub nemesis_grudge: i32,
     #[serde(default)]
     pub reputation: BTreeMap<String, i32>,
+    #[serde(default)]
+    pub start_world: Option<String>,
+    #[serde(default)]
+    pub court_office: Option<String>,
     #[serde(skip)]
     pub source: String,
 }

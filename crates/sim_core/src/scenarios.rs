@@ -282,4 +282,37 @@ pub fn apply_scenario_setup(sim: &mut crate::sim::Simulation, spec: Option<&Char
     if let Some(mut q) = sim.world_mut().get_mut::<Qi>(player) {
         q.current = q.max;
     }
+
+    // Optional Immortal start world (e.g. `newly_ascended_court_envoy`).
+    if let Some(target_world) = &sc.start_world
+        && target_world != "mortal_jianghu"
+        && sim.content().worlds.contains_key(target_world)
+    {
+        let p_name = sim
+            .world()
+            .get::<DisplayName>(player)
+            .map_or_else(|| "Ascended Envoy".to_string(), |n| n.0.clone());
+        let p_id = sim.world().get::<StableId>(player).map_or(0, |s| s.0);
+        let p_age = sim.world().get::<Persona>(player).map_or(180, |p| p.age);
+        {
+            let mut clan = sim.world_mut().resource_mut::<crate::family::ClanState>();
+            clan.reputation += 80;
+            clan.ancestors.push(crate::family::AncestorEntry {
+                id: p_id,
+                name: p_name,
+                realm: "True Immortal".to_string(),
+                age: p_age,
+                cause: "Ascended through Nine-Heavens Tribulation".to_string(),
+            });
+        }
+        {
+            let mut imm = sim.world_mut().resource_mut::<crate::immortal::ImmortalState>();
+            imm.ascended = true;
+            imm.merit = 45;
+            imm.office = sc.court_office.clone();
+            imm.court_faction = Some("orthodox_court".to_string());
+            imm.patron_name = Some("Grand Marshal Xuanming".to_string());
+        }
+        let _ = sim.switch_plane(target_world);
+    }
 }

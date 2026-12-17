@@ -195,6 +195,10 @@ pub enum MenuCommand {
     StokeFurnace(Entity),
     StokeFurnacePouch,
     GhostPhase(sim_core::Direction),
+    OpenCourtOfficesMenu,
+    OpenCourtCorruptionMenu,
+    OpenCourtAuditMenu,
+    CourtCorruptionAct(sim_core::immortal::CourtCorruptionAction),
     Close,
 }
 

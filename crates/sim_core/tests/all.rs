@@ -62,6 +62,8 @@ mod v2_6_skills_dao_seals;
 mod v2_7_overworld_dongfu_duels;
 #[path = "suite/v2_8_species_scenarios_tutorial.rs"]
 mod v2_8_species_scenarios_tutorial;
+#[path = "suite/v2_9_court_corruption_and_overworld_art.rs"]
+mod v2_9_court_corruption_and_overworld_art;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

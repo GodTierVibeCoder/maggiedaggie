@@ -38,8 +38,9 @@ impl RovingKind {
     pub fn sprite(self) -> &'static str {
         match self {
             Self::Caravan => "roving_caravan",
-            Self::SectPatrol => "sect_disciple",
-            Self::BanditRaiders | Self::NemesisHunter(_) => "jackal_bandit",
+            Self::SectPatrol => "ow_sect_patrol",
+            Self::BanditRaiders => "ow_bandit_raiders",
+            Self::NemesisHunter(_) => "ow_nemesis_hunter",
         }
     }
 

@@ -1,0 +1,25 @@
+# 24x24 V2.9 pixel-art sprite: ow_spirit_valley
+gggggggggggggggggggggggg
+gggggggggggggggggggggggg
+gggggggggggggggggggggggg
+ggggvggggggggggggggggggg
+gggguvgggggggggggggggggg
+ggggvuvggggggggggugggggg
+gggggvuvggiikiigtugggggg
+ggggggvuviikiikutugggggg
+gggggggvuvkiiktutigggggg
+gggggggivuvikutuiigggggg
+ggggggiikvuvtutiikiggggg
+ggggggikiivutuiikiiggggg
+ggggggkiiktutvikiikggggg
+ggggggiikutuvuviikiggggg
+ggggggiktutiivuvkiiggggg
+gggggggutuiikivuvigggggg
+ggggggtutiikiikvuvgggggg
+ggggggtuiikiikiivuvggggg
+ggggggtgggiikiiggvuvgggg
+ggggggggggggggggggvugggg
+gggggggggggggggggggvgggg
+gggggggggggggggggggggggg
+gggggggggggggggggggggggg
+gggggggggggggggggggggggg

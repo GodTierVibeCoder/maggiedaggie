@@ -296,6 +296,8 @@ pub enum ReplayCommand {
     StitchCorpse(u64),
     StokeFurnace(u64),
     GhostPhase(Direction),
+    /// V2.9 Corrupt Heavenly Court Bureaucracy & Censorate Audits.
+    CourtCorruption(crate::immortal::CourtCorruptionAction),
 }
 
 /// World seed + every command submitted since generation.
@@ -970,6 +972,9 @@ impl Simulation {
                 }
                 ReplayCommand::GhostPhase(dir) => {
                     let _ = sim.phase_step_inner(*dir, false);
+                }
+                ReplayCommand::CourtCorruption(act) => {
+                    let _ = sim.court_corruption_inner(*act, false);
                 }
             }
         }

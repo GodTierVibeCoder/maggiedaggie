@@ -744,3 +744,29 @@ inventory = [{ item = "spirit_stone" }, { item = "spirit_iron_ore" }]
 realm = "mortal"
 method = "rustic_breathing"
 techniques = ["iron_palm"]
+
+[[creature]]
+id = "censorate_inquisitor"
+name = "Imperial Censorate Inquisitor"
+sprite = "censorate_inquisitor"
+description = "A golden-masked auditor of the Imperial Censorate dispatched to purge corrupt Heavenly Court officials."
+glyph = "C"
+palette_index = 29
+max_hp = 160
+speed = 115
+damage = [18, 28]
+accuracy = 88
+armor = 10
+sight_radius = 12
+faction = "censorate_clique"
+ai = "hostile"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [180, 420]
+carry_capacity = 50.0
+realm = "true_immortal"
+method = "empyrean_monarch_canon"
+techniques = ["sword_qi", "cloud_step"]
+equipment = [{ item = "spirit_iron_jian" }, { item = "padded_robe" }]
+inventory = [{ item = "immortal_spirit_jade", chance = 75 }]
+insight = 15

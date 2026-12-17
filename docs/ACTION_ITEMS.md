@@ -186,7 +186,7 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Sped-up animated Auto-Explore & Auto-Travel (`advance_interactive` single-turn stepping in Godot with camera tracking, instant interrupt on hazards/input, and deterministic `ReplayCommand::StartAuto`/`AutoSteps`/`CancelAuto`)
 - [x] Custom 32-color pixel-art game icon (`art/icon_32.txt` → `icon.png` + `icon.ico`, wired into `project.godot`, `package.ps1`, and shortcut)
 - [x] Zero-bloat Procedural Synth SFX (`AudioCue` queue in `frontend` → Godot `sfx.gd` synthesizing `AudioStreamWAV` tones in memory on `Settings` SFX Volume bus; `sim_core` stays 100% audio-free)
-- [ ] Modular Godot `.tscn` UI scenes & typed `serde_json` view-model bridge (incremental alongside `V2.2`)
+- [x] Modular Godot `.tscn` UI scenes & typed `serde_json` view-model bridge (incremental alongside `V2.2`)
 
 ### V2.2 — Elin-Style Multi-Tab Status Window, NpcKnowledge Fog, Skills, Aimed Strikes & Limb Regrowth
 - [x] 6-tab visual *Elin*-style `StatusWindow` (`Overview`, `Body & Meridians`, `Cultivation & Karma`, `Skills & Arts`, `Gear & Pouch`, `Bonds & Clan`) with visual gauges for HP, Qi, Stage Progress, Pill Toxicity, Heart Demon, Karma, Dao mastery, and awakened Skill XP bars
@@ -230,7 +230,7 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Deep 11-layer Portrait & Destiny Point-Buy Creator + "Unbound Sandbox" toggle; clean-slate *Lone Wanderer* vs. asymmetric region/history-rich human & non-human `[[scenario]]` TOML starts
 - [x] Optional Starting Village + Cavern Tutorial (`TutorialState` ECS resource toggled on scenario selection): non-blocking village elder & floor-1 cavern quest chain
 
-### V2.9 — Corrupt Heavenly Court Bureaucracy, Modular Godot UI & Final Detailed Overworld Sprites
-- [ ] Corrupt Heavenly Bureaucracy powers for Court office-holders: rig lower-realm tribulations, edit karmic/bounty ledgers, and smuggle blessings down ancestral incense altars across `1:12–1:36` time-flow ratios while dodging `Imperial Censorate` audits
-- [ ] Modular Godot `.tscn` UI scenes & typed `serde_json` view-model bridge polish
-- [ ] **Final Overworld & Landmark Pixel-Art Polish**: detailed pixel-art sprites for all `80×50` overworld biomes, sect mountain gates, cities, ruins, *Dongfu* estates, and roving world entities once all systemic mechanics are finalized
+### V2.9 — Corrupt Heavenly Court Bureaucracy, Modular Godot UI & Final Detailed Overworld Sprites ✅
+- [x] Corrupt Heavenly Bureaucracy powers for Court office-holders: rig lower-realm tribulations (bless mortal kin or orbital-smite Nemeses), edit karmic/bounty ledgers, and smuggle jade/scriptures down ancestral incense altars across `1:12–1:36` time-flow ratios while dodging `Imperial Censorate` audits (bribe, burn ledgers, frame rivals, defy `censorate_inquisitor` squads, or extort as a Rank-6 Censor) + optional `Newly Ascended Court Envoy` scenario
+- [x] Modular Godot `.tscn` UI scenes (`MapViewport.tscn`, `HudModalLayer.tscn`, `TitleCharScreen.tscn`, `SettingsModal.tscn`) & typed `serde_json` view-model bridge polish
+- [x] **Final Overworld & Landmark Pixel-Art Polish**: `24×24` pixel-art sprites for all 10 `80×50` overworld biomes (`ow_plains` through `ow_road`), 12 landmarks/sects/ruins/palaces/*Dongfu* estates, 3 roving war-party sprites, and zoom-aware landmark name banners

@@ -4,9 +4,13 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Playable Right Now (Alpha V2.8)
+## Playable Right Now (Alpha V2.9)
 
-- **Five Playable Non-Human Species, Scenarios, Point-Buy & Village Tutorial (New in V2.8)**:
+- **Corrupt Heavenly Court Bureaucracy, 24×24 Pixel-Art Overworld & Modular `.tscn` UI (New in V2.9)**:
+  - **Corrupt Heavenly Court Bureaucracy & Imperial Censorate Audits (`]`)**: Ascended Court officials can rig lower-realm tribulations (bless clan heirs or orbital-smite mortal Nemeses), whitewash Jade Karmic Ledgers, fabricate bounties for Immortal Spirit Jade kickbacks, and smuggle jade or scriptures down Ancestral Incense Altars across `1:12–1:36` time-flow gaps—while managing `Corruption Evidence` and facing **Imperial Censorate** audits (bribe auditors, torch jade archives, frame rival officials, battle teleported Inquisitors, or advance to Rank-6 Censor to extort others). Start directly in Jade Cloud Lower Heaven via the **Newly Ascended Court Envoy** scenario or ascend organically from Mortal Peak.
+  - **Complete 24×24 Pixel-Art Overworld & Landmark Banners (`Tab` / `>`)**: Every `80×50` terrain biome (`ow_plains`, bamboo forests, marshes, jade rivers, deep lakes, hills, cloud-piercing & snow peaks, spirit valleys, post roads), village, market town, *Shanmen* sect gate, stronghold, secret realm, procedural valley/vein/tomb/stele/ruin, Immortal palace, player *Dongfu* estate, and roving party renders in crisp palette-shaded `24×24` pixel art with toggleable landmark name banners.
+  - **Modular Godot `.tscn` UI & Typed View-Model Bridge**: Split the Godot UI into clean `.tscn` scenes backed by typed `serde_json` view-models while keeping the release zip under `75 MB`.
+- **Five Playable Non-Human Species, Scenarios, Point-Buy & Village Tutorial (V2.8)**:
   - **5 Playable Non-Human Species**: Cultivate as a **Spirit Beast (Yao)** (feral claw bonuses, beast-core digestion, *Huaxing* human transformation at Foundation+ or via mirage pills), **Sword & Treasure Spirit (Qi Ling)** (devour metallic weapons/ore for Blade Integrity, mortal/early Sword-Flight, and NPC Wielder symbiosis), **Yin Ghost / Awakened Jiangshi** (phase through 1-tile walls/barriers for 2 Qi, dodge midday sunlight under bamboo hats/shade, stitch corpses), **Plant Spirit / Shrine Deity** (root to photosynthesize & double nearby herb growth, weak to fire, nourished by poison mist), or **Sundered Bronze Automaton** (4-to-6 multi-arm slots, pill-poison immunity, Spirit-Stone chest furnace).
   - **Orthodox Veil Gating**: Entering orthodox villages, towns, or sects undisguised triggers a lookout warning followed by reputation penalties and guard hostility—unless veiled by *Huaxing*, a *Misty Aura-Veiling Cloak*, a *Bamboo Hat*, Illusion Veils, stealth/soul mastery, or a living human companion.
   - **9 Asymmetric `[[scenario]]` Starts, Destiny Point-Buy & 11-Layer Portrait Studio**: Pick from 9 scenarios sorted from *Easy* to *Unforgiving* (plus clean-slate *Lone Jianghu Wanderer*), balance roots/physiques/traits against Destiny Point budgets or toggle **Unbound Sandbox**, and customize every one of the **11 pixel-art portrait layers + 4 color ramps** live.
@@ -47,7 +51,6 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Planned Upcoming Updates (V2.9)
+## Future Roadmap Notes
 
-### V2.9 — Corrupt Heavenly Court Bureaucracy, Modular UI & Final Overworld Art Polish
-- Corrupt Immortal Court powers (rigging lower-realm tribulations, editing karmic ledgers, dodging Censorate audits), modular Godot UI scenes, and detailed pixel-art overworld/landmark sprites.
+V2.0 through **V2.9** milestones are now complete! Future updates will focus on ongoing balance, community feedback, expanded mod examples, and deeper post-release Jianghu/Immortal stories—share your ideas and bug reports in the **itch.io comments**!

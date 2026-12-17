@@ -78,6 +78,36 @@ impl OverworldTerrain {
         }
     }
 
+    pub fn tile_code(self) -> u8 {
+        match self {
+            Self::Plains => 10,
+            Self::BambooForest => 11,
+            Self::SpiritMarsh => 12,
+            Self::River => 13,
+            Self::DeepWater => 14,
+            Self::Hills => 15,
+            Self::HighPeaks => 16,
+            Self::SnowPeaks => 17,
+            Self::SpiritValley => 18,
+            Self::Road => 19,
+        }
+    }
+
+    pub fn sprite(self) -> &'static str {
+        match self {
+            Self::Plains => "ow_plains",
+            Self::BambooForest => "ow_bamboo_forest",
+            Self::SpiritMarsh => "ow_spirit_marsh",
+            Self::River => "ow_river",
+            Self::DeepWater => "ow_deep_water",
+            Self::Hills => "ow_hills",
+            Self::HighPeaks => "ow_high_peaks",
+            Self::SnowPeaks => "ow_snow_peaks",
+            Self::SpiritValley => "ow_spirit_valley",
+            Self::Road => "ow_road",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Plains => "Verdant Plains",

@@ -1,0 +1,25 @@
+# 24x24 V2.9 pixel-art sprite: ow_hills
+gggggggggggggggggggggggg
+gggggggggggggggggggggggg
+gggggggggggggggggggggggg
+gggggggggggggggggggggggg
+gggggggggggggggggggggggg
+gggggggggggggggggggggggg
+gggggggggggggggggggggggg
+gggggggggggggggggggggggg
+gggggggaaaaaaaaaaagggggg
+ggggggggaiiiiiiiaggggggg
+ggggggggg8hhhhh8gggggggg
+gggggggggg8hhh8ggggggggg
+ggggggggggg898gggggggggg
+gaaaaaaaaaaa8agggggggggg
+ggaiiiiiiiiiaggggggggggg
+ggg8hhhhhhh8gggggggggggg
+gggg8hhhhh8aaaaaaaaaaaaa
+ggggg89998ggaiiiiiiiiiag
+gggggg898gggg8hhhhhhh8gg
+ggggggg8gggggg8hhhhh8ggg
+ggggggggggggggg89998gggg
+gggggggggggggggg898ggggg
+ggggggggggggggggg8gggggg
+gggggggggggggggggggggggg

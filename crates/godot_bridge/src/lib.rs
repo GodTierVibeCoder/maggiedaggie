@@ -6,7 +6,10 @@
 
 #![allow(clippy::result_large_err)]
 
+mod view_models;
+
 use frontend::{Frontend, Key as FeKey, SpriteIndexLibrary, default_save_path};
+use view_models::{EndScreenVm, GaugeVm, HudVm, InventoryRowVm, InventoryVm, MenuRowVm, MenuVm, ModalVm, ProfileVm, TextSlotVm};
 use godot::global::Key as GKey;
 use godot::prelude::*;
 use sim_core::components::Sex;
@@ -802,12 +805,16 @@ impl XianluSim {
         let Some(fe) = self.fe.as_ref() else { return PackedByteArray::new() };
         let sim = &fe.game.sim;
         let map = sim.tile_map();
+        let in_ow = sim.in_overworld_map();
+        let ow_grid = in_ow.then(|| &sim.world_state().grid);
         let mut out = Vec::with_capacity((map.width() * map.height()) as usize);
         for y in 0..map.height() {
             for x in 0..map.width() {
                 let pos = GridPos::new(x, y);
                 out.push(if !sim.is_explored(pos) {
                     tile_code::UNEXPLORED
+                } else if let Some(grid) = ow_grid {
+                    grid.get(x, y).tile_code()
                 } else {
                     match map.get(pos) {
                         Tile::Wall => tile_code::WALL,
@@ -872,6 +879,8 @@ impl XianluSim {
             d.set("y", o.pos.y);
             d.set("glyph", GString::from(o.glyph.to_string()));
             d.set("palette_index", o.palette_index as i64);
+            d.set("sprite", GString::from(o.sprite.as_deref().unwrap_or("")));
+            d.set("banner", GString::from(o.banner.as_deref().unwrap_or("")));
             out.push(&d);
         }
         out
@@ -1061,5 +1070,159 @@ impl XianluSim {
             d.set("lines", lines);
         }
         d
+    }
+
+    #[func]
+    fn hud_json(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        let s = fe.hud_snapshot();
+        let vm = HudVm {
+            status: s.status,
+            status_danger: s.status_danger,
+            help: s.help,
+            info: s.info,
+            log_lines: s.log_lines,
+        };
+        GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
+    }
+
+    #[func]
+    fn menu_json(&self) -> GString {
+        let vm = match self.fe.as_ref().and_then(|fe| fe.menu_snapshot()) {
+            Some(m) => MenuVm {
+                active: true,
+                x: m.x,
+                y: m.y,
+                width: m.width,
+                row_height: m.row_height,
+                padding: m.padding,
+                footer: m.footer,
+                rows: m.rows.into_iter().map(|(label, hovered)| MenuRowVm { label, hovered }).collect(),
+            },
+            None => MenuVm {
+                active: false,
+                x: 0.0,
+                y: 0.0,
+                width: 0.0,
+                row_height: 0.0,
+                padding: 0.0,
+                footer: None,
+                rows: Vec::new(),
+            },
+        };
+        GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
+    }
+
+    #[func]
+    fn inventory_panel_json(&mut self, vw: f32, vh: f32) -> GString {
+        let vm = match self.fe.as_mut().and_then(|fe| fe.inventory_snapshot((vw, vh))) {
+            Some(inv) => InventoryVm {
+                active: true,
+                x: inv.x,
+                y: inv.y,
+                width: inv.width,
+                row_height: inv.row_height,
+                padding: inv.padding,
+                rows: inv.rows.into_iter().map(|(label, slot)| InventoryRowVm { label, slot }).collect(),
+            },
+            None => InventoryVm {
+                active: false,
+                x: 0.0,
+                y: 0.0,
+                width: 0.0,
+                row_height: 0.0,
+                padding: 0.0,
+                rows: Vec::new(),
+            },
+        };
+        GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
+    }
+
+    #[func]
+    fn profile_portrait_rgba(&mut self) -> PackedByteArray {
+        self.fe
+            .as_mut()
+            .and_then(|fe| fe.profile_snapshot())
+            .map_or_else(PackedByteArray::new, |p| PackedByteArray::from(p.portrait_rgba.as_slice()))
+    }
+
+    #[func]
+    fn profile_panel_json(&mut self) -> GString {
+        let vm = match self.fe.as_mut().and_then(|fe| fe.profile_snapshot()) {
+            Some(p) => ProfileVm {
+                active: true,
+                title: p.title,
+                portrait_size: p.portrait_size,
+                active_tab: p.active_tab,
+                can_probe: p.can_probe,
+                tabs: p.tabs,
+                gauges: p
+                    .gauges
+                    .into_iter()
+                    .map(|g| GaugeVm {
+                        label: g.label,
+                        value_text: g.value_text,
+                        ratio: g.ratio,
+                        slot: g.slot,
+                    })
+                    .collect(),
+                footer: p.footer,
+                lines: p.lines.into_iter().map(|(text, slot)| TextSlotVm { text, slot }).collect(),
+            },
+            None => ProfileVm {
+                active: false,
+                title: String::new(),
+                portrait_size: 0,
+                active_tab: 0,
+                can_probe: false,
+                tabs: Vec::new(),
+                gauges: Vec::new(),
+                footer: String::new(),
+                lines: Vec::new(),
+            },
+        };
+        GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
+    }
+
+    #[func]
+    fn end_screen_json(&mut self) -> GString {
+        let vm = match self.fe.as_mut().and_then(|fe| fe.end_screen_snapshot()) {
+            Some(e) => EndScreenVm {
+                active: true,
+                title: e.title,
+                title_slot: e.title_slot,
+                footer: e.footer,
+                lines: e.lines,
+            },
+            None => EndScreenVm {
+                active: false,
+                title: String::new(),
+                title_slot: 0,
+                footer: String::new(),
+                lines: Vec::new(),
+            },
+        };
+        GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
+    }
+
+    #[func]
+    fn modal_panel_json(&mut self) -> GString {
+        let vm = match self.fe.as_mut().and_then(|fe| fe.modal_snapshot()) {
+            Some(m) => ModalVm {
+                active: true,
+                title: m.title,
+                footer: m.footer,
+                lines: m.lines.into_iter().map(|(text, slot)| TextSlotVm { text, slot }).collect(),
+            },
+            None => ModalVm {
+                active: false,
+                title: String::new(),
+                footer: String::new(),
+                lines: Vec::new(),
+            },
+        };
+        GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
     }
 }

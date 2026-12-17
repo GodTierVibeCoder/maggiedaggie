@@ -227,13 +227,15 @@ pub struct EntityView {
     pub sprite_tags: Vec<String>,
 }
 
-/// Overlay cue on the map: elemental surfaces or impending tribulation strikes.
+/// Overlay cue on the map: elemental surfaces, tribulation bolts, or Overworld landmarks/banners.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OverlayCellView {
     pub pos: GridPos,
     pub glyph: char,
     pub palette_index: u8,
     pub label: String,
+    pub sprite: Option<String>,
+    pub banner: Option<String>,
 }
 
 pub struct Simulation {
@@ -1349,6 +1351,8 @@ impl Simulation {
                     glyph: cell.kind.glyph(),
                     palette_index: cell.kind.palette_index(),
                     label: cell.kind.label().to_string(),
+                    sprite: None,
+                    banner: None,
                 });
             }
         }
@@ -1360,6 +1364,8 @@ impl Simulation {
                         glyph: '!',
                         palette_index: 29,
                         label: "impending tribulation lightning".to_string(),
+                        sprite: None,
+                        banner: None,
                     });
                 }
             }
@@ -1371,19 +1377,58 @@ impl Simulation {
                     glyph: kind.glyph(),
                     palette_index: kind.palette_index(),
                     label: kind.label().to_string(),
+                    sprite: None,
+                    banner: None,
                 });
             }
         }
         if self.in_overworld_map() {
+            let is_imm = self.immortal_state().current_world != "mortal_jianghu";
+            let mut site_coords = std::collections::BTreeSet::new();
             for s in &self.world_state().sites {
                 if s.discovered {
                     let pos = GridPos::new(s.x, s.y);
+                    site_coords.insert((s.x, s.y));
                     if vision.is_explored(pos) {
+                        let sprite_key = match s.procedural_tag.as_deref() {
+                            Some("herb_valley") => "ow_herb_valley",
+                            Some("dragon_vein") => "ow_dragon_vein",
+                            Some("ancient_tomb") => "ow_ancient_tomb",
+                            Some("qiyu_stele") => "ow_qiyu_stele",
+                            Some("sealed_ruin") => "ow_sealed_ruin",
+                            _ => match s.kind {
+                                crate::world_sim::SiteKind::Sect if is_imm => "ow_immortal_palace",
+                                crate::world_sim::SiteKind::Village => "ow_village",
+                                crate::world_sim::SiteKind::MarketTown => "ow_market_town",
+                                crate::world_sim::SiteKind::Sect => "ow_sect_gate",
+                                crate::world_sim::SiteKind::BanditFortress => "ow_bandit_stronghold",
+                                crate::world_sim::SiteKind::SecretRealm | crate::world_sim::SiteKind::Wilds => {
+                                    "ow_secret_realm"
+                                }
+                            },
+                        };
                         out.push(OverlayCellView {
                             pos,
                             glyph: s.kind.symbol(),
                             palette_index: 29,
                             label: s.name.clone(),
+                            sprite: Some(sprite_key.to_string()),
+                            banner: Some(s.name.clone()),
+                        });
+                    }
+                }
+            }
+            for &(ox, oy, cnt) in &self.world_state().dongfu_parcels {
+                if cnt > 0 && !site_coords.contains(&(ox, oy)) {
+                    let pos = GridPos::new(ox, oy);
+                    if vision.is_explored(pos) {
+                        out.push(OverlayCellView {
+                            pos,
+                            glyph: 'D',
+                            palette_index: 30,
+                            label: "Cultivator Dongfu Estate".to_string(),
+                            sprite: Some("ow_dongfu_estate".to_string()),
+                            banner: Some("Dongfu Abode".to_string()),
                         });
                     }
                 }
@@ -1400,6 +1445,8 @@ impl Simulation {
                         glyph,
                         palette_index: 29,
                         label: format!("overland road {dir_word} to {dest}"),
+                        sprite: None,
+                        banner: None,
                     });
                 }
             }
