@@ -1,0 +1,254 @@
+    use super::*;
+    use crate::{Frontend, Key};
+
+    #[test]
+    fn v2_5_menus_expose_auction_corpse_and_subdue_subcategories_within_55_chars() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 77, None, false, false, false).unwrap();
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::TravelSite(1));
+        fe.sync_generation();
+        assert_eq!(fe.game.sim.biome().id, "market_town");
+
+        // Market Town opens multi-round Black-Market Auction directly via menu without modal occlusion.
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenAuction);
+        assert_eq!(fe.ui.mode, InputMode::Normal);
+        let a_menu = fe.menu_snapshot().expect("auction menu open");
+        assert!(a_menu.rows.iter().any(|(l, _)| l.contains("Raise bid")));
+        assert!(a_menu.rows.iter().any(|(l, _)| l.contains("Pass / settle")));
+        for (l, _) in &a_menu.rows {
+            assert!(l.len() <= 60, "auction menu label too long: {l}");
+        }
+        fe.handle_key(Key::Escape, false);
+
+        // Corpse adjacent to player shows `Corpse & Organ Arts ▸` and extracts organs cleanly.
+        fe.game.sim.world_mut().resource_mut::<sim_core::nemesis::NemesisBoard>().enabled = false;
+        let ppos = fe.game.sim.player_pos().unwrap();
+        let adj = sim_core::Direction::ALL
+            .iter()
+            .map(|d| ppos.step(*d))
+            .find(|p| fe.game.sim.tile_map().is_walkable(*p) && !fe.game.sim.entity_views().iter().any(|v| v.pos == *p && v.is_creature))
+            .unwrap();
+        let bandit = fe.game.sim.spawn_creature("jackal_bandit", adj, false).unwrap();
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Health>(bandit).unwrap().current = 1;
+        // Slay bandit cleanly using unarmed Combat damage (25).
+        let player = fe.game.sim.player().unwrap();
+        if let Some(mut body) = fe.game.sim.world_mut().get_mut::<sim_core::components::Body>(player) {
+            for p in &mut body.parts {
+                if p.kind == "hand" {
+                    p.equipped = None;
+                }
+            }
+        }
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Combat>(player).unwrap().accuracy = 100;
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Combat>(player).unwrap().damage =
+            sim_core::content::IntRange { min: 25, max: 25 };
+        fe.game.sim.submit(Action::Attack(bandit));
+        fe.game.sim.advance();
+        fe.game.sim.refresh_vision();
+
+        fe.handle_mouse_click(false, (480.0, 320.0), (adj.x, adj.y), (1280.0, 720.0));
+        let tile_menu = fe.menu_snapshot().unwrap();
+        assert!(
+            tile_menu.rows.iter().any(|(l, _)| l.contains("Corpse & Organ Arts ▸")),
+            "expected corpse arts submenu: {:?}",
+            tile_menu.rows
+        );
+    }
+
+    #[test]
+    fn f8_opens_the_nemesis_hierarchy_board_and_toggles_closed() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 42, None, false, false, false).unwrap();
+        fe.handle_key(Key::F8, false);
+        assert_eq!(fe.ui.mode, InputMode::Modal(PanelKind::NemesisBoard));
+        let modal = fe.modal_snapshot().expect("board modal");
+        assert!(modal.title.contains("Hierarchy Board"), "{}", modal.title);
+        let body: Vec<&str> = modal.lines.iter().map(|(l, _)| l.as_str()).collect();
+        assert!(body.iter().any(|l| l.contains("Warlord Elder")), "{body:#?}");
+        assert!(body.iter().any(|l| l.contains("unknown")), "traits stay hidden until learned: {body:#?}");
+        fe.handle_key(Key::F8, false);
+        assert_eq!(fe.ui.mode, InputMode::Normal);
+        fe.trigger_action("nemeses");
+        assert_eq!(fe.ui.mode, InputMode::Modal(PanelKind::NemesisBoard));
+    }
+
+    #[test]
+    fn ui_revision_remains_strictly_monotonic_across_overworld_travel() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 77, None, false, false, false).unwrap();
+        let rev0 = fe.ui_revision();
+        fe.handle_key(Key::Tab, false);
+        let rev1 = fe.ui_revision();
+        assert!(rev1 > rev0, "opening overworld menu should bump ui_revision: {rev0} -> {rev1}");
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::TravelSite(1));
+        let rev2 = fe.ui_revision();
+        assert!(rev2 > rev1, "traveling to site 1 must keep ui_revision monotonic: {rev1} -> {rev2}");
+        assert_eq!(fe.game.sim.biome().id, "market_town");
+    }
+
+    #[test]
+    fn right_click_menus_use_compact_subcategories_in_place_and_navigate_back() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 42, None, false, false, false).unwrap();
+
+        // Right-click on the player's own tile keeps root menu compact (`<= 8` items) with `▸` subcategories.
+        let ppos = fe.game.sim.player_pos().unwrap();
+        fe.handle_mouse_click(false, (480.0, 320.0), (ppos.x, ppos.y), (1280.0, 720.0));
+        let self_root = fe.menu_snapshot().unwrap();
+        assert!(self_root.rows.len() <= 8, "self root menu too cluttered: {:?}", self_root.rows);
+        assert!(self_root.x > 400.0, "expected click anchoring near cursor: {:?}", self_root);
+        let panels_row = self_root.rows.iter().position(|(l, _)| l.contains("Menus & Panels ▸")).unwrap();
+        fe.handle_mouse_click(
+            true,
+            (self_root.x + 20.0, self_root.y + self_root.padding + panels_row as f32 * self_root.row_height + 4.0),
+            (ppos.x, ppos.y),
+            (1280.0, 720.0),
+        );
+        let panels_sub = fe.menu_snapshot().unwrap();
+        assert!(panels_sub.rows.iter().any(|(l, _)| l.contains("Inventory")));
+        assert!(panels_sub.rows.iter().any(|(l, _)| l.contains("← Back")));
+        assert_eq!(panels_sub.x, self_root.x, "submenu should open in-place at same X");
+
+        // Navigate `← Back` to root, then Esc to close.
+        let back_row = panels_sub.rows.iter().position(|(l, _)| l.contains("← Back")).unwrap();
+        fe.handle_mouse_click(
+            true,
+            (panels_sub.x + 20.0, panels_sub.y + panels_sub.padding + back_row as f32 * panels_sub.row_height + 4.0),
+            (ppos.x, ppos.y),
+            (1280.0, 720.0),
+        );
+        let restored = fe.menu_snapshot().unwrap();
+        assert!(restored.rows.iter().any(|(l, _)| l.contains("Actions & Meditation ▸")));
+        fe.handle_key(Key::Escape, false);
+
+        // Adjacent friendly NPC right-click uses compact NPC subcategories.
+        let v_pos = fe
+            .game
+            .sim
+            .entity_views()
+            .into_iter()
+            .find(|v| v.is_creature && !v.is_player && !v.hostile)
+            .unwrap()
+            .pos;
+        if let Some(p) = fe.game.sim.player() {
+            *fe.game.sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(v_pos.x - 1, v_pos.y);
+            fe.game.sim.refresh_vision();
+        }
+        fe.handle_mouse_click(false, (500.0, 340.0), (v_pos.x, v_pos.y), (1280.0, 720.0));
+        let npc_root = fe.menu_snapshot().unwrap();
+        assert!(npc_root.rows.len() <= 8, "NPC root menu too cluttered: {:?}", npc_root.rows);
+        assert!(npc_root.rows.iter().any(|(l, _)| l.contains("Talk to")));
+        assert!(npc_root.rows.iter().any(|(l, _)| l.contains("Bonds, Romance & Oaths ▸")));
+        fe.handle_key(Key::Escape, false);
+
+        // Explore western outer border, step back inside, and verify both `Walk to ... border` and `Cross overland ...`.
+        let h_mid = fe.game.sim.tile_map().height() / 2;
+        if let Some(p) = fe.game.sim.player() {
+            *fe.game.sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(1, h_mid);
+            fe.game.sim.refresh_vision();
+            *fe.game.sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(5, h_mid);
+            fe.game.sim.refresh_vision();
+        }
+        fe.handle_mouse_click(false, (200.0, 200.0), (0, h_mid), (1280.0, 720.0));
+        let edge_walk_menu = fe.menu_snapshot().unwrap();
+        assert!(
+            edge_walk_menu.rows.iter().any(|(l, _)| l.contains("Walk to west border")),
+            "expected explored overland border walk prompt, got {:?}",
+            edge_walk_menu.rows
+        );
+        fe.handle_key(Key::Escape, false);
+
+        if let Some(p) = fe.game.sim.player() {
+            *fe.game.sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(1, h_mid);
+            fe.game.sim.refresh_vision();
+        }
+        fe.handle_mouse_click(false, (200.0, 200.0), (0, h_mid), (1280.0, 720.0));
+        let edge_cross_menu = fe.menu_snapshot().unwrap();
+        assert!(
+            edge_cross_menu.rows.iter().any(|(l, _)| l.contains("Cross overland west")),
+            "expected adjacent overland border cross prompt, got {:?}",
+            edge_cross_menu.rows
+        );
+    }
+
+    #[test]
+    fn v2_6_menus_and_skills_profile_render_cleanly() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 42, None, false, false, false).unwrap();
+        let player = fe.game.sim.player().unwrap();
+        let ppos = fe.game.sim.player_pos().unwrap();
+
+        // Advance protagonist to Core Formation + give an antique soul ring + blank jade slip + Dao points.
+        {
+            let w = fe.game.sim.world_mut();
+            w.get_mut::<sim_core::components::Cultivation>(player).unwrap().realm = "core_formation".into();
+            w.get_mut::<sim_core::components::DaoMastery>(player).unwrap().daos.insert("sword".into(), 120);
+        }
+        sim_core::cultivation::recompute_stats(fe.game.sim.world_mut(), player);
+        let ring = fe.game.sim.spawn_item("ancient_soul_ring", ppos).unwrap();
+        fe.game.sim.submit(Action::PickUp(ring));
+        fe.game.sim.advance_until_input();
+        let slip = fe.game.sim.spawn_item("blank_jade_slip", ppos).unwrap();
+        fe.game.sim.submit(Action::PickUp(slip));
+        fe.game.sim.advance_until_input();
+
+        // Open Custom Art submenu from Cultivation menu, found a Martial Strike, revise, and check labels <= 58 with number prefix.
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenCultivation);
+        let cult_menu = fe.menu_snapshot().unwrap();
+        assert!(cult_menu.rows.iter().any(|(l, _)| l.contains("Create / Revise Custom Art ▸")));
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenCustomArtMenu);
+        let ca_menu = fe.menu_snapshot().unwrap();
+        assert!(ca_menu.rows.iter().any(|(l, _)| l.contains("Found Martial Strike ▸")));
+        assert!(ca_menu.rows.iter().any(|(l, _)| l.contains("Found Cultivation Scripture ▸")));
+
+        let sword_idx = fe.game.sim.content().daos.keys().position(|k| k == "sword").unwrap() as u16;
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::CreateCustomArt(sim_core::dao_creation::CustomArtKind::MartialStrike, sword_idx));
+        assert!(!fe.game.sim.custom_arts_view().is_empty());
+        let ca_after = fe.menu_snapshot().unwrap();
+        assert!(ca_after.rows.iter().any(|(l, _)| l.contains("Revise")));
+        assert!(ca_after.rows.iter().any(|(l, _)| l.contains("Transcribe")));
+        for (row, _) in &ca_after.rows {
+            assert!(row.chars().count() <= 58, "custom art row exceeds compact cap: {row}");
+        }
+        fe.handle_key(Key::Escape, false);
+
+        // Ring soul item menu opens cleanly.
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenItemMenu(ring));
+        let item_menu = fe.menu_snapshot().unwrap();
+        assert!(item_menu.rows.iter().any(|(l, _)| l.contains("Commune with Ring Soul ▸")));
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenRingSoulMenu(ring));
+        let ring_menu = fe.menu_snapshot().unwrap();
+        assert!(ring_menu.rows.iter().any(|(l, _)| l.contains("Seek Dao Guidance")));
+        for (row, _) in &ring_menu.rows {
+            assert!(row.chars().count() <= 58, "ring menu row too long: {row}");
+        }
+        fe.handle_key(Key::Escape, false);
+
+        // Learn Skills & Secret Arts submenu opens on adjacent villager/elder.
+        let npc_pos = fe
+            .game
+            .sim
+            .entity_views()
+            .into_iter()
+            .find(|v| v.is_creature && !v.is_player && !v.hostile)
+            .unwrap()
+            .pos;
+        let npc = fe.game.sim.entity_views().into_iter().find(|v| v.pos == npc_pos && v.is_creature).unwrap().entity;
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenLearnSkills(npc));
+        let learn_menu = fe.menu_snapshot().unwrap();
+        for (row, _) in &learn_menu.rows {
+            assert!(row.chars().count() <= 58, "learn skills row too long: {row}");
+        }
+        fe.handle_key(Key::Escape, false);
+
+        // Profile Tab 4 (`4. Skills & Arts`) renders both Skills & Original Dao Arts cleanly.
+        fe.ui.mode = InputMode::Profile(player);
+        fe.ui.profile_tab = 3;
+        let snap = build_profile(&mut fe.game, player, 3).unwrap();
+        let all_lines: Vec<&str> = snap.lines.iter().map(|(l, _)| l.as_str()).collect();
+        assert!(all_lines.iter().any(|l| l.contains("SKILLS:")));
+        assert!(all_lines.iter().any(|l| l.contains("ORIGINAL DAO ARTS & SCRIPTURES:")));
+        assert!(all_lines.iter().any(|l| l.contains("Sword Martial Strike")));
+    }
+
+

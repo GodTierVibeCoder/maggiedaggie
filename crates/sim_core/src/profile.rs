@@ -128,6 +128,17 @@ impl Simulation {
         if world.get::<MeridianSeal>(who).is_some_and(|s| s.layers > 0) {
             badges.push("Meridians Sealed".to_string());
         }
+        if let Some(mishap) = world.get::<QiMishap>(who) {
+            if mishap.reversed_turns > 0 {
+                badges.push("Reversed Meridians".to_string());
+            }
+            if mishap.leaky_sword_turns > 0 {
+                badges.push("Leaky Sword-Qi".to_string());
+            }
+        }
+        if world.get::<AncientPrisoner>(who).is_some() {
+            badges.push("Ancient Sealed Prisoner".to_string());
+        }
         let physiques = world
             .get::<InnatePhysiques>(who)
             .map(|p| {
@@ -195,8 +206,23 @@ impl Simulation {
                         p.level,
                         p.xp,
                         sid.xp_for_next(p.level),
-                        sid.description().to_string(),
+                        format!("[{}] {}", sid.category().label(), sid.description()),
                     ));
+                }
+            }
+            if let Some(sreg) = world.get_resource::<crate::skills::SkillRegistry>() {
+                for (&uid, p) in &learned.unique {
+                    if p.level > 0
+                        && let Some(def) = sreg.get(uid)
+                    {
+                        skills.push((
+                            format!("[Signature] {}", def.name),
+                            p.level,
+                            p.xp,
+                            18 * (p.level as u32) * (p.level as u32),
+                            def.description.clone(),
+                        ));
+                    }
                 }
             }
         }

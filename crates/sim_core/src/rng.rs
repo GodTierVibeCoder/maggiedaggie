@@ -26,6 +26,8 @@ pub mod streams {
     pub const NEMESIS: u64 = 7;
     /// Restocking shops, sect merit exchanges & black-market auctions.
     pub const COMMERCE: u64 = 8;
+    /// Deterministic skill awakening, procedural NPC skills, ring remnant souls & custom arts.
+    pub const SKILLS: u64 = 9;
 }
 
 /// Deterministic random number generator resource.

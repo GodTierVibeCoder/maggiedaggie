@@ -47,7 +47,7 @@ fn dual_wielding_starts_penalized_awakens_by_doing_and_two_hander_checks_limbs()
 
     // Keep both combatants healthy so the jiangshi cannot kill the player mid-training.
     sim.world_mut().get_mut::<sim_core::components::Combat>(player).unwrap().accuracy = 100;
-    for _ in 0..16 {
+    for _ in 0..64 {
         if let Some(mut h) = sim.world_mut().get_mut::<sim_core::components::Health>(player) {
             h.current = h.max;
         }

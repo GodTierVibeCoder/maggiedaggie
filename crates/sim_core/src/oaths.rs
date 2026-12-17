@@ -732,7 +732,14 @@ pub fn rebuke_obsession(world: &mut World, actor: Entity, target: Entity) -> Res
                 anchor,
                 DisplayName("Red-Thread Seclusion Array".to_string()),
                 Appearance { glyph: '^', palette_index: 26, sprite: Some("formation_flag".to_string()) },
-                PlacedFormation { def_id: "secluded_love_cage_array".to_string(), owner_id: entry.holder, charges: 3 },
+                PlacedFormation {
+                    def_id: "secluded_love_cage_array".to_string(),
+                    owner_id: entry.holder,
+                    charges: 3,
+                    spirit_stones: 0,
+                    siphon_qi: false,
+                    ancient_seal: false,
+                },
             ));
         }
         world.entity_mut(target).remove::<(NeutralAi, Companion)>().insert(HostileAi);
@@ -1160,6 +1167,7 @@ pub fn offer_incense(world: &mut World, actor: Entity, tablet: Entity) -> Result
         &[actor],
         format!("Fragrant smoke curls from {anc_name}'s Spirit Tablet ({}).", notes.join(", ")),
     );
+    crate::skills::trigger_fortuitous_encounter(world, actor, crate::skills::FortuitousTrigger::TabletDream);
     Ok(())
 }
 

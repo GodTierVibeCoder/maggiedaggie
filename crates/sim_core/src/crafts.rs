@@ -126,6 +126,8 @@ pub(crate) fn spawn_crafted_item(world: &mut World, actor: Entity, item_id: &str
                 bound_to: None,
                 spirit_id: None,
                 organ: None,
+                inscribed_art: None,
+                ring_soul: None,
             }
         })
     };
@@ -213,8 +215,11 @@ fn craft_recipe(world: &mut World, actor: Entity, idx: u16) -> Result<(), String
         }
     }
 
-    // Check bonus from station + special flame + Soul/Dao comprehension before consuming inputs.
-    let mut bonus = world.get::<ThreePaths>(actor).map_or(0, |p| p.soul_stage as i32 * 5);
+    // Check bonus from station + special flame + Soul/Dao/Skill comprehension + Sealing siphon before consuming inputs.
+    let mut bonus = world.get::<ThreePaths>(actor).map_or(0, |p| p.soul_stage as i32 * 5)
+        + crate::skills::skill_level(world, actor, crate::skills::SkillId::FurnaceTamer) as i32 * 3
+        + crate::skills::skill_level(world, actor, crate::skills::SkillId::SpiritForging) as i32 * 2
+        + crate::sealing::siphon_bonus_at(world, actor);
     if let Some(st) = &recipe.station
         && let Some(def) = world.resource::<ContentRegistry>().items.get(st)
     {
@@ -231,12 +236,35 @@ fn craft_recipe(world: &mut World, actor: Entity, idx: u16) -> Result<(), String
         consume_inventory_items(world, actor, &inp.item, inp.count);
     }
 
+    let is_sentient_pill_craft = recipe.discipline == CraftDiscipline::Alchemy
+        && ((recipe.min_realm.is_some() && bonus >= 45) || recipe.output == "crimson_core_elixir");
+    if is_sentient_pill_craft {
+        crate::skills::practice(world, actor, crate::skills::SkillId::FurnaceTamer, 2);
+        crate::cultivation::gain_soul_exp(world, actor, 8);
+        if crate::mishaps::maybe_spawn_sentient_pill_on_alchemy(world, actor, &recipe.output).is_some() {
+            return Ok(());
+        }
+    }
+
     let crafted_name = spawn_crafted_item(world, actor, &recipe.output, bonus).unwrap_or_else(|| recipe.name.clone());
     match recipe.discipline {
-        CraftDiscipline::Alchemy | CraftDiscipline::Talisman => crate::cultivation::gain_soul_exp(world, actor, 6),
-        CraftDiscipline::Forging | CraftDiscipline::Puppetry => crate::cultivation::gain_body_exp(world, actor, 4),
+        CraftDiscipline::Alchemy => {
+            crate::cultivation::gain_soul_exp(world, actor, 6);
+            crate::skills::practice(world, actor, crate::skills::SkillId::FurnaceTamer, 1);
+        }
+        CraftDiscipline::Talisman => {
+            crate::cultivation::gain_soul_exp(world, actor, 6);
+            crate::skills::practice(world, actor, crate::skills::SkillId::TalismanInscription, 2);
+        }
+        CraftDiscipline::Forging => {
+            crate::cultivation::gain_body_exp(world, actor, 4);
+            crate::skills::practice(world, actor, crate::skills::SkillId::SpiritForging, 2);
+        }
+        CraftDiscipline::Puppetry => {
+            crate::cultivation::gain_body_exp(world, actor, 4);
+            crate::skills::practice(world, actor, crate::skills::SkillId::FurnaceTamer, 1);
+        }
     }
-    crate::skills::practice(world, actor, crate::skills::SkillId::FurnaceTamer, 1);
     let (who, is_player) = label(world, actor);
     let verb = if is_player { "craft" } else { "crafts" };
     push_log_seen(world, &[actor], format!("{} {verb} a {crafted_name}!", capitalize(&who)));
@@ -447,7 +475,14 @@ fn harvest_crop(world: &mut World, actor: Entity, crop: Entity) -> Result<(), St
     Ok(())
 }
 
+pub fn use_teleport_array_public(world: &mut World, actor: Entity) -> Result<(), String> {
+    use_teleport_array(world, actor)
+}
+
 fn use_teleport_array(world: &mut World, actor: Entity) -> Result<(), String> {
+    if crate::sealing::is_suppressed_by_sealing_array(world, actor) {
+        return Err("Sealing Array chains lock surrounding space — Teleportation fails!".to_string());
+    }
     let apos = world.get::<GridPos>(actor).copied().ok_or("Nowhere to stand.")?;
     let beacons_raw: Vec<(GridPos, String)> = {
         let mut q = world.query::<(&GridPos, &PlacedFormation)>();
@@ -488,12 +523,30 @@ pub fn deploy_formation(world: &mut World, actor: Entity, def_id: &str) -> Resul
     let owner_id = world.get::<StableId>(actor).map_or(0, |s| s.0);
     let sid = alloc_stable_id(world);
     let charges = if matches!(def.kind, FormationKind::LightningRod | FormationKind::SealingCage) { 3 } else { 0 };
+    let spirit_stones = if def.kind == FormationKind::SealingArray {
+        (def.power.max(10) as u32) + crate::skills::skill_level(world, actor, crate::skills::SkillId::ArrayComprehension) as u32 * 4
+    } else {
+        0
+    };
+    let sprite = if def.kind == FormationKind::SealingArray {
+        "sealing_array_flag".to_string()
+    } else {
+        "formation_flag".to_string()
+    };
+    crate::skills::practice(world, actor, crate::skills::SkillId::ArrayComprehension, 2);
     world.spawn((
         sid,
         pos,
         DisplayName(def.name.clone()),
-        Appearance { glyph: '^', palette_index: def.palette_index.0, sprite: Some("formation_flag".to_string()) },
-        PlacedFormation { def_id: def.id.clone(), owner_id, charges },
+        Appearance { glyph: '^', palette_index: def.palette_index.0, sprite: Some(sprite) },
+        PlacedFormation {
+            def_id: def.id.clone(),
+            owner_id,
+            charges,
+            spirit_stones,
+            siphon_qi: false,
+            ancient_seal: false,
+        },
     ));
     Ok(def.name)
 }
@@ -644,6 +697,7 @@ pub fn formation_bonuses_at(world: &World, actor: Entity) -> (i32, i32) {
             }
         }
     }
+    med_pct += crate::sealing::siphon_bonus_at(world, actor);
     (med_pct, ward_armor)
 }
 
@@ -781,6 +835,8 @@ pub fn tick_crafts(world: &mut World) {
 
     crate::oaths::tick_obsession_and_tablets(world);
     crate::organs::tick_corpses_and_stolen_qi(world);
+    crate::sealing::tick_sealing_arrays(world);
+    crate::mishaps::tick_mishaps_and_pills(world);
 }
 
 /// Immediately ripen all crops (called when a year passes during Seclusion).

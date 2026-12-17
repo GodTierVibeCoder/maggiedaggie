@@ -1,0 +1,432 @@
+//! UI state, context menus, inventory/profile/modal snapshots, and command execution.
+//! All UI colors are returned as palette slot indices (`0..=31`) so every renderer stays
+//! strictly inside the active biome's 32-color palette.
+
+use sim_core::{Action, Entity, GridPos};
+
+pub const MENU_MIN_WIDTH: f32 = 240.0;
+pub const MENU_MAX_WIDTH: f32 = 540.0;
+pub const MENU_ROW_HEIGHT: f32 = 24.0;
+pub const MENU_PADDING: f32 = 6.0;
+pub const MENU_MAX_ROWS: usize = 12;
+pub const LOG_LINES: usize = 8;
+
+pub const INV_WIDTH: f32 = 420.0;
+pub const INV_TOP: f32 = 96.0;
+pub const INV_ROW_HEIGHT: f32 = 22.0;
+pub const INV_PADDING: f32 = 10.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelKind {
+    FamilyTree,
+    Chronicles,
+    SectOverview,
+    HeavenlyCourt,
+    ModReport,
+    Controls,
+    NemesisBoard,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum InputMode {
+    #[default]
+    Normal,
+    /// Keyboard tile cursor: inspect, travel, or open the context menu for any cell.
+    Look,
+    /// Inventory / equipment panel open; letters `a`–`z` or clicks open item menus.
+    Inventory,
+    /// Choosing a cell for a throw or a technique.
+    Targeting(TargetPurpose),
+    /// Character profile screen for a creature.
+    Profile(Entity),
+    /// General modal panel (used by M3–M9 overlays).
+    Modal(PanelKind),
+}
+
+/// What a targeting cursor is aiming.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetPurpose {
+    Throw(Entity),
+    Technique(u8),
+}
+
+/// Subcategories inside right-click tile context menus so options stay uncluttered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TileSubcategory {
+    NpcInteract(Entity),
+    NpcBonds(Entity),
+    NpcCombat(Entity),
+    NpcStatus(Entity),
+    TileTechniques(GridPos),
+    GroundItems(GridPos),
+    SelfActions(GridPos),
+    SelfPanels(GridPos),
+    CorpseArts(Entity),
+    CaptiveMenu(Entity),
+    SubdueHostile(Entity),
+    SealingArray(Entity),
+    AncientPrisoner(Entity),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuCommand {
+    Act(Action),
+    Inspect(GridPos),
+    InspectItem(Entity),
+    OpenTileMenu(GridPos),
+    OpenTileSubmenu(GridPos, TileSubcategory),
+    OpenItemMenu(Entity),
+    OpenItemSubmenu(Entity),
+    WalkOverland(i32, i32),
+    BeginThrow(Entity),
+    /// Use technique slot: immediately for self-targeted ones, otherwise start aiming.
+    BeginTechnique(u8),
+    /// Open branching Dao evolution picker for technique `slot`.
+    BeginEvolveTechnique(u8),
+    Save,
+    Load,
+    NewWorld,
+    /// Toggle an item category in the auto-collect rules (menu stays open).
+    ToggleCollect(sim_core::content::ItemCategory),
+    /// Cycle the auto-collect minimum value per weight (menu stays open).
+    CycleCollectRatio,
+    OpenCollectSettings,
+    OpenInventory,
+    OpenCultivation,
+    OpenSystem,
+    OpenProfile(Entity),
+    BeginGive(Entity),
+    BeginBond(Entity),
+    BeginRomance(Entity),
+    BeginOath(Entity),
+    OpenFamilyTree,
+    CycleRomancePref,
+    BeginSuccession,
+    SucceedAs(u64),
+    OpenCrafting,
+    BeginInscribe(Entity),
+    BeginSocket(Entity),
+    OpenOverworld,
+    TravelSite(u16),
+    OpenChronicles,
+    OpenNemesisBoard,
+    NemesisVerdict(Entity, sim_core::nemesis::NemesisVerdict),
+    OpenSectMenu,
+    OpenSectOverview,
+    FoundSect,
+    ToggleSectControl,
+    RecruitDisciple,
+    TriggerSectWar,
+    OpenDesignate(GridPos),
+    Designate(GridPos, Option<sim_core::sect::FacilityKind>),
+    CycleDiscipleJob(u64),
+    OpenHeavenlyCourtMenu,
+    OpenHeavenlyCourtPanel,
+    AscendImmortal,
+    TravelWorld(u16),
+    TakeCelestialExam,
+    ClaimOffice(u16),
+    PledgeCourtFaction(u8),
+    IssueEdict(u8),
+    OpenModReport,
+    OpenControls,
+    WithdrawCurrency(sim_core::components::CurrencyKind),
+    OpenPouchMenu,
+    BeginAimedAttack(Entity),
+    BeginTrade(Entity),
+    BeginBuyFrom(Entity),
+    BeginSellTo(Entity),
+    HarvestOrgan(Entity, sim_core::components::OrganKind),
+    RefineCorpsePuppet(Entity),
+    PrisonAct(sim_core::components::PrisonAction),
+    ShackleCaptive(Entity),
+    CaptiveAct(Entity, sim_core::components::CaptiveAction),
+    OpenSectMerit,
+    SectDonateStones(u32),
+    OpenSectDonateItem,
+    SectDonateItem(Entity),
+    SectExchange(u8),
+    OpenAuction,
+    AuctionRefresh,
+    AuctionBid(bool),
+    AuctionIntimidate,
+    AuctionPass,
+    OpenAuctionConsign,
+    AuctionConsign(Entity),
+    AuctionStalk(u8),
+    OpenLearnSkills(Entity),
+    LearnSkillFromNpc(Entity, sim_core::skills::SkillRef),
+    OpenCustomArtMenu,
+    OpenCustomArtDaoMenu(sim_core::dao_creation::CustomArtKind),
+    CreateCustomArt(sim_core::dao_creation::CustomArtKind, u16),
+    ReviseCustomArt(u16),
+    TranscribeCustomArt(u16),
+    SealingArrayAct(Entity, sim_core::sealing::SealingArrayAction),
+    AncientPrisonerAct(Entity, sim_core::sealing::AncientPrisonerAction),
+    OpenRingSoulMenu(Entity),
+    RingSoulAct(Entity, sim_core::possession::RingSoulAction),
+    PonderStele(Entity),
+    SnatchSentientPill(Entity),
+    PossessBody(Entity),
+    Close,
+}
+
+#[derive(Debug, Clone)]
+pub struct MenuItem {
+    pub label: String,
+    pub command: MenuCommand,
+}
+
+impl MenuItem {
+    pub fn new(label: impl Into<String>, command: MenuCommand) -> Self {
+        Self { label: label.into(), command }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ContextMenu {
+    pub tile: Option<GridPos>,
+    pub origin: (f32, f32),
+    pub items: Vec<MenuItem>,
+    pub hovered: Option<usize>,
+    pub width: f32,
+    pub scroll: usize,
+}
+
+impl ContextMenu {
+    /// `anchor`: `(cursor, window_size)` for mouse menus; `None` places at fixed spot.
+    pub fn new(tile: Option<GridPos>, anchor: Option<((f32, f32), (f32, f32))>, items: Vec<MenuItem>) -> Self {
+        let longest = items.iter().map(|i| i.label.chars().count()).max().unwrap_or(0);
+        let width = (longest as f32 * 8.2 + 52.0).clamp(MENU_MIN_WIDTH, MENU_MAX_WIDTH);
+        let rows = items.len().min(MENU_MAX_ROWS) + usize::from(items.len() > MENU_MAX_ROWS);
+        let height = rows as f32 * MENU_ROW_HEIGHT + MENU_PADDING * 2.0;
+        let origin = match anchor {
+            Some(((cx, cy), (wx, wy))) => (cx.min((wx - width).max(0.0)).max(0.0), cy.min((wy - height).max(0.0)).max(0.0)),
+            None => (24.0, 108.0),
+        };
+        Self { tile, origin, items, hovered: None, width, scroll: 0 }
+    }
+
+    /// Anchor a submenu at the previous menu's screen position when opened from a right-click menu.
+    pub fn sub(ui: &UiState, fallback_tile: Option<GridPos>, items: Vec<MenuItem>) -> Self {
+        match ui.last_menu_anchor {
+            Some((prev_tile, origin)) => Self::new(fallback_tile.or(prev_tile), Some((origin, ui.last_window)), items),
+            None => Self::new(fallback_tile, None, items),
+        }
+    }
+
+    pub fn visible(&self) -> std::ops::Range<usize> {
+        self.scroll..(self.scroll + MENU_MAX_ROWS).min(self.items.len())
+    }
+
+    pub fn move_selection(&mut self, delta: i32) {
+        let n = self.items.len() as i32;
+        if n == 0 {
+            return;
+        }
+        let next = match self.hovered {
+            Some(i) => (i as i32 + delta).rem_euclid(n),
+            None if delta >= 0 => 0,
+            None => n - 1,
+        } as usize;
+        self.hovered = Some(next);
+        self.reveal(next);
+    }
+
+    pub fn scroll_by(&mut self, delta: i32) {
+        let max = self.items.len().saturating_sub(MENU_MAX_ROWS) as i32;
+        self.scroll = (self.scroll as i32 + delta).clamp(0, max) as usize;
+    }
+
+    fn reveal(&mut self, row: usize) {
+        if row < self.scroll {
+            self.scroll = row;
+        } else if row >= self.scroll + MENU_MAX_ROWS {
+            self.scroll = row + 1 - MENU_MAX_ROWS;
+        }
+    }
+}
+
+/// Which menu row (if any) is under a window-space point.
+pub fn menu_row_at(menu: &ContextMenu, point: (f32, f32)) -> Option<usize> {
+    let lx = point.0 - menu.origin.0 - MENU_PADDING;
+    let ly = point.1 - menu.origin.1 - MENU_PADDING;
+    if lx < 0.0 || lx > menu.width - MENU_PADDING * 2.0 || ly < 0.0 {
+        return None;
+    }
+    let row = menu.scroll + (ly / MENU_ROW_HEIGHT) as usize;
+    menu.visible().contains(&row).then_some(row)
+}
+
+/// Whether a window-space point is inside the menu's box.
+pub fn menu_contains(menu: &ContextMenu, point: (f32, f32)) -> bool {
+    let rows = menu.visible().len() + usize::from(menu.items.len() > MENU_MAX_ROWS);
+    let height = rows as f32 * MENU_ROW_HEIGHT + MENU_PADDING * 2.0;
+    let lx = point.0 - menu.origin.0;
+    let ly = point.1 - menu.origin.1;
+    lx >= 0.0 && ly >= 0.0 && lx <= menu.width && ly <= height
+}
+
+pub fn inventory_origin(window: (f32, f32)) -> (f32, f32) {
+    ((window.0 - INV_WIDTH - 12.0).max(0.0), INV_TOP)
+}
+
+pub fn inventory_row_at(ui: &UiState, window: (f32, f32), point: (f32, f32)) -> Option<Entity> {
+    let (ox, oy) = inventory_origin(window);
+    let lx = point.0 - ox - INV_PADDING;
+    let ly = point.1 - oy - INV_PADDING;
+    if lx < 0.0 || lx > INV_WIDTH - INV_PADDING * 2.0 || ly < 0.0 {
+        return None;
+    }
+    ui.inventory_rows.get((ly / INV_ROW_HEIGHT) as usize).copied().flatten()
+}
+
+#[derive(Debug)]
+pub struct UiState {
+    pub mode: InputMode,
+    pub look_cursor: GridPos,
+    pub info: Vec<String>,
+    pub menu: Option<ContextMenu>,
+    pub inventory_rows: Vec<Option<Entity>>,
+    pub inventory_letters: Vec<Entity>,
+    pub inventory_page: usize,
+    pub inventory_pages: usize,
+    pub profile_tab: usize,
+    pub victory_dismissed: bool,
+    pub revision: u64,
+    pub last_window: (f32, f32),
+    pub last_menu_anchor: Option<(Option<GridPos>, (f32, f32))>,
+}
+
+impl Default for UiState {
+    fn default() -> Self {
+        Self {
+            mode: InputMode::Normal,
+            look_cursor: GridPos::default(),
+            info: Vec::new(),
+            menu: None,
+            inventory_rows: Vec::new(),
+            inventory_letters: Vec::new(),
+            inventory_page: 0,
+            inventory_pages: 0,
+            profile_tab: 0,
+            victory_dismissed: false,
+            revision: 0,
+            last_window: (1280.0, 720.0),
+            last_menu_anchor: None,
+        }
+    }
+}
+
+impl UiState {
+    /// Reset transient UI state while preserving monotonic `revision` so Godot never skips a refresh.
+    pub fn reset_with_info(&mut self, info: Vec<String>) {
+        let next_rev = self.revision.saturating_add(1);
+        let last_window = self.last_window;
+        *self = Self { info, revision: next_rev, last_window, ..Default::default() };
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Read-only snapshots for renderers (Godot / tests)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct HudSnapshot {
+    pub status: String,
+    pub status_danger: bool,
+    pub help: String,
+    pub info: String,
+    pub log_lines: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct MenuSnapshot {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub row_height: f32,
+    pub padding: f32,
+    pub rows: Vec<(String, bool)>,
+    pub footer: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct InventorySnapshot {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub row_height: f32,
+    pub padding: f32,
+    pub rows: Vec<(String, u8)>,
+}
+
+pub const PROFILE_TABS: [&str; 6] = [
+    "1. Overview",
+    "2. Body & Meridians",
+    "3. Cultivation & Karma",
+    "4. Skills & Arts",
+    "5. Gear & Pouch",
+    "6. Bonds & Clan",
+];
+
+#[derive(Debug, Clone)]
+pub struct ProfileGauge {
+    pub label: String,
+    pub value_text: String,
+    pub ratio: f32,
+    pub slot: u8,
+}
+
+#[derive(Debug, Clone)]
+pub struct ProfileSnapshot {
+    pub title: String,
+    pub portrait_size: u32,
+    pub portrait_rgba: Vec<u8>,
+    pub tabs: Vec<String>,
+    pub active_tab: usize,
+    pub can_probe: bool,
+    pub gauges: Vec<ProfileGauge>,
+    pub lines: Vec<(String, u8)>,
+    pub footer: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct EndScreenSnapshot {
+    pub title: String,
+    pub title_slot: u8,
+    pub lines: Vec<String>,
+    pub footer: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct ModalSnapshot {
+    pub title: String,
+    pub lines: Vec<(String, u8)>,
+    pub footer: String,
+}
+
+pub const HELP_NORMAL: &str = "Move: WASD+QEZC/arrows   Wait: .   Get: g   Inv: i   Look: x   Med: m   Cult: v   Craft: r   Profile: f   Family: t   Overworld: Tab   Sect: F6   Court: ]   Chronicles: F7   Nemeses: F8   Controls: ?/F1   Esc: Menu";
+pub const HELP_LOOK: &str = "LOOK  move cursor: direction keys   x: inspect   t: travel here   Enter: actions menu   Esc: back";
+pub const HELP_MENU: &str = "MENU  1-9, 0 or click: choose   Up/Down + Enter: select   PgUp/PgDn or wheel: scroll   Esc: close";
+pub const HELP_INVENTORY: &str = "INVENTORY  a-z or click: item actions   PgUp/PgDn or [ ]: page   Esc: close";
+pub const HELP_TARGET: &str = "AIM  direction keys or mouse   Tab: next target   Enter / t / left-click: confirm   Esc / right-click: cancel";
+pub const HELP_PROFILE: &str = "STATUS  1-6 or Tab: switch tabs   p: Probe aura   Esc, f or click: close";
+pub const HELP_MODAL: &str = "PANEL  Esc or click: close";
+
+
+mod menus;
+mod modals;
+mod status;
+#[cfg(test)]
+mod tests;
+
+pub use menus::*;
+pub use modals::*;
+pub use status::*;
+
+pub fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+

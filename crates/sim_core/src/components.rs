@@ -66,6 +66,12 @@ pub struct ItemInstance {
     /// Harvested organ / root / core / nascent soul provenance when this item is a biological specimen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub organ: Option<OrganSpecimen>,
+    /// Player-created martial art or scripture id etched into an `inscribed_jade_slip`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inscribed_art: Option<String>,
+    /// Remnant Nascent Soul ("Grandpa-in-a-Ring") housed inside an `ancient_soul_ring`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ring_soul: Option<crate::possession::RingSoulData>,
 }
 
 pub const HARVEST_ROOT: u8 = 1 << 0;
@@ -674,6 +680,36 @@ pub struct PlacedFormation {
     pub owner_id: u64,
     #[serde(default)]
     pub charges: u8,
+    #[serde(default)]
+    pub spirit_stones: u32,
+    #[serde(default)]
+    pub siphon_qi: bool,
+    #[serde(default)]
+    pub ancient_seal: bool,
+}
+
+/// Ancient cultivator trapped inside a ruin Sealing Array (`ancient_seal = true`).
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AncientPrisoner {
+    pub skill_id: u32,
+    pub dao: String,
+    pub righteous: bool,
+    #[serde(default)]
+    pub bargained: bool,
+}
+
+/// Escaping top-grade alchemy elixir with tiny ginseng legs (`sentient_pill`).
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SentientPill {
+    pub item_id: String,
+    pub turns_left: u8,
+}
+
+/// Temporary wacky qi-deviation side effects (reversed directional inputs, stray sword-qi leaks).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QiMishap {
+    pub reversed_turns: u8,
+    pub leaky_sword_turns: u8,
 }
 
 /// Enshrined Spirit Tablet anchoring a fallen elder/ancestor's remnant spirit & daily counsel.

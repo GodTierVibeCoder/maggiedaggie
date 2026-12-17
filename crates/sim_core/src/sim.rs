@@ -365,6 +365,8 @@ impl Simulation {
         world.insert_resource(crate::oaths::OathLedger::default());
         world.insert_resource(crate::oaths::ObsessionLedger::default());
         world.insert_resource(crate::commerce::CommerceState::default());
+        world.insert_resource(crate::skills::SkillRegistry::default());
+        world.insert_resource(crate::dao_creation::CustomArtsRegistry::default());
         let rules = world.resource::<ContentRegistry>().auto_collect.clone().unwrap_or_default();
         world.insert_resource(rules);
 
@@ -415,7 +417,7 @@ impl Simulation {
         Ok(Self { world, turn_schedule, tick_schedule, vision_schedule, replay: None })
     }
 
-    fn next_stable_id(&mut self) -> StableId {
+    pub(crate) fn next_stable_id(&mut self) -> StableId {
         let mut next = self.world.resource_mut::<NextStableId>();
         next.0 += 1;
         StableId(next.0)
@@ -765,6 +767,7 @@ impl Simulation {
             }
         }
         cultivation::recompute_stats(&mut self.world, creature);
+        crate::skills::seed_npc_skills_and_signature(&mut self.world, creature, creature_id);
         Ok(creature)
     }
 
@@ -780,7 +783,7 @@ impl Simulation {
 
     /// Spawn an item entity with no position (to be carried or placed). With `roll`, quality and
     /// sub-grade are rolled (loot); otherwise the standard quality and lowest sub-grade are used.
-    fn spawn_item_entity(&mut self, item_id: &str, roll: Option<&mut SimRng>) -> Result<Entity, SimError> {
+    pub(crate) fn spawn_item_entity(&mut self, item_id: &str, roll: Option<&mut SimRng>) -> Result<Entity, SimError> {
         let def: ItemDef =
             self.content().items.get(item_id).cloned().ok_or_else(|| SimError::UnknownItem(item_id.to_string()))?;
         let instance = self.new_instance(&def, roll);
@@ -797,7 +800,11 @@ impl Simulation {
         if let Some(charges) = def.charges {
             e.insert(Charges(charges));
         }
-        Ok(e.id())
+        let item_entity = e.id();
+        if def.id == "ancient_soul_ring" {
+            crate::possession::init_ring_soul_on_spawn(&mut self.world, item_entity);
+        }
+        Ok(item_entity)
     }
 
     /// Spawn an item lying on the ground (standard quality).
@@ -846,6 +853,8 @@ impl Simulation {
             bound_to: None,
             spirit_id: None,
             organ: None,
+            inscribed_art: None,
+            ring_soul: None,
         })
     }
 
@@ -1177,7 +1186,7 @@ impl Simulation {
         self.world.query_filtered::<(), (With<Energy>, Without<Dead>)>().iter(&self.world).next().is_some()
     }
 
-    fn all_players_dead(&mut self) -> bool {
+    pub fn all_players_dead(&mut self) -> bool {
         if self.is_sect_mode() {
             return self
                 .world

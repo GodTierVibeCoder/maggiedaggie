@@ -969,3 +969,100 @@ palette_index = 14
 weight = 1.5
 value = 75
 material = "iron"
+
+# --- V2.6 Skills, Dao Creation, Sealing Arrays, Ring Souls & Sentient Pills ----------
+
+[[item]]
+id = "blank_jade_slip"
+name = "blank dao-scripture jade slip"
+sprite = "jade_slip_manual"
+description = "An uncarved green spirit-jade slip ready to receive a newly founded martial art or cultivation scripture."
+category = "tool"
+grade = "spirit"
+glyph = "?"
+palette_index = 21
+weight = 0.2
+value = 65
+material = "spirit_jade"
+
+[[item]]
+id = "inscribed_jade_slip"
+name = "inscribed dao jade slip"
+sprite = "jade_slip_manual"
+description = "A spiritual jade slip etched with an original cultivator's martial or breathing method; press Divine Sense to study it."
+category = "manual"
+grade = "spirit"
+glyph = "?"
+palette_index = 30
+weight = 0.2
+value = 260
+material = "spirit_jade"
+
+[[item]]
+id = "sealing_array_banner"
+name = "four-pillar sealing array banner"
+sprite = "sealing_array_flag"
+description = "Deploys a multi-tile Four-Pillar Suppression Array that traps foes, seals qi, and can siphon captive qi into formations."
+category = "tool"
+grade = "spirit"
+glyph = "F"
+palette_index = 27
+weight = 1.0
+value = 135
+material = "bronze"
+deploys_formation = "four_pillar_sealing_array"
+
+[[item]]
+id = "nine_chain_seal_banner"
+name = "nine-chain heaven-locking seal"
+sprite = "sealing_array_flag"
+description = "An ancient high-capacity sealing banner capable of imprisoning nascent souls, elder beasts, and escaping Heaven pills."
+category = "tool"
+grade = "earth"
+glyph = "F"
+palette_index = 28
+weight = 1.2
+value = 340
+material = "bronze"
+deploys_formation = "nine_chain_suppression_seal"
+
+[[item]]
+id = "ancient_soul_ring"
+name = "weathered soul-housing ring"
+sprite = "ancient_soul_ring"
+description = "An unassuming antique ring inside which an ancient remnant soul slumbers — part sly mentor, part lurking predator."
+category = "trinket"
+grade = "earth"
+glyph = "="
+palette_index = 30
+weight = 0.1
+value = 380
+material = "spirit_jade"
+
+[[item]]
+id = "sword_scar_stele"
+name = "cleft sword-scar stele"
+sprite = "sword_scar_stele"
+description = "An ancient stone tablet sliced clean by a transcendent blade-stroke; pondering its cleft triggers martial epiphanies."
+category = "trinket"
+grade = "earth"
+glyph = "|"
+palette_index = 14
+weight = 3.5
+value = 240
+material = "stone"
+
+[[item]]
+id = "captured_sentient_pill"
+name = "sealed heaven-grade spirit elixir"
+sprite = "sentient_pill"
+description = "A radiant sentient elixir subdued before it could bolt; floods meridians, soul-sea, and bottleneck comprehension."
+category = "pill"
+grade = "heaven"
+glyph = "!"
+palette_index = 29
+weight = 0.1
+value = 520
+material = "spirit_fungus"
+pill_toxicity = 8
+on_use = { verb = "swallow", heal = 60, qi = 80, soul_exp = 50, body_exp = 50, mend_meridians = 4, breakthrough_bonus = 35, message = "Living immortal pill radiance surges cleanly through every meridian!" }

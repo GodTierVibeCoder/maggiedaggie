@@ -261,7 +261,7 @@ impl NemesisRecord {
         }
     }
 
-    fn remember(&mut self, day: u32, category: &str, text: impl Into<String>) {
+    pub(crate) fn remember(&mut self, day: u32, category: &str, text: impl Into<String>) {
         self.history.push(ChronicleEntry { day, category: category.to_string(), text: text.into() });
         if self.history.len() > MAX_HISTORY {
             let overflow = self.history.len() - MAX_HISTORY;
@@ -655,6 +655,14 @@ pub fn withdraw_all(world: &mut World) {
 /// Damage hook: a hostile person crossing their flee threshold may crush an escape talisman.
 pub(crate) fn try_flee(world: &mut World, target: Entity, source: Option<Entity>, hp_before: i32, hp_after: i32, max: i32) -> bool {
     if !is_enabled(world) || hp_after <= 0 || !is_candidate(world, target) {
+        return false;
+    }
+    if crate::sealing::is_suppressed_by_sealing_array(world, target) {
+        push_log_seen(
+            world,
+            &[target],
+            "Sealing Array chains lock space — the foe's escape talisman shatters uselessly!",
+        );
         return false;
     }
     let pid = player_info(world).map(|p| p.1);

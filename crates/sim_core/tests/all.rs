@@ -56,6 +56,8 @@ mod v2_4_social_oaths;
 mod v2_5_nemesis;
 #[path = "suite/v2_5_full.rs"]
 mod v2_5_full;
+#[path = "suite/v2_6_skills_dao_seals.rs"]
+mod v2_6_skills_dao_seals;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

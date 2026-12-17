@@ -73,3 +73,23 @@ kind = "sealing_cage"
 radius = 2
 power = 3
 palette_index = 26
+
+[[formation]]
+id = "four_pillar_sealing_array"
+name = "Four-Pillar Suppression Array"
+description = "Warded bronze-pillar enclosure that locks spatial escapes, suppresses qi, and can siphon captive energy."
+kind = "sealing_array"
+element = "earth"
+radius = 2
+power = 15
+palette_index = 27
+
+[[formation]]
+id = "nine_chain_suppression_seal"
+name = "Nine-Chain Heaven-Locking Seal"
+description = "Grand ancient suppression array binding high-realm prisoners and runaway pills across a 3-tile ward."
+kind = "sealing_array"
+element = "metal"
+radius = 3
+power = 35
+palette_index = 28

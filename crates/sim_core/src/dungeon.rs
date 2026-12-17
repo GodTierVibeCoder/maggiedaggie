@@ -216,6 +216,50 @@ impl Simulation {
             self.world_mut().entity_mut(guardian).insert(RealmGuardian);
         }
         crate::surfaces::seed_floor_surfaces(self.world_mut(), biome, layout, seed, floor);
+        if biome.kind == crate::content::BiomeKind::Realm && depth >= 1 && layout.rooms.len() >= 2 {
+            let mid = &layout.rooms[layout.rooms.len() / 2];
+            if rng.chance(24) && self.content().items.contains_key("sword_scar_stele") {
+                let spot = self.find_free_cell_in(mid, &mut rng).unwrap_or(mid.center());
+                let _ = self.spawn_item("sword_scar_stele", spot);
+            }
+            if rng.chance(18)
+                && self.content().creatures.contains_key("sealed_ancient_cultivator")
+                && self.content().formations.contains_key("nine_chain_suppression_seal")
+            {
+                let seal_room = &layout.rooms[1];
+                let center = self.find_free_cell_in(seal_room, &mut rng).unwrap_or(seal_room.center());
+                if let Ok(prisoner) = self.spawn_creature_with_rng("sealed_ancient_cultivator", center, false, Some(&mut rng)) {
+                    let psid = self.world().get::<StableId>(prisoner).map_or(1, |s| s.0);
+                    let pname = self.world().get::<DisplayName>(prisoner).map_or_else(|| "Ancient Elder".to_string(), |n| n.0.clone());
+                    let skill_id = self
+                        .world_mut()
+                        .resource_mut::<crate::skills::SkillRegistry>()
+                        .insert_generated(seed ^ psid ^ 0xA9C1_0001, pname, Some("seal"));
+                    let righteous = psid.is_multiple_of(2);
+                    self.world_mut().entity_mut(prisoner).insert(AncientPrisoner {
+                        skill_id,
+                        dao: "seal".to_string(),
+                        righteous,
+                        bargained: false,
+                    });
+                    let form_sid = self.next_stable_id();
+                    self.world_mut().spawn((
+                        form_sid,
+                        center,
+                        DisplayName("Nine-Chain Heaven-Locking Seal".to_string()),
+                        Appearance { glyph: '^', palette_index: 28, sprite: Some("sealing_array_flag".to_string()) },
+                        PlacedFormation {
+                            def_id: "nine_chain_suppression_seal".to_string(),
+                            owner_id: 0,
+                            charges: 0,
+                            spirit_stones: 35,
+                            siphon_qi: false,
+                            ancient_seal: true,
+                        },
+                    ));
+                }
+            }
+        }
         Ok(())
     }
 

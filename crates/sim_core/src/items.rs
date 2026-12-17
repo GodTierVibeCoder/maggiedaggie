@@ -41,6 +41,8 @@ pub(crate) fn build_standard_instance(reg: &ContentRegistry, def: &ItemDef) -> O
         bound_to: None,
         spirit_id: None,
         organ: None,
+        inscribed_art: None,
+        ring_soul: None,
     })
 }
 
@@ -490,6 +492,7 @@ pub fn handle_picked_up(world: &mut World, actor: Entity, item: Entity) {
     }
     world.entity_mut(item).remove::<GridPos>();
     add_to_inventory(world, actor, item);
+    crate::dao_creation::teach_slip_to_holder_on_pickup(world, actor, item);
     let (who, is_player) = label(world, actor);
     let name = item_name(world, item);
     push_log_seen(world, &[actor], format!("{} {} the {name}.", capitalize(&who), verb(is_player, "pick up", "picks up")));
@@ -725,6 +728,9 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
     if (def.teaches_method.is_some() || def.teaches_technique.is_some()) && world.get::<Cultivation>(actor).is_none() {
         return Err(format!("The {name} is gibberish to you."));
     }
+    if def.talisman_technique.is_some() && crate::sealing::is_suppressed_by_sealing_array_ref(world, actor) {
+        return Err("Sealing Array runes lock surrounding space and suppress talismans!".to_string());
+    }
     if def.on_use.is_none()
         && def.teaches_method.is_none()
         && def.teaches_technique.is_none()
@@ -734,6 +740,7 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
         && def.talisman_technique.is_none()
         && !def.enshrines_tablet
         && !def.grafts_organ
+        && world.get::<ItemInstance>(item).is_none_or(|i| i.inscribed_art.is_none())
         && world.get::<Charges>(item).is_none_or(|c| c.0 == 0)
     {
         return Err(format!("The {name} is empty."));
@@ -938,6 +945,9 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         consume(world, actor, item);
         return;
     }
+    if crate::dao_creation::handle_inscribed_slip_used(world, actor, item) {
+        return;
+    }
 
     // Manuals and technique scrolls.
     if def.teaches_method.is_some() || def.teaches_technique.is_some() {
@@ -1079,18 +1089,20 @@ pub fn handle_thrown(world: &mut World, actor: Entity, item: Entity, target: Gri
             return;
         }
         crate::oaths::check_direct_harm_oath_violation(world, actor, victim);
-        let accuracy = world.get::<Combat>(actor).map_or(50, |c| c.accuracy);
+        let hw_lv = crate::skills::skill_level(world, actor, crate::skills::SkillId::HiddenWeapons) as i32;
+        let accuracy = (world.get::<Combat>(actor).map_or(50, |c| c.accuracy) as i32 + hw_lv * 2).clamp(5, 100) as u32;
         let damage = def.thrown_damage.unwrap_or(IntRange { min: 0, max: 1 });
         let armor = total_armor(world, victim);
         let mut rng = world.resource_mut::<crate::rng::SimRng>();
         let hit = rng.chance(accuracy);
-        let amount = (rng.range_inclusive(damage.min, damage.max) - armor).max(0);
+        let amount = (rng.range_inclusive(damage.min, damage.max) + hw_lv / 2 - armor).max(0);
         let (victim_name, _) = label(world, victim);
         if !hit {
             push_log_seen(world, &[actor, victim], format!("The {} misses {victim_name}.", def.name));
         } else if amount == 0 {
             push_log_seen(world, &[actor, victim], format!("The {} bounces off {victim_name}.", def.name));
         } else {
+            crate::skills::practice(world, actor, crate::skills::SkillId::HiddenWeapons, 1);
             push_log_seen(world, &[actor, victim], format!("The {} hits {victim_name} for {amount} damage.", def.name));
             world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: victim, source: Some(actor), amount });
         }

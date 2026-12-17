@@ -48,3 +48,38 @@ id = "life"
 name = "Dao of Breathing Lotus"
 element = "water"
 description = "Two pulses answering as one across shared breath and meridian."
+
+[[dao]]
+id = "sabre"
+name = "Dao of the Hegemon Sabre"
+element = "metal"
+description = "Wide cleaving arcs that sever momentum, armor, and hesitation alike."
+
+[[dao]]
+id = "fist"
+name = "Dao of Iron Fist"
+element = "earth"
+description = "Settled hips, bursting tendons, and shockwaves that fracture ribs through stone."
+
+[[dao]]
+id = "blood"
+name = "Dao of Scarlet Blood"
+element = "fire"
+description = "Forbidden vitality refined from pulse, marrow, and wrath."
+
+[[dao]]
+id = "seal"
+name = "Dao of Heaven-Locking Seals"
+element = "earth"
+description = "Rune-pillars and interwoven chains that anchor space and bind restless qi."
+
+[[dao]]
+id = "soul"
+name = "Dao of Divine Spirit"
+description = "Tempered will that pierces fog, withstands possession, and imprints thoughts onto jade."
+
+[[dao]]
+id = "illusion"
+name = "Dao of Whispered Mist"
+element = "water"
+description = "Deceptive steps, veiled breath, and phantom mirages obscuring form."

@@ -264,6 +264,17 @@ pub enum ReplayCommand {
     AuctionPass,
     AuctionConsign(u64),
     AuctionStalkWinner(u8),
+    /// V2.6 Skills, Dao creation, Sealing Arrays, Ring Soul & Possession.
+    LearnSkillFromNpc { npc: u64, skill: crate::skills::SkillRef },
+    CreateCustomArt(crate::dao_creation::CustomArtSpec),
+    ReviseCustomArt(String),
+    TranscribeArtManual(String),
+    SealingArrayAction { array: u64, act: crate::sealing::SealingArrayAction },
+    AncientPrisonerAction { prisoner: u64, act: crate::sealing::AncientPrisonerAction },
+    RingSoulAction { ring: u64, act: crate::possession::RingSoulAction },
+    PossessBody { target: u64 },
+    SnatchSentientPill { pill: u64 },
+    PonderStele { stele: u64 },
 }
 
 /// World seed + every command submitted since generation.
@@ -424,6 +435,12 @@ pub struct EntitySave {
     pub caged_captive: Option<CagedCaptive>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub elemental_damage: Option<ElementalDamageTaken>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ancient_prisoner: Option<AncientPrisoner>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sentient_pill: Option<SentientPill>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub qi_mishap: Option<QiMishap>,
 }
 
 /// A complete snapshot of a simulation.
@@ -491,6 +508,12 @@ pub struct SaveGame {
     /// Restocking merchant state, sect merit balance, live auction & post-auction ambushes.
     #[serde(default)]
     pub commerce: crate::commerce::CommerceState,
+    /// Procedural NPC skills & fortuitous encounter triggers.
+    #[serde(default)]
+    pub skill_registry: crate::skills::SkillRegistry,
+    /// Player-created martial arts & cultivation scriptures.
+    #[serde(default)]
+    pub custom_arts: crate::dao_creation::CustomArtsRegistry,
 }
 
 #[derive(Debug)]
@@ -597,6 +620,14 @@ impl Simulation {
             obsession: world.resource::<crate::oaths::ObsessionLedger>().clone(),
             nemesis: world.resource::<crate::nemesis::NemesisBoard>().clone(),
             commerce: world.resource::<crate::commerce::CommerceState>().clone(),
+            skill_registry: world
+                .get_resource::<crate::skills::SkillRegistry>()
+                .cloned()
+                .unwrap_or_default(),
+            custom_arts: world
+                .get_resource::<crate::dao_creation::CustomArtsRegistry>()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -630,6 +661,8 @@ impl Simulation {
         world.insert_resource(save.obsession.clone());
         world.insert_resource(save.nemesis.clone());
         world.insert_resource(save.commerce.clone());
+        world.insert_resource(save.skill_registry.clone());
+        world.insert_resource(save.custom_arts.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -783,6 +816,50 @@ impl Simulation {
                 ReplayCommand::AuctionStalkWinner(idx) => {
                     let _ = sim.auction_stalk_winner(*idx);
                 }
+                ReplayCommand::LearnSkillFromNpc { npc, skill } => {
+                    if let Some(e) = sim.stable_id_map().get(npc).copied() {
+                        let _ = sim.learn_skill_from_npc(e, *skill);
+                    }
+                }
+                ReplayCommand::CreateCustomArt(spec) => {
+                    let _ = sim.create_custom_art(spec.clone());
+                }
+                ReplayCommand::ReviseCustomArt(id) => {
+                    let _ = sim.revise_custom_art(id);
+                }
+                ReplayCommand::TranscribeArtManual(id) => {
+                    let _ = sim.transcribe_art_manual(id);
+                }
+                ReplayCommand::SealingArrayAction { array, act } => {
+                    if let Some(e) = sim.stable_id_map().get(array).copied() {
+                        let _ = sim.sealing_array_action(e, *act);
+                    }
+                }
+                ReplayCommand::AncientPrisonerAction { prisoner, act } => {
+                    if let Some(e) = sim.stable_id_map().get(prisoner).copied() {
+                        let _ = sim.ancient_prisoner_action(e, *act);
+                    }
+                }
+                ReplayCommand::RingSoulAction { ring, act } => {
+                    if let Some(e) = sim.stable_id_map().get(ring).copied() {
+                        let _ = sim.ring_soul_action(e, *act);
+                    }
+                }
+                ReplayCommand::PossessBody { target } => {
+                    if let Some(e) = sim.stable_id_map().get(target).copied() {
+                        let _ = sim.possess_body(e);
+                    }
+                }
+                ReplayCommand::SnatchSentientPill { pill } => {
+                    if let Some(e) = sim.stable_id_map().get(pill).copied() {
+                        let _ = sim.snatch_sentient_pill(e);
+                    }
+                }
+                ReplayCommand::PonderStele { stele } => {
+                    if let Some(e) = sim.stable_id_map().get(stele).copied() {
+                        let _ = sim.ponder_stele(e);
+                    }
+                }
             }
         }
         Ok(sim)
@@ -927,6 +1004,9 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         prison_warden: world.get::<PrisonWarden>(e).cloned(),
         caged_captive: world.get::<CagedCaptive>(e).cloned(),
         elemental_damage: world.get::<ElementalDamageTaken>(e).cloned(),
+        ancient_prisoner: world.get::<AncientPrisoner>(e).cloned(),
+        sentient_pill: world.get::<SentientPill>(e).cloned(),
+        qi_mishap: world.get::<QiMishap>(e).copied(),
     }
 }
 
@@ -982,6 +1062,9 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.prison_warden);
     opt!(s.caged_captive);
     opt!(s.elemental_damage);
+    opt!(s.ancient_prisoner);
+    opt!(s.sentient_pill);
+    opt!(s.qi_mishap);
     if s.commander_cursor {
         e.insert(crate::sect::CommanderCursor);
     }

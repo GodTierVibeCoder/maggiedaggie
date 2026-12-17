@@ -77,6 +77,12 @@ impl Direction {
         Direction::ALL.into_iter().find(|dir| dir.delta() == d)
     }
 
+    /// Exact opposite direction (`N <-> S`, `NE <-> SW`, etc.).
+    pub fn opposite(self) -> Self {
+        let (dx, dy) = self.delta();
+        Self::from_delta(-dx, -dy).unwrap_or(self)
+    }
+
     /// Direction of a single step from `from` toward `to`.
     pub fn toward(from: GridPos, to: GridPos) -> Option<Self> {
         Self::from_delta(to.x - from.x, to.y - from.y)

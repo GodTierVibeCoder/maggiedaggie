@@ -166,6 +166,7 @@ fn talk(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> 
         "chat"
     };
     say(world, target, actor, topic);
+    crate::mishaps::trigger_leaky_sword_qi(world, actor, Some(target));
     if world.get::<DirectPlayerControl>(actor).is_some() {
         crate::knowledge::reveal_to_player(world, target, crate::knowledge::KNOW_TRAITS);
         crate::skills::practice(world, actor, crate::skills::SkillId::SilverTongue, 1);
@@ -274,6 +275,7 @@ fn give(world: &mut World, actor: Entity, item: Entity, target: Entity) -> Resul
     if let Some(mut inv) = world.get_mut::<Inventory>(target) {
         inv.items.push(item);
     }
+    let _ = crate::dao_creation::handle_inscribed_slip_used(world, target, item);
     let (who, is_player) = label(world, actor);
     let verb = if is_player { "give" } else { "gives" };
     let mut text = format!("{} {verb} the {} to {target_name}.", capitalize(&who), def.name);

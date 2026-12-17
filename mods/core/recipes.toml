@@ -174,3 +174,21 @@ discipline = "forging"
 description = "Hammer spirit iron into qi-locking fetters capable of restraining weakened cultivators."
 inputs = [{ item = "spirit_iron_ore", count = 2 }, { item = "spirit_stone", count = 1 }]
 output = "meridian_sealing_chains"
+
+[[recipe]]
+id = "carve_blank_jade_slip"
+name = "Carve Blank Dao-Scripture Jade Slip"
+discipline = "talisman"
+description = "Polish translucent spirit stone into a blank memory slip capable of recording created martial arts or scriptures."
+inputs = [{ item = "spirit_stone", count = 2 }, { item = "mid_spirit_stone", count = 1 }]
+output = "blank_jade_slip"
+min_realm = "foundation_establishment"
+
+[[recipe]]
+id = "craft_four_pillar_sealing_banner"
+name = "Craft Four-Pillar Sealing Array Banner"
+discipline = "talisman"
+description = "Refine spirit iron and runed bronze silk into a deployable multi-tile Sealing Array for trapping and siphoning foes."
+inputs = [{ item = "spirit_iron_ore", count = 2 }, { item = "spirit_stone", count = 3 }]
+output = "sealing_array_banner"
+min_realm = "qi_condensation"

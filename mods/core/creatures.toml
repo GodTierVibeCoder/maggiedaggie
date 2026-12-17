@@ -511,3 +511,45 @@ realm = "qi_condensation"
 equipment = [{ item = "notched_dao" }, { item = "padded_robe" }]
 inventory = [{ item = "copper_cash", chance = 80 }, { item = "spirit_stone", chance = 50 }]
 insight = 5
+
+[[creature]]
+id = "sentient_pill"
+name = "awakened heaven elixir"
+sprite = "sentient_pill"
+description = "A top-grade immortal elixir that drank enough pill-thunder to sprout tiny ginseng legs and bolt across the room."
+glyph = "!"
+palette_index = 29
+max_hp = 12
+speed = 135
+damage = [1, 1]
+accuracy = 50
+sight_radius = 9
+faction = "neutral_elixirs"
+ai = "neutral"
+armor = 0
+insight = 25
+
+[[creature]]
+id = "sealed_ancient_cultivator"
+name = "ancient sealed old monster"
+sprite = "sect_elder"
+description = "An elder from a forgotten dynasty bound beneath nine spirit chains, eyes glinting with lost secret arts."
+glyph = "E"
+palette_index = 30
+max_hp = 90
+speed = 110
+damage = [5, 10]
+accuracy = 88
+sight_radius = 10
+faction = "ancient_hermits"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [600, 1400]
+carry_capacity = 50.0
+realm = "nascent_soul"
+method = "azure_cloud_sutra"
+techniques = ["sword_qi", "cloud_step"]
+equipment = [{ item = "spirit_iron_jian" }, { item = "padded_robe" }]
+inventory = [{ item = "mid_spirit_stone" }, { item = "ancient_soul_ring", chance = 35 }]
+insight = 45

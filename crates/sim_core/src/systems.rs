@@ -449,7 +449,17 @@ pub fn resolve_intent(
     mut pending_floor: ResMut<crate::dungeon::PendingFloorChange>,
     mut pending_overland: ResMut<crate::world_sim::PendingOverlandStep>,
     mut actors: Query<
-        (&GridPos, &StableId, &Faction, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>, Has<HostileAi>, Has<crate::sect::CommanderCursor>),
+        (
+            &GridPos,
+            &StableId,
+            &Faction,
+            &mut Intent,
+            &mut AutoTravel,
+            Has<DirectPlayerControl>,
+            Has<HostileAi>,
+            Has<crate::sect::CommanderCursor>,
+            Option<&QiMishap>,
+        ),
         Without<Dead>,
     >,
     occupants: Query<(Entity, &GridPos, &Faction, &DisplayName, Has<HostileAi>), (With<BlocksMovement>, Without<Dead>)>,
@@ -457,19 +467,34 @@ pub fn resolve_intent(
     prison_doors: Query<&GridPos, With<PrisonDoor>>,
 ) {
     let Some(actor) = current.0 else { return };
-    let Ok((pos, sid, faction, mut intent, mut travel, is_player, actor_hostile, is_cursor)) = actors.get_mut(actor) else { return };
+    let Ok((pos, sid, faction, mut intent, mut travel, is_player, actor_hostile, is_cursor, mishap)) = actors.get_mut(actor) else {
+        return;
+    };
     let pos = *pos;
     let Some(action) = intent.0.take() else { return };
 
     match action {
         Action::Wait => outcome.spent = true,
         Action::Move(dir) => {
-            let to = pos.step(dir);
+            let eff_dir = if !is_cursor && mishap.is_some_and(|m| m.reversed_turns > 0) {
+                dir.opposite()
+            } else {
+                dir
+            };
+            let to = pos.step(eff_dir);
             if is_cursor {
                 if map.in_bounds(to) {
                     queue.push(SimEvent::Moved { entity: actor, from: pos, to });
                     outcome.spent = true;
                 }
+                return;
+            }
+            if crate::sealing::check_sealing_array_step(sid.0, pos, to, &content, &cages) {
+                if is_player {
+                    log.push(time.ticks, "An active Sealing Array locks every exit across this boundary!");
+                    travel.0 = None;
+                }
+                outcome.spent = true;
                 return;
             }
             if let Some(rem) = crate::oaths::check_sealing_cage_step(sid.0, pos, to, &content, &mut cages, &mut commands) {
@@ -644,6 +669,7 @@ pub fn process_events(world: &mut World) {
                     *pos = to;
                 }
                 items::absorb_ground_currency(world, entity, to);
+                crate::mishaps::trigger_leaky_sword_qi(world, entity, None);
                 if matches!(world.resource::<GameTime>().time_of_day(), TimeOfDay::Dusk | TimeOfDay::Night)
                     && world.get::<crate::skills::LearnedSkills>(entity).is_some()
                 {
@@ -847,7 +873,28 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
         vec![(Some(*e), Some(name.clone()), dmg_mod, acc_mod, 100)]
     };
 
-    let armor = items::total_armor(world, target);
+    let armor_base = items::total_armor(world, target);
+    let pierce_lv = crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::ArmorPierce) as i32;
+    let armor = (armor_base - pierce_lv).max(0);
+    let frenzy_lv = crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::LowHpFrenzy) as i32;
+    let attacker_low = world.get::<Health>(attacker).is_some_and(|h| h.current * 2 <= h.max);
+    let bleed_lv = crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::BleedFlurry) as i32;
+    let evasion_lv = crate::skills::skill_level(world, target, crate::skills::SkillId::SevenStarEvasion)
+        + crate::skills::max_rider_level(world, target, crate::skills::SkillRider::RiposteOnDodge);
+    let weapon_skill = weapons.first().and_then(|(we, wname, _)| {
+        let kind = world.get::<ItemKind>(*we).map(|k| k.0.as_str()).unwrap_or("");
+        let lower = wname.to_lowercase();
+        if kind.contains("jian") || lower.contains("sword") || lower.contains("jian") {
+            Some(crate::skills::SkillId::Swordplay)
+        } else if kind.contains("dao") || lower.contains("sabre") || lower.contains("dao") {
+            Some(crate::skills::SkillId::SabreCleaving)
+        } else if kind.contains("halberd") || kind.contains("spear") || lower.contains("halberd") || lower.contains("spear") {
+            Some(crate::skills::SkillId::SpearReach)
+        } else {
+            None
+        }
+    });
+    let weapon_skill_lv = weapon_skill.map_or(0, |sk| crate::skills::skill_level(world, attacker, sk) as i32);
     let body_strike = world.get::<ThreePaths>(attacker).map_or(0, |p| p.body_stage as i32);
     let demonic_pct = cultivation::demonic_power_bonus_pct(world, attacker);
     let ride_or_die = world
@@ -860,8 +907,12 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
                     (Some(ap), Some(lp)) if ap.chebyshev(*lp) <= 6
                 )
         });
-    let fervor_dmg_pct = if ride_or_die { 20 } else { 0 };
-    let fervor_acc = if ride_or_die { 10 } else { 0 };
+    let fervor_dmg_pct = (if ride_or_die { 20 } else { 0 })
+        + if attacker_low && frenzy_lv > 0 { 15 + frenzy_lv * 5 } else { 0 }
+        + bleed_lv * 6;
+    let fervor_acc = (if ride_or_die { 10 } else { 0 })
+        + weapon_skill_lv * 2
+        + if attacker_low && frenzy_lv > 0 { 8 + frenzy_lv * 2 } else { 0 };
     let target_max_hp = world.get::<Health>(target).map_or(20, |h| h.max);
     let aim_penalty = aim.map_or(0, AimTarget::acc_penalty);
     let mut dealt_damage = false;
@@ -870,11 +921,11 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
         if !is_alive(world, target) {
             break;
         }
-        let effective_acc = (combat.accuracy as i32 + acc_mod + aim_penalty + fervor_acc).clamp(5, 100) as u32;
+        let effective_acc = (combat.accuracy as i32 + acc_mod + aim_penalty + fervor_acc - evasion_lv as i32 * 2).clamp(5, 100) as u32;
         let (hit, amount, heavy_trauma) = {
             let mut rng = world.resource_mut::<SimRng>();
             let hit = rng.chance(effective_acc);
-            let roll = rng.range_inclusive(damage.min, damage.max) + body_strike;
+            let roll = rng.range_inclusive(damage.min, damage.max) + body_strike + weapon_skill_lv / 2;
             let eff_dmg_pct = dmg_pct as i32 + demonic_pct + fervor_dmg_pct;
             let scaled = if eff_dmg_pct == 100 { roll } else { (roll * eff_dmg_pct + 50) / 100 };
             let amount = (scaled - armor).max(0);
@@ -953,6 +1004,17 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     }
 
     if dealt_damage {
+        if let Some(sk) = weapon_skill {
+            crate::skills::practice(world, attacker, sk, 1);
+        }
+        if evasion_lv > 0 {
+            crate::skills::practice(world, target, crate::skills::SkillId::SevenStarEvasion, 1);
+        }
+        if let Some((uid, _, _)) = crate::skills::active_unique_skill(world, attacker)
+            && world.get::<DirectPlayerControl>(target).is_some()
+        {
+            crate::skills::record_unique_combat_witness(world, target, attacker, uid);
+        }
         if multi_wield {
             crate::skills::practice(world, attacker, crate::skills::SkillId::DualWielding, 1);
         } else if weapons.is_empty() {
@@ -1064,13 +1126,22 @@ fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amou
     if low_hp && amount > 0 {
         crate::skills::practice(world, target, crate::skills::SkillId::ScarBody, 1);
     }
+    if !dead && amount > 0 && (1..=2).contains(&hp_after) {
+        crate::skills::trigger_fortuitous_encounter(
+            world,
+            target,
+            crate::skills::FortuitousTrigger::NearDeathSurvival,
+        );
+    }
     if amount > 0
         && let Some(src) = source
     {
         crate::nemesis::record_mistreatment(world, src, target);
     }
     if dead {
-        world.resource_mut::<EventQueue>().push(SimEvent::Died { entity: target, killer: source });
+        if !crate::possession::try_ring_bailout(world, target) {
+            world.resource_mut::<EventQueue>().push(SimEvent::Died { entity: target, killer: source });
+        }
     } else if amount > 0 {
         crate::nemesis::try_flee(world, target, source, hp_before, hp_after, hp_max);
     }
@@ -1081,6 +1152,9 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
         return;
     }
     if crate::nemesis::try_capture_player(world, entity, killer) {
+        return;
+    }
+    if crate::possession::try_player_duoshe_on_death(world, entity) {
         return;
     }
     crate::nemesis::on_death(world, entity, killer);

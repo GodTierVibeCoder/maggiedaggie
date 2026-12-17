@@ -403,6 +403,9 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
             mods.max_hp += paths.body_stage as i32 * 5;
             mods.accuracy += paths.soul_stage as i32 * 3;
         }
+        mods.speed += crate::skills::skill_level(world, e, crate::skills::SkillId::QinggongLightness) as i32 * 2;
+        mods.max_hp += crate::skills::skill_level(world, e, crate::skills::SkillId::ScarBody) as i32 * 2;
+        let qi_ctl_pct = 100u64 + crate::skills::skill_level(world, e, crate::skills::SkillId::QiControl) as u64 * 4;
         let mut core_qi_pct = 100u64;
         if let Some(grade) = world.get::<Cultivation>(e).and_then(|c| c.golden_core_grade) {
             let bonus = (9 - grade.clamp(1, 9) as i32).max(0);
@@ -420,7 +423,7 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
             (def.sight_radius + mods.sight_radius).max(0),
             realm.map(|r| {
                 let merid = crate::meridians::qi_capacity_percent(world, e) as u64;
-                ((((r.max_qi as u64 * merid / 100) * physique_qi_pct / 100) * core_qi_pct) / 100) as i32
+                (((((r.max_qi as u64 * merid / 100) * physique_qi_pct / 100) * core_qi_pct / 100) * qi_ctl_pct) / 100) as i32
             }),
         )
     };
@@ -524,7 +527,7 @@ fn dominant_element(world: &World, e: Entity) -> Option<Element> {
     if let Some(elem) = world
         .get::<Cultivation>(e)
         .and_then(|c| c.method.as_ref())
-        .and_then(|m| reg.methods.get(m))
+        .and_then(|m| crate::dao_creation::resolve_method(world, m))
         .map(|m| m.element)
     {
         return Some(elem);
@@ -601,7 +604,7 @@ pub(crate) fn can_progress(world: &World, actor: Entity) -> bool {
     let Some(cult) = world.get::<Cultivation>(actor) else { return false };
     let reg = world.resource::<ContentRegistry>();
     let Some(realm) = reg.realms.get(&cult.realm) else { return false };
-    let Some(method) = cult.method.as_ref().and_then(|m| reg.methods.get(m)) else { return false };
+    let Some(method) = cult.method.as_ref().and_then(|m| crate::dao_creation::resolve_method(world, m)) else { return false };
     if cult.stage < realm.last_stage() {
         return true;
     }
@@ -742,7 +745,7 @@ fn stop_note(world: &World, actor: Entity) -> Option<String> {
     let cult = world.get::<Cultivation>(actor)?;
     let reg = world.resource::<ContentRegistry>();
     let realm = reg.realms.get(&cult.realm)?;
-    let method = cult.method.as_ref().and_then(|m| reg.methods.get(m));
+    let method = cult.method.as_ref().and_then(|m| crate::dao_creation::resolve_method(world, m));
     if method.is_none() {
         return Some("You have no cultivation method; your qi has nowhere to go.".to_string());
     }
@@ -750,7 +753,7 @@ fn stop_note(world: &World, actor: Entity) -> Option<String> {
         return None;
     }
     let next = reg.next_realm(&cult.realm)?;
-    match method {
+    match &method {
         Some(m) if reg.realms.get(&m.max_realm).is_some_and(|cap| next.order > cap.order) => {
             Some(format!("Your {} can take you no further than {}. Find a better manual.", m.name, realm.name))
         }
@@ -778,13 +781,13 @@ fn meditation_rates(world: &World, actor: Entity) -> Option<(i32, u32, i32, Opti
     let cult = world.get::<Cultivation>(actor)?;
     let reg = world.resource::<ContentRegistry>();
     let realm = reg.realms.get(&cult.realm)?;
-    let method = cult.method.as_ref().and_then(|m| reg.methods.get(m));
-    let mut qi_gain = realm.qi_per_meditation + method.map_or(0, |m| m.qi_bonus);
-    let percent = method.map_or(0, |m| m.progress_percent);
+    let method = cult.method.as_ref().and_then(|m| crate::dao_creation::resolve_method(world, m));
+    let mut qi_gain = realm.qi_per_meditation + method.as_ref().map_or(0, |m| m.qi_bonus);
+    let percent = method.as_ref().map_or(0, |m| m.progress_percent);
     let base = (realm.progress_per_meditation.saturating_mul(percent).saturating_add(50) / 100).max(1);
     // The spirit root scales everything; focused elemental affinity boosts matching methods.
     let root_scaled = (base.saturating_mul(root_percent(world, actor)).saturating_add(50) / 100).max(1);
-    let aff = element_affinity_percent(world, actor, method.map(|m| m.element));
+    let aff = element_affinity_percent(world, actor, method.as_ref().map(|m| m.element));
     let mut progress_gain = (root_scaled.saturating_mul(aff).saturating_add(50) / 100).max(1);
     if let Some(pos) = world.get::<GridPos>(actor).copied()
         && let Some(cell) = world.resource::<SurfaceMap>().get(pos)
@@ -798,7 +801,7 @@ fn meditation_rates(world: &World, actor: Entity) -> Option<(i32, u32, i32, Opti
                 qi_gain = (qi_gain * 3 / 2).max(qi_gain + 1);
                 progress_gain = (progress_gain * 5 / 4).max(progress_gain + 1);
             }
-            SurfaceKind::Water if method.is_some_and(|m| m.element == Element::Water) => {
+            SurfaceKind::Water if method.as_ref().is_some_and(|m| m.element == Element::Water) => {
                 progress_gain = (progress_gain * 6 / 5).max(progress_gain + 1);
             }
             _ => {}
@@ -809,7 +812,7 @@ fn meditation_rates(world: &World, actor: Entity) -> Option<(i32, u32, i32, Opti
         qi_gain = (qi_gain * (100 + form_pct) / 100).max(qi_gain + 1);
         progress_gain = (progress_gain * (100 + form_pct as u32) / 100).max(progress_gain + 1);
     }
-    let weather_pct = current_weather(world).meditation_percent(method.map(|m| m.element));
+    let weather_pct = current_weather(world).meditation_percent(method.as_ref().map(|m| m.element));
     if weather_pct != 100 {
         progress_gain = ((progress_gain * weather_pct + 50) / 100).max(1);
     }
@@ -848,7 +851,20 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
         if let Some(mut qi) = world.get_mut::<Qi>(actor) {
             qi.current = (qi.current.saturating_add(qi_gain.max(0))).min(qi.max);
         }
+        crate::skills::practice(world, actor, crate::skills::SkillId::QiControl, 1);
     } else if can_progress(world, actor) {
+        crate::skills::practice(world, actor, crate::skills::SkillId::QiControl, 1);
+        crate::skills::practice(world, actor, crate::skills::SkillId::HeartCalm, 1);
+        if is_player
+            && matches!(current_weather(world), WeatherKind::Thunderstorm | WeatherKind::SpiritFog)
+            && world.resource_mut::<SimRng>().chance(15)
+        {
+            crate::skills::trigger_fortuitous_encounter(
+                world,
+                actor,
+                crate::skills::FortuitousTrigger::StormMeditation,
+            );
+        }
         let bonus_gain = if crate::family::has_dual_cultivation_partner(world, actor) {
             let fidelity = world.get::<StableId>(actor).is_some_and(|sid| {
                 world
@@ -967,7 +983,7 @@ pub fn breakthrough_chance(world: &World, actor: Entity) -> Option<u32> {
     let cult = world.get::<Cultivation>(actor)?;
     let reg = world.resource::<ContentRegistry>();
     let realm = reg.realms.get(&cult.realm)?;
-    let method = cult.method.as_ref().and_then(|m| reg.methods.get(m))?;
+    let method = cult.method.as_ref().and_then(|m| crate::dao_creation::resolve_method(world, m))?;
     let soul_resist = world.get::<ThreePaths>(actor).map_or(0, |p| p.soul_stage as i32 * 3);
     let demon_penalty = (cult.heart_demon as i32 / 2 - soul_resist).max(0);
     let core_bonus = cult.golden_core_grade.map_or(0, |g| (5 - g as i32) * 3);
@@ -992,8 +1008,8 @@ fn validate_breakthrough(world: &mut World, actor: Entity) -> Result<(), String>
         let reg = world.resource::<ContentRegistry>();
         let realm = reg.realms.get(&cult.realm).cloned().ok_or("Your realm is unknown.")?;
         let next = reg.next_realm(&cult.realm).cloned().ok_or("There is no higher realm known to you.")?;
-        let method = cult.method.as_ref().and_then(|m| reg.methods.get(m));
-        let cap = method.and_then(|m| reg.realms.get(&m.max_realm)).map_or(0, |r| r.order);
+        let method = cult.method.as_ref().and_then(|m| crate::dao_creation::resolve_method(world, m));
+        let cap = method.as_ref().and_then(|m| reg.realms.get(&m.max_realm)).map_or(0, |r| r.order);
         match method {
             None => return Err("You need a cultivation method to break through.".to_string()),
             Some(m) if next.order > cap => {
@@ -1506,7 +1522,7 @@ pub fn tick_tribulation(world: &mut World) {
 
 fn technique_at(world: &World, actor: Entity, slot: u8) -> Option<crate::content::TechniqueDef> {
     let id = world.get::<Techniques>(actor)?.0.get(slot as usize)?.clone();
-    world.resource::<ContentRegistry>().techniques.get(&id).cloned()
+    crate::dao_creation::resolve_technique(world, &id)
 }
 
 fn realm_order(world: &World, actor: Entity) -> u32 {
@@ -1561,6 +1577,9 @@ pub fn technique_range(world: &World, actor: Entity, tech: &crate::content::Tech
 pub fn technique_usable(world: &mut World, actor: Entity, slot: u8, target: GridPos) -> Result<(), String> {
     if crate::captivity::is_sealed(world, actor) {
         return Err("Silver meridian-sealing needles lock your dantian!".to_string());
+    }
+    if crate::sealing::is_suppressed_by_sealing_array(world, actor) {
+        return Err("Sealing Array runes crush your dantian qi — techniques cannot form!".to_string());
     }
     let tech = technique_at(world, actor, slot).ok_or("You don't know that technique.")?;
     if let Some(min) = &tech.min_realm {
@@ -1675,7 +1694,9 @@ fn technique_power_percent(world: &World, actor: Entity, tech: &crate::content::
     let tier = mastery_tier(t_exp).0 as i32;
     let dao_pts = tech.dao.as_ref().and_then(|id| dm.and_then(|d| d.daos.get(id).copied())).unwrap_or(0) as i32;
     let evo_bonus = chosen_evolution(world, actor, tech).map_or(0, |e| e.power_bonus_pct);
-    100 + tier * 12 + (dao_pts / 25) * 3 + evo_bonus + demonic_power_bonus_pct(world, actor)
+    let rev_bonus = if world.get::<QiMishap>(actor).is_some_and(|m| m.reversed_turns > 0) { 35 } else { 0 };
+    let qi_skill_bonus = crate::skills::skill_level(world, actor, crate::skills::SkillId::QiControl) as i32 * 3;
+    100 + tier * 12 + (dao_pts / 25) * 3 + evo_bonus + demonic_power_bonus_pct(world, actor) + rev_bonus + qi_skill_bonus
 }
 
 fn technique_hit(world: &mut World, actor: Entity, victim: Entity, tech: &crate::content::TechniqueDef) {
@@ -1713,10 +1734,13 @@ fn technique_hit(world: &mut World, actor: Entity, victim: Entity, tech: &crate:
     let (victim_name, _) = label(world, victim);
     if !hit {
         push_log_seen(world, &[actor, victim], format!("{tech_name} misses {victim_name}."));
+        crate::dao_creation::apply_technique_flaws(world, actor, &tech.id, true);
     } else if roll == 0 {
         push_log_seen(world, &[actor, victim], format!("{tech_name} glances off {victim_name}."));
+        crate::dao_creation::apply_technique_flaws(world, actor, &tech.id, false);
     } else {
         push_log_seen(world, &[actor, victim], format!("{tech_name} hits {victim_name} for {roll} damage!"));
+        crate::dao_creation::apply_technique_flaws(world, actor, &tech.id, false);
         if let Some(elem) = tech.element {
             let adapted = world
                 .get::<crate::nemesis::NemesisMark>(victim)
@@ -1922,6 +1946,7 @@ pub fn fire_talisman_technique(world: &mut World, actor: Entity, tech_id: &str) 
                 })
                 .max_by_key(|p| from.chebyshev(*p));
             if let Some(dest) = best
+                && !crate::sealing::is_suppressed_by_sealing_array_ref(world, actor)
                 && crate::captivity::blocks_prison_door(world, actor, dest).is_none()
                 && let Some(mut p) = world.get_mut::<GridPos>(actor)
             {
@@ -2005,7 +2030,7 @@ impl crate::sim::Simulation {
         let qi = world.get::<Qi>(creature).copied().unwrap_or(Qi { current: 0, max: 0 });
         let reg = world.resource::<ContentRegistry>();
         let realm = reg.realms.get(&cult.realm)?;
-        let method = cult.method.as_ref().and_then(|m| reg.methods.get(m));
+        let method = cult.method.as_ref().and_then(|m| crate::dao_creation::resolve_method(world, m));
         let breakthrough_chance =
             if breakthrough_blocked.is_none() { breakthrough_chance(world, creature) } else { None };
         let known = world.get::<Techniques>(creature).map(|t| t.0.clone()).unwrap_or_default();
@@ -2015,7 +2040,8 @@ impl crate::sim::Simulation {
             .iter()
             .enumerate()
             .filter_map(|(i, id)| {
-                let t = reg.techniques.get(id)?;
+                let t_owned = crate::dao_creation::resolve_technique(world, id)?;
+                let t = &t_owned;
                 let needed = t.min_realm.as_ref().and_then(|r| reg.realms.get(r));
                 let cost = technique_cost(world, creature, t);
                 let exp = dm.and_then(|d| d.techniques.get(id).copied()).unwrap_or(0);
@@ -2117,8 +2143,8 @@ impl crate::sim::Simulation {
             max_qi: qi.max,
             progress: cult.progress,
             progress_required: realm.progress_per_stage,
-            method: method.map(|m| m.name.clone()),
-            element: method.map(|m| m.element.label().to_string()),
+            method: method.as_ref().map(|m| m.name.clone()),
+            element: method.as_ref().map(|m| m.element.label().to_string()),
             breakthrough_chance,
             breakthrough_blocked,
             golden_core_label,

@@ -1,0 +1,361 @@
+use super::*;
+use crate::game::Game;
+
+pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
+    let roles = game.palette_roles();
+    let text = roles.ui_text.0;
+    let dim = roles.ui_text_dim.0;
+    let highlight = roles.ui_highlight.0;
+    let danger = roles.ui_danger.0;
+
+    match kind {
+        PanelKind::FamilyTree => {
+            let tree = game.sim.family_tree_view();
+            let title = format!("{} (Generation {})", tree.clan_name, tree.generation);
+            let mut lines = vec![(format!("Clan reputation: {:+}", tree.clan_reputation), highlight)];
+            lines.push((String::new(), text));
+            lines.push(("Family & Sworn Kin:".to_string(), highlight));
+            if tree.members.is_empty() {
+                lines.push(("  No spouse, children, or sworn kin yet.".to_string(), dim));
+            } else {
+                for m in &tree.members {
+                    let age = m.age.map_or(String::new(), |a| format!(", {a} yrs"));
+                    let state = if !m.alive {
+                        "deceased"
+                    } else if m.can_succeed {
+                        "heir"
+                    } else {
+                        "living"
+                    };
+                    let slot = if m.alive { text } else { danger };
+                    lines.push((format!("  {} [{}]{age} - {} ({state})", m.name, m.bond, m.stage), slot));
+                }
+            }
+            lines.push((String::new(), text));
+            lines.push(("Heirlooms:".to_string(), highlight));
+            if tree.heirlooms.is_empty() {
+                lines.push(("  (None marked — toggle via inventory item menu.)".to_string(), dim));
+            } else {
+                for h in &tree.heirlooms {
+                    lines.push((format!("  * {h}"), highlight));
+                }
+            }
+            if !tree.ancestors.is_empty() {
+                lines.push((String::new(), text));
+                lines.push(("Ancestral Hall:".to_string(), highlight));
+                for a in &tree.ancestors {
+                    lines.push((format!("  {} — {}, age {} ({})", a.name, a.realm, a.age, a.cause), dim));
+                }
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
+        PanelKind::Chronicles => {
+            let ws = game.sim.world_state();
+            let title = format!("The Jianghu — Day {} (F7 / Esc to close)", ws.last_simulated_day + 1);
+            let mut lines = vec![("Overworld Map (@ = you, V = Village, M = Market, S = Sect, B = Stronghold, R = Realm, W = Wilds):".to_string(), highlight)];
+            for row in ws.overworld_ascii_map() {
+                lines.push((format!("  {row}"), text));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Regional Powers & Wars:".to_string(), highlight));
+            for f in ws.factions.values() {
+                let wars = if f.wars.is_empty() {
+                    String::new()
+                } else {
+                    format!(" [WAR: {}]", f.wars.iter().cloned().collect::<Vec<_>>().join(", "))
+                };
+                let slot = if f.wars.is_empty() { text } else { danger };
+                lines.push((format!("  {} — Power {}, Wealth {}{wars}", f.name, f.power, f.wealth), slot));
+            }
+            if !ws.legends.is_empty() {
+                lines.push((String::new(), text));
+                lines.push(("Hall of Legends:".to_string(), highlight));
+                for leg in ws.legends.iter().rev().take(6) {
+                    lines.push((format!("  * {leg}"), highlight));
+                }
+            }
+            lines.push((String::new(), text));
+            lines.push(("Recent Jianghu Chronicles:".to_string(), highlight));
+            for c in ws.chronicles.iter().rev().take(12) {
+                lines.push((format!("  [Day {} · {}] {}", c.day, c.category, c.text), dim));
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
+        PanelKind::NemesisBoard => {
+            let board = game.sim.nemesis_board().clone();
+            let reg = game.sim.content().clone();
+            let title = "Hierarchy Board — Nemeses of the Jianghu (F8 / Esc to close)".to_string();
+            let hunting = board.records.iter().filter(|r| r.is_active() && r.knows_player && r.grudge >= 20).count();
+            let mut lines = vec![
+                (
+                    format!("Rivals hunting you: {hunting}    Trophies held against you: {}", board.records.iter().map(|r| r.trophies.len()).sum::<usize>()),
+                    if hunting > 0 { danger } else { highlight },
+                ),
+                ("Probe a nemesis (Divine Sense) to learn every strength & weakness. Beat one below 1/4 health, then".to_string(), dim),
+                ("stand beside them and right-click: Combat ▸ Subjugate / Humiliate / Show mercy.".to_string(), dim),
+            ];
+            if board.records.is_empty() {
+                lines.push((String::new(), text));
+                lines.push(("No one in the Jianghu has marked you yet. Survive long enough and they will.".to_string(), dim));
+            }
+            let mut last_faction = String::new();
+            for r in board.ranked() {
+                if r.faction != last_faction {
+                    last_faction = r.faction.clone();
+                    let fname = reg.factions.get(&r.faction).map_or_else(|| r.faction.replace('_', " "), |f| f.name.clone());
+                    lines.push((String::new(), text));
+                    lines.push((format!("== {fname} =="), highlight));
+                }
+                let bar_len = (r.grudge.clamp(0, 100) / 10) as usize;
+                let grudge = format!("{}{}", "#".repeat(bar_len), ".".repeat(10 - bar_len));
+                let slot = match r.status {
+                    sim_core::nemesis::NemesisStatus::Active if r.knows_player && r.grudge >= 20 => danger,
+                    sim_core::nemesis::NemesisStatus::Active => text,
+                    sim_core::nemesis::NemesisStatus::Turned | sim_core::nemesis::NemesisStatus::Reconciled => highlight,
+                    _ => dim,
+                };
+                lines.push((format!("  {} — Lv {}  Grudge [{grudge}]  ({})", r.title(), r.level, r.status_label()), slot));
+                let mut strengths: Vec<String> = Vec::new();
+                let mut weaknesses: Vec<String> = Vec::new();
+                for t in r.known_traits() {
+                    let entry = format!("{} ({})", t.label(), t.description());
+                    if t.is_strength() {
+                        strengths.push(entry);
+                    } else {
+                        weaknesses.push(entry);
+                    }
+                }
+                let hidden = r.hidden_traits();
+                let unknown = if hidden > 0 { format!("  + {hidden} unknown") } else { String::new() };
+                let fmt = |v: &[String]| if v.is_empty() { "?".to_string() } else { v.join(", ") };
+                lines.push((format!("      Strengths: {}  |  Weaknesses: {}{unknown}", fmt(&strengths), fmt(&weaknesses)), dim));
+                if r.revealed > 0
+                    && let Some(adapted) = &r.adapted_element
+                {
+                    lines.push((format!("      Adapted: resists {adapted} arts (-50% damage)"), danger));
+                }
+                if let Some(bro_id) = r.blood_brother
+                    && let Some(bro) = board.get(bro_id)
+                {
+                    lines.push((format!("      Blood Brother: {}", bro.name), highlight));
+                }
+                if !r.scars.is_empty() {
+                    lines.push((format!("      Scars: {}", r.scars.join("; ")), dim));
+                }
+                for t in &r.trophies {
+                    lines.push((format!("      Carries YOUR {}", t.name.clone().unwrap_or_else(|| "treasure".to_string())), danger));
+                }
+                if let Some(h) = r.history.last() {
+                    lines.push((format!("      [Day {}] {}", h.day, h.text), dim));
+                }
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
+        PanelKind::SectOverview => {
+            let ov = game.sim.sect_overview();
+            let title = if ov.state.founded {
+                format!("{} — Sect Hall (F6 / Esc to close)", ov.state.name)
+            } else {
+                "Sect Hall (Not Yet Founded — press F6)".to_string()
+            };
+            let mut lines = vec![
+                (
+                    format!(
+                        "Control Mode: {}   Prestige: {}   War: {}",
+                        if ov.in_cursor_mode { "Commander Cursor" } else { "Embodied Patriarch" },
+                        ov.state.prestige,
+                        if ov.state.war_active { "UNDER SIEGE" } else { "Peace" }
+                    ),
+                    if ov.state.war_active { danger } else { highlight },
+                ),
+                (
+                    format!(
+                        "Stockpiles: Stones {} | Herbs {} | Pills {} | Ore {} | Talismans {} | Array {}%",
+                        ov.state.spirit_stones,
+                        ov.state.herb_stock,
+                        ov.state.pill_stock,
+                        ov.state.ore_stock,
+                        ov.state.talisman_stock,
+                        ov.state.array_integrity
+                    ),
+                    text,
+                ),
+                (String::new(), text),
+                ("Facilities Designated:".to_string(), highlight),
+            ];
+            if ov.facility_counts.is_empty() {
+                lines.push(("  (None yet — right-click a tile or press Enter in Look mode.)".to_string(), dim));
+            } else {
+                for (fname, cnt) in &ov.facility_counts {
+                    lines.push((format!("  {fname}: {cnt}"), text));
+                }
+            }
+            lines.push((String::new(), text));
+            lines.push(("Sect Disciples & Elders:".to_string(), highlight));
+            for d in &ov.disciples {
+                let slot = if d.loyalty < 30 { danger } else { text };
+                lines.push((
+                    format!(
+                        "  {} [{}] — Job: {}, Loyalty {}, Realm {}, HP {}/{}",
+                        d.name,
+                        d.rank,
+                        d.job.label(),
+                        d.loyalty,
+                        d.realm,
+                        d.hp.0,
+                        d.hp.1
+                    ),
+                    slot,
+                ));
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
+        PanelKind::HeavenlyCourt => {
+            let ov = game.sim.immortal_overview();
+            let title = format!("Heavenly Court & Planes — {} (] / Esc to close)", ov.current_world_name);
+            let mut lines = vec![
+                (
+                    format!(
+                        "Ascended: {} | Plane Time Ratio: {}x Mortal | Qi Density: {}% | Mortal Years Elapsed: {}",
+                        if ov.ascended { "Yes" } else { "Not Yet" },
+                        ov.time_ratio,
+                        ov.qi_density_percent,
+                        ov.mortal_years_elapsed
+                    ),
+                    highlight,
+                ),
+                (
+                    format!(
+                        "Office: {} | Merit: {} | Faction: {} | Purge Heat: {}%{}",
+                        ov.office_label,
+                        ov.merit,
+                        ov.faction_label,
+                        ov.purge_heat,
+                        if ov.celestial_war_active { " [CELESTIAL WAR]" } else { "" }
+                    ),
+                    if ov.purge_heat >= 60 || ov.celestial_war_active { danger } else { text },
+                ),
+            ];
+            if let Some(p) = &ov.patron {
+                lines.push((format!("  Patron: {p}"), highlight));
+            }
+            if let Some(ed) = &ov.active_edict {
+                lines.push((format!("  Active Edict: {ed}"), dim));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Cosmological Worlds:".to_string(), highlight));
+            for (_, name, ratio, qi) in &ov.available_worlds {
+                lines.push((format!("  {name} — Time {ratio}x, Qi Density {qi}%"), text));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Court Ministries & Offices:".to_string(), highlight));
+            for (_, name, ministry, rank, merit_req, held) in &ov.offices {
+                let mark = if *held { " [YOUR POST]" } else { "" };
+                lines.push((format!("  Rank {rank}: {name} ({ministry}, {merit_req} merit){mark}"), if *held { highlight } else { dim }));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Ascended Mortal Descendants & Kin:".to_string(), highlight));
+            if ov.ascended_kin.is_empty() {
+                lines.push(("  (None ascended from the Mortal Jianghu since your departure yet.)".to_string(), dim));
+            } else {
+                for k in ov.ascended_kin.iter().rev().take(8) {
+                    lines.push((format!("  {} ({}, former {})", k.name, k.relation, k.origin_faction), text));
+                }
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
+        PanelKind::ModReport => {
+            let r = &game.mod_report;
+            let title = format!(
+                "Mod Load & Validation Report ({} loaded, {} error(s)) ([ / Esc to close)",
+                r.loaded_mods.len(),
+                r.errors.len()
+            );
+            let mut lines = vec![("Loaded Mods (in dependency order):".to_string(), highlight)];
+            for m in &r.loaded_mods {
+                let deps = if m.dependencies.is_empty() {
+                    String::new()
+                } else {
+                    format!(" [requires: {}]", m.dependencies.join(", "))
+                };
+                let desc = if m.description.is_empty() { String::new() } else { format!(" — {}", m.description) };
+                lines.push((format!("  {} v{} ({}){deps}{desc}", m.name, m.version, m.id), text));
+            }
+            if !r.quarantined_mods.is_empty() {
+                lines.push((String::new(), text));
+                lines.push((format!("Quarantined Mods: {}", r.quarantined_mods.join(", ")), danger));
+            }
+            lines.push((String::new(), text));
+            lines.push(("Validation Errors:".to_string(), if r.errors.is_empty() { highlight } else { danger }));
+            if r.errors.is_empty() {
+                lines.push(("  All mod files passed validation with 0 errors.".to_string(), text));
+            } else {
+                for e in &r.errors {
+                    lines.push((format!("  {e}"), danger));
+                }
+            }
+            if !r.overrides.is_empty() {
+                lines.push((String::new(), text));
+                lines.push(("Definition Overrides:".to_string(), highlight));
+                for o in r.overrides.iter().take(12) {
+                    lines.push((format!("  {o}"), dim));
+                }
+            }
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
+        PanelKind::Controls => build_controls_modal(highlight, text, dim),
+    }
+}
+
+/// Complete categorized keyboard, mouse & gameplay controls guide (shared by Title & in-game UI).
+pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
+    let lines = vec![
+        ("1. Movement, Mouse & Exploration".to_string(), highlight),
+        ("  WASD+QEZC / Arrows / Numpad / Vi (hjklyubn) : Step or bump-attack hostiles (bumps never harm peaceful folk)".to_string(), text),
+        ("  Left-click tile / Auto-explore (o)         : Pathfind to clicked tile or auto-explore floor".to_string(), text),
+        ("  Right-click tile or person                 : Open subcategorized Actions Menu (`▸` expands, `← Back` returns)".to_string(), text),
+        ("  . or Space / > or <                        : Wait 1 turn / Descend or Ascend stairs".to_string(), text),
+        ("  x (Enter for menu, t to travel)            : Look / Inspect mode anywhere in view or memory".to_string(), text),
+        ("  p                                          : Configure Auto-Collect loot rules".to_string(), text),
+        (String::new(), text),
+        ("2. Inventory, Relics & Craftsmanship".to_string(), highlight),
+        ("  g or , / i                                 : Pick up item here / Open Inventory panel".to_string(), text),
+        ("  a-z (or click row in Inventory)            : Wield, wear, consume, throw, drop, or inspect item".to_string(), text),
+        ("  Item Menu (grades & relics)                : Refine (+1..+9), Inscribe, Socket core/stone, Blood-Bind, Commune, Heirloom".to_string(), text),
+        ("  PgUp / PgDn (or [ / ])                     : Turn Inventory pages".to_string(), text),
+        (String::new(), text),
+        ("3. Cultivation, Techniques & Crafting".to_string(), highlight),
+        ("  m                                          : Meditate (restore HP/Qi & gather insight; beware qi bottlenecks)".to_string(), text),
+        ("  v                                          : Cultivation menu (breakthroughs, 1y/5y Seclusion, 3 Paths, wounds)".to_string(), text),
+        ("  1-9 then Tab / Left-click or Enter         : Aim & unleash Technique (Tab cycles hostile targets; Esc/Right-click cancels)".to_string(), text),
+        ("  r                                          : Crafting & Alchemy (pills, forging, arrays, herbs, puppets, beast taming)".to_string(), text),
+        (String::new(), text),
+        ("4. Character, Romance & Clan Lineage".to_string(), highlight),
+        ("  f                                          : Character Profile (32x32 portrait, roots, meridians, physics, wounds)".to_string(), text),
+        ("  Right-click adjacent NPC / Look -> Enter   : Chat, Trade, Gift, Spar, Train, Recruit, Bonds, Court, Marry".to_string(), text),
+        ("  t                                          : Clan & Family Tree (heirs, heirlooms, ancestral hall & succession on death)".to_string(), text),
+        (String::new(), text),
+        ("5. Jianghu Overworld, Sect Colony & Immortal Realm".to_string(), highlight),
+        ("  Tab / F7                                   : Overworld Travel between sites / Jianghu Chronicles, Factions & Legends".to_string(), text),
+        ("  Walk into N/S/E/W map border               : Hike tile-by-tile onto neighboring overland wilderness & towns".to_string(), text),
+        ("  F8                                         : Nemesis Hierarchy Board (ranks, grudges, scars, blood brothers)".to_string(), text),
+        ("  Right-click Corpse / Captive / Broker      : Organ Alchemy & Puppets / Prison Breaks & Cages / Auctions".to_string(), text),
+        ("  F6                                         : Sect Hall & Colony Mode (Commander Cursor, Jobs, Facilities, Sect War)".to_string(), text),
+        ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
+        (String::new(), text),
+        ("6. Camera, System & Modding".to_string(), highlight),
+        ("  Mouse Wheel or - / +                       : Zoom camera out / in".to_string(), text),
+        ("  [                                          : Mod Validation Report & Quarantine diagnostics".to_string(), text),
+        ("  F2 / F3 / F5                               : Quicksave / Quickload / New World".to_string(), text),
+        ("  ? or F1 / Esc                              : Toggle Controls Guide / Open System Menu".to_string(), text),
+        (String::new(), text),
+        ("Survival Tip: Carry healing pills & meridian balm, fill Qi before bottlenecks, and retreat upstairs if outnumbered.".to_string(), dim),
+    ];
+    ModalSnapshot {
+        title: "Xianlu Controls & Cultivation Reference (F1 / ? / Esc to close)".to_string(),
+        lines,
+        footer: "Use mouse wheel to scroll long lists   |   Esc or ? / F1 to close".to_string(),
+    }
+}
+
+

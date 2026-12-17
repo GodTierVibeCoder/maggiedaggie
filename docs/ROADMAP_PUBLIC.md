@@ -4,7 +4,7 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Playable Right Now (Alpha V2.5)
+## Playable Right Now (Alpha V2.6)
 
 - **Title Screen, Character Creation & Settings**: Customize portrait, sex, age, origin story, Spirit Root, personality traits, innate Physique, Wanderer vs. Sect Founder start, and Checkpoint vs. Permadeath.
 - **Tactical Turn-Based Exploration & Combat**:
@@ -12,7 +12,11 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
   - **Aimed Strikes & Limbs**: Target Arms, Legs, Head, or Lower Dantian; severe wounds cripple stats or sever limbs; smash foes through interior walls. Fit bronze/spirit-wood prosthetics or regrow limbs with high-grade rebirth elixirs.
   - **Skills & Branching Dao Arts**: Practical proficiencies plus combat-weighted Technique Mastery (`Initial -> Minor -> Major -> Perfect -> Dao`) with live XP gauges (`Skills & Arts` tab) and player-chosen branching Dao evolutions at Tier 4.
   - **6-Tab Status Window (`f`) & Aura Fog**: NPC stats, concealed motives (`33` personality traits with outer social masks), and secrets are masked behind Divine Sense / trust; earn trust, **Probe (`p`)**, or burn incense at a Spirit Tablet to pierce their veil.
-- **Organ Alchemy, Stronghold Prison Breaks, Auctions & Nemesis System (New in V2.5)**:
+- **Unified Skills, Dao Technique Creation, Sealing Arrays, Possession & Wacky Deviations (New in V2.6)**:
+  - **26 Core Skills & Procedural NPC Signature Arts**: Slow, earned skill awakening (`45–90` uses with midpoint hints), **Fortuitous Encounters (*Qiyu*)** at ancient Sword-Scar Steles, storms, ancestral tablets, and 1-HP survival, plus learning unique styles from NPCs via tuition, Friend/Spouse/Master bonds, captive extortion, or high Divine Sense combat observation.
+  - **Create Your Own Martial Arts & Cultivation Scriptures**: Found original Martial Strikes, Qi Projections, Footwork Leaps, Recovery guards (Foundation+), and Cultivation Scriptures (Core Formation+) scaled by Dao comprehension—including playable flawed drafts revisable later and transcribable onto **Jade-Slip Manuals**.
+  - **Sealing Arrays, Ancient Sealed Beings, *Duoshe*, "Grandpa-in-a-Ring" & Sentient Pills**: Deploy Spirit-Stone powered Sealing Arrays to trap and suppress foes or siphon prisoner Qi; parley with Ancient Sealed Cultivators in ruins; commune with antique soul-housing rings (1-HP bailouts vs. Soul-Sea erosion duels); jump vessels via Nascent Soul *Duoshe* possession; snatch fleeing top-grade **Sentient Elixirs** and survive wacky Qi-deviation mishaps.
+- **Organ Alchemy, Stronghold Prison Breaks, Auctions & Nemesis System**:
   - **Organ Alchemy & Corpse Puppets**: Named cultivators and major beasts leave persistent corpses; extract and graft Spirit Roots (forming Chimera Roots), Golden Cores, Bloodlines, or Nascent Souls, refine Corpse Puppets, or brew forbidden marrow elixirs.
   - **Hybrid Captivity & Prison Breaks**: Powerful Nemesis officers lock defeated captives inside playable Stronghold brig cells under `MeridianSeal` suppression (`Pick Lock`, `Smash Bars`, `Meditate` to erode seals, bribe, or ransom); shackle weakened enemies with Meridian-Sealing Chains to interrogate, turn, ransom, or harvest.
   - **3-Day Restocking Commerce, Sect Merit & Black-Market Auctions**: Merchants restock every 3 days, Sect Elders offer Merit exchanges, and **Black-Market Auctions** pit you against rival NPCs and Nemeses in multi-round bidding (with aura intimidation, contraband consignment, stalking winners, and post-auction ambushes).
@@ -33,12 +37,7 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Planned Upcoming Updates (V2.6 – V2.9)
-
-### V2.6 — Unified Skills, Dao Technique Creation, Sealing Arrays, Possession & Wacky Deviations
-- Expand `Skills` across martial styles, footwork, cultivation habits, and crafts—plus **procedural unique NPC signature skills**, slow self-awakening, **Fortuitous Encounters (*Qiyu*)**, and learning from NPCs via tuition, friendships/romance, extortion, or Divine Sense combat observation.
-- Create your own **Martial Arts** (Foundation Establishment+) and **Cultivation Scriptures** (Core Formation+) scaled by Dao comprehension—including playable flawed drafts revisable in seclusion and transcribable onto **Jade-Slip Manuals**.
-- Deploy **Sealing Arrays** to trap and Qi-suppress captives or drain them to power your arrays; interact with **Ancient Sealed Beings** in ruins; survive/exploit **Body Possession (*Duoshe*)**, **"Grandpa-in-a-Ring" remnant souls**, **Sentient Escaping Pills**, and wacky Qi-deviation mishaps.
+## Planned Upcoming Updates (V2.7 – V2.9)
 
 ### V2.7 — Multi-Region 80×50 Overworld, Freeform *Dongfu*, Feng Shui & Gate Challenges
 - Walkable/flyable **Multi-Region 80×50 Overworld**, distance-constrained procedural worldgen + roving caravans/Nemeses, and building hermit caves & workshops **anywhere** with Land Deeds, Illusion Arrays, and **Feng Shui Geomancy**.
