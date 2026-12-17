@@ -466,6 +466,28 @@ impl Frontend {
                     return;
                 }
             }
+            if kind == PanelKind::PhysicianArts
+                && let Some(slot) = key.menu_slot()
+            {
+                use sim_core::martial_medicine::{AcupointKind, AoeShape, MartialMedicineAction as M};
+                use sim_core::surfaces::FivePhaseReaction as F;
+                let act = match slot {
+                    0 => Some(M::TriggerTileChemistry(F::LightningOverWater)),
+                    1 => Some(M::TriggerTileChemistry(F::IgniteAlcoholGourd)),
+                    2 => Some(M::TriggerTileChemistry(F::ShatterCavePillar)),
+                    3 => Some(M::DianxueStrike(AcupointKind::MuteMeridian)),
+                    4 => Some(M::DianxueStrike(AcupointKind::DelayedInternalRupture)),
+                    5 => Some(M::AdministerThreeCorpseLeash),
+                    6 => Some(M::PhysicianAcupuncture(false)),
+                    7 => Some(M::ExecuteComboStrike(AoeShape::Cone)),
+                    8 => Some(M::TemperAndBreedBloodline),
+                    _ => None,
+                };
+                if let Some(a) = act {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::MartialMedicineAct(a));
+                    return;
+                }
+            }
             if key == Key::Escape
                 || (key == Key::F7 && kind == PanelKind::Chronicles)
                 || (key == Key::F8 && kind == PanelKind::NemesisBoard)
@@ -479,6 +501,7 @@ impl Frontend {
                 || (shift && key == Key::L && kind == PanelKind::TianjiScrolls)
                 || (shift && key == Key::W && kind == PanelKind::FactionDiplomacy)
                 || (shift && key == Key::N && kind == PanelKind::AlchemyNatal)
+                || (shift && key == Key::P && kind == PanelKind::PhysicianArts)
                 || ((key == Key::F1 || (shift && key == Key::Slash)) && kind == PanelKind::Controls)
             {
                 self.ui.mode = InputMode::Normal;
@@ -583,6 +606,8 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Meditate));
                 } else if key == Key::O {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Explore));
+                } else if shift && key == Key::P {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenPhysicianArts);
                 } else if key == Key::P {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenCollectSettings);
                 } else if key == Key::V {
@@ -919,6 +944,13 @@ impl Frontend {
                     toggle_off(&mut self.ui);
                 } else {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenAlchemyNatal);
+                }
+            }
+            "physician" => {
+                if cur_mode == InputMode::Modal(PanelKind::PhysicianArts) {
+                    toggle_off(&mut self.ui);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenPhysicianArts);
                 }
             }
             "sect_overview" => {

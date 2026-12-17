@@ -298,9 +298,9 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] **Memory-Keeping Corpse Puppets** retaining slain Nemeses' lifetime techniques & haunting memories, plus **Hundred-Venom *Gu* Jars**, Yao-beast hotpots, buried aged Spirit-Wines, alliance/poisoned Banquets, combat/soothing Zither music, and Feng Shui Dao Calligraphy scrolls
 
 ### V3.10 — Five-Phase Tile Chemistry, Acupoints (*Dianxue*), Leash Poisons, Physician Medicine, Combo/Bloodline Arts & Lifespan Entombment
-- [ ] Expanded Five-Phase tile chemistry: conductive lightning arcing across water/blood puddles, freeze/steam sight-blocking fog, ignited wine gourds, destructible collapsing cave pillars, and unburied corpses raising midnight *Jiangshi*
-- [ ] Wuxia pressure-point **Acupoint Strikes (*Dianxue*)** (mute spells, root legs, disarm, delayed internal rupture), 30-day antidote-leash control pills (`Three-Corpse Brain Pill`), and **Physician Diagnosis & Acupuncture** (curing elders' hidden curses/*Gu* or covertly planting flaws)
-- [ ] Multi-hit **Combo Chains**, AoE shapes & **Bloodline-Locked Clan Secret Arts** (`dao_creation.rs`), **Bloodline Purity (`1%->100%`) / Atavism & Dual-Physique Breeding** (`family.rs`), and *Five Decays* aging twilight with **Ancient Spirit-Ice Self-Entombment**
+- [x] Expanded Five-Phase tile chemistry: conductive lightning arcing across water/blood puddles, freeze/steam sight-blocking fog, ignited wine gourds, destructible collapsing cave pillars, and unburied corpses raising midnight *Jiangshi*
+- [x] Wuxia pressure-point **Acupoint Strikes (*Dianxue*)** (mute spells, root legs, disarm, delayed internal rupture), 30-day antidote-leash control pills (`Three-Corpse Brain Pill`), and **Physician Diagnosis & Acupuncture** (curing elders' hidden curses/*Gu* or covertly planting flaws)
+- [x] Multi-hit **Combo Chains**, AoE shapes & **Bloodline-Locked Clan Secret Arts** (`dao_creation.rs`), **Bloodline Purity (`1%->100%`) / Atavism & Dual-Physique Breeding** (`family.rs`), and *Five Decays* aging twilight with **Ancient Spirit-Ice Self-Entombment**
 
 ### V3.11 — Beast Ecology, Yao-King Beast Tides, Spirit-Herb Cross-Breeding, Heavenly Flames, Mounts & Wacky Phenomena / *Mijing* Scrambles
 - [ ] Dynamic beast population ecology & migrations across climate provinces culminating in regional **Yao-King Beast Tides**, hatchable/tameable evolving mounts & battle familiars, mutated Spirit-Field herb cross-breeding, and huntable sentient **Beast/Heavenly Flames**

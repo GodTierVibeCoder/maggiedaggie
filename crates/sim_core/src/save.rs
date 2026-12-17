@@ -327,6 +327,8 @@ pub enum ReplayCommand {
     WarDiplomacy(crate::faction_wars::WarDiplomacyAction),
     /// V3.9 Emergent Alchemy, Natal Treasures (*Benming Fabao*), Gu Jars, Puppets & Banquets.
     NatalAlchemy(crate::natal_alchemy::NatalAlchemyAction),
+    /// V3.10 Five-Phase Tile Chemistry, Acupoints (*Dianxue*), Leash Pills, Combos & Spirit-Ice.
+    MartialMedicine(crate::martial_medicine::MartialMedicineAction),
 }
 
 /// World seed + every command submitted since generation.
@@ -596,6 +598,8 @@ pub struct SaveGame {
     pub diplomacy: crate::faction_wars::FactionDiplomacyState,
     #[serde(default)]
     pub natal_alchemy: crate::natal_alchemy::NatalAlchemyState,
+    #[serde(default)]
+    pub martial_medicine: crate::martial_medicine::MartialMedicineState,
 }
 
 #[derive(Debug)]
@@ -742,6 +746,10 @@ impl Simulation {
                 .get_resource::<crate::natal_alchemy::NatalAlchemyState>()
                 .cloned()
                 .unwrap_or_default(),
+            martial_medicine: world
+                .get_resource::<crate::martial_medicine::MartialMedicineState>()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -785,6 +793,7 @@ impl Simulation {
         world.insert_resource(save.tianji.clone());
         world.insert_resource(save.diplomacy.clone());
         world.insert_resource(save.natal_alchemy.clone());
+        world.insert_resource(save.martial_medicine.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -1101,6 +1110,9 @@ impl Simulation {
                 }
                 ReplayCommand::NatalAlchemy(act) => {
                     let _ = sim.natal_alchemy_action_inner(*act, false);
+                }
+                ReplayCommand::MartialMedicine(act) => {
+                    let _ = sim.martial_medicine_action_inner(*act, false);
                 }
             }
         }

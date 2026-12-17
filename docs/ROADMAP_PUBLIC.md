@@ -45,6 +45,7 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
   - **Rumor-Driven *Tianji* Leaderboards & Dual-Mask Personas (`Shift+L`)**: Uncover `???` entries across 4 continental rolls (Heaven Roll, *Tianjiao Bang*, Scarlet Bounties, Divine Relics), earn Street-Fame Epithets & merchant face discounts, isolate bounties behind a **Thousand-Faces Skin Mask**, hire **Shadow Pavilion** assassins, spark **Crusade Coalitions**, or win Continental Grand Tournaments.
   - **Faction Territory Wars, Diplomacy Treaties & Mountain-Gate Sieges (`Shift+W`)**: Dynamic border conquest/raids/taxing/rebuilding across overworld sites, Formal Alliances, Non-Aggression & Marriage Treaties, overland Supply Caravan raids/escorts, and 3-wave **Sect Mountain-Gate Siege & Defense** empowered by your Formations & Sealing Arrays.
   - **Emergent Alchemy, Natal Treasures (*Benming Fabao*), Memory Puppets & *Gu* Jars (`Shift+N`)**: Brew by cauldron flame temperature (overdrive blasts walls & spawns hallucinogenic slag), quench blades in Tribulation lightning, nurture an Embodied Artifact Spirit inside your Dantian, command Memory-Keeping Nemesis Puppets, breed Sovereign *Gu* Kings, host Poisoned Banquets, or play Frost-Jade Guqin sonic blades.
+  - **Five-Phase Tile Chemistry, *Dianxue* Acupoints, Leash Pills & Bloodline Arts (`Shift+P`)**: Arc lightning across water/blood puddles, summon sight-blocking steam fog or Spirit-Ice, shatter cave pillars, strike pressure-point acupoints, bind servants with 30-day *Three-Corpse Brain Pills*, perform Silver-Needle Acupuncture, awaken 100% Primordial Atavism & Dual-Physiques, and hibernate inside Ten-Thousand-Year Ancient Spirit-Ice.
 - **Title Screen, Character Creation & Settings**: Customize portrait, sex, age, origin story, Spirit Root, personality traits, innate Physique, Wanderer vs. Sect Founder start, and Checkpoint vs. Permadeath.
 - **Tactical Turn-Based Exploration & Combat**:
   - 32-color biome palettes, pixel-art sprites & procedural synth SFX.
@@ -78,9 +79,8 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ## Planned Next — Continental World, Legends, Empire, Body/Demon Paths & 4-Plane Heaven
 
-V1.0–V3.9 milestones are complete! Next up on the **V3 Expansion Roadmap**:
+V1.0–V3.10 milestones are complete! Next up on the **V3 Expansion Roadmap**:
 
-- **V3.10 — Five-Phase Tile Chemistry, Acupoints (*Dianxue*), Leash Poisons, Physician Medicine, Combo/Bloodline Arts & Spirit-Ice Hibernation**: Conductive water lightning, steam fog, collapsing pillars, pressure-point strikes, 30-day antidote leashes, Bloodline Purity breeding (`1%→100%`), and Century Spirit-Ice self-entombment.
 - **V3.11 — Beast Ecology, Yao-King Beast Tides, Spirit Farming, Heavenly Flames & Wacky Phenomena / *Mijing* Scrambles**: Migrating herds, Beast Tides, evolving mounts/familiars, cross-bred spirit herbs, huntable Flames, Ghost Markets, Mirage Cities, multi-rival Secret Realm races, and Hexagram Divination.
 - **V3.12 — Full 4-Plane Immortal Overworlds, Living Celestial Politics, Peach Banquet / Rebellion & *Diyu* Underworld**: Walkable Overworlds across all 4 Immortal planes with living Ministries/Ancient Clans/Demon Kingdoms, Lower-World Faith fiefdoms, Millennial Peach Banquets/rebellions, physical Ascension Pool spawns, usurping the Celestial Emperor, and Yellow Springs reincarnation.
 

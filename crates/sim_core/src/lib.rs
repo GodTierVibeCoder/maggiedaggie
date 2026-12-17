@@ -33,6 +33,7 @@ pub mod inventory_view;
 pub mod items;
 pub mod knowledge;
 pub mod mapgen;
+pub mod martial_medicine;
 pub mod meridians;
 pub mod mishaps;
 pub mod mortal_empire;

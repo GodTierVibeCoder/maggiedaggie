@@ -426,6 +426,7 @@ impl Simulation {
         world.insert_resource(crate::tianji_scrolls::TianjiState::default());
         world.insert_resource(crate::faction_wars::FactionDiplomacyState::default());
         world.insert_resource(crate::natal_alchemy::NatalAlchemyState::default());
+        world.insert_resource(crate::martial_medicine::MartialMedicineState::default());
         world.insert_resource(crate::immortal::ImmortalState::default());
         let world_state = crate::world_sim::WorldState::seeded_full(
             seed,

@@ -82,6 +82,8 @@ mod v3_7_tianji_leaderboards_and_masks;
 mod v3_8_faction_wars_and_gate_sieges;
 #[path = "suite/v3_9_emergent_alchemy_and_natal_fabao.rs"]
 mod v3_9_emergent_alchemy_and_natal_fabao;
+#[path = "suite/v3_10_chemistry_dianxue_and_bloodlines.rs"]
+mod v3_10_chemistry_dianxue_and_bloodlines;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

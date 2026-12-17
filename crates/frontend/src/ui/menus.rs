@@ -1283,6 +1283,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             entries.push(MenuItem::new("Tianji Scrolls, Bounties & Masks ▸", MenuCommand::OpenTianjiScrolls));
             entries.push(MenuItem::new("Faction Wars, Treaties & Sieges ▸", MenuCommand::OpenFactionDiplomacy));
             entries.push(MenuItem::new("Natal Fabao, Alchemy & Gu Jars ▸", MenuCommand::OpenAlchemyNatal));
+            entries.push(MenuItem::new("Dianxue, Chemistry, Medicine & Bloodline ▸", MenuCommand::OpenPhysicianArts));
             if !ov.state.founded {
                 entries.push(MenuItem::new("Found Sect on this ground", MenuCommand::FoundSect));
             } else {
@@ -1418,6 +1419,17 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.menu = None;
         }
         MenuCommand::NatalAlchemyAct(act) => match game.sim.natal_alchemy_action(act) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::OpenPhysicianArts => {
+            ui.mode = InputMode::Modal(PanelKind::PhysicianArts);
+            ui.menu = None;
+        }
+        MenuCommand::MartialMedicineAct(act) => match game.sim.martial_medicine_action(act) {
             Ok(msg) => {
                 game.revision += 1;
                 ui.info = vec![msg];

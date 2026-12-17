@@ -782,6 +782,49 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             lines.push(("  [9] Play Clear-Mind Frost-Jade Guqin & Feng Shui Calligraphy".to_string(), highlight));
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
+        PanelKind::PhysicianArts => {
+            let mm = game.sim.martial_medicine();
+            let title = "Five-Phase Chemistry, Dianxue Acupoints, Medicine & Bloodline Arts (Shift+P / Esc)".to_string();
+            let mut lines = vec![
+                (
+                    format!(
+                        "Bloodline Purity: {}%   |   Atavism: {}   |   Dual-Physique: {}   |   Combo Chain: {}/3",
+                        mm.bloodline_purity_pct,
+                        if mm.atavism_awakened { "AWAKENED" } else { "Dormant" },
+                        if mm.dual_physique_bred { "Sealed" } else { "Single" },
+                        mm.combo_chain
+                    ),
+                    highlight,
+                ),
+                (
+                    format!(
+                        "Physician Cures: {}   |   Covert Flaws: {}   |   Spirit-Ice Hibernated: {} yrs",
+                        mm.diagnoses_cured, mm.covert_flaws_planted, mm.entombed_years_total
+                    ),
+                    text,
+                ),
+                (String::new(), text),
+                ("Sealed Acupoints & 30-Day Antidote-Leash Servants:".to_string(), highlight),
+            ];
+            if mm.sealed_acupoints.is_empty() && mm.leashed_servants.is_empty() {
+                lines.push(("  (No acupoints sealed or Three-Corpse Brain Pill leashes administered yet.)".to_string(), dim));
+            } else {
+                for ap in &mm.sealed_acupoints {
+                    lines.push((format!("  * Acupoint Sealed: {}", ap.label()), text));
+                }
+                for s in &mm.leashed_servants {
+                    lines.push((format!("  * Leashed Servant: {} ({} days until antidote expiry)", s.victim_name, s.days_remaining), danger));
+                }
+            }
+            lines.push((String::new(), text));
+            lines.push(("Combat, Chemistry & Medical Arts (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("  [1] Arc Conductive Lightning Over Water   [2] Steam Fog / Spirit-Ice & Wine Blast".to_string(), text));
+            lines.push(("  [3] Shatter Cavern Pillar / Midnight Raise  [4] Wuxia Dianxue Acupoint Strike".to_string(), text));
+            lines.push(("  [5] Delayed Internal Rupture Trigger        [6] Administer 30-Day Three-Corpse Leash".to_string(), text));
+            lines.push(("  [7] Physician Silver-Needle Cure (+Rep)     [8] Multi-Hit Combo / Bloodline Secret Art".to_string(), highlight));
+            lines.push(("  [9] Temper Bloodline Purity & Ancient Spirit-Ice Self-Entombment".to_string(), highlight));
+            ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
+        }
     }
 }
 
@@ -824,6 +867,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  Shift+L                                    : Tianji Continental Leaderboards, Bounties, Epithets & Dual Masks".to_string(), text),
         ("  Shift+W                                    : Faction Diplomacy, Treaties, Caravans & Mountain-Gate Sieges".to_string(), text),
         ("  Shift+N                                    : Emergent Alchemy, Natal Benming Fabao, Puppets & Gu Jars".to_string(), text),
+        ("  Shift+P                                    : Five-Phase Chemistry, Dianxue, Physician, Bloodline & Spirit-Ice".to_string(), text),
         ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
         (String::new(), text),
         ("6. Camera, System & Modding".to_string(), highlight),

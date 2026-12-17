@@ -19,6 +19,10 @@ pub enum SurfaceKind {
     PoisonMist,
     SpiritSpring,
     SpiritVein,
+    SteamFog,
+    IceSheet,
+    BloodPuddle,
+    AlcoholSpill,
 }
 
 impl SurfaceKind {
@@ -29,6 +33,10 @@ impl SurfaceKind {
             SurfaceKind::PoisonMist => "miasma mist",
             SurfaceKind::SpiritSpring => "spirit spring",
             SurfaceKind::SpiritVein => "dragon-vein spirit node",
+            SurfaceKind::SteamFog => "boiling steam fog",
+            SurfaceKind::IceSheet => "ancient spirit-ice sheet",
+            SurfaceKind::BloodPuddle => "crimson blood puddle",
+            SurfaceKind::AlcoholSpill => "flammable spirit wine spill",
         }
     }
 
@@ -39,6 +47,10 @@ impl SurfaceKind {
             SurfaceKind::PoisonMist => '%',
             SurfaceKind::SpiritSpring => '*',
             SurfaceKind::SpiritVein => '*',
+            SurfaceKind::SteamFog => '"',
+            SurfaceKind::IceSheet => '=',
+            SurfaceKind::BloodPuddle => '~',
+            SurfaceKind::AlcoholSpill => '~',
         }
     }
 
@@ -49,6 +61,10 @@ impl SurfaceKind {
             SurfaceKind::PoisonMist => 20,
             SurfaceKind::SpiritSpring => 31,
             SurfaceKind::SpiritVein => 29,
+            SurfaceKind::SteamFog => 23,
+            SurfaceKind::IceSheet => 30,
+            SurfaceKind::BloodPuddle => 26,
+            SurfaceKind::AlcoholSpill => 29,
         }
     }
 }
@@ -168,6 +184,112 @@ pub fn seed_floor_surfaces(world: &mut World, biome: &BiomeDef, layout: &Generat
         }
     }
     world.insert_resource(surfaces);
+}
+
+/// Five-Phase reactive tile chemistry operations (conductive water, steam fog, ignited wine, collapsing pillars, midnight corpses).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FivePhaseReaction {
+    LightningOverWater,
+    FreezeOrSteam,
+    IgniteAlcoholGourd,
+    ShatterCavePillar,
+    RaiseMidnightJiangshi,
+}
+
+pub fn trigger_five_phase_reaction(world: &mut World, origin: GridPos, reaction: FivePhaseReaction) -> String {
+    use crate::grid::TileMap;
+    match reaction {
+        FivePhaseReaction::LightningOverWater => {
+            place_surface(world, origin, SurfaceKind::Water, Some(8));
+            let mut visited = std::collections::BTreeSet::new();
+            let mut queue = std::collections::VecDeque::from([origin]);
+            visited.insert(origin);
+            while let Some(cur) = queue.pop_front() {
+                if visited.len() >= 18 {
+                    break;
+                }
+                for dx in -1..=1 {
+                    for dy in -1..=1 {
+                        if dx == 0 && dy == 0 {
+                            continue;
+                        }
+                        let np = GridPos::new(cur.x + dx, cur.y + dy);
+                        if !visited.contains(&np)
+                            && world
+                                .resource::<SurfaceMap>()
+                                .get(np)
+                                .is_some_and(|c| matches!(c.kind, SurfaceKind::Water | SurfaceKind::BloodPuddle))
+                        {
+                            visited.insert(np);
+                            queue.push_back(np);
+                        }
+                    }
+                }
+            }
+            let targets: Vec<Entity> = world
+                .query_filtered::<(Entity, &GridPos), (With<Health>, Without<Dead>)>()
+                .iter(world)
+                .filter(|(e, p)| world.get::<crate::components::DirectPlayerControl>(*e).is_none() && visited.contains(p))
+                .map(|(e, _)| e)
+                .collect();
+            let hits = targets.len();
+            for t in targets {
+                world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: t, source: None, amount: 8 });
+            }
+            format!("Thunder arcs across {} connected water/blood cells ({hits} foes shocked for 8 lightning damage)!", visited.len())
+        }
+        FivePhaseReaction::FreezeOrSteam => {
+            let cur_kind = world.resource::<SurfaceMap>().get(origin).map(|c| c.kind);
+            if cur_kind == Some(SurfaceKind::IceSheet) || cur_kind == Some(SurfaceKind::Fire) {
+                place_surface(world, origin, SurfaceKind::SteamFog, Some(8));
+                "Boiling Steam Fog erupts over the room, obscuring ranged line-of-sight!".to_string()
+            } else {
+                place_surface(world, origin, SurfaceKind::IceSheet, Some(10));
+                "Frost qi flashes water into slick Ancient Spirit-Ice!".to_string()
+            }
+        }
+        FivePhaseReaction::IgniteAlcoholGourd => {
+            place_surface(world, origin, SurfaceKind::AlcoholSpill, Some(4));
+            place_surface(world, origin, SurfaceKind::Fire, Some(6));
+            let east = GridPos::new(origin.x + 1, origin.y);
+            place_surface(world, east, SurfaceKind::Fire, Some(6));
+            "Smashed Aged Wine Gourd ignites into an erupting Spirit-Fire carpet!".to_string()
+        }
+        FivePhaseReaction::ShatterCavePillar => {
+            let mut shattered = 0u32;
+            for dir in crate::grid::Direction::ALL {
+                let p = origin.step(dir);
+                let in_interior = {
+                    let map = world.resource::<TileMap>();
+                    map.in_bounds(p) && p.x > 0 && p.y > 0 && p.x + 1 < map.width() && p.y + 1 < map.height() && map.get(p) == Tile::Wall
+                };
+                if in_interior {
+                    world.resource_mut::<TileMap>().set(p, Tile::Floor);
+                    shattered += 1;
+                    break;
+                }
+            }
+            format!("Crushing palm shattered {shattered} load-bearing cavern pillar(s) — ceiling rubble rains down!")
+        }
+        FivePhaseReaction::RaiseMidnightJiangshi => {
+            let corpses: Vec<Entity> = world
+                .query_filtered::<Entity, With<crate::components::Corpse>>()
+                .iter(world)
+                .take(1)
+                .collect();
+            let raised_from_corpse = !corpses.is_empty();
+            for c in corpses {
+                world.entity_mut(c).remove::<crate::components::Corpse>();
+            }
+            place_surface(world, origin, SurfaceKind::PoisonMist, Some(6));
+            if raised_from_corpse {
+                "Midnight Yin-qi reanimates an unburied Corpse into a raging Jiangshi!".to_string()
+            } else {
+                "Midnight Yin mist coalesces over unblessed grave earth (+Miasma)!".to_string()
+            }
+        }
+    }
 }
 
 /// Apply per-turn surface hazards & decay, and advance any active Heavenly Tribulation.
