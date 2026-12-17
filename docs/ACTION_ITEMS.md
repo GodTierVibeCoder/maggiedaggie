@@ -234,3 +234,51 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Corrupt Heavenly Bureaucracy powers for Court office-holders: rig lower-realm tribulations (bless mortal kin or orbital-smite Nemeses), edit karmic/bounty ledgers, and smuggle jade/scriptures down ancestral incense altars across `1:12–1:36` time-flow ratios while dodging `Imperial Censorate` audits (bribe, burn ledgers, frame rivals, defy `censorate_inquisitor` squads, or extort as a Rank-6 Censor) + optional `Newly Ascended Court Envoy` scenario
 - [x] Modular Godot `.tscn` UI scenes (`MapViewport.tscn`, `HudModalLayer.tscn`, `TitleCharScreen.tscn`, `SettingsModal.tscn`) & typed `serde_json` view-model bridge polish
 - [x] **Final Overworld & Landmark Pixel-Art Polish**: `24×24` pixel-art sprites for all 10 `80×50` overworld biomes (`ow_plains` through `ow_road`), 12 landmarks/sects/ruins/palaces/*Dongfu* estates, 3 roving war-party sprites, and zoom-aware landmark name banners
+
+---
+
+## V3 Continental World, *Dwarf Fortress* History & Visual Overhaul Roadmap
+
+### V3.1 — Configurable Continental Overworld (`~220×140`), 6 Climate Provinces, Seamless Edge-Walking, Boats/Teleport Gates & World Atlas
+- [ ] Configurable world-gen continent size presets (`80×50` Compact, `220×140` Continental default, `300×180` Grand Continent) with bounded provincial highway A* so generation completes in `< 150 ms`
+- [ ] 6 distinct Climate Macro-Provinces (*Central Jade Plains*, *Western Salt Desert*, *Northern Frozen Peaks*, *Southern Miasma Rainforests & Marshes*, *Sundered Heavenfall Badlands & Volcanic Rifts*, *Eastern Dragon-Sea & Mist Archipelago*) with province-specific biomes, weather, herbs, and hazards
+- [ ] Seamless edge-to-edge local walking (stepping off East/West/North/South borders of `[x, y]` loads directly onto the matching edge of `[x+dx, y+dy]`), alongside `Tab` Overworld toggle
+- [ ] Deep non-civilization wilderness exploration: every random wilderness tile generates terrain-matched multi-floor unmapped caverns & micro-POIs with sparse dirty-delta persistence (`0 KB` save overhead for untouched wilderness tiles)
+- [ ] Mortal & cultivator overland traversal: river/sea Spirit-Skiffs, tameable overland mounts, and inter-province Teleport Arrays before Foundation Sword-Flight
+- [ ] Zoomable Full-Screen World Atlas (`M`) with toggleable map overlays (*Terrain*, *Faction Territory*, *Spirit-Vein Density*, *Historical Ruins & Rumors*) and click-anywhere A* auto-travel
+
+### V3.2 — *Dwarf Fortress* Live World-History Weaver, Legends Encyclopedia, Causal Ruins & `ItemHistory` Provenance
+- [ ] Deterministic `streams::WORLD_HISTORY` pre-game simulation engine (`150 / 400 / 1,000` years across named Historical Eras) stepped incrementally for live preview during World Creation
+- [ ] Interactive World History Weaver UI in Character/World Creation: animated timeline & map preview showing sect rises, wars, calamities, and fallen immortals year-by-year with `[Pause]`, `[Step]`, `[Fast-Forward]`, and `[Embark in This Era]`
+- [ ] Cross-linked **Legends Encyclopedia** (accessible pre-embark and in-game via `F7`): browsable *Eras & Timeline*, *Historical Figures & Clans*, *Wars & Calamities*, *Fallen Sects*, and *Famous Relics & Lost Manuals* (with active rumors)
+- [ ] Causal historical artifacts etched directly onto the playable map: razed sects become named multi-floor ruins containing the slain Patriarch's corpse/spirit tablet and lost manuals; historical "Grandpas-in-Rings" & Sealed Ancients originate from real recorded eras; ancient clashes leave **Sword-Scar Canyons** and **Thunder Craters**
+- [ ] `ItemHistory` provenance ledger component tracking creator, year forged, famous battles/kills, past owners, and theft/loss trails, plus Turn-1 NPC lineages and multi-generational blood feuds inherited from simulated history
+
+### V3.3 — Dynamic Faction Territory Wars, Diplomacy, Supply Caravans & Playable Sect Mountain-Gate Sieges
+- [ ] Living continental territory borders (`WorldState`): factions capture, raid, raze, tax, and rebuild overworld towns, villages, and spirit mines over time
+- [ ] Faction diplomacy & political actions: formal alliances, non-aggression pacts, tribute levies, bounties, and intercepting or escorting overland supply caravans
+- [ ] Playable multi-wave **Sect Mountain-Gate Siege & Defense** battles: assault rival sect mountain gates or defend your *Dongfu*/Sect behind player-built Guardian, Trap, and Sealing Arrays
+
+### V3.4 — Beast Ecology, Yao-King Beast Tides, Spirit-Herb Cross-Breeding, Heavenly Flames & Evolving Mounts/Familiars
+- [ ] Dynamic beast population ecology & migrations across climate provinces culminating in regional **Yao-King Beast Tides** threatening cities and sect borders
+- [ ] Hatchable eggs, tameable spirit-beast mounts, and evolving battle familiars with loyalty, dietary core feeding, mutations, and overworld riding speed bonuses
+- [ ] *Dongfu* & Sect Spirit-Field agriculture: plant, irrigate with spirit springs, protect from pests, and cross-breed rare mutated spirit herbs
+- [ ] World-wandering & cavern-sealed **Sentient Beast Flames & Heavenly Flames**: hunt, subdue via soul-trials, and bond flames into your alchemy furnace or inner flame technique
+
+### V3.5 — Wacky Phenomena (`Ghost Markets`, `Mirage Cities`, `Sundering Anomalies`), Hexagram Divination & Jianghu Guilds
+- [ ] Full-moon **Midnight Ghost Markets** and wandering **Mirage Cities** appearing ephemerally in deserts, peaks, and sea mists with rare occult wares
+- [ ] *Caves of Qud*-style **Sundering Anomaly Zones** (warped gravity, elemental inversion tiles, memory-stealing fog, talking 1,000-year spirit trees) and timed **Heavenfall Star-Iron Meteor** crashes
+- [ ] **Hexagram Fate Divination** system to scry hidden Legends relics, auspicious breakthroughs, and approaching tribulations at the risk of *Tianji* (Heavenly Secret) backlash lightning and lifespan burn
+- [ ] Procedural **Jianghu Guild Contracts**: Escort caravans, hunt Nemesis Bounties, and solve multi-clue Historical Ruin-Mystery commissions
+
+### V3.6 — Multi-World Immortal Realm Chain (`3+` Planes) & Cross-World Time Dilation
+- [ ] Data-driven `mods/core/worlds.toml` plane ladder with `3+` distinct Immortal planes (*Titan-Gravity Wastes*, *Eternal-Night Nether Sea*, *Upper Empyrean Jade Court*) featuring unique physics modifiers, biomes, beasts, and cultivation realms
+- [ ] Configurable cross-world time dilation (`1:12` to `1:60` Immortal-to-Mortal days) letting decades pass cleanly for your mortal clan, disciples, and rivals below
+- [ ] Cross-plane family observation, Ancestral Altar interference, courier descents, and suppressed-aura mortal-realm avatar projection
+
+### V3.7 — `32×32` Map Sprites, `64×64` Portraits, 2.5D Autotiling, Paperdoll Gear, Realm Auras & Combat VFX
+- [ ] Upgrade `sprite_tool` & map art pipeline from `24×24` to **`32×32` map sprites** and **`64×64` 11-layer portraits** using 4-tone directional shading ramps and selective colored outlines ("sel-out") within `< 1 MB` total asset overhead
+- [ ] Y-sorted **Tall (`32×48`) and `2×2` (`64×64`) sprites** for Sect Pagodas, Mountain Gates, Ancient Statues, Flood Dragons, and Yao-King Bosses
+- [ ] **16-Mask 2.5D Connected Autotiling** (seamless rivers, coastlines, roads, walls with 2.5D fronts + cast shadows) and multi-variant seeded floor/grass textures
+- [ ] **Modular Map Paperdoll Compositing**: render equipped weapons, robes, hats/veils, severed-limb prosthetics, extra automaton arms, and active mounts right on map actors (preserving UI status-badge fallback)
+- [ ] **Idle Life, Realm Auras & Fast Combat VFX**: grounded drop-shadows, 2-frame breathing/levitating idles, orbiting flying swords, Golden Core / Yin / Demonic realm auras, animated water/vein shimmer, plus `<100 ms` non-blocking melee lunges, slash/element arcs, hit-flashes, floating damage numbers, and sky-to-tile Tribulation lightning bolts

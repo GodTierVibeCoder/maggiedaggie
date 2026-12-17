@@ -51,6 +51,16 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Future Roadmap Notes
+## Planned Next — V3 Continental World, Legends History & Visual Overhaul
 
-V2.0 through **V2.9** milestones are now complete! Future updates will focus on ongoing balance, community feedback, expanded mod examples, and deeper post-release Jianghu/Immortal stories—share your ideas and bug reports in the **itch.io comments**!
+V1.0–V2.9 milestones are complete! Next up is the **V3 Expansion Roadmap**, deepening the world scale, emergent *Dwarf Fortress*-style history, and pixel-art polish:
+
+- **V3.1 — Continental Overworld (`~220×140` Default), 6 Provinces & Seamless Edge-Walking**: Expand beyond the `80×50` valley into 6 climate provinces (Plains, Salt Desert, Frozen Peaks, Miasma Rainforest, Sundered Badlands, Eastern Sea & Islands), enter any wilderness tile with multi-floor hidden caves, walk seamlessly across local map borders (`[x,y]` → `[x+1,y]`), ride Spirit-Skiffs / mounts / Teleport Arrays, and explore a zoomable **World Atlas (`M`)**.
+- **V3.2 — *Dwarf Fortress* Live History Weaver, Legends Encyclopedia & Causal Ruins**: Watch `150–1,000` years of wars, sect falls, and calamities simulate live during World Creation (with Pause & **Embark in This Era**), browse the full **Legends Encyclopedia**, explore historical ruins bearing dead Patriarchs and `ItemHistory` provenance-engraved relics, and meet Turn-1 NPC clans carrying ancestral blood feuds.
+- **V3.3 — Dynamic Faction Wars & Sect Mountain-Gate Sieges**: Living border conquest, caravan raids/escorts, diplomacy, and multi-wave Mountain-Gate Siege & Defense battles.
+- **V3.4 — Living Beast Ecology, Yao-King Beast Tides, Spirit Farming & Heavenly Flames**: Migrating herds, city-threatening Beast Tides, hatchable/evolving mounts & familiars, cross-bred spirit herbs, and huntable sentient Cauldron Flames.
+- **V3.5 — Wacky Phenomena, Hexagram Divination & Jianghu Guilds**: Full-moon Midnight Ghost Markets, drifting Mirage Cities, law-warped Sundering Anomaly Zones, Heavenfall meteors, Hexagram Fate Divination (*Tianji* backlash), and Escort/Bounty/Mystery contracts.
+- **V3.6 — Multi-World Immortal Realm Chain (`3+` Planes) & Time Dilation**: Climb distinct Immortal planes with exotic physics while `1:12–1:60` time dilation advances mortal generations below.
+- **V3.7 — `32×32` Map Sprites, `64×64` Portraits, 2.5D Autotiling, Paperdoll Gear & Combat VFX**: Four-tone shaded sprites & portraits, connected walls/rivers, Y-sorted `2×2` bosses & pagodas, visible equipped gear/mounts/realm auras, and crisp turn-based slash/lightning VFX!
+
+Share your ideas and bug reports in the **itch.io comments**!
