@@ -1,5 +1,5 @@
 extends RefCounted
-## Shared 32-color biome palette theme, panel/button styling, and pooled UI helpers.
+## Shared 32-color biome palette theme & Sleek Jade-Lacquer obsidian/gold UI components.
 
 const FONT_SCALES := [0.9, 1.0, 1.15]
 
@@ -23,19 +23,31 @@ func scaled_font(base_size: int) -> int:
 	return maxi(10, int(round(base_size * scale)))
 
 
-func make_panel(pad := 8) -> PanelContainer:
-	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.1, 0.1, 0.1, 0.92)
+func _apply_lacquer_style(sb: StyleBoxFlat, bg: Color, border: Color, pad_h: int, pad_v: int, radius: int, shadow := 4) -> void:
+	sb.bg_color = bg
 	sb.border_width_left = 1
 	sb.border_width_right = 1
 	sb.border_width_top = 1
 	sb.border_width_bottom = 1
-	sb.border_color = Color(0.35, 0.35, 0.35, 0.8)
-	sb.content_margin_left = pad
-	sb.content_margin_right = pad
-	sb.content_margin_top = pad
-	sb.content_margin_bottom = pad
+	sb.border_color = border
+	sb.corner_radius_top_left = radius
+	sb.corner_radius_top_right = radius
+	sb.corner_radius_bottom_left = radius
+	sb.corner_radius_bottom_right = radius
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	sb.shadow_size = shadow
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.36) if shadow > 0 else Color(0, 0, 0, 0)
+
+
+func make_panel(pad := 8, accent := false) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	var bg := Color(0.05, 0.07, 0.11, 0.87)
+	var border := Color(0.79, 0.65, 0.36, 0.78) if accent else Color(0.32, 0.44, 0.48, 0.60)
+	_apply_lacquer_style(sb, bg, border, pad, pad, 6, 4)
 	p.add_theme_stylebox_override("panel", sb)
 	return p
 
@@ -43,9 +55,10 @@ func make_panel(pad := 8) -> PanelContainer:
 func set_panel_bg(p: PanelContainer, col: Color, border := Color(0, 0, 0, 0)) -> void:
 	var sb := p.get_theme_stylebox("panel") as StyleBoxFlat
 	if sb != null:
-		sb.bg_color = col
+		var sleek := Color(col.r * 0.42 + 0.03, col.g * 0.42 + 0.04, col.b * 0.46 + 0.06, col.a)
+		sb.bg_color = sleek
 		if border.a > 0.0:
-			sb.border_color = border
+			sb.border_color = Color(border.r, border.g, border.b, 0.72)
 
 
 func make_label(size: int) -> Label:
@@ -55,24 +68,38 @@ func make_label(size: int) -> Label:
 	return l
 
 
+func make_bar(fill_col: Color, h := 8) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, h)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.08, 0.10, 0.14, 0.92)
+	bg.corner_radius_top_left = 3
+	bg.corner_radius_top_right = 3
+	bg.corner_radius_bottom_left = 3
+	bg.corner_radius_bottom_right = 3
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = fill_col
+	fill.corner_radius_top_left = 3
+	fill.corner_radius_top_right = 3
+	fill.corner_radius_bottom_left = 3
+	fill.corner_radius_bottom_right = 3
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
+	return bar
+
+
 func make_button(caption: String, font_size: int, accent := false) -> Button:
 	var b := Button.new()
 	b.text = caption
 	b.add_theme_font_size_override("font_size", font_size)
-	var pad_h := 7 if font_size <= 12 else 10
+	var pad_h := 7 if font_size <= 12 else 11
 	var pad_v := 3 if font_size <= 12 else 5
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.18, 0.22, 0.26, 0.95) if accent else Color(0.14, 0.15, 0.18, 0.95)
-		sb.border_width_left = 1
-		sb.border_width_right = 1
-		sb.border_width_top = 1
-		sb.border_width_bottom = 1
-		sb.border_color = Color(0.65, 0.65, 0.55, 0.9) if accent else Color(0.4, 0.4, 0.45, 0.8)
-		sb.content_margin_left = pad_h
-		sb.content_margin_right = pad_h
-		sb.content_margin_top = pad_v
-		sb.content_margin_bottom = pad_v
+		var bg := Color(0.11, 0.17, 0.21, 0.92) if accent else Color(0.08, 0.11, 0.16, 0.90)
+		var border := Color(0.79, 0.65, 0.36, 0.85) if accent else Color(0.32, 0.44, 0.48, 0.68)
+		_apply_lacquer_style(sb, bg, border, pad_h, pad_v, 4, 2)
 		b.add_theme_stylebox_override(st, sb)
 	return b
 
@@ -84,9 +111,10 @@ func restyle_button(b: Button, bg: Color, panel: Color, hi: Color, text_col: Col
 	b.add_theme_color_override("font_hover_color", hi)
 	b.add_theme_color_override("font_pressed_color", hi)
 	b.add_theme_color_override("font_disabled_color", dim_col)
-	var border_normal := hi if accent else dim_col
-	var norm_bg := panel.lerp(hi, 0.12) if accent else panel
-	var hov_bg := panel.lerp(hi, 0.24)
+	var border_normal := Color(0.79, 0.65, 0.36, 0.85) if accent else Color(dim_col.r, dim_col.g, dim_col.b, 0.65)
+	var sleek_panel := Color(panel.r * 0.45 + 0.04, panel.g * 0.45 + 0.05, panel.b * 0.5 + 0.07, 0.92)
+	var norm_bg := sleek_panel.lerp(hi, 0.16) if accent else sleek_panel
+	var hov_bg := sleek_panel.lerp(hi, 0.28)
 	for pair in [["normal", norm_bg, border_normal], ["hover", hov_bg, hi], ["pressed", hov_bg.darkened(0.15), hi], ["disabled", bg, dim_col]]:
 		var sb := b.get_theme_stylebox(pair[0]) as StyleBoxFlat
 		if sb != null:

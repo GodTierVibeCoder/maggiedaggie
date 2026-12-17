@@ -298,6 +298,10 @@ pub enum ReplayCommand {
     GhostPhase(Direction),
     /// V2.9 Corrupt Heavenly Court Bureaucracy & Censorate Audits.
     CourtCorruption(crate::immortal::CourtCorruptionAction),
+    /// V3.1 PersonaStats rituals & visceral horror skill.
+    SculptVisage,
+    UnmaskHorrify,
+    WashSpiritSpring,
 }
 
 /// World seed + every command submitted since generation.
@@ -411,6 +415,8 @@ pub struct EntitySave {
     pub home: Option<Home>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub traits: Option<PersonalityTraits>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persona_stats: Option<crate::persona_stats::PersonaStats>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spirit_root: Option<SpiritRoot>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -976,6 +982,15 @@ impl Simulation {
                 ReplayCommand::CourtCorruption(act) => {
                     let _ = sim.court_corruption_inner(*act, false);
                 }
+                ReplayCommand::SculptVisage => {
+                    let _ = sim.sculpt_visage_inner(false);
+                }
+                ReplayCommand::UnmaskHorrify => {
+                    let _ = sim.unmask_horrify_inner(false);
+                }
+                ReplayCommand::WashSpiritSpring => {
+                    let _ = sim.wash_spirit_spring_inner(false);
+                }
             }
         }
         Ok(sim)
@@ -1097,6 +1112,7 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         neutral_ai: world.get::<NeutralAi>(e).is_some(),
         home: world.get::<Home>(e).copied(),
         traits: world.get::<PersonalityTraits>(e).cloned(),
+        persona_stats: world.get::<crate::persona_stats::PersonaStats>(e).copied(),
         spirit_root: world.get::<SpiritRoot>(e).cloned(),
         companion: world.get::<Companion>(e).copied(),
         romance_pref: world.get::<RomancePref>(e).copied(),
@@ -1162,6 +1178,7 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.portrait);
     opt!(s.home);
     opt!(s.traits);
+    opt!(s.persona_stats);
     opt!(s.spirit_root);
     opt!(s.companion);
     opt!(s.romance_pref);

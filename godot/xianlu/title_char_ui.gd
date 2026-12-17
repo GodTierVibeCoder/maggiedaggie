@@ -25,6 +25,9 @@ var char_title_lbl: Label
 var char_portrait_frame: PanelContainer
 var char_portrait_tex: TextureRect
 var _char_portrait_cache := []
+var char_actor_frame: PanelContainer
+var char_actor_tex: TextureRect
+var _char_actor_cache := []
 var char_destiny_lbl: Label
 var char_summary_panel: PanelContainer
 var char_summary_lbl: Label
@@ -66,8 +69,9 @@ var char_portrait_seed := 1
 var char_world_seed := 42
 var char_portrait_part_idx: Array[int] = []
 var char_portrait_slot_lbls: Array[Label] = []
-var char_color_idx: Dictionary = {"skin": -1, "hair": -1, "eyes": -1, "cloth": -1}
+var char_color_idx: Dictionary = {"skin": -1, "hair": -1, "eyes": -1, "eyes_right": -1, "cloth": -1}
 var char_color_lbls: Dictionary = {}
+var char_color_swatches: Dictionary = {}
 var _char_syncing := false
 var _last_eval: Dictionary = {}
 var _col_text := Color.WHITE
@@ -156,12 +160,12 @@ func _build_title_screen() -> void:
 
 
 func _build_char_create_screen() -> void:
-	char_panel = _theme.make_panel(16)
+	char_panel = _theme.make_panel(14, true)
 	char_panel.visible = false
-	char_panel.anchor_left = 0.06
-	char_panel.anchor_right = 0.94
-	char_panel.anchor_top = 0.04
-	char_panel.anchor_bottom = 0.96
+	char_panel.anchor_left = 0.03
+	char_panel.anchor_right = 0.97
+	char_panel.anchor_top = 0.03
+	char_panel.anchor_bottom = 0.97
 	add_child(char_panel)
 
 	var root_vbox := VBoxContainer.new()
@@ -170,7 +174,7 @@ func _build_char_create_screen() -> void:
 	char_panel.add_child(root_vbox)
 
 	char_title_lbl = _theme.make_label(22)
-	char_title_lbl.text = "Establish Your Path — Character Creation"
+	char_title_lbl.text = "Establish Your Path — Character & Paperdoll Studio"
 	root_vbox.add_child(char_title_lbl)
 
 	var cols := HBoxContainer.new()
@@ -178,22 +182,34 @@ func _build_char_create_screen() -> void:
 	cols.add_theme_constant_override("separation", 18)
 	root_vbox.add_child(cols)
 
-	# Left column: 32x32 portrait preview + reroll + destiny points + dynamic summary
+	# Left column: Synchronized 96x96 Portrait (2x) + 48x48 Map Actor (2x) + Destiny + Persona summary
 	var left_col := VBoxContainer.new()
-	left_col.custom_minimum_size = Vector2(280, 0)
+	left_col.custom_minimum_size = Vector2(340, 0)
 	left_col.add_theme_constant_override("separation", 6)
 	cols.add_child(left_col)
 
-	var pcenter := CenterContainer.new()
+	var pcenter := HBoxContainer.new()
+	pcenter.alignment = BoxContainer.ALIGNMENT_CENTER
+	pcenter.add_theme_constant_override("separation", 10)
 	left_col.add_child(pcenter)
-	char_portrait_frame = _theme.make_panel(6)
-	char_portrait_frame.custom_minimum_size = Vector2(180, 180)
+	char_portrait_frame = _theme.make_panel(5, true)
+	char_portrait_frame.custom_minimum_size = Vector2(204, 204)
 	pcenter.add_child(char_portrait_frame)
 	char_portrait_tex = TextureRect.new()
 	char_portrait_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	char_portrait_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	char_portrait_tex.custom_minimum_size = Vector2(168, 168)
+	char_portrait_tex.custom_minimum_size = Vector2(192, 192)
 	char_portrait_frame.add_child(char_portrait_tex)
+
+	char_actor_frame = _theme.make_panel(6, false)
+	char_actor_frame.custom_minimum_size = Vector2(110, 110)
+	char_actor_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pcenter.add_child(char_actor_frame)
+	char_actor_tex = TextureRect.new()
+	char_actor_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	char_actor_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	char_actor_tex.custom_minimum_size = Vector2(96, 96)
+	char_actor_frame.add_child(char_actor_tex)
 
 	var face_btns := HBoxContainer.new()
 	face_btns.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -242,7 +258,7 @@ func _build_char_create_screen() -> void:
 	char_tab_origin_btn.pressed.connect(func() -> void: _set_char_tab(false))
 	tab_bar.add_child(char_tab_origin_btn)
 	char_all_buttons.append(char_tab_origin_btn)
-	char_tab_portrait_btn = _theme.make_button("Portrait Studio (11 Layers & Colors)", 13, false)
+	char_tab_portrait_btn = _theme.make_button("Portrait Studio (18 Layers & L/R Eyes)", 13, false)
 	char_tab_portrait_btn.pressed.connect(func() -> void: _set_char_tab(true))
 	tab_bar.add_child(char_tab_portrait_btn)
 	char_all_buttons.append(char_tab_portrait_btn)
@@ -434,6 +450,7 @@ func _rebuild_portrait_studio() -> void:
 	char_portrait_part_idx.clear()
 	char_portrait_slot_lbls.clear()
 	char_color_lbls.clear()
+	char_color_swatches.clear()
 
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8)
@@ -473,15 +490,28 @@ func _rebuild_portrait_studio() -> void:
 		char_all_buttons.append(next_b)
 
 	var counts: Dictionary = char_options_data.get("color_counts", {})
-	for pair in [["skin", "Skin / Tone"], ["hair", "Hair Color"], ["eyes", "Eye Color"], ["cloth", "Clothing"]]:
+	for pair in [
+		["skin", "Skin / Tone", "skin"],
+		["hair", "Hair Color", "hair"],
+		["eyes", "Left Iris (E)", "eyes"],
+		["eyes_right", "Right Iris (e) Heterochromia", "eyes"],
+		["cloth", "Clothing", "cloth"],
+	]:
 		var key: String = pair[0]
 		var caption: String = pair[1]
-		var total: int = int(counts.get(key, 0))
+		var count_key: String = pair[2]
+		var total: int = int(counts.get(count_key, 0))
 		var row := _make_form_row(char_portrait_vbox, "%s:" % caption)
 		var prev_b: Button = _theme.make_button("<", 12, false)
-		prev_b.pressed.connect(func() -> void: _step_color_ramp(key, -1, total))
+		prev_b.pressed.connect(func() -> void: _step_color_ramp(key, -1, total, count_key))
 		row.add_child(prev_b)
 		char_all_buttons.append(prev_b)
+
+		var sw := ColorRect.new()
+		sw.custom_minimum_size = Vector2(20, 20)
+		sw.color = Color(0.2, 0.2, 0.25, 0.35)
+		row.add_child(sw)
+		char_color_swatches[key] = sw
 
 		var clbl: Label = _theme.make_label(13)
 		clbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -492,7 +522,7 @@ func _rebuild_portrait_studio() -> void:
 		char_all_labels.append(clbl)
 
 		var next_b: Button = _theme.make_button(">", 12, false)
-		next_b.pressed.connect(func() -> void: _step_color_ramp(key, 1, total))
+		next_b.pressed.connect(func() -> void: _step_color_ramp(key, 1, total, count_key))
 		row.add_child(next_b)
 		char_all_buttons.append(next_b)
 
@@ -502,10 +532,12 @@ func _reset_portrait_layers() -> void:
 		char_portrait_part_idx[i] = 0
 		if i < char_portrait_slot_lbls.size():
 			char_portrait_slot_lbls[i].text = "(Auto)"
-	for k in ["skin", "hair", "eyes", "cloth"]:
+	for k in ["skin", "hair", "eyes", "eyes_right", "cloth"]:
 		char_color_idx[k] = -1
 		if char_color_lbls.has(k):
 			char_color_lbls[k].text = "(Auto)"
+		if char_color_swatches.has(k):
+			(char_color_swatches[k] as ColorRect).color = Color(0.2, 0.2, 0.25, 0.35)
 	update_char_preview()
 
 
@@ -523,7 +555,7 @@ func _step_portrait_slot(slot_i: int, delta: int) -> void:
 	update_char_preview()
 
 
-func _step_color_ramp(key: String, delta: int, total: int) -> void:
+func _step_color_ramp(key: String, delta: int, total: int, swatch_key := "") -> void:
 	if total <= 0:
 		return
 	var cur: int = int(char_color_idx.get(key, -1))
@@ -531,7 +563,16 @@ func _step_color_ramp(key: String, delta: int, total: int) -> void:
 	var nxt := posmod((cur + 1) + delta, choices) - 1
 	char_color_idx[key] = nxt
 	if char_color_lbls.has(key):
-		char_color_lbls[key].text = "(Auto)" if nxt < 0 else "Palette #%d / %d" % [nxt + 1, total]
+		char_color_lbls[key].text = "(Auto)" if nxt < 0 else "Swatch #%d / %d" % [nxt + 1, total]
+	if char_color_swatches.has(key):
+		var sw := char_color_swatches[key] as ColorRect
+		var sk := swatch_key if swatch_key != "" else key
+		var sw_dict: Dictionary = char_options_data.get("color_swatches", {})
+		var arr: PackedColorArray = sw_dict.get(sk, PackedColorArray())
+		if nxt >= 0 and nxt < arr.size():
+			sw.color = arr[nxt]
+		else:
+			sw.color = Color(0.2, 0.2, 0.25, 0.35)
 	update_char_preview()
 
 
@@ -776,6 +817,7 @@ func _collect_char_spec() -> Dictionary:
 		"portrait_skin": int(char_color_idx.get("skin", -1)),
 		"portrait_hair": int(char_color_idx.get("hair", -1)),
 		"portrait_eyes": int(char_color_idx.get("eyes", -1)),
+		"portrait_eyes_right": int(char_color_idx.get("eyes_right", -1)),
 		"portrait_cloth": int(char_color_idx.get("cloth", -1)),
 		"sect_mode": char_mode_opt.selected == 1,
 		"permadeath": char_death_opt.selected == 1,
@@ -792,6 +834,9 @@ func update_char_preview() -> void:
 		var psize := int(_last_eval.get("size", 0))
 		var rgba: PackedByteArray = _last_eval.get("rgba", PackedByteArray())
 		_theme.update_rgba_texture(char_portrait_tex, _char_portrait_cache, psize, psize, rgba)
+		var act := sim.preview_character_actor(spec)
+		if act.has("width"):
+			_theme.update_rgba_texture(char_actor_tex, _char_actor_cache, int(act.width), int(act.height), act.rgba)
 		var spent := int(_last_eval.get("spent", 0))
 		var budget := int(_last_eval.get("budget", 12))
 		var over := bool(_last_eval.get("over_budget", false))
@@ -811,6 +856,9 @@ func _update_char_summary() -> void:
 	var cname := char_name_edit.text.strip_edges()
 	lines.append("Name: %s" % (cname if cname != "" else "(Random Jianghu Name)"))
 	lines.append("Sex: %s, %d years" % ["Female" if char_sex_opt.selected == 1 else "Male", char_age])
+	var pline := str(_last_eval.get("persona_line", ""))
+	if pline != "":
+		lines.append("Persona: %s" % pline)
 
 	var scenarios: Array = char_options_data.get("scenarios", [])
 	if char_scenario_opt.selected >= 0 and char_scenario_opt.selected < scenarios.size():
@@ -907,7 +955,8 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 		_theme.restyle_button(pair[0], bg_col, panel_col, hi_col, text_col, dim_col, pair[1])
 
 	_theme.set_panel_bg(char_panel, bg_col, hi_col)
-	_theme.set_panel_bg(char_portrait_frame, panel_col, dim_col)
+	_theme.set_panel_bg(char_portrait_frame, panel_col, hi_col)
+	_theme.set_panel_bg(char_actor_frame, panel_col, dim_col)
 	_theme.set_panel_bg(char_summary_panel, panel_col, dim_col)
 	char_title_lbl.add_theme_color_override("font_color", hi_col)
 	char_summary_lbl.add_theme_color_override("font_color", text_col)

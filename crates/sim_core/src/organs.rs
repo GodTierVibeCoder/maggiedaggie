@@ -715,6 +715,10 @@ impl Simulation {
             crate::cultivation::add_heart_demon(self.world_mut(), player, raw_demon, karma_delta);
         }
         crate::skills::practice(self.world_mut(), player, SkillId::OrganButchery, 1);
+        crate::persona_stats::adjust_hygiene(self.world_mut(), player, -22);
+        if !is_beast {
+            crate::persona_stats::adjust_sanity(self.world_mut(), player, -4, "carving warm organs");
+        }
 
         let drop_note = if can_carry { "" } else { " (pack full — dropped at your feet)" };
         let msg = if fatal_live_rip {

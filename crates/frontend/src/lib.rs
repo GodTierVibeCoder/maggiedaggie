@@ -45,11 +45,11 @@ mod tests {
         fe.handle_key(Key::Escape, false);
         fe.handle_key(Key::Escape, false);
 
-        // Profile screen exposes 32x32 RGBA portrait & 6 switchable status tabs.
+        // Profile screen exposes 96x96 RGBA portrait & 6 switchable status tabs.
         fe.handle_key(Key::F, false);
         let prof = fe.profile_snapshot().unwrap();
-        assert_eq!(prof.portrait_size, 32);
-        assert_eq!(prof.portrait_rgba.len(), 32 * 32 * 4);
+        assert_eq!(prof.portrait_size, 96);
+        assert_eq!(prof.portrait_rgba.len(), 96 * 96 * 4);
         assert_eq!(prof.tabs.len(), 6);
         assert_eq!(prof.active_tab, 0);
         fe.handle_key(Key::Digit4, false);

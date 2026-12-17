@@ -38,6 +38,7 @@ pub mod nemesis;
 pub mod oaths;
 pub mod organs;
 pub mod overworld_map;
+pub mod persona_stats;
 pub mod portrait;
 pub mod possession;
 pub mod profile;

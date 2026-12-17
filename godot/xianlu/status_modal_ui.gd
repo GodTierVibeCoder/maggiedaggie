@@ -1,18 +1,40 @@
 extends Control
-## Gameplay HUD, pooled context menu, inventory, 6-tab Elin Status Window, end screen & modals.
+## Sleek Floating Jade-Lacquer Gameplay HUD, pooled context menu, inventory, 6-tab Elin Status Window, end screen & modals.
 
 var sim: XianluSim
 
 var top_panel: PanelContainer
+var hud_portrait_frame: PanelContainer
+var hud_portrait_rect: TextureRect
+var _hud_portrait_cache := []
+var hud_name_lbl: Label
+var hud_realm_lbl: Label
+var hud_hp_bar: ProgressBar
+var hud_hp_lbl: Label
+var hud_qi_bar: ProgressBar
+var hud_qi_lbl: Label
+var hud_dao_bar: ProgressBar
+var hud_san_bar: ProgressBar
+var hud_meta_lbl: Label
 var hud_label: Label
 var help_label: Label
 var info_label: Label
 var hover_label: Label
-var toolbar_box: HFlowContainer
-var toolbar_buttons: Array[Dictionary] = []
+
+var atlas_panel: PanelContainer
+var atlas_rect: TextureRect
+var _atlas_cache := []
+var atlas_loc_lbl: Label
+var atlas_day_lbl: Label
 
 var bottom_panel: PanelContainer
-var log_label: Label
+var log_rich: RichTextLabel
+
+var hotbar_panel: PanelContainer
+var hotbar_box: HBoxContainer
+var hotbar_btns: Array[Button] = []
+var toolbar_box: HFlowContainer
+var toolbar_buttons: Array[Dictionary] = []
 
 var menu_panel: PanelContainer
 var menu_box: VBoxContainer
@@ -71,72 +93,195 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	# Top HUD bar
-	top_panel = theme.make_panel()
-	top_panel.anchor_right = 1.0
-	top_panel.offset_left = 8
-	top_panel.offset_top = 8
-	top_panel.offset_right = -8
+	# 1. Top-Left Cultivator Plaque (Sleek Jade-Lacquer floating card leaving 85%+ open map)
+	top_panel = theme.make_panel(8, true)
+	top_panel.offset_left = 12
+	top_panel.offset_top = 12
+	top_panel.offset_right = 408
 	add_child(top_panel)
-	var top_vbox := VBoxContainer.new()
-	top_vbox.add_theme_constant_override("separation", 3)
-	top_panel.add_child(top_vbox)
-	hud_label = theme.make_label(16)
-	help_label = theme.make_label(13)
-	info_label = theme.make_label(14)
-	hover_label = theme.make_label(13)
+
+	var p_outer := VBoxContainer.new()
+	p_outer.add_theme_constant_override("separation", 4)
+	top_panel.add_child(p_outer)
+
+	var p_row := HBoxContainer.new()
+	p_row.add_theme_constant_override("separation", 10)
+	p_outer.add_child(p_row)
+
+	hud_portrait_frame = theme.make_panel(3, true)
+	hud_portrait_frame.custom_minimum_size = Vector2(92, 92)
+	hud_portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	p_row.add_child(hud_portrait_frame)
+	hud_portrait_rect = TextureRect.new()
+	hud_portrait_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	hud_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hud_portrait_rect.custom_minimum_size = Vector2(84, 84)
+	hud_portrait_frame.add_child(hud_portrait_rect)
+
+	var p_stats := VBoxContainer.new()
+	p_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p_stats.add_theme_constant_override("separation", 2)
+	p_row.add_child(p_stats)
+
+	var head_row := HBoxContainer.new()
+	p_stats.add_child(head_row)
+	hud_name_lbl = theme.make_label(14)
+	hud_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud_name_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	head_row.add_child(hud_name_lbl)
+	hud_realm_lbl = theme.make_label(12)
+	hud_realm_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	head_row.add_child(hud_realm_lbl)
+
+	var hp_r := HBoxContainer.new()
+	hp_r.add_theme_constant_override("separation", 6)
+	p_stats.add_child(hp_r)
+	hud_hp_bar = theme.make_bar(Color(0.86, 0.30, 0.30), 8)
+	hud_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud_hp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hp_r.add_child(hud_hp_bar)
+	hud_hp_lbl = theme.make_label(11)
+	hud_hp_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	hp_r.add_child(hud_hp_lbl)
+
+	var qi_r := HBoxContainer.new()
+	qi_r.add_theme_constant_override("separation", 6)
+	p_stats.add_child(qi_r)
+	hud_qi_bar = theme.make_bar(Color(0.32, 0.76, 0.72), 8)
+	hud_qi_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud_qi_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	qi_r.add_child(hud_qi_bar)
+	hud_qi_lbl = theme.make_label(11)
+	hud_qi_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	qi_r.add_child(hud_qi_lbl)
+
+	var sub_bars := HBoxContainer.new()
+	sub_bars.add_theme_constant_override("separation", 6)
+	p_stats.add_child(sub_bars)
+	hud_dao_bar = theme.make_bar(Color(0.84, 0.68, 0.32), 6)
+	hud_dao_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sub_bars.add_child(hud_dao_bar)
+	hud_san_bar = theme.make_bar(Color(0.66, 0.48, 0.84), 6)
+	hud_san_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sub_bars.add_child(hud_san_bar)
+
+	hud_meta_lbl = theme.make_label(11)
+	p_stats.add_child(hud_meta_lbl)
+
+	hud_label = theme.make_label(12)
+	hud_label.visible = false
+	help_label = theme.make_label(11)
+	info_label = theme.make_label(12)
+	hover_label = theme.make_label(12)
 	hover_label.visible = false
-	top_vbox.add_child(hud_label)
-	top_vbox.add_child(help_label)
-	top_vbox.add_child(info_label)
-	top_vbox.add_child(hover_label)
+	p_outer.add_child(hud_label)
+	p_outer.add_child(info_label)
+	p_outer.add_child(hover_label)
+	p_outer.add_child(help_label)
+
+	# 2. Top-Right Mini-Atlas & World Clock
+	atlas_panel = theme.make_panel(8, true)
+	atlas_panel.anchor_left = 1.0
+	atlas_panel.anchor_right = 1.0
+	atlas_panel.offset_left = -228
+	atlas_panel.offset_top = 12
+	atlas_panel.offset_right = -12
+	add_child(atlas_panel)
+	var avbox := VBoxContainer.new()
+	avbox.add_theme_constant_override("separation", 4)
+	atlas_panel.add_child(avbox)
+	atlas_rect = TextureRect.new()
+	atlas_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	atlas_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	atlas_rect.custom_minimum_size = Vector2(198, 108)
+	avbox.add_child(atlas_rect)
+	atlas_loc_lbl = theme.make_label(11)
+	avbox.add_child(atlas_loc_lbl)
+	atlas_day_lbl = theme.make_label(11)
+	avbox.add_child(atlas_day_lbl)
+
+	# 3. Bottom-Left Translucent Chronicle Feed
+	bottom_panel = theme.make_panel(8)
+	bottom_panel.anchor_top = 1.0
+	bottom_panel.anchor_bottom = 1.0
+	bottom_panel.offset_left = 12
+	bottom_panel.offset_top = -152
+	bottom_panel.offset_right = 510
+	bottom_panel.offset_bottom = -12
+	add_child(bottom_panel)
+	log_rich = RichTextLabel.new()
+	log_rich.bbcode_enabled = true
+	log_rich.scroll_following = true
+	log_rich.fit_content = false
+	log_rich.add_theme_font_size_override("normal_font_size", theme.scaled_font(13))
+	log_rich.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	log_rich.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bottom_panel.add_child(log_rich)
+
+	# 4. Bottom-Right Technique Hotbar + Compact Menu Pills
+	hotbar_panel = theme.make_panel(6)
+	hotbar_panel.anchor_left = 1.0
+	hotbar_panel.anchor_top = 1.0
+	hotbar_panel.anchor_right = 1.0
+	hotbar_panel.anchor_bottom = 1.0
+	hotbar_panel.offset_left = -748
+	hotbar_panel.offset_top = -112
+	hotbar_panel.offset_right = -12
+	hotbar_panel.offset_bottom = -12
+	hotbar_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	add_child(hotbar_panel)
+	var hvbox := VBoxContainer.new()
+	hvbox.add_theme_constant_override("separation", 4)
+	hotbar_panel.add_child(hvbox)
+
+	hotbar_box = HBoxContainer.new()
+	hotbar_box.add_theme_constant_override("separation", 4)
+	hvbox.add_child(hotbar_box)
+	for slot_i in 8:
+		var kidx := slot_i
+		var hb: Button = theme.make_button("[%d] --" % (slot_i + 1), 11, slot_i == 0)
+		hb.focus_mode = Control.FOCUS_NONE
+		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.pressed.connect(func() -> void:
+			if sim != null:
+				sim.key_input(KEY_1 + kidx, false)
+		)
+		hotbar_box.add_child(hb)
+		hotbar_btns.append(hb)
 
 	toolbar_box = HFlowContainer.new()
-	toolbar_box.add_theme_constant_override("h_separation", 6)
-	toolbar_box.add_theme_constant_override("v_separation", 4)
-	top_vbox.add_child(toolbar_box)
+	toolbar_box.add_theme_constant_override("h_separation", 4)
+	toolbar_box.add_theme_constant_override("v_separation", 3)
+	hvbox.add_child(toolbar_box)
 	var defs := [
 		["Inv (i)", "inventory", false],
 		["Cult (v)", "cultivation", false],
 		["Med (m)", "meditate", false],
 		["Craft (r)", "crafting", false],
-		["Profile (f)", "profile", false],
+		["Status (f)", "profile", false],
 		["Clan (t)", "family", false],
-		["Overworld (Tab)", "overworld", false],
+		["Map (Tab)", "overworld", false],
 		["Sect (F6)", "sect", false],
 		["Court (])", "court", false],
-		["Chronicles (F7)", "chronicles", false],
-		["Nemeses (F8)", "nemeses", false],
-		["Controls (?)", "controls", true],
+		["Logs (F7)", "chronicles", false],
+		["Rivals (F8)", "nemeses", false],
+		["Help (?)", "controls", true],
 		["Save (F2)", "save", false],
-		["Settings", "settings", false],
+		["Cfg", "settings", false],
 		["Title", "title", false],
 	]
 	for item in defs:
 		var lbl := str(item[0])
 		var act := str(item[1])
 		var accent := bool(item[2])
-		var btn: Button = theme.make_button(lbl, 12, accent)
+		var btn: Button = theme.make_button(lbl, 11, accent)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.pressed.connect(func() -> void: _callbacks.toolbar_action.call(act))
 		toolbar_box.add_child(btn)
 		toolbar_buttons.append({"btn": btn, "accent": accent})
 
-	# Bottom log bar
-	bottom_panel = theme.make_panel()
-	bottom_panel.anchor_top = 1.0
-	bottom_panel.anchor_bottom = 1.0
-	bottom_panel.anchor_right = 1.0
-	bottom_panel.offset_left = 8
-	bottom_panel.offset_top = -170
-	bottom_panel.offset_right = -8
-	bottom_panel.offset_bottom = -8
-	add_child(bottom_panel)
-	log_label = theme.make_label(14)
-	bottom_panel.add_child(log_label)
-
 	# Pooled floating context menu
-	menu_panel = theme.make_panel()
+	menu_panel = theme.make_panel(6, true)
 	menu_panel.visible = false
 	add_child(menu_panel)
 	menu_box = VBoxContainer.new()
@@ -147,15 +292,15 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	menu_box.add_child(menu_footer_lbl)
 
 	# Inventory panel
-	inv_panel = theme.make_panel()
+	inv_panel = theme.make_panel(8, true)
 	inv_panel.visible = false
 	add_child(inv_panel)
 	inv_box = VBoxContainer.new()
 	inv_box.add_theme_constant_override("separation", 0)
 	inv_panel.add_child(inv_box)
 
-	# Profile / Status window (6-tab Elin style)
-	profile_panel = theme.make_panel(12)
+	# Profile / Status window (6-tab Elin style with 192x192 2x crisp portrait)
+	profile_panel = theme.make_panel(12, true)
 	profile_panel.visible = false
 	profile_panel.anchor_left = 0.06
 	profile_panel.anchor_right = 0.94
@@ -166,7 +311,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	phbox.add_theme_constant_override("separation", 18)
 	profile_panel.add_child(phbox)
 
-	profile_frame = theme.make_panel()
+	profile_frame = theme.make_panel(6, true)
 	profile_frame.custom_minimum_size = Vector2(204, 204)
 	profile_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	phbox.add_child(profile_frame)
@@ -236,7 +381,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	pvbox.add_child(profile_footer)
 
 	# End screen overlay
-	end_panel = theme.make_panel(14)
+	end_panel = theme.make_panel(14, true)
 	end_panel.visible = false
 	end_panel.anchor_left = 0.22
 	end_panel.anchor_right = 0.78
@@ -272,7 +417,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	ebtns.add_child(end_title_btn)
 
 	# Generic scrollable modal panel
-	modal_panel = theme.make_panel(14)
+	modal_panel = theme.make_panel(14, true)
 	modal_panel.visible = false
 	modal_panel.anchor_left = 0.12
 	modal_panel.anchor_right = 0.88
@@ -309,7 +454,9 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 
 func set_gameplay_visible(vis: bool) -> void:
 	top_panel.visible = vis
+	atlas_panel.visible = vis
 	bottom_panel.visible = vis
+	hotbar_panel.visible = vis
 	if not vis:
 		menu_panel.visible = false
 		inv_panel.visible = false
@@ -343,13 +490,16 @@ func close_modal(screen_playing: bool) -> void:
 
 
 func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, dim_col: Color) -> void:
-	hud_label.add_theme_font_size_override("font_size", _theme.scaled_font(16))
-	help_label.add_theme_font_size_override("font_size", _theme.scaled_font(13))
-	info_label.add_theme_font_size_override("font_size", _theme.scaled_font(14))
-	hover_label.add_theme_font_size_override("font_size", _theme.scaled_font(13))
-	log_label.add_theme_font_size_override("font_size", _theme.scaled_font(14))
+	hud_name_lbl.add_theme_font_size_override("font_size", _theme.scaled_font(14))
+	hud_realm_lbl.add_theme_font_size_override("font_size", _theme.scaled_font(12))
+	help_label.add_theme_font_size_override("font_size", _theme.scaled_font(11))
+	info_label.add_theme_font_size_override("font_size", _theme.scaled_font(12))
+	hover_label.add_theme_font_size_override("font_size", _theme.scaled_font(12))
+	log_rich.add_theme_font_size_override("normal_font_size", _theme.scaled_font(13))
+	for hb in hotbar_btns:
+		_theme.restyle_button(hb, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
 	for item in toolbar_buttons:
-		_theme.restyle_button(item.btn, bg_col, panel_col, hi_col, text_col, dim_col, bool(item.accent), 12)
+		_theme.restyle_button(item.btn, bg_col, panel_col, hi_col, text_col, dim_col, bool(item.accent), 11)
 	_theme.restyle_button(modal_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false)
 	_theme.restyle_button(profile_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false)
 	_theme.restyle_button(end_load_btn, bg_col, panel_col, hi_col, text_col, dim_col, false)
@@ -362,28 +512,102 @@ func refresh_gameplay(vp: Vector2) -> void:
 	var hi_col: Color = _theme.role("ui_highlight")
 	var danger_col: Color = _theme.role("ui_danger")
 	var panel_col: Color = _theme.role("ui_panel")
-	panel_col.a = 0.88
+	panel_col.a = 0.87
 	var bg_col: Color = _theme.role("ui_background")
+	bg_col.a = 0.90
 
-	_theme.set_panel_bg(top_panel, panel_col, dim_col)
+	_theme.set_panel_bg(top_panel, panel_col, hi_col)
+	_theme.set_panel_bg(hud_portrait_frame, bg_col, hi_col)
+	_theme.set_panel_bg(atlas_panel, panel_col, hi_col)
 	_theme.set_panel_bg(bottom_panel, panel_col, dim_col)
+	_theme.set_panel_bg(hotbar_panel, panel_col, dim_col)
 
 	var h: Dictionary = _parse_json_dict(sim.hud_json())
-	hud_label.text = str(h.get("status", ""))
-	hud_label.add_theme_color_override("font_color", danger_col if bool(h.get("status_danger", false)) else text_col)
-	help_label.text = str(h.get("help", ""))
+	var hp := int(h.get("hp", 0))
+	var hp_max := maxi(1, int(h.get("hp_max", 1)))
+	var qi := int(h.get("qi", 0))
+	var qi_max := maxi(1, int(h.get("qi_max", 1)))
+	var prog := int(h.get("progress", 0))
+	var prog_max := maxi(1, int(h.get("progress_max", 1)))
+	var san := int(h.get("sanity", 90))
+	var hyg := int(h.get("hygiene", 85))
+
+	hud_name_lbl.text = str(h.get("name", "Wanderer"))
+	hud_name_lbl.add_theme_color_override("font_color", danger_col if bool(h.get("status_danger", false)) else hi_col)
+	hud_realm_lbl.text = str(h.get("realm_stage", "Mortal"))
+	hud_realm_lbl.add_theme_color_override("font_color", text_col)
+
+	hud_hp_bar.max_value = hp_max
+	hud_hp_bar.value = clampi(hp, 0, hp_max)
+	hud_hp_lbl.text = "HP %d/%d" % [hp, hp_max]
+	hud_hp_lbl.add_theme_color_override("font_color", danger_col if hp * 3 <= hp_max else text_col)
+
+	hud_qi_bar.max_value = qi_max
+	hud_qi_bar.value = clampi(qi, 0, qi_max)
+	hud_qi_lbl.text = "Qi %d/%d" % [qi, qi_max]
+	hud_qi_lbl.add_theme_color_override("font_color", text_col)
+
+	hud_dao_bar.max_value = prog_max
+	hud_dao_bar.value = clampi(prog, 0, prog_max)
+	hud_san_bar.max_value = 100
+	hud_san_bar.value = clampi(san, 0, 100)
+
+	hud_meta_lbl.text = "%s · San %d%% · Hyg %d%% · %s" % [
+		str(h.get("wallet_text", "0c")), san, hyg, str(h.get("beauty_text", ""))
+	]
+	hud_meta_lbl.add_theme_color_override("font_color", danger_col if san <= 35 else dim_col)
+
+	var raw_help := str(h.get("help", ""))
+	if raw_help.begins_with("Move:"):
+		help_label.text = "WASD / Click: Move & Act · Right-Click: Menu · ?: Controls"
+	else:
+		help_label.text = raw_help
 	help_label.add_theme_color_override("font_color", dim_col)
 	var info_str := str(h.get("info", ""))
 	info_label.visible = info_str != ""
 	info_label.text = info_str
 	info_label.add_theme_color_override("font_color", hi_col)
-	hover_label.add_theme_color_override("font_color", dim_col)
+	hover_label.add_theme_color_override("font_color", hi_col)
 
-	var log_arr: PackedStringArray = PackedStringArray()
-	for line in h.get("log_lines", []):
-		log_arr.append(str(line))
-	log_label.text = "\n".join(log_arr)
-	log_label.add_theme_color_override("font_color", text_col)
+	var pp := sim.player_portrait_rgba()
+	if pp.has("size"):
+		var psize := int(pp.size)
+		_theme.update_rgba_texture(hud_portrait_rect, _hud_portrait_cache, psize, psize, pp.rgba)
+
+	var mm := sim.minimap_rgba()
+	if mm.has("width"):
+		_theme.update_rgba_texture(atlas_rect, _atlas_cache, int(mm.width), int(mm.height), mm.rgba)
+	atlas_loc_lbl.text = str(h.get("location_text", ""))
+	atlas_loc_lbl.add_theme_color_override("font_color", hi_col)
+	atlas_day_lbl.text = str(h.get("day_text", ""))
+	atlas_day_lbl.add_theme_color_override("font_color", dim_col)
+
+	var hotbar_arr: Array = h.get("hotbar", [])
+	for i in hotbar_btns.size():
+		var hb := hotbar_btns[i]
+		if i < hotbar_arr.size():
+			hb.text = str(hotbar_arr[i])
+			hb.disabled = false
+			_theme.restyle_button(hb, bg_col, panel_col, hi_col, text_col, dim_col, true, 11)
+		else:
+			hb.text = "[%d] --" % (i + 1)
+			hb.disabled = true
+			_theme.restyle_button(hb, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
+
+	var bb_lines: PackedStringArray = PackedStringArray()
+	for raw_l in h.get("log_lines", []):
+		var s := str(raw_l).replace("[", "[lb]").replace("]", "[rb]")
+		var tag_col := "#" + text_col.to_html(false)
+		if "Psychosis" in str(raw_l):
+			tag_col = "#c792ea"
+		elif "damage" in str(raw_l) or "vomits" in str(raw_l) or "CRACK" in str(raw_l) or "died" in str(raw_l):
+			tag_col = "#f07178"
+		elif "breakthrough" in str(raw_l).to_lower() or "Dao" in str(raw_l) or "Spring" in str(raw_l):
+			tag_col = "#f2c85b"
+		bb_lines.append("[color=%s]%s[/color]" % [tag_col, s])
+	if bb_lines.is_empty():
+		bb_lines.append("[color=#7f93a6]Your journey begins — move, talk to villagers, or right-click any tile.[/color]")
+	log_rich.text = "\n".join(bb_lines)
 
 	_refresh_menu(bg_col, panel_col, text_col, dim_col)
 	_refresh_inventory(vp, bg_col, hi_col)
@@ -418,23 +642,25 @@ func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Co
 		var entry := menu_rows[i]
 		var rp := entry.panel as PanelContainer
 		rp.visible = i < need
-		if rp.visible:
-			var r: Dictionary = rows[i]
-			var rl := entry.lbl as Label
-			rp.custom_minimum_size = Vector2(row_w, row_h)
-			_theme.set_panel_bg(rp, panel_col if bool(r.hovered) else Color(0, 0, 0, 0), Color(0, 0, 0, 0))
-			rl.text = str(r.label)
-			rl.add_theme_font_size_override("font_size", font_sz)
+		if not rp.visible:
+			continue
+		var r: Dictionary = rows[i]
+		var rl := entry.lbl as Label
+		rl.custom_minimum_size = Vector2(row_w, row_h)
+		rl.text = str(r.label)
+		rl.add_theme_font_size_override("font_size", font_sz)
+		if bool(r.selected):
+			_theme.set_panel_bg(rp, panel_col)
+			rl.add_theme_color_override("font_color", _theme.role("ui_highlight"))
+		else:
+			_theme.set_panel_bg(rp, Color(0, 0, 0, 0))
 			rl.add_theme_color_override("font_color", text_col)
 
-	if m.get("footer") != null and str(m.get("footer")) != "":
-		menu_footer_lbl.visible = true
-		menu_footer_lbl.text = str(m.footer)
-		menu_footer_lbl.add_theme_font_size_override("font_size", _theme.scaled_font(12))
-		menu_footer_lbl.add_theme_color_override("font_color", dim_col)
-		menu_box.move_child(menu_footer_lbl, menu_box.get_child_count() - 1)
-	else:
-		menu_footer_lbl.visible = false
+	var footer_s := str(m.get("footer", ""))
+	menu_footer_lbl.visible = footer_s != ""
+	menu_footer_lbl.text = footer_s
+	menu_footer_lbl.add_theme_color_override("font_color", dim_col)
+	menu_box.move_child(menu_footer_lbl, menu_box.get_child_count() - 1)
 
 
 func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
@@ -442,14 +668,16 @@ func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
 	if not bool(inv.get("active", false)):
 		inv_panel.visible = false
 		return
-	inv_panel.visible = true
-	inv_panel.position = Vector2(float(inv.x), float(inv.y))
-	inv_panel.custom_minimum_size = Vector2(float(inv.width), 0)
-	_theme.set_panel_bg(inv_panel, bg_col, hi_col)
 	var rows: Array = inv.rows
-	_theme.ensure_label_pool(inv_box, rows.size(), 14)
-	var w := float(inv.width) - 16.0
-	var rh := float(inv.row_height)
+	inv_panel.visible = true
+	var pad: float = float(inv.padding)
+	var rh: float = float(inv.row_height)
+	var w: float = float(inv.width)
+	var h: float = pad * 2.0 + rows.size() * rh
+	inv_panel.position = Vector2(floor((vp.x - w) * 0.5), floor((vp.y - h) * 0.5))
+	inv_panel.custom_minimum_size = Vector2(w, h)
+	_theme.set_panel_bg(inv_panel, bg_col, hi_col)
+	_theme.ensure_label_pool(inv_box, rows.size(), 15)
 	for i in rows.size():
 		var r: Dictionary = rows[i]
 		var lbl := inv_box.get_child(i) as Label
@@ -514,71 +742,49 @@ func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: 
 		cell.add_child(hdr)
 		var lbl: Label = _theme.make_label(12)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hdr.add_child(lbl)
-		var val: Label = _theme.make_label(12)
-		val.autowrap_mode = TextServer.AUTOWRAP_OFF
-		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		hdr.add_child(val)
-		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(0, 10)
-		bar.min_value = 0.0
-		bar.max_value = 1.0
-		bar.show_percentage = false
-		var bg_sb := StyleBoxFlat.new()
-		bg_sb.border_width_left = 1
-		bg_sb.border_width_right = 1
-		bg_sb.border_width_top = 1
-		bg_sb.border_width_bottom = 1
-		bar.add_theme_stylebox_override("background", bg_sb)
-		var fill_sb := StyleBoxFlat.new()
-		bar.add_theme_stylebox_override("fill", fill_sb)
+		var vlbl: Label = _theme.make_label(12)
+		vlbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		hdr.add_child(vlbl)
+		var bar: ProgressBar = _theme.make_bar(hi_col, 7)
 		cell.add_child(bar)
 		profile_gauges_box.add_child(cell)
-		profile_gauge_cells.append({ "box": cell, "lbl": lbl, "val": val, "bar": bar, "bg": bg_sb, "fill": fill_sb })
+		profile_gauge_cells.append({"cell": cell, "lbl": lbl, "vlbl": vlbl, "bar": bar})
 
-	var cap_sz: int = _theme.scaled_font(12)
 	for i in profile_gauge_cells.size():
-		var c: Dictionary = profile_gauge_cells[i]
-		var box := c.box as VBoxContainer
-		box.visible = i < gauges.size()
-		if box.visible:
-			var g: Dictionary = gauges[i]
-			var lbl := c.lbl as Label
-			var val := c.val as Label
-			var bar := c.bar as ProgressBar
-			var bg_sb := c.bg as StyleBoxFlat
-			var fill_sb := c.fill as StyleBoxFlat
-			lbl.text = str(g.get("label", ""))
-			lbl.add_theme_font_size_override("font_size", cap_sz)
-			lbl.add_theme_color_override("font_color", text_col)
-			val.text = str(g.get("value_text", ""))
-			val.add_theme_font_size_override("font_size", cap_sz)
-			val.add_theme_color_override("font_color", _theme.slot_color(int(g.get("slot", 0))))
-			bar.value = clampf(float(g.get("ratio", 0.0)), 0.0, 1.0)
-			bg_sb.bg_color = bg_col.darkened(0.25)
-			bg_sb.border_color = dim_col
-			fill_sb.bg_color = _theme.slot_color(int(g.get("slot", 0)))
+		var gd: Dictionary = profile_gauge_cells[i]
+		gd.cell.visible = i < gauges.size()
+		if not gd.cell.visible:
+			continue
+		var g: Dictionary = gauges[i]
+		var col: Color = _theme.slot_color(int(g.slot))
+		gd.lbl.text = str(g.label)
+		gd.lbl.add_theme_color_override("font_color", dim_col)
+		gd.vlbl.text = str(g.value_text)
+		gd.vlbl.add_theme_color_override("font_color", col)
+		var fill_sb := gd.bar.get_theme_stylebox("fill") as StyleBoxFlat
+		if fill_sb != null:
+			fill_sb.bg_color = col
+		gd.bar.max_value = 100.0
+		gd.bar.value = float(g.ratio) * 100.0
 
-	var psize := int(p.get("portrait_size", 0))
-	var rgba: PackedByteArray = sim.profile_portrait_rgba() if psize > 0 else PackedByteArray()
-	if _theme.update_rgba_texture(profile_portrait, _profile_portrait_cache, psize, psize, rgba):
-		profile_portrait.visible = true
-		profile_no_portrait.visible = false
-	else:
-		profile_portrait.visible = false
-		profile_no_portrait.visible = true
-		profile_no_portrait.add_theme_color_override("font_color", dim_col)
+	var psize := int(p.portrait_size)
+	var rgba := sim.profile_portrait_rgba()
+	var ok: bool = _theme.update_rgba_texture(profile_portrait, _profile_portrait_cache, psize, psize, rgba)
+	profile_portrait.visible = ok
+	profile_no_portrait.visible = not ok
+	profile_no_portrait.add_theme_color_override("font_color", dim_col)
 
 	var lines: Array = p.lines
 	_theme.ensure_label_pool(profile_lines_box, lines.size(), 14)
 	for i in lines.size():
-		var r: Dictionary = lines[i]
+		var line: Dictionary = lines[i]
 		var lbl := profile_lines_box.get_child(i) as Label
-		lbl.text = str(r.text)
-		lbl.add_theme_color_override("font_color", _theme.slot_color(int(r.slot)))
-	profile_footer.text = str(p.get("footer", ""))
+		lbl.text = str(line.text)
+		lbl.add_theme_color_override("font_color", _theme.slot_color(int(line.slot)))
+	profile_footer.text = str(p.footer)
+	profile_footer.add_theme_font_size_override("font_size", _theme.scaled_font(13))
 	profile_footer.add_theme_color_override("font_color", dim_col)
 
 
@@ -588,42 +794,53 @@ func _refresh_end_screen(bg_col: Color, text_col: Color, dim_col: Color) -> void
 		end_panel.visible = false
 		return
 	end_panel.visible = true
-	_theme.set_panel_bg(end_panel, bg_col, _theme.role("ui_highlight"))
+	var hi_col: Color = _theme.role("ui_highlight")
+	var panel_col: Color = _theme.role("ui_panel")
+	var title_col: Color = _theme.slot_color(int(e.title_slot))
+	_theme.set_panel_bg(end_panel, bg_col, title_col)
 	end_title.text = str(e.title)
-	end_title.add_theme_color_override("font_color", _theme.slot_color(int(e.title_slot)))
-	var lines_raw: Array = e.get("lines", [])
-	_theme.ensure_label_pool(end_lines_box, lines_raw.size(), 16)
-	for i in lines_raw.size():
+	end_title.add_theme_color_override("font_color", title_col)
+	var lines: Array = e.lines
+	_theme.ensure_label_pool(end_lines_box, lines.size(), 16)
+	for i in lines.size():
 		var lbl := end_lines_box.get_child(i) as Label
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.text = str(lines_raw[i])
+		lbl.text = str(lines[i])
 		lbl.add_theme_color_override("font_color", text_col)
 	end_footer.text = str(e.footer)
 	end_footer.add_theme_color_override("font_color", dim_col)
+	_theme.restyle_button(end_load_btn, bg_col, panel_col, hi_col, text_col, dim_col, false)
+	_theme.restyle_button(end_title_btn, bg_col, panel_col, hi_col, text_col, dim_col, true)
 
 
 func display_modal_dict(m: Dictionary) -> void:
-	if (m.has("active") and not bool(m.get("active", false))) or not m.has("title"):
+	if not bool(m.get("active", false)):
 		modal_panel.visible = false
 		last_modal_title = ""
 		return
-	var bg_col: Color = _theme.role("ui_background")
-	var hi_col: Color = _theme.role("ui_highlight")
-	var dim_col: Color = _theme.role("ui_text_dim")
 	modal_panel.visible = true
+	var hi_col: Color = _theme.role("ui_highlight")
+	var text_col: Color = _theme.role("ui_text")
+	var dim_col: Color = _theme.role("ui_text_dim")
+	var bg_col: Color = _theme.role("ui_background")
+	bg_col.a = 0.96
+	var panel_col: Color = _theme.role("ui_panel")
 	_theme.set_panel_bg(modal_panel, bg_col, hi_col)
-	var title_s := str(m.title)
+	_theme.restyle_button(modal_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false)
+	var title_s := str(m.get("title", ""))
 	if title_s != last_modal_title:
 		last_modal_title = title_s
 		modal_scroll.scroll_vertical = 0
 	modal_title.text = title_s
+	modal_title.add_theme_font_size_override("font_size", _theme.scaled_font(22))
 	modal_title.add_theme_color_override("font_color", hi_col)
-	var lines: Array = m.lines
-	_theme.ensure_label_pool(modal_lines_box, lines.size(), 14)
+	var lines: Array = m.get("lines", [])
+	_theme.ensure_label_pool(modal_lines_box, lines.size(), 15)
 	for i in lines.size():
-		var r: Dictionary = lines[i]
+		var l: Dictionary = lines[i]
 		var lbl := modal_lines_box.get_child(i) as Label
-		lbl.text = str(r.text)
-		lbl.add_theme_color_override("font_color", _theme.slot_color(int(r.slot)))
+		lbl.text = str(l.text)
+		lbl.add_theme_color_override("font_color", _theme.slot_color(int(l.slot)))
 	modal_footer.text = str(m.get("footer", ""))
+	modal_footer.add_theme_font_size_override("font_size", _theme.scaled_font(13))
 	modal_footer.add_theme_color_override("font_color", dim_col)

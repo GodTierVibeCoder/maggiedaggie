@@ -35,7 +35,7 @@ pub fn traits_of(world: &World, e: Entity) -> Vec<TraitDef> {
     world.get::<PersonalityTraits>(e).map(|t| t.0.iter().filter_map(|id| reg.traits.get(id).cloned()).collect()).unwrap_or_default()
 }
 
-fn opinion(world: &World, holder: Entity, about: Entity) -> i32 {
+pub(crate) fn opinion(world: &World, holder: Entity, about: Entity) -> i32 {
     let (Some(s), Some(l)) = (world.get::<StableId>(holder), world.get::<StableId>(about)) else { return 0 };
     let now = world.resource::<crate::systems::GameTime>().ticks;
     let fade = world.resource::<ContentRegistry>().rules.memory_fade_ticks;
@@ -160,6 +160,9 @@ fn person_in_reach(world: &World, actor: Entity, target: Entity) -> Result<(), S
 fn talk(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
     person_in_reach(world, actor, target)?;
     let mood = mood_toward(world, target, actor);
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        crate::persona_stats::react_social_visage(world, actor, target);
+    }
     let topic = if mood != Mood::Cold {
         crate::oaths::dialogue_bleed_topic(world, target, actor).unwrap_or("chat")
     } else {
@@ -755,7 +758,8 @@ pub fn buy_price_copper(world: &World, buyer: Entity, merchant: Entity, item: En
         .get::<crate::skills::LearnedSkills>(buyer)
         .map_or(0, |s| s.level(crate::skills::SkillId::SilverTongue)) as i64;
     let op = opinion(world, merchant, buyer).clamp(-30, 40) as i64;
-    let markup = (130 - silver * 3 - op / 2).clamp(100, 160) as u64;
+    let visage_adj = crate::persona_stats::price_markup_delta(world, buyer, merchant);
+    let markup = (130 - silver * 3 - op / 2 + visage_adj).clamp(88, 220) as u64;
     Some((base * markup).div_ceil(100).max(2))
 }
 

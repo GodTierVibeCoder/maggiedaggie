@@ -85,6 +85,25 @@ impl SpriteIndexLibrary {
 
         // Tint modifiers shift organic/skin or highlight slots cleanly inside the 32-color ramp.
         for tag in sprite_tags {
+            if let Some(ramp_str) = tag.strip_prefix("cloth_ramp_")
+                && let Ok(ramp_idx) = ramp_str.parse::<usize>()
+            {
+                let target_ramp: [u8; 4] = match ramp_idx % 6 {
+                    0 => [12, 13, 14, 15], // jade-sage default
+                    1 => [24, 25, 26, 27], // azure silk
+                    2 => [20, 21, 22, 23], // crimson cloud
+                    3 => [16, 17, 18, 19], // earthen ink
+                    4 => [8, 9, 10, 11],   // iron dusk
+                    _ => [28, 29, 30, 31], // imperial gold-amber
+                };
+                for px in &mut pixels {
+                    if let Some(s) = *px
+                        && (12..=15).contains(&s)
+                    {
+                        *px = Some(target_ramp[(s - 12) as usize]);
+                    }
+                }
+            }
             match tag.as_str() {
                 "bronze_skin_tint" => {
                     for px in &mut pixels {

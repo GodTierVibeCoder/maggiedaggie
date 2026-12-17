@@ -64,6 +64,8 @@ mod v2_7_overworld_dongfu_duels;
 mod v2_8_species_scenarios_tutorial;
 #[path = "suite/v2_9_court_corruption_and_overworld_art.rs"]
 mod v2_9_court_corruption_and_overworld_art;
+#[path = "suite/v3_1_visuals_and_persona.rs"]
+mod v3_1_visuals_and_persona;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

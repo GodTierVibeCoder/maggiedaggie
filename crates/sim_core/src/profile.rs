@@ -38,6 +38,9 @@ pub struct ProfileView {
     pub limb_penalties: (i32, i32),
     /// Personality traits: (name, description).
     pub traits: Vec<(String, String)>,
+    pub persona_stats: Option<crate::persona_stats::PersonaStats>,
+    pub face_veiled: bool,
+    pub immortal_visage: bool,
     /// Innate physiques and bloodlines: (name, description).
     pub physiques: Vec<(String, String)>,
     /// Body & Soul cultivation stages.
@@ -329,6 +332,9 @@ impl Simulation {
             qi_capacity_pct: crate::meridians::qi_capacity_percent(world, who),
             limb_penalties: crate::meridians::limb_penalties(world, who),
             traits,
+            persona_stats: world.get::<crate::persona_stats::PersonaStats>(who).copied(),
+            face_veiled: crate::persona_stats::is_face_veiled(world, who),
+            immortal_visage: crate::persona_stats::is_immortal_tier(world, who),
             physiques,
             three_paths,
             heart_demon,

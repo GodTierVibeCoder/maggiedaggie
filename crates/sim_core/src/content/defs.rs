@@ -1483,13 +1483,20 @@ fn default_max_anchor_dist() -> i32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PortraitSlot {
-    Body,
+    Aura,
     HairBack,
+    Body,
+    Neck,
+    Ears,
     Face,
-    Eyes,
-    Brows,
-    Nose,
+    FaceShade,
+    Blush,
     Mouth,
+    Nose,
+    Sclera,
+    Eyes,
+    Lashes,
+    Brows,
     Beard,
     Mark,
     HairFront,
@@ -1500,14 +1507,21 @@ pub enum PortraitSlot {
 
 impl PortraitSlot {
     /// Slots every portrait picks a part for, in drawing order (overlays are added from mutations).
-    pub const GENERATED: [PortraitSlot; 11] = [
-        PortraitSlot::Body,
+    pub const GENERATED: [PortraitSlot; 18] = [
+        PortraitSlot::Aura,
         PortraitSlot::HairBack,
+        PortraitSlot::Body,
+        PortraitSlot::Neck,
+        PortraitSlot::Ears,
         PortraitSlot::Face,
-        PortraitSlot::Eyes,
-        PortraitSlot::Brows,
-        PortraitSlot::Nose,
+        PortraitSlot::FaceShade,
+        PortraitSlot::Blush,
         PortraitSlot::Mouth,
+        PortraitSlot::Nose,
+        PortraitSlot::Sclera,
+        PortraitSlot::Eyes,
+        PortraitSlot::Lashes,
+        PortraitSlot::Brows,
         PortraitSlot::Beard,
         PortraitSlot::Mark,
         PortraitSlot::HairFront,
@@ -1587,8 +1601,8 @@ pub struct PortraitPartDef {
     pub source: String,
 }
 
-/// Role letters usable in portrait part pixels.
-pub const PORTRAIT_ROLES: &str = "KSsHRrhEWMCcA";
+/// Role letters usable in portrait part pixels (`E` = left iris, `e` = right iris).
+pub const PORTRAIT_ROLES: &str = "KSsHRrhEWMCcAe";
 
 impl PortraitPartDef {
     /// Non-empty pixel rows (leading/trailing blank lines and indentation removed).

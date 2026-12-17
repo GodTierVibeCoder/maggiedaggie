@@ -882,8 +882,10 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     let frenzy_lv = crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::LowHpFrenzy) as i32;
     let attacker_low = world.get::<Health>(attacker).is_some_and(|h| h.current * 2 <= h.max);
     let bleed_lv = crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::BleedFlurry) as i32;
+    let mad_dodge = crate::persona_stats::mad_daoist_evasion_bonus(world, target);
     let evasion_lv = crate::skills::skill_level(world, target, crate::skills::SkillId::SevenStarEvasion)
-        + crate::skills::max_rider_level(world, target, crate::skills::SkillRider::RiposteOnDodge);
+        + crate::skills::max_rider_level(world, target, crate::skills::SkillRider::RiposteOnDodge)
+        + mad_dodge as u8;
     let weapon_skill = weapons.first().and_then(|(we, wname, _)| {
         let kind = world.get::<ItemKind>(*we).map(|k| k.0.as_str()).unwrap_or("");
         let lower = wname.to_lowercase();

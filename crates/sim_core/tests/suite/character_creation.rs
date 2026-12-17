@@ -49,12 +49,12 @@ fn custom_character_creation_applies_stats_gear_and_matches_preview_deterministi
     assert!(inv.carried.iter().any(|i| i.display_name.contains("Weeping Jade Sutra")));
     assert_eq!(sim.wallet(player).unwrap().low_stones, 1);
 
-    // Portrait preview RGBA must match the spawned protagonist's composed portrait under the reference palette.
+    // Portrait preview RGBA must match the spawned protagonist's composed portrait under the portrait palette.
     let (psize, preview) = sim_core::portrait::preview_rgba(&reg, 42, 98765, Sex::Female, 21, Some("iron_bone_body")).unwrap();
-    let palette = reg.palettes.get(sim_core::content::REFERENCE_PALETTE).unwrap();
+    let colors = &reg.portrait_style.as_ref().unwrap().palette;
     let rendered = sim.portrait_image(player).unwrap();
     assert_eq!(rendered.size, psize);
-    assert_eq!(rendered.to_rgba(&palette.colors), preview);
+    assert_eq!(rendered.to_rgba(colors), preview);
 
     // Save/load & replay round-trip cleanly.
     sim.submit(Action::Wait);

@@ -43,6 +43,8 @@ pub struct CharacterSpec {
     pub scenario: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub portrait_override: Option<crate::portrait::PortraitOverride>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persona_override: Option<crate::persona_stats::PersonaOverride>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub unbound_sandbox: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -408,6 +410,7 @@ impl Simulation {
                 crate::crafts::tick_crafts,
                 crate::dongfu::tick_dongfu,
                 crate::species::tick_species,
+                crate::persona_stats::tick_persona_stats,
                 crate::sect::tick_sect,
                 crate::world_sim::tick_world_sim,
                 crate::immortal::tick_immortal,
@@ -534,6 +537,33 @@ impl Simulation {
             } else if let Some(pid) = self.content().physiques.get(phys_id).map(|p| p.id.clone()) {
                 self.world.entity_mut(player).insert(InnatePhysiques(vec![pid]));
             }
+        }
+
+        // Apply deterministic PersonaStats from final traits/physique/species (Beauty locked early unless Unbound).
+        {
+            let sid = self.world.get::<StableId>(player).copied().unwrap_or(StableId(1));
+            let trait_ids: Vec<String> = self
+                .world
+                .get::<PersonalityTraits>(player)
+                .map(|t| t.0.clone())
+                .unwrap_or_default();
+            let phys_id = self
+                .world
+                .get::<InnatePhysiques>(player)
+                .and_then(|p| p.0.first().cloned());
+            let base = crate::persona_stats::generate_persona_stats(
+                world_seed,
+                sid,
+                &trait_ids,
+                phys_id.as_deref(),
+                species,
+            );
+            let pstats = crate::persona_stats::apply_character_override(
+                base,
+                spec.persona_override.as_ref(),
+                spec.unbound_sandbox,
+            );
+            self.world.entity_mut(player).insert(pstats);
         }
 
         if let Some(bg_id) = &spec.background
@@ -700,8 +730,16 @@ impl Simulation {
             } else {
                 physique
             };
+            let seed_val = self.seed();
             let mut e = self.world.entity_mut(creature);
-            e.insert((persona, PersonalityTraits(traits), RomancePref::default()));
+            let pstats = crate::persona_stats::generate_persona_stats(
+                seed_val,
+                id,
+                &traits,
+                final_physique.as_deref(),
+                crate::species::PlayableSpecies::Human,
+            );
+            e.insert((persona, PersonalityTraits(traits), RomancePref::default(), pstats));
             if !player_controlled && def.ai == AiKind::Neutral {
                 let mut purse = Wallet::default();
                 match def.id.as_str() {
@@ -1287,13 +1325,14 @@ impl Simulation {
             Option<&ItemKind>,
             Has<HostileAi>,
             (Option<&Mutations>, Option<&InnatePhysiques>, Has<CorpsePuppet>),
+            (Option<&Portrait>, Option<&Body>, Option<&crate::persona_stats::PersonaStats>, Option<&Cultivation>),
         )>();
         let reg = self.world.resource::<ContentRegistry>();
         let vision = self.world.resource::<PlayerVision>();
         let mut views: Vec<EntityView> = query
             .iter(&self.world)
             .map(
-                |(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind, hostile_ai, (mutations, physiques, is_puppet))| {
+                |(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind, hostile_ai, (mutations, physiques, is_puppet), (portrait_opt, body_opt, pstats_opt, cult_opt))| {
                     let mut sprite_tags: Vec<String> = mutations
                         .map(|m| {
                             m.0.iter()
@@ -1309,6 +1348,60 @@ impl Simulation {
                     if is_puppet {
                         sprite_tags.push("withered_tint".to_string());
                         sprite_tags.push("eye_tint".to_string());
+                    }
+                    if is_creature && !dead {
+                        if let Some(p) = portrait_opt {
+                            sprite_tags.push(format!("cloth_ramp_{}", p.cloth % 6));
+                        }
+                        if let Some(body) = body_opt {
+                            let is_humanoid = matches!(
+                                ckind.map(|k| k.0.as_str()),
+                                Some("wanderer" | "bandit" | "jackal_bandit" | "merchant" | "village_elder" | "jade_scholar" | "pill_peddler" | "shadow_broker" | "sect_elder" | "sect_disciple" | "palace_guard" | "corrupt_censor")
+                            ) || is_player;
+                            if is_humanoid {
+                                for part in &body.parts {
+                                    if part.condition == PartCondition::Severed {
+                                        if part.kind == "hand" {
+                                            sprite_tags.push("severed_arm".to_string());
+                                        }
+                                        continue;
+                                    }
+                                    if let Some(eq) = part.equipped
+                                        && let Ok(ik) = self.world.get::<ItemKind>(eq).ok_or(())
+                                    {
+                                        match ik.0.as_str() {
+                                            "silk_face_veil" => sprite_tags.push("mask_veil".to_string()),
+                                            "porcelain_fox_mask" => sprite_tags.push("mask_fox".to_string()),
+                                            "bamboo_hat" => sprite_tags.push("hat_bamboo".to_string()),
+                                            k if k.contains("jian") || k.contains("sword") => {
+                                                sprite_tags.push("wep_sword".to_string());
+                                            }
+                                            k if k.contains("dao") || k.contains("sabre") => {
+                                                sprite_tags.push("wep_sabre".to_string());
+                                            }
+                                            k if k.contains("spear") || k.contains("halberd") || k.contains("staff") => {
+                                                sprite_tags.push("wep_spear".to_string());
+                                            }
+                                            _ => {}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(c) = cult_opt {
+                            let ord = reg.realms.get(&c.realm).map_or(0, |r| r.order);
+                            if ord >= 11 {
+                                sprite_tags.push("aura_immortal".to_string());
+                            } else if ord >= 4 {
+                                sprite_tags.push("aura_golden".to_string());
+                            }
+                            if c.heart_demon >= 40 {
+                                sprite_tags.push("aura_demonic".to_string());
+                            }
+                        }
+                        if pstats_opt.is_some_and(|s| s.sanity <= 35) {
+                            sprite_tags.push("aura_mad".to_string());
+                        }
                     }
                     EntityView {
                         entity,

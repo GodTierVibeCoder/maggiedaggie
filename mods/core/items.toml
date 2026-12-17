@@ -1138,3 +1138,48 @@ weight = 2.0
 value = 120
 material = "bronze"
 on_use = { verb = "bolt on", message = "Gears whine cleanly as the extra bronze arm locks into your shoulder rack." }
+
+# --- V3.1 Veils, Masks & Bone-Sculpting ---------------------------------------
+
+[[item]]
+id = "silk_face_veil"
+name = "white silk face veil"
+sprite = "silk_face_veil"
+description = "A sheer moon-silk veil tied behind the ears. Conceals monstrous scars or unbearable beauty from mortal eyes."
+category = "armor"
+glyph = "\""
+palette_index = 23
+weight = 0.2
+value = 18
+material = "cloth"
+equip = "head"
+armor = 0
+durability = 30
+
+[[item]]
+id = "porcelain_fox_mask"
+name = "porcelain fox mask"
+sprite = "porcelain_fox_mask"
+description = "A lacquered spirit-fox half-mask with vermilion cheek strokes. Hides your visage completely in crowded markets."
+category = "armor"
+glyph = "&"
+palette_index = 31
+weight = 0.4
+value = 42
+material = "spirit_jade"
+equip = "head"
+armor = 1
+durability = 45
+
+[[item]]
+id = "jade_bone_sculpting_salve"
+name = "jade bone-sculpting salve"
+sprite = "jade_bone_sculpting_salve"
+description = "Cold marrow-mending paste used by Foundation+ cultivators during risky Bone-Sculpting rituals (+30% success odds)."
+category = "pill"
+grade = "spirit"
+glyph = "!"
+palette_index = 22
+weight = 0.2
+value = 95
+material = "spirit_fungus"

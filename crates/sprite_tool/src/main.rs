@@ -70,6 +70,7 @@ fn render(sprite: &TextSprite, palette: &[Rgb8]) -> RgbaImage {
 /// Contact sheet: every sprite scaled ×`scale` on the biome background, in a grid.
 fn preview(sprites: &[TextSprite], palette: &[Rgb8], background: Rgb8, scale: u32) -> RgbaImage {
     let max_dim = sprites.iter().map(|s| s.width.max(s.height)).max().unwrap_or(16);
+    let scale = if max_dim >= 48 { scale.min(2) } else { scale };
     let cell = max_dim * scale + 8;
     let cols = 8u32;
     let rows = (sprites.len() as u32).div_ceil(cols).max(1);
@@ -212,8 +213,8 @@ fn portrait_sheet(content: &sim_core::ContentRegistry, style: &sim_core::content
     use sim_core::content::IntRange;
     const COLS: u32 = 8;
     const ROWS: u32 = 4;
-    const SCALE: u32 = 4;
-    let cell = style.size * SCALE + 8;
+    let scale: u32 = if style.size >= 64 { 2 } else { 4 };
+    let cell = style.size * scale + 8;
     let bg = style.palette.get(12).copied().unwrap_or(Rgb8 { r: 40, g: 40, b: 50 });
     let mut sheet = RgbaImage::from_pixel(COLS * cell + 8, ROWS * cell + 8, Rgba([bg.r, bg.g, bg.b, 255]));
     let deviations = ["ghost_sight", "withered_flesh", "bronze_skin", "cracked_meridians"];
@@ -233,9 +234,9 @@ fn portrait_sheet(content: &sim_core::ContentRegistry, style: &sim_core::content
                     continue;
                 }
                 let px = Rgba([rgba[k], rgba[k + 1], rgba[k + 2], 255]);
-                for dy in 0..SCALE {
-                    for dx in 0..SCALE {
-                        sheet.put_pixel(ox + x * SCALE + dx, oy + y * SCALE + dy, px);
+                for dy in 0..scale {
+                    for dx in 0..scale {
+                        sheet.put_pixel(ox + x * scale + dx, oy + y * scale + dy, px);
                     }
                 }
             }

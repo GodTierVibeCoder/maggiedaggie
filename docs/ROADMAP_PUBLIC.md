@@ -4,9 +4,14 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Playable Right Now (Alpha V2.9)
+## Playable Right Now (Alpha V3.1)
 
-- **Corrupt Heavenly Court Bureaucracy, 24×24 Pixel-Art Overworld & Modular `.tscn` UI (New in V2.9)**:
+- **48×48 Pixel Art Overhaul, 96×96 18-Layer Portraits, Sleek Jade-Lacquer UI & `PersonaStats` (New in V3.1)**:
+  - **High-Craft `48×48` Pixel Art, `2×2` (`96×96`) Bosses & `48×72` Tall Structures**: All `137` sprites upgraded to 4-tone directional shading and selective colored outlines (`<120 KB` total PNG footprint), Y-sorted `2×2` bosses (*Corpse King*, *Elder Spirit Boar*, *Fallen Star Monarch*, *Astral Fiend*) and `48×72` *Shanmen* sect gates / Empyrean Palaces / Ancestral Tablets, 2.5D connected wall drop-shadows, grounded actor shadows, idle breathing motion, and `<110 ms` slash/hit-flash & floating damage popups.
+  - **`96×96` 18-Layer Heterochromia Portraits & Paperdoll Sync**: 18 ordered portrait layers with independent **Left/Right Iris Heterochromia**, synced `48×48` map actor garments/weapons/veils/masks (`cloth_ramp_<n>`, `silk_face_veil`, `porcelain_fox_mask`), fixed live portrait skin palette previews, and a synchronized Character & Paperdoll Studio.
+  - **Sleek Floating Jade-Lacquer UI**: Translucent obsidian-and-gold floating HUD cards leaving `85%+` open map, live `96×96` corner Cultivator Plaque, Mini-Atlas, color-tagged Chronicle feed, 8-slot technique hotbar, and `192×192` Status modal portrait.
+  - **`PersonaStats`, Double-Edged Beauty, Foundation+ Bone-Sculpting & `"Mad Daoist"` Psychosis**: 8-stat `PersonaStats` (`Beauty`, `Presence`, `Wit`, `Constitution`, `Willpower`, `Fortune`, `Hygiene`, `Sanity`), unmasked `-60..-100` mortal revulsion/price markups & `Unmask & Horrify`, veil mitigation, risky Foundation+ Bone-Sculpting (`jade_bone_sculpting_salve`), Immortal-Realm Beauty neutralization (+35 Sundering Dread), `SpiritSpring` cleansing, and `Sanity <= 35` Mad Daoist evasion + whisper logs.
+- **Corrupt Heavenly Court Bureaucracy, 24×24 Pixel-Art Overworld & Modular `.tscn` UI (V2.9)**:
   - **Corrupt Heavenly Court Bureaucracy & Imperial Censorate Audits (`]`)**: Ascended Court officials can rig lower-realm tribulations (bless clan heirs or orbital-smite mortal Nemeses), whitewash Jade Karmic Ledgers, fabricate bounties for Immortal Spirit Jade kickbacks, and smuggle jade or scriptures down Ancestral Incense Altars across `1:12–1:36` time-flow gaps—while managing `Corruption Evidence` and facing **Imperial Censorate** audits (bribe auditors, torch jade archives, frame rival officials, battle teleported Inquisitors, or advance to Rank-6 Censor to extort others). Start directly in Jade Cloud Lower Heaven via the **Newly Ascended Court Envoy** scenario or ascend organically from Mortal Peak.
   - **Complete 24×24 Pixel-Art Overworld & Landmark Banners (`Tab` / `>`)**: Every `80×50` terrain biome (`ow_plains`, bamboo forests, marshes, jade rivers, deep lakes, hills, cloud-piercing & snow peaks, spirit valleys, post roads), village, market town, *Shanmen* sect gate, stronghold, secret realm, procedural valley/vein/tomb/stele/ruin, Immortal palace, player *Dongfu* estate, and roving party renders in crisp palette-shaded `24×24` pixel art with toggleable landmark name banners.
   - **Modular Godot `.tscn` UI & Typed View-Model Bridge**: Split the Godot UI into clean `.tscn` scenes backed by typed `serde_json` view-models while keeping the release zip under `75 MB`.
@@ -51,11 +56,10 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Planned Next — V3 Pixel-Art Overhaul, Continental World, Legends, Empire, Body/Demon Paths & 4-Plane Heaven
+## Planned Next — Continental World, Legends, Empire, Body/Demon Paths & 4-Plane Heaven
 
-V1.0–V2.9 milestones are complete! Next up is the **V3 Expansion Roadmap**, kicking off **Pixel Art First (`V3.1`)** before rolling out the full living continent, *Dwarf Fortress* history, Mortal Empire, Rootless Body-Tempering, Playable Heart Demon, and 4-Plane Immortal Overworlds:
+V1.0–V3.1 milestones are complete! Next up on the **V3 Expansion Roadmap**:
 
-- **V3.1 — Pixel-Art First (`32×32` Sprites, `64×64` Portraits, 2.5D Autotiling, Paperdoll Gear & Combat VFX)**: Four-tone directional shading & selective colored outlines, Y-sorted `2×2` bosses & tall pagodas, connected walls/rivers, visible equipped gear/mounts/realm auras, and crisp turn-based slash/lightning VFX!
 - **V3.2 — Continental Overworld (`~220×140` Default), 6 Provinces & Seamless Edge-Walking**: Explore 6 climate provinces (Plains, Salt Desert, Frozen Peaks, Miasma Rainforest, Sundered Badlands, Eastern Sea & Islands), enter any random wilderness tile with hidden caves, walk seamlessly across local map borders (`[x,y]` → `[x+1,y]`), travel by Spirit-Skiff / mount / Teleport Array, and view the zoomable **World Atlas (`M`)**.
 - **V3.3 — *Dwarf Fortress* Live History Weaver, Legends Encyclopedia & Causal Ruins**: Watch `150–1,000` years of wars, sect falls, dynasties, and calamities unfold live during World Creation (with Pause & **Embark in This Era**), browse the **Legends Encyclopedia**, raid historical ruins bearing dead Patriarchs and `ItemHistory` provenance relics, and meet Turn-1 clans carrying ancestral feuds.
 - **V3.4 — Deep Sect Membership, Inner-Sect Politics, 5 Sect Scenarios & Quest / Reputation Engine (`J`)**: Join and climb any sect from Sweeper to Patriarch amid Peak rivalries, Elder Council votes, Law-Enforcement frames, political marriages, succession coups, and **5 new Sect Scenarios**—paired with a 4-stream **Quest Log & Reputation** system.

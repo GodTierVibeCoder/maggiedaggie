@@ -305,15 +305,16 @@ fn all_nine_scenarios_point_buy_and_11_layer_portrait_override_work() {
     let (spent, budget, _bd) = compute_destiny_points(&reg, &heavy_spec);
     assert!(spent >= 9 && budget == 12);
 
-    // 11-layer PortraitOverride reproduces identical composed Portrait pixels on spawn.
+    // 18-layer PortraitOverride reproduces identical composed Portrait pixels on spawn.
     let mut ovr = PortraitOverride {
-        slot_parts: vec![String::new(); 11],
+        slot_parts: vec![String::new(); 18],
         skin: Some(4),
         hair: Some(1),
         eyes: Some(2),
+        eyes_right: Some(5),
         cloth: Some(3),
     };
-    ovr.slot_parts[10] = "head_fox_ears".to_string();
+    ovr.slot_parts[17] = "head_fox_ears".to_string();
     let preview = preview_custom_rgba(
         &reg,
         99,
@@ -325,8 +326,9 @@ fn all_nine_scenarios_point_buy_and_11_layer_portrait_override_work() {
         Some(&ovr),
     )
     .expect("portrait preview composes cleanly");
-    assert_eq!(preview.0, 32);
-    assert_eq!(preview.1.len(), 32 * 32 * 4);
+    let expected_size = reg.portrait_style.as_ref().unwrap().size;
+    assert_eq!(preview.0, expected_size);
+    assert_eq!(preview.1.len(), (expected_size * expected_size * 4) as usize);
 
     let mut sim = Simulation::new(
         reg.clone(),

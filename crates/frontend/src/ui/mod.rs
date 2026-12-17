@@ -199,6 +199,9 @@ pub enum MenuCommand {
     OpenCourtCorruptionMenu,
     OpenCourtAuditMenu,
     CourtCorruptionAct(sim_core::immortal::CourtCorruptionAction),
+    SculptVisage,
+    UnmaskHorrify,
+    WashSpiritSpring,
     Close,
 }
 

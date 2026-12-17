@@ -486,11 +486,21 @@ pub fn spawn_child(world: &mut World, parent_a: Entity, parent_b: Entity, pos: G
                 (None, None) => 0,
             }
         };
+        let skin = pick_parent(pa.as_ref().map(|p| p.skin), pb.as_ref().map(|p| p.skin));
+        let hair = pick_parent(pa.as_ref().map(|p| p.hair), pb.as_ref().map(|p| p.hair));
+        let eyes = pick_parent(pa.as_ref().map(|p| p.eyes), pb.as_ref().map(|p| p.eyes));
+        drop(pick_parent);
+        let eyes_right = match (pa.as_ref().and_then(|p| p.eyes_right), pb.as_ref().and_then(|p| p.eyes_right)) {
+            (Some(x), Some(y)) => Some(if rng.chance(50) { x } else { y }),
+            (Some(x), None) | (None, Some(x)) => if rng.chance(50) { Some(x) } else { None },
+            (None, None) => None,
+        };
         Portrait {
             parts,
-            skin: pick_parent(pa.as_ref().map(|p| p.skin), pb.as_ref().map(|p| p.skin)),
-            hair: pick_parent(pa.as_ref().map(|p| p.hair), pb.as_ref().map(|p| p.hair)),
-            eyes: pick_parent(pa.as_ref().map(|p| p.eyes), pb.as_ref().map(|p| p.eyes)),
+            skin,
+            hair,
+            eyes,
+            eyes_right,
             cloth: rng.below(cloth_n) as u8,
         }
     };
@@ -571,6 +581,14 @@ pub fn spawn_child(world: &mut World, parent_a: Entity, parent_b: Entity, pos: G
         .get::<Faction>(parent_a)
         .map_or_else(|| def.faction.clone(), |f| f.0.clone());
     let leader_id = world.get::<StableId>(parent_a).map_or(0, |s| s.0);
+    let world_seed = world.resource::<crate::rng::WorldSeed>().0;
+    let pstats = crate::persona_stats::generate_persona_stats(
+        world_seed,
+        id,
+        &chosen_traits,
+        inherited_physiques.first().map(|s| s.as_str()),
+        crate::species::PlayableSpecies::Human,
+    );
     let mut e = world.spawn((
         (
             id,
@@ -590,6 +608,7 @@ pub fn spawn_child(world: &mut World, parent_a: Entity, parent_b: Entity, pos: G
         (body, Inventory { items: Vec::new(), capacity: def.carry_capacity }, Wallet::default(), persona, portrait),
         (PersonalityTraits(chosen_traits), RomancePref::default(), Companion { leader: leader_id }, crate::skills::LearnedSkills::default()),
     ));
+    e.insert(pstats);
     if let Some(root) = root {
         e.insert(SpiritRoot(root));
     }

@@ -941,6 +941,8 @@ pub struct Portrait {
     pub skin: u8,
     pub hair: u8,
     pub eyes: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eyes_right: Option<u8>,
     pub cloth: u8,
 }
 

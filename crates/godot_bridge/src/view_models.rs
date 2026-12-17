@@ -9,6 +9,23 @@ pub struct HudVm {
     pub help: String,
     pub info: String,
     pub log_lines: Vec<String>,
+    pub name: String,
+    pub realm_stage: String,
+    pub hp: i32,
+    pub hp_max: i32,
+    pub qi: i32,
+    pub qi_max: i32,
+    pub progress: u32,
+    pub progress_max: u32,
+    pub wallet_text: String,
+    pub location_text: String,
+    pub day_text: String,
+    pub beauty_text: String,
+    pub sanity: u8,
+    pub sanity_label: String,
+    pub hygiene: u8,
+    pub hygiene_label: String,
+    pub hotbar: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

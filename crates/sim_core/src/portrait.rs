@@ -13,7 +13,7 @@ use crate::species::PlayableSpecies;
 use bevy_ecs::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// Explicit per-slot and color-ramp overrides chosen in the 11-layer Character Portrait Creator.
+/// Explicit per-slot and color-ramp overrides chosen in the 18-layer Character Portrait Creator.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PortraitOverride {
     /// Part IDs ordered by [`PortraitSlot::GENERATED`] (empty string keeps generated default).
@@ -25,6 +25,8 @@ pub struct PortraitOverride {
     pub hair: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eyes: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eyes_right: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cloth: Option<u8>,
 }
@@ -84,11 +86,19 @@ pub fn generate(reg: &ContentRegistry, persona: Persona, rng: &mut SimRng) -> Op
     }
     let human_skins = style.human_skin_count.unwrap_or(style.skin_tones.len()).min(style.skin_tones.len()).max(1);
     let pick = |rng: &mut SimRng, n: usize| rng.below(n.max(1) as u32) as u8;
+    let eyes = pick(rng, style.eye_colors.len());
+    let eyes_right = if style.eye_colors.len() > 1 && rng.chance(8) {
+        let right = pick(rng, style.eye_colors.len());
+        (right != eyes).then_some(right)
+    } else {
+        None
+    };
     Some(Portrait {
         parts,
         skin: pick(rng, human_skins),
         hair: pick(rng, style.hair_colors.len()),
-        eyes: pick(rng, style.eye_colors.len()),
+        eyes,
+        eyes_right,
         cloth: pick(rng, style.cloth_colors.len()),
     })
 }
@@ -107,6 +117,10 @@ fn role_slot(style: &PortraitStyleDef, portrait: &Portrait, persona: Option<Pers
         'W' => style.eye_white,
         'M' => style.lips,
         'E' => *style.eye_colors.get(portrait.eyes as usize).or(style.eye_colors.first())?,
+        'e' => *style
+            .eye_colors
+            .get(portrait.eyes_right.unwrap_or(portrait.eyes) as usize)
+            .or(style.eye_colors.first())?,
         'S' => skin?[0],
         's' => skin?[1],
         'H' => skin?[2],
@@ -266,6 +280,9 @@ pub fn build_custom_portrait(
         if let Some(e) = o.eyes {
             portrait.eyes = e % style.eye_colors.len().max(1) as u8;
         }
+        if let Some(er) = o.eyes_right {
+            portrait.eyes_right = Some(er % style.eye_colors.len().max(1) as u8);
+        }
         if let Some(c) = o.cloth {
             portrait.cloth = c % style.cloth_colors.len().max(1) as u8;
         }
@@ -303,9 +320,10 @@ pub fn preview_custom_rgba(
     let mutations = Vec::new();
     let img = compose(reg, &portrait, Some(persona), &mutations)?;
     let colors: &[Rgb8] = reg
-        .palettes
-        .get(crate::content::REFERENCE_PALETTE)
-        .map(|p| p.colors.as_slice())
+        .portrait_style
+        .as_ref()
+        .map(|s| s.palette.as_slice())
+        .or_else(|| reg.palettes.get(crate::content::REFERENCE_PALETTE).map(|p| p.colors.as_slice()))
         .or_else(|| reg.biomes.values().next().map(|b| b.palette.as_slice()))?;
     Some((img.size, img.to_rgba(colors)))
 }

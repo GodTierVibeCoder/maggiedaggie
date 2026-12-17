@@ -530,6 +530,17 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             }
             items.push(MenuItem::new("Explore (auto)", MenuCommand::Act(Action::Explore)));
             items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
+            items.push(MenuItem::new("Wash at Spirit Spring / Water", MenuCommand::WashSpiritSpring));
+            if let Some(p) = player {
+                if sim_core::persona_stats::is_foundation_or_higher(game.sim.world(), p) {
+                    items.push(MenuItem::new("Sculpt Bone Visage (4 Qi)", MenuCommand::SculptVisage));
+                }
+                if let Some(ps) = game.sim.world().get::<sim_core::persona_stats::PersonaStats>(p)
+                    && (ps.beauty <= -60 || ps.sculpt_botches > 0)
+                {
+                    items.push(MenuItem::new("Unmask & Horrify Foes", MenuCommand::UnmaskHorrify));
+                }
+            }
             if let Some(p) = player {
                 items.extend(usable_tile_techniques(game, p, pos, None));
             }
@@ -2141,6 +2152,27 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             Err(e) => ui.info = vec![e],
         },
         MenuCommand::ToggleSpeciesForm => match game.sim.toggle_species_form() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::SculptVisage => match game.sim.sculpt_bone_visage() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::UnmaskHorrify => match game.sim.unmask_horrify() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::WashSpiritSpring => match game.sim.wash_in_spirit_spring() {
             Ok(msg) => {
                 game.revision += 1;
                 ui.reset_with_info(vec![msg]);

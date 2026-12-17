@@ -391,6 +391,40 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
             } else {
                 lines.push(("Armed gear & pouch: ???".to_string(), dim));
             }
+            if let Some(ps) = profile.persona_stats {
+                if (known & KNOW_TRAITS) != 0 || profile.is_player {
+                    lines.push((
+                        format!(
+                            "Visage: {}   Hygiene: {}/100 ({})",
+                            sim_core::persona_stats::beauty_label(&ps, profile.face_veiled, profile.immortal_visage),
+                            ps.hygiene,
+                            sim_core::persona_stats::hygiene_label(ps.hygiene)
+                        ),
+                        if ps.beauty <= -60 && !profile.face_veiled && !profile.immortal_visage { danger } else { text },
+                    ));
+                    lines.push((
+                        format!(
+                            "Presence {}   Wit {}   Constitution {}   Willpower {}   Fortune {}",
+                            ps.presence, ps.wit, ps.constitution, ps.willpower, ps.fortune
+                        ),
+                        text,
+                    ));
+                    lines.push((
+                        format!(
+                            "Sanity: {}/100 [{}]{}",
+                            ps.sanity,
+                            sim_core::persona_stats::sanity_label(ps.sanity),
+                            if ps.sanity <= 35 { "  (+12..18% Mad Daoist Evasion)" } else { "" }
+                        ),
+                        if ps.sanity <= 35 { danger } else { text },
+                    ));
+                    if ps.sculpt_botches > 0 {
+                        lines.push((format!("Bone-Sculpt Scars: {} botch(es)", ps.sculpt_botches), danger));
+                    }
+                } else {
+                    lines.push(("Visage & Psyche: ??? (converse or Probe to read their bearing)".to_string(), dim));
+                }
+            }
             lines.push((format!("Allegiance: {}", profile.faction.replace('_', " ")), dim));
             let clan = game.sim.clan();
             if !clan.name.is_empty() && profile.is_player {

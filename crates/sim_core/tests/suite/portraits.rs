@@ -79,7 +79,7 @@ fn malformed_portrait_parts_are_rejected() {
     }
     sources.push((
         "bad.toml".into(),
-        "[[portrait_part]]\nid = \"bad_eyes\"\nslot = \"eyes\"\nx = 31\ny = 0\npixels = '''\nKK\nK\nZ.\n'''\n".into(),
+        "[[portrait_part]]\nid = \"bad_eyes\"\nslot = \"eyes\"\nx = 127\ny = 0\npixels = '''\nKK\nK\nZ.\n'''\n".into(),
     ));
     let refs: Vec<(&str, &str)> = sources.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
     let errors = sim_core::load_sources(&refs).unwrap_err().to_string();

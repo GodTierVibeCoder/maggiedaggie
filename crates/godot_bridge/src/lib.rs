@@ -191,17 +191,24 @@ fn dict_i64(spec: &Dictionary, key: &str, default: i64) -> i64 {
 
 fn portrait_slot_label(slot: PortraitSlot) -> &'static str {
     match slot {
+        PortraitSlot::Aura => "Qi Aura Backdrop",
         PortraitSlot::Body => "Body & Shoulders",
+        PortraitSlot::Neck => "Collar & Robes",
         PortraitSlot::HairBack => "Back Hair",
+        PortraitSlot::Ears => "Ears & Audio",
         PortraitSlot::Face => "Face Contour",
-        PortraitSlot::Eyes => "Eyes",
-        PortraitSlot::Brows => "Eyebrows",
-        PortraitSlot::Nose => "Nose",
+        PortraitSlot::FaceShade => "Cheekbone Shading",
+        PortraitSlot::Blush => "Blush & Freckles",
         PortraitSlot::Mouth => "Mouth",
+        PortraitSlot::Nose => "Nose",
+        PortraitSlot::Sclera => "Sclera & Catchlight",
+        PortraitSlot::Eyes => "Irises (L/R)",
+        PortraitSlot::Lashes => "Eyelashes",
+        PortraitSlot::Brows => "Eyebrows",
         PortraitSlot::Beard => "Facial Hair",
-        PortraitSlot::Mark => "Marks & Sigils",
+        PortraitSlot::Mark => "Marks & Scars",
         PortraitSlot::HairFront => "Front Hair",
-        PortraitSlot::Headwear => "Headwear & Ears",
+        PortraitSlot::Headwear => "Headwear & Veils",
         PortraitSlot::Overlay => "Overlay",
     }
 }
@@ -257,16 +264,18 @@ fn spec_from_dict(spec: &Dictionary) -> CharacterSpec {
     let skin = color_opt("portrait_skin");
     let hair = color_opt("portrait_hair");
     let eyes = color_opt("portrait_eyes");
+    let eyes_right = color_opt("portrait_eyes_right");
     let cloth = color_opt("portrait_cloth");
     let portrait_override = if slot_parts.iter().all(|s| s.is_empty())
         && skin.is_none()
         && hair.is_none()
         && eyes.is_none()
+        && eyes_right.is_none()
         && cloth.is_none()
     {
         None
     } else {
-        Some(PortraitOverride { slot_parts, skin, hair, eyes, cloth })
+        Some(PortraitOverride { slot_parts, skin, hair, eyes, eyes_right, cloth })
     };
 
     CharacterSpec {
@@ -281,6 +290,7 @@ fn spec_from_dict(spec: &Dictionary) -> CharacterSpec {
         species,
         scenario,
         portrait_override,
+        persona_override: None,
         unbound_sandbox,
         tutorial,
     }
@@ -532,13 +542,27 @@ impl XianluSim {
         d.set("portrait_slots", slots_arr);
 
         let mut cc = Dictionary::new();
+        let mut swatches = Dictionary::new();
         if let Some(style) = reg.portrait_style.as_ref() {
             cc.set("skin", style.skin_tones.len() as i64);
             cc.set("hair", style.hair_colors.len() as i64);
             cc.set("eyes", style.eye_colors.len() as i64);
             cc.set("cloth", style.cloth_colors.len() as i64);
+            let slot_col = |idx: u8| {
+                let c = style.palette.get(idx as usize).copied().unwrap_or(sim_core::content::Rgb8 { r: 200, g: 200, b: 200 });
+                Color::from_rgba8(c.r, c.g, c.b, 255)
+            };
+            let skin_sw: Vec<Color> = style.skin_tones.iter().map(|r| slot_col(r[0])).collect();
+            let hair_sw: Vec<Color> = style.hair_colors.iter().map(|r| slot_col(r[0])).collect();
+            let eye_sw: Vec<Color> = style.eye_colors.iter().map(|&idx| slot_col(idx)).collect();
+            let cloth_sw: Vec<Color> = style.cloth_colors.iter().map(|r| slot_col(r[0])).collect();
+            swatches.set("skin", PackedColorArray::from(skin_sw.as_slice()));
+            swatches.set("hair", PackedColorArray::from(hair_sw.as_slice()));
+            swatches.set("eyes", PackedColorArray::from(eye_sw.as_slice()));
+            swatches.set("cloth", PackedColorArray::from(cloth_sw.as_slice()));
         }
         d.set("color_counts", cc);
+        d.set("color_swatches", swatches);
         d
     }
 
@@ -580,6 +604,175 @@ impl XianluSim {
             d.set("size", size as i64);
             d.set("rgba", PackedByteArray::from(rgba.as_slice()));
         }
+        let base_stats = sim_core::persona_stats::generate_persona_stats(
+            world_seed,
+            sim_core::components::StableId(1),
+            &cspec.traits,
+            cspec.physique.as_deref(),
+            resolved_species,
+        );
+        let pstats = sim_core::persona_stats::apply_character_override(
+            base_stats,
+            cspec.persona_override.as_ref(),
+            cspec.unbound_sandbox,
+        );
+        let beauty_lock = if cspec.unbound_sandbox { "Sandbox" } else { "Locked Early" };
+        let pline = format!(
+            "Beauty {:+} ({}) · Pres {} · Wit {} · Con {} · Will {} · Fort {} · San {}",
+            pstats.beauty, beauty_lock, pstats.presence, pstats.wit,
+            pstats.constitution, pstats.willpower, pstats.fortune, pstats.sanity
+        );
+        d.set("persona_line", GString::from(pline.as_str()));
+        d
+    }
+
+    #[func]
+    fn preview_character_actor(&self, spec: Dictionary) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(pre) = self.preloaded.as_ref() else { return d };
+        let reg = &pre.content;
+        let cspec = spec_from_dict(&spec);
+        let world_seed = dict_i64(&spec, "seed", 1).max(1) as u64;
+        let portrait_seed = cspec.portrait_seed.unwrap_or(1);
+        let sex = cspec.sex.unwrap_or(Sex::Male);
+        let age = cspec.age.unwrap_or(19);
+        let (resolved_species, template) = sim_core::scenarios::resolve_species_and_template(reg, Some(&cspec));
+        let sprite_key = reg
+            .creatures
+            .get(template)
+            .and_then(|c| c.sprite.as_deref())
+            .unwrap_or(match resolved_species {
+                PlayableSpecies::Human => "wanderer",
+                PlayableSpecies::SpiritBeast => "player_yao_beast",
+                PlayableSpecies::SwordSpirit => "player_sword_spirit",
+                PlayableSpecies::YinGhost => "player_jiangshi",
+                PlayableSpecies::PlantSpirit => "player_plant_spirit",
+                PlayableSpecies::BronzeAutomaton => "player_automaton",
+            });
+        let persona = sim_core::components::Persona { sex, age: age.max(1) };
+        let portrait = sim_core::portrait::build_custom_portrait(
+            reg,
+            world_seed,
+            portrait_seed,
+            persona,
+            resolved_species,
+            cspec.portrait_override.as_ref(),
+        );
+        let mut tags = Vec::new();
+        if let Some(p) = portrait {
+            tags.push(format!("cloth_ramp_{}", p.cloth % 6));
+        }
+        if matches!(cspec.background.as_deref(), Some("fallen_clan" | "imperial_guard" | "wanderer" | "river_wanderer"))
+            || resolved_species == PlayableSpecies::Human
+        {
+            tags.push("wep_sword".to_string());
+        }
+        let Some((w, h, idx_rgba)) = pre.sprites.index_rgba(sprite_key, &tags) else {
+            return d;
+        };
+        let Some(ref_pal) = reg.palettes.get(REFERENCE_PALETTE) else {
+            return d;
+        };
+        let mut out_rgba = vec![0u8; (w * h * 4) as usize];
+        for (i, ch) in idx_rgba.as_chunks::<4>().0.iter().enumerate() {
+            if ch[3] == 0 {
+                continue;
+            }
+            let slot = (ch[0] as usize).min(ref_pal.colors.len().saturating_sub(1));
+            let c = ref_pal.colors[slot];
+            let k = i * 4;
+            out_rgba[k] = c.r;
+            out_rgba[k + 1] = c.g;
+            out_rgba[k + 2] = c.b;
+            out_rgba[k + 3] = 255;
+        }
+        d.set("width", w as i64);
+        d.set("height", h as i64);
+        d.set("rgba", PackedByteArray::from(out_rgba.as_slice()));
+        d
+    }
+
+    #[func]
+    fn player_portrait_rgba(&mut self) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(fe) = self.fe.as_mut() else { return d };
+        let Some(p) = fe.game.sim.player() else { return d };
+        let Some(img) = fe.game.sim.portrait_image(p) else { return d };
+        let Some(style) = fe.game.sim.content().portrait_style.as_ref() else { return d };
+        let rgba = img.to_rgba(&style.palette);
+        d.set("size", img.size as i64);
+        d.set("rgba", PackedByteArray::from(rgba.as_slice()));
+        d
+    }
+
+    #[func]
+    fn minimap_rgba(&mut self) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(fe) = self.fe.as_mut() else { return d };
+        let views = fe.game.sim.entity_views();
+        let sim = &fe.game.sim;
+        let map = sim.tile_map();
+        let (w, h) = (map.width(), map.height());
+        let in_ow = sim.in_overworld_map();
+        let ow_grid = in_ow.then(|| &sim.world_state().grid);
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let pos = GridPos::new(x, y);
+                let idx = ((y * w + x) * 4) as usize;
+                let c: [u8; 4] = if !sim.is_explored(pos) {
+                    [10, 13, 20, 220]
+                } else if let Some(grid) = ow_grid {
+                    match grid.get(x, y).tile_code() {
+                        13 | 14 => [40, 108, 128, 255],
+                        16 | 17 => [110, 120, 138, 255],
+                        19 => [156, 128, 84, 255],
+                        _ => [46, 86, 64, 255],
+                    }
+                } else {
+                    match map.get(pos) {
+                        Tile::Wall => [72, 82, 98, 255],
+                        Tile::StairsDown => [212, 168, 72, 255],
+                        Tile::StairsUp => [116, 212, 192, 255],
+                        Tile::Floor => [28, 36, 48, 255],
+                    }
+                };
+                rgba[idx..idx + 4].copy_from_slice(&c);
+            }
+        }
+        for v in &views {
+            if v.dead || (!v.visible && !v.is_player) {
+                continue;
+            }
+            if v.pos.x < 0 || v.pos.x >= w || v.pos.y < 0 || v.pos.y >= h {
+                continue;
+            }
+            let color: Option<[u8; 4]> = if v.is_player {
+                Some([127, 232, 240, 255])
+            } else if v.is_creature && v.hostile {
+                Some([224, 92, 84, 255])
+            } else if v.is_creature {
+                Some([238, 198, 92, 255])
+            } else {
+                None
+            };
+            if let Some(col) = color {
+                let rad = if v.is_player { 1 } else { 0 };
+                for dy in -rad..=rad {
+                    for dx in -rad..=rad {
+                        let px = v.pos.x + dx;
+                        let py = v.pos.y + dy;
+                        if px >= 0 && px < w && py >= 0 && py < h {
+                            let idx = ((py * w + px) * 4) as usize;
+                            rgba[idx..idx + 4].copy_from_slice(&col);
+                        }
+                    }
+                }
+            }
+        }
+        d.set("width", w as i64);
+        d.set("height", h as i64);
+        d.set("rgba", PackedByteArray::from(rgba.as_slice()));
         d
     }
 
@@ -1078,12 +1271,73 @@ impl XianluSim {
             return GString::from("{}");
         };
         let s = fe.hud_snapshot();
+        let views = fe.game.sim.entity_views();
+        let player_v = views.iter().find(|v| v.is_player).cloned();
+        let time = fe.game.sim.time();
+        let day_text = format!("Day {} · {} (T{})", time.day(), time.time_of_day().label(), time.ticks);
+        let location_text = format!(
+            "{} ({}) · F{}/{}",
+            fe.game.sim.zone_name(),
+            fe.game.sim.biome().name,
+            fe.game.sim.current_floor() + 1,
+            fe.game.sim.floor_count()
+        );
+        let (mut name, mut realm_stage, mut wallet_text, mut beauty_text, mut sanity_label, mut hygiene_label) =
+            (String::new(), String::new(), String::from("0c"), String::new(), String::from("Lucid"), String::from("Clean"));
+        let (mut hp, mut hp_max, mut qi, mut qi_max, mut progress, mut progress_max) = (0, 0, 0, 0, 0u32, 1u32);
+        let (mut sanity, mut hygiene) = (90u8, 85u8);
+        let mut hotbar = Vec::new();
+        if let Some(pv) = player_v {
+            name = pv.name;
+            let (chp, mhp) = pv.health.unwrap_or((0, 0));
+            hp = chp;
+            hp_max = mhp;
+            if let Some(c) = fe.game.sim.cultivation(pv.entity) {
+                realm_stage = c.stage_label;
+                qi = c.qi;
+                qi_max = c.max_qi;
+                progress = c.progress;
+                progress_max = c.progress_required.max(1);
+                for t in c.techniques.into_iter().take(8) {
+                    hotbar.push(format!("{} [{}]", t.slot + 1, t.name));
+                }
+            }
+            if let Some(w) = fe.game.sim.wallet(pv.entity) {
+                wallet_text = w.short_label();
+            }
+            if let Some(ps) = fe.game.sim.world().get::<sim_core::persona_stats::PersonaStats>(pv.entity).copied() {
+                let veiled = sim_core::persona_stats::is_face_veiled(fe.game.sim.world(), pv.entity);
+                let imm = sim_core::persona_stats::is_immortal_tier(fe.game.sim.world(), pv.entity);
+                beauty_text = sim_core::persona_stats::beauty_label(&ps, veiled, imm);
+                sanity = ps.sanity;
+                sanity_label = sim_core::persona_stats::sanity_label(ps.sanity).to_string();
+                hygiene = ps.hygiene;
+                hygiene_label = sim_core::persona_stats::hygiene_label(ps.hygiene).to_string();
+            }
+        }
         let vm = HudVm {
             status: s.status,
             status_danger: s.status_danger,
             help: s.help,
             info: s.info,
             log_lines: s.log_lines,
+            name,
+            realm_stage,
+            hp,
+            hp_max,
+            qi,
+            qi_max,
+            progress,
+            progress_max,
+            wallet_text,
+            location_text,
+            day_text,
+            beauty_text,
+            sanity,
+            sanity_label,
+            hygiene,
+            hygiene_label,
+            hotbar,
         };
         GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
     }
