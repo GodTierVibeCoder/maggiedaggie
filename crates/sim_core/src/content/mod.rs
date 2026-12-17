@@ -281,6 +281,7 @@ impl_content_def!(FactionDef, "faction");
 impl_content_def!(WorldDef, "world");
 impl_content_def!(OfficeDef, "office");
 impl_content_def!(SiteAnchorDef, "site anchor");
+impl_content_def!(ScenarioDef, "scenario");
 
 impl ContentRegistry {
     /// Realms from lowest to highest `order`.
@@ -426,6 +427,7 @@ impl ContentLoader {
         insert_defs(&mut reg.worlds, file.world, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.offices, file.office, origin, &mut reg.overrides, &mut self.errors);
         insert_defs(&mut reg.site_anchors, file.site_anchor, origin, &mut reg.overrides, &mut self.errors);
+        insert_defs(&mut reg.scenarios, file.scenario, origin, &mut reg.overrides, &mut self.errors);
     }
 
     /// Validate cross-references and invariants, returning the registry or every problem found.

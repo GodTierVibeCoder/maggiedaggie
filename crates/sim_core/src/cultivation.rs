@@ -416,6 +416,10 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
         let (limb_spd, limb_acc) = crate::meridians::limb_penalties(world, e);
         mods.speed += limb_spd;
         mods.accuracy += limb_acc;
+        let (sp_hp, sp_spd, _sp_dmg, sp_acc, _sp_arm) = crate::species::stat_modifiers_for(world, e);
+        mods.max_hp += sp_hp;
+        mods.speed += sp_spd;
+        mods.accuracy += sp_acc;
         (
             (def.max_hp + mods.max_hp).max(1),
             (def.speed + mods.speed).max(10),
@@ -826,6 +830,17 @@ fn meditation_rates(world: &World, actor: Entity) -> Option<(i32, u32, i32, Opti
         qi_gain = (qi_gain + fs_qi).max(1);
         if fs_pct != 0 {
             progress_gain = (((progress_gain as i32 * (100 + fs_pct)).max(50) as u32) + 50) / 100;
+        }
+        if let Some(st) = world.get::<crate::species::NonHumanState>(actor) {
+            if st.species == crate::species::PlayableSpecies::PlantSpirit && st.rooted {
+                progress_gain = (progress_gain * 140 + 50) / 100;
+            } else if st.species == crate::species::PlayableSpecies::YinGhost {
+                let floor = world.resource::<crate::dungeon::Dungeon>().floor;
+                let tod = world.resource::<crate::systems::GameTime>().time_of_day();
+                if floor > 0 || matches!(tod, crate::systems::TimeOfDay::Night | crate::systems::TimeOfDay::Dusk) {
+                    progress_gain = (progress_gain * 135 + 50) / 100;
+                }
+            }
         }
     }
     Some((qi_gain, progress_gain, realm.meditation_hp_regen, cult.method.clone(), method.map(|m| m.element)))
@@ -1907,6 +1922,9 @@ pub fn handle_technique(world: &mut World, actor: Entity, slot: u8, target: Grid
         }
     };
     record_technique_practice(world, actor, &tech.id, tech.dao.as_deref(), base_t_xp, base_d_xp);
+    if is_player {
+        crate::tutorial::mark_step(world, crate::tutorial::BIT_COMBAT_TECH);
+    }
 }
 
 /// Fire a technique from a single-use talisman for 0 qi (automatically picks nearest visible hostile or leap cell).

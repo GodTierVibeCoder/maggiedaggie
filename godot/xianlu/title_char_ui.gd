@@ -25,8 +25,17 @@ var char_title_lbl: Label
 var char_portrait_frame: PanelContainer
 var char_portrait_tex: TextureRect
 var _char_portrait_cache := []
+var char_destiny_lbl: Label
 var char_summary_panel: PanelContainer
 var char_summary_lbl: Label
+var char_tab_origin_btn: Button
+var char_tab_portrait_btn: Button
+var char_origin_vbox: VBoxContainer
+var char_portrait_vbox: VBoxContainer
+var char_scenario_opt: OptionButton
+var char_species_opt: OptionButton
+var char_sandbox_chk: CheckBox
+var char_tutorial_chk: CheckBox
 var char_name_edit: LineEdit
 var char_sex_opt: OptionButton
 var char_age_lbl: Label
@@ -44,15 +53,26 @@ var char_roll_face_btn: Button
 var char_roll_all_btn: Button
 var char_roll_name_btn: Button
 var char_roll_seed_btn: Button
+var char_reset_portrait_btn: Button
 var char_back_btn: Button
 var char_start_btn: Button
 var char_all_buttons: Array[Button] = []
 var char_all_labels: Array[Label] = []
+var char_all_checks: Array[CheckBox] = []
 
 var char_options_data: Dictionary = {}
 var char_age := 19
 var char_portrait_seed := 1
 var char_world_seed := 42
+var char_portrait_part_idx: Array[int] = []
+var char_portrait_slot_lbls: Array[Label] = []
+var char_color_idx: Dictionary = {"skin": -1, "hair": -1, "eyes": -1, "cloth": -1}
+var char_color_lbls: Dictionary = {}
+var _char_syncing := false
+var _last_eval: Dictionary = {}
+var _col_text := Color.WHITE
+var _col_hi := Color.GOLD
+var _col_danger := Color.INDIAN_RED
 
 var _theme
 var _callbacks := {}
@@ -134,43 +154,43 @@ func _build_title_screen(ui_layer: CanvasLayer) -> void:
 
 
 func _build_char_create_screen(ui_layer: CanvasLayer) -> void:
-	char_panel = _theme.make_panel(18)
+	char_panel = _theme.make_panel(16)
 	char_panel.visible = false
-	char_panel.anchor_left = 0.08
-	char_panel.anchor_right = 0.92
-	char_panel.anchor_top = 0.06
-	char_panel.anchor_bottom = 0.94
+	char_panel.anchor_left = 0.06
+	char_panel.anchor_right = 0.94
+	char_panel.anchor_top = 0.04
+	char_panel.anchor_bottom = 0.96
 	ui_layer.add_child(char_panel)
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root_vbox.add_theme_constant_override("separation", 12)
+	root_vbox.add_theme_constant_override("separation", 8)
 	char_panel.add_child(root_vbox)
 
-	char_title_lbl = _theme.make_label(24)
+	char_title_lbl = _theme.make_label(22)
 	char_title_lbl.text = "Establish Your Path — Character Creation"
 	root_vbox.add_child(char_title_lbl)
 
 	var cols := HBoxContainer.new()
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cols.add_theme_constant_override("separation", 20)
+	cols.add_theme_constant_override("separation", 18)
 	root_vbox.add_child(cols)
 
-	# Left column: 32x32 portrait preview + reroll + dynamic summary
+	# Left column: 32x32 portrait preview + reroll + destiny points + dynamic summary
 	var left_col := VBoxContainer.new()
 	left_col.custom_minimum_size = Vector2(280, 0)
-	left_col.add_theme_constant_override("separation", 8)
+	left_col.add_theme_constant_override("separation", 6)
 	cols.add_child(left_col)
 
 	var pcenter := CenterContainer.new()
 	left_col.add_child(pcenter)
 	char_portrait_frame = _theme.make_panel(6)
-	char_portrait_frame.custom_minimum_size = Vector2(204, 204)
+	char_portrait_frame.custom_minimum_size = Vector2(180, 180)
 	pcenter.add_child(char_portrait_frame)
 	char_portrait_tex = TextureRect.new()
 	char_portrait_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	char_portrait_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	char_portrait_tex.custom_minimum_size = Vector2(192, 192)
+	char_portrait_tex.custom_minimum_size = Vector2(168, 168)
 	char_portrait_frame.add_child(char_portrait_tex)
 
 	var face_btns := HBoxContainer.new()
@@ -190,6 +210,11 @@ func _build_char_create_screen(ui_layer: CanvasLayer) -> void:
 	face_btns.add_child(char_roll_all_btn)
 	char_all_buttons.append(char_roll_all_btn)
 
+	char_destiny_lbl = _theme.make_label(14)
+	char_destiny_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	char_destiny_lbl.text = "Destiny Points: 0 / 12"
+	left_col.add_child(char_destiny_lbl)
+
 	char_summary_panel = _theme.make_panel(10)
 	char_summary_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_col.add_child(char_summary_panel)
@@ -197,21 +222,79 @@ func _build_char_create_screen(ui_layer: CanvasLayer) -> void:
 	sum_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sum_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	char_summary_panel.add_child(sum_scroll)
-	char_summary_lbl = _theme.make_label(13)
+	char_summary_lbl = _theme.make_label(12)
 	char_summary_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sum_scroll.add_child(char_summary_lbl)
 
-	# Right column: customization controls
+	# Right column: tabbed Origin & Destiny / 11-Layer Portrait Studio
+	var right_col := VBoxContainer.new()
+	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_col.add_theme_constant_override("separation", 6)
+	cols.add_child(right_col)
+
+	var tab_bar := HBoxContainer.new()
+	tab_bar.add_theme_constant_override("separation", 8)
+	right_col.add_child(tab_bar)
+	char_tab_origin_btn = _theme.make_button("Origin, Species & Destiny", 13, true)
+	char_tab_origin_btn.pressed.connect(func() -> void: _set_char_tab(false))
+	tab_bar.add_child(char_tab_origin_btn)
+	char_all_buttons.append(char_tab_origin_btn)
+	char_tab_portrait_btn = _theme.make_button("Portrait Studio (11 Layers & Colors)", 13, false)
+	char_tab_portrait_btn.pressed.connect(func() -> void: _set_char_tab(true))
+	tab_bar.add_child(char_tab_portrait_btn)
+	char_all_buttons.append(char_tab_portrait_btn)
+
 	var right_scroll := ScrollContainer.new()
 	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	cols.add_child(right_scroll)
+	right_col.add_child(right_scroll)
 
-	var form := VBoxContainer.new()
-	form.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	form.add_theme_constant_override("separation", 8)
-	right_scroll.add_child(form)
+	var right_stack := VBoxContainer.new()
+	right_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_scroll.add_child(right_stack)
+
+	char_origin_vbox = VBoxContainer.new()
+	char_origin_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	char_origin_vbox.add_theme_constant_override("separation", 5)
+	right_stack.add_child(char_origin_vbox)
+
+	char_portrait_vbox = VBoxContainer.new()
+	char_portrait_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	char_portrait_vbox.add_theme_constant_override("separation", 4)
+	char_portrait_vbox.visible = false
+	right_stack.add_child(char_portrait_vbox)
+
+	var form := char_origin_vbox
+
+	var scen_row := _make_form_row(form, "Scenario:")
+	char_scenario_opt = OptionButton.new()
+	char_scenario_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	char_scenario_opt.item_selected.connect(func(_i: int) -> void: _on_scenario_selected())
+	scen_row.add_child(char_scenario_opt)
+
+	var sp_row := _make_form_row(form, "Species:")
+	char_species_opt = OptionButton.new()
+	char_species_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	char_species_opt.item_selected.connect(func(_i: int) -> void: update_char_preview())
+	sp_row.add_child(char_species_opt)
+
+	var opt_row := _make_form_row(form, "Play Rules:")
+	char_sandbox_chk = CheckBox.new()
+	char_sandbox_chk.text = "Unbound Sandbox (bypass budget/species lock)"
+	char_sandbox_chk.toggled.connect(func(_on: bool) -> void:
+		_sync_species_lock()
+		update_char_preview()
+	)
+	opt_row.add_child(char_sandbox_chk)
+	char_all_checks.append(char_sandbox_chk)
+	char_tutorial_chk = CheckBox.new()
+	char_tutorial_chk.text = "Guided Village Tutorial"
+	char_tutorial_chk.button_pressed = true
+	char_tutorial_chk.toggled.connect(func(_on: bool) -> void: update_char_preview())
+	opt_row.add_child(char_tutorial_chk)
+	char_all_checks.append(char_tutorial_chk)
 
 	var name_row := _make_form_row(form, "Name:")
 	char_name_edit = LineEdit.new()
@@ -230,7 +313,7 @@ func _build_char_create_screen(ui_layer: CanvasLayer) -> void:
 
 	var sex_row := _make_form_row(form, "Sex & Age:")
 	char_sex_opt = OptionButton.new()
-	char_sex_opt.custom_minimum_size = Vector2(150, 0)
+	char_sex_opt.custom_minimum_size = Vector2(140, 0)
 	char_sex_opt.add_item("Male", 0)
 	char_sex_opt.add_item("Female", 1)
 	char_sex_opt.item_selected.connect(func(_i: int) -> void: update_char_preview())
@@ -262,13 +345,13 @@ func _build_char_create_screen(ui_layer: CanvasLayer) -> void:
 	var bg_row := _make_form_row(form, "Origin:")
 	char_bg_opt = OptionButton.new()
 	char_bg_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	char_bg_opt.item_selected.connect(func(_i: int) -> void: _update_char_summary())
+	char_bg_opt.item_selected.connect(func(_i: int) -> void: update_char_preview())
 	bg_row.add_child(char_bg_opt)
 
 	var root_row := _make_form_row(form, "Spirit Root:")
 	char_root_opt = OptionButton.new()
 	char_root_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	char_root_opt.item_selected.connect(func(_i: int) -> void: _update_char_summary())
+	char_root_opt.item_selected.connect(func(_i: int) -> void: update_char_preview())
 	root_row.add_child(char_root_opt)
 
 	var t1_row := _make_form_row(form, "Trait 1:")
@@ -276,14 +359,14 @@ func _build_char_create_screen(ui_layer: CanvasLayer) -> void:
 	char_trait1_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	char_trait1_opt.item_selected.connect(func(_i: int) -> void:
 		_refresh_trait2_choices()
-		_update_char_summary()
+		update_char_preview()
 	)
 	t1_row.add_child(char_trait1_opt)
 
 	var t2_row := _make_form_row(form, "Trait 2:")
 	char_trait2_opt = OptionButton.new()
 	char_trait2_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	char_trait2_opt.item_selected.connect(func(_i: int) -> void: _update_char_summary())
+	char_trait2_opt.item_selected.connect(func(_i: int) -> void: update_char_preview())
 	t2_row.add_child(char_trait2_opt)
 
 	var phys_row := _make_form_row(form, "Physique:")
@@ -292,21 +375,20 @@ func _build_char_create_screen(ui_layer: CanvasLayer) -> void:
 	char_phys_opt.item_selected.connect(func(_i: int) -> void: update_char_preview())
 	phys_row.add_child(char_phys_opt)
 
-	var mode_row := _make_form_row(form, "Mode:")
+	var mode_row := _make_form_row(form, "Mode & Fate:")
 	char_mode_opt = OptionButton.new()
 	char_mode_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	char_mode_opt.add_item("Wandering Cultivator (Protagonist)", 0)
-	char_mode_opt.add_item("Found a Sect (Colony Mode)", 1)
-	char_mode_opt.item_selected.connect(func(_i: int) -> void: _update_char_summary())
+	char_mode_opt.add_item("Wandering Cultivator", 0)
+	char_mode_opt.add_item("Found a Sect (Colony)", 1)
+	char_mode_opt.item_selected.connect(func(_i: int) -> void: update_char_preview())
 	mode_row.add_child(char_mode_opt)
 
-	var death_row := _make_form_row(form, "Fate Rules:")
 	char_death_opt = OptionButton.new()
 	char_death_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	char_death_opt.add_item("Checkpoint & Clan Lineage (Reversible)", 0)
-	char_death_opt.add_item("Permadeath (Unforgiving Ironman)", 1)
-	char_death_opt.item_selected.connect(func(_i: int) -> void: _update_char_summary())
-	death_row.add_child(char_death_opt)
+	char_death_opt.add_item("Lineage Save (Checkpoint)", 0)
+	char_death_opt.add_item("Permadeath (Ironman)", 1)
+	char_death_opt.item_selected.connect(func(_i: int) -> void: update_char_preview())
+	mode_row.add_child(char_death_opt)
 
 	var seed_row := _make_form_row(form, "World Seed:")
 	char_seed_edit = LineEdit.new()
@@ -337,6 +419,120 @@ func _build_char_create_screen(ui_layer: CanvasLayer) -> void:
 	char_all_buttons.append(char_start_btn)
 
 
+func _set_char_tab(portrait_mode: bool) -> void:
+	char_origin_vbox.visible = not portrait_mode
+	char_portrait_vbox.visible = portrait_mode
+	char_tab_origin_btn.disabled = not portrait_mode
+	char_tab_portrait_btn.disabled = portrait_mode
+
+
+func _rebuild_portrait_studio() -> void:
+	for c in char_portrait_vbox.get_children():
+		c.queue_free()
+	char_portrait_part_idx.clear()
+	char_portrait_slot_lbls.clear()
+	char_color_lbls.clear()
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	char_portrait_vbox.add_child(top)
+	var intro: Label = _theme.make_label(13)
+	intro.text = "Customize every pixel-art portrait layer & ramp (0 = Auto seed roll):"
+	intro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(intro)
+	char_all_labels.append(intro)
+	char_reset_portrait_btn = _theme.make_button("Reset Layers", 12, false)
+	char_reset_portrait_btn.pressed.connect(_reset_portrait_layers)
+	top.add_child(char_reset_portrait_btn)
+	char_all_buttons.append(char_reset_portrait_btn)
+
+	var slots: Array = char_options_data.get("portrait_slots", [])
+	for idx in slots.size():
+		char_portrait_part_idx.append(0)
+		var slot_dict: Dictionary = slots[idx]
+		var parts: Array = slot_dict.get("parts", [])
+		var row := _make_form_row(char_portrait_vbox, "%s:" % str(slot_dict.get("slot", "Layer")))
+		var prev_b: Button = _theme.make_button("<", 12, false)
+		prev_b.pressed.connect(func() -> void: _step_portrait_slot(idx, -1))
+		row.add_child(prev_b)
+		char_all_buttons.append(prev_b)
+
+		var val_lbl: Label = _theme.make_label(13)
+		val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		val_lbl.text = "(Auto)" if parts.is_empty() else str(parts[0].name)
+		row.add_child(val_lbl)
+		char_portrait_slot_lbls.append(val_lbl)
+		char_all_labels.append(val_lbl)
+
+		var next_b: Button = _theme.make_button(">", 12, false)
+		next_b.pressed.connect(func() -> void: _step_portrait_slot(idx, 1))
+		row.add_child(next_b)
+		char_all_buttons.append(next_b)
+
+	var counts: Dictionary = char_options_data.get("color_counts", {})
+	for pair in [["skin", "Skin / Tone"], ["hair", "Hair Color"], ["eyes", "Eye Color"], ["cloth", "Clothing"]]:
+		var key: String = pair[0]
+		var caption: String = pair[1]
+		var total: int = int(counts.get(key, 0))
+		var row := _make_form_row(char_portrait_vbox, "%s:" % caption)
+		var prev_b: Button = _theme.make_button("<", 12, false)
+		prev_b.pressed.connect(func() -> void: _step_color_ramp(key, -1, total))
+		row.add_child(prev_b)
+		char_all_buttons.append(prev_b)
+
+		var clbl: Label = _theme.make_label(13)
+		clbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		clbl.text = "(Auto)"
+		row.add_child(clbl)
+		char_color_lbls[key] = clbl
+		char_all_labels.append(clbl)
+
+		var next_b: Button = _theme.make_button(">", 12, false)
+		next_b.pressed.connect(func() -> void: _step_color_ramp(key, 1, total))
+		row.add_child(next_b)
+		char_all_buttons.append(next_b)
+
+
+func _reset_portrait_layers() -> void:
+	for i in char_portrait_part_idx.size():
+		char_portrait_part_idx[i] = 0
+		if i < char_portrait_slot_lbls.size():
+			char_portrait_slot_lbls[i].text = "(Auto)"
+	for k in ["skin", "hair", "eyes", "cloth"]:
+		char_color_idx[k] = -1
+		if char_color_lbls.has(k):
+			char_color_lbls[k].text = "(Auto)"
+	update_char_preview()
+
+
+func _step_portrait_slot(slot_i: int, delta: int) -> void:
+	var slots: Array = char_options_data.get("portrait_slots", [])
+	if slot_i < 0 or slot_i >= slots.size():
+		return
+	var parts: Array = slots[slot_i].get("parts", [])
+	if parts.is_empty():
+		return
+	var cur := char_portrait_part_idx[slot_i]
+	var nxt := posmod(cur + delta, parts.size())
+	char_portrait_part_idx[slot_i] = nxt
+	char_portrait_slot_lbls[slot_i].text = str(parts[nxt].name)
+	update_char_preview()
+
+
+func _step_color_ramp(key: String, delta: int, total: int) -> void:
+	if total <= 0:
+		return
+	var cur: int = int(char_color_idx.get(key, -1))
+	var choices := total + 1
+	var nxt := posmod((cur + 1) + delta, choices) - 1
+	char_color_idx[key] = nxt
+	if char_color_lbls.has(key):
+		char_color_lbls[key].text = "(Auto)" if nxt < 0 else "Palette #%d / %d" % [nxt + 1, total]
+	update_char_preview()
+
+
 func _make_form_row(parent: VBoxContainer, caption: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -353,6 +549,15 @@ func populate_options() -> void:
 	if sim == null:
 		return
 	char_options_data = sim.character_options()
+
+	char_scenario_opt.clear()
+	for sc in char_options_data.get("scenarios", []):
+		char_scenario_opt.add_item("[%s] %s (%d pts)" % [str(sc.difficulty), str(sc.name), int(sc.destiny_points)])
+
+	char_species_opt.clear()
+	for sp in char_options_data.get("species", []):
+		char_species_opt.add_item(str(sp.name))
+
 	char_bg_opt.clear()
 	for bg in char_options_data.get("backgrounds", []):
 		char_bg_opt.add_item(str(bg.name))
@@ -374,6 +579,43 @@ func populate_options() -> void:
 		char_phys_opt.add_item("%s (%s)" % [str(p.name), str(p.kind).capitalize()])
 
 	_refresh_trait2_choices()
+	_rebuild_portrait_studio()
+	_on_scenario_selected()
+
+
+func _select_opt_by_id(opt: OptionButton, list: Array, target_id: String, offset: int = 0) -> void:
+	if target_id == "":
+		return
+	for i in list.size():
+		if str(list[i].id) == target_id and i + offset < opt.item_count:
+			opt.selected = i + offset
+			return
+
+
+func _on_scenario_selected() -> void:
+	if _char_syncing:
+		return
+	_char_syncing = true
+	var scenarios: Array = char_options_data.get("scenarios", [])
+	if char_scenario_opt.selected >= 0 and char_scenario_opt.selected < scenarios.size():
+		var sc: Dictionary = scenarios[char_scenario_opt.selected]
+		var sp_id := str(sc.get("species", "human"))
+		_select_opt_by_id(char_species_opt, char_options_data.get("species", []), sp_id)
+		char_tutorial_chk.button_pressed = bool(sc.get("tutorial", false))
+	_char_syncing = false
+	_sync_species_lock()
+	update_char_preview()
+
+
+func _sync_species_lock() -> void:
+	var scenarios: Array = char_options_data.get("scenarios", [])
+	var locked := false
+	if not char_sandbox_chk.button_pressed and char_scenario_opt.selected >= 0 and char_scenario_opt.selected < scenarios.size():
+		var locked_sp := str(scenarios[char_scenario_opt.selected].get("locked_species", ""))
+		if locked_sp != "":
+			_select_opt_by_id(char_species_opt, char_options_data.get("species", []), locked_sp)
+			locked = true
+	char_species_opt.disabled = locked
 
 
 func _refresh_trait2_choices() -> void:
@@ -423,6 +665,14 @@ func show_title() -> Dictionary:
 func open_char_create(sect_mode: bool, default_permadeath: bool) -> void:
 	title_backdrop.visible = false
 	char_panel.visible = true
+	_set_char_tab(false)
+	var scenarios: Array = char_options_data.get("scenarios", [])
+	if sect_mode:
+		_select_opt_by_id(char_scenario_opt, scenarios, "sect_outer_disciple")
+		_on_scenario_selected()
+	elif scenarios.size() > 0:
+		_select_opt_by_id(char_scenario_opt, scenarios, "lone_wanderer")
+		_on_scenario_selected()
 	char_mode_opt.selected = 1 if sect_mode else 0
 	char_death_opt.selected = 1 if default_permadeath else 0
 	if sect_mode and char_bg_opt.item_count >= 6:
@@ -476,15 +726,81 @@ func _selected_physique_id() -> String:
 	return "random"
 
 
+func _collect_char_spec() -> Dictionary:
+	var wseed := maxi(1, int(char_seed_edit.text)) if char_seed_edit.text.is_valid_int() else char_world_seed
+	var scenarios: Array = char_options_data.get("scenarios", [])
+	var sc_id := str(scenarios[char_scenario_opt.selected].id) if char_scenario_opt.selected >= 0 and char_scenario_opt.selected < scenarios.size() else ""
+	var species_list: Array = char_options_data.get("species", [])
+	var sp_id := str(species_list[char_species_opt.selected].id) if char_species_opt.selected >= 0 and char_species_opt.selected < species_list.size() else "human"
+	var bgs: Array = char_options_data.get("backgrounds", [])
+	var bg_id := str(bgs[char_bg_opt.selected].id) if char_bg_opt.selected >= 0 and char_bg_opt.selected < bgs.size() else ""
+	var roots: Array = char_options_data.get("spirit_roots", [])
+	var root_id := str(roots[char_root_opt.selected - 1].id) if char_root_opt.selected > 0 and char_root_opt.selected - 1 < roots.size() else ""
+
+	var selected_traits: PackedStringArray = PackedStringArray()
+	var traits: Array = char_options_data.get("traits", [])
+	if char_trait1_opt.selected > 0 and char_trait1_opt.selected - 1 < traits.size():
+		selected_traits.append(str(traits[char_trait1_opt.selected - 1].id))
+	if char_trait2_opt.selected > 0:
+		var t2_meta := str(char_trait2_opt.get_item_metadata(char_trait2_opt.selected))
+		if t2_meta != "":
+			selected_traits.append(t2_meta)
+
+	var slots: Array = char_options_data.get("portrait_slots", [])
+	var part_ids: PackedStringArray = PackedStringArray()
+	for i in slots.size():
+		var parts: Array = slots[i].get("parts", [])
+		var sel := char_portrait_part_idx[i] if i < char_portrait_part_idx.size() else 0
+		if sel >= 0 and sel < parts.size():
+			part_ids.append(str(parts[sel].id))
+		else:
+			part_ids.append("")
+
+	return {
+		"seed": wseed,
+		"scenario": sc_id,
+		"species": sp_id,
+		"unbound_sandbox": char_sandbox_chk.button_pressed,
+		"tutorial": char_tutorial_chk.button_pressed,
+		"name": char_name_edit.text.strip_edges(),
+		"sex": "female" if char_sex_opt.selected == 1 else "male",
+		"age": char_age,
+		"background": bg_id,
+		"spirit_root": root_id,
+		"traits": ",".join(selected_traits),
+		"physique": _selected_physique_id(),
+		"portrait_seed": char_portrait_seed,
+		"portrait_parts": ",".join(part_ids),
+		"portrait_skin": int(char_color_idx.get("skin", -1)),
+		"portrait_hair": int(char_color_idx.get("hair", -1)),
+		"portrait_eyes": int(char_color_idx.get("eyes", -1)),
+		"portrait_cloth": int(char_color_idx.get("cloth", -1)),
+		"sect_mode": char_mode_opt.selected == 1,
+		"permadeath": char_death_opt.selected == 1,
+	}
+
+
 func update_char_preview() -> void:
+	if _char_syncing:
+		return
 	char_age_lbl.text = "Age %d" % char_age
 	if sim != null:
-		var sex_s := "female" if char_sex_opt.selected == 1 else "male"
-		var wseed := maxi(1, int(char_seed_edit.text)) if char_seed_edit.text.is_valid_int() else char_world_seed
-		var p: Dictionary = sim.preview_character_portrait(wseed, char_portrait_seed, sex_s, char_age, _selected_physique_id())
-		var psize := int(p.get("size", 0))
-		var rgba: PackedByteArray = p.get("rgba", PackedByteArray())
+		var spec := _collect_char_spec()
+		_last_eval = sim.evaluate_character_spec(spec)
+		var psize := int(_last_eval.get("size", 0))
+		var rgba: PackedByteArray = _last_eval.get("rgba", PackedByteArray())
 		_theme.update_rgba_texture(char_portrait_tex, _char_portrait_cache, psize, psize, rgba)
+		var spent := int(_last_eval.get("spent", 0))
+		var budget := int(_last_eval.get("budget", 12))
+		var over := bool(_last_eval.get("over_budget", false))
+		if char_sandbox_chk.button_pressed:
+			char_destiny_lbl.text = "Destiny Points: %d (Unbound Sandbox)" % spent
+		elif over:
+			char_destiny_lbl.text = "Destiny Points: %d / %d  [OVER BUDGET]" % [spent, budget]
+		else:
+			char_destiny_lbl.text = "Destiny Points: %d / %d" % [spent, budget]
+		char_destiny_lbl.add_theme_color_override("font_color", _col_danger if over else _col_hi)
+		char_start_btn.disabled = over
 	_update_char_summary()
 
 
@@ -494,21 +810,33 @@ func _update_char_summary() -> void:
 	lines.append("Name: %s" % (cname if cname != "" else "(Random Jianghu Name)"))
 	lines.append("Sex: %s, %d years" % ["Female" if char_sex_opt.selected == 1 else "Male", char_age])
 
+	var scenarios: Array = char_options_data.get("scenarios", [])
+	if char_scenario_opt.selected >= 0 and char_scenario_opt.selected < scenarios.size():
+		var sc: Dictionary = scenarios[char_scenario_opt.selected]
+		lines.append("Scenario: [%s] %s" % [str(sc.difficulty), str(sc.name)])
+		lines.append("  %s" % str(sc.description))
+
+	var species_list: Array = char_options_data.get("species", [])
+	if char_species_opt.selected >= 0 and char_species_opt.selected < species_list.size():
+		var sp: Dictionary = species_list[char_species_opt.selected]
+		lines.append("Species: %s" % str(sp.name))
+		lines.append("  %s" % str(sp.description))
+
+	var bd := str(_last_eval.get("breakdown", ""))
+	if bd != "":
+		lines.append("Destiny Cost: %s" % bd)
+
 	var bgs: Array = char_options_data.get("backgrounds", [])
 	if char_bg_opt.selected >= 0 and char_bg_opt.selected < bgs.size():
 		var bg: Dictionary = bgs[char_bg_opt.selected]
-		lines.append("")
-		lines.append("Origin: %s" % str(bg.name))
-		lines.append("  %s" % str(bg.description))
+		lines.append("Origin: %s — %s" % [str(bg.name), str(bg.description)])
 
-	lines.append("")
 	var roots: Array = char_options_data.get("spirit_roots", [])
 	if char_root_opt.selected <= 0 or char_root_opt.selected - 1 >= roots.size():
 		lines.append("Spirit Root: Random weighted destiny")
 	else:
 		var r: Dictionary = roots[char_root_opt.selected - 1]
 		lines.append("Spirit Root: %s (%d%% speed)" % [str(r.name), int(r.progress_percent)])
-		lines.append("  %s" % str(r.description))
 
 	var t_names: PackedStringArray = []
 	var traits: Array = char_options_data.get("traits", [])
@@ -548,34 +876,7 @@ func _on_title_continue() -> void:
 func _on_begin_cultivation() -> void:
 	if sim == null:
 		return
-	var wseed := maxi(1, int(char_seed_edit.text)) if char_seed_edit.text.is_valid_int() else char_world_seed
-	var bgs: Array = char_options_data.get("backgrounds", [])
-	var bg_id := str(bgs[char_bg_opt.selected].id) if char_bg_opt.selected >= 0 and char_bg_opt.selected < bgs.size() else ""
-	var roots: Array = char_options_data.get("spirit_roots", [])
-	var root_id := str(roots[char_root_opt.selected - 1].id) if char_root_opt.selected > 0 and char_root_opt.selected - 1 < roots.size() else ""
-
-	var selected_traits: PackedStringArray = PackedStringArray()
-	var traits: Array = char_options_data.get("traits", [])
-	if char_trait1_opt.selected > 0 and char_trait1_opt.selected - 1 < traits.size():
-		selected_traits.append(str(traits[char_trait1_opt.selected - 1].id))
-	if char_trait2_opt.selected > 0:
-		var t2_meta := str(char_trait2_opt.get_item_metadata(char_trait2_opt.selected))
-		if t2_meta != "":
-			selected_traits.append(t2_meta)
-
-	var spec := {
-		"seed": wseed,
-		"name": char_name_edit.text.strip_edges(),
-		"sex": "female" if char_sex_opt.selected == 1 else "male",
-		"age": char_age,
-		"background": bg_id,
-		"spirit_root": root_id,
-		"traits": ",".join(selected_traits),
-		"physique": _selected_physique_id(),
-		"portrait_seed": char_portrait_seed,
-		"sect_mode": char_mode_opt.selected == 1,
-		"permadeath": char_death_opt.selected == 1,
-	}
+	var spec := _collect_char_spec()
 	var err := sim.start_custom_game(mods_dir, spec)
 	if err != "":
 		char_summary_lbl.text = "Could not start world:\n%s" % err
@@ -584,6 +885,8 @@ func _on_begin_cultivation() -> void:
 
 
 func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, dim_col: Color) -> void:
+	_col_text = text_col
+	_col_hi = hi_col
 	title_backdrop.color = bg_col
 	_theme.set_panel_bg(title_panel, panel_col, hi_col)
 	title_heading.add_theme_color_override("font_color", hi_col)
@@ -606,7 +909,12 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 	_theme.set_panel_bg(char_summary_panel, panel_col, dim_col)
 	char_title_lbl.add_theme_color_override("font_color", hi_col)
 	char_summary_lbl.add_theme_color_override("font_color", text_col)
+	if char_destiny_lbl != null:
+		var over := bool(_last_eval.get("over_budget", false))
+		char_destiny_lbl.add_theme_color_override("font_color", _col_danger if over else hi_col)
 	for l in char_all_labels:
 		l.add_theme_color_override("font_color", text_col)
+	for ck in char_all_checks:
+		ck.add_theme_color_override("font_color", text_col)
 	for b in char_all_buttons:
 		_theme.restyle_button(b, bg_col, panel_col, hi_col, text_col, dim_col, b == char_start_btn)

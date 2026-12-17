@@ -9,7 +9,25 @@ use crate::components::{Mutations, Persona, Portrait, Sex, StableId};
 use crate::content::{ContentRegistry, PortraitPartDef, PortraitSlot, PortraitStyleDef, Rgb8, SexFilter};
 use crate::rng::{SimRng, splitmix64, streams};
 use crate::sim::Simulation;
+use crate::species::PlayableSpecies;
 use bevy_ecs::prelude::*;
+use serde::{Deserialize, Serialize};
+
+/// Explicit per-slot and color-ramp overrides chosen in the 11-layer Character Portrait Creator.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct PortraitOverride {
+    /// Part IDs ordered by [`PortraitSlot::GENERATED`] (empty string keeps generated default).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slot_parts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skin: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hair: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eyes: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloth: Option<u8>,
+}
 
 /// A composed portrait: `size * size` palette slots (`None` = transparent), row-major.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,10 +82,11 @@ pub fn generate(reg: &ContentRegistry, persona: Persona, rng: &mut SimRng) -> Op
             parts.push(part.id.clone());
         }
     }
+    let human_skins = style.human_skin_count.unwrap_or(style.skin_tones.len()).min(style.skin_tones.len()).max(1);
     let pick = |rng: &mut SimRng, n: usize| rng.below(n.max(1) as u32) as u8;
     Some(Portrait {
         parts,
-        skin: pick(rng, style.skin_tones.len()),
+        skin: pick(rng, human_skins),
         hair: pick(rng, style.hair_colors.len()),
         eyes: pick(rng, style.eye_colors.len()),
         cloth: pick(rng, style.cloth_colors.len()),
@@ -177,6 +196,84 @@ pub fn roll_physique(reg: &ContentRegistry, rng: &mut SimRng) -> Option<String> 
     rng.pick_weighted(&options, |p| p.weight).map(|p| p.id.clone())
 }
 
+/// Build a deterministic 11-layer portrait with optional species styling and explicit creator overrides.
+pub fn build_custom_portrait(
+    reg: &ContentRegistry,
+    world_seed: u64,
+    portrait_seed: u64,
+    persona: Persona,
+    species: PlayableSpecies,
+    ovr: Option<&PortraitOverride>,
+) -> Option<Portrait> {
+    let style = reg.portrait_style.as_ref()?;
+    let mut rng = SimRng::derive(world_seed ^ splitmix64(portrait_seed), 0x4348_4152);
+    let mut portrait = generate(reg, persona, &mut rng)?;
+
+    let mut set_slot_part = |slot: PortraitSlot, part_id: &str| {
+        if reg.portrait_parts.get(part_id).is_some_and(|p| p.slot == slot)
+            && let Some(idx) = PortraitSlot::GENERATED.iter().position(|&s| s == slot)
+            && idx < portrait.parts.len()
+        {
+            portrait.parts[idx] = part_id.to_string();
+        }
+    };
+
+    match species {
+        PlayableSpecies::Human => {}
+        PlayableSpecies::SpiritBeast => {
+            set_slot_part(PortraitSlot::Headwear, "head_fox_ears");
+        }
+        PlayableSpecies::SwordSpirit => {
+            if style.skin_tones.len() >= 7 {
+                portrait.skin = 6;
+            }
+            set_slot_part(PortraitSlot::Mark, "mark_sword_sigil");
+        }
+        PlayableSpecies::YinGhost => {
+            if style.skin_tones.len() >= 4 {
+                portrait.skin = 3;
+            }
+            set_slot_part(PortraitSlot::Mark, "mark_jiangshi_talisman");
+        }
+        PlayableSpecies::PlantSpirit => {
+            if style.skin_tones.len() >= 5 {
+                portrait.skin = 4;
+            }
+            set_slot_part(PortraitSlot::Headwear, "head_lotus_crown");
+        }
+        PlayableSpecies::BronzeAutomaton => {
+            if style.skin_tones.len() >= 6 {
+                portrait.skin = 5;
+            }
+            set_slot_part(PortraitSlot::Headwear, "head_bronze_visor");
+        }
+    }
+
+    if let Some(o) = ovr {
+        for (idx, part_id) in o.slot_parts.iter().enumerate() {
+            if !part_id.is_empty()
+                && let Some(&slot) = PortraitSlot::GENERATED.get(idx)
+            {
+                set_slot_part(slot, part_id);
+            }
+        }
+        if let Some(s) = o.skin {
+            portrait.skin = s % style.skin_tones.len().max(1) as u8;
+        }
+        if let Some(h) = o.hair {
+            portrait.hair = h % style.hair_colors.len().max(1) as u8;
+        }
+        if let Some(e) = o.eyes {
+            portrait.eyes = e % style.eye_colors.len().max(1) as u8;
+        }
+        if let Some(c) = o.cloth {
+            portrait.cloth = c % style.cloth_colors.len().max(1) as u8;
+        }
+    }
+
+    Some(portrait)
+}
+
 /// Preview a character creation portrait (`(size, rgba)`) matching the exact stream used on spawn.
 pub fn preview_rgba(
     reg: &ContentRegistry,
@@ -186,15 +283,24 @@ pub fn preview_rgba(
     age: u32,
     physique: Option<&str>,
 ) -> Option<(u32, Vec<u8>)> {
-    let mut rng = SimRng::derive(world_seed ^ splitmix64(portrait_seed), 0x4348_4152);
+    preview_custom_rgba(reg, world_seed, portrait_seed, sex, age, physique, PlayableSpecies::Human, None)
+}
+
+/// Preview a 11-layer custom/non-human portrait (`(size, rgba)`).
+pub fn preview_custom_rgba(
+    reg: &ContentRegistry,
+    world_seed: u64,
+    portrait_seed: u64,
+    sex: Sex,
+    age: u32,
+    physique: Option<&str>,
+    species: PlayableSpecies,
+    ovr: Option<&PortraitOverride>,
+) -> Option<(u32, Vec<u8>)> {
     let persona = Persona { sex, age: age.max(1) };
-    let portrait = generate(reg, persona, &mut rng)?;
-    let mut mutations = Vec::new();
-    if let Some(tag) = physique.and_then(|id| reg.physiques.get(id)).and_then(|p| p.sprite_tag.as_ref()) {
-        // Physique sprite_tags are applied visually alongside portrait overlays if any match.
-        let _ = tag;
-        mutations = Vec::new();
-    }
+    let portrait = build_custom_portrait(reg, world_seed, portrait_seed, persona, species, ovr)?;
+    let _ = physique;
+    let mutations = Vec::new();
     let img = compose(reg, &portrait, Some(persona), &mutations)?;
     let colors: &[Rgb8] = reg
         .palettes

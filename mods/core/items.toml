@@ -1094,3 +1094,47 @@ weight = 0.7
 value = 110
 material = "cloth"
 deploys_formation = "hermit_illusion_veil"
+
+[[item]]
+id = "veil_cloak_talisman"
+name = "misty aura-veiling cloak"
+sprite = "veil_cloak_talisman"
+description = "A woven bamboo-silk cowl embroidered with suppression runes that mask a non-human cultivator inside orthodox towns."
+category = "armor"
+grade = "mortal"
+equip = "head"
+glyph = "["
+palette_index = 30
+weight = 0.5
+value = 45
+armor = 1
+material = "cloth"
+
+[[item]]
+id = "huaxing_veil_pill"
+name = "form-masking huaxing pill"
+sprite = "qi_gathering_pill"
+description = "Condenses a transient human mirage around a spirit-beast, ghost, or flora spirit for 120 turns."
+category = "pill"
+grade = "spirit"
+glyph = "!"
+palette_index = 29
+weight = 0.1
+value = 55
+material = "spirit_fungus"
+pill_toxicity = 2
+on_use = { verb = "swallow", qi = 8, message = "Warm qi weaves a passable human visage around your true form." }
+
+[[item]]
+id = "bronze_auxiliary_arm"
+name = "auxiliary bronze war-arm"
+sprite = "prosthetic_limb"
+description = "An ancient modular sect appendage. A Bronze Automaton can bolt this onto its chassis for another hand and weapon mount."
+category = "tool"
+grade = "spirit"
+glyph = "/"
+palette_index = 29
+weight = 2.0
+value = 120
+material = "bronze"
+on_use = { verb = "bolt on", message = "Gears whine cleanly as the extra bronze arm locks into your shoulder rack." }

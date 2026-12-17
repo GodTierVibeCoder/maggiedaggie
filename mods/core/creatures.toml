@@ -623,3 +623,124 @@ techniques = ["sword_qi"]
 equipment = [{ item = "spirit_iron_jian" }, { item = "padded_robe" }]
 inventory = [{ item = "spirit_stone", chance = 85 }, { item = "blank_jade_slip", chance = 30 }]
 insight = 12
+
+[[creature]]
+id = "playable_spirit_beast"
+name = "mountain yao cub"
+sprite = "player_yao_beast"
+description = "An enlightened forest spirit-beast forging a Yaodan toward human transformation."
+glyph = "@"
+palette_index = 29
+max_hp = 24
+speed = 110
+damage = [2, 5]
+accuracy = 82
+sight_radius = 11
+faction = "jianghu"
+ai = "none"
+body = "spirit_beast_body"
+age = [40, 120]
+name_pool = "jianghu_person"
+carry_capacity = 42.0
+equipment = []
+inventory = [{ item = "beast_core" }, { item = "lingzhi" }]
+realm = "mortal"
+method = "rustic_breathing"
+techniques = ["iron_palm"]
+
+[[creature]]
+id = "playable_sword_spirit"
+name = "awakened sword spirit"
+sprite = "player_sword_spirit"
+description = "An ancient relic sword awakened with a sentient Qi Ling soul, devouring metals and choosing wielders."
+glyph = "@"
+palette_index = 30
+max_hp = 22
+speed = 115
+damage = [3, 5]
+accuracy = 86
+sight_radius = 10
+faction = "jianghu"
+ai = "none"
+body = "sword_spirit_body"
+age = [80, 300]
+name_pool = "jianghu_person"
+carry_capacity = 30.0
+equipment = []
+inventory = [{ item = "spirit_iron_ore" }, { item = "sword_qi_scroll" }]
+realm = "mortal"
+method = "azure_cloud_sutra"
+techniques = ["sword_qi"]
+
+[[creature]]
+id = "playable_jiangshi"
+name = "awakened yin jiangshi"
+sprite = "player_jiangshi"
+description = "A centuries-dead corpse roused by moonlight Yin qi, wary of midday sun and hungry for intact flesh."
+glyph = "@"
+palette_index = 30
+max_hp = 28
+speed = 92
+damage = [2, 5]
+accuracy = 80
+sight_radius = 10
+faction = "jianghu"
+ai = "none"
+body = "jiangshi_body"
+age = [120, 400]
+name_pool = "jianghu_person"
+carry_capacity = 45.0
+equipment = [{ item = "padded_robe" }]
+inventory = [{ item = "minor_healing_pill" }, { item = "cloud_step_talisman" }]
+realm = "mortal"
+method = "weeping_jade_sutra"
+techniques = ["iron_palm"]
+
+[[creature]]
+id = "playable_plant_spirit"
+name = "shrine lotus spirit"
+sprite = "player_plant_spirit"
+description = "An ancient mountain shrine flora spirit nourished by root-veins, morning dew, and incense prayers."
+glyph = "@"
+palette_index = 20
+max_hp = 24
+speed = 100
+damage = [1, 3]
+accuracy = 80
+sight_radius = 10
+faction = "jianghu"
+ai = "none"
+body = "plant_spirit_body"
+age = [60, 220]
+name_pool = "jianghu_person"
+carry_capacity = 36.0
+equipment = []
+inventory = [{ item = "lingzhi" }, { item = "water_gourd" }, { item = "renewal_scroll" }]
+realm = "mortal"
+method = "rustic_breathing"
+techniques = ["iron_palm"]
+
+[[creature]]
+id = "playable_automaton"
+name = "sundered bronze automaton"
+sprite = "player_automaton"
+description = "An ancient sect four-armed bronze war-puppet driven by a chest spirit-stone furnace."
+glyph = "@"
+palette_index = 29
+max_hp = 30
+speed = 90
+damage = [2, 4]
+accuracy = 80
+armor = 2
+sight_radius = 10
+faction = "jianghu"
+ai = "none"
+body = "automaton_body"
+age = [150, 500]
+name_pool = "jianghu_person"
+carry_capacity = 65.0
+equipment = [{ item = "rusted_jian" }]
+inventory = [{ item = "spirit_stone" }, { item = "spirit_iron_ore" }]
+realm = "mortal"
+method = "rustic_breathing"
+techniques = ["iron_palm"]

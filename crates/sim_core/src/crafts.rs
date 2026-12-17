@@ -806,7 +806,7 @@ pub fn tick_crafts(world: &mut World) {
             let reg = world.resource::<ContentRegistry>().clone();
             for (ce, pos, herb_id) in crop_entities {
                 let near_spring = springs.iter().any(|sp| sp.chebyshev(pos) <= 2);
-                let step = if near_spring { 2 } else { 1 };
+                let step = (if near_spring { 2 } else { 1 }) + crate::species::plant_growth_boost_at(world, pos) as u8;
                 let matured = if let Some(mut crop) = world.get_mut::<SpiritCrop>(ce) {
                     let was_ready = crop.growth >= MATURE_CROP_GROWTH;
                     crop.growth = (crop.growth + step).min(MATURE_CROP_GROWTH);

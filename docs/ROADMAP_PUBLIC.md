@@ -4,9 +4,14 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Playable Right Now (Alpha V2.7)
+## Playable Right Now (Alpha V2.8)
 
-- **Live 80×50 Overworld, Sword-Flight & Constrained Worldgen (New in V2.7)**:
+- **Five Playable Non-Human Species, Scenarios, Point-Buy & Village Tutorial (New in V2.8)**:
+  - **5 Playable Non-Human Species**: Cultivate as a **Spirit Beast (Yao)** (feral claw bonuses, beast-core digestion, *Huaxing* human transformation at Foundation+ or via mirage pills), **Sword & Treasure Spirit (Qi Ling)** (devour metallic weapons/ore for Blade Integrity, mortal/early Sword-Flight, and NPC Wielder symbiosis), **Yin Ghost / Awakened Jiangshi** (phase through 1-tile walls/barriers for 2 Qi, dodge midday sunlight under bamboo hats/shade, stitch corpses), **Plant Spirit / Shrine Deity** (root to photosynthesize & double nearby herb growth, weak to fire, nourished by poison mist), or **Sundered Bronze Automaton** (4-to-6 multi-arm slots, pill-poison immunity, Spirit-Stone chest furnace).
+  - **Orthodox Veil Gating**: Entering orthodox villages, towns, or sects undisguised triggers a lookout warning followed by reputation penalties and guard hostility—unless veiled by *Huaxing*, a *Misty Aura-Veiling Cloak*, a *Bamboo Hat*, Illusion Veils, stealth/soul mastery, or a living human companion.
+  - **9 Asymmetric `[[scenario]]` Starts, Destiny Point-Buy & 11-Layer Portrait Studio**: Pick from 9 scenarios sorted from *Easy* to *Unforgiving* (plus clean-slate *Lone Jianghu Wanderer*), balance roots/physiques/traits against Destiny Point budgets or toggle **Unbound Sandbox**, and customize every one of the **11 pixel-art portrait layers + 4 color ramps** live.
+  - **Optional Guided Village & Cavern Tutorial**: Toggleable non-blocking 6-step quest banner (*Talk to Elder -> Meditate -> Floor 2 Cavern -> Combat/Technique -> Loot/Use Item -> Overworld*) with context-aware Willow Ford Elder hints and graduation keepsakes.
+- **Live 80×50 Overworld, Sword-Flight & Constrained Worldgen (V2.7)**:
   - **Walkable & Flyable 80×50 Overworld (`Tab` / `>`)**: Step off a map edge or press `Tab` to traverse an interactive `80×50` regional map with Foundation+ Sword-Flight across high peaks and wide rivers, click-to-march, roving merchant caravans/patrols/bandits/Nemeses, and tactical road ambushes.
   - **Constrained Procedural Worldgen**: Data-driven `[[site_anchor]]` landmarks connected by A* Imperial Roads plus ~20 procedural caves, tombs, herb valleys, dragon veins, and ruins (half hidden until explored, sensed, or revealed by teahouse leads).
   - **Freeform *Dongfu* ("Build Anywhere") & Feng Shui Geomancy**: Excavate cave walls (`Dig Wall`), build walls, doorways, pill furnaces, anvils, spirit wells, meditation daises, and herb plots anywhere; acquire legal *Crimson Land Deeds* or cloak hermit abodes behind *Illusion Arrays* vs. faction land patrols; tune Five-Element room Feng Shui (*Supreme Grotto-Heaven* through *Baleful Yin Lair*, *Scorching Wood* furnace hazards) and pass ancestral estates to heirs.
@@ -42,10 +47,7 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Planned Upcoming Updates (V2.8 – V2.9)
-
-### V2.8 — Playable Non-Human Origins, Point-Buy Scenarios & Tutorial
-- Asymmetric non-human starts (**Spirit Beast**, **Sword/Treasure Spirit**, **Yin Ghost / Jiangshi**, **Plant Spirit**, **Bronze Automaton**) plus deep Point-Buy Creator & optional **Willow Ford Tutorial Scenario**.
+## Planned Upcoming Updates (V2.9)
 
 ### V2.9 — Corrupt Heavenly Court Bureaucracy, Modular UI & Final Overworld Art Polish
 - Corrupt Immortal Court powers (rigging lower-realm tribulations, editing karmic ledgers, dodging Censorate audits), modular Godot UI scenes, and detailed pixel-art overworld/landmark sprites.

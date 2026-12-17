@@ -37,6 +37,20 @@ pub struct CharacterSpec {
     pub portrait_seed: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub species: Option<crate::species::PlayableSpecies>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scenario: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portrait_override: Option<crate::portrait::PortraitOverride>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub unbound_sandbox: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tutorial: Option<bool>,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// Curated starting origin selectable during character creation.
@@ -249,8 +263,14 @@ impl Simulation {
             }
         }
         .clone();
-        if !content.creatures.contains_key(&config.protagonist) {
-            return Err(SimError::UnknownCreature(config.protagonist));
+        let (chosen_species, template_cid) = crate::scenarios::resolve_species_and_template(&content, config.character.as_ref());
+        let protagonist_id = if config.protagonist == "wanderer" {
+            template_cid.to_string()
+        } else {
+            config.protagonist.clone()
+        };
+        if !content.creatures.contains_key(&protagonist_id) {
+            return Err(SimError::UnknownCreature(protagonist_id));
         }
 
         // Floors: a settlement is floor 0 above its realm's floors; a realm is just its floors.
@@ -289,12 +309,18 @@ impl Simulation {
             dungeon.biomes = biomes;
             dungeon.zone_names = zone_names;
         }
-        let player = sim.spawn_creature(&config.protagonist, layout.rooms[0].center(), true)?;
+        let player = sim.spawn_creature(&protagonist_id, layout.rooms[0].center(), true)?;
+        if chosen_species != crate::species::PlayableSpecies::Human {
+            sim.world_mut()
+                .entity_mut(player)
+                .insert(crate::species::NonHumanState::new(chosen_species));
+        }
         if let Some(spec) = &config.character {
             sim.apply_character_spec(player, config.seed, spec);
         }
         sim.populate_floor(&biome, &layout, 0, floors)?;
         crate::commerce::restock_settlement_merchants(sim.world_mut());
+        crate::scenarios::apply_scenario_setup(&mut sim, config.character.as_ref());
         if config.sect_mode {
             let _ = sim.found_sect(None);
             let _ = sim.toggle_sect_control();
@@ -367,6 +393,7 @@ impl Simulation {
         world.insert_resource(crate::commerce::CommerceState::default());
         world.insert_resource(crate::skills::SkillRegistry::default());
         world.insert_resource(crate::dao_creation::CustomArtsRegistry::default());
+        world.insert_resource(crate::tutorial::TutorialState::default());
         let rules = world.resource::<ContentRegistry>().auto_collect.clone().unwrap_or_default();
         world.insert_resource(rules);
 
@@ -378,6 +405,7 @@ impl Simulation {
                 crate::surfaces::tick_surfaces_and_tribulation,
                 crate::crafts::tick_crafts,
                 crate::dongfu::tick_dongfu,
+                crate::species::tick_species,
                 crate::sect::tick_sect,
                 crate::world_sim::tick_world_sim,
                 crate::immortal::tick_immortal,
@@ -441,7 +469,10 @@ impl Simulation {
         }
 
         let mut persona = self.world.get::<Persona>(player).copied().unwrap_or(Persona { sex: Sex::Male, age: 18 });
-        let mut regen_portrait = spec.portrait_seed.is_some();
+        let species = crate::species::species_of(&self.world, player);
+        let mut regen_portrait = spec.portrait_seed.is_some()
+            || spec.portrait_override.is_some()
+            || species != crate::species::PlayableSpecies::Human;
         if let Some(sex) = spec.sex {
             persona.sex = sex;
             regen_portrait = true;
@@ -453,11 +484,17 @@ impl Simulation {
         if let Some(mut p) = self.world.get_mut::<Persona>(player) {
             *p = persona;
         }
-        if regen_portrait {
-            let mut char_rng = SimRng::derive(world_seed ^ splitmix64(spec.portrait_seed.unwrap_or(0)), 0x4348_4152);
-            if let Some(portrait) = crate::portrait::generate(self.content(), persona, &mut char_rng) {
-                self.world.entity_mut(player).insert(portrait);
-            }
+        if regen_portrait
+            && let Some(portrait) = crate::portrait::build_custom_portrait(
+                self.content(),
+                world_seed,
+                spec.portrait_seed.unwrap_or(0),
+                persona,
+                species,
+                spec.portrait_override.as_ref(),
+            )
+        {
+            self.world.entity_mut(player).insert(portrait);
         }
 
         if let Some(root_id) = &spec.spirit_root
@@ -1155,6 +1192,10 @@ impl Simulation {
                 energy.current = energy.current.saturating_sub(ACTION_COST);
             }
             if is_player {
+                if let Some(ppos) = prev_player_pos {
+                    crate::species::on_actor_acted(&mut self.world, actor, ppos);
+                }
+                crate::tutorial::tick_tutorial(&mut self.world);
                 if self.in_overworld_map() {
                     if let Some(ppos) = prev_player_pos {
                         crate::overworld_map::on_overworld_player_turn(self, ppos, spent);

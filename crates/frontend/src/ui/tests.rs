@@ -286,4 +286,52 @@
         assert!(!fe.game.sim.in_overworld_map());
     }
 
+    #[test]
+    fn v2_8_species_menus_and_tutorial_hud_render_cleanly() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let spec = sim_core::CharacterSpec {
+            scenario: Some("willow_ford_initiate".to_string()),
+            species: Some(sim_core::species::PlayableSpecies::SpiritBeast),
+            unbound_sandbox: true,
+            tutorial: Some(true),
+            ..Default::default()
+        };
+        let cfg = sim_core::WorldConfig {
+            seed: 42,
+            character: Some(spec),
+            ..Default::default()
+        };
+        let content = sim_core::load_mods_dir(&mods_dir).unwrap();
+        let sprites = crate::SpriteIndexLibrary::load(&mods_dir, &content.palettes["reference"].colors);
+        let save = std::env::temp_dir().join("xianlu_v2_8_ui_test.save");
+        let mut fe = Frontend::from_preloaded(
+            content,
+            Default::default(),
+            sprites,
+            save,
+            cfg,
+            false,
+            false,
+            false,
+        )
+        .unwrap();
+
+        let hud = build_hud(&mut fe.game, &fe.ui);
+        assert!(hud.status.contains("[YAO:"), "missing Yao HUD badge: {}", hud.status);
+        assert!(hud.status.contains("Tutorial (0/6)"), "missing tutorial banner: {}", hud.status);
+
+        let ppos = fe.game.sim.player_pos().unwrap();
+        fe.handle_mouse_click(false, (480.0, 320.0), (ppos.x, ppos.y), (1280.0, 720.0));
+        let self_root = fe.menu_snapshot().unwrap();
+        assert!(self_root.rows.len() <= 8, "self root menu too cluttered: {:?}", self_root.rows);
+        assert!(self_root.rows.iter().any(|(l, _)| l.contains("Species Arts ▸")));
+
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenTileSubmenu(ppos, TileSubcategory::SpeciesMenu(ppos)));
+        let sp_menu = fe.menu_snapshot().unwrap();
+        assert!(sp_menu.rows.iter().any(|(l, _)| l.contains("Huaxing")));
+        for (row, _) in &sp_menu.rows {
+            assert!(row.chars().count() <= 58, "species menu row too long: {row}");
+        }
+    }
+
 

@@ -1377,6 +1377,64 @@ pub struct ModFile {
     pub office: Vec<OfficeDef>,
     #[serde(default)]
     pub site_anchor: Vec<SiteAnchorDef>,
+    #[serde(default)]
+    pub scenario: Vec<ScenarioDef>,
+}
+
+/// Curated or asymmetric starting scenario (`[[scenario]]`) for Character Creation.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScenarioDef {
+    pub id: String,
+    pub name: String,
+    pub difficulty: String,
+    #[serde(default)]
+    pub difficulty_order: u8,
+    pub description: String,
+    #[serde(default = "default_human_species")]
+    pub species: String,
+    #[serde(default)]
+    pub locked_species: bool,
+    #[serde(default = "default_destiny_points")]
+    pub destiny_points: i32,
+    #[serde(default)]
+    pub start_site_biome: String,
+    #[serde(default)]
+    pub start_in_wilds: bool,
+    #[serde(default)]
+    pub realm: Option<String>,
+    #[serde(default)]
+    pub method: Option<String>,
+    #[serde(default)]
+    pub techniques: Vec<String>,
+    #[serde(default)]
+    pub equipment: Vec<String>,
+    #[serde(default)]
+    pub items: Vec<String>,
+    #[serde(default)]
+    pub copper: u64,
+    #[serde(default)]
+    pub spirit_stones: u32,
+    #[serde(default)]
+    pub karma: i32,
+    #[serde(default)]
+    pub tutorial_default: bool,
+    #[serde(default)]
+    pub starting_companion: Option<String>,
+    #[serde(default)]
+    pub nemesis_grudge: i32,
+    #[serde(default)]
+    pub reputation: BTreeMap<String, i32>,
+    #[serde(skip)]
+    pub source: String,
+}
+
+fn default_human_species() -> String {
+    "human".to_string()
+}
+
+fn default_destiny_points() -> i32 {
+    12
 }
 
 /// Constrained overworld landmark anchor (`[[site_anchor]]`) for deterministic procedural worldgen.
@@ -1485,6 +1543,9 @@ pub struct PortraitStyleDef {
     pub eye_colors: Vec<u8>,
     /// [base, shadow, accent] palette slots.
     pub cloth_colors: Vec<[u8; 3]>,
+    /// Number of leading `skin_tones` reserved for random human NPCs (`None` = all).
+    #[serde(default)]
+    pub human_skin_count: Option<usize>,
     #[serde(skip)]
     pub source: String,
 }
@@ -1669,6 +1730,7 @@ pub struct ContentRegistryInner {
     pub worlds: BTreeMap<String, WorldDef>,
     pub offices: BTreeMap<String, OfficeDef>,
     pub site_anchors: BTreeMap<String, SiteAnchorDef>,
+    pub scenarios: BTreeMap<String, ScenarioDef>,
 }
 
 /// Shared copy-on-write handle to loaded content so cloning across systems/worlds is O(1).

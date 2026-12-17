@@ -477,6 +477,48 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
             err(&sa.source, format!("site anchor `{}` names unknown faction `{}`", sa.id, sa.faction));
         }
     }
+    for sc in reg.scenarios.values() {
+        let valid_species = matches!(
+            sc.species.as_str(),
+            "human" | "spirit_beast" | "sword_spirit" | "yin_ghost" | "plant_spirit" | "bronze_automaton"
+        );
+        if !valid_species {
+            err(&sc.source, format!("scenario `{}` names unknown species `{}`", sc.id, sc.species));
+        }
+        if !sc.start_site_biome.is_empty() && !reg.biomes.contains_key(&sc.start_site_biome) {
+            err(&sc.source, format!("scenario `{}` names unknown start_site_biome `{}`", sc.id, sc.start_site_biome));
+        }
+        if let Some(r) = &sc.realm
+            && !reg.realms.contains_key(r)
+        {
+            err(&sc.source, format!("scenario `{}` names unknown realm `{r}`", sc.id));
+        }
+        if let Some(m) = &sc.method
+            && !reg.methods.contains_key(m)
+        {
+            err(&sc.source, format!("scenario `{}` names unknown method `{m}`", sc.id));
+        }
+        for t in &sc.techniques {
+            if !reg.techniques.contains_key(t) {
+                err(&sc.source, format!("scenario `{}` names unknown technique `{t}`", sc.id));
+            }
+        }
+        for it in sc.equipment.iter().chain(&sc.items) {
+            if !reg.items.contains_key(it) {
+                err(&sc.source, format!("scenario `{}` names unknown item `{it}`", sc.id));
+            }
+        }
+        if let Some(comp) = &sc.starting_companion
+            && !reg.creatures.contains_key(comp)
+        {
+            err(&sc.source, format!("scenario `{}` names unknown starting_companion `{comp}`", sc.id));
+        }
+        for fac in sc.reputation.keys() {
+            if !reg.factions.contains_key(fac) {
+                err(&sc.source, format!("scenario `{}` names unknown reputation faction `{fac}`", sc.id));
+            }
+        }
+    }
     for g in reg.grades.values() {
         if g.sub_grades.is_empty() {
             err(&g.source, format!("grade `{}` needs at least one sub-grade", g.id));

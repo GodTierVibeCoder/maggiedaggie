@@ -36,6 +36,11 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
             } else {
                 ""
             };
+            let species_tag = game.sim.non_human_state().map_or_else(String::new, |st| {
+                let disguised = sim_core::species::is_socially_disguised(game.sim.world(), p.entity);
+                let b = st.hud_badge(disguised);
+                if b.is_empty() { String::new() } else { format!(" {b}") }
+            });
             let pouch = game
                 .sim
                 .wallet(p.entity)
@@ -54,8 +59,12 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
             } else {
                 format!(" · {weather}")
             };
+            let hint_line = game
+                .sim
+                .tutorial_hint()
+                .map_or_else(String::new, |h| format!("\n{h}"));
             format!(
-                "{}{sect_tag}   HP {hp}/{max}{gear}   Day {} ({}{weather_tag})   Turn {}   {biome}   seed {}",
+                "{}{sect_tag}{species_tag}   HP {hp}/{max}{gear}   Day {} ({}{weather_tag})   Turn {}   {biome}   seed {}",
                 capitalize(&p.name),
                 time.day(),
                 time.time_of_day().label(),
@@ -63,6 +72,7 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
                 game.seed
             )
                 + &cultivation_line(game, p.entity)
+                + &hint_line
         }
         None => format!("No one to control.   Turn {}   {biome}", time.ticks),
     };

@@ -1,0 +1,285 @@
+//! Asymmetric `[[scenario]]` startup resolution, Destiny Point-Buy validation,
+//! starting companions/Nemeses, and species protagonist selection.
+
+use crate::components::*;
+use crate::content::{ContentRegistry, ScenarioDef, TraitDef};
+use crate::grid::Direction;
+use crate::nemesis::{NemesisBoard, NemesisMark};
+use crate::sim::CharacterSpec;
+use crate::social::Reputation;
+use crate::species::{NonHumanState, PlayableSpecies};
+use crate::tutorial::TutorialState;
+use crate::world_sim::WorldState;
+
+pub fn sorted_scenarios(reg: &ContentRegistry) -> Vec<&ScenarioDef> {
+    let mut list: Vec<&ScenarioDef> = reg.scenarios.values().collect();
+    list.sort_by_key(|s| (s.difficulty_order, s.id.as_str()));
+    list
+}
+
+fn trait_cost(t: &TraitDef) -> i32 {
+    if matches!(t.id.as_str(), "cruel" | "proud" | "timid" | "reserved") || t.anger_threshold < 0 {
+        return -2;
+    }
+    let utility = t.chat_bonus + t.recruit_bonus / 5;
+    if utility >= 2 {
+        2
+    } else if utility <= -1 {
+        -2
+    } else {
+        0
+    }
+}
+
+/// Evaluate `(spent, budget, breakdown)` for a [`CharacterSpec`] against `[[scenario]]` rules.
+pub fn compute_destiny_points(reg: &ContentRegistry, spec: &CharacterSpec) -> (i32, i32, Vec<(String, i32)>) {
+    let scenario = spec.scenario.as_deref().and_then(|id| reg.scenarios.get(id));
+    let budget = scenario.map_or(12, |s| s.destiny_points);
+    let default_sp = scenario.map_or(PlayableSpecies::Human, |s| PlayableSpecies::from_id(&s.species));
+    let chosen_sp = spec.species.unwrap_or(default_sp);
+
+    let mut breakdown = Vec::new();
+    let mut spent = 0i32;
+
+    if chosen_sp != default_sp && chosen_sp != PlayableSpecies::Human {
+        spent += 2;
+        breakdown.push((format!("Species ({})", chosen_sp.label()), 2));
+    }
+
+    if let Some(root_id) = &spec.spirit_root
+        && !root_id.is_empty()
+        && root_id != "random"
+        && let Some(r) = reg.spirit_roots.get(root_id)
+    {
+        let cost = if r.progress_percent <= 75 {
+            -2
+        } else if r.progress_percent <= 105 {
+            0
+        } else if r.progress_percent <= 140 {
+            3
+        } else {
+            5
+        };
+        if cost != 0 {
+            spent += cost;
+            breakdown.push((format!("Root ({})", r.name), cost));
+        }
+    }
+
+    match spec.physique.as_deref() {
+        None | Some("random") => {
+            spent += 1;
+            breakdown.push(("Fate Physique Roll".to_string(), 1));
+        }
+        Some("") | Some("none") => {}
+        Some(pid) => {
+            let label = reg.physiques.get(pid).map_or(pid, |p| p.name.as_str());
+            spent += 4;
+            breakdown.push((format!("Physique ({label})"), 4));
+        }
+    }
+
+    for tid in spec.traits.iter().take(2) {
+        if let Some(t) = reg.traits.get(tid) {
+            let c = trait_cost(t);
+            if c != 0 {
+                spent += c;
+                breakdown.push((format!("Trait ({})", t.name), c));
+            }
+        }
+    }
+
+    (spent, budget, breakdown)
+}
+
+pub fn resolve_species_and_template(reg: &ContentRegistry, spec: Option<&CharacterSpec>) -> (PlayableSpecies, &'static str) {
+    let Some(s) = spec else {
+        return (PlayableSpecies::Human, "wanderer");
+    };
+    let scenario = s.scenario.as_deref().and_then(|id| reg.scenarios.get(id));
+    let mut sp = s
+        .species
+        .unwrap_or_else(|| scenario.map_or(PlayableSpecies::Human, |sc| PlayableSpecies::from_id(&sc.species)));
+    if !s.unbound_sandbox
+        && let Some(sc) = scenario
+        && sc.locked_species
+    {
+        sp = PlayableSpecies::from_id(&sc.species);
+    }
+    let cid = sp.creature_id();
+    if reg.creatures.contains_key(cid) {
+        (sp, cid)
+    } else {
+        (sp, "wanderer")
+    }
+}
+
+/// Apply `[[scenario]]` starting site relocation, gear, karma, companions, Nemeses & Tutorial state.
+pub fn apply_scenario_setup(sim: &mut crate::sim::Simulation, spec: Option<&CharacterSpec>) {
+    let Some(spec) = spec else { return };
+    let (species, _) = resolve_species_and_template(sim.content(), Some(spec));
+
+    // Attach NonHumanState before character customisation so portrait/stats use species rules cleanly.
+    if species != PlayableSpecies::Human
+        && let Some(player) = sim.player()
+        && sim.world().get::<NonHumanState>(player).is_none()
+    {
+        sim.world_mut().entity_mut(player).insert(NonHumanState::new(species));
+    }
+
+    let scenario = spec.scenario.as_deref().and_then(|id| sim.content().scenarios.get(id)).cloned();
+
+    // Activate tutorial if requested or scenario default.
+    let enable_tutorial = spec.tutorial.unwrap_or_else(|| scenario.as_ref().is_some_and(|s| s.tutorial_default));
+    if enable_tutorial {
+        sim.world_mut().resource_mut::<TutorialState>().active = true;
+    }
+
+    let Some(sc) = scenario else { return };
+
+    // Relocate to target Overworld site biome if scenario specifies one (`!= ""`).
+    if !sc.start_site_biome.is_empty() {
+        let target_site_id = {
+            let ws = sim.world_state();
+            ws.sites
+                .iter()
+                .find(|s| s.biome_id == sc.start_site_biome && s.id != 0)
+                .or_else(|| ws.sites.iter().find(|s| s.biome_id == sc.start_site_biome))
+                .map(|s| s.id)
+        };
+        if let Some(sid) = target_site_id
+            && sid != sim.world_state().current_site
+        {
+            let _ = sim.travel_to_site_with(sid, false, false);
+            // Reset world time to Day 1 Dawn so scenario starts feel like Turn 0 origins.
+            sim.world_mut().resource_mut::<crate::systems::GameTime>().ticks = 0;
+            sim.world_mut().resource_mut::<WorldState>().last_simulated_day = 0;
+        }
+    }
+
+    let Some(player) = sim.player() else { return };
+
+    // Starting realm/method/techniques/karma.
+    if let Some(realm_id) = &sc.realm
+        && sim.content().realms.contains_key(realm_id)
+        && let Some(mut c) = sim.world_mut().get_mut::<Cultivation>(player)
+    {
+        c.realm = realm_id.clone();
+    }
+    if let Some(method_id) = &sc.method
+        && sim.content().methods.contains_key(method_id)
+        && let Some(mut c) = sim.world_mut().get_mut::<Cultivation>(player)
+    {
+        c.method = Some(method_id.clone());
+    }
+    if sc.karma != 0
+        && let Some(mut c) = sim.world_mut().get_mut::<Cultivation>(player)
+    {
+        c.karma += sc.karma;
+    }
+    for tid in &sc.techniques {
+        if sim.content().techniques.contains_key(tid) {
+            match sim.world_mut().get_mut::<Techniques>(player) {
+                Some(mut t) if !t.0.contains(tid) => t.0.push(tid.clone()),
+                None => {
+                    sim.world_mut().entity_mut(player).insert(Techniques(vec![tid.clone()]));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // Grant copper, spirit stones, and faction reputation shifts.
+    if let Some(mut w) = sim.world_mut().get_mut::<Wallet>(player) {
+        if sc.copper > 0 {
+            w.receive_copper_value(sc.copper);
+        }
+        if sc.spirit_stones > 0 {
+            w.add(CurrencyKind::SpiritStone, sc.spirit_stones);
+        }
+    }
+    for (fac, rep) in &sc.reputation {
+        sim.world_mut().resource_mut::<Reputation>().add(fac, *rep);
+    }
+
+    // Equip & grant scenario items.
+    for eq_id in &sc.equipment {
+        if let Some(kind) = sim.content().items.get(eq_id).and_then(|d| d.equip.clone())
+            && let Ok(item) = sim.spawn_item(eq_id, crate::grid::GridPos::default())
+        {
+            if let Ok(mut iem) = sim.world_mut().get_entity_mut(item) {
+                iem.remove::<crate::grid::GridPos>();
+            }
+            let equipped = sim.world_mut().get_mut::<Body>(player).is_some_and(|mut body| {
+                if let Some(part) = body.parts.iter_mut().find(|p| p.kind == kind && !p.internal && p.equipped.is_none()) {
+                    part.equipped = Some(item);
+                    true
+                } else {
+                    false
+                }
+            });
+            if !equipped && let Some(mut inv) = sim.world_mut().get_mut::<Inventory>(player) {
+                inv.items.push(item);
+            }
+        }
+    }
+    for it_id in &sc.items {
+        if let Some(ck) = CurrencyKind::from_item_id(it_id) {
+            if let Some(mut w) = sim.world_mut().get_mut::<Wallet>(player) {
+                w.add(ck, 1);
+            }
+        } else if sim.content().items.contains_key(it_id)
+            && let Ok(item) = sim.spawn_item(it_id, crate::grid::GridPos::default())
+        {
+            if let Ok(mut iem) = sim.world_mut().get_entity_mut(item) {
+                iem.remove::<crate::grid::GridPos>();
+            }
+            if let Some(mut inv) = sim.world_mut().get_mut::<Inventory>(player) {
+                inv.items.push(item);
+            }
+        }
+    }
+
+    // Optional starting companion (for Sword Spirit scenario, ready as first Wielder!).
+    if let Some(comp_id) = &sc.starting_companion
+        && sim.content().creatures.contains_key(comp_id)
+        && let Some(ppos) = sim.player_pos()
+    {
+        let spot = sim
+            .nearest_free_cell_except(ppos.step(Direction::E), &[player])
+            .unwrap_or(ppos);
+        if let Ok(ce) = sim.spawn_creature(comp_id, spot, false) {
+            let psid = sim.world().get::<StableId>(player).map_or(0, |s| s.0);
+            if let Ok(mut cem) = sim.world_mut().get_entity_mut(ce) {
+                cem.remove::<(NeutralAi, Home, HostileAi)>().insert(Companion { leader: psid });
+            }
+        }
+    }
+
+    // Optional Unforgiving hunted Nemesis grudge.
+    if sc.nemesis_grudge > 0 {
+        let mut nid_opt = None;
+        if let Some(rec) = sim.world_mut().resource_mut::<NemesisBoard>().records.first_mut() {
+            rec.knows_player = true;
+            rec.grudge = rec.grudge.max(sc.nemesis_grudge);
+            nid_opt = Some(rec.id);
+        }
+        if let Some(nid) = nid_opt {
+            let already_on_floor = sim.world_mut().query::<&NemesisMark>().iter(sim.world()).any(|m| m.0 == nid);
+            if !already_on_floor {
+                let spot = sim.player_pos().unwrap_or_default().step(Direction::S);
+                let _ = sim.spawn_creature("bandit_raider", spot, false).map(|e| {
+                    sim.world_mut().entity_mut(e).insert(NemesisMark(nid));
+                });
+            }
+        }
+    }
+
+    crate::cultivation::recompute_stats(sim.world_mut(), player);
+    if let Some(mut h) = sim.world_mut().get_mut::<Health>(player) {
+        h.current = h.max;
+    }
+    if let Some(mut q) = sim.world_mut().get_mut::<Qi>(player) {
+        q.current = q.max;
+    }
+}

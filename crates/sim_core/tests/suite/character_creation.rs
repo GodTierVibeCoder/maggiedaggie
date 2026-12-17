@@ -24,6 +24,7 @@ fn custom_character_creation_applies_stats_gear_and_matches_preview_deterministi
         physique: Some("iron_bone_body".to_string()),
         portrait_seed: Some(98765),
         background: Some("fallen_clan".to_string()),
+        ..Default::default()
     };
 
     let cfg = WorldConfig { seed: 42, character: Some(spec.clone()), ..Default::default() };

@@ -1,0 +1,137 @@
+# Curated Starting Scenarios (`[[scenario]]`) ordered by difficulty (`Easy` -> `Normal` -> `Hard` -> `Unforgiving`).
+
+[[scenario]]
+id = "willow_ford_initiate"
+name = "Willow Ford Village Initiate"
+difficulty = "Easy"
+difficulty_order = 1
+description = "Gentle Village & Cavern guided start: talk with the Elder, meditate, explore floor 1, and step onto the Jianghu."
+species = "human"
+locked_species = true
+destiny_points = 14
+start_site_biome = "river_village"
+items = ["minor_healing_pill", "qi_gathering_pill", "copper_cash"]
+copper = 35
+spirit_stones = 1
+tutorial_default = true
+
+[[scenario]]
+id = "sect_outer_disciple"
+name = "Azure Cloud Outer Disciple"
+difficulty = "Easy"
+difficulty_order = 1
+description = "Enrolled at Azure Cloud Peaks with standard robes, orthodox scripture, a sect blade, and clean Sect standing."
+species = "human"
+locked_species = false
+destiny_points = 13
+start_site_biome = "azure_cloud_sect"
+method = "azure_cloud_sutra"
+techniques = ["sword_qi"]
+equipment = ["spirit_iron_jian", "padded_robe"]
+items = ["minor_healing_pill"]
+spirit_stones = 2
+karma = 5
+reputation = { azure_cloud_sect = 25 }
+
+[[scenario]]
+id = "lone_wanderer"
+name = "Lone Jianghu Wanderer"
+difficulty = "Normal"
+difficulty_order = 2
+description = "True free-form clean slate: zero pre-baked ties, full 12 Destiny Points, and open species/root freedom."
+species = "human"
+locked_species = false
+destiny_points = 12
+start_site_biome = ""
+items = ["copper_cash"]
+copper = 10
+
+[[scenario]]
+id = "feral_mountain_yao"
+name = "Feral Bamboo Spirit-Beast"
+difficulty = "Normal"
+difficulty_order = 2
+description = "An awakened bamboo fox-beast cultivating toward Huaxing human form; strong claws, hunted if undisguised in towns."
+species = "spirit_beast"
+locked_species = true
+destiny_points = 12
+start_site_biome = "misty_bamboo_forest"
+items = ["beast_core", "huaxing_veil_pill", "veil_cloak_talisman"]
+spirit_stones = 1
+
+[[scenario]]
+id = "shattered_peak_sword_spirit"
+name = "Shattered Peak Sword Spirit"
+difficulty = "Normal"
+difficulty_order = 2
+description = "A sentient ancient blade awakened alongside a loyal young mortal wielder; devour metals, fly early, or ride their grip."
+species = "sword_spirit"
+locked_species = true
+destiny_points = 12
+start_site_biome = "fallen_immortal_ruins"
+starting_companion = "villager"
+method = "azure_cloud_sutra"
+techniques = ["sword_qi"]
+items = ["spirit_iron_ore", "rusted_jian"]
+spirit_stones = 1
+
+[[scenario]]
+id = "shrine_lotus_deity"
+name = "Roadside Shrine Lotus Spirit"
+difficulty = "Normal"
+difficulty_order = 2
+description = "A benevolent lotus spirit outside a peaceful hamlet: root into spirit soil to regenerate and double nearby herb growth."
+species = "plant_spirit"
+locked_species = true
+destiny_points = 12
+start_site_biome = "river_village"
+karma = 10
+items = ["lingzhi", "huaxing_veil_pill", "veil_cloak_talisman"]
+spirit_stones = 1
+
+[[scenario]]
+id = "awakened_tomb_jiangshi"
+name = "Awakened Crypt Jiangshi"
+difficulty = "Hard"
+difficulty_order = 3
+description = "Risen in dark weeping jade caves: phase through interior walls and stitch corpses, but guard against midday sunlight."
+species = "yin_ghost"
+locked_species = true
+destiny_points = 13
+start_site_biome = "weeping_jade_caverns"
+method = "weeping_jade_sutra"
+equipment = ["bamboo_hat"]
+items = ["veil_cloak_talisman", "minor_healing_pill"]
+karma = -15
+reputation = { azure_cloud_sect = -25 }
+
+[[scenario]]
+id = "sundered_ruin_automaton"
+name = "Sundered Four-Arm Automaton"
+difficulty = "Hard"
+difficulty_order = 3
+description = "An ancient four-armed bronze puppet fueled by spirit stones; immune to pill poison and coldly distrusted in towns."
+species = "bronze_automaton"
+locked_species = true
+destiny_points = 13
+start_site_biome = "fallen_immortal_ruins"
+equipment = ["rusted_jian", "notched_dao"]
+items = ["spirit_iron_ore", "veil_cloak_talisman"]
+spirit_stones = 5
+
+[[scenario]]
+id = "hunted_blood_defector"
+name = "Hunted Blood-Cult Defector"
+difficulty = "Unforgiving"
+difficulty_order = 4
+description = "Fled a demonic sect with forbidden scriptures; a fierce Nemesis already knows your face and hunts for your head."
+species = "human"
+locked_species = false
+destiny_points = 16
+start_site_biome = "black_wind_stronghold"
+method = "blood_furnace_art"
+equipment = ["spirit_iron_jian"]
+items = ["flying_needle", "heaven_opening_pill", "blood_tempering_pill"]
+karma = -30
+nemesis_grudge = 55
+reputation = { azure_cloud_sect = -30, black_wind_bandits = -40 }

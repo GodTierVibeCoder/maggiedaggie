@@ -10,8 +10,10 @@ use frontend::{Frontend, Key as FeKey, SpriteIndexLibrary, default_save_path};
 use godot::global::Key as GKey;
 use godot::prelude::*;
 use sim_core::components::Sex;
-use sim_core::content::{BiomeKind, BiomeRoles, ContentRegistry, ModValidationReport, PhysiqueKind, REFERENCE_PALETTE};
+use sim_core::content::{BiomeKind, BiomeRoles, ContentRegistry, ModValidationReport, PhysiqueKind, PortraitSlot, REFERENCE_PALETTE};
+use sim_core::portrait::PortraitOverride;
 use sim_core::rng::SimRng;
+use sim_core::species::PlayableSpecies;
 use sim_core::{CharacterSpec, GridPos, SaveGame, Tile, WorldConfig, character_backgrounds};
 use std::path::Path;
 
@@ -182,6 +184,103 @@ fn dict_bool(spec: &Dictionary, key: &str, default: bool) -> bool {
 
 fn dict_i64(spec: &Dictionary, key: &str, default: i64) -> i64 {
     spec.get(key).and_then(|v| v.try_to::<i64>().ok()).unwrap_or(default)
+}
+
+fn portrait_slot_label(slot: PortraitSlot) -> &'static str {
+    match slot {
+        PortraitSlot::Body => "Body & Shoulders",
+        PortraitSlot::HairBack => "Back Hair",
+        PortraitSlot::Face => "Face Contour",
+        PortraitSlot::Eyes => "Eyes",
+        PortraitSlot::Brows => "Eyebrows",
+        PortraitSlot::Nose => "Nose",
+        PortraitSlot::Mouth => "Mouth",
+        PortraitSlot::Beard => "Facial Hair",
+        PortraitSlot::Mark => "Marks & Sigils",
+        PortraitSlot::HairFront => "Front Hair",
+        PortraitSlot::Headwear => "Headwear & Ears",
+        PortraitSlot::Overlay => "Overlay",
+    }
+}
+
+fn spec_from_dict(spec: &Dictionary) -> CharacterSpec {
+    let name_s = dict_str(spec, "name");
+    let sex_s = dict_str(spec, "sex");
+    let sex = if sex_s.eq_ignore_ascii_case("female") {
+        Some(Sex::Female)
+    } else if sex_s.eq_ignore_ascii_case("male") {
+        Some(Sex::Male)
+    } else {
+        None
+    };
+    let age_val = dict_i64(spec, "age", 0);
+    let age = (age_val > 0).then_some(age_val as u32);
+    let root_s = dict_str(spec, "spirit_root");
+    let spirit_root = (!root_s.is_empty() && root_s != "random").then_some(root_s);
+    let traits_csv = dict_str(spec, "traits");
+    let traits: Vec<String> = traits_csv
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    let phys_s = dict_str(spec, "physique");
+    let physique = if phys_s.is_empty() || phys_s == "random" {
+        None
+    } else {
+        Some(phys_s)
+    };
+    let portrait_seed_val = dict_i64(spec, "portrait_seed", -1);
+    let portrait_seed = (portrait_seed_val >= 0).then_some(portrait_seed_val as u64);
+    let bg_s = dict_str(spec, "background");
+    let background = (!bg_s.is_empty()).then_some(bg_s);
+    let sp_s = dict_str(spec, "species");
+    let species = (!sp_s.is_empty()).then_some(PlayableSpecies::from_id(&sp_s));
+    let sc_s = dict_str(spec, "scenario");
+    let scenario = (!sc_s.is_empty()).then_some(sc_s);
+    let unbound_sandbox = dict_bool(spec, "unbound_sandbox", false);
+    let tutorial = spec.get("tutorial").and_then(|v| v.try_to::<bool>().ok());
+
+    let parts_csv = dict_str(spec, "portrait_parts");
+    let slot_parts: Vec<String> = if parts_csv.trim().is_empty() {
+        Vec::new()
+    } else {
+        parts_csv.split(',').map(|s| s.trim().to_string()).collect()
+    };
+    let color_opt = |key: &str| -> Option<u8> {
+        let v = dict_i64(spec, key, -1);
+        (v >= 0).then_some(v as u8)
+    };
+    let skin = color_opt("portrait_skin");
+    let hair = color_opt("portrait_hair");
+    let eyes = color_opt("portrait_eyes");
+    let cloth = color_opt("portrait_cloth");
+    let portrait_override = if slot_parts.iter().all(|s| s.is_empty())
+        && skin.is_none()
+        && hair.is_none()
+        && eyes.is_none()
+        && cloth.is_none()
+    {
+        None
+    } else {
+        Some(PortraitOverride { slot_parts, skin, hair, eyes, cloth })
+    };
+
+    CharacterSpec {
+        name: (!name_s.trim().is_empty()).then(|| name_s.trim().to_string()),
+        sex,
+        age,
+        spirit_root,
+        traits,
+        physique,
+        portrait_seed,
+        background,
+        species,
+        scenario,
+        portrait_override,
+        unbound_sandbox,
+        tutorial,
+    }
 }
 
 #[godot_api]
@@ -378,6 +477,106 @@ impl XianluSim {
             phys_arr.push(&item);
         }
         d.set("physiques", phys_arr);
+
+        let mut scen_arr = Array::new();
+        for sc in sim_core::scenarios::sorted_scenarios(reg) {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(sc.id.as_str()));
+            item.set("name", GString::from(sc.name.as_str()));
+            item.set("difficulty", GString::from(sc.difficulty.as_str()));
+            item.set("description", GString::from(sc.description.as_str()));
+            item.set("destiny_points", sc.destiny_points as i64);
+            item.set("species", GString::from(sc.species.as_str()));
+            item.set(
+                "locked_species",
+                GString::from(if sc.locked_species { sc.species.as_str() } else { "" }),
+            );
+            item.set("tutorial", sc.tutorial_default);
+            scen_arr.push(&item);
+        }
+        d.set("scenarios", scen_arr);
+
+        let mut sp_arr = Array::new();
+        for sp in PlayableSpecies::ALL {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(sp.id()));
+            item.set("name", GString::from(sp.label()));
+            item.set("description", GString::from(sp.description()));
+            sp_arr.push(&item);
+        }
+        d.set("species", sp_arr);
+
+        let mut slots_arr = Array::new();
+        for slot in PortraitSlot::GENERATED {
+            let mut sdict = Dictionary::new();
+            sdict.set("slot", GString::from(portrait_slot_label(slot)));
+            let mut parts: Vec<_> = reg.portrait_parts.values().filter(|p| p.slot == slot).collect();
+            parts.sort_by_key(|p| p.id.as_str());
+            let mut parr = Array::new();
+            let mut auto_p = Dictionary::new();
+            auto_p.set("id", GString::from(""));
+            auto_p.set("name", GString::from("(Auto)"));
+            parr.push(&auto_p);
+            for p in parts {
+                let mut pd = Dictionary::new();
+                pd.set("id", GString::from(p.id.as_str()));
+                pd.set("name", GString::from(p.id.as_str()));
+                parr.push(&pd);
+            }
+            sdict.set("parts", parr);
+            slots_arr.push(&sdict);
+        }
+        d.set("portrait_slots", slots_arr);
+
+        let mut cc = Dictionary::new();
+        if let Some(style) = reg.portrait_style.as_ref() {
+            cc.set("skin", style.skin_tones.len() as i64);
+            cc.set("hair", style.hair_colors.len() as i64);
+            cc.set("eyes", style.eye_colors.len() as i64);
+            cc.set("cloth", style.cloth_colors.len() as i64);
+        }
+        d.set("color_counts", cc);
+        d
+    }
+
+    #[func]
+    fn evaluate_character_spec(&self, spec: Dictionary) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(pre) = self.preloaded.as_ref() else { return d };
+        let reg = &pre.content;
+        let cspec = spec_from_dict(&spec);
+        let (spent, budget, breakdown) = sim_core::scenarios::compute_destiny_points(reg, &cspec);
+        let over_budget = !cspec.unbound_sandbox && spent > budget;
+        let (resolved_species, _) = sim_core::scenarios::resolve_species_and_template(reg, Some(&cspec));
+
+        d.set("spent", spent as i64);
+        d.set("budget", budget as i64);
+        d.set("remaining", (budget - spent) as i64);
+        d.set("over_budget", over_budget);
+        d.set("species", GString::from(resolved_species.id()));
+        let bd_str: Vec<String> = breakdown
+            .iter()
+            .map(|(k, v)| if *v >= 0 { format!("{k} +{v}") } else { format!("{k} {v}") })
+            .collect();
+        d.set("breakdown", GString::from(bd_str.join(", ").as_str()));
+
+        let world_seed = dict_i64(&spec, "seed", 1).max(1) as u64;
+        let portrait_seed = cspec.portrait_seed.unwrap_or(1);
+        let sex = cspec.sex.unwrap_or(Sex::Male);
+        let age = cspec.age.unwrap_or(19);
+        if let Some((size, rgba)) = sim_core::portrait::preview_custom_rgba(
+            reg,
+            world_seed,
+            portrait_seed,
+            sex,
+            age,
+            cspec.physique.as_deref(),
+            resolved_species,
+            cspec.portrait_override.as_ref(),
+        ) {
+            d.set("size", size as i64);
+            d.set("rgba", PackedByteArray::from(rgba.as_slice()));
+        }
         d
     }
 
@@ -430,46 +629,17 @@ impl XianluSim {
         let custom_char = if load_quicksave {
             None
         } else {
-            let name_s = dict_str(&spec, "name");
-            let sex_s = dict_str(&spec, "sex");
-            let sex = if sex_s.eq_ignore_ascii_case("female") {
-                Some(Sex::Female)
-            } else if sex_s.eq_ignore_ascii_case("male") {
-                Some(Sex::Male)
-            } else {
-                None
-            };
-            let age_val = dict_i64(&spec, "age", 0);
-            let age = (age_val > 0).then_some(age_val as u32);
-            let root_s = dict_str(&spec, "spirit_root");
-            let spirit_root = (!root_s.is_empty() && root_s != "random").then_some(root_s);
-            let traits_csv = dict_str(&spec, "traits");
-            let traits: Vec<String> = traits_csv
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string)
-                .collect();
-            let phys_s = dict_str(&spec, "physique");
-            let physique = if phys_s.is_empty() || phys_s == "random" {
-                None
-            } else {
-                Some(phys_s)
-            };
-            let portrait_seed = dict_i64(&spec, "portrait_seed", -1);
-            let portrait_seed = (portrait_seed >= 0).then_some(portrait_seed as u64);
-            let bg_s = dict_str(&spec, "background");
-            let background = (!bg_s.is_empty()).then_some(bg_s);
-            Some(CharacterSpec {
-                name: (!name_s.trim().is_empty()).then(|| name_s.trim().to_string()),
-                sex,
-                age,
-                spirit_root,
-                traits,
-                physique,
-                portrait_seed,
-                background,
-            })
+            let cspec = spec_from_dict(&spec);
+            if !cspec.unbound_sandbox {
+                let (spent, budget, _) = sim_core::scenarios::compute_destiny_points(&pre.content, &cspec);
+                if spent > budget {
+                    let msg = format!(
+                        "Destiny points exceeded ({spent}/{budget}). Lower perks or enable Unbound Sandbox."
+                    );
+                    return GString::from(msg.as_str());
+                }
+            }
+            Some(cspec)
         };
 
         let config = WorldConfig {

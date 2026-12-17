@@ -43,14 +43,17 @@ pub mod possession;
 pub mod profile;
 pub mod rng;
 pub mod save;
+pub mod scenarios;
 pub mod sealing;
 pub mod sect;
 pub mod sim;
 pub mod skills;
 pub mod social;
 pub mod spatial;
+pub mod species;
 pub mod surfaces;
 pub mod systems;
+pub mod tutorial;
 pub mod world_sim;
 pub mod worldgen;
 

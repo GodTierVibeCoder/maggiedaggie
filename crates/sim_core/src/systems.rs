@@ -899,6 +899,9 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     });
     let weapon_skill_lv = weapon_skill.map_or(0, |sk| crate::skills::skill_level(world, attacker, sk) as i32);
     let body_strike = world.get::<ThreePaths>(attacker).map_or(0, |p| p.body_stage as i32);
+    let (_, _, species_dmg, _, _) = crate::species::stat_modifiers_for(world, attacker);
+    let (_, _, _, _, target_species_armor) = crate::species::stat_modifiers_for(world, target);
+    let armor = armor + target_species_armor;
     let demonic_pct = cultivation::demonic_power_bonus_pct(world, attacker);
     let ride_or_die = world
         .get::<Companion>(attacker)
@@ -928,7 +931,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
         let (hit, amount, heavy_trauma) = {
             let mut rng = world.resource_mut::<SimRng>();
             let hit = rng.chance(effective_acc);
-            let roll = rng.range_inclusive(damage.min, damage.max) + body_strike + weapon_skill_lv / 2;
+            let roll = rng.range_inclusive(damage.min, damage.max) + body_strike + weapon_skill_lv / 2 + species_dmg;
             let eff_dmg_pct = dmg_pct as i32 + demonic_pct + fervor_dmg_pct;
             let scaled = if eff_dmg_pct == 100 { roll } else { (roll * eff_dmg_pct + 50) / 100 };
             let amount = (scaled - armor).max(0);
@@ -1007,6 +1010,9 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     }
 
     if dealt_damage {
+        if world.get::<DirectPlayerControl>(attacker).is_some() {
+            crate::tutorial::mark_step(world, crate::tutorial::BIT_COMBAT_TECH);
+        }
         if let Some(sk) = weapon_skill {
             crate::skills::practice(world, attacker, sk, 1);
         }

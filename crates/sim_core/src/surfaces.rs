@@ -213,6 +213,16 @@ pub fn tick_surfaces_and_tribulation(world: &mut World) {
             .collect()
     };
     for (e, kind) in victims {
+        let sp = crate::species::species_of(world, e);
+        if kind == SurfaceKind::PoisonMist && sp == crate::species::PlayableSpecies::BronzeAutomaton {
+            continue;
+        }
+        if kind == SurfaceKind::PoisonMist && sp == crate::species::PlayableSpecies::PlantSpirit {
+            if let Some(mut h) = world.get_mut::<Health>(e) {
+                h.current = (h.current + 1).min(h.max);
+            }
+            continue;
+        }
         if kind == SurfaceKind::Fire
             && world
                 .get::<crate::nemesis::NemesisMark>(e)
@@ -223,15 +233,16 @@ pub fn tick_surfaces_and_tribulation(world: &mut World) {
         }
         let amount = match kind {
             SurfaceKind::Fire => {
+                let fire_dmg = if sp == crate::species::PlayableSpecies::PlantSpirit { 3 } else { 2 };
                 match world.get_mut::<crate::components::ElementalDamageTaken>(e) {
-                    Some(mut track) => *track.0.entry("fire".to_string()).or_insert(0) += 2,
+                    Some(mut track) => *track.0.entry("fire".to_string()).or_insert(0) += fire_dmg,
                     None => {
                         let mut m = std::collections::BTreeMap::new();
-                        m.insert("fire".to_string(), 2);
+                        m.insert("fire".to_string(), fire_dmg);
                         world.entity_mut(e).insert(crate::components::ElementalDamageTaken(m));
                     }
                 }
-                2
+                fire_dmg
             }
             SurfaceKind::PoisonMist => 1,
             _ => continue,

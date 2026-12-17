@@ -287,6 +287,15 @@ pub enum ReplayCommand {
     EnterTournament,
     VisitTeahouse,
     ImpostorAction { target: u64, act: crate::duels::ImpostorAction },
+    /// V2.8 Playable Non-Human Species abilities.
+    ToggleSpeciesForm,
+    DevourMetal(u64),
+    BondWielder(u64),
+    DetachWielder,
+    WhisperWielderDao,
+    StitchCorpse(u64),
+    StokeFurnace(u64),
+    GhostPhase(Direction),
 }
 
 /// World seed + every command submitted since generation.
@@ -463,6 +472,8 @@ pub struct EntitySave {
     pub honor_duelist: Option<HonorDuelist>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub impostor: Option<ImpostorState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub non_human: Option<crate::species::NonHumanState>,
 }
 
 /// A complete snapshot of a simulation.
@@ -536,6 +547,8 @@ pub struct SaveGame {
     /// Player-created martial arts & cultivation scriptures.
     #[serde(default)]
     pub custom_arts: crate::dao_creation::CustomArtsRegistry,
+    #[serde(default)]
+    pub tutorial: crate::tutorial::TutorialState,
 }
 
 #[derive(Debug)]
@@ -650,6 +663,10 @@ impl Simulation {
                 .get_resource::<crate::dao_creation::CustomArtsRegistry>()
                 .cloned()
                 .unwrap_or_default(),
+            tutorial: world
+                .get_resource::<crate::tutorial::TutorialState>()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -685,6 +702,7 @@ impl Simulation {
         world.insert_resource(save.commerce.clone());
         world.insert_resource(save.skill_registry.clone());
         world.insert_resource(save.custom_arts.clone());
+        world.insert_resource(save.tutorial.clone());
         if let Some(rules) = &save.auto_collect {
             world.insert_resource(rules.clone());
         }
@@ -919,6 +937,40 @@ impl Simulation {
                         let _ = sim.impostor_action(e, *act);
                     }
                 }
+                ReplayCommand::ToggleSpeciesForm => {
+                    let _ = sim.toggle_species_form_inner(false);
+                }
+                ReplayCommand::DevourMetal(id) => {
+                    if let Some(e) = sim.stable_id_map().get(id).copied() {
+                        let _ = sim.devour_metal_inner(e, false);
+                    }
+                }
+                ReplayCommand::BondWielder(id) => {
+                    if let Some(e) = sim.stable_id_map().get(id).copied() {
+                        let _ = sim.bond_wielder_inner(e, false);
+                    }
+                }
+                ReplayCommand::DetachWielder => {
+                    let _ = sim.detach_wielder_inner(false);
+                }
+                ReplayCommand::WhisperWielderDao => {
+                    let _ = sim.wielder_whisper_dao_inner(false);
+                }
+                ReplayCommand::StitchCorpse(id) => {
+                    if let Some(e) = sim.stable_id_map().get(id).copied() {
+                        let _ = sim.stitch_corpse_inner(e, false);
+                    }
+                }
+                ReplayCommand::StokeFurnace(id) => {
+                    if *id == 0 {
+                        let _ = sim.stoke_furnace_inner(None, false);
+                    } else if let Some(e) = sim.stable_id_map().get(id).copied() {
+                        let _ = sim.stoke_furnace_inner(Some(e), false);
+                    }
+                }
+                ReplayCommand::GhostPhase(dir) => {
+                    let _ = sim.phase_step_inner(*dir, false);
+                }
             }
         }
         Ok(sim)
@@ -1071,6 +1123,7 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         tax_collector: world.get::<LandTaxCollector>(e).cloned(),
         honor_duelist: world.get::<HonorDuelist>(e).cloned(),
         impostor: world.get::<ImpostorState>(e).cloned(),
+        non_human: world.get::<crate::species::NonHumanState>(e).cloned(),
     }
 }
 
@@ -1134,6 +1187,7 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.tax_collector);
     opt!(s.honor_duelist);
     opt!(s.impostor);
+    opt!(s.non_human);
     if s.commander_cursor {
         e.insert(crate::sect::CommanderCursor);
     }

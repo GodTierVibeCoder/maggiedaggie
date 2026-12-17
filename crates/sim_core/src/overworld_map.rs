@@ -566,7 +566,11 @@ impl Simulation {
             .get::<Cultivation>(player)
             .and_then(|c| self.content().realms.get(&c.realm))
             .map_or(0, |r| r.order);
-        if cur_ord < req_ord {
+        let sword_spirit_ready = self
+            .world()
+            .get::<crate::species::NonHumanState>(player)
+            .is_some_and(|s| s.species == crate::species::PlayableSpecies::SwordSpirit && s.blade_integrity >= 40);
+        if cur_ord < req_ord && !sword_spirit_ready {
             return Err("Sword-Flight requires Foundation Establishment or higher cultivation!".to_string());
         }
         let next = !self.world().resource::<WorldState>().sword_flight;

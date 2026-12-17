@@ -170,6 +170,13 @@ fn talk(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> 
     if world.get::<DirectPlayerControl>(actor).is_some() {
         crate::knowledge::reveal_to_player(world, target, crate::knowledge::KNOW_TRAITS);
         crate::skills::practice(world, actor, crate::skills::SkillId::SilverTongue, 1);
+        crate::tutorial::mark_step(world, crate::tutorial::BIT_TALK_ELDER);
+        if world.get::<CreatureKind>(target).is_some_and(|k| k.0 == "village_elder")
+            && let Some(hint) = world.resource::<crate::tutorial::TutorialState>().next_hint()
+        {
+            let tname = capitalize(&label(world, target).0);
+            push_log(world, format!("{tname} strokes their beard: \"Next on your path: {hint}.\""));
+        }
     }
     if mood != Mood::Cold && crate::social::has_memory(world, target) {
         let bonus: i32 = traits_of(world, target).iter().map(|t| t.chat_bonus).sum();
@@ -339,6 +346,13 @@ fn give(world: &mut World, actor: Entity, item: Entity, target: Entity) -> Resul
     if world.get::<DirectPlayerControl>(actor).is_some() {
         crate::knowledge::reveal_to_player(world, target, crate::knowledge::KNOW_TRAITS);
         crate::skills::practice(world, actor, crate::skills::SkillId::SilverTongue, 1);
+        crate::tutorial::mark_step(world, crate::tutorial::BIT_TALK_ELDER);
+        if world.get::<CreatureKind>(target).is_some_and(|k| k.0 == "village_elder")
+            && let Some(hint) = world.resource::<crate::tutorial::TutorialState>().next_hint()
+        {
+            let tname = capitalize(&label(world, target).0);
+            push_log(world, format!("{tname} strokes their beard: \"Next on your path: {hint}.\""));
+        }
     }
     Ok(())
 }

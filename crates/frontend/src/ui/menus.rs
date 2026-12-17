@@ -279,6 +279,12 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 "Actions & Meditation ▸",
                 MenuCommand::OpenTileSubmenu(tile, TileSubcategory::SelfActions(tile)),
             ));
+            if game.sim.player_species() != sim_core::species::PlayableSpecies::Human {
+                items.push(MenuItem::new(
+                    "Species Arts ▸",
+                    MenuCommand::OpenTileSubmenu(tile, TileSubcategory::SpeciesMenu(tile)),
+                ));
+            }
             items.push(MenuItem::new("Character profile... (f)", MenuCommand::OpenProfile(player.entity)));
             items.push(MenuItem::new(
                 "Menus & Panels ▸",
@@ -350,6 +356,12 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             if game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
                 let label = if player.pos.chebyshev(tile) == 1 { "Step here" } else { "Walk here" };
                 items.push(MenuItem::new(label, MenuCommand::Act(Action::TravelTo(tile))));
+            } else if adj
+                && game.sim.player_species() == sim_core::species::PlayableSpecies::YinGhost
+                && game.sim.tile_map().get(tile) == sim_core::Tile::Wall
+                && let Some(dir) = sim_core::Direction::ALL.into_iter().find(|d| player.pos.step(*d) == tile)
+            {
+                items.push(MenuItem::new("Yin Phase Through Barrier (2 Qi)", MenuCommand::GhostPhase(dir)));
             }
             let techs = usable_tile_techniques(game, player.entity, tile, None);
             if techs.len() == 1 {
@@ -410,6 +422,9 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             items.push(MenuItem::new(format!("Spar with {name}"), MenuCommand::Act(Action::Spar(npc))));
             items.push(MenuItem::new(format!("Train with {name}"), MenuCommand::Act(Action::Train(npc))));
             items.push(MenuItem::new("Learn Skills & Secret Arts ▸", MenuCommand::OpenLearnSkills(npc)));
+            if game.sim.player_species() == sim_core::species::PlayableSpecies::SwordSpirit {
+                items.push(MenuItem::new("Forge Wielder Symbiosis", MenuCommand::BondWielder(npc)));
+            }
             if player.is_some_and(|p| game.sim.is_personal_disciple_of(p, npc)) {
                 items.push(MenuItem::new(format!("Impart Dao to {name} (5 qi)"), MenuCommand::Act(Action::ImpartDao(npc))));
             }
@@ -541,6 +556,9 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
                 items.push(MenuItem::new(format!("Extract {}", k.label()), MenuCommand::HarvestOrgan(target, k)));
             }
             items.push(MenuItem::new("Refine Corpse Puppet (talisman)", MenuCommand::RefineCorpsePuppet(target)));
+            if game.sim.player_species() == sim_core::species::PlayableSpecies::YinGhost {
+                items.push(MenuItem::new("Stitch Corpse Flesh (+HP)", MenuCommand::StitchCorpse(target)));
+            }
             if items.is_empty() {
                 items.push(MenuItem::new("(No extractable organs remain)", MenuCommand::Close));
             }
@@ -606,6 +624,45 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             items.push(MenuItem::new("Expose & Slap Impostor (+Face)", MenuCommand::ImpostorAct(target, I::ExposeAndSlap)));
             items.push(MenuItem::new("Extort Franchise Royalties (+80c)", MenuCommand::ImpostorAct(target, I::ExtortRoyalties)));
             items.push(MenuItem::new("Recruit as Shadow Decoy", MenuCommand::ImpostorAct(target, I::RecruitDecoy)));
+        }
+        TileSubcategory::SpeciesMenu(_) => {
+            use sim_core::species::PlayableSpecies as PS;
+            match game.sim.player_species() {
+                PS::SpiritBeast => {
+                    items.push(MenuItem::new("Toggle Huaxing Human Form", MenuCommand::ToggleSpeciesForm));
+                }
+                PS::SwordSpirit => {
+                    items.push(MenuItem::new("Devour Metallic Gear ▸", MenuCommand::OpenDevourMetal));
+                    if game.sim.non_human_state().and_then(|s| s.bonded_wielder).is_some() {
+                        items.push(MenuItem::new("Whisper Sword-Dao to Wielder", MenuCommand::WhisperWielderDao));
+                        items.push(MenuItem::new("Detach from Bonded Wielder", MenuCommand::DetachWielder));
+                    }
+                    if game.sim.in_overworld_map() {
+                        items.push(MenuItem::new("Toggle Natural Sword-Flight", MenuCommand::ToggleSwordFlight));
+                    }
+                }
+                PS::YinGhost => {
+                    if let Some(ppos) = player.and_then(|p| views.iter().find(|v| v.entity == p).map(|v| v.pos))
+                        && let Some(dir) = sim_core::Direction::ALL
+                            .into_iter()
+                            .find(|d| game.sim.tile_map().get(ppos.step(*d)) == sim_core::Tile::Wall)
+                    {
+                        items.push(MenuItem::new("Phase Through Adjacent Barrier (2 Qi)", MenuCommand::GhostPhase(dir)));
+                    }
+                    if items.is_empty() {
+                        items.push(MenuItem::new("Right-click adjacent wall or corpse", MenuCommand::Close));
+                    }
+                }
+                PS::PlantSpirit => {
+                    items.push(MenuItem::new("Toggle Rooted Photosynthesis", MenuCommand::ToggleSpeciesForm));
+                }
+                PS::BronzeAutomaton => {
+                    items.push(MenuItem::new("Stoke Chest Furnace ▸", MenuCommand::OpenStokeFurnace));
+                }
+                PS::Human => {
+                    items.push(MenuItem::new("(No non-human species arts)", MenuCommand::Close));
+                }
+            }
         }
     }
 
@@ -2003,6 +2060,99 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         MenuCommand::ImpostorAct(target, act) => match game.sim.impostor_action(target, act) {
             Ok(msg) => {
                 game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ToggleSpeciesForm => match game.sim.toggle_species_form() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::OpenDevourMetal => {
+            let mut entries: Vec<MenuItem> = game
+                .sim
+                .metallic_inventory_items()
+                .into_iter()
+                .take(8)
+                .map(|(it, name)| MenuItem::new(short_label(&format!("Devour {name}"), 54), MenuCommand::DevourMetal(it)))
+                .collect();
+            if entries.is_empty() {
+                entries.push(MenuItem::new("(No metallic gear in pack)", MenuCommand::Close));
+            }
+            let ppos = game.sim.player_pos();
+            if let Some(pos) = ppos {
+                entries.push(MenuItem::new("← Back", MenuCommand::OpenTileSubmenu(pos, TileSubcategory::SpeciesMenu(pos))));
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::sub(ui, ppos, entries));
+        }
+        MenuCommand::DevourMetal(item) => match game.sim.devour_metal_item(item) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::BondWielder(target) => match game.sim.bond_wielder(target) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::DetachWielder => match game.sim.detach_wielder() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::WhisperWielderDao => match game.sim.wielder_whisper_dao() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::StitchCorpse(target) => match game.sim.stitch_corpse_flesh(target) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::OpenStokeFurnace => {
+            let mut entries = vec![MenuItem::new("Burn 1 Spirit Stone from Pouch", MenuCommand::StokeFurnacePouch)];
+            for (it, name) in game.sim.fuel_inventory_items().into_iter().take(7) {
+                entries.push(MenuItem::new(short_label(&format!("Burn {name}"), 54), MenuCommand::StokeFurnace(it)));
+            }
+            let ppos = game.sim.player_pos();
+            if let Some(pos) = ppos {
+                entries.push(MenuItem::new("← Back", MenuCommand::OpenTileSubmenu(pos, TileSubcategory::SpeciesMenu(pos))));
+            }
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::sub(ui, ppos, entries));
+        }
+        MenuCommand::StokeFurnace(item) => match game.sim.stoke_chest_furnace(item) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::StokeFurnacePouch => match game.sim.stoke_chest_furnace_from_pouch() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::GhostPhase(dir) => match game.sim.species_phase_step(dir) {
+            Ok(msg) => {
                 game.revision += 1;
                 ui.reset_with_info(vec![msg]);
             }

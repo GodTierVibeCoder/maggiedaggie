@@ -493,6 +493,9 @@ pub fn handle_picked_up(world: &mut World, actor: Entity, item: Entity) {
     world.entity_mut(item).remove::<GridPos>();
     add_to_inventory(world, actor, item);
     crate::dao_creation::teach_slip_to_holder_on_pickup(world, actor, item);
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        crate::tutorial::mark_step(world, crate::tutorial::BIT_LOOT_PILL);
+    }
     let (who, is_player) = label(world, actor);
     let name = item_name(world, item);
     push_log_seen(world, &[actor], format!("{} {} the {name}.", capitalize(&who), verb(is_player, "pick up", "picks up")));
@@ -713,6 +716,14 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
     {
         return Err(format!("You already practise the method in the {name}."));
     }
+    if def.id == "bronze_auxiliary_arm" {
+        let ok = world.get::<crate::species::NonHumanState>(actor).is_some_and(|s| {
+            s.species == crate::species::PlayableSpecies::BronzeAutomaton && s.extra_arms_installed < 2
+        });
+        if !ok {
+            return Err("Only a Sundered Bronze Automaton with fewer than 6 arms can attach another bronze war-arm.".to_string());
+        }
+    }
     if let Some(technique) = &def.teaches_technique
         && world.get::<Techniques>(actor).is_some_and(|t| t.0.contains(technique))
         && def.teaches_method.is_none()
@@ -777,9 +788,10 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
     let name = def.name.clone();
 
     if let Some(effect) = def.on_use {
+        let sp = crate::species::species_of(world, actor);
         let mut dulled = false;
         let mut resist_pct = 100i32;
-        if def.pill_toxicity > 0 && world.get::<Cultivation>(actor).is_some() {
+        if def.pill_toxicity > 0 && world.get::<Cultivation>(actor).is_some() && sp != crate::species::PlayableSpecies::BronzeAutomaton {
             let tox_now = world.get::<PillToxicity>(actor).map_or(0, |t| t.0);
             if tox_now >= 50 {
                 dulled = true;
@@ -809,7 +821,12 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             if val <= 0 {
                 val
             } else {
-                let pct = if dulled { resist_pct / 2 } else { resist_pct };
+                let mut pct = if dulled { resist_pct / 2 } else { resist_pct };
+                if sp == crate::species::PlayableSpecies::BronzeAutomaton && def.category == crate::content::ItemCategory::Pill {
+                    pct = (pct / 2).max(25);
+                } else if sp == crate::species::PlayableSpecies::SpiritBeast && matches!(def.id.as_str(), "beast_core" | "lingzhi") {
+                    pct = pct * 3 / 2;
+                }
                 ((val * pct + 50) / 100).max(1)
             }
         };
@@ -861,6 +878,15 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         }
         if def.id == "land_deed" {
             crate::dongfu::grant_deed_for_current_parcel(world);
+        } else if def.id == "huaxing_veil_pill"
+            && let Some(mut st) = world.get_mut::<crate::species::NonHumanState>(actor)
+        {
+            st.disguise_turns = st.disguise_turns.max(120);
+        } else if def.id == "bronze_auxiliary_arm" {
+            let _ = crate::sim::Simulation::install_bronze_arm(world, actor);
+        }
+        if is_player {
+            crate::tutorial::mark_step(world, crate::tutorial::BIT_LOOT_PILL);
         }
         let mended = if effect.mend_meridians > 0 { crate::meridians::mend(world, actor, effect.mend_meridians) } else { Vec::new() };
         for (part, condition) in &mended {

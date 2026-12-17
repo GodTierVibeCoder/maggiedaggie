@@ -68,6 +68,7 @@ pub enum TileSubcategory {
     AncientPrisoner(Entity),
     DongfuMenu(GridPos),
     ImpostorMenu(Entity),
+    SpeciesMenu(GridPos),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,6 +184,17 @@ pub enum MenuCommand {
     EnterTournament,
     VisitTeahouse,
     ImpostorAct(Entity, sim_core::duels::ImpostorAction),
+    ToggleSpeciesForm,
+    OpenDevourMetal,
+    DevourMetal(Entity),
+    BondWielder(Entity),
+    DetachWielder,
+    WhisperWielderDao,
+    StitchCorpse(Entity),
+    OpenStokeFurnace,
+    StokeFurnace(Entity),
+    StokeFurnacePouch,
+    GhostPhase(sim_core::Direction),
     Close,
 }
 

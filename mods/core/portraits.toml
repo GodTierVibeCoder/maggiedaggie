@@ -36,7 +36,8 @@ palette = [
 outline = 0
 eye_white = 19
 lips = 23
-skin_tones = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+skin_tones = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [30, 16, 19], [29, 25, 26], [26, 5, 3], [18, 16, 30]]
+human_skin_count = 3
 hair_colors = [[10, 11, 12], [10, 11, 12], [13, 14, 15]]
 elder_hair = [16, 17, 18]
 elder_age = 55
@@ -956,4 +957,80 @@ pixels = '''
 ...K....K.
 ....K..K..
 ........K.
+'''
+
+# --- V2.8 Species & Custom Creator Parts (weight = 0 so random human NPCs keep classic silhouettes) ---
+
+[[portrait_part]]
+id = "head_fox_ears"
+slot = "headwear"
+weight = 0
+x = 7
+y = 0
+legend = { f = 27 }
+pixels = '''
+.KK............KK.
+KffK..........KffK
+KfSK..........KSfK
+KSSK..........KSSK
+.KK............KK.
+'''
+
+[[portrait_part]]
+id = "head_lotus_crown"
+slot = "headwear"
+weight = 0
+x = 10
+y = 0
+legend = { g = 29, l = 23 }
+pixels = '''
+....KK..KK....
+...KllKKllK...
+..KlggllgglK..
+.KggggggggggK.
+..KKKKKKKKKK..
+'''
+
+[[portrait_part]]
+id = "head_bronze_visor"
+slot = "headwear"
+weight = 0
+x = 9
+y = 1
+legend = { b = 26, y = 29 }
+pixels = '''
+..KKKKKKKKKK..
+.KbbbbbbbbbbK.
+KbbbbbKKbbbbbK
+KbbyybKKbyybbK
+KbbbbbbbbbbbbK
+'''
+
+[[portrait_part]]
+id = "mark_jiangshi_talisman"
+slot = "mark"
+weight = 0
+x = 14
+y = 7
+legend = { p = 26, d = 27 }
+pixels = '''
+KppK
+KpdK
+KpKK
+KpdK
+KppK
+'''
+
+[[portrait_part]]
+id = "mark_sword_sigil"
+slot = "mark"
+weight = 0
+x = 14
+y = 7
+legend = { q = 30 }
+pixels = '''
+.KK.
+KqqK
+.qq.
+KqqK
 '''
