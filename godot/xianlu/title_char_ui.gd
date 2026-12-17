@@ -34,9 +34,14 @@ var char_summary_lbl: Label
 var char_tab_origin_btn: Button
 var char_tab_portrait_btn: Button
 var char_tab_weaver_btn: Button
+var char_tab_family_btn: Button
 var char_origin_vbox: VBoxContainer
 var char_portrait_vbox: VBoxContainer
 var char_weaver_vbox: VBoxContainer
+var char_family_vbox: VBoxContainer
+var char_clan_edit: LineEdit
+var char_family_rows_vbox: VBoxContainer
+var char_family_entries: Array[Dictionary] = []
 var weaver_span_opt: OptionButton
 var weaver_play_btn: Button
 var weaver_status_lbl: Label
@@ -283,6 +288,10 @@ func _build_char_create_screen() -> void:
 	char_tab_weaver_btn.pressed.connect(func() -> void: _set_char_tab(2))
 	tab_bar.add_child(char_tab_weaver_btn)
 	char_all_buttons.append(char_tab_weaver_btn)
+	char_tab_family_btn = _theme.make_button("Family & Clan", 13, false)
+	char_tab_family_btn.pressed.connect(func() -> void: _set_char_tab(3))
+	tab_bar.add_child(char_tab_family_btn)
+	char_all_buttons.append(char_tab_family_btn)
 
 	var right_scroll := ScrollContainer.new()
 	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -311,6 +320,13 @@ func _build_char_create_screen() -> void:
 	char_weaver_vbox.visible = false
 	right_stack.add_child(char_weaver_vbox)
 	_build_weaver_tab()
+
+	char_family_vbox = VBoxContainer.new()
+	char_family_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	char_family_vbox.add_theme_constant_override("separation", 6)
+	char_family_vbox.visible = false
+	right_stack.add_child(char_family_vbox)
+	_build_family_tab()
 
 	var form := char_origin_vbox
 
@@ -475,11 +491,15 @@ func _set_char_tab(tab_idx: int) -> void:
 	char_origin_vbox.visible = (tab_idx == 0)
 	char_portrait_vbox.visible = (tab_idx == 1)
 	char_weaver_vbox.visible = (tab_idx == 2)
+	char_family_vbox.visible = (tab_idx == 3)
 	char_tab_origin_btn.disabled = (tab_idx == 0)
 	char_tab_portrait_btn.disabled = (tab_idx == 1)
 	char_tab_weaver_btn.disabled = (tab_idx == 2)
+	char_tab_family_btn.disabled = (tab_idx == 3)
 	if tab_idx == 2:
 		_ensure_weaver_initialized(false)
+		if weaver_current_year == 0:
+			_step_weaver(weaver_target_years)
 
 
 func _build_weaver_tab() -> void:
@@ -520,6 +540,20 @@ func _build_weaver_tab() -> void:
 		ctrl_row.add_child(b)
 		char_all_buttons.append(b)
 
+	var reroll_btn: Button = _theme.make_button("Reroll World", 12, false)
+	reroll_btn.pressed.connect(func() -> void:
+		char_world_seed = randi_range(1, 999999)
+		char_seed_edit.text = str(char_world_seed)
+		weaver_playing = false
+		if weaver_play_btn != null:
+			weaver_play_btn.text = "Play"
+		_ensure_weaver_initialized(true)
+		_step_weaver(weaver_target_years)
+		update_char_preview()
+	)
+	ctrl_row.add_child(reroll_btn)
+	char_all_buttons.append(reroll_btn)
+
 	var embark_btn: Button = _theme.make_button("Embark Here", 12, true)
 	embark_btn.pressed.connect(_on_begin_cultivation)
 	ctrl_row.add_child(embark_btn)
@@ -543,7 +577,7 @@ func _build_weaver_tab() -> void:
 	var cat_row := HBoxContainer.new()
 	cat_row.add_theme_constant_override("separation", 6)
 	char_weaver_vbox.add_child(cat_row)
-	var cat_names := ["1. Eras & Events", "2. Figures & Clans", "3. Wars & Scars", "4. Fallen Sects", "5. Relics & Manuals"]
+	var cat_names := ["1. Eras & Events", "2. Figures & Clans", "3. Wars & Scars", "4. Fallen Sects", "5. Relics & Manuals", "6. World & Towns"]
 	for i in cat_names.size():
 		var cidx: int = i
 		var cb: Button = _theme.make_button(cat_names[i], 11, i == 0)
@@ -603,8 +637,267 @@ func _apply_weaver_snapshot(snap: Dictionary) -> void:
 func _refresh_weaver_encyclopedia() -> void:
 	if sim == null or weaver_legend_lbl == null:
 		return
+	for i in weaver_cat_btns.size():
+		if is_instance_valid(weaver_cat_btns[i]):
+			weaver_cat_btns[i].disabled = (i == weaver_category)
 	var arr: PackedStringArray = sim.weaver_encyclopedia(weaver_category)
 	weaver_legend_lbl.text = "\n".join(arr) if not arr.is_empty() else "(Press Play or +50 Yrs to weave history.)"
+
+
+func _build_family_tab() -> void:
+	var intro: Label = _theme.make_label(13)
+	intro.text = "Design your Clan Surname and up to 6 starting relatives, companions, sect contacts, or ancestral tablets:"
+	char_family_vbox.add_child(intro)
+	char_all_labels.append(intro)
+
+	var clan_row := _make_form_row(char_family_vbox, "Clan Name:")
+	char_clan_edit = LineEdit.new()
+	char_clan_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	char_clan_edit.placeholder_text = "Optional lineage/clan name (e.g. Shen of Willow Ford)"
+	char_clan_edit.text_changed.connect(func(_t: String) -> void: _update_char_summary())
+	clan_row.add_child(char_clan_edit)
+
+	var add_row := HBoxContainer.new()
+	add_row.add_theme_constant_override("separation", 6)
+	char_family_vbox.add_child(add_row)
+	for preset in [
+		["+ Sworn Sibling", "sworn_sibling", "travel_companion", false],
+		["+ Spouse", "spouse", "home_settlement", false],
+		["+ Master", "master", "distant_sect", false],
+		["+ Obsessive Admirer", "friend_obs", "home_settlement", true],
+		["+ Ancestor Tablet", "parent", "ancestral_tablet", false],
+	]:
+		var rel_id: String = str(preset[1])
+		var place_id: String = str(preset[2])
+		var obs: bool = bool(preset[3])
+		var b: Button = _theme.make_button(str(preset[0]), 11, false)
+		b.pressed.connect(func() -> void: _add_family_preset(rel_id, place_id, obs))
+		add_row.add_child(b)
+		char_all_buttons.append(b)
+	var clr_btn: Button = _theme.make_button("Clear All", 11, false)
+	clr_btn.pressed.connect(func() -> void:
+		char_family_entries.clear()
+		_rebuild_family_rows()
+		_update_char_summary()
+	)
+	add_row.add_child(clr_btn)
+	char_all_buttons.append(clr_btn)
+
+	char_family_rows_vbox = VBoxContainer.new()
+	char_family_rows_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	char_family_rows_vbox.add_theme_constant_override("separation", 6)
+	char_family_vbox.add_child(char_family_rows_vbox)
+	_rebuild_family_rows()
+
+
+func _add_family_preset(rel_id: String, place_id: String, obs: bool) -> void:
+	if char_family_entries.size() >= 6:
+		return
+	var actual_rel := "sibling" if rel_id == "friend_obs" else rel_id
+	var default_name := sim.roll_random_name(randi()) if sim != null else "Lin Wuyou"
+	var def_age := 48 if rel_id == "master" or place_id == "ancestral_tablet" else 21
+	char_family_entries.append({
+		"name": default_name,
+		"sex": "female" if (char_family_entries.size() % 2 == 0) else "male",
+		"age": def_age,
+		"relation": actual_rel,
+		"spirit_root": "",
+		"obsessive": obs,
+		"placement": place_id,
+	})
+	_rebuild_family_rows()
+	_update_char_summary()
+
+
+func _rebuild_family_rows() -> void:
+	if char_family_rows_vbox == null:
+		return
+	for c in char_family_rows_vbox.get_children():
+		c.queue_free()
+	char_all_labels = char_all_labels.filter(func(x) -> bool: return is_instance_valid(x))
+	char_all_buttons = char_all_buttons.filter(func(x) -> bool: return is_instance_valid(x))
+	char_all_checks = char_all_checks.filter(func(x) -> bool: return is_instance_valid(x))
+
+	if char_family_entries.is_empty():
+		var empty_lbl: Label = _theme.make_label(12)
+		empty_lbl.text = "(No custom kin added yet — use the preset buttons above to craft starting family, sect elders, companions, or ancestors.)"
+		char_family_rows_vbox.add_child(empty_lbl)
+		char_all_labels.append(empty_lbl)
+		return
+
+	var rel_pairs := [
+		["Sworn Sibling", "sworn_sibling"],
+		["Spouse", "spouse"],
+		["Sibling", "sibling"],
+		["Parent", "parent"],
+		["Child", "child"],
+		["Master", "master"],
+		["Disciple", "disciple"],
+		["Rival", "rival"],
+	]
+	var place_pairs := [
+		["Companion", "travel_companion"],
+		["Home Town", "home_settlement"],
+		["Distant Sect", "distant_sect"],
+		["Ancestor Tablet", "ancestral_tablet"],
+	]
+	var roots: Array = char_options_data.get("spirit_roots", [])
+
+	for idx in char_family_entries.size():
+		var ridx: int = idx
+		var entry: Dictionary = char_family_entries[ridx]
+		var box: PanelContainer = _theme.make_panel(6, false)
+		char_family_rows_vbox.add_child(box)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 4)
+		box.add_child(v)
+
+		var row1 := HBoxContainer.new()
+		row1.add_theme_constant_override("separation", 6)
+		v.add_child(row1)
+		var name_ed := LineEdit.new()
+		name_ed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_ed.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		name_ed.custom_minimum_size = Vector2(180, 28)
+		name_ed.text = str(entry.get("name", ""))
+		name_ed.placeholder_text = "Relative Name"
+		name_ed.text_changed.connect(func(t: String) -> void:
+			char_family_entries[ridx]["name"] = t
+			_update_char_summary()
+		)
+		row1.add_child(name_ed)
+
+		var roll_b: Button = _theme.make_button("Roll", 11, false)
+		roll_b.pressed.connect(func() -> void:
+			if sim != null:
+				var nm := sim.roll_random_name(randi())
+				char_family_entries[ridx]["name"] = nm
+				name_ed.text = nm
+				_update_char_summary()
+		)
+		row1.add_child(roll_b)
+		char_all_buttons.append(roll_b)
+
+		var sex_b: Button = _theme.make_button("F" if str(entry.get("sex", "female")) == "female" else "M", 11, false)
+		sex_b.pressed.connect(func() -> void:
+			var cur := str(char_family_entries[ridx].get("sex", "female"))
+			var nxt := "male" if cur == "female" else "female"
+			char_family_entries[ridx]["sex"] = nxt
+			sex_b.text = "F" if nxt == "female" else "M"
+			_update_char_summary()
+		)
+		row1.add_child(sex_b)
+		char_all_buttons.append(sex_b)
+
+		var age_lbl: Label = _theme.make_label(12)
+		age_lbl.custom_minimum_size = Vector2(58, 0)
+		age_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		age_lbl.text = "Age %d" % int(entry.get("age", 20))
+		row1.add_child(age_lbl)
+		char_all_labels.append(age_lbl)
+
+		var age_dec: Button = _theme.make_button("-", 11, false)
+		age_dec.pressed.connect(func() -> void:
+			var a := maxi(14, int(char_family_entries[ridx].get("age", 20)) - 2)
+			char_family_entries[ridx]["age"] = a
+			age_lbl.text = "Age %d" % a
+		)
+		row1.add_child(age_dec)
+		char_all_buttons.append(age_dec)
+
+		var age_inc: Button = _theme.make_button("+", 11, false)
+		age_inc.pressed.connect(func() -> void:
+			var a := mini(95, int(char_family_entries[ridx].get("age", 20)) + 2)
+			char_family_entries[ridx]["age"] = a
+			age_lbl.text = "Age %d" % a
+		)
+		row1.add_child(age_inc)
+		char_all_buttons.append(age_inc)
+
+		var rem_b: Button = _theme.make_button("X", 11, false)
+		rem_b.pressed.connect(func() -> void:
+			char_family_entries.remove_at(ridx)
+			_rebuild_family_rows()
+			_update_char_summary()
+		)
+		row1.add_child(rem_b)
+		char_all_buttons.append(rem_b)
+
+		var row2 := HBoxContainer.new()
+		row2.add_theme_constant_override("separation", 6)
+		v.add_child(row2)
+
+		var rel_opt := OptionButton.new()
+		for j in rel_pairs.size():
+			rel_opt.add_item(str(rel_pairs[j][0]), j)
+			rel_opt.set_item_metadata(j, str(rel_pairs[j][1]))
+			if str(rel_pairs[j][1]) == str(entry.get("relation", "sworn_sibling")):
+				rel_opt.selected = j
+		rel_opt.item_selected.connect(func(sel: int) -> void:
+			char_family_entries[ridx]["relation"] = str(rel_opt.get_item_metadata(sel))
+			_update_char_summary()
+		)
+		row2.add_child(rel_opt)
+
+		var pl_opt := OptionButton.new()
+		for j in place_pairs.size():
+			pl_opt.add_item(str(place_pairs[j][0]), j)
+			pl_opt.set_item_metadata(j, str(place_pairs[j][1]))
+			if str(place_pairs[j][1]) == str(entry.get("placement", "travel_companion")):
+				pl_opt.selected = j
+		pl_opt.item_selected.connect(func(sel: int) -> void:
+			char_family_entries[ridx]["placement"] = str(pl_opt.get_item_metadata(sel))
+			_update_char_summary()
+		)
+		row2.add_child(pl_opt)
+
+		var sr_opt := OptionButton.new()
+		sr_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sr_opt.add_item("Root: Auto", 0)
+		sr_opt.set_item_metadata(0, "")
+		for j in roots.size():
+			sr_opt.add_item(str(roots[j].name), j + 1)
+			sr_opt.set_item_metadata(j + 1, str(roots[j].id))
+			if str(roots[j].id) == str(entry.get("spirit_root", "")):
+				sr_opt.selected = j + 1
+		sr_opt.item_selected.connect(func(sel: int) -> void:
+			char_family_entries[ridx]["spirit_root"] = str(sr_opt.get_item_metadata(sel))
+		)
+		row2.add_child(sr_opt)
+
+		var obs_chk := CheckBox.new()
+		obs_chk.text = "Obsessive"
+		obs_chk.button_pressed = bool(entry.get("obsessive", false))
+		obs_chk.toggled.connect(func(on: bool) -> void:
+			char_family_entries[ridx]["obsessive"] = on
+			_update_char_summary()
+		)
+		row2.add_child(obs_chk)
+		char_all_checks.append(obs_chk)
+
+
+func open_family_demo() -> void:
+	if char_clan_edit != null and char_clan_edit.text.strip_edges() == "":
+		char_clan_edit.text = "Shen of Willow Ford"
+	if char_family_entries.is_empty():
+		char_family_entries = [
+			{"name": "Shen Yue", "sex": "female", "age": 19, "relation": "sworn_sibling", "spirit_root": "dual_wood_water", "obsessive": true, "placement": "travel_companion"},
+			{"name": "Lin Qinghe", "sex": "female", "age": 22, "relation": "spouse", "spirit_root": "ice_root", "obsessive": false, "placement": "home_settlement"},
+			{"name": "Elder Mu Cang", "sex": "male", "age": 64, "relation": "master", "spirit_root": "metal_heavenly_root", "obsessive": false, "placement": "distant_sect"},
+			{"name": "Patriarch Shen Lie", "sex": "male", "age": 88, "relation": "parent", "spirit_root": "", "obsessive": false, "placement": "ancestral_tablet"},
+		]
+		_rebuild_family_rows()
+	_set_char_tab(3)
+	_update_char_summary()
+
+
+func open_weaver_towns_preview(step_yrs: int = 400) -> void:
+	_set_char_tab(2)
+	_ensure_weaver_initialized(true)
+	if step_yrs > 0:
+		_step_weaver(step_yrs)
+	weaver_category = 5
+	_refresh_weaver_encyclopedia()
 
 
 func _process(delta: float) -> void:
@@ -1014,6 +1307,8 @@ func _collect_char_spec() -> Dictionary:
 		"portrait_cloth": int(char_color_idx.get("cloth", -1)),
 		"sect_mode": char_mode_opt.selected == 1,
 		"permadeath": char_death_opt.selected == 1,
+		"clan_name": char_clan_edit.text.strip_edges() if char_clan_edit != null else "",
+		"custom_family": char_family_entries.duplicate(true),
 	}
 
 
@@ -1101,6 +1396,10 @@ func _update_char_summary() -> void:
 	var sizes: Array = char_options_data.get("continent_sizes", [])
 	if char_continent_opt.selected >= 0 and char_continent_opt.selected < sizes.size():
 		lines.append("World Scale: %s" % str(sizes[char_continent_opt.selected].label))
+
+	var clan_str := char_clan_edit.text.strip_edges() if char_clan_edit != null else ""
+	if clan_str != "" or not char_family_entries.is_empty():
+		lines.append("Clan: %s | Custom Ties: %d" % [clan_str if clan_str != "" else "(Unnamed)", char_family_entries.size()])
 
 	char_summary_lbl.text = "\n".join(lines)
 

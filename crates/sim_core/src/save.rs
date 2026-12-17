@@ -24,7 +24,7 @@ use std::fmt;
 use std::path::Path;
 
 /// Bumped whenever the save format changes incompatibly.
-pub const SAVE_VERSION: u32 = 10;
+pub const SAVE_VERSION: u32 = 11;
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -333,6 +333,16 @@ pub enum ReplayCommand {
     EcologyPhenomena(crate::ecology_phenomena::PhenomenaAction),
     /// V3.12 Four-Plane Immortal Overworlds, Celestial Politics, Peach Rebellion, Time Dilation & Diyu Reincarnation.
     CelestialDiyu(crate::diyu_celestial::CelestialDiyuAction),
+    /// V4.2 Furniture, chest traps, trapdoors/basements, and harvestable resource nodes.
+    FurnitureAct {
+        target: u64,
+        act: crate::furniture::FurnitureAction,
+    },
+    HarvestNode(u64),
+    SearchTrapdoors,
+    ArchitectFloor { pos: GridPos, tile: crate::grid::Tile },
+    ArchitectWall { pos: GridPos, is_window: bool },
+    PlaceFurnitureKit { item_sid: u64, pos: GridPos },
 }
 
 /// World seed + every command submitted since generation.
@@ -513,6 +523,18 @@ pub struct EntitySave {
     pub impostor: Option<ImpostorState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub non_human: Option<crate::species::NonHumanState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swim_state: Option<SwimState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bathhouse_buff: Option<BathhouseBuff>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placed_furniture: Option<PlacedFurniture>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harvest_node: Option<HarvestableNode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feng_shui_exposure: Option<FengShuiExposure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub npc_schedule: Option<NpcSchedule>,
 }
 
 /// A complete snapshot of a simulation.
@@ -1138,6 +1160,24 @@ impl Simulation {
                 ReplayCommand::CelestialDiyu(act) => {
                     let _ = sim.celestial_diyu_action_inner(*act, false);
                 }
+                ReplayCommand::FurnitureAct { target, act } => {
+                    let _ = sim.furniture_action_inner(*target, *act, false);
+                }
+                ReplayCommand::HarvestNode(target) => {
+                    let _ = sim.harvest_node_inner(*target, false);
+                }
+                ReplayCommand::SearchTrapdoors => {
+                    let _ = sim.search_nearby_secrets_inner(false);
+                }
+                ReplayCommand::ArchitectFloor { pos, tile } => {
+                    let _ = sim.lay_architect_floor_inner(*pos, *tile, false);
+                }
+                ReplayCommand::ArchitectWall { pos, is_window } => {
+                    let _ = sim.build_architect_wall_inner(*pos, *is_window, false);
+                }
+                ReplayCommand::PlaceFurnitureKit { item_sid, pos } => {
+                    let _ = sim.place_furniture_kit_inner(*item_sid, *pos, false);
+                }
             }
         }
         Ok(sim)
@@ -1292,6 +1332,12 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         honor_duelist: world.get::<HonorDuelist>(e).cloned(),
         impostor: world.get::<ImpostorState>(e).cloned(),
         non_human: world.get::<crate::species::NonHumanState>(e).cloned(),
+        swim_state: world.get::<SwimState>(e).copied(),
+        bathhouse_buff: world.get::<BathhouseBuff>(e).copied(),
+        placed_furniture: world.get::<PlacedFurniture>(e).cloned(),
+        harvest_node: world.get::<HarvestableNode>(e).cloned(),
+        feng_shui_exposure: world.get::<FengShuiExposure>(e).copied(),
+        npc_schedule: world.get::<NpcSchedule>(e).copied(),
     }
 }
 
@@ -1357,6 +1403,12 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.honor_duelist);
     opt!(s.impostor);
     opt!(s.non_human);
+    opt!(s.swim_state);
+    opt!(s.bathhouse_buff);
+    opt!(s.placed_furniture);
+    opt!(s.harvest_node);
+    opt!(s.feng_shui_exposure);
+    opt!(s.npc_schedule);
     if s.commander_cursor {
         e.insert(crate::sect::CommanderCursor);
     }

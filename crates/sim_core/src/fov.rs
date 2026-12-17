@@ -116,13 +116,31 @@ pub fn within_radius(dx: i32, dy: i32, radius: i32) -> bool {
 
 /// Compute the cells visible from `origin` within `radius`.
 pub fn compute_fov(map: &TileMap, origin: GridPos, radius: i32) -> TileSet {
+    compute_fov_with(map, origin, radius, |_| false)
+}
+
+/// Compute the cells visible from `origin` within `radius`, treating cells where `blocks_extra(pos)`
+/// returns `true` (e.g. closed doors) as opaque.
+pub fn compute_fov_with<F: Fn(GridPos) -> bool>(
+    map: &TileMap,
+    origin: GridPos,
+    radius: i32,
+    blocks_extra: F,
+) -> TileSet {
     let mut visible = TileSet::for_map(map);
     if !map.in_bounds(origin) || radius < 0 {
         return visible;
     }
     visible.insert(origin);
     for quadrant in [Quadrant::North, Quadrant::East, Quadrant::South, Quadrant::West] {
-        let mut ctx = ScanCtx { map, origin, radius, quadrant, visible: &mut visible };
+        let mut ctx = ScanCtx {
+            map,
+            origin,
+            radius,
+            quadrant,
+            visible: &mut visible,
+            blocks_extra: &blocks_extra,
+        };
         ctx.scan(Row { depth: 1, start: Slope::new(-1, 1), end: Slope::new(1, 1) });
     }
     visible
@@ -182,15 +200,16 @@ fn slope_of(depth: i32, col: i32) -> Slope {
     Slope::new(2 * col - 1, 2 * depth)
 }
 
-struct ScanCtx<'a> {
+struct ScanCtx<'a, F: Fn(GridPos) -> bool> {
     map: &'a TileMap,
     origin: GridPos,
     radius: i32,
     quadrant: Quadrant,
     visible: &'a mut TileSet,
+    blocks_extra: &'a F,
 }
 
-impl ScanCtx<'_> {
+impl<F: Fn(GridPos) -> bool> ScanCtx<'_, F> {
     fn transform(&self, depth: i32, col: i32) -> GridPos {
         let o = self.origin;
         match self.quadrant {
@@ -202,7 +221,8 @@ impl ScanCtx<'_> {
     }
 
     fn is_wall(&self, depth: i32, col: i32) -> bool {
-        self.map.get(self.transform(depth, col)).blocks_sight()
+        let p = self.transform(depth, col);
+        self.map.get(p).blocks_sight() || (self.blocks_extra)(p)
     }
 
     fn reveal(&mut self, depth: i32, col: i32) {

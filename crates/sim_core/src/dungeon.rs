@@ -215,6 +215,18 @@ impl Simulation {
             let guardian = self.spawn_creature_with_rng(guardian, pos, false, Some(&mut rng))?;
             self.world_mut().entity_mut(guardian).insert(RealmGuardian);
         }
+        if floor == 0 && biome.kind == crate::content::BiomeKind::Settlement {
+            let (prov, fac) = {
+                let ws = self.world().resource::<crate::world_sim::WorldState>();
+                let site = ws.sites.get(ws.current_site as usize);
+                let prov = site
+                    .map(|s| ws.grid.province_at(s.x, s.y))
+                    .unwrap_or(crate::worldgen::ClimateProvince::CentralJadePlains);
+                let fac = site.map(|s| s.faction.clone());
+                (prov, fac)
+            };
+            crate::furniture::populate_floor_architecture(self, layout, floor, prov, fac.as_deref());
+        }
         crate::surfaces::seed_floor_surfaces(self.world_mut(), biome, layout, seed, floor);
         if biome.kind == crate::content::BiomeKind::Realm && depth >= 1 && layout.rooms.len() >= 2 {
             let mid = &layout.rooms[layout.rooms.len() / 2];
@@ -279,7 +291,7 @@ impl Simulation {
     }
 
     /// Closest walkable, unoccupied cell to `start` (breadth-first).
-    fn nearest_free_cell(&mut self, start: GridPos) -> Option<GridPos> {
+    pub(crate) fn nearest_free_cell(&mut self, start: GridPos) -> Option<GridPos> {
         let player: Vec<Entity> = self.player().into_iter().collect();
         self.nearest_free_cell_except(start, &player)
     }

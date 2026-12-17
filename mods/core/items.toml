@@ -1366,3 +1366,162 @@ weight = 0.1
 value = 260
 material = "spirit_jade"
 furnace_bonus = 35
+
+# --- V4 Raw & Refined Materials, Furniture Kits & Town Tickets ---
+
+[[item]]
+id = "raw_timber_log"
+name = "felled timber log"
+sprite = "item_plank"
+description = "Unmilled rough-bark timber felled from wild groves; saw into planks at a Sawhorse."
+category = "material"
+glyph = "/"
+palette_index = 10
+weight = 1.6
+value = 6
+material = "pine_wood"
+
+[[item]]
+id = "raw_bamboo_culm"
+name = "cut spirit-bamboo culms"
+sprite = "item_plank"
+description = "Resilient emerald bamboo poles suited for joinery, stilt bridges, and weaving."
+category = "material"
+glyph = "/"
+palette_index = 20
+weight = 1.0
+value = 8
+material = "bamboo"
+
+[[item]]
+id = "raw_stone_chunk"
+name = "rough-hewn stone boulder"
+sprite = "item_stone_block"
+description = "Heavy quarried stone waiting to be dressed cleanly on a Stonecutter Table."
+category = "material"
+glyph = "*"
+palette_index = 14
+weight = 2.4
+value = 7
+material = "stone"
+
+[[item]]
+id = "raw_spirit_silk"
+name = "raw spirit-silkworm floss"
+sprite = "item_cloth_bolt"
+description = "Gossamer cocoon strands shimmering faintly with spirit dew; weave at a Loom."
+category = "material"
+glyph = "~"
+palette_index = 14
+weight = 0.4
+value = 14
+material = "spirit_silk"
+
+[[item]]
+id = "raw_jade_boulder"
+name = "uncut spirit-jade nodule"
+sprite = "item_stone_block"
+description = "Rough outer skin masking luminous jade within; cut at a Stonecutter & Jade Lathe."
+category = "material"
+glyph = "*"
+palette_index = 21
+weight = 2.0
+value = 45
+material = "spirit_jade"
+
+[[item]]
+id = "timber_plank"
+name = "dressed timber plank"
+sprite = "item_plank"
+description = "Planed boards ready for raising walls, floorboards, beds, chests, and joinery."
+category = "material"
+glyph = "="
+palette_index = 13
+weight = 0.9
+value = 14
+material = "wood"
+
+[[item]]
+id = "cut_stone_block"
+name = "dressed stone block"
+sprite = "item_stone_block"
+description = "Squared masonry block cut to inherit its parent stone's hardness and Five-Element aura."
+category = "material"
+glyph = "#"
+palette_index = 15
+weight = 1.5
+value = 18
+material = "limestone"
+
+[[item]]
+id = "metal_ingot"
+name = "smelted metal ingot"
+sprite = "item_ingot"
+description = "Forged bar of purified metal ready for anvils, vault coffers, braziers, or star-iron walls."
+category = "material"
+glyph = "]"
+palette_index = 28
+weight = 1.4
+value = 28
+material = "iron"
+
+[[item]]
+id = "cloth_bolt"
+name = "woven spirit-cloth bolt"
+sprite = "item_cloth_bolt"
+description = "Tightly loomed bolt of cloth or spirit-silk ready for tailors and folding screens."
+category = "material"
+glyph = "&"
+palette_index = 14
+weight = 0.6
+value = 26
+material = "cloth"
+
+[[item]]
+id = "polished_jade_slab"
+name = "polished spirit-jade slab"
+sprite = "item_stone_block"
+description = "Mirror-smooth carved jade slab vibrating with calm qi for beds, pedestals, and grotto chambers."
+category = "material"
+glyph = ";"
+palette_index = 23
+weight = 1.4
+value = 75
+material = "spirit_jade"
+
+[[item]]
+id = "dried_spirit_herb"
+name = "sun-cured spirit herb"
+sprite = "lingzhi"
+description = "Carefully shade-dried medicinal roots whose refined essence boosts alchemy potency."
+category = "material"
+glyph = ","
+palette_index = 20
+weight = 0.1
+value = 24
+material = "spirit_fungus"
+
+[[item]]
+id = "furniture_kit"
+name = "packed furniture bundle"
+sprite = "item_furniture_kit"
+description = "Bound joinery & masonry kit ready to assemble and place inside your Dongfu or sect estate."
+category = "tool"
+glyph = "["
+palette_index = 29
+weight = 3.0
+value = 40
+material = "wood"
+
+[[item]]
+id = "town_furniture_ticket"
+name = "Town Steward's Claim Ticket"
+sprite = "item_ticket"
+description = "An official stamped bamboo tally allowing legal requisition of one piece of town furniture."
+category = "tool"
+glyph = "$"
+palette_index = 29
+weight = 0.1
+value = 45
+material = "bamboo"
+

@@ -88,6 +88,14 @@ mod v3_10_chemistry_dianxue_and_bloodlines;
 mod v3_11_beast_ecology_and_mijing;
 #[path = "suite/v3_12_four_immortal_planes_and_diyu.rs"]
 mod v3_12_four_immortal_planes_and_diyu;
+#[path = "suite/v4_1_maps_windows_swimming_bathhouse.rs"]
+mod v4_1_maps_windows_swimming_bathhouse;
+#[path = "suite/v4_2_regional_towns_furniture_traps_basements.rs"]
+mod v4_2_regional_towns_furniture_traps_basements;
+#[path = "suite/v4_3_two_stage_crafting_feng_shui_architect.rs"]
+mod v4_3_two_stage_crafting_feng_shui_architect;
+#[path = "suite/v4_4_char_family_origins_schedules.rs"]
+mod v4_4_char_family_origins_schedules;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

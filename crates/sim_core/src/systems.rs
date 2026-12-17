@@ -4,7 +4,7 @@
 use crate::components::*;
 use crate::content::ContentRegistry;
 use crate::events::{EventQueue, MessageLog, SimEvent};
-use crate::fov::{TileSet, compute_fov};
+use crate::fov::{TileSet, compute_fov_with};
 use crate::grid::{Direction, GridPos, Tile, TileMap};
 use crate::{cultivation, items};
 use crate::rng::SimRng;
@@ -104,15 +104,24 @@ impl PlayerVision {
     }
 }
 
+pub(crate) fn invalidate_all_viewsheds(world: &mut World) {
+    for mut vs in world.query::<&mut Viewshed>().iter_mut(world) {
+        vs.computed_for = None;
+    }
+}
+
 /// Refresh stale viewsheds, then rebuild the player's visible set and grow explored memory.
 /// Creatures don't block sight, so a viewshed only goes stale when its owner moves, its
-/// radius changes, or the terrain changes.
+/// radius changes, the terrain changes, or a door opens/closes.
+#[allow(clippy::too_many_arguments)]
 pub fn update_vision(
     map: Res<TileMap>,
     time: Res<GameTime>,
     active_biome: Res<crate::sim::ActiveBiome>,
     content: Res<ContentRegistry>,
     cursors: Query<&GridPos, With<crate::sect::CommanderCursor>>,
+    furniture_blocks: Query<(&GridPos, &PlacedFurniture)>,
+    mut prev_door_hash: Local<u64>,
     mut seers: Query<(
         &GridPos,
         &Vision,
@@ -122,10 +131,23 @@ pub fn update_vision(
         Has<Dead>,
         Option<&Cultivation>,
         Option<&ThreePaths>,
+        Option<&NpcSchedule>,
     )>,
     mut player_vision: ResMut<PlayerVision>,
 ) {
     let map_changed = map.is_changed();
+    let mut closed_doors = BTreeSet::new();
+    let mut door_hash = 0x9E37_79B9u64;
+    for (p, pf) in &furniture_blocks {
+        if content.furniture.get(&pf.def_id).is_some_and(|d| {
+            d.blocks_sight_when_closed && (d.category != crate::content::FurnitureCategory::Door || pf.closed)
+        }) {
+            closed_doors.insert(*p);
+            door_hash = door_hash.rotate_left(7) ^ (((p.x as u64) << 16) ^ (p.y as u64).wrapping_mul(31));
+        }
+    }
+    let doors_changed = *prev_door_hash != door_hash;
+    *prev_door_hash = door_hash;
     let surface = content
         .biomes
         .get(&active_biome.0)
@@ -144,16 +166,26 @@ pub fn update_vision(
     let has_cursor = cursors.iter().next().is_some();
     for cpos in &cursors {
         *has_player = true;
-        visible.union_with(&compute_fov(&map, *cpos, 12));
+        visible.union_with(&compute_fov_with(&map, *cpos, 12, |p| closed_doors.contains(&p)));
     }
-    for (pos, vision, mut viewshed, is_player, is_colonist, dead, cultivation, paths) in &mut seers {
+    for (pos, vision, mut viewshed, is_player, is_colonist, dead, cultivation, paths, sched) in &mut seers {
         if dead && !is_player {
             continue;
         }
-        let effective_radius = if night { (vision.radius - 2).max(3) } else { vision.radius };
+        let effective_radius = if night {
+            if !is_player && sched.is_some_and(|s| s.night_watch) {
+                vision.radius.max(6)
+            } else if !is_player && sched.is_some_and(|s| !s.night_watch && pos.chebyshev(s.bed_pos) <= 1) {
+                2
+            } else {
+                (vision.radius - 2).max(3)
+            }
+        } else {
+            vision.radius
+        };
         let key = (*pos, effective_radius);
-        if map_changed || viewshed.computed_for != Some(key) {
-            viewshed.visible = compute_fov(&map, *pos, effective_radius);
+        if map_changed || doors_changed || viewshed.computed_for != Some(key) {
+            viewshed.visible = compute_fov_with(&map, *pos, effective_radius, |p| closed_doors.contains(&p));
             viewshed.computed_for = Some(key);
         }
         if is_player || (has_cursor && is_colonist) {
@@ -217,7 +249,7 @@ pub fn decide_auto_travel(
     }
 
     let occupied: BTreeSet<GridPos> = others.iter().filter(|(e, ..)| *e != actor).map(|(_, p, ..)| *p).collect();
-    match map.find_path(pos, goal, |p| occupied.contains(&p)) {
+    match map.find_dry_preferred_path(pos, goal, |p| occupied.contains(&p)) {
         Some(path) if !path.is_empty() => {
             intent.0 = Direction::toward(pos, path[0]).map(Action::Move);
         }
@@ -290,22 +322,23 @@ pub fn decide_neutral_action(
     time: Res<GameTime>,
     obsession: Res<crate::oaths::ObsessionLedger>,
     mut rng: ResMut<SimRng>,
-    mut ai: Query<(&GridPos, &StableId, Option<&Home>, &mut Intent), (With<NeutralAi>, Without<Dead>)>,
+    mut ai: Query<(&GridPos, &StableId, Option<&Home>, Option<&NpcSchedule>, &mut Intent), (With<NeutralAi>, Without<Dead>)>,
     blockers: Query<(Entity, &StableId, &GridPos), (With<BlocksMovement>, Without<Dead>)>,
 ) {
     let Some(actor) = current.0 else { return };
-    let Ok((pos, sid, home, mut intent)) = ai.get_mut(actor) else { return };
+    let Ok((pos, sid, home, sched_opt, mut intent)) = ai.get_mut(actor) else { return };
     if intent.0.is_some() {
         return;
     }
     let pos = *pos;
     let home = home.map_or(pos, |h| h.0);
+    let sched = sched_opt.copied();
     let square = map.find(Tile::StairsDown).unwrap_or(home);
     let occupied: BTreeSet<GridPos> = blockers.iter().filter(|(e, ..)| *e != actor).map(|(_, _, p)| *p).collect();
-    let free = |p: GridPos| map.is_walkable(p) && !occupied.contains(&p);
+    let free = |p: GridPos| map.is_walkable(p) && !map.get(p).is_water() && !occupied.contains(&p);
 
     let path_step = |goal: GridPos| -> Option<Action> {
-        map.find_path(pos, goal, |p| p != goal && occupied.contains(&p))
+        map.find_dry_preferred_path(pos, goal, |p| p != goal && occupied.contains(&p))
             .and_then(|path| path.first().copied())
             .and_then(|next| Direction::toward(pos, next).map(Action::Move))
     };
@@ -337,39 +370,89 @@ pub fn decide_neutral_action(
         return;
     }
 
-    let action = match time.time_of_day() {
-        TimeOfDay::Night => {
-            if pos.chebyshev(home) <= 1 {
-                Action::Wait
-            } else {
-                path_step(home).unwrap_or(Action::Wait)
-            }
-        }
-        TimeOfDay::Dusk => {
-            if pos.chebyshev(square) > 5 && !rng.chance(30) {
-                path_step(square).unwrap_or(Action::Wait)
-            } else if rng.chance(65) {
-                Action::Wait
-            } else {
-                let dir = Direction::ALL[rng.below(8) as usize];
-                let to = pos.step(dir);
-                if free(to) && (to.chebyshev(square) <= 6 || to.chebyshev(square) < pos.chebyshev(square)) {
-                    Action::Move(dir)
-                } else {
+    let action = if let Some(s) = sched {
+        match time.time_of_day() {
+            TimeOfDay::Night => {
+                if s.night_watch {
+                    let route = [s.work_pos, square, s.leisure_pos];
+                    let target = route[((time.ticks / 25) as usize + sid.0 as usize) % route.len()];
+                    if pos.chebyshev(target) > 1 {
+                        path_step(target).unwrap_or(Action::Wait)
+                    } else {
+                        Action::Wait
+                    }
+                } else if pos.chebyshev(s.bed_pos) <= 1 {
                     Action::Wait
+                } else {
+                    path_step(s.bed_pos).unwrap_or(Action::Wait)
+                }
+            }
+            TimeOfDay::Dusk => {
+                if pos.chebyshev(s.leisure_pos) > 2 {
+                    path_step(s.leisure_pos).unwrap_or(Action::Wait)
+                } else if rng.chance(65) {
+                    Action::Wait
+                } else {
+                    let dir = Direction::ALL[rng.below(8) as usize];
+                    let to = pos.step(dir);
+                    if free(to) && to.chebyshev(s.leisure_pos) <= 3 {
+                        Action::Move(dir)
+                    } else {
+                        Action::Wait
+                    }
+                }
+            }
+            TimeOfDay::Dawn | TimeOfDay::Day => {
+                if pos.chebyshev(s.work_pos) > 1 {
+                    path_step(s.work_pos).unwrap_or(Action::Wait)
+                } else if rng.chance(75) {
+                    Action::Wait
+                } else {
+                    let dir = Direction::ALL[rng.below(8) as usize];
+                    let to = pos.step(dir);
+                    if free(to) && to.chebyshev(s.work_pos) <= 1 {
+                        Action::Move(dir)
+                    } else {
+                        Action::Wait
+                    }
                 }
             }
         }
-        TimeOfDay::Dawn | TimeOfDay::Day => {
-            if rng.chance(60) {
-                Action::Wait
-            } else {
-                let dir = Direction::ALL[rng.below(8) as usize];
-                let to = pos.step(dir);
-                if free(to) && (to.chebyshev(home) <= 5 || to.chebyshev(home) < pos.chebyshev(home)) {
-                    Action::Move(dir)
-                } else {
+    } else {
+        match time.time_of_day() {
+            TimeOfDay::Night => {
+                if pos.chebyshev(home) <= 1 {
                     Action::Wait
+                } else {
+                    path_step(home).unwrap_or(Action::Wait)
+                }
+            }
+            TimeOfDay::Dusk => {
+                if pos.chebyshev(square) > 5 && !rng.chance(30) {
+                    path_step(square).unwrap_or(Action::Wait)
+                } else if rng.chance(65) {
+                    Action::Wait
+                } else {
+                    let dir = Direction::ALL[rng.below(8) as usize];
+                    let to = pos.step(dir);
+                    if free(to) && (to.chebyshev(square) <= 6 || to.chebyshev(square) < pos.chebyshev(square)) {
+                        Action::Move(dir)
+                    } else {
+                        Action::Wait
+                    }
+                }
+            }
+            TimeOfDay::Dawn | TimeOfDay::Day => {
+                if rng.chance(60) {
+                    Action::Wait
+                } else {
+                    let dir = Direction::ALL[rng.below(8) as usize];
+                    let to = pos.step(dir);
+                    if free(to) && (to.chebyshev(home) <= 5 || to.chebyshev(home) < pos.chebyshev(home)) {
+                        Action::Move(dir)
+                    } else {
+                        Action::Wait
+                    }
                 }
             }
         }
@@ -411,7 +494,7 @@ pub fn decide_companion_action(
             // 2. Follow the leader; 3. otherwise mill about nearby.
             let leader_pos = index.get(StableId(companion.leader)).and_then(|e| positions.get(e).ok()).copied();
             match leader_pos {
-                Some(lp) if pos.chebyshev(lp) > 2 => match map.find_path(pos, lp, |p| p != lp && occupied.contains(&p)) {
+                Some(lp) if pos.chebyshev(lp) > 2 => match map.find_dry_preferred_path(pos, lp, |p| p != lp && occupied.contains(&p)) {
                     Some(path) if path.len() > 1 => Direction::toward(pos, path[0]).map_or(Action::Wait, Action::Move),
                     _ => Action::Wait,
                 },
@@ -433,15 +516,20 @@ pub fn begin_turn(mut outcome: ResMut<TurnOutcome>) {
     outcome.spent = false;
 }
 
+#[derive(bevy_ecs::system::SystemParam)]
+pub struct ResolveEnv<'w> {
+    current: Res<'w, CurrentActor>,
+    map: Res<'w, TileMap>,
+    content: Res<'w, ContentRegistry>,
+    time: Res<'w, GameTime>,
+    dungeon: Res<'w, crate::dungeon::Dungeon>,
+    world_state: Res<'w, crate::world_sim::WorldState>,
+}
+
 /// Turn the current actor's [`Intent`] into events.
 #[allow(clippy::too_many_arguments)]
 pub fn resolve_intent(
-    current: Res<CurrentActor>,
-    map: Res<TileMap>,
-    content: Res<ContentRegistry>,
-    time: Res<GameTime>,
-    dungeon: Res<crate::dungeon::Dungeon>,
-    world_state: Res<crate::world_sim::WorldState>,
+    env: ResolveEnv,
     mut commands: Commands,
     mut queue: ResMut<EventQueue>,
     mut outcome: ResMut<TurnOutcome>,
@@ -462,10 +550,16 @@ pub fn resolve_intent(
         ),
         Without<Dead>,
     >,
-    occupants: Query<(Entity, &GridPos, &Faction, &DisplayName, Has<HostileAi>), (With<BlocksMovement>, Without<Dead>)>,
+    occupants: Query<
+        (Entity, &GridPos, &Faction, &DisplayName, Has<HostileAi>),
+        (With<BlocksMovement>, Without<Dead>, Without<PlacedFurniture>, Without<HarvestableNode>),
+    >,
+    mut furn_props: Query<(Entity, &GridPos, &DisplayName, &mut PlacedFurniture, &mut Appearance), (Without<Dead>, Without<HarvestableNode>)>,
+    harvest_nodes: Query<(&GridPos, &DisplayName), With<HarvestableNode>>,
     mut cages: Query<(Entity, &GridPos, &mut PlacedFormation)>,
     prison_doors: Query<&GridPos, With<PrisonDoor>>,
 ) {
+    let ResolveEnv { current, map, content, time, dungeon, world_state } = env;
     let Some(actor) = current.0 else { return };
     let Ok((pos, sid, faction, mut intent, mut travel, is_player, actor_hostile, is_cursor, mishap)) = actors.get_mut(actor) else {
         return;
@@ -511,6 +605,46 @@ pub fn resolve_intent(
                     "Locked spirit-iron bars block the cell! Right-click the bars or jailer to escape, or meditate to erode your seal.",
                 );
                 travel.0 = None;
+                return;
+            }
+            if let Some((fe, _, fname, mut pf, mut app)) = furn_props.iter_mut().find(|(_, p, ..)| **p == to) {
+                let is_door = content
+                    .furniture
+                    .get(&pf.def_id)
+                    .is_some_and(|d| d.category == crate::content::FurnitureCategory::Door);
+                let blocks_furn = content
+                    .furniture
+                    .get(&pf.def_id)
+                    .is_some_and(|d| d.blocks_movement);
+                if is_door && pf.closed {
+                    if pf.locked {
+                        if is_player {
+                            log.push(time.ticks, format!("The {} is bolted shut.", fname.0));
+                            travel.0 = None;
+                        }
+                    } else {
+                        pf.closed = false;
+                        app.sprite = Some("furn_door_open".to_string());
+                        commands.entity(fe).remove::<BlocksMovement>();
+                        if is_player {
+                            log.push(time.ticks, format!("You push the {} open.", fname.0));
+                        }
+                        outcome.spent = true;
+                    }
+                    return;
+                } else if blocks_furn {
+                    if is_player {
+                        log.push(time.ticks, format!("The {} is in the way.", fname.0));
+                        travel.0 = None;
+                    }
+                    return;
+                }
+            }
+            if let Some((_, nname)) = harvest_nodes.iter().find(|(p, _)| **p == to) {
+                if is_player {
+                    log.push(time.ticks, format!("The {} blocks your path (right-click to harvest).", nname.0));
+                    travel.0 = None;
+                }
                 return;
             }
             let occupant = occupants.iter().find(|(e, p, ..)| *e != actor && **p == to);

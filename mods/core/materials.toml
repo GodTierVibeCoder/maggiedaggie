@@ -1,50 +1,150 @@
-# Base-game materials. Used by items now, and by tiles / liquids in later milestones.
+# Base-game materials. Used by items, walls, floors, and V4 material-inherited furniture.
 # `drink` (liquids only) is applied once per charge drunk from a container.
 
 [[material]]
 id = "stone"
-name = "stone"
+name = "granite stone"
 density = 2.6
 palette_index = 10
+element = "earth"
+hardness = 140
+feng_shui_bonus = 2
+mat_ramp = 4
+
+[[material]]
+id = "sandstone"
+name = "desert sandstone"
+density = 2.2
+palette_index = 28
+element = "earth"
+hardness = 115
+feng_shui_bonus = 2
+mat_ramp = 3
+
+[[material]]
+id = "limestone"
+name = "pale limestone"
+density = 2.5
+palette_index = 15
+element = "earth"
+hardness = 135
+feng_shui_bonus = 4
+mat_ramp = 4
+
+[[material]]
+id = "basalt"
+name = "volcanic basalt"
+density = 3.0
+palette_index = 4
+element = "fire"
+hardness = 190
+feng_shui_bonus = 6
+mat_ramp = 5
 
 [[material]]
 id = "iron"
 name = "iron"
 density = 7.8
 palette_index = 11
+element = "metal"
+hardness = 200
+feng_shui_bonus = 3
+mat_ramp = 6
+
+[[material]]
+id = "star_iron"
+name = "heavenfall star-iron"
+density = 9.4
+palette_index = 30
+element = "metal"
+hardness = 280
+feng_shui_bonus = 10
+mat_ramp = 6
 
 [[material]]
 id = "bronze"
 name = "bronze"
 density = 8.7
 palette_index = 28
+element = "metal"
+hardness = 180
+feng_shui_bonus = 5
+mat_ramp = 7
 
 [[material]]
 id = "copper"
 name = "copper"
 density = 8.9
 palette_index = 28
+element = "metal"
+hardness = 150
+feng_shui_bonus = 4
+mat_ramp = 7
 
 [[material]]
 id = "wood"
-name = "wood"
+name = "oak timber"
 density = 0.7
 flammable = true
 palette_index = 13
+element = "wood"
+hardness = 85
+feng_shui_bonus = 2
+mat_ramp = 0
+
+[[material]]
+id = "pine_wood"
+name = "mountain pine"
+density = 0.6
+flammable = true
+palette_index = 11
+element = "wood"
+hardness = 75
+feng_shui_bonus = 3
+mat_ramp = 0
+
+[[material]]
+id = "ironwood"
+name = "vermilion ironwood"
+density = 1.2
+flammable = true
+palette_index = 25
+element = "wood"
+hardness = 165
+feng_shui_bonus = 8
+mat_ramp = 2
 
 [[material]]
 id = "bamboo"
-name = "bamboo"
+name = "spirit bamboo"
 density = 0.6
 flammable = true
 palette_index = 20
+element = "wood"
+hardness = 65
+feng_shui_bonus = 5
+mat_ramp = 1
 
 [[material]]
 id = "cloth"
-name = "cloth"
+name = "linen cloth"
 density = 0.4
 flammable = true
 palette_index = 12
+element = "wood"
+hardness = 40
+mat_ramp = 9
+
+[[material]]
+id = "spirit_silk"
+name = "cloud-woven spirit silk"
+density = 0.4
+flammable = true
+palette_index = 14
+element = "water"
+hardness = 90
+feng_shui_bonus = 7
+mat_ramp = 9
 
 [[material]]
 id = "leather"
@@ -52,12 +152,19 @@ name = "leather"
 density = 0.9
 flammable = true
 palette_index = 12
+element = "earth"
+hardness = 60
+mat_ramp = 3
 
 [[material]]
 id = "bone"
 name = "bone"
 density = 1.9
 palette_index = 22
+element = "earth"
+hardness = 80
+feng_shui_bonus = -4
+mat_ramp = 4
 
 [[material]]
 id = "dough"
@@ -65,6 +172,8 @@ name = "steamed dough"
 density = 0.6
 flammable = true
 palette_index = 22
+element = "earth"
+hardness = 20
 
 [[material]]
 id = "spirit_fungus"
@@ -72,12 +181,30 @@ name = "spirit fungus"
 density = 0.5
 flammable = true
 palette_index = 19
+element = "wood"
+hardness = 30
+feng_shui_bonus = 4
+mat_ramp = 1
 
 [[material]]
 id = "spirit_jade"
-name = "spirit jade"
+name = "mutton-fat spirit jade"
 density = 2.9
 palette_index = 23
+element = "earth"
+hardness = 220
+feng_shui_bonus = 12
+mat_ramp = 8
+
+[[material]]
+id = "frost_jade"
+name = "eternal frost jade"
+density = 3.0
+palette_index = 30
+element = "water"
+hardness = 230
+feng_shui_bonus = 12
+mat_ramp = 8
 
 [[material]]
 id = "water"

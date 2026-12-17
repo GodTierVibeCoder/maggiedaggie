@@ -260,3 +260,124 @@ equipment = []
 items = ["minor_healing_pill"]
 spirit_stones = 1
 karma = -25
+
+[[scenario]]
+id = "town_master_carpenter"
+name = "Master Joiner & Feng Shui Mason"
+difficulty = "Easy"
+difficulty_order = 1
+description = "Begin at a bustling canal market with timber, cut stone, jade polish, and a guild voucher ready to shape an auspicious dwelling."
+species = "human"
+locked_species = false
+destiny_points = 13
+start_site_biome = "market_town"
+equipment = ["padded_robe"]
+items = ["timber_plank", "cut_stone_block", "town_furniture_ticket", "whetstone", "minor_healing_pill"]
+copper = 65
+spirit_stones = 2
+
+[[scenario]]
+id = "river_canal_boatman"
+name = "Grand Canal Boatman"
+difficulty = "Easy"
+difficulty_order = 1
+description = "Raised among river locks and misty reed banks; knows currents, carries a folding skiff, and trades along the water."
+species = "human"
+locked_species = false
+destiny_points = 13
+start_site_biome = "river_village"
+equipment = ["bamboo_hat"]
+items = ["folding_spirit_skiff", "water_gourd", "meat_bun", "aged_spirit_wine"]
+copper = 45
+
+[[scenario]]
+id = "jade_capital_censor_clerk"
+name = "Imperial Censorate Archivist"
+difficulty = "Normal"
+difficulty_order = 2
+description = "A minor clerk in the Jade Imperial Capital balancing courtly intrigue, sealed ledgers, and quiet cultivation after dusk."
+species = "human"
+locked_species = false
+destiny_points = 12
+start_site_biome = "jade_imperial_capital"
+method = "rustic_breathing"
+equipment = ["padded_robe", "spirit_iron_jian"]
+items = ["tianji_jade_scroll", "blank_jade_slip", "qi_gathering_pill"]
+copper = 80
+spirit_stones = 2
+reputation = { azure_cloud_sect = 10 }
+
+[[scenario]]
+id = "disgraced_alchemist_apprentice"
+name = "Ruined Pill-Hall Apprentice"
+difficulty = "Normal"
+difficulty_order = 2
+description = "Expelled with a scarred bronze cauldron and burnt herb notes; prove your craft with medicinal roots and bitter patience."
+species = "human"
+locked_species = false
+destiny_points = 12
+start_site_biome = "market_town"
+items = ["bronze_pill_furnace", "dried_spirit_herb", "blood_ginseng", "minor_healing_pill", "qi_gathering_pill"]
+spirit_stones = 1
+karma = 3
+
+[[scenario]]
+id = "bamboo_mist_gu_tamer"
+name = "Mist-Valley Gu & Venom Seeker"
+difficulty = "Hard"
+difficulty_order = 3
+description = "Raised beneath dripping bamboo canopies raising venomous gu and pale silkmoths far from orthodox elders."
+species = "human"
+locked_species = false
+destiny_points = 13
+start_site_biome = "misty_bamboo_forest"
+method = "weeping_jade_sutra"
+equipment = ["silk_face_veil"]
+items = ["hundred_venom_gu_jar", "flying_needle", "soul_cleansing_incense", "frost_lotus"]
+spirit_stones = 2
+karma = -8
+
+[[scenario]]
+id = "fallen_noble_house_remnant"
+name = "Ashes of a Shattered Lineage"
+difficulty = "Hard"
+difficulty_order = 3
+description = "Your ancestral manor burned three winters ago; clutch an engraved tablet and rebuild bloodline honor from cinders."
+species = "human"
+locked_species = false
+destiny_points = 13
+start_site_biome = "river_village"
+equipment = ["spirit_iron_jian"]
+items = ["ancestral_spirit_tablet", "land_deed", "minor_healing_pill", "spirit_stone"]
+copper = 25
+spirit_stones = 2
+
+[[scenario]]
+id = "northern_exile_prisoner"
+name = "Frost-Shackled Frontier Exile"
+difficulty = "Unforgiving"
+difficulty_order = 4
+description = "Escaped a convoy near Black Wind territory with cold shackles, bare rations, and hostile eyes watching every ridge."
+species = "human"
+locked_species = false
+destiny_points = 15
+start_site_biome = "black_wind_stronghold"
+equipment = []
+items = ["black_iron_shackles", "notched_dao", "bone_knitting_salve"]
+copper = 5
+karma = -12
+reputation = { black_wind_bandits = -40 }
+
+[[scenario]]
+id = "jade_ruin_treasure_hunter"
+name = "Tomb-Breacher of Weeping Jade"
+difficulty = "Unforgiving"
+difficulty_order = 4
+description = "Descend straight toward cursed trapdoors and ancient tombs with only talismans, grit, and a gambler's nerve."
+species = "human"
+locked_species = false
+destiny_points = 15
+start_site_biome = "weeping_jade_caverns"
+equipment = ["notched_dao", "bamboo_hat"]
+items = ["trap_array_flag", "ward_array_flag", "minor_healing_pill", "whetstone"]
+spirit_stones = 1

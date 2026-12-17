@@ -167,7 +167,7 @@ fn hybrid_stronghold_prison_break_and_player_caging() {
             let world = sim.world_mut();
             world.entity_mut(chief).insert(PersonalityTraits(vec!["greedy".into(), "kind".into()]));
             world.get_mut::<Health>(player).unwrap().current = 1;
-            world.get_mut::<Wallet>(player).unwrap().copper = 500;
+            world.get_mut::<Wallet>(player).unwrap().copper = 600;
         }
         promote(sim.world_mut(), chief, Promotion::Fled).unwrap();
         sim.world_mut().resource_mut::<NemesisBoard>().records.last_mut().unwrap().rank = 1;

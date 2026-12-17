@@ -75,9 +75,10 @@ ui_highlight = 29
 ui_danger = 27
 
 [biome.map]
-width = 64
-height = 40
-max_rooms = 14
+# weeping_jade_caverns map size
+width = 112
+height = 74
+max_rooms = 18
 room_min_size = 4
 room_max_size = 10
 
@@ -147,9 +148,10 @@ ui_highlight = 29
 ui_danger = 27
 
 [biome.map]
-width = 72
-height = 44
-max_rooms = 16
+# fallen_immortal_ruins map size
+width = 112
+height = 74
+max_rooms = 18
 room_min_size = 4
 room_max_size = 11
 
@@ -203,11 +205,11 @@ ui_danger = 26
 
 [biome.map]
 style = "village"
-width = 56
-height = 34
-max_rooms = 7
-room_min_size = 3
-room_max_size = 6
+width = 104
+height = 68
+max_rooms = 14
+room_min_size = 4
+room_max_size = 8
 
 [[biome]]
 id = "market_town"
@@ -258,11 +260,11 @@ ui_danger = 26
 
 [biome.map]
 style = "market"
-width = 58
-height = 36
-max_rooms = 8
-room_min_size = 4
-room_max_size = 6
+width = 128
+height = 84
+max_rooms = 18
+room_min_size = 5
+room_max_size = 8
 
 [[biome]]
 id = "azure_cloud_sect"
@@ -309,12 +311,13 @@ ui_highlight = 29
 ui_danger = 27
 
 [biome.map]
+# azure_cloud_sect
 style = "sect"
-width = 58
-height = 36
-max_rooms = 8
-room_min_size = 4
-room_max_size = 6
+width = 128
+height = 84
+max_rooms = 16
+room_min_size = 5
+room_max_size = 8
 
 [[biome]]
 id = "black_wind_stronghold"
@@ -360,9 +363,10 @@ ui_highlight = 29
 ui_danger = 27
 
 [biome.map]
-width = 60
-height = 38
-max_rooms = 10
+# black_wind_stronghold / misty_bamboo_forest -> 112x74
+width = 112
+height = 74
+max_rooms = 16
 room_min_size = 4
 room_max_size = 9
 
@@ -410,9 +414,10 @@ ui_highlight = 29
 ui_danger = 27
 
 [biome.map]
-width = 60
-height = 38
-max_rooms = 10
+# black_wind_stronghold / misty_bamboo_forest -> 112x74
+width = 112
+height = 74
+max_rooms = 16
 room_min_size = 4
 room_max_size = 9
 
@@ -458,12 +463,13 @@ ui_highlight = 29
 ui_danger = 27
 
 [biome.map]
+# azure_cloud_sect
 style = "sect"
-width = 58
-height = 36
-max_rooms = 8
-room_min_size = 4
-room_max_size = 6
+width = 128
+height = 84
+max_rooms = 16
+room_min_size = 5
+room_max_size = 8
 
 [[biome]]
 id = "empyrean_palace"
@@ -505,12 +511,13 @@ ui_highlight = 29
 ui_danger = 27
 
 [biome.map]
+# empyrean_palace -> 144x96
 style = "sect"
-width = 60
-height = 38
-max_rooms = 9
-room_min_size = 4
-room_max_size = 7
+width = 144
+height = 96
+max_rooms = 20
+room_min_size = 5
+room_max_size = 8
 
 [[biome]]
 id = "star_ruin_abyss"
@@ -554,9 +561,10 @@ ui_highlight = 29
 ui_danger = 27
 
 [biome.map]
-width = 62
-height = 40
-max_rooms = 10
+# star_ruin_abyss -> 112x74
+width = 112
+height = 74
+max_rooms = 18
 room_min_size = 4
 room_max_size = 9
 
@@ -605,12 +613,13 @@ ui_highlight = 29
 ui_danger = 26
 
 [biome.map]
+# jade_imperial_capital -> 144x96
 style = "market"
-width = 64
-height = 42
-max_rooms = 10
-room_min_size = 4
-room_max_size = 7
+width = 144
+height = 96
+max_rooms = 22
+room_min_size = 5
+room_max_size = 8
 
 [[biome]]
 id = "mind_sea_arena"
@@ -649,8 +658,9 @@ ui_highlight = 29
 ui_danger = 27
 
 [biome.map]
-width = 28
-height = 20
-max_rooms = 4
+# mind_sea_arena -> 36x26
+width = 36
+height = 26
+max_rooms = 5
 room_min_size = 4
 room_max_size = 7

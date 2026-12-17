@@ -93,3 +93,83 @@ description = "Evergreen vitality; medicinal qi obeys before a word is chanted."
 elements = ["wood"]
 progress_percent = 160
 weight = 1
+
+[[spirit_root]]
+id = "metal_heavenly_root"
+name = "Heavenly Metal Root"
+description = "Sword-clear庚-metal resonance; weapons sing at your fingertips and qi cuts like forged steel."
+elements = ["metal"]
+progress_percent = 160
+weight = 1
+
+[[spirit_root]]
+id = "water_heavenly_root"
+name = "Heavenly Water Root"
+description = "Still and boundless; yin tides refill meridians effortlessly under moonlight."
+elements = ["water"]
+progress_percent = 160
+weight = 1
+
+[[spirit_root]]
+id = "earth_heavenly_root"
+name = "Heavenly Earth Root"
+description = "Unshakeable mountain pulse; heavy formations and defensive sutras settle like bedrock."
+elements = ["earth"]
+progress_percent = 160
+weight = 1
+
+[[spirit_root]]
+id = "dual_wood_water"
+name = "Verdant Spring Dual Root"
+description = "Wood nourished by water; prized by pill masters and longevity elders across the riverlands."
+elements = ["wood", "water"]
+progress_percent = 132
+weight = 7
+
+[[spirit_root]]
+id = "dual_fire_earth"
+name = "Kiln-Heart Dual Root"
+description = "Blazing earth-furnace harmony ideal for pill cauldrons and weapon smithing."
+elements = ["fire", "earth"]
+progress_percent = 130
+weight = 7
+
+[[spirit_root]]
+id = "dual_metal_water"
+name = "Cold Steel Dual Root"
+description = "Quenched blade and frost stream entwined; rapid sword-draw and sharp meridian clarity."
+elements = ["metal", "water"]
+progress_percent = 132
+weight = 6
+
+[[spirit_root]]
+id = "dual_fire_wood"
+name = "Kindling Lotus Dual Root"
+description = "Wood feeding ceaseless flame; volatile, passionate, and terrifying in burst alchemy."
+elements = ["fire", "wood"]
+progress_percent = 128
+weight = 7
+
+[[spirit_root]]
+id = "dual_earth_metal"
+name = "Deep Vein Dual Root"
+description = "Ore and mountain vein fused together; stalwart qi endurance and array-carving precision."
+elements = ["earth", "metal"]
+progress_percent = 130
+weight = 7
+
+[[spirit_root]]
+id = "storm_mutation_root"
+name = "Tempest Variant Root"
+description = "A howling wind-thunder mutation born when lightning strikes mist over mountain cliffs."
+elements = ["wood", "metal", "water"]
+progress_percent = 152
+weight = 2
+
+[[spirit_root]]
+id = "void_abyssal_root"
+name = "Abyssal Void Root"
+description = "A silent non-elemental fissure that swallows ambient aura and twists sealing arrays."
+elements = ["water", "metal"]
+progress_percent = 156
+weight = 1

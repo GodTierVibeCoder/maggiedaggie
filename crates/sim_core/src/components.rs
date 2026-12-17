@@ -75,6 +75,12 @@ pub struct ItemInstance {
     /// Historical provenance ledger (creator, year forged, past owners, famous kills & ruins).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history: Option<crate::world_history::ItemHistory>,
+    /// V4 Two-Stage material inheritance (`pine_wood`, `basalt`, `star_iron`, `spirit_jade`, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material_id: Option<String>,
+    /// When `furniture_kit`, names the `[[furniture]]` definition it unpacks into.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub furniture_def: Option<String>,
 }
 
 pub const HARVEST_ROOT: u8 = 1 << 0;
@@ -1177,4 +1183,94 @@ impl Wallet {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Companion {
     pub leader: u64,
+}
+
+/// Submerged swimming breath tracker (`CanalWater` / `SwiftRiver`).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SwimState {
+    pub breath: i32,
+    pub max_breath: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_dry_pos: Option<GridPos>,
+}
+
+/// Restorative warm-spring radiance gained from soaking in a Bathhouse or Hot Spring.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BathhouseBuff {
+    pub ticks_left: u32,
+}
+
+/// 4-phase daily settlement routine (`work_pos` by Dawn/Day, `leisure_pos` at Dusk,
+/// `bed_pos` asleep indoors at Night with reduced vision unless `night_watch`).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NpcSchedule {
+    pub work_pos: GridPos,
+    pub leisure_pos: GridPos,
+    pub bed_pos: GridPos,
+    #[serde(default)]
+    pub night_watch: bool,
+}
+
+/// Trap mechanism rigged inside a storage chest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChestTrapKind {
+    PoisonNeedle,
+    ThunderTalisman,
+    NumbingMiasma,
+    SoulAlarmBell,
+}
+
+impl ChestTrapKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::PoisonNeedle => "Poison-Needle Spring",
+            Self::ThunderTalisman => "Thunder-Seal Trap",
+            Self::NumbingMiasma => "Numbing-Miasma Vial",
+            Self::SoulAlarmBell => "Soul-Alarm Bell",
+        }
+    }
+}
+
+/// V4 placed interior furniture, crafting workstation, chest, door, or trapdoor.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacedFurniture {
+    pub def_id: String,
+    pub material: String,
+    pub hp: i32,
+    pub max_hp: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_faction: Option<String>,
+    #[serde(default)]
+    pub fee_copper: u64,
+    #[serde(default)]
+    pub closed: bool,
+    #[serde(default)]
+    pub locked: bool,
+    #[serde(default)]
+    pub concealed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trap: Option<ChestTrapKind>,
+    #[serde(default)]
+    pub trap_armed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basement_id: Option<u32>,
+    #[serde(default)]
+    pub facing: u8,
+}
+
+/// Harvestable wilderness/outskirt tree, bamboo culm, stone outcrop, ore vein, or jade seam.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarvestableNode {
+    pub node_kind: String,
+    pub material: String,
+    pub yield_item: String,
+    pub remaining: u8,
+}
+
+/// Chronic room-aura accumulation from lingering or secluding inside auspicious or baleful rooms.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FengShuiExposure {
+    pub baleful_ticks: u32,
+    pub auspicious_ticks: u32,
 }

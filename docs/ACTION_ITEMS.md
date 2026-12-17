@@ -311,3 +311,36 @@ Done *before* save/load so the save format is built around them from day one.
 - [x] Walkable/flyable **Overworld maps for all 4 Immortal Worlds** (*Jade Cloud Lower Heaven & Astral Frontier*, *Sundered Titan-Gravity Wastes*, *Eternal-Night Nether Heaven & Demon Sovereignty*, *Thirty-Third Empyrean Jade Court*) with distinct physical rules, biomes, and beasts
 - [x] Living Celestial Ministry NPCs, Ancient Immortal Clans & Demon Kingdoms in `SocialGraph` + `NemesisBoard`, **Lower-World Faith/Incense Fiefdoms**, physical **Ascension Pool** spawns for `AscendedKin`/Nemeses, **Millennial Peach Banquets** (or Sun-Wukong heist rebellion), and usurping the **Celestial Emperor**
 - [x] Configurable `1:12–1:60` cross-world time dilation (mortal descendants ascending to join or confront you) and **The Ghost Underworld (*Diyu*)** (Yellow Springs soul rescues from the Book of Life & Death & same-world Reincarnation with sealed past-life memories)
+
+---
+
+## V4 — Living Architecture, Regional Worlds, Furniture, Two-Stage Crafting & Itch.io Launch
+
+### V4.1 — Tiered Large Playable Maps, Architectural Terrain Tiles, Window LOS, Swimming & Bathhouse Buffs
+- [x] Scale local map dimensions (`104x68` villages & wilderness, `128x84` market cities & sects, `144x96` capitals & celestial citadels, `112x74` dungeons/ruins/secret realms) while preserving `36x26` Mind-Sea arenas and `<15 ms` generation
+- [x] Extend `Tile` (`Window`, `PavedRoad`, `WoodFloor`, `JadeFloor`, `Bridge`, `CanalWater`, `SwiftRiver`, `HotSpring`) with lossless ASCII round-trip, GPU palette-indexed sprites, and closed-door opaque / open-window transparent line-of-sight
+- [x] Add `SwimState` breath, downstream river sweep currents & drowning hazards for non-Qinggong/Foundation movers (`CanalWater` & `SwiftRiver`), dry water-skimming exemptions, and dry-path preference in AI/auto-travel
+- [x] Add `BathhouseBuff` & `Tile::HotSpring` (`+20%` meditation/cultivation speed, `+12` effective Beauty, `+10` speed, `+25%` Body-Tempering gain, hygiene/Sanity restoration)
+
+### V4.2 — 6 Regional Town Architectures, Unique Locations, Living Furniture & Underground Basements
+- [x] Add `mods/core/furniture.toml` (`FurnitureDef` registry) + `PlacedFurniture` ECS component with `48x48` material-tinted (`mat_ramp_<material>`) sprites across 11 Crafting Workstations and 24 Living/Utility/Trapdoor furniture types
+- [x] Generate 6 province-unique settlement layouts (*Jiangnan Canal Water-Town*, *Salt-Desert Oasis Souk*, *Frozen-Peak Hot-Spring Stronghold*, *Rainforest Stilt-Walk Village*, *Badlands Quarry Town*, *Dragon-Sea Harbor Port*) + harvestable regional wilderness groves/veins and pre-furnished interiors by `BuildingRole`
+- [x] Add **Booby-Trapped Chests** (`PoisonNeedle`, `ThunderTalisman`, `NumbingMiasma`, `SoulAlarmBell`) with Inspect/Disarm/Rig mechanics, plus **Concealed Trapdoors & Persistent Underground Basements** (`WorldState.basements`)
+- [x] Add *Elin / Qud* Town Sandbox ownership rules: public bench fees, **Town Furniture Tickets**, and stealth night theft / smashing vs. witnessed guard hostility, karma loss & bounties
+
+### V4.3 — Two-Stage Material Harvesting, Refining & Material-Inherited Crafting
+- [x] Expand `mods/core/materials.toml` (Pine, Bamboo, Ironwood, Sandstone, Limestone, Basalt, Iron, Bronze, Star-Iron, Spirit-Silk, Spirit-Jade, Frost-Jade) + harvestable `HarvestableNode` trees, bamboo, stone outcrops, ore veins & jade seams
+- [x] Implement Two-Stage Recipes (`mods/core/recipes.toml` + `crafts.rs`): refine raw harvests into planks/blocks/ingots/bolts/slabs/dried herbs at basic stations, then craft furniture kits & gear at specialized workstations inheriting input `ItemMaterial` stats, durability, element & color tint
+
+### V4.4 — Visual Feng Shui Room Overlay, Chronic Feng Shui Exposure, Room Roles & Architect Mode (`B`)
+- [x] Extend `evaluate_feng_shui` with `RoomRole` detection (*Bedroom*, *Bathhouse*, *Smithy*, *AlchemyChamber*, *ScriptureLibrary*, *TeaParlor*, *Treasury*, etc.), furniture element harmony/clashes, and toggleable live **Feng Shui Room Overlay (`Shift+F`)** + `PanelKind::FengShuiInspector`
+- [x] Implement `FengShuiExposure` chronic room-aura consequences: prolonged exposure/seclusion in Baleful or Clash rooms inflicts Heart-Demon spikes, meridian/organ injuries & lethal internal collapse; Supreme/Auspicious rooms grant passive Qi regen, recovery & comprehension buffs
+- [x] Build `PanelKind::ArchitectBuild` (`B`) toolbar & Sect-disciple auto-haul blueprint queue (`lay_architect_floor`, `build_architect_wall`, `place_furniture_kit`, `move_or_pack_furniture`)
+
+### V4.5 — Expanded Origins/Roots/Physiques, Custom Starting Family Designer, Live History Creation & NPC Daily Schedules
+- [x] Expand `BACKGROUNDS`, `mods/core/scenarios.toml`, `spirit_roots.toml`, and `physiques.toml` with 8+ new origins, 10+ new Spirit Roots, and 10+ new Physiques/Bloodlines
+- [x] Add **Family & Clan Designer** tab in Character Creation (`CustomFamilyMemberSpec` -> Turn-1 `SocialGraph` bonds, companions, homeland relatives, obsessive devotion & `SpiritTablet` ancestors) and enhance **World & History Generator** tab (auto-preview weave, `Reroll World`, `6. World & Towns` inspector)
+- [x] Implement 4-phase **NPC Daily Schedules (`NpcSchedule`)**: artisans at benches by day, teahouse/bathhouse gatherings at dusk, sleeping in beds indoors at night (reduced night vision), and lantern-bearing night-watch patrols
+
+### V4.6 — Verification, Itch.io Showcase Pack & 4 Metadata Promo Images
+- [x] Verify all V1–V4 deterministic test suites (`cargo test --workspace`), strict `clippy -D warnings`, `scripts\package.ps1 -Itch` (`< 1 GB`), 6–8 `1280x800` live showcase screenshots, and all 4 itch.io Promo Images (`21:9` Wide Cover, Transparent Horizontal Logo, Square Favicon, `1200x630` Social Card)

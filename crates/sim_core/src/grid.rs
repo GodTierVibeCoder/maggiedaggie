@@ -90,21 +90,82 @@ impl Direction {
 }
 
 /// Terrain of a single cell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Tile {
     Wall,
     Floor,
     StairsDown,
     StairsUp,
+    /// Lattice window in a building wall: blocks walking, passes line-of-sight cleanly.
+    Window,
+    /// Flagstone cobble avenue or settlement plaza.
+    PavedRoad,
+    /// Indoor planked floor or courtyard veranda.
+    WoodFloor,
+    /// Polished spirit-jade hall or palace floor.
+    JadeFloor,
+    /// Stone arch bridge or wooden boardwalk spanning water.
+    Bridge,
+    /// Calm settlement canal or stream water (swimmable; sweep/breath hazard without Qinggong).
+    CanalWater,
+    /// Swift wilderness river rapids (strong downstream sweep & drowning hazard without Qinggong).
+    SwiftRiver,
+    /// Steaming mineral bathhouse / hot spring (restorative warmth & buffs).
+    HotSpring,
 }
 
 impl Tile {
     pub fn is_walkable(self) -> bool {
-        !matches!(self, Tile::Wall)
+        !matches!(self, Tile::Wall | Tile::Window)
     }
 
     pub fn blocks_sight(self) -> bool {
         matches!(self, Tile::Wall)
+    }
+
+    pub fn is_water(self) -> bool {
+        matches!(self, Tile::CanalWater | Tile::SwiftRiver)
+    }
+
+    pub fn is_floor_like(self) -> bool {
+        matches!(
+            self,
+            Tile::Floor | Tile::PavedRoad | Tile::WoodFloor | Tile::JadeFloor | Tile::Bridge
+        )
+    }
+
+    pub fn ascii_char(self) -> char {
+        match self {
+            Tile::Wall => '#',
+            Tile::Floor => '.',
+            Tile::StairsDown => '>',
+            Tile::StairsUp => '<',
+            Tile::Window => '"',
+            Tile::PavedRoad => ':',
+            Tile::WoodFloor => ',',
+            Tile::JadeFloor => ';',
+            Tile::Bridge => '=',
+            Tile::CanalWater => '~',
+            Tile::SwiftRiver => '%',
+            Tile::HotSpring => 'h',
+        }
+    }
+
+    pub fn from_ascii_char(ch: char) -> Self {
+        match ch {
+            '.' => Tile::Floor,
+            '>' => Tile::StairsDown,
+            '<' => Tile::StairsUp,
+            '"' => Tile::Window,
+            ':' => Tile::PavedRoad,
+            ',' => Tile::WoodFloor,
+            ';' => Tile::JadeFloor,
+            '=' => Tile::Bridge,
+            '~' => Tile::CanalWater,
+            '%' => Tile::SwiftRiver,
+            'h' => Tile::HotSpring,
+            _ => Tile::Wall,
+        }
     }
 
     pub fn label(self) -> &'static str {
@@ -113,6 +174,14 @@ impl Tile {
             Tile::Floor => "floor",
             Tile::StairsDown => "stairs leading down",
             Tile::StairsUp => "stairs leading up",
+            Tile::Window => "lattice window",
+            Tile::PavedRoad => "paved stone avenue",
+            Tile::WoodFloor => "planked timber floor",
+            Tile::JadeFloor => "polished jade floor",
+            Tile::Bridge => "stone arch bridge",
+            Tile::CanalWater => "jade canal water",
+            Tile::SwiftRiver => "swift river rapids",
+            Tile::HotSpring => "steaming hot spring",
         }
     }
 }
@@ -138,13 +207,7 @@ impl TileMap {
         let mut map = Self::new(width.max(1), height.max(1), Tile::Wall);
         for (y, row) in rows.iter().enumerate() {
             for (x, ch) in row.chars().enumerate() {
-                let tile = match ch {
-                    '.' => Tile::Floor,
-                    '>' => Tile::StairsDown,
-                    '<' => Tile::StairsUp,
-                    _ => Tile::Wall,
-                };
-                map.set(GridPos::new(x as i32, y as i32), tile);
+                map.set(GridPos::new(x as i32, y as i32), Tile::from_ascii_char(ch));
             }
         }
         map
@@ -159,19 +222,11 @@ impl TileMap {
         self.width
     }
 
-    /// Rows of ASCII (`#` wall, `.` floor, `>` / `<` stairs); inverse of [`from_ascii`](Self::from_ascii).
+    /// Rows of ASCII (`#` wall, `.` floor, `>`/`<` stairs, `"` window, `:`/`, `/`;`/`=` floors/bridges,
+    /// `~`/`%`/`h` water/springs); inverse of [`from_ascii`](Self::from_ascii).
     pub fn to_ascii(&self) -> Vec<String> {
         (0..self.height)
-            .map(|y| {
-                (0..self.width)
-                    .map(|x| match self.get(GridPos::new(x, y)) {
-                        Tile::Wall => '#',
-                        Tile::Floor => '.',
-                        Tile::StairsDown => '>',
-                        Tile::StairsUp => '<',
-                    })
-                    .collect()
-            })
+            .map(|y| (0..self.width).map(|x| self.get(GridPos::new(x, y)).ascii_char()).collect())
             .collect()
     }
 
@@ -213,6 +268,11 @@ impl TileMap {
 
     /// Bresenham line of sight; only intermediate cells can block.
     pub fn line_of_sight(&self, from: GridPos, to: GridPos) -> bool {
+        self.line_of_sight_with(from, to, |_| false)
+    }
+
+    /// Bresenham line of sight with custom extra opaque cells (e.g. closed doors).
+    pub fn line_of_sight_with(&self, from: GridPos, to: GridPos, extra_blocks: impl Fn(GridPos) -> bool) -> bool {
         let (mut x, mut y) = (from.x, from.y);
         let dx = (to.x - from.x).abs();
         let dy = -(to.y - from.y).abs();
@@ -223,7 +283,8 @@ impl TileMap {
             if x == to.x && y == to.y {
                 return true;
             }
-            if (x, y) != (from.x, from.y) && self.get(GridPos::new(x, y)).blocks_sight() {
+            let cur = GridPos::new(x, y);
+            if (x, y) != (from.x, from.y) && (self.get(cur).blocks_sight() || extra_blocks(cur)) {
                 return false;
             }
             let e2 = 2 * err;
@@ -260,6 +321,17 @@ impl TileMap {
             cells.push(GridPos::new(x, y));
         }
         cells
+    }
+
+    /// Prefer dry land & bridges first, falling back to swimming through water only if required.
+    pub fn find_dry_preferred_path(&self, start: GridPos, goal: GridPos, is_blocked: impl Fn(GridPos) -> bool) -> Option<Vec<GridPos>> {
+        if !self.get(start).is_water()
+            && !self.get(goal).is_water()
+            && let Some(dry) = self.find_path(start, goal, |p| self.get(p).is_water() || is_blocked(p))
+        {
+            return Some(dry);
+        }
+        self.find_path(start, goal, is_blocked)
     }
 
     /// Breadth-first 8-way path from `start` to `goal`, excluding `start`, including `goal`.

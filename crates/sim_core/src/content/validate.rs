@@ -18,6 +18,14 @@ pub(super) fn validate(reg: &ContentRegistry) -> Vec<ContentError> {
             err(&m.source, format!("material `{}` has a `drink` effect but liquid = false", m.id));
         }
     }
+    for f in reg.furniture.values() {
+        if f.base_hp <= 0 {
+            err(&f.source, format!("furniture `{}` must have base_hp > 0", f.id));
+        }
+        if !f.default_material.is_empty() && !reg.materials.contains_key(&f.default_material) {
+            err(&f.source, format!("furniture `{}` references unknown default_material `{}`", f.id, f.default_material));
+        }
+    }
 
     for c in reg.creatures.values() {
         let who = format!("creature `{}`", c.id);
@@ -412,8 +420,15 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
         }
         if let Some(st) = &r.station
             && !reg.items.contains_key(st)
+            && !reg.furniture.contains_key(st)
+            && !reg.furniture.values().any(|f| f.station_tag.as_deref() == Some(st.as_str()))
         {
             err(&r.source, format!("recipe `{}` requires unknown station `{st}`", r.id));
+        }
+        if let Some(fout) = &r.furniture_output
+            && !reg.furniture.contains_key(fout)
+        {
+            err(&r.source, format!("recipe `{}` names unknown furniture_output `{fout}`", r.id));
         }
         if let Some(fl) = &r.special_flame
             && !reg.items.contains_key(fl)

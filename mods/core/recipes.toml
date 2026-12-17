@@ -200,3 +200,248 @@ discipline = "talisman"
 description = "Bind illusion mist silk and lingzhi incense into a veil banner that hides secluded cave-abodes from patrols."
 inputs = [{ item = "spirit_stone", count = 1 }, { item = "lingzhi", count = 1 }]
 output = "illusion_array_banner"
+
+# ==============================================================================
+# V4 TWO-STAGE MATERIAL REFINING & WORKSTATION RECIPES
+# ==============================================================================
+
+[[recipe]]
+id = "saw_timber_plank"
+name = "Saw Timber Logs into Planks"
+discipline = "carpentry"
+description = "Rip rough logs into dressed joinery planks preserving the timber's grain and hardness."
+inputs = [{ item = "raw_timber_log", count = 1 }]
+output = "timber_plank"
+station = "sawhorse_bench"
+inherit_material = true
+output_count = 2
+
+[[recipe]]
+id = "split_bamboo_planks"
+name = "Split Bamboo Culms into Planks"
+discipline = "carpentry"
+description = "Laminate green spirit-bamboo culms into lightweight joinery planks."
+inputs = [{ item = "raw_bamboo_culm", count = 1 }]
+output = "timber_plank"
+station = "sawhorse_bench"
+inherit_material = true
+output_count = 2
+
+[[recipe]]
+id = "cut_stone_blocks"
+name = "Dress Stone Chunks into Ashlar Blocks"
+discipline = "masonry"
+description = "Chisel quarried stone into square ashlar masonry blocks."
+inputs = [{ item = "raw_stone_chunk", count = 1 }]
+output = "cut_stone_block"
+station = "stonecutter_table"
+inherit_material = true
+output_count = 2
+
+[[recipe]]
+id = "smelt_metal_ingot"
+name = "Smelt Spirit-Iron Ore into Ingot"
+discipline = "forging"
+description = "Refine raw ore into workable forge ingots."
+inputs = [{ item = "spirit_iron_ore", count = 1 }]
+output = "metal_ingot"
+station = "smelting_furnace"
+inherit_material = true
+
+[[recipe]]
+id = "weave_cloth_bolt"
+name = "Spin Spirit-Silk into Woven Bolt"
+discipline = "tailoring"
+description = "Shuttle harvested silk filaments into supple robes and screens."
+inputs = [{ item = "raw_spirit_silk", count = 1 }]
+output = "cloth_bolt"
+station = "spirit_loom"
+inherit_material = true
+
+[[recipe]]
+id = "polish_jade_slab"
+name = "Carve & Polish Jade Boulder into Slab"
+discipline = "masonry"
+description = "Grind raw spirit jade into translucent Feng Shui slabs."
+inputs = [{ item = "raw_jade_boulder", count = 1 }]
+output = "polished_jade_slab"
+station = "stonecutter_table"
+inherit_material = true
+
+[[recipe]]
+id = "dry_spirit_herbs"
+name = "Cure Fresh Herbs on Drying Rack"
+discipline = "alchemy"
+description = "Slow-cure luminous lingzhi on a bamboo rack into potent dried medicine."
+inputs = [{ item = "lingzhi", count = 1 }]
+output = "dried_spirit_herb"
+station = "herb_drying_rack"
+output_count = 2
+
+[[recipe]]
+id = "craft_carpentry_bench_kit"
+name = "Build Master Carpentry Bench Kit"
+discipline = "carpentry"
+description = "Assemble dressed planks and ashlar stone into a deployable Carpentry Bench."
+inputs = [{ item = "timber_plank", count = 2 }, { item = "cut_stone_block", count = 1 }]
+output = "furniture_kit"
+furniture_output = "carpentry_bench"
+inherit_material = true
+
+[[recipe]]
+id = "craft_straw_bed_kit"
+name = "Join Simple Timber Bed Kit"
+discipline = "carpentry"
+description = "Build a humble timber bed frame cushioned with cloth."
+inputs = [{ item = "timber_plank", count = 1 }, { item = "cloth_bolt", count = 1 }]
+output = "furniture_kit"
+station = "carpentry_bench"
+furniture_output = "straw_bed"
+inherit_material = true
+
+[[recipe]]
+id = "craft_carved_bed_kit"
+name = "Carve Rosewood Canopy Bed Kit"
+discipline = "carpentry"
+description = "Join mortise-and-tenon planks and silk drapes into an auspicious restful bed."
+inputs = [{ item = "timber_plank", count = 2 }, { item = "cloth_bolt", count = 1 }]
+output = "furniture_kit"
+station = "carpentry_bench"
+furniture_output = "carved_bed"
+inherit_material = true
+
+[[recipe]]
+id = "craft_wooden_chest_kit"
+name = "Join Timber Storage Chest Kit"
+discipline = "carpentry"
+description = "Construct a lockable storage chest inheriting the wood's durability."
+inputs = [{ item = "timber_plank", count = 2 }]
+output = "furniture_kit"
+station = "carpentry_bench"
+furniture_output = "wooden_chest"
+inherit_material = true
+
+[[recipe]]
+id = "craft_tea_table_kit"
+name = "Join Tea & Zither Table Kit"
+discipline = "carpentry"
+description = "Build an auspicious guest table for hosting and Feng Shui balance."
+inputs = [{ item = "timber_plank", count = 2 }]
+output = "furniture_kit"
+station = "carpentry_bench"
+furniture_output = "tea_table"
+inherit_material = true
+
+[[recipe]]
+id = "craft_dao_bookshelf_kit"
+name = "Join Dao Scripture Bookshelf Kit"
+discipline = "carpentry"
+description = "Build tiered scripture racks that accelerate study and comprehension."
+inputs = [{ item = "timber_plank", count = 2 }, { item = "spirit_stone", count = 1 }]
+output = "furniture_kit"
+station = "carpentry_bench"
+furniture_output = "dao_bookshelf"
+inherit_material = true
+
+[[recipe]]
+id = "craft_medicinal_bath_tub_kit"
+name = "Coopering Medicinal Bathhouse Tub Kit"
+discipline = "carpentry"
+description = "Bind watertight staves and cut stone into a soaking tub."
+inputs = [{ item = "timber_plank", count = 2 }, { item = "cut_stone_block", count = 1 }]
+output = "furniture_kit"
+station = "carpentry_bench"
+furniture_output = "medicinal_bath_tub"
+inherit_material = true
+
+[[recipe]]
+id = "craft_jade_meditation_bed_kit"
+name = "Sculpt Jade Meditation Platform Kit"
+discipline = "masonry"
+description = "Assemble glowing spirit jade slabs into a Supreme-grade meditation dais."
+inputs = [{ item = "polished_jade_slab", count = 2 }, { item = "spirit_stone", count = 1 }]
+output = "furniture_kit"
+station = "stonecutter_table"
+furniture_output = "jade_meditation_bed"
+inherit_material = true
+
+[[recipe]]
+id = "craft_stone_guardian_lion_kit"
+name = "Sculpt Guardian Stone Lion Kit"
+discipline = "masonry"
+description = "Chisel protective courtyard lions that ward away noxious Feng Shui."
+inputs = [{ item = "cut_stone_block", count = 2 }]
+output = "furniture_kit"
+station = "stonecutter_table"
+furniture_output = "stone_guardian_lion"
+inherit_material = true
+
+[[recipe]]
+id = "craft_iron_vault_chest_kit"
+name = "Riveted Iron Vault Chest Kit"
+discipline = "forging"
+description = "Hammer metal ingots into a trap-ready vault chest."
+inputs = [{ item = "metal_ingot", count = 2 }]
+output = "furniture_kit"
+station = "smithing_anvil"
+furniture_output = "iron_vault_chest"
+inherit_material = true
+
+[[recipe]]
+id = "forge_ingot_spirit_jian"
+name = "Hammer Material-Tempered Jian"
+discipline = "forging"
+description = "Draw smelted ingots on a smithing anvil into a blade carrying the ore's hardness."
+inputs = [{ item = "metal_ingot", count = 2 }]
+output = "spirit_iron_jian"
+station = "smithing_anvil"
+inherit_material = true
+
+[[recipe]]
+id = "tailor_silk_face_veil"
+name = "Tailor Silk Face Veil"
+discipline = "tailoring"
+description = "Cut woven silk bolts into a graceful face veil (+social visage)."
+inputs = [{ item = "cloth_bolt", count = 1 }]
+output = "silk_face_veil"
+station = "spirit_loom"
+inherit_material = true
+
+[[recipe]]
+id = "tailor_padded_robe"
+name = "Stitch Cultured Silk Robe"
+discipline = "tailoring"
+description = "Layer bolts of woven cloth into protective robes."
+inputs = [{ item = "cloth_bolt", count = 2 }]
+output = "padded_robe"
+station = "spirit_loom"
+inherit_material = true
+
+[[recipe]]
+id = "cook_spirit_meat_bun"
+name = "Steam Herb-Infused Buns"
+discipline = "cooking"
+description = "Steam fragrant ration buns seasoned with dried spirit herbs over a kitchen hearth."
+inputs = [{ item = "dried_spirit_herb", count = 1 }]
+output = "meat_bun"
+station = "cooking_hearth"
+output_count = 2
+
+[[recipe]]
+id = "brew_aged_spirit_wine"
+name = "Ferment Spirit Herb Wine"
+discipline = "cooking"
+description = "Steep cured spirit herbs in spring water inside a wine vat."
+inputs = [{ item = "dried_spirit_herb", count = 1 }, { item = "water_gourd", count = 1 }]
+output = "aged_spirit_wine"
+station = "wine_brewing_vat"
+
+[[recipe]]
+id = "inscribe_dao_jade_slip"
+name = "Inscribe Polished Jade Slip"
+discipline = "talisman"
+description = "Etch blank jade memory channels at a master inscription desk."
+inputs = [{ item = "polished_jade_slab", count = 1 }, { item = "spirit_stone", count = 1 }]
+output = "blank_jade_slip"
+station = "inscription_desk"
+inherit_material = true

@@ -681,8 +681,78 @@ pub struct MaterialDef {
     /// Effect of drinking this material (liquids only).
     #[serde(default)]
     pub drink: Option<DrinkEffect>,
+    /// Five-element affinity of buildings/furniture made from this material.
+    #[serde(default)]
+    pub element: Option<Element>,
+    /// Relative structural hardness (100 = baseline; 40 = fragile bamboo, 260 = star-iron).
+    #[serde(default = "hundred_i32")]
+    pub hardness: i32,
+    /// Bonus Feng Shui aura when used in walls/furniture.
+    #[serde(default)]
+    pub feng_shui_bonus: i32,
+    /// Sprite recolor ramp index (`mat_ramp_<n>`) for V4 crafted gear and furniture.
+    #[serde(default)]
+    pub mat_ramp: Option<u8>,
     #[serde(skip)]
     pub source: String,
+}
+
+fn hundred_i32() -> i32 {
+    100
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FurnitureCategory {
+    Workstation,
+    Bed,
+    Storage,
+    Bath,
+    Decor,
+    Door,
+    Trapdoor,
+}
+
+/// Interactive architectural/interior furniture & workstation (`[[furniture]]` in `furniture.toml`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FurnitureDef {
+    pub id: String,
+    pub name: String,
+    pub category: FurnitureCategory,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub station_tag: Option<String>,
+    #[serde(default)]
+    pub default_material: String,
+    #[serde(default)]
+    pub blocks_movement: bool,
+    #[serde(default)]
+    pub blocks_sight_when_closed: bool,
+    #[serde(default)]
+    pub comfort: i32,
+    #[serde(default)]
+    pub feng_shui_score: i32,
+    #[serde(default)]
+    pub element: Option<Element>,
+    #[serde(default)]
+    pub storage_slots: u8,
+    #[serde(default)]
+    pub comprehension_bonus: i32,
+    #[serde(default)]
+    pub social_tea_bonus: i32,
+    #[serde(default = "hundred_i32")]
+    pub base_hp: i32,
+    #[serde(default = "default_furniture_value")]
+    pub value_copper: u64,
+    pub sprite: String,
+    #[serde(skip)]
+    pub source: String,
+}
+
+fn default_furniture_value() -> u64 {
+    25
 }
 
 fn default_one_u8() -> u8 {
@@ -1054,6 +1124,10 @@ pub enum CraftDiscipline {
     Forging,
     Talisman,
     Puppetry,
+    Carpentry,
+    Masonry,
+    Tailoring,
+    Cooking,
 }
 
 impl CraftDiscipline {
@@ -1063,6 +1137,10 @@ impl CraftDiscipline {
             Self::Forging => "Forging",
             Self::Talisman => "Talismans",
             Self::Puppetry => "Puppetry",
+            Self::Carpentry => "Carpentry",
+            Self::Masonry => "Masonry",
+            Self::Tailoring => "Tailoring",
+            Self::Cooking => "Cooking",
         }
     }
 }
@@ -1079,7 +1157,7 @@ fn one_u32() -> u32 {
     1
 }
 
-/// Crafting formula (`[[recipe]]`) for alchemy pills, forged relics, talismans, or puppets.
+/// Crafting formula (`[[recipe]]`) for alchemy pills, forged relics, furniture, materials, talismans, or puppets.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecipeDef {
@@ -1096,6 +1174,14 @@ pub struct RecipeDef {
     pub min_realm: Option<String>,
     #[serde(default)]
     pub special_flame: Option<String>,
+    /// When `output = "furniture_kit"`, specifies which `[[furniture]]` id to assemble.
+    #[serde(default)]
+    pub furniture_output: Option<String>,
+    /// Propagates the first typed raw/refined input's `ItemMaterial` onto the crafted output.
+    #[serde(default)]
+    pub inherit_material: bool,
+    #[serde(default)]
+    pub output_count: Option<u32>,
     #[serde(skip)]
     pub source: String,
 }
@@ -1379,6 +1465,8 @@ pub struct ModFile {
     pub site_anchor: Vec<SiteAnchorDef>,
     #[serde(default)]
     pub scenario: Vec<ScenarioDef>,
+    #[serde(default)]
+    pub furniture: Vec<FurnitureDef>,
 }
 
 /// Curated or asymmetric starting scenario (`[[scenario]]`) for Character Creation.
@@ -1751,6 +1839,7 @@ pub struct ContentRegistryInner {
     pub offices: BTreeMap<String, OfficeDef>,
     pub site_anchors: BTreeMap<String, SiteAnchorDef>,
     pub scenarios: BTreeMap<String, ScenarioDef>,
+    pub furniture: BTreeMap<String, FurnitureDef>,
 }
 
 /// Shared copy-on-write handle to loaded content so cloning across systems/worlds is O(1).

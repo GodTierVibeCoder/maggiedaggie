@@ -93,3 +93,123 @@ lifespan_bonus = 30
 heritable = true
 badge = "Fox Blood"
 weight = 1
+
+[[physique]]
+id = "dragon_scale_marrow"
+name = "Azure Flood-Dragon Blood"
+kind = "bloodline"
+description = "Faint scales gleam along your collarbones; tidal resilience resists blades and cold currents alike."
+element = "water"
+modifiers = { max_hp = 10, sight_radius = 1 }
+lifespan_bonus = 45
+heritable = true
+badge = "Dragon Blood"
+weight = 1
+
+[[physique]]
+id = "sun_crow_heart"
+name = "Three-Legged Sun Crow Physique"
+kind = "physique"
+description = "Solar marrow burns fever-hot against winter chills and yin miasma."
+element = "fire"
+modifiers = { accuracy = 4, max_hp = 4 }
+qi_percent = 115
+heritable = true
+badge = "Sun Crow"
+weight = 2
+
+[[physique]]
+id = "stone_tortoise_shell"
+name = "Basalt Xuanwu Frame"
+kind = "physique"
+description = "Broad shoulders and iron-hard sinew built to hold bridgeheads and weather heavy strikes."
+element = "earth"
+modifiers = { max_hp = 14, speed = -8 }
+lifespan_bonus = 50
+heritable = true
+badge = "Xuanwu Frame"
+weight = 2
+
+[[physique]]
+id = "sword_born_bones"
+name = "Innate Sword-Womb Bones"
+kind = "physique"
+description = "Every rib hums in sympathy with cold iron; sword strikes bite far deeper than raw strength implies."
+element = "metal"
+modifiers = { accuracy = 6, speed = 5 }
+heritable = false
+badge = "Sword Bones"
+weight = 2
+
+[[physique]]
+id = "medicinal_spring_vessel"
+name = "Hundred-Herb Spirit Vessel"
+kind = "physique"
+description = "Your blood neutralizes lingering toxins while drawing clean nourishment from simple brews and baths."
+element = "wood"
+modifiers = { max_hp = 4 }
+qi_percent = 110
+lifespan_bonus = 35
+heritable = true
+badge = "Herb Vessel"
+weight = 3
+
+[[physique]]
+id = "frost_jade_skin"
+name = "Frozen Jade Skeleton"
+kind = "physique"
+description = "Pale, cool flesh calm in peril; unbothered by northern snows and crisp under moonlight."
+element = "water"
+modifiers = { speed = 5, sight_radius = 1 }
+qi_percent = 120
+heritable = true
+badge = "Frost Jade"
+weight = 2
+
+[[physique]]
+id = "star_pupil_gaze"
+name = "Twin-Star Spirit Pupils"
+kind = "physique"
+description = "Faint gold rings turn in your irises, piercing fog, hidden trapdoors, and masked expressions."
+element = "metal"
+modifiers = { sight_radius = 3, speed = 5 }
+heritable = true
+badge = "Star Pupils"
+weight = 2
+
+[[physique]]
+id = "ghost_meridian_veil"
+name = "Hollow Yin Constitution"
+kind = "physique"
+description = "Half-masked vitality that lets you slip past watchful elders—though flesh heals slowly."
+element = "water"
+modifiers = { max_hp = -4, speed = 12 }
+qi_percent = 125
+heritable = false
+badge = "Hollow Yin"
+weight = 2
+
+[[physique]]
+id = "primordial_chaos_flesh"
+name = "Unformed Chaos Embryo"
+kind = "bloodline"
+description = "Rare five-element equilibrium within the dantian; slow to stir, yet harmonizes any art."
+element = "earth"
+modifiers = { max_hp = 6, accuracy = 3, sight_radius = 1 }
+qi_percent = 135
+lifespan_bonus = 60
+heritable = true
+badge = "Chaos Embryo"
+weight = 1
+
+[[physique]]
+id = "thunder_lotus_womb"
+name = "Sky-Thunder Lotus Meridian"
+kind = "physique"
+description = "Violet storm arcs hiss inside your dantian, tempering every tribulation strike into crisp momentum."
+element = "metal"
+modifiers = { max_hp = 4, speed = 10, accuracy = 3 }
+qi_percent = 120
+heritable = true
+badge = "Storm Lotus"
+weight = 1

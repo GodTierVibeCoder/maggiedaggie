@@ -30,7 +30,7 @@ fn alloc_stable_id(world: &mut World) -> StableId {
     StableId(n.0)
 }
 
-fn count_inventory_item(world: &World, actor: Entity, item_id: &str) -> u32 {
+pub(crate) fn count_inventory_item(world: &World, actor: Entity, item_id: &str) -> u32 {
     let bag = world
         .get::<Inventory>(actor)
         .map(|inv| {
@@ -46,7 +46,7 @@ fn count_inventory_item(world: &World, actor: Entity, item_id: &str) -> u32 {
     bag.saturating_add(pouch)
 }
 
-fn consume_inventory_items(world: &mut World, actor: Entity, item_id: &str, count: u32) {
+pub(crate) fn consume_inventory_items(world: &mut World, actor: Entity, item_id: &str, count: u32) {
     let removed: Vec<Entity> = world
         .get::<Inventory>(actor)
         .map(|inv| {
@@ -76,9 +76,21 @@ fn consume_inventory_items(world: &mut World, actor: Entity, item_id: &str, coun
 }
 
 pub(crate) fn spawn_crafted_item(world: &mut World, actor: Entity, item_id: &str, bonus_score: i32) -> Option<String> {
+    spawn_crafted_item_opts(world, actor, item_id, bonus_score, None, None)
+}
+
+pub(crate) fn spawn_crafted_item_opts(
+    world: &mut World,
+    actor: Entity,
+    item_id: &str,
+    bonus_score: i32,
+    material_id: Option<&str>,
+    furniture_def: Option<&str>,
+) -> Option<String> {
     let reg = world.resource::<ContentRegistry>().clone();
     let def = reg.items.get(item_id)?.clone();
     let id = alloc_stable_id(world);
+    let hardness = material_id.and_then(|m| reg.materials.get(m)).map_or(100, |m| m.hardness);
     let instance = {
         let mut grade = reg.grade_of(&def).cloned();
         let mut qualities: Vec<&QualityDef> = reg.qualities.values().collect();
@@ -119,7 +131,7 @@ pub(crate) fn spawn_crafted_item(world: &mut World, actor: Entity, item_id: &str
         grade.zip(q_mut).map(|(g, q)| {
             let sub = rng_sub.min(g.sub_grades.len().saturating_sub(1) as u8);
             let durability = def.durability.map(|base| {
-                let max = ((base as u64 * q.durability_percent as u64) / 100).max(1) as u32;
+                let max = ((base as u64 * q.durability_percent as u64 * hardness.max(40) as u64) / 10_000).max(1) as u32;
                 Durability { current: max, max }
             });
             let history = (g.order >= 1 || bonus_score >= 15).then(|| crate::world_history::ItemHistory {
@@ -145,13 +157,29 @@ pub(crate) fn spawn_crafted_item(world: &mut World, actor: Entity, item_id: &str
                 inscribed_art: None,
                 ring_soul: None,
                 history,
+                material_id: material_id.map(str::to_string),
+                furniture_def: furniture_def.map(str::to_string),
             }
         })
+    };
+    let disp = if let Some(fdef_id) = furniture_def {
+        let fname = reg.furniture.get(fdef_id).map_or(fdef_id, |f| f.name.as_str());
+        if let Some(mat_id) = material_id {
+            let mname = reg.materials.get(mat_id).map_or(mat_id, |m| m.name.as_str());
+            format!("{mname} {fname} Kit")
+        } else {
+            format!("{fname} Kit")
+        }
+    } else if let Some(mat_id) = material_id {
+        let mname = reg.materials.get(mat_id).map_or(mat_id, |m| m.name.as_str());
+        format!("{mname} {}", def.name)
+    } else {
+        def.name.clone()
     };
     let mut e = world.spawn((
         id,
         ItemKind(def.id.clone()),
-        DisplayName(def.name.clone()),
+        DisplayName(disp),
         Appearance { glyph: def.glyph, palette_index: def.palette_index.0, sprite: def.sprite.clone() },
     ));
     if let Some(inst) = instance {
@@ -213,18 +241,18 @@ fn craft_recipe(world: &mut World, actor: Entity, idx: u16) -> Result<(), String
             return Err(format!("{} requires {rname}.", recipe.name));
         }
     }
+    let mut station_bonus = 0i32;
     if let Some(st) = &recipe.station {
-        let has_in_bag = count_inventory_item(world, actor, st) > 0;
-        let actor_pos = world.get::<GridPos>(actor).copied();
-        let has_nearby = actor_pos.is_some_and(|apos| {
-            let mut q = world.query::<(&GridPos, &ItemKind)>();
-            q.iter(world).any(|(p, k)| &k.0 == st && p.chebyshev(apos) <= 2)
-                || (st == "pill_furnace" && crate::dongfu::has_built_station_near(world, apos, BuildKind::PillFurnace))
-                || (st == "forge_anvil" && crate::dongfu::has_built_station_near(world, apos, BuildKind::ForgeAnvil))
-        });
-        if !has_in_bag && !has_nearby {
-            let sname = world.resource::<ContentRegistry>().items.get(st).map_or(st.as_str(), |d| d.name.as_str());
-            return Err(format!("You need a {sname} nearby or in your bag."));
+        let (ok, sbonus, fee, label) = find_crafting_station(world, actor, st);
+        if !ok {
+            return Err(format!("You need a {label} nearby or in your bag."));
+        }
+        station_bonus = sbonus;
+        if fee > 0 {
+            let paid = world.get_mut::<Wallet>(actor).is_some_and(|mut w| w.pay_copper_value(fee));
+            if !paid {
+                return Err(format!("Public {label} usage fee requires {fee} copper cash."));
+            }
         }
     }
     for inp in &recipe.inputs {
@@ -234,16 +262,18 @@ fn craft_recipe(world: &mut World, actor: Entity, idx: u16) -> Result<(), String
         }
     }
 
+    let inherited_mat = if recipe.inherit_material {
+        detect_inherited_material(world, actor, recipe.inputs.first().map(|i| i.item.as_str()))
+    } else {
+        None
+    };
+
     // Check bonus from station + special flame + Soul/Dao/Skill comprehension + Sealing siphon before consuming inputs.
     let mut bonus = world.get::<ThreePaths>(actor).map_or(0, |p| p.soul_stage as i32 * 5)
         + crate::skills::skill_level(world, actor, crate::skills::SkillId::FurnaceTamer) as i32 * 3
         + crate::skills::skill_level(world, actor, crate::skills::SkillId::SpiritForging) as i32 * 2
-        + crate::sealing::siphon_bonus_at(world, actor);
-    if let Some(st) = &recipe.station
-        && let Some(def) = world.resource::<ContentRegistry>().items.get(st)
-    {
-        bonus += def.furnace_bonus;
-    }
+        + crate::sealing::siphon_bonus_at(world, actor)
+        + station_bonus;
     if let Some(fl) = &recipe.special_flame
         && count_inventory_item(world, actor, fl) > 0
         && let Some(def) = world.resource::<ContentRegistry>().items.get(fl)
@@ -288,7 +318,20 @@ fn craft_recipe(world: &mut World, actor: Entity, idx: u16) -> Result<(), String
         }
     }
 
-    let crafted_name = spawn_crafted_item(world, actor, &recipe.output, bonus).unwrap_or_else(|| recipe.name.clone());
+    let count = recipe.output_count.unwrap_or(1).max(1);
+    let mut crafted_name = recipe.name.clone();
+    for _ in 0..count {
+        if let Some(n) = spawn_crafted_item_opts(
+            world,
+            actor,
+            &recipe.output,
+            bonus,
+            inherited_mat.as_deref(),
+            recipe.furniture_output.as_deref(),
+        ) {
+            crafted_name = n;
+        }
+    }
     match recipe.discipline {
         CraftDiscipline::Alchemy => {
             crate::cultivation::gain_soul_exp(world, actor, 6);
@@ -306,11 +349,112 @@ fn craft_recipe(world: &mut World, actor: Entity, idx: u16) -> Result<(), String
             crate::cultivation::gain_body_exp(world, actor, 4);
             crate::skills::practice(world, actor, crate::skills::SkillId::FurnaceTamer, 1);
         }
+        CraftDiscipline::Carpentry | CraftDiscipline::Masonry | CraftDiscipline::Tailoring => {
+            crate::cultivation::gain_body_exp(world, actor, 4);
+            crate::skills::practice(world, actor, crate::skills::SkillId::SpiritForging, 1);
+        }
+        CraftDiscipline::Cooking => {
+            crate::cultivation::gain_soul_exp(world, actor, 4);
+            crate::skills::practice(world, actor, crate::skills::SkillId::FurnaceTamer, 1);
+        }
     }
     let (who, is_player) = label(world, actor);
     let verb = if is_player { "craft" } else { "crafts" };
     push_log_seen(world, &[actor], format!("{} {verb} a {crafted_name}!", capitalize(&who)));
     Ok(())
+}
+
+fn find_crafting_station(world: &mut World, actor: Entity, st: &str) -> (bool, i32, u64, String) {
+    let reg = world.resource::<ContentRegistry>().clone();
+    let def_label = reg
+        .items
+        .get(st)
+        .map(|d| d.name.as_str())
+        .or_else(|| reg.furniture.get(st).map(|f| f.name.as_str()))
+        .or_else(|| {
+            reg.furniture
+                .values()
+                .find(|f| f.station_tag.as_deref() == Some(st))
+                .map(|f| f.name.as_str())
+        })
+        .unwrap_or(st)
+        .to_string();
+
+    if actor != Entity::PLACEHOLDER && count_inventory_item(world, actor, st) > 0 {
+        let fb = reg.items.get(st).map_or(0, |d| d.furnace_bonus);
+        return (true, fb, 0, def_label);
+    }
+
+    let actor_pos = (actor != Entity::PLACEHOLDER)
+        .then(|| world.get::<GridPos>(actor).copied())
+        .flatten();
+    if let Some(apos) = actor_pos {
+        let mut ground_q = world.query::<(&GridPos, &ItemKind)>();
+        if ground_q.iter(world).any(|(gp, k)| k.0 == st && gp.chebyshev(apos) <= 2) {
+            let fb = reg.items.get(st).map_or(0, |d| d.furnace_bonus);
+            return (true, fb, 0, def_label);
+        }
+        if (st == "pill_furnace" || st == "bronze_pill_furnace")
+            && crate::dongfu::has_built_station_near(world, apos, BuildKind::PillFurnace)
+        {
+            return (true, 15, 0, def_label);
+        }
+        if (st == "forge_anvil" || st == "smithing_anvil")
+            && crate::dongfu::has_built_station_near(world, apos, BuildKind::ForgeAnvil)
+        {
+            return (true, 15, 0, def_label);
+        }
+        let actor_fac = world.get::<Faction>(actor).map(|f| f.0.clone());
+        let mut furn_q = world.query::<(&GridPos, &PlacedFurniture)>();
+        let mut best: Option<(i32, u64, String)> = None;
+        for (gp, pf) in furn_q.iter(world) {
+            if gp.chebyshev(apos) > 2 {
+                continue;
+            }
+            let fdef = reg.furniture.get(&pf.def_id);
+            let matches = pf.def_id == st || fdef.and_then(|d| d.station_tag.as_deref()) == Some(st);
+            if !matches {
+                continue;
+            }
+            let base_b = if st == "bronze_pill_furnace" || pf.def_id == "alchemy_tripod" { 15 } else { 10 };
+            let mat_h = reg.materials.get(&pf.material).map_or(100, |m| m.hardness);
+            let b = base_b + (mat_h - 100).max(0) / 20;
+            let same_fac = actor_fac.as_deref().is_some_and(|af| pf.owner_faction.as_deref() == Some(af));
+            let fee = if pf.owner_faction.is_some() && !same_fac { pf.fee_copper } else { 0 };
+            let lbl = fdef.map_or_else(|| def_label.clone(), |d| d.name.clone());
+            if best.as_ref().is_none_or(|cur| fee < cur.1 || (fee == cur.1 && b > cur.0)) {
+                best = Some((b, fee, lbl));
+            }
+        }
+        if let Some((b, fee, lbl)) = best {
+            return (true, b, fee, lbl);
+        }
+    }
+    (false, 0, 0, def_label)
+}
+
+fn detect_inherited_material(world: &World, actor: Entity, first_input: Option<&str>) -> Option<String> {
+    let target = first_input?;
+    if let Some(inv) = world.get::<Inventory>(actor) {
+        for &ie in &inv.items {
+            if world.get::<ItemKind>(ie).is_some_and(|k| k.0 == target)
+                && let Some(mat) = world.get::<ItemInstance>(ie).and_then(|i| i.material_id.as_ref())
+            {
+                return Some(mat.clone());
+            }
+        }
+    }
+    let fallback = match target {
+        "raw_timber_log" | "timber_plank" => "wood",
+        "raw_bamboo_culm" => "bamboo",
+        "raw_stone_chunk" | "cut_stone_block" => "stone",
+        "spirit_iron_ore" | "metal_ingot" => "iron",
+        "raw_spirit_silk" | "cloth_bolt" => "spirit_silk",
+        "raw_jade_boulder" | "polished_jade_slab" => "spirit_jade",
+        "dried_spirit_herb" => "spirit_fungus",
+        _ => return None,
+    };
+    Some(fallback.to_string())
 }
 
 fn find_refinement_catalyst(world: &World, actor: Entity) -> Option<(Entity, String)> {
@@ -951,7 +1095,6 @@ impl crate::sim::Simulation {
             .and_then(|p| world.get::<Cultivation>(p))
             .and_then(|c| reg.realms.get(&c.realm))
             .map_or(0, |r| r.order);
-        let actor_pos = player.and_then(|p| world.get::<GridPos>(p).copied());
         sorted_recipes(&reg)
             .into_iter()
             .enumerate()
@@ -966,18 +1109,11 @@ impl crate::sim::Simulation {
                 if reason.is_none()
                     && let Some(st) = &r.station
                 {
-                    let in_bag = player.is_some_and(|p| count_inventory_item(world, p, st) > 0);
-                    let nearby = actor_pos.is_some_and(|apos| {
-                        let mut q = world.query::<(&GridPos, &ItemKind)>();
-                        q.iter(world).any(|(gp, k)| &k.0 == st && gp.chebyshev(apos) <= 2)
-                            || (st == "pill_furnace"
-                                && crate::dongfu::has_built_station_near(world, apos, BuildKind::PillFurnace))
-                            || (st == "forge_anvil"
-                                && crate::dongfu::has_built_station_near(world, apos, BuildKind::ForgeAnvil))
-                    });
-                    if !in_bag && !nearby {
-                        let sname = reg.items.get(st).map_or(st.as_str(), |d| d.name.as_str());
+                    let (ok, _, fee, sname) = find_crafting_station(world, player.unwrap_or(Entity::PLACEHOLDER), st);
+                    if !ok {
                         reason = Some(format!("needs {sname}"));
+                    } else if fee > 0 && player.and_then(|p| world.get::<Wallet>(p)).is_some_and(|w| w.total_copper_value() < fee) {
+                        reason = Some(format!("needs {fee}c fee"));
                     }
                 }
                 if reason.is_none() {

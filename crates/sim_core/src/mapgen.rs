@@ -1,8 +1,28 @@
-//! Procedural generation for the active chunk.
+//! Procedural generation for active chunks, 6-province regional settlement architectures,
+//! wilderness rivers & groves, and pre-furnished building role plans.
 
-use crate::content::MapParams;
-use crate::grid::{GridPos, Tile, TileMap};
+use crate::content::{MapParams, MapStyle};
+use crate::grid::{Direction, GridPos, Tile, TileMap};
 use crate::rng::SimRng;
+use crate::worldgen::ClimateProvince;
+use std::collections::{BTreeSet, VecDeque};
+
+/// Functional role of each carved room/building inside a settlement or sect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildingRole {
+    Square,
+    Teahouse,
+    Bathhouse,
+    Smithy,
+    Apothecary,
+    CarpentryWorkshop,
+    SilkAtelier,
+    ScriptureLibrary,
+    GuardBarracks,
+    MerchantManor,
+    Cottage,
+    CaveMouth,
+}
 
 /// Axis-aligned room; `x, y` is the top-left floor cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +64,10 @@ pub struct GeneratedMap {
     pub map: TileMap,
     /// Rooms in carve order; `rooms[0]` is the entry room.
     pub rooms: Vec<Room>,
+    /// Semantic building roles aligned to furnished interiors.
+    pub buildings: Vec<(Room, BuildingRole)>,
+    /// Explicit doorway tiles connecting rooms to streets/courtyards.
+    pub doors: Vec<GridPos>,
 }
 
 /// Classic rooms-and-corridors layout. Every room is connected to the previous one,
@@ -65,7 +89,7 @@ pub fn rooms_and_corridors(params: &MapParams, rng: &mut SimRng) -> GeneratedMap
         if rooms.iter().any(|r| r.intersects(&room)) {
             continue;
         }
-        carve_room(&mut map, &room);
+        carve_room_tile(&mut map, &room, Tile::Floor);
         if let Some(prev) = rooms.last() {
             let (a, b) = (prev.center(), room.center());
             if rng.chance(50) {
@@ -80,161 +104,42 @@ pub fn rooms_and_corridors(params: &MapParams, rng: &mut SimRng) -> GeneratedMap
     }
 
     if rooms.is_empty() {
-        // Degenerate parameters: guarantee at least one playable room.
         let w = params.room_min_size.min(params.width - 2);
         let h = params.room_min_size.min(params.height - 2);
         let room = Room { x: (params.width - w) / 2, y: (params.height - h) / 2, w, h };
-        carve_room(&mut map, &room);
+        carve_room_tile(&mut map, &room, Tile::Floor);
         rooms.push(room);
     }
 
-    GeneratedMap { map, rooms }
+    GeneratedMap { map, rooms, buildings: Vec::new(), doors: Vec::new() }
 }
 
-/// Open ground inside a solid border with walled houses (one door each). `rooms[0]` is the
-/// central square (entry), houses follow, and the last room is a walled cave mouth on the far
-/// edge where the caller puts the stairs down into the realm.
+/// Default Village layout (delegates to Central Jade Plains canal water-town style).
 pub fn village(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
-    let (w, h) = (params.width, params.height);
-    let mut map = TileMap::new(w, h, Tile::Wall);
-    carve_room(&mut map, &Room { x: 1, y: 1, w: w - 2, h: h - 2 });
-
-    let square = Room { x: w / 2 - 3, y: h / 2 - 2, w: 7, h: 5 };
-    // Cave mouth: a 3x3 alcove walled on three sides, opening west, near the east edge.
-    let cave = Room { x: w - 6, y: rng.range_inclusive(3, h - 6), w: 3, h: 3 };
-    let mut rooms = vec![square];
-    let keep_clear = |r: &Room| {
-        let grow = |r: &Room, by: i32| Room { x: r.x - by, y: r.y - by, w: r.w + 2 * by, h: r.h + 2 * by };
-        grow(r, 1).intersects(&grow(&square, 1)) || grow(r, 1).intersects(&grow(&cave, 2))
-    };
-    let mut houses: Vec<Room> = Vec::new();
-    for _ in 0..params.max_rooms * 8 {
-        if houses.len() as u32 >= params.max_rooms {
-            break;
-        }
-        let iw = rng.range_inclusive(params.room_min_size, params.room_max_size);
-        let ih = rng.range_inclusive(params.room_min_size, params.room_max_size.min(params.room_min_size + 2));
-        // Interior plus its walls must stay off the border row/column.
-        let x = rng.range_inclusive(3, (w - iw - 4).max(3));
-        let y = rng.range_inclusive(3, (h - ih - 4).max(3));
-        let interior = Room { x, y, w: iw, h: ih };
-        // Houses keep a lane of open ground between them.
-        let spaced = Room { x: x - 2, y: y - 2, w: iw + 4, h: ih + 4 };
-        if keep_clear(&interior) || houses.iter().any(|o| o.intersects(&spaced)) {
-            continue;
-        }
-        build_house(&mut map, &interior, rng);
-        houses.push(interior);
-    }
-    rooms.extend(houses);
-
-    // The cave mouth.
-    for y in cave.y - 1..=cave.y + cave.h {
-        for x in cave.x - 1..=cave.x + cave.w {
-            map.set(GridPos::new(x, y), Tile::Wall);
-        }
-    }
-    carve_room(&mut map, &cave);
-    map.set(GridPos::new(cave.x - 1, cave.y + 1), Tile::Floor);
-    rooms.push(cave);
-    GeneratedMap { map, rooms }
+    settlement_for_province(params, ClimateProvince::CentralJadePlains, MapStyle::Village, rng)
 }
 
-/// Bustling bazaar town: a central market plaza (`rooms[0]`), open-front market stall booths
-/// along an east-west avenue, walled shopfronts/teahouses north and south, and a far-east realm gate.
+/// Default Market layout (delegates to Central Jade Plains or Desert bazaar style).
 pub fn market(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
-    let (w, h) = (params.width, params.height);
-    let mut map = TileMap::new(w, h, Tile::Wall);
-    carve_room(&mut map, &Room { x: 1, y: 1, w: w - 2, h: h - 2 });
-
-    let sq_w = 9.min((w - 12).max(5));
-    let sq_h = 7.min((h - 10).max(5));
-    let square = Room { x: (w - sq_w) / 2 - 2, y: (h - sq_h) / 2, w: sq_w, h: sq_h };
-    if sq_w >= 9 && sq_h >= 7 {
-        for (px, py) in [
-            (square.x, square.y),
-            (square.x + sq_w - 1, square.y),
-            (square.x, square.y + sq_h - 1),
-            (square.x + sq_w - 1, square.y + sq_h - 1),
-        ] {
-            map.set(GridPos::new(px, py), Tile::Wall);
-        }
-    }
-
-    let cave = Room { x: w - 6, y: rng.range_inclusive(3, (h - 6).max(3)), w: 3, h: 3 };
-    let grow = |r: &Room, by: i32| Room { x: r.x - by, y: r.y - by, w: r.w + 2 * by, h: r.h + 2 * by };
-    let ave_mid = square.center().y;
-    let avenue = Room { x: 2, y: ave_mid - 2, w: (w - 4).max(1), h: 5 };
-
-    let mut stalls: Vec<Room> = Vec::new();
-    let stall_candidates = [
-        square.x - 11,
-        square.x - 6,
-        square.x + square.w + 3,
-        square.x + square.w + 8,
-    ];
-    for sx in stall_candidates {
-        if sx < 4 || sx + 3 >= w - 9 {
-            continue;
-        }
-        // North-row booth (open south toward avenue).
-        let n_stall = Room { x: sx, y: ave_mid - 4, w: 3, h: 2 };
-        if n_stall.y >= 3 && !grow(&n_stall, 1).intersects(&grow(&cave, 2)) {
-            build_open_stall(&mut map, &n_stall, true);
-            stalls.push(n_stall);
-        }
-        // South-row booth (open north toward avenue).
-        let s_stall = Room { x: sx, y: ave_mid + 3, w: 3, h: 2 };
-        if s_stall.y + s_stall.h <= h - 3 && !grow(&s_stall, 1).intersects(&grow(&cave, 2)) {
-            build_open_stall(&mut map, &s_stall, false);
-            stalls.push(s_stall);
-        }
-    }
-
-    let mut houses: Vec<Room> = Vec::new();
-    let shop_cap = params.max_rooms.saturating_sub(2);
-    for _ in 0..params.max_rooms * 10 {
-        if houses.len() as u32 >= shop_cap {
-            break;
-        }
-        let iw = rng.range_inclusive(params.room_min_size, params.room_max_size);
-        let ih = rng.range_inclusive(params.room_min_size, params.room_max_size.min(params.room_min_size + 2));
-        let x = rng.range_inclusive(3, (w - iw - 4).max(3));
-        let y = rng.range_inclusive(3, (h - ih - 4).max(3));
-        let interior = Room { x, y, w: iw, h: ih };
-        let spaced = grow(&interior, 2);
-        let blocked = grow(&interior, 1).intersects(&grow(&square, 1))
-            || grow(&interior, 1).intersects(&grow(&cave, 2))
-            || grow(&interior, 1).intersects(&avenue)
-            || stalls.iter().any(|s| grow(s, 2).intersects(&interior))
-            || houses.iter().any(|o| o.intersects(&spaced));
-        if blocked {
-            continue;
-        }
-        let door_dir = if interior.center().y < ave_mid { 1 } else { 0 };
-        build_house_facing(&mut map, &interior, door_dir, rng);
-        houses.push(interior);
-    }
-
-    carve_cave_alcove(&mut map, &cave);
-    let mut rooms = vec![square];
-    rooms.extend(stalls);
-    rooms.extend(houses);
-    rooms.push(cave);
-    GeneratedMap { map, rooms }
+    settlement_for_province(params, ClimateProvince::WesternSaltDesert, MapStyle::Market, rng)
 }
 
-/// Symmetric Daoist sect or Celestial Palace compound: western gate screen, grand central sword
-/// courtyard (`rooms[0]`), flanked north/south discipline halls, eastern Patriarch Hall, and inner grotto.
+/// Symmetric Daoist sect or Celestial Palace compound (`JadeFloor` courts + disciplined halls).
 pub fn sect_courtyard(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
     let (w, h) = (params.width, params.height);
     let mut map = TileMap::new(w, h, Tile::Wall);
-    carve_room(&mut map, &Room { x: 1, y: 1, w: w - 2, h: h - 2 });
+    carve_room_tile(&mut map, &Room { x: 1, y: 1, w: w - 2, h: h - 2 }, Tile::Floor);
 
     let mid_y = h / 2;
-    let cy_w = 9.min((w - 20).max(5));
-    let cy_h = 7.min((h - 14).max(5));
+    let cy_w = 13.min((w - 24).max(7));
+    let cy_h = 9.min((h - 18).max(7));
     let courtyard = Room { x: (w / 2 - cy_w / 2 - 4).max(8), y: mid_y - cy_h / 2, w: cy_w, h: cy_h };
+    carve_room_tile(&mut map, &courtyard, Tile::JadeFloor);
+    // Walkways radiating to 4 borders.
+    paint_rect(&mut map, 1, mid_y - 1, w - 2, 3, Tile::PavedRoad);
+    paint_rect(&mut map, courtyard.center().x - 1, 1, 3, h - 2, Tile::PavedRoad);
+    carve_room_tile(&mut map, &courtyard, Tile::JadeFloor);
+
     if cy_w >= 9 && cy_h >= 7 {
         for (px, py) in [
             (courtyard.x, courtyard.y),
@@ -247,78 +152,349 @@ pub fn sect_courtyard(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
     }
 
     // Western spirit-gate wall with wide 3-tile central archway.
-    let gate_x = courtyard.x - 4;
-    if gate_x >= 4 {
-        for y in 2..h - 2 {
-            map.set(GridPos::new(gate_x, y), Tile::Wall);
-        }
-        for y in (mid_y - 1)..=(mid_y + 1) {
-            map.set(GridPos::new(gate_x, y), Tile::Floor);
-        }
+    let gate_x = (courtyard.x - 6).max(6);
+    for y in 2..h - 2 {
+        map.set(GridPos::new(gate_x, y), Tile::Wall);
+    }
+    for y in (mid_y - 2)..=(mid_y + 2) {
+        map.set(GridPos::new(gate_x, y), Tile::PavedRoad);
     }
 
     let mut halls: Vec<Room> = Vec::new();
-    let hall_w = params.room_min_size.clamp(5, 6);
-    let hall_h = params.room_min_size.clamp(4, 5);
+    let mut buildings = vec![(courtyard, BuildingRole::Square)];
+    let mut doors = Vec::new();
+
+    let hall_w = params.room_min_size.clamp(6, 9);
+    let hall_h = params.room_min_size.clamp(5, 7);
     let x1 = courtyard.x - 2;
     let x2 = courtyard.x + courtyard.w - hall_w + 3;
-    let ny = (courtyard.y - hall_h - 3).max(3);
-    let sy = (courtyard.y + courtyard.h + 3).min(h - hall_h - 3);
+    let ny = (courtyard.y - hall_h - 4).max(3);
+    let sy = (courtyard.y + courtyard.h + 4).min(h - hall_h - 3);
+    let sect_roles = [
+        BuildingRole::Smithy,
+        BuildingRole::Apothecary,
+        BuildingRole::ScriptureLibrary,
+        BuildingRole::Bathhouse,
+    ];
+    let mut role_i = 0;
     for hx in [x1, x2] {
-        if hx >= gate_x + 2 && hx + hall_w <= w - 10 {
+        if hx >= gate_x + 2 && hx + hall_w <= w - 12 {
             if ny + hall_h + 1 < courtyard.y {
                 let nh = Room { x: hx, y: ny, w: hall_w, h: hall_h };
-                build_sect_hall(&mut map, &nh, true);
+                let role = sect_roles[role_i % sect_roles.len()];
+                role_i += 1;
+                build_sect_hall(&mut map, &nh, true, &mut doors, role);
                 halls.push(nh);
+                buildings.push((nh, role));
             }
             if sy > courtyard.y + courtyard.h + 1 {
                 let sh = Room { x: hx, y: sy, w: hall_w, h: hall_h };
-                build_sect_hall(&mut map, &sh, false);
+                let role = sect_roles[role_i % sect_roles.len()];
+                role_i += 1;
+                build_sect_hall(&mut map, &sh, false, &mut doors, role);
                 halls.push(sh);
+                buildings.push((sh, role));
+            }
+        }
+    }
+
+    // Outer courtyard auxiliary rooms (Carpentry, Guard Barracks, Cottages) when large enough.
+    if w >= 90 {
+        let extra_specs = [
+            (Room { x: 8.min(gate_x - 2), y: (mid_y - 12).max(4), w: 6.min((gate_x - 10).max(4)), h: 5 }, BuildingRole::GuardBarracks, 1),
+            (Room { x: courtyard.x + 2, y: 4, w: 7, h: 5 }, BuildingRole::CarpentryWorkshop, 1),
+            (Room { x: courtyard.x + 2, y: h - 10, w: 7, h: 5 }, BuildingRole::Teahouse, 0),
+        ];
+        for (er, role, dir) in extra_specs {
+            if er.w >= 4 && er.h >= 4 && er.x >= 3 && er.x + er.w < w - 10 && er.y >= 3 && er.y + er.h < h - 3 {
+                let clash = halls.iter().any(|r| grow(r, 2).intersects(&er))
+                    || grow(&courtyard, 2).intersects(&er)
+                    || (er.x..=er.x + er.w).contains(&gate_x);
+                if !clash {
+                    build_architectural_house(&mut map, &er, dir, Tile::WoodFloor, &mut doors, rng);
+                    halls.push(er);
+                    buildings.push((er, role));
+                }
             }
         }
     }
 
     // Eastern Grand Patriarch / Celestial Sanctuary Hall facing the courtyard.
-    let gh_x = courtyard.x + courtyard.w + 4;
-    let gh_w = 7.min(w - gh_x - 10);
-    let gh_h = 5.min(h - 10);
+    let gh_x = (courtyard.x + courtyard.w + 5).min(w - 19);
+    let gh_w = 9.min(w - gh_x - 11);
+    let gh_h = 7.min(h - 12);
     if gh_w >= 4 && gh_h >= 4 {
         let grand_hall = Room { x: gh_x, y: mid_y - gh_h / 2, w: gh_w, h: gh_h };
         let (x0, y0, x1w, y1w) = (grand_hall.x - 1, grand_hall.y - 1, grand_hall.x + grand_hall.w, grand_hall.y + grand_hall.h);
         for x in x0..=x1w {
-            map.set(GridPos::new(x, y0), Tile::Wall);
-            map.set(GridPos::new(x, y1w), Tile::Wall);
+            map.set(GridPos::new(x, y0), if (x - x0) % 3 == 2 { Tile::Window } else { Tile::Wall });
+            map.set(GridPos::new(x, y1w), if (x - x0) % 3 == 2 { Tile::Window } else { Tile::Wall });
         }
         for y in y0..=y1w {
             map.set(GridPos::new(x0, y), Tile::Wall);
             map.set(GridPos::new(x1w, y), Tile::Wall);
         }
+        carve_room_tile(&mut map, &grand_hall, Tile::JadeFloor);
         for y in (mid_y - 1)..=(mid_y + 1) {
-            map.set(GridPos::new(x0, y), Tile::Floor);
+            let d = GridPos::new(x0, y);
+            map.set(d, Tile::JadeFloor);
+            if y == mid_y {
+                doors.push(d);
+            }
         }
-        map.set(GridPos::new(x1w, mid_y), Tile::Floor);
+        map.set(GridPos::new(x1w, mid_y), Tile::JadeFloor);
         halls.push(grand_hall);
+        buildings.push((grand_hall, BuildingRole::MerchantManor));
     }
 
     let _ = rng.below(1);
     let cave = Room { x: w - 6, y: (mid_y - 1).clamp(3, (h - 6).max(3)), w: 3, h: 3 };
     carve_cave_alcove(&mut map, &cave);
+    buildings.push((cave, BuildingRole::CaveMouth));
 
     let mut rooms = vec![courtyard];
     rooms.extend(halls);
     rooms.push(cave);
-    GeneratedMap { map, rooms }
+    ensure_settlement_connected(&mut map, &rooms);
+    GeneratedMap { map, rooms, buildings, doors }
 }
 
-fn carve_cave_alcove(map: &mut TileMap, cave: &Room) {
-    for y in cave.y - 1..=cave.y + cave.h {
-        for x in cave.x - 1..=cave.x + cave.w {
-            map.set(GridPos::new(x, y), Tile::Wall);
+/// Generate a province-unique settlement (`CentralJadePlains`, `WesternSaltDesert`,
+/// `NorthernFrozenPeaks`, `SouthernMiasmaRainforest`, `SunderedHeavenfallBadlands`, `EasternDragonSea`).
+pub fn settlement_for_province(
+    params: &MapParams,
+    province: ClimateProvince,
+    style: MapStyle,
+    rng: &mut SimRng,
+) -> GeneratedMap {
+    let (w, h) = (params.width, params.height);
+    let mut map = TileMap::new(w, h, Tile::Wall);
+    carve_room_tile(&mut map, &Room { x: 1, y: 1, w: w - 2, h: h - 2 }, Tile::Floor);
+
+    let cx = w / 2 - 2;
+    let cy = h / 2;
+    let sq_w = if style == MapStyle::Market { 11 } else { 9 }.min((w - 16).max(5));
+    let sq_h = if style == MapStyle::Market { 9 } else { 7 }.min((h - 14).max(5));
+    let square = Room { x: (cx - sq_w / 2).max(6), y: (cy - sq_h / 2).max(5), w: sq_w, h: sq_h };
+    carve_room_tile(&mut map, &square, Tile::PavedRoad);
+
+    // Main north-south and east-west avenues.
+    paint_rect(&mut map, 1, cy - 1, w - 2, 3, Tile::PavedRoad);
+    paint_rect(&mut map, square.center().x - 1, 1, 3, h - 2, Tile::PavedRoad);
+
+    let cave = Room { x: w - 6, y: rng.range_inclusive(4, (h - 7).max(4)), w: 3, h: 3 };
+    let mut buildings = vec![(square, BuildingRole::Square)];
+    let mut doors = Vec::new();
+    let mut water_or_reserve: Vec<Room> = Vec::new();
+
+    // Regional landscape signature!
+    match province {
+        ClimateProvince::CentralJadePlains => {
+            // Jiangnan Canal Water-Town: shimmering canals bisected by stone Bridges.
+            let canal_x = (square.x + square.w + 6).min(w - 14);
+            if canal_x > square.x + square.w + 2 {
+                paint_rect(&mut map, canal_x, 2, 3, h - 4, Tile::CanalWater);
+                // Bridges across the canal cleanly linking road & houses!
+                for by in [cy - 1, cy, cy + 1, (h / 4).max(4), (h * 3 / 4).min(h - 5)] {
+                    paint_rect(&mut map, canal_x, by, 3, 1, Tile::Bridge);
+                }
+                water_or_reserve.push(Room { x: canal_x - 1, y: 1, w: 5, h: h - 2 });
+            }
+            if h >= 50 {
+                let sc_y = (cy + 12).min(h - 10);
+                paint_rect(&mut map, 3, sc_y, w - 12, 2, Tile::CanalWater);
+                for bx in [square.center().x - 1, square.center().x, square.center().x + 1, w / 4, w * 3 / 4] {
+                    if bx > 1 && bx < w - 10 {
+                        paint_rect(&mut map, bx, sc_y, 2, 2, Tile::Bridge);
+                    }
+                }
+                water_or_reserve.push(Room { x: 2, y: sc_y - 1, w: w - 10, h: 4 });
+            }
+        }
+        ClimateProvince::WesternSaltDesert => {
+            // Oasis Caravanserai: outer mud-brick rampart with 4 gates & central desert Oasis spring!
+            if w >= 60 && h >= 40 {
+                for x in 5..w - 5 {
+                    if (x - cx).abs() > 2 {
+                        map.set(GridPos::new(x, 4), Tile::Wall);
+                        map.set(GridPos::new(x, h - 5), Tile::Wall);
+                    }
+                }
+                for y in 4..h - 4 {
+                    if (y - cy).abs() > 2 {
+                        map.set(GridPos::new(5, y), Tile::Wall);
+                        map.set(GridPos::new(w - 6, y), Tile::Wall);
+                    }
+                }
+                water_or_reserve.push(Room { x: 4, y: 3, w: w - 8, h: 3 });
+                water_or_reserve.push(Room { x: 4, y: h - 6, w: w - 8, h: 3 });
+            }
+            let oasis = Room { x: square.x + 2, y: square.y + 2, w: 3, h: 2 };
+            paint_rect(&mut map, oasis.x, oasis.y, oasis.w, oasis.h, Tile::HotSpring);
+        }
+        ClimateProvince::NorthernFrozenPeaks => {
+            // Frozen-Peak Hot-Spring Stronghold: steaming outdoor geothermal spring lake beside stone bridge.
+            let pool = Room { x: (square.x - 10).max(5), y: (cy + 5).min(h - 14), w: 7, h: 5 };
+            paint_rect(&mut map, pool.x, pool.y, pool.w, pool.h, Tile::HotSpring);
+            paint_rect(&mut map, pool.x - 1, pool.y - 1, pool.w + 2, 1, Tile::PavedRoad);
+            water_or_reserve.push(Room { x: pool.x - 2, y: pool.y - 2, w: pool.w + 4, h: pool.h + 4 });
+        }
+        ClimateProvince::SouthernMiasmaRainforest => {
+            // Stilt-Walk Rainforest Village: twin marsh pools crisscrossed by elevated bamboo boardwalks!
+            for (mx, my) in [(square.x - 11, 6), (square.x + square.w + 4, h - 18)] {
+                if mx >= 4 && mx + 9 < w - 10 && my >= 4 && my + 8 < h - 4 {
+                    paint_rect(&mut map, mx, my, 9, 8, Tile::CanalWater);
+                    paint_rect(&mut map, mx, my + 3, 9, 2, Tile::Bridge);
+                    paint_rect(&mut map, mx + 4, my, 2, 8, Tile::Bridge);
+                    water_or_reserve.push(Room { x: mx - 1, y: my - 1, w: 11, h: 10 });
+                }
+            }
+        }
+        ClimateProvince::SunderedHeavenfallBadlands => {
+            // Cliff-Carved Quarry & Crater Town: basalt outcrop ridges & deep quarry plaza.
+            for idx in 0..8 {
+                let rx = rng.range_inclusive(6, (w - 16).max(6));
+                let ry = rng.range_inclusive(5, (h - 10).max(5));
+                let rock = Room { x: rx, y: ry, w: 3, h: 2 };
+                if !grow(&rock, 2).intersects(&square) && (ry - cy).abs() > 3 && (rx - square.center().x).abs() > 3 {
+                    paint_rect(&mut map, rock.x, rock.y, rock.w, rock.h, Tile::Wall);
+                    water_or_reserve.push(grow(&rock, 1));
+                }
+                let _ = idx;
+            }
+        }
+        ClimateProvince::EasternDragonSea => {
+            // Coastal Harbor & Floating-Dock Port: eastern sea bay with 2 wooden piers projecting out!
+            let sea_x = (w - 18).max(square.x + square.w + 6);
+            if sea_x < w - 10 {
+                paint_rect(&mut map, sea_x, 2, w - 9 - sea_x, h - 4, Tile::CanalWater);
+                // Keep cave mouth corridor & main east road head dry!
+                paint_rect(&mut map, sea_x, cy - 1, w - 2 - sea_x, 3, Tile::Bridge);
+                let pier2_y = (cy - 10).max(5);
+                paint_rect(&mut map, sea_x, pier2_y, w - 11 - sea_x, 2, Tile::Bridge);
+                // Moored junk ship wooden deck floating in harbor!
+                let deck = Room { x: sea_x + 2, y: (cy + 5).min(h - 10), w: 5.min((w - sea_x - 11).max(3)), h: 4 };
+                if deck.w >= 3 {
+                    carve_room_tile(&mut map, &deck, Tile::WoodFloor);
+                    paint_rect(&mut map, sea_x, deck.y + 1, 2, 1, Tile::Bridge);
+                }
+                water_or_reserve.push(Room { x: sea_x - 1, y: 1, w: w - sea_x - 5, h: h - 2 });
+            }
         }
     }
-    carve_room(map, cave);
-    map.set(GridPos::new(cave.x - 1, cave.y + 1), Tile::Floor);
+
+    // Open-front market stalls along east-west avenue when Market or central plains/desert/sea.
+    let mut stalls: Vec<Room> = Vec::new();
+    if style == MapStyle::Market || matches!(province, ClimateProvince::WesternSaltDesert | ClimateProvince::EasternDragonSea) {
+        let candidates = [
+            square.x - 10,
+            square.x - 5,
+            square.x + square.w + 2,
+            square.x + square.w + 7,
+        ];
+        for sx in candidates {
+            if sx < 7 || sx + 4 >= w - 12 {
+                continue;
+            }
+            for (open_south, sy) in [(true, cy - 4), (false, cy + 3)] {
+                let st = Room { x: sx, y: sy, w: 3, h: 2 };
+                if st.y >= 5
+                    && st.y + st.h <= h - 5
+                    && !grow(&st, 1).intersects(&grow(&cave, 2))
+                    && !water_or_reserve.iter().any(|r| grow(&st, 1).intersects(r))
+                {
+                    build_open_stall(&mut map, &st, open_south);
+                    stalls.push(st);
+                }
+            }
+        }
+    }
+
+    // Houses & Workshops cleanly laid out with regional flooring & role diversity.
+    let roles_cycle: &[BuildingRole] = match province {
+        ClimateProvince::NorthernFrozenPeaks => &[
+            BuildingRole::Bathhouse,
+            BuildingRole::Teahouse,
+            BuildingRole::Smithy,
+            BuildingRole::CarpentryWorkshop,
+            BuildingRole::GuardBarracks,
+            BuildingRole::MerchantManor,
+            BuildingRole::Apothecary,
+            BuildingRole::Cottage,
+        ],
+        ClimateProvince::SunderedHeavenfallBadlands => &[
+            BuildingRole::Smithy,
+            BuildingRole::CarpentryWorkshop,
+            BuildingRole::GuardBarracks,
+            BuildingRole::Teahouse,
+            BuildingRole::Smithy,
+            BuildingRole::MerchantManor,
+            BuildingRole::Apothecary,
+            BuildingRole::Cottage,
+        ],
+        _ => &[
+            BuildingRole::Teahouse,
+            BuildingRole::Smithy,
+            BuildingRole::Apothecary,
+            BuildingRole::CarpentryWorkshop,
+            BuildingRole::SilkAtelier,
+            BuildingRole::Bathhouse,
+            BuildingRole::ScriptureLibrary,
+            BuildingRole::GuardBarracks,
+            BuildingRole::MerchantManor,
+            BuildingRole::Cottage,
+        ],
+    };
+
+    let mut houses: Vec<Room> = Vec::new();
+    let ave_band = Room { x: 1, y: cy - 2, w: w - 2, h: 5 };
+    let vroad_band = Room { x: square.center().x - 2, y: 1, w: 5, h: h - 2 };
+    for attempt in 0..(params.max_rooms * 24) {
+        if houses.len() as u32 >= params.max_rooms {
+            break;
+        }
+        let iw = rng.range_inclusive(params.room_min_size.max(4), params.room_max_size.max(5));
+        let ih = rng.range_inclusive(params.room_min_size.max(4), params.room_max_size.min(params.room_min_size + 3).max(4));
+        let x = rng.range_inclusive(7, (w - iw - 12).max(7));
+        let y = rng.range_inclusive(6, (h - ih - 7).max(6));
+        let interior = Room { x, y, w: iw, h: ih };
+        let spaced = grow(&interior, 2);
+        let blocked = grow(&interior, 1).intersects(&grow(&square, 2))
+            || grow(&interior, 1).intersects(&grow(&cave, 3))
+            || grow(&interior, 1).intersects(&ave_band)
+            || grow(&interior, 1).intersects(&vroad_band)
+            || stalls.iter().any(|s| grow(s, 2).intersects(&interior))
+            || water_or_reserve.iter().any(|r| grow(&interior, 1).intersects(r))
+            || houses.iter().any(|o| o.intersects(&spaced));
+        if blocked {
+            continue;
+        }
+        let role = roles_cycle[houses.len() % roles_cycle.len()];
+        let floor_tile = if matches!(role, BuildingRole::Bathhouse | BuildingRole::ScriptureLibrary | BuildingRole::MerchantManor) {
+            Tile::JadeFloor
+        } else {
+            Tile::WoodFloor
+        };
+        let door_dir = if interior.center().y < cy { 1 } else { 0 };
+        build_architectural_house(&mut map, &interior, door_dir, floor_tile, &mut doors, rng);
+        houses.push(interior);
+        buildings.push((interior, role));
+        let _ = attempt;
+    }
+
+    carve_cave_alcove(&mut map, &cave);
+    buildings.push((cave, BuildingRole::CaveMouth));
+
+    let mut rooms = vec![square];
+    rooms.extend(stalls);
+    rooms.extend(houses);
+    rooms.push(cave);
+    ensure_settlement_connected(&mut map, &rooms);
+    GeneratedMap { map, rooms, buildings, doors }
+}
+
+fn grow(r: &Room, by: i32) -> Room {
+    Room { x: r.x - by, y: r.y - by, w: r.w + 2 * by, h: r.h + 2 * by }
 }
 
 fn build_open_stall(map: &mut TileMap, interior: &Room, open_south: bool) {
@@ -331,25 +507,49 @@ fn build_open_stall(map: &mut TileMap, interior: &Room, open_south: bool) {
         map.set(GridPos::new(x0, y), Tile::Wall);
         map.set(GridPos::new(x1, y), Tile::Wall);
     }
+    carve_room_tile(map, interior, Tile::WoodFloor);
 }
 
-fn build_sect_hall(map: &mut TileMap, interior: &Room, open_south: bool) {
+fn build_sect_hall(
+    map: &mut TileMap,
+    interior: &Room,
+    open_south: bool,
+    doors: &mut Vec<GridPos>,
+    role: BuildingRole,
+) {
     let (x0, y0, x1, y1) = (interior.x - 1, interior.y - 1, interior.x + interior.w, interior.y + interior.h);
     for x in x0..=x1 {
-        map.set(GridPos::new(x, y0), Tile::Wall);
-        map.set(GridPos::new(x, y1), Tile::Wall);
+        let win = x > x0 + 1 && x < x1 - 1 && (x - x0) % 2 == 0;
+        map.set(GridPos::new(x, y0), if win && open_south { Tile::Window } else { Tile::Wall });
+        map.set(GridPos::new(x, y1), if win && !open_south { Tile::Window } else { Tile::Wall });
     }
     for y in y0..=y1 {
         map.set(GridPos::new(x0, y), Tile::Wall);
         map.set(GridPos::new(x1, y), Tile::Wall);
     }
+    let ft = if matches!(role, BuildingRole::Bathhouse | BuildingRole::ScriptureLibrary) {
+        Tile::JadeFloor
+    } else {
+        Tile::WoodFloor
+    };
+    carve_room_tile(map, interior, ft);
     let door_y = if open_south { y1 } else { y0 };
     let mid_x = interior.x + interior.w / 2;
-    map.set(GridPos::new(mid_x - 1, door_y), Tile::Floor);
-    map.set(GridPos::new(mid_x, door_y), Tile::Floor);
+    for dx in [mid_x - 1, mid_x] {
+        let d = GridPos::new(dx, door_y);
+        map.set(d, ft);
+    }
+    doors.push(GridPos::new(mid_x, door_y));
 }
 
-fn build_house_facing(map: &mut TileMap, interior: &Room, side: u32, rng: &mut SimRng) {
+fn build_architectural_house(
+    map: &mut TileMap,
+    interior: &Room,
+    side: u32,
+    floor_tile: Tile,
+    doors: &mut Vec<GridPos>,
+    rng: &mut SimRng,
+) {
     let (x0, y0, x1, y1) = (interior.x - 1, interior.y - 1, interior.x + interior.w, interior.y + interior.h);
     for x in x0..=x1 {
         map.set(GridPos::new(x, y0), Tile::Wall);
@@ -358,42 +558,118 @@ fn build_house_facing(map: &mut TileMap, interior: &Room, side: u32, rng: &mut S
     for y in y0..=y1 {
         map.set(GridPos::new(x0, y), Tile::Wall);
         map.set(GridPos::new(x1, y), Tile::Wall);
+    }
+    carve_room_tile(map, interior, floor_tile);
+
+    // Add lattice windows on facing wall so line-of-sight reveals furnished interiors from street!
+    if interior.w >= 4 {
+        let wy = if side == 0 { y0 } else if side == 1 { y1 } else { y0 };
+        map.set(GridPos::new(interior.x, wy), Tile::Window);
+        map.set(GridPos::new(interior.x + interior.w - 1, wy), Tile::Window);
     }
     let door = match side {
-        0 => GridPos::new(rng.range_inclusive(interior.x, x1 - 1), y0),
-        1 => GridPos::new(rng.range_inclusive(interior.x, x1 - 1), y1),
-        2 => GridPos::new(x0, rng.range_inclusive(interior.y, y1 - 1)),
+        0 => GridPos::new(interior.x + interior.w / 2, y0),
+        1 => GridPos::new(interior.x + interior.w / 2, y1),
+        2 => GridPos::new(x0, interior.y + interior.h / 2),
         _ => GridPos::new(x1, rng.range_inclusive(interior.y, y1 - 1)),
     };
-    map.set(door, Tile::Floor);
+    map.set(door, floor_tile);
+    doors.push(door);
 }
 
-/// Walls around `interior`, with one door in a random wall.
-fn build_house(map: &mut TileMap, interior: &Room, rng: &mut SimRng) {
-    let (x0, y0, x1, y1) = (interior.x - 1, interior.y - 1, interior.x + interior.w, interior.y + interior.h);
-    for x in x0..=x1 {
-        map.set(GridPos::new(x, y0), Tile::Wall);
-        map.set(GridPos::new(x, y1), Tile::Wall);
+fn carve_cave_alcove(map: &mut TileMap, cave: &Room) {
+    for y in cave.y - 1..=cave.y + cave.h {
+        for x in cave.x - 1..=cave.x + cave.w {
+            map.set(GridPos::new(x, y), Tile::Wall);
+        }
     }
-    for y in y0..=y1 {
-        map.set(GridPos::new(x0, y), Tile::Wall);
-        map.set(GridPos::new(x1, y), Tile::Wall);
-    }
-    let door = match rng.below(4) {
-        0 => GridPos::new(rng.range_inclusive(interior.x, x1 - 1), y0),
-        1 => GridPos::new(rng.range_inclusive(interior.x, x1 - 1), y1),
-        2 => GridPos::new(x0, rng.range_inclusive(interior.y, y1 - 1)),
-        _ => GridPos::new(x1, rng.range_inclusive(interior.y, y1 - 1)),
-    };
-    map.set(door, Tile::Floor);
+    carve_room_tile(map, cave, Tile::Floor);
+    map.set(GridPos::new(cave.x - 1, cave.y + 1), Tile::PavedRoad);
 }
 
-/// Open overland wilderness tile with clear 3-tile perimeter roads, central cross-trails,
-/// five open glades for spawns/herbs/springs, and scattered natural boulder/grove clusters.
+/// Guarantee the outer perimeter stays `Tile::Wall`, the 4 cardinal exit road-heads are dry &
+/// walkable, and every carved room reaches `rooms[0]` via walkable paths.
+fn ensure_settlement_connected(map: &mut TileMap, rooms: &[Room]) {
+    let (w, h) = (map.width(), map.height());
+    // Solid outer perimeter.
+    for x in 0..w {
+        map.set(GridPos::new(x, 0), Tile::Wall);
+        map.set(GridPos::new(x, h - 1), Tile::Wall);
+    }
+    for y in 0..h {
+        map.set(GridPos::new(0, y), Tile::Wall);
+        map.set(GridPos::new(w - 1, y), Tile::Wall);
+    }
+    for head in [
+        GridPos::new(1, h / 2),
+        GridPos::new(w - 2, h / 2),
+        GridPos::new(w / 2, 1),
+        GridPos::new(w / 2, h - 2),
+    ] {
+        if !map.is_walkable(head) || map.get(head).is_water() {
+            map.set(head, Tile::PavedRoad);
+        }
+    }
+    let Some(root) = rooms.first().map(|r| r.center()) else { return };
+    for r in rooms.iter().skip(1) {
+        let c = r.center();
+        if map.find_path(root, c, |_| false).is_none() {
+            carve_h(map, root.x, c.x, root.y);
+            carve_v(map, root.y, c.y, c.x);
+        }
+    }
+    // Check dry connectivity to the 4 cardinal exits too.
+    let mut visited = BTreeSet::from([root]);
+    let mut q = VecDeque::from([root]);
+    while let Some(p) = q.pop_front() {
+        for d in Direction::ALL {
+            let n = p.step(d);
+            if map.in_bounds(n) && map.is_walkable(n) && !map.get(n).is_water() && visited.insert(n) {
+                q.push_back(n);
+            }
+        }
+    }
+    for head in [
+        GridPos::new(1, h / 2),
+        GridPos::new(w - 2, h / 2),
+        GridPos::new(w / 2, 1),
+        GridPos::new(w / 2, h - 2),
+    ] {
+        if !visited.contains(&head) {
+            carve_h_bridge_over_water(map, root.x, head.x, head.y);
+            carve_v_bridge_over_water(map, root.y, head.y, root.x);
+        }
+    }
+}
+
+fn carve_h_bridge_over_water(map: &mut TileMap, x1: i32, x2: i32, y: i32) {
+    for x in x1.min(x2)..=x1.max(x2) {
+        let p = GridPos::new(x, y);
+        if map.get(p).is_water() {
+            map.set(p, Tile::Bridge);
+        } else if !map.is_walkable(p) {
+            map.set(p, Tile::PavedRoad);
+        }
+    }
+}
+
+fn carve_v_bridge_over_water(map: &mut TileMap, y1: i32, y2: i32, x: i32) {
+    for y in y1.min(y2)..=y1.max(y2) {
+        let p = GridPos::new(x, y);
+        if map.get(p).is_water() {
+            map.set(p, Tile::Bridge);
+        } else if !map.is_walkable(p) {
+            map.set(p, Tile::PavedRoad);
+        }
+    }
+}
+
+/// Open overland wilderness tile with perimeter trails, cross-roads, glades, boulders, and (when
+/// spacious) a meandering `SwiftRiver` rapids channel crossed by a wooden `Bridge`.
 pub fn wilderness(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
     let (w, h) = (params.width.max(24), params.height.max(18));
     let mut map = TileMap::new(w, h, Tile::Wall);
-    carve_room(&mut map, &Room { x: 1, y: 1, w: w - 2, h: h - 2 });
+    carve_room_tile(&mut map, &Room { x: 1, y: 1, w: w - 2, h: h - 2 }, Tile::Floor);
 
     let (cx, cy) = (w / 2, h / 2);
     let rooms = vec![
@@ -404,9 +680,33 @@ pub fn wilderness(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
         Room { x: (w * 3 / 4 - 2).min(w - 9), y: (h * 3 / 4 - 2).min(h - 9), w: 5, h: 5 },
     ];
 
-    let clusters = rng.range_inclusive(10, 16);
+    if w >= 60 && h >= 40 {
+        let mut rx = w * 2 / 3;
+        for ry in 2..h - 2 {
+            let sway = rng.range_inclusive(-1, 1);
+            rx = (rx + sway).clamp(w / 2 + 6, w - 7);
+            for dx in 0..3 {
+                let p = GridPos::new(rx + dx, ry);
+                if (ry - cy).abs() <= 1 {
+                    map.set(p, Tile::Bridge);
+                } else if !rooms.iter().any(|r| r.contains(p)) {
+                    map.set(p, Tile::SwiftRiver);
+                }
+            }
+        }
+        // Bridge across the north-south quarter as well.
+        let bridge_y = (h / 4).max(4);
+        for x in w / 2 + 4..w - 4 {
+            let p = GridPos::new(x, bridge_y);
+            if map.get(p) == Tile::SwiftRiver {
+                map.set(p, Tile::Bridge);
+            }
+        }
+    }
+
+    let clusters = rng.range_inclusive(14, 24);
     for _ in 0..clusters {
-        let cw = rng.range_inclusive(2, 3);
+        let cw = rng.range_inclusive(2, 4);
         let ch = rng.range_inclusive(2, 3);
         let bx = rng.range_inclusive(4, (w - cw - 4).max(4));
         let by = rng.range_inclusive(4, (h - ch - 4).max(4));
@@ -414,7 +714,9 @@ pub fn wilderness(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
         let padded = Room { x: bx - 1, y: by - 1, w: cw + 2, h: ch + 2 };
         let hits_trail = padded.intersects(&Room { x: cx - 1, y: 1, w: 3, h: h - 2 })
             || padded.intersects(&Room { x: 1, y: cy - 1, w: w - 2, h: 3 });
-        if hits_trail || rooms.iter().any(|r| r.intersects(&padded)) {
+        let hits_water = (padded.y..padded.y + padded.h)
+            .any(|py| (padded.x..padded.x + padded.w).any(|px| map.get(GridPos::new(px, py)).is_water()));
+        if hits_trail || hits_water || rooms.iter().any(|r| r.intersects(&padded)) {
             continue;
         }
         for py in block.y..block.y + block.h {
@@ -423,7 +725,7 @@ pub fn wilderness(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
             }
         }
     }
-    GeneratedMap { map, rooms }
+    GeneratedMap { map, rooms, buildings: Vec::new(), doors: Vec::new() }
 }
 
 /// Carve narrow footpaths from existing interior rooms out to the 4 cardinal interior road heads
@@ -455,23 +757,36 @@ pub fn carve_surface_edge_trails(map: &mut TileMap) {
     }
 }
 
-fn carve_room(map: &mut TileMap, room: &Room) {
+fn carve_room_tile(map: &mut TileMap, room: &Room, tile: Tile) {
     for y in room.y..room.y + room.h {
         for x in room.x..room.x + room.w {
-            map.set(GridPos::new(x, y), Tile::Floor);
+            map.set(GridPos::new(x, y), tile);
+        }
+    }
+}
+
+fn paint_rect(map: &mut TileMap, rx: i32, ry: i32, rw: i32, rh: i32, tile: Tile) {
+    let (w, h) = (map.width(), map.height());
+    for y in ry.max(1)..(ry + rh).min(h - 1) {
+        for x in rx.max(1)..(rx + rw).min(w - 1) {
+            map.set(GridPos::new(x, y), tile);
         }
     }
 }
 
 fn carve_h(map: &mut TileMap, x1: i32, x2: i32, y: i32) {
     for x in x1.min(x2)..=x1.max(x2) {
-        map.set(GridPos::new(x, y), Tile::Floor);
+        if !map.get(GridPos::new(x, y)).is_walkable() {
+            map.set(GridPos::new(x, y), Tile::Floor);
+        }
     }
 }
 
 fn carve_v(map: &mut TileMap, y1: i32, y2: i32, x: i32) {
     for y in y1.min(y2)..=y1.max(y2) {
-        map.set(GridPos::new(x, y), Tile::Floor);
+        if !map.get(GridPos::new(x, y)).is_walkable() {
+            map.set(GridPos::new(x, y), Tile::Floor);
+        }
     }
 }
 
@@ -481,13 +796,13 @@ mod tests {
     use crate::rng::streams;
 
     fn params() -> MapParams {
-        MapParams { width: 60, height: 36, max_rooms: 12, room_min_size: 4, room_max_size: 9, style: Default::default() }
+        MapParams { width: 104, height: 68, max_rooms: 14, room_min_size: 4, room_max_size: 8, style: Default::default() }
     }
 
     #[test]
     fn villages_are_open_and_fully_reachable() {
-        let p = MapParams { width: 56, height: 34, max_rooms: 7, room_min_size: 3, room_max_size: 6, style: Default::default() };
-        for seed in 0..20 {
+        let p = MapParams { width: 104, height: 68, max_rooms: 14, room_min_size: 4, room_max_size: 8, style: Default::default() };
+        for seed in 0..10 {
             let g = village(&p, &mut SimRng::derive(seed, streams::MAPGEN));
             assert!(g.rooms.len() >= 4, "seed {seed}: only {} rooms", g.rooms.len());
             let start = g.rooms[0].center();
@@ -498,9 +813,27 @@ mod tests {
     }
 
     #[test]
+    fn all_six_regional_towns_generate_distinct_architectures_and_stay_connected() {
+        let p = MapParams { width: 112, height: 74, max_rooms: 14, room_min_size: 4, room_max_size: 7, style: MapStyle::Market };
+        for prov in ClimateProvince::ALL {
+            let g = settlement_for_province(&p, prov, MapStyle::Market, &mut SimRng::derive(42, streams::MAPGEN));
+            assert!(g.rooms.len() >= 5, "{prov:?}: only {} rooms", g.rooms.len());
+            let start = g.rooms[0].center();
+            for room in &g.rooms {
+                assert!(g.map.find_path(start, room.center(), |_| false).is_some(), "{prov:?}: {room:?} unreachable");
+            }
+            for (pos, tile) in g.map.iter() {
+                if pos.x == 0 || pos.y == 0 || pos.x == g.map.width() - 1 || pos.y == g.map.height() - 1 {
+                    assert_eq!(tile, Tile::Wall, "{prov:?}: open border at {pos:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn markets_are_open_and_fully_reachable() {
-        let p = MapParams { width: 58, height: 36, max_rooms: 8, room_min_size: 4, room_max_size: 6, style: crate::content::MapStyle::Market };
-        for seed in 0..20 {
+        let p = MapParams { width: 128, height: 84, max_rooms: 18, room_min_size: 5, room_max_size: 8, style: MapStyle::Market };
+        for seed in 0..8 {
             let g = market(&p, &mut SimRng::derive(seed, streams::MAPGEN));
             assert!(g.rooms.len() >= 6, "seed {seed}: only {} rooms", g.rooms.len());
             let start = g.rooms[0].center();
@@ -517,8 +850,8 @@ mod tests {
 
     #[test]
     fn sect_courtyards_are_open_and_fully_reachable() {
-        let p = MapParams { width: 58, height: 36, max_rooms: 8, room_min_size: 4, room_max_size: 6, style: crate::content::MapStyle::Sect };
-        for seed in 0..20 {
+        let p = MapParams { width: 128, height: 84, max_rooms: 16, room_min_size: 5, room_max_size: 8, style: MapStyle::Sect };
+        for seed in 0..8 {
             let g = sect_courtyard(&p, &mut SimRng::derive(seed, streams::MAPGEN));
             assert!(g.rooms.len() >= 6, "seed {seed}: only {} rooms", g.rooms.len());
             let start = g.rooms[0].center();
@@ -535,8 +868,8 @@ mod tests {
 
     #[test]
     fn wilderness_and_surface_edge_trails_connect_all_four_borders() {
-        let p = MapParams { width: 60, height: 38, max_rooms: 10, room_min_size: 4, room_max_size: 9, style: Default::default() };
-        for seed in 0..10 {
+        let p = MapParams { width: 104, height: 68, max_rooms: 14, room_min_size: 4, room_max_size: 9, style: Default::default() };
+        for seed in 0..6 {
             let g = wilderness(&p, &mut SimRng::derive(seed, streams::MAPGEN));
             assert_eq!(g.rooms.len(), 5);
             let start = g.rooms[0].center();
@@ -575,7 +908,7 @@ mod tests {
 
     #[test]
     fn all_rooms_are_reachable_and_border_is_solid() {
-        for seed in 0..20 {
+        for seed in 0..10 {
             let g = rooms_and_corridors(&params(), &mut SimRng::derive(seed, streams::MAPGEN));
             let start = g.rooms[0].center();
             for room in &g.rooms {

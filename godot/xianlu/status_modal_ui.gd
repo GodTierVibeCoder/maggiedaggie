@@ -299,6 +299,8 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		["Court (])", "court", false],
 		["Logs (F7)", "chronicles", false],
 		["Rivals (F8)", "nemeses", false],
+		["FengShui (Shift+F)", "feng_shui_overlay", true],
+		["Arch (F9)", "architect", false],
 		["Help (?)", "controls", true],
 		["Save (F2)", "save", false],
 		["Cfg", "settings", false],

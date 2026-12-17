@@ -6,7 +6,7 @@
 use crate::components::*;
 use crate::content::{ContentRegistry, IntRange, ItemDef};
 use crate::events::{EventQueue, SimEvent};
-use crate::grid::GridPos;
+use crate::grid::{Direction, GridPos, TileMap};
 use crate::systems::{CurrentActor, TurnOutcome, capitalize, label, push_log, push_log_seen};
 use bevy_ecs::prelude::*;
 
@@ -44,6 +44,8 @@ pub(crate) fn build_standard_instance(reg: &ContentRegistry, def: &ItemDef) -> O
         inscribed_art: None,
         ring_soul: None,
         history: None,
+        material_id: None,
+        furniture_def: None,
     })
 }
 
@@ -198,11 +200,13 @@ pub fn effective_damage(world: &World, item: Entity, wielder: Option<Entity>) ->
     if world.get::<ItemInstance>(item).is_some_and(|i| i.is_broken()) {
         return None;
     }
-    let base = item_def(world, item)?.damage?;
+    let def = item_def(world, item)?;
+    let (dmg_bonus, _) = material_gear_bonuses(world, item);
+    let base = def.damage?;
     let pct = stat_percent(world, item, wielder);
     let (enc_dmg, _) = crate::crafts::instance_gear_bonuses(world.resource::<ContentRegistry>(), world.get::<ItemInstance>(item));
-    let min = scale(base.min, pct) + enc_dmg;
-    Some(IntRange { min, max: (scale(base.max, pct) + enc_dmg).max(min) })
+    let min = scale(base.min, pct) + enc_dmg + dmg_bonus;
+    Some(IntRange { min, max: (scale(base.max, pct) + enc_dmg + dmg_bonus).max(min) })
 }
 
 /// Armor after grade/quality/refinement + enchantments/sockets; 0 if broken.
@@ -215,8 +219,25 @@ pub fn effective_armor(world: &World, item: Entity, wielder: Option<Entity>) -> 
     if base == 0 && !def.is_some_and(|d| d.category == crate::content::ItemCategory::Armor) {
         return 0;
     }
-    let ( _, enc_arm) = crate::crafts::instance_gear_bonuses(world.resource::<ContentRegistry>(), world.get::<ItemInstance>(item));
-    scale(base, stat_percent(world, item, wielder)) + enc_arm
+    let (_, arm_bonus) = material_gear_bonuses(world, item);
+    let (_, enc_arm) = crate::crafts::instance_gear_bonuses(world.resource::<ContentRegistry>(), world.get::<ItemInstance>(item));
+    scale(base, stat_percent(world, item, wielder)) + enc_arm + arm_bonus
+}
+
+fn material_gear_bonuses(world: &World, item: Entity) -> (i32, i32) {
+    let Some(mat_id) = world.get::<ItemInstance>(item).and_then(|i| i.material_id.as_deref()) else {
+        return (0, 0);
+    };
+    let hardness = world
+        .resource::<ContentRegistry>()
+        .materials
+        .get(mat_id)
+        .map_or(100, |m| m.hardness);
+    if hardness >= 135 {
+        ((hardness - 100) / 40, (hardness - 100) / 45)
+    } else {
+        (0, 0)
+    }
 }
 
 /// Reduce durability; returns true if this wear broke the item.
@@ -669,6 +690,9 @@ pub fn use_verb(world: &World, item: Entity) -> Option<String> {
     if def.talisman_technique.is_some() {
         return Some("activate".to_string());
     }
+    if world.get::<ItemInstance>(item).is_some_and(|i| i.furniture_def.is_some()) {
+        return Some("assemble".to_string());
+    }
     if def.enshrines_tablet {
         return Some("enshrine".to_string());
     }
@@ -765,7 +789,7 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
         && def.talisman_technique.is_none()
         && !def.enshrines_tablet
         && !def.grafts_organ
-        && world.get::<ItemInstance>(item).is_none_or(|i| i.inscribed_art.is_none())
+        && world.get::<ItemInstance>(item).is_none_or(|i| i.inscribed_art.is_none() && i.furniture_def.is_none())
         && world.get::<Charges>(item).is_none_or(|c| c.0 == 0)
     {
         return Err(format!("The {name} is empty."));
@@ -994,6 +1018,23 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
     }
     if crate::dao_creation::handle_inscribed_slip_used(world, actor, item) {
         return;
+    }
+    if let Some((fdef_id, mat_id)) = world
+        .get::<ItemInstance>(item)
+        .and_then(|i| i.furniture_def.clone().map(|fd| (fd, i.material_id.clone())))
+        && let Some(ppos) = world.get::<GridPos>(actor).copied()
+    {
+        let spot = Direction::ALL
+            .into_iter()
+            .map(|d| ppos.step(d))
+            .find(|&p| world.resource::<TileMap>().is_walkable(p) && !world.iter_entities().any(|e| e.get::<GridPos>() == Some(&p) && e.contains::<PlacedFurniture>()))
+            .unwrap_or(ppos);
+        if crate::furniture::spawn_furniture(world, &fdef_id, mat_id.as_deref(), spot, None, false, None).is_some() {
+            let fname = world.resource::<ContentRegistry>().furniture.get(&fdef_id).map_or(fdef_id.as_str(), |f| f.name.as_str()).to_string();
+            push_log_seen(world, &[actor], format!("{} assembles the {fname} at ({}, {})!", capitalize(&who), spot.x, spot.y));
+            consume(world, actor, item);
+            return;
+        }
     }
 
     // Manuals and technique scrolls.

@@ -49,6 +49,102 @@ pub struct CharacterSpec {
     pub unbound_sandbox: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tutorial: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clan_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_family: Vec<CustomFamilyMemberSpec>,
+}
+
+/// Kinship or sect tie for a custom starting family member.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum CustomFamilyRelation {
+    Parent,
+    Sibling,
+    #[default]
+    SwornSibling,
+    Spouse,
+    Child,
+    Master,
+    Disciple,
+    Rival,
+}
+
+impl CustomFamilyRelation {
+    pub fn from_id(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "parent" => Self::Parent,
+            "sibling" => Self::Sibling,
+            "sworn_sibling" | "sworn" => Self::SwornSibling,
+            "spouse" => Self::Spouse,
+            "child" => Self::Child,
+            "master" => Self::Master,
+            "disciple" => Self::Disciple,
+            "rival" => Self::Rival,
+            _ => Self::SwornSibling,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Parent => "Parent",
+            Self::Sibling => "Sibling",
+            Self::SwornSibling => "Sworn Sibling",
+            Self::Spouse => "Spouse",
+            Self::Child => "Child",
+            Self::Master => "Master",
+            Self::Disciple => "Disciple",
+            Self::Rival => "Rival",
+        }
+    }
+}
+
+/// Where a custom starting family member starts in the generated world.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum FamilyStartPlacement {
+    #[default]
+    TravelCompanion,
+    HomeSettlement,
+    DistantSect,
+    AncestralTablet,
+}
+
+impl FamilyStartPlacement {
+    pub fn from_id(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "travel_companion" | "companion" => Self::TravelCompanion,
+            "home_settlement" | "home" => Self::HomeSettlement,
+            "distant_sect" | "distant" => Self::DistantSect,
+            "ancestral_tablet" | "tablet" => Self::AncestralTablet,
+            _ => Self::TravelCompanion,
+        }
+    }
+}
+
+/// One player-designed starting relative, companion, rival, or ancestor tablet.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct CustomFamilyMemberSpec {
+    pub name: String,
+    pub sex: Sex,
+    pub age: u32,
+    pub relation: CustomFamilyRelation,
+    pub spirit_root: Option<String>,
+    pub obsessive: bool,
+    pub placement: FamilyStartPlacement,
+}
+
+impl Default for CustomFamilyMemberSpec {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            sex: Sex::Female,
+            age: 20,
+            relation: CustomFamilyRelation::SwornSibling,
+            spirit_root: None,
+            obsessive: false,
+            placement: FamilyStartPlacement::TravelCompanion,
+        }
+    }
 }
 
 fn is_false(b: &bool) -> bool {
@@ -67,7 +163,7 @@ pub struct BackgroundPreset {
     pub method: Option<&'static str>,
 }
 
-const BACKGROUNDS: [BackgroundPreset; 6] = [
+const BACKGROUNDS: [BackgroundPreset; 10] = [
     BackgroundPreset {
         id: "river_wanderer",
         name: "River Wanderer",
@@ -120,6 +216,42 @@ const BACKGROUNDS: [BackgroundPreset; 6] = [
         replace_weapon: None,
         equip_armor: &["padded_robe"],
         items: &["spirit_stone", "spirit_stone", "copper_cash", "minor_healing_pill"],
+        method: None,
+    },
+    BackgroundPreset {
+        id: "master_artisan",
+        name: "Feng Shui Joiner",
+        description: "Seasoned town carpenter carrying seasoned planks, cut stone, forged ingots, and a workshop ticket.",
+        replace_weapon: None,
+        equip_armor: &["padded_robe"],
+        items: &["timber_plank", "cut_stone_block", "metal_ingot", "town_furniture_ticket"],
+        method: None,
+    },
+    BackgroundPreset {
+        id: "court_scholar",
+        name: "Disgraced Hanlin Scholar",
+        description: "Carries a carved guqin, silk veil, ink slips, and soul-cleansing incense from capital courts.",
+        replace_weapon: None,
+        equip_armor: &["silk_face_veil"],
+        items: &["jade_guqin_zither", "blank_jade_slip", "soul_cleansing_incense", "copper_cash"],
+        method: None,
+    },
+    BackgroundPreset {
+        id: "canal_smuggler",
+        name: "Night-Ferry Smuggler",
+        description: "Crosses guarded rivers by skiff with a notched dao, spirit wine, and throwing stones.",
+        replace_weapon: Some("notched_dao"),
+        equip_armor: &["bamboo_hat"],
+        items: &["folding_spirit_skiff", "aged_spirit_wine", "throwing_stone", "copper_cash"],
+        method: None,
+    },
+    BackgroundPreset {
+        id: "tomb_delver",
+        name: "Grave-Ward Seeker",
+        description: "Dares trapped basements with defensive ward flags, whetstones, and bone-knitting salve.",
+        replace_weapon: None,
+        equip_armor: &[],
+        items: &["ward_array_flag", "bone_knitting_salve", "whetstone", "minor_healing_pill"],
         method: None,
     },
 ];
@@ -350,6 +482,9 @@ impl Simulation {
         sim.populate_floor(&biome, &layout, 0, floors)?;
         crate::commerce::restock_settlement_merchants(sim.world_mut());
         crate::scenarios::apply_scenario_setup(&mut sim, config.character.as_ref());
+        if let Some(spec) = &config.character {
+            sim.apply_custom_family(spec);
+        }
         if config.sect_mode {
             let _ = sim.found_sect(None);
             let _ = sim.toggle_sect_control();
@@ -680,6 +815,189 @@ impl Simulation {
         }
     }
 
+    fn apply_custom_family_bond(&mut self, player_sid: StableId, rel_sid: StableId, rel: CustomFamilyRelation) {
+        use crate::social::Bond;
+        match rel {
+            CustomFamilyRelation::Parent => self.bond(player_sid, rel_sid, Bond::Parent),
+            CustomFamilyRelation::Child => self.bond(rel_sid, player_sid, Bond::Parent),
+            CustomFamilyRelation::Sibling => self.bond(player_sid, rel_sid, Bond::Sibling),
+            CustomFamilyRelation::SwornSibling => self.bond(player_sid, rel_sid, Bond::SwornSibling),
+            CustomFamilyRelation::Spouse => self.bond(player_sid, rel_sid, Bond::Spouse),
+            CustomFamilyRelation::Master => self.bond(player_sid, rel_sid, Bond::Master),
+            CustomFamilyRelation::Disciple => self.bond(rel_sid, player_sid, Bond::Master),
+            CustomFamilyRelation::Rival => self.bond(player_sid, rel_sid, Bond::Rival),
+        }
+        let opinion = if rel == CustomFamilyRelation::Rival { -55 } else { 65 };
+        let reason = format!("starting {}", rel.label().to_ascii_lowercase());
+        self.remember(player_sid, rel_sid, &reason, opinion, false);
+        self.remember(rel_sid, player_sid, &reason, opinion, false);
+    }
+
+    /// Apply player-designed clan name and starting family/bonds from character creation.
+    pub fn apply_custom_family(&mut self, spec: &CharacterSpec) {
+        if let Some(clan) = spec.clan_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            self.world_mut().resource_mut::<crate::family::ClanState>().name = clan.to_string();
+        }
+        if spec.custom_family.is_empty() {
+            return;
+        }
+        let Some(player) = self.player() else { return };
+        let Some(player_sid) = self.world().get::<StableId>(player).copied() else { return };
+        let player_pos = self.world().get::<GridPos>(player).copied().unwrap_or(GridPos::new(1, 1));
+        let seed = self.seed();
+
+        for m in spec.custom_family.iter().take(6) {
+            let trimmed = m.name.trim();
+            let resolved_name = if trimmed.is_empty() {
+                let pool_opt = self.content().name_pools.get("jianghu_people").cloned();
+                match pool_opt {
+                    Some(pool) => names::generate(&pool, &mut self.world.resource_mut::<NameRng>().0),
+                    None => format!("{} Kin", m.relation.label()),
+                }
+            } else {
+                trimmed.to_string()
+            };
+
+            match m.placement {
+                FamilyStartPlacement::AncestralTablet => {
+                    let aid = self.next_stable_id();
+                    self.world_mut().resource_mut::<crate::family::ClanState>().ancestors.push(
+                        crate::family::AncestorEntry {
+                            id: aid.0,
+                            name: resolved_name,
+                            realm: "Foundation".to_string(),
+                            age: m.age.max(40),
+                            cause: format!("Venerated {} Tablet", m.relation.label()),
+                        },
+                    );
+                    if self.content().items.contains_key("ancestral_spirit_tablet")
+                        && let Ok(item) = self.spawn_item_entity("ancestral_spirit_tablet", None)
+                        && let Some(mut inv) = self.world.get_mut::<Inventory>(player)
+                    {
+                        inv.items.push(item);
+                    }
+                }
+                FamilyStartPlacement::DistantSect => {
+                    let rel_sid = self.next_stable_id();
+                    let (site_id, faction) = {
+                        let ws = self.world().resource::<crate::world_sim::WorldState>();
+                        let site = ws
+                            .sites
+                            .iter()
+                            .find(|s| {
+                                s.id != ws.current_site
+                                    && matches!(
+                                        s.kind,
+                                        crate::world_sim::SiteKind::Sect
+                                            | crate::world_sim::SiteKind::MarketTown
+                                    )
+                            })
+                            .or_else(|| ws.sites.iter().find(|s| s.id != ws.current_site))
+                            .or_else(|| ws.sites.first());
+                        site.map_or((0, "jianghu".to_string()), |s| (s.id, s.faction.clone()))
+                    };
+                    self.world_mut().resource_mut::<crate::world_sim::WorldState>().npcs.push(
+                        crate::world_sim::BackgroundNpc {
+                            id: rel_sid.0,
+                            name: resolved_name.clone(),
+                            faction,
+                            site_id,
+                            realm_idx: if matches!(m.relation, CustomFamilyRelation::Master) { 2 } else { 1 },
+                            age: m.age.max(14),
+                            lifespan: 140,
+                            spouse: matches!(m.relation, CustomFamilyRelation::Spouse).then_some(player_sid.0),
+                            children: Vec::new(),
+                            rival: matches!(m.relation, CustomFamilyRelation::Rival).then_some(player_sid.0),
+                            alive: true,
+                            titles: vec![m.relation.label().to_string()],
+                        },
+                    );
+                    self.world_mut()
+                        .resource_mut::<crate::social::SocialGraph>()
+                        .names
+                        .insert(rel_sid.0, resolved_name);
+                    self.apply_custom_family_bond(player_sid, rel_sid, m.relation);
+                }
+                FamilyStartPlacement::TravelCompanion | FamilyStartPlacement::HomeSettlement => {
+                    let template = match m.relation {
+                        CustomFamilyRelation::Master | CustomFamilyRelation::Rival => "sect_disciple",
+                        _ => "villager",
+                    };
+                    let kind = if self.content().creatures.contains_key(template) {
+                        template
+                    } else {
+                        "villager"
+                    };
+                    let anchor = if m.placement == FamilyStartPlacement::HomeSettlement {
+                        self.tile_map()
+                            .find(crate::grid::Tile::StairsDown)
+                            .unwrap_or(GridPos::new(player_pos.x + 2, player_pos.y + 1))
+                    } else {
+                        player_pos
+                    };
+                    let Some(spawn_pos) = self.nearest_free_cell(anchor) else { continue };
+                    let Ok(npc) = self.spawn_creature(kind, spawn_pos, false) else { continue };
+                    let Some(rel_sid) = self.world().get::<StableId>(npc).copied() else { continue };
+                    let persona = Persona { sex: m.sex, age: m.age.max(12) };
+                    let portrait = crate::portrait::build_custom_portrait(
+                        self.content(),
+                        seed ^ rel_sid.0,
+                        rel_sid.0,
+                        persona,
+                        crate::species::PlayableSpecies::Human,
+                        None,
+                    );
+                    let valid_root = m
+                        .spirit_root
+                        .as_deref()
+                        .filter(|id| !id.is_empty() && id != &"random" && self.content().spirit_roots.contains_key(*id))
+                        .map(str::to_string);
+                    {
+                        let mut em = self.world.entity_mut(npc);
+                        em.insert((DisplayName(resolved_name), ProperName, persona));
+                        if let Some(p) = portrait {
+                            em.insert(p);
+                        }
+                        if let Some(r_id) = valid_root {
+                            em.insert(SpiritRoot(r_id));
+                        }
+                        if m.placement == FamilyStartPlacement::TravelCompanion
+                            && m.relation != CustomFamilyRelation::Rival
+                        {
+                            em.insert(Companion { leader: player_sid.0 });
+                        }
+                        if m.obsessive {
+                            if let Some(mut tr) = em.get_mut::<PersonalityTraits>() {
+                                if !tr.0.iter().any(|t| t == "obsessive") {
+                                    tr.0.push("obsessive".to_string());
+                                }
+                            } else {
+                                em.insert(PersonalityTraits(vec!["obsessive".to_string()]));
+                            }
+                        }
+                    }
+                    if m.obsessive {
+                        self.world_mut().resource_mut::<crate::oaths::ObsessionLedger>().0.insert(
+                            rel_sid.0,
+                            crate::oaths::ObsessionEntry {
+                                holder: rel_sid.0,
+                                target: player_sid.0,
+                                obsession: 55,
+                                concealment: 70,
+                                mask_slipped: false,
+                                stolen_keepsakes: Vec::new(),
+                                last_event_day: 0,
+                                resolution: None,
+                            },
+                        );
+                    }
+                    cultivation::recompute_stats(&mut self.world, npc);
+                    self.apply_custom_family_bond(player_sid, rel_sid, m.relation);
+                }
+            }
+        }
+    }
+
     /// Spawn a creature from its content definition. Starting-gear rolls use the gameplay RNG.
     pub fn spawn_creature(&mut self, creature_id: &str, pos: GridPos, player_controlled: bool) -> Result<Entity, SimError> {
         self.spawn_creature_with_rng(creature_id, pos, player_controlled, None)
@@ -983,6 +1301,8 @@ impl Simulation {
             inscribed_art: None,
             ring_soul: None,
             history: None,
+            material_id: None,
+            furniture_def: None,
         })
     }
 
@@ -1250,7 +1570,9 @@ impl Simulation {
             self.turn_schedule.run(&mut self.world);
             self.world.resource_mut::<CurrentActor>().0 = None;
             if let Some((traveller, delta)) = self.world.resource_mut::<dungeon::PendingFloorChange>().0.take() {
-                if delta > 0 && self.in_overworld_map() {
+                if delta < 0 && self.world.resource::<crate::world_sim::WorldState>().basement_return.is_some() {
+                    let _ = self.furniture_action_inner(0, crate::furniture::FurnitureAction::ExitBasement, false);
+                } else if delta > 0 && self.in_overworld_map() {
                     let _ = self.enter_local_tile();
                 } else {
                     self.change_floor(traveller, delta);
@@ -1291,8 +1613,15 @@ impl Simulation {
                         crate::overworld_map::on_overworld_player_turn(self, ppos, spent);
                     }
                 } else if spent {
+                    if self.world.get::<crate::sect::CommanderCursor>(actor).is_none() {
+                        crate::swimming::on_actor_turn_spent(&mut self.world, actor);
+                        process_events(&mut self.world);
+                    }
                     let _ = crate::duels::maybe_trigger_sore_loser_ambush(self);
                 }
+            } else if spent && !self.in_overworld_map() {
+                crate::swimming::on_actor_turn_spent(&mut self.world, actor);
+                process_events(&mut self.world);
             }
             // An auto-mode turn that spent no time would repeat forever: end every auto-mode
             // and hand control back.
@@ -1368,21 +1697,19 @@ impl Simulation {
             &Appearance,
             Option<&Health>,
             Option<&Faction>,
-            Has<DirectPlayerControl>,
-            Has<CreatureKind>,
-            Has<Dead>,
-            Option<&CreatureKind>,
-            Option<&ItemKind>,
-            Has<HostileAi>,
+            (Has<DirectPlayerControl>, Has<CreatureKind>, Has<Dead>, Has<HostileAi>),
+            (Option<&CreatureKind>, Option<&ItemKind>),
             (Option<&Mutations>, Option<&InnatePhysiques>, Has<CorpsePuppet>),
             (Option<&Portrait>, Option<&Body>, Option<&crate::persona_stats::PersonaStats>, Option<&Cultivation>),
+            (Option<&PlacedFurniture>, Option<&HarvestableNode>, Option<&ItemInstance>),
         )>();
         let reg = self.world.resource::<ContentRegistry>();
         let vision = self.world.resource::<PlayerVision>();
         let mut views: Vec<EntityView> = query
             .iter(&self.world)
+            .filter(|(.., (pf_opt, _, _))| !pf_opt.is_some_and(|pf| pf.concealed))
             .map(
-                |(entity, id, pos, name, look, health, faction, is_player, is_creature, dead, ckind, ikind, hostile_ai, (mutations, physiques, is_puppet), (portrait_opt, body_opt, pstats_opt, cult_opt))| {
+                |(entity, id, pos, name, look, health, faction, (is_player, is_creature, dead, hostile_ai), (ckind, ikind), (mutations, physiques, is_puppet), (portrait_opt, body_opt, pstats_opt, cult_opt), (pf_opt, hn_opt, inst_opt))| {
                     let mut sprite_tags: Vec<String> = mutations
                         .map(|m| {
                             m.0.iter()
@@ -1390,6 +1717,15 @@ impl Simulation {
                                 .collect()
                         })
                         .unwrap_or_default();
+                    if let Some(pf) = pf_opt {
+                        sprite_tags.extend(crate::furniture::sprite_tags_for_furniture(reg, pf));
+                    }
+                    if let Some(hn) = hn_opt {
+                        sprite_tags.extend(crate::furniture::sprite_tags_for_harvest_node(reg, hn));
+                    }
+                    if let Some(k) = ikind {
+                        sprite_tags.extend(crate::furniture::sprite_tags_for_material_item(reg, inst_opt, &k.0));
+                    }
                     if let Some(phys) = physiques {
                         sprite_tags.extend(
                             phys.0.iter().filter_map(|id| reg.physiques.get(id).and_then(|d| d.sprite_tag.clone())),

@@ -254,7 +254,12 @@ pub fn social_visage_profile(world: &World, viewer: Entity, subject: Entity) -> 
     let stats = world.get::<PersonaStats>(subject).copied().unwrap_or_default();
     let veiled = is_face_veiled(world, subject);
     let immortal_neutralized = is_immortal_tier(world, viewer) || is_immortal_tier(world, subject);
-    let effective_beauty = if immortal_neutralized || veiled { 0 } else { stats.beauty };
+    let bath_beauty = crate::swimming::bathhouse_beauty_bonus(world, subject);
+    let effective_beauty = if immortal_neutralized || veiled {
+        0
+    } else {
+        (stats.beauty + bath_beauty).clamp(-100, 100)
+    };
     let sundering_dread = if immortal_neutralized && !veiled && (stats.sculpt_botches > 0 || stats.beauty <= -60) {
         35 + (stats.sculpt_botches as i32 * 5).min(25)
     } else if !veiled && stats.beauty <= -60 {

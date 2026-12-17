@@ -2,7 +2,7 @@
 //! tactical road ambushes/skirmishes, and procedural site-bonus seeding.
 
 use crate::components::*;
-use crate::dungeon::{Dungeon, floor_layout, rows_to_tileset, tileset_rows};
+use crate::dungeon::{Dungeon, rows_to_tileset, tileset_rows};
 use crate::fov::TileSet;
 use crate::grid::{Direction, GridPos, Tile, TileMap};
 use crate::rng::{SimRng, streams};
@@ -849,7 +849,8 @@ impl Simulation {
                     }
                     let total = biomes.len().min(u8::MAX as usize) as u8;
                     let site_offset = (sid as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-                    let mut layout = floor_layout(&biome, self.seed() ^ site_offset, 0, total);
+                    let prov = self.world_state().grid.province_at(ox, oy);
+                    let mut layout = crate::furniture::floor_layout_for_province(&biome, self.seed() ^ site_offset, 0, total, prov);
                     if biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
                         crate::mapgen::carve_surface_edge_trails(&mut layout.map);
                     }
@@ -950,7 +951,10 @@ pub(crate) fn spawn_wilderness_chunk(sim: &mut Simulation, cur_world: &str, ox: 
     let cell_offset = ((ox as u64).wrapping_mul(31) ^ (oy as u64).wrapping_mul(997) ^ 0xA5A5_5A5A)
         .wrapping_mul(0x9E37_79B9_7F4A_7C15);
     let cell_seed = sim.seed() ^ cell_offset;
-    let mut layout = crate::mapgen::wilderness(&surface_biome.map, &mut SimRng::derive(cell_seed, streams::MAPGEN + 100));
+    let mut wild_params = surface_biome.map;
+    wild_params.width = wild_params.width.max(104);
+    wild_params.height = wild_params.height.max(68);
+    let mut layout = crate::mapgen::wilderness(&wild_params, &mut SimRng::derive(cell_seed, streams::MAPGEN + 100));
     let cave_x = (layout.map.width() / 2 + 4).min(layout.map.width() - 3);
     let cave_y = (layout.map.height() / 2 - 2).max(2);
     if layout.map.is_walkable(GridPos::new(cave_x, cave_y)) {
@@ -970,6 +974,12 @@ pub(crate) fn spawn_wilderness_chunk(sim: &mut Simulation, cur_world: &str, ox: 
     });
     w.insert_resource(layout.map.clone());
     sim.populate_floor(&surface_biome, &layout, 0, 2).map_err(|e| format!("{e}"))?;
+    crate::furniture::populate_resource_nodes(
+        sim,
+        prov,
+        14,
+        &mut SimRng::derive(cell_seed, crate::rng::streams::SPAWNING + 920),
+    );
     let center = GridPos::new(layout.map.width() / 2, layout.map.height() / 2);
     if terrain == OverworldTerrain::SpiritValley || (ox + oy).rem_euclid(4) == 0 {
         crate::surfaces::place_surface(sim.world_mut(), center, SurfaceKind::SpiritSpring, None);

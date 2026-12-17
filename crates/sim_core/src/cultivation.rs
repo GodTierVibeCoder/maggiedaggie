@@ -212,6 +212,12 @@ pub fn gain_body_exp(world: &mut World, actor: Entity, amount: u32) {
     if amount == 0 || world.get::<Cultivation>(actor).is_none() {
         return;
     }
+    let bath_pct = crate::swimming::bathhouse_body_bonus_pct(world, actor);
+    let amount = if bath_pct > 0 {
+        (amount.saturating_mul(100 + bath_pct) + 50) / 100
+    } else {
+        amount
+    };
     if world.get::<ThreePaths>(actor).is_none() {
         world.entity_mut(actor).insert(ThreePaths::default());
     }
@@ -419,7 +425,7 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
         let (sp_hp, sp_spd, _sp_dmg, sp_acc, _sp_arm) = crate::species::stat_modifiers_for(world, e);
         let (path_hp, _path_dmg, _path_arm, path_spd) = crate::ascension_paths::tixiu_and_soul_bonuses(world, e);
         mods.max_hp += sp_hp + path_hp;
-        mods.speed += sp_spd + path_spd;
+        mods.speed += sp_spd + path_spd + crate::swimming::bathhouse_speed_bonus(world, e);
         mods.accuracy += sp_acc;
         (
             (def.max_hp + mods.max_hp).max(1),
@@ -844,6 +850,11 @@ fn meditation_rates(world: &World, actor: Entity) -> Option<(i32, u32, i32, Opti
             }
         }
     }
+    let bath_pct = crate::swimming::bathhouse_meditation_bonus_pct(world, actor);
+    if bath_pct > 0 {
+        qi_gain += 1;
+        progress_gain = (progress_gain * (100 + bath_pct) + 50) / 100;
+    }
     Some((qi_gain, progress_gain, realm.meditation_hp_regen, cult.method.clone(), method.map(|m| m.element)))
 }
 
@@ -915,6 +926,7 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
             }
         }
     }
+    crate::dongfu::tick_feng_shui_exposure(world, actor, true);
     if standing_surface == Some(SurfaceKind::PoisonMist)
         && world.resource_mut::<SimRng>().chance(5)
         && let Some((name, cond)) = crate::meridians::injure_random_meridian(world, actor)

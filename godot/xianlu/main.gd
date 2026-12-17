@@ -164,6 +164,12 @@ func _ready() -> void:
 		elif screen_arg == "weaver":
 			_open_char_create(false)
 			title_char_ui.open_weaver_preview(300)
+		elif screen_arg == "weaver_towns":
+			_open_char_create(false)
+			title_char_ui.open_weaver_towns_preview(400)
+		elif screen_arg == "charfamily":
+			_open_char_create(false)
+			title_char_ui.open_family_demo()
 		elif screen_arg == "settings":
 			_open_settings()
 		elif screen_arg == "controls":

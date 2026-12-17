@@ -87,5 +87,17 @@ mod tests {
         assert!(fe.modal_snapshot().is_some());
         fe.trigger_action("controls");
         assert!(fe.modal_snapshot().is_none());
+
+        // Shift+F toggles Visual Feng Shui Overlay and F9 opens Architect Mode menu cleanly.
+        assert!(!fe.ui.feng_shui_overlay);
+        fe.handle_key(Key::F, true);
+        assert!(fe.ui.feng_shui_overlay);
+        fe.handle_key(Key::F, true);
+        assert!(!fe.ui.feng_shui_overlay);
+
+        fe.handle_key(Key::F9, false);
+        let arch_menu = fe.menu_snapshot().expect("architect mode menu open");
+        assert!(arch_menu.rows.iter().any(|(l, _)| l.contains("Lay Wood Floor")));
+        fe.handle_key(Key::Escape, false);
     }
 }

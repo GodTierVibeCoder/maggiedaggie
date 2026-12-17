@@ -4,7 +4,7 @@
 
 use crate::components::*;
 use crate::content::ContentRegistry;
-use crate::grid::{Direction, GridPos, TileMap};
+use crate::grid::{Direction, GridPos, Tile, TileMap};
 use crate::save::ReplayCommand;
 use crate::sim::Simulation;
 use crate::systems::{CurrentActor, TICKS_PER_DAY, push_log, push_log_seen};
@@ -207,6 +207,8 @@ pub struct SettlementJobBoard {
     #[serde(with = "pos_map_serde")]
     pub facilities: BTreeMap<GridPos, FacilityKind>,
     pub alert_raid: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blueprints: Vec<(GridPos, Tile)>,
 }
 
 mod pos_map_serde {
@@ -345,6 +347,30 @@ pub fn decide_colonist_action(world: &mut World) {
         }
     }
 
+    // 1b. Haul & complete queued Architect Mode blueprints if any exist nearby.
+    if let Some((bpos, btile)) = world
+        .resource::<SettlementJobBoard>()
+        .blueprints
+        .iter()
+        .copied()
+        .min_by_key(|(p, _)| pos.distance_sq(*p))
+    {
+        if pos.chebyshev(bpos) <= 1 {
+            world.resource_mut::<TileMap>().set(bpos, btile);
+            world.resource_mut::<SettlementJobBoard>().blueprints.retain(|(p, _)| *p != bpos);
+            if let Some(mut intent) = world.get_mut::<Intent>(actor) {
+                intent.0 = Some(Action::Wait);
+            }
+            return;
+        }
+        if let Some(step) = step_toward(world, actor, pos, bpos) {
+            if let Some(mut intent) = world.get_mut::<Intent>(actor) {
+                intent.0 = Some(Action::Move(step));
+            }
+            return;
+        }
+    }
+
     // 2. Move toward the matching facility for this disciple's job if far away (> 1 tile).
     let target_facility = colonist.job.facility().and_then(|kind| {
         world
@@ -375,17 +401,27 @@ pub fn decide_colonist_action(world: &mut World) {
 
 fn step_toward(world: &mut World, actor: Entity, from: GridPos, goal: GridPos) -> Option<Direction> {
     let blocked: BTreeSet<GridPos> = {
-        let mut q = world.query_filtered::<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>();
+        let reg = world.resource::<ContentRegistry>().clone();
+        let mut q = world.query_filtered::<(Entity, &GridPos, Option<&PlacedFurniture>), (With<BlocksMovement>, Without<Dead>)>();
         q.iter(world)
-            .filter(|(e, p)| *e != actor && **p != goal)
-            .map(|(_, p)| *p)
+            .filter(|(e, p, pf)| {
+                let is_unlocked_door = pf.is_some_and(|f| {
+                    !f.locked
+                        && reg
+                            .furniture
+                            .get(&f.def_id)
+                            .is_some_and(|d| d.category == crate::content::FurnitureCategory::Door)
+                });
+                *e != actor && **p != goal && !is_unlocked_door
+            })
+            .map(|(_, p, _)| *p)
             .collect()
     };
     let map = world.resource::<TileMap>();
     if let Some(path) = map.find_path(from, goal, |p| blocked.contains(&p))
-        && path.len() >= 2
+        && let Some(&next) = path.first()
     {
-        return Direction::toward(from, path[1]);
+        return Direction::toward(from, next);
     }
     Direction::toward(from, goal).filter(|d| {
         let next = from.step(*d);
@@ -394,6 +430,10 @@ fn step_toward(world: &mut World, actor: Entity, from: GridPos, goal: GridPos) -
 }
 
 fn perform_sect_job(world: &mut World, actor: Entity, pos: GridPos, colonist: ColonistAi) {
+    let phase = world
+        .resource::<crate::systems::GameTime>()
+        .ticks
+        .wrapping_add(world.get::<StableId>(actor).map_or(0, |s| s.0));
     let tick_no = {
         let mut st = world.resource_mut::<SectState>();
         st.work_counter = st.work_counter.wrapping_add(1);
@@ -434,7 +474,7 @@ fn perform_sect_job(world: &mut World, actor: Entity, pos: GridPos, colonist: Co
                     }
                 }
                 None => {
-                    if tick_no.is_multiple_of(3) {
+                    if phase.is_multiple_of(3) || tick_no.is_multiple_of(3) {
                         world.resource_mut::<SectState>().herb_stock += 1;
                     }
                 }
@@ -461,7 +501,7 @@ fn perform_sect_job(world: &mut World, actor: Entity, pos: GridPos, colonist: Co
                 st.ore_stock -= 2;
                 st.spirit_stones += 8;
                 st.prestige += 2;
-            } else if tick_no.is_multiple_of(3) {
+            } else if phase.is_multiple_of(3) || tick_no.is_multiple_of(3) {
                 st.ore_stock += 1;
                 st.spirit_stones += 2;
             }
@@ -481,7 +521,7 @@ fn perform_sect_job(world: &mut World, actor: Entity, pos: GridPos, colonist: Co
             if let Some(mut hp) = world.get_mut::<Health>(actor) {
                 hp.current = (hp.current + 1).min(hp.max);
             }
-            if tick_no.is_multiple_of(5) {
+            if phase.is_multiple_of(5) || tick_no.is_multiple_of(5) {
                 world.resource_mut::<SectState>().spirit_stones += 1;
             }
         }
@@ -890,6 +930,21 @@ impl Simulation {
         }
         self.push_replay(ReplayCommand::DesignateFacility { pos, kind });
         Ok(kind.map_or_else(|| "Facility cleared.".to_string(), |k| format!("Designated {} at ({}, {}).", k.label(), pos.x, pos.y)))
+    }
+
+    pub fn enqueue_sect_blueprint(&mut self, pos: GridPos, tile: Tile) -> Result<String, String> {
+        if !self.sect_founded() {
+            return Err("Found a sect first (F6).".to_string());
+        }
+        if !self.tile_map().in_bounds(pos) {
+            return Err("Blueprint out of bounds.".to_string());
+        }
+        {
+            let mut jb = self.world_mut().resource_mut::<SettlementJobBoard>();
+            jb.blueprints.retain(|(p, _)| *p != pos);
+            jb.blueprints.push((pos, tile));
+        }
+        Ok(format!("Disciples queued to construct {} at ({}, {}).", tile.label(), pos.x, pos.y))
     }
 
     pub fn assign_disciple_job(&mut self, disciple_id: u64, job: SectJob) -> Result<String, String> {

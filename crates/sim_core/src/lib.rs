@@ -28,6 +28,7 @@ pub mod explore;
 pub mod faction_wars;
 pub mod family;
 pub mod fov;
+pub mod furniture;
 pub mod grid;
 pub mod immortal;
 pub mod interact;
@@ -62,6 +63,7 @@ pub mod social;
 pub mod spatial;
 pub mod species;
 pub mod surfaces;
+pub mod swimming;
 pub mod systems;
 pub mod tianji_scrolls;
 pub mod tutorial;
@@ -73,7 +75,10 @@ pub use components::Action;
 pub use content::{ContentErrors, ContentRegistry, load_mods_dir, load_sources};
 pub use grid::{Direction, GridPos, Tile, TileMap};
 pub use inventory_view::{EquipSlotView, InventoryView, ItemView};
-pub use sim::{AdvanceOutcome, BackgroundPreset, CharacterSpec, EntityView, SimError, Simulation, WorldConfig, character_backgrounds};
+pub use sim::{
+    AdvanceOutcome, BackgroundPreset, CharacterSpec, CustomFamilyMemberSpec, CustomFamilyRelation,
+    EntityView, FamilyStartPlacement, SimError, Simulation, WorldConfig, character_backgrounds,
+};
 pub use save::{ReplayLog, SaveError, SaveGame};
 
 /// Re-exported so clients can name `Entity` without depending on `bevy_ecs` directly.

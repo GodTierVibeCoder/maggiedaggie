@@ -77,6 +77,7 @@ pub enum TileSubcategory {
     SealingArray(Entity),
     AncientPrisoner(Entity),
     DongfuMenu(GridPos),
+    FurnitureMenu(GridPos, u64),
     ImpostorMenu(Entity),
     SpeciesMenu(GridPos),
 }
@@ -239,6 +240,14 @@ pub enum MenuCommand {
     EcologyPhenomenaAct(sim_core::ecology_phenomena::PhenomenaAction),
     OpenCelestialDiyu,
     CelestialDiyuAct(sim_core::diyu_celestial::CelestialDiyuAction),
+    FurnitureAct(u64, sim_core::furniture::FurnitureAction),
+    HarvestNode(Entity),
+    SearchTrapdoors,
+    ToggleFengShuiOverlay,
+    OpenArchitectMenu,
+    ArchitectFloor(GridPos, sim_core::Tile),
+    ArchitectWall(GridPos, bool),
+    PlaceFurnitureKit(Entity, GridPos),
     Close,
 }
 
@@ -365,6 +374,7 @@ pub struct UiState {
     pub inventory_pages: usize,
     pub profile_tab: usize,
     pub chronicles_tab: usize,
+    pub feng_shui_overlay: bool,
     pub victory_dismissed: bool,
     pub revision: u64,
     pub last_window: (f32, f32),
@@ -384,6 +394,7 @@ impl Default for UiState {
             inventory_pages: 0,
             profile_tab: 0,
             chronicles_tab: 0,
+            feng_shui_overlay: false,
             victory_dismissed: false,
             revision: 0,
             last_window: (1280.0, 720.0),
@@ -397,7 +408,8 @@ impl UiState {
     pub fn reset_with_info(&mut self, info: Vec<String>) {
         let next_rev = self.revision.saturating_add(1);
         let last_window = self.last_window;
-        *self = Self { info, revision: next_rev, last_window, ..Default::default() };
+        let fs_overlay = self.feng_shui_overlay;
+        *self = Self { info, revision: next_rev, last_window, feng_shui_overlay: fs_overlay, ..Default::default() };
     }
 }
 

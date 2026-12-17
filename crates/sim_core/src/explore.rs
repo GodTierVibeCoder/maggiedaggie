@@ -206,6 +206,7 @@ pub fn decide_auto_explore(world: &mut World) {
     let mut seen = BTreeSet::from([pos]);
     let mut queue = VecDeque::from([pos]);
     let mut target = None;
+    let avoid_water = !map.get(pos).is_water();
     while let Some(cur) = queue.pop_front() {
         if cur != pos && (collectable.contains_key(&cur) || is_frontier(cur)) {
             target = Some(cur);
@@ -213,7 +214,12 @@ pub fn decide_auto_explore(world: &mut World) {
         }
         for dir in Direction::ALL {
             let next = cur.step(dir);
-            if !map.is_walkable(next) || !explored.contains(next) || occupied.contains(&next) || !seen.insert(next) {
+            if !map.is_walkable(next)
+                || (avoid_water && map.get(next).is_water() && !is_frontier(next))
+                || !explored.contains(next)
+                || occupied.contains(&next)
+                || !seen.insert(next)
+            {
                 continue;
             }
             came_from.insert(next, cur);

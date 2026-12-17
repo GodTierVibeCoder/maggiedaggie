@@ -4,7 +4,7 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Playable Right Now (Alpha V3.4)
+## Playable Right Now (Alpha V4.0)
 
 - **Living Sect Career, Deep Inner-Sect Politics, 5 Sect Scenarios & 4-Stream Quest / Reputation Engine (New in V3.4)**:
   - **7-Tier Sect Career Ladder & 6 Competing Peaks (`F6`)**: Rise from `Sweeper -> Outer -> Inner -> Core Disciple -> Hall Elder -> Young Sect Master -> Patriarch`, take **7-Year Recruitment Trials**, unlock floors `1..5` of **Scripture Pavilions**, contest Peak Spirit-Vein budgets (*Sword, Pill Cauldron, Formation, Beast Valley, Law-Enforcement, Shadow Intelligence*), sway **Council of Elders** votes with Spirit Stones, frame rivals in the **Law-Enforcement Hall**, defy/bribe bullies, broker Political Marriages, or launch **Patriarch Succession Coups** / breakaway defections.
@@ -79,12 +79,12 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ## Completed — V3 Expansion Saga (V3.1–V3.12 Complete!)
 
-All twelve V3 Expansion milestones (**V1.0–V3.12**) are now playable:
-- **V3.1–V3.4**: Sleek 48×48 / 96×96 Layered Pixel Art, Beauty/Mad-Daoist Psychology, Selectable Continental Overworld (`80×50` to `300×180`), Causal World History Weaver, Living Sect Peaks & 4-Stream Quests.
-- **V3.5–V3.8**: Jade Imperial Palace & Throne Usurpation, Rootless Body-Tempering (*Ti Xiu*), Playable Heart Demon (*Xinmo*), *Tianji* Leaderboards & Dual Masks, and Dynamic Faction Territory Wars & 3-Wave Mountain-Gate Sieges.
-- **V3.9–V3.12**: Emergent Cauldron Explosions & Natal *Benming Fabao*, Five-Phase Tile Chemistry & *Dianxue* Acupoints, Beast Ecology & 10-Prodigy *Mijing* Scrambles, Hexagram Divination, All 4 Walkable Immortal Plane Overworlds, Millennial Peach Banquets/Heist Rebellions, Faith Fiefdoms, `1:12–1:60` Cross-World Time Dilation, and *Diyu* Book of Life & Death Reincarnation.
+All twelve V3 Expansion milestones (**V1.0–V3.12**) are playable, culminating in 4 walkable Immortal Planes, Living Celestial Court & *Diyu* Underworld politics, *Tianji* Leaderboards, Rootless Body-Tempering, Playable *Xinmo*, Emergent Alchemy, and Continental History Weaving.
 
-## Planned Next — V4 Deep Simulation & World Polish
-Future V4 updates will layer even deeper physical choreography, custom cauldron recipes, animated overland caravans/herald armies, interactive *Palace Jinshi* exams, and cross-plane NPC schedules atop this unified ECS engine.
+## Completed — V4 Living Architecture, Regional Worlds, Furniture & Deep Crafting (New in V4.0!)
+- **Tiered Large Playable Maps & Architectural Terrain**: `104×68` villages/wilds through `144×96` Imperial Capitals with multi-surface roads, wood/jade floors, lattice windows with live indoor line-of-sight, canal bridges, swimming/river-sweep currents & hot-spring bathhouses.
+- **6 Province-Unique Town Styles & Pre-Furnished Buildings**: *Jiangnan Canal Water-Towns*, *Desert Oasis Caravanserais*, *Frozen-Peak Hot-Spring Strongholds*, *Rainforest Stilt Villages*, *Badlands Quarry Towns*, and *Dragon-Sea Harbor Ports*, complete with **Booby-Trapped Chests**, **Concealed Basement Trapdoors**, and *Elin/Qud*-style Town Furniture Tickets vs. witnessed night stealth theft.
+- **Two-Stage Material Crafting, Architect Mode (`F9`) & Living Feng Shui (`Shift+F`)**: Chop trees/mine veins -> refine planks, blocks, ingots, silk & jade -> craft material-inherited furniture & weapons that carry Five-Element aura & visual tints; inspect rooms via the live **Feng Shui Overlay (`Shift+F`)** where auspicious chambers buff cultivation and cursed rooms inflict chronic injury or death.
+- **Family & World History Character Creation + Living NPC Schedules**: Expand to `25` curated starting scenarios, `10` Origins, `21` Spirit Roots & `18` Physiques; design starting spouses, parents, siblings, sworn kin, rivals, or ancestral tablets in **Family & Clan**; explore the auto-previewing **World & Towns** History Weaver; and witness 4-phase living **NPC Daily Schedules** where artisans work benches by day, gather at teahouses/hot springs at dusk, sleep indoors at night, and night-watch patrols carry lanterns.
 
 Share your ideas and bug reports in the **itch.io comments**!

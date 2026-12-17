@@ -1,0 +1,459 @@
+# V4 Interactive Furniture, Workstations, Beds, Chests, Doors, and Concealed Trapdoors (`[[furniture]]`).
+
+# --- 11 Crafting Workstations ---
+
+[[furniture]]
+id = "sawhorse_bench"
+name = "Carpentry Sawhorse"
+category = "workstation"
+station_tag = "sawhorse_bench"
+default_material = "pine_wood"
+blocks_movement = true
+feng_shui_score = 3
+element = "wood"
+base_hp = 60
+value_copper = 25
+sprite = "furn_sawhorse"
+
+[[furniture]]
+id = "carpentry_bench"
+name = "Master Joiner's Workbench"
+category = "workstation"
+station_tag = "carpentry_bench"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 5
+element = "wood"
+base_hp = 90
+value_copper = 55
+sprite = "furn_carpentry"
+
+[[furniture]]
+id = "stonecutter_table"
+name = "Stone & Jade Carving Table"
+category = "workstation"
+station_tag = "stonecutter_table"
+default_material = "limestone"
+blocks_movement = true
+feng_shui_score = 5
+element = "earth"
+base_hp = 140
+value_copper = 65
+sprite = "furn_stonecutter"
+
+[[furniture]]
+id = "smelting_furnace"
+name = "Brick Smelting Furnace"
+category = "workstation"
+station_tag = "smelting_furnace"
+default_material = "basalt"
+blocks_movement = true
+feng_shui_score = 4
+element = "fire"
+base_hp = 180
+value_copper = 75
+sprite = "furn_smelter"
+
+[[furniture]]
+id = "smithing_anvil"
+name = "Hundred-Forging Anvil"
+category = "workstation"
+station_tag = "smithing_anvil"
+default_material = "iron"
+blocks_movement = true
+feng_shui_score = 6
+element = "metal"
+base_hp = 220
+value_copper = 85
+sprite = "furn_anvil"
+
+[[furniture]]
+id = "herb_drying_rack"
+name = "Spirit-Herb Drying Rack"
+category = "workstation"
+station_tag = "herb_drying_rack"
+default_material = "bamboo"
+blocks_movement = false
+feng_shui_score = 4
+element = "wood"
+base_hp = 45
+value_copper = 25
+sprite = "furn_drying_rack"
+
+[[furniture]]
+id = "alchemy_tripod"
+name = "Bronze Pill Tripod"
+category = "workstation"
+station_tag = "bronze_pill_furnace"
+default_material = "bronze"
+blocks_movement = true
+feng_shui_score = 10
+element = "fire"
+base_hp = 160
+value_copper = 110
+sprite = "furn_alchemy_tripod"
+
+[[furniture]]
+id = "spirit_loom"
+name = "Cloud-Silk Weaver's Loom"
+category = "workstation"
+station_tag = "spirit_loom"
+default_material = "wood"
+blocks_movement = true
+feng_shui_score = 4
+element = "wood"
+base_hp = 70
+value_copper = 60
+sprite = "furn_loom"
+
+[[furniture]]
+id = "inscription_desk"
+name = "Talisman & Scripture Desk"
+category = "workstation"
+station_tag = "inscription_desk"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 8
+element = "wood"
+comprehension_bonus = 2
+base_hp = 75
+value_copper = 70
+sprite = "furn_inscription_desk"
+
+[[furniture]]
+id = "cooking_hearth"
+name = "Wok & Spirit-Steamer Hearth"
+category = "workstation"
+station_tag = "cooking_hearth"
+default_material = "sandstone"
+blocks_movement = true
+feng_shui_score = 5
+element = "fire"
+base_hp = 130
+value_copper = 50
+sprite = "furn_cooking_hearth"
+
+[[furniture]]
+id = "wine_brewing_vat"
+name = "Earth-Buried Spirit Wine Vat"
+category = "workstation"
+station_tag = "wine_brewing_vat"
+default_material = "stone"
+blocks_movement = true
+feng_shui_score = 5
+element = "water"
+base_hp = 110
+value_copper = 65
+sprite = "furn_wine_vat"
+
+# --- Living, Bathhouse, Storage, Display, Doors & Concealed Trapdoors ---
+
+[[furniture]]
+id = "straw_bed"
+name = "Woven Straw Cot"
+category = "bed"
+default_material = "bamboo"
+blocks_movement = false
+comfort = 4
+feng_shui_score = 2
+element = "wood"
+base_hp = 40
+value_copper = 18
+sprite = "furn_bed"
+
+[[furniture]]
+id = "carved_bed"
+name = "Canopy Carved Bed"
+category = "bed"
+default_material = "ironwood"
+blocks_movement = false
+comfort = 10
+feng_shui_score = 6
+element = "wood"
+base_hp = 85
+value_copper = 65
+sprite = "furn_bed"
+
+[[furniture]]
+id = "heated_kang_bed"
+name = "Heated Brick Kang Bed"
+category = "bed"
+default_material = "sandstone"
+blocks_movement = false
+comfort = 12
+feng_shui_score = 8
+element = "fire"
+base_hp = 120
+value_copper = 75
+sprite = "furn_kang_bed"
+
+[[furniture]]
+id = "jade_meditation_bed"
+name = "Nine-Dragon Spirit-Jade Bed"
+category = "bed"
+default_material = "spirit_jade"
+blocks_movement = false
+comfort = 20
+feng_shui_score = 16
+element = "earth"
+comprehension_bonus = 3
+base_hp = 180
+value_copper = 240
+sprite = "furn_jade_bed"
+
+[[furniture]]
+id = "medicinal_bath_tub"
+name = "Cedar Medicinal Soaking Tub"
+category = "bath"
+default_material = "ironwood"
+blocks_movement = false
+comfort = 15
+feng_shui_score = 8
+element = "water"
+base_hp = 90
+value_copper = 80
+sprite = "furn_bath_tub"
+
+[[furniture]]
+id = "wooden_chest"
+name = "Joiner Storage Chest"
+category = "storage"
+default_material = "wood"
+blocks_movement = false
+feng_shui_score = 2
+element = "wood"
+storage_slots = 16
+base_hp = 70
+value_copper = 30
+sprite = "furn_chest"
+
+[[furniture]]
+id = "iron_vault_chest"
+name = "Ironbound Treasury Coffer"
+category = "storage"
+default_material = "iron"
+blocks_movement = false
+feng_shui_score = 4
+element = "metal"
+storage_slots = 24
+base_hp = 180
+value_copper = 95
+sprite = "furn_vault_chest"
+
+[[furniture]]
+id = "medicine_cabinet"
+name = "Hundred-Drawer Apothecary Chest"
+category = "storage"
+default_material = "pine_wood"
+blocks_movement = true
+feng_shui_score = 6
+element = "wood"
+storage_slots = 20
+base_hp = 85
+value_copper = 60
+sprite = "furn_medicine_cabinet"
+
+[[furniture]]
+id = "tea_table"
+name = "Carved Tea Table & Cushions"
+category = "decor"
+default_material = "bamboo"
+blocks_movement = true
+comfort = 6
+feng_shui_score = 6
+element = "wood"
+social_tea_bonus = 5
+base_hp = 55
+value_copper = 35
+sprite = "furn_tea_table"
+
+[[furniture]]
+id = "dao_bookshelf"
+name = "Daoist Scripture Shelf"
+category = "storage"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 8
+element = "wood"
+storage_slots = 12
+comprehension_bonus = 4
+base_hp = 90
+value_copper = 80
+sprite = "furn_bookshelf"
+
+[[furniture]]
+id = "weapon_rack"
+name = "Halberd & Sword Rack"
+category = "storage"
+default_material = "iron"
+blocks_movement = true
+feng_shui_score = 4
+element = "metal"
+storage_slots = 8
+base_hp = 100
+value_copper = 45
+sprite = "furn_weapon_rack"
+
+[[furniture]]
+id = "armor_stand"
+name = "lacquered Armor Stand"
+category = "storage"
+default_material = "wood"
+blocks_movement = true
+feng_shui_score = 3
+element = "metal"
+storage_slots = 6
+base_hp = 75
+value_copper = 40
+sprite = "furn_armor_stand"
+
+[[furniture]]
+id = "relic_pedestal"
+name = "Jade Relic Display Pedestal"
+category = "storage"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 10
+element = "earth"
+storage_slots = 2
+base_hp = 120
+value_copper = 120
+sprite = "furn_pedestal"
+
+[[furniture]]
+id = "wine_cellar_rack"
+name = "Sealed Spirit-Wine Rack"
+category = "storage"
+default_material = "wood"
+blocks_movement = true
+feng_shui_score = 4
+element = "water"
+storage_slots = 10
+base_hp = 70
+value_copper = 50
+sprite = "furn_wine_rack"
+
+[[furniture]]
+id = "ancestral_altar"
+name = "Ancestral Incense Altar"
+category = "decor"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 12
+element = "fire"
+comprehension_bonus = 2
+base_hp = 110
+value_copper = 95
+sprite = "furn_altar"
+
+[[furniture]]
+id = "folding_screen"
+name = "Painted Landscape Screen"
+category = "decor"
+default_material = "spirit_silk"
+blocks_movement = true
+blocks_sight_when_closed = true
+comfort = 4
+feng_shui_score = 6
+element = "wood"
+base_hp = 45
+value_copper = 45
+sprite = "furn_screen"
+
+[[furniture]]
+id = "street_lantern"
+name = "Crimson Paper Street Lantern"
+category = "decor"
+default_material = "bronze"
+blocks_movement = false
+feng_shui_score = 4
+element = "fire"
+base_hp = 50
+value_copper = 25
+sprite = "furn_lantern"
+
+[[furniture]]
+id = "iron_brazier"
+name = "Charcoal Spirit Brazier"
+category = "decor"
+default_material = "iron"
+blocks_movement = true
+feng_shui_score = 5
+element = "fire"
+base_hp = 130
+value_copper = 45
+sprite = "furn_brazier"
+
+[[furniture]]
+id = "stone_guardian_lion"
+name = "Carved Guardian Stone Lion"
+category = "decor"
+default_material = "limestone"
+blocks_movement = true
+feng_shui_score = 10
+element = "earth"
+base_hp = 220
+value_copper = 110
+sprite = "furn_lion"
+
+[[furniture]]
+id = "spirit_bonsai"
+name = "Twisted Pine Spirit Bonsai"
+category = "decor"
+default_material = "pine_wood"
+blocks_movement = true
+feng_shui_score = 8
+element = "wood"
+base_hp = 40
+value_copper = 55
+sprite = "furn_bonsai"
+
+[[furniture]]
+id = "prisoner_iron_cage"
+name = "Spirit-Locked Iron Cage"
+category = "decor"
+default_material = "iron"
+blocks_movement = true
+feng_shui_score = -6
+element = "metal"
+base_hp = 240
+value_copper = 90
+sprite = "furn_cage"
+
+[[furniture]]
+id = "wooden_door"
+name = "Timber Chamber Door"
+category = "door"
+default_material = "wood"
+blocks_movement = false
+blocks_sight_when_closed = true
+feng_shui_score = 2
+element = "wood"
+base_hp = 80
+value_copper = 20
+sprite = "furn_door"
+
+[[furniture]]
+id = "lattice_door"
+name = "Silk-Screen Lattice Door"
+category = "door"
+default_material = "bamboo"
+blocks_movement = false
+blocks_sight_when_closed = false
+feng_shui_score = 4
+element = "wood"
+base_hp = 60
+value_copper = 28
+sprite = "furn_door"
+
+[[furniture]]
+id = "secret_trapdoor"
+name = "Concealed Cellar Trapdoor"
+category = "trapdoor"
+default_material = "ironwood"
+blocks_movement = false
+feng_shui_score = 4
+element = "earth"
+base_hp = 120
+value_copper = 140
+sprite = "furn_trapdoor"

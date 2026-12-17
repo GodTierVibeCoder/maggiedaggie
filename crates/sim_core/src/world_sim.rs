@@ -6,7 +6,7 @@
 
 use crate::components::*;
 use crate::content::{BiomeKind, ContentRegistry, FactionGoal, Tier};
-use crate::dungeon::{Dungeon, floor_layout, rows_to_tileset, tileset_rows};
+use crate::dungeon::{Dungeon, rows_to_tileset, tileset_rows};
 use crate::fov::TileSet;
 use crate::grid::{GridPos, Tile, TileMap};
 use crate::names;
@@ -194,6 +194,16 @@ pub struct WorldState {
     pub deeds_recorded: Vec<String>,
     #[serde(default)]
     pub history: crate::world_history::WorldHistoryLedger,
+    #[serde(default = "one_u32_ws")]
+    pub next_basement_id: u32,
+    #[serde(default)]
+    pub basements: BTreeMap<u32, SiteSnapshot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basement_return: Option<(u32, GridPos, SiteSnapshot)>,
+}
+
+fn one_u32_ws() -> u32 {
+    1
 }
 
 impl Default for WorldState {
@@ -229,6 +239,9 @@ impl Default for WorldState {
             deeded_cells: BTreeSet::new(),
             dongfu_parcels: Vec::new(),
             ancestral_dongfu_notes: Vec::new(),
+            next_basement_id: 1,
+            basements: BTreeMap::new(),
+            basement_return: None,
             active_duel: None,
             active_tournament: None,
             pending_sore_loser_ambush: None,
@@ -440,6 +453,9 @@ impl WorldState {
             deeded_cells: BTreeSet::new(),
             dongfu_parcels: Vec::new(),
             ancestral_dongfu_notes: Vec::new(),
+            next_basement_id: 1,
+            basements: BTreeMap::new(),
+            basement_return: None,
             active_duel: None,
             active_tournament: None,
             pending_sore_loser_ambush: None,
@@ -1102,7 +1118,8 @@ impl Simulation {
                 let total = biomes.len().min(u8::MAX as usize) as u8;
                 let site_offset = (site_id as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
                 let site_seed = self.seed() ^ site_offset;
-                let mut layout = floor_layout(&biome, site_seed, 0, total);
+                let prov = self.world_state().sites.get(site_id as usize).map(|s| self.world_state().grid.province_at(s.x, s.y)).unwrap_or(crate::worldgen::ClimateProvince::CentralJadePlains);
+                let mut layout = crate::furniture::floor_layout_for_province(&biome, site_seed, 0, total, prov);
                 if biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
                     crate::mapgen::carve_surface_edge_trails(&mut layout.map);
                 }
@@ -1457,7 +1474,8 @@ impl Simulation {
                         let total = biomes.len().min(u8::MAX as usize) as u8;
                         let site_offset = (site_id as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
                         let site_seed = self.seed() ^ site_offset;
-                        let mut layout = floor_layout(&biome, site_seed, 0, total);
+                        let prov = self.world_state().sites.get(site_id as usize).map(|s| self.world_state().grid.province_at(s.x, s.y)).unwrap_or(crate::worldgen::ClimateProvince::CentralJadePlains);
+                        let mut layout = crate::furniture::floor_layout_for_province(&biome, site_seed, 0, total, prov);
                         if biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
                             crate::mapgen::carve_surface_edge_trails(&mut layout.map);
                         }

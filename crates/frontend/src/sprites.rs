@@ -105,6 +105,29 @@ impl SpriteIndexLibrary {
                     }
                 }
             }
+            if let Some(mat_str) = tag.strip_prefix("mat_ramp_")
+                && let Ok(mat_idx) = mat_str.parse::<usize>()
+            {
+                let target_ramp: [u8; 4] = match mat_idx % 10 {
+                    0 => [9, 10, 11, 28],   // Pine / Timber wood
+                    1 => [16, 18, 20, 22],  // Spirit-Bamboo
+                    2 => [24, 25, 26, 28],  // Ironwood / Red lacquer
+                    3 => [10, 11, 28, 29],  // Sandstone / Amber clay
+                    4 => [13, 14, 15, 31],  // Limestone / Marble
+                    5 => [1, 2, 4, 6],      // Basalt / Obsidian slate
+                    6 => [4, 6, 14, 30],    // Iron / Star-Iron
+                    7 => [8, 28, 29, 31],   // Bronze / Copper
+                    8 => [17, 19, 21, 23],  // Spirit-Jade / Frost-Jade
+                    _ => [12, 13, 14, 15],  // Spirit-Silk / Amethyst
+                };
+                for px in &mut pixels {
+                    if let Some(s) = *px
+                        && (12..=15).contains(&s)
+                    {
+                        *px = Some(target_ramp[(s - 12) as usize]);
+                    }
+                }
+            }
             if base.width == 48
                 && base.height == 48
                 && let Some(skin_str) = tag.strip_prefix("skin_ramp_")
@@ -283,6 +306,21 @@ mod tests {
         for item in content.items.values() {
             let key = item.sprite.as_deref().unwrap_or(&item.id);
             assert!(lib.has(key), "item `{}` missing sprite `{key}`", item.id);
+        }
+        for furn in content.furniture.values() {
+            assert!(lib.has(&furn.sprite), "furniture `{}` missing sprite `{}`", furn.id, furn.sprite);
+        }
+        for arch_tile in [
+            "tile_window",
+            "tile_paved_road",
+            "tile_wood_floor",
+            "tile_jade_floor",
+            "tile_bridge",
+            "tile_canal_water",
+            "tile_swift_river",
+            "tile_hot_spring",
+        ] {
+            assert!(lib.has(arch_tile), "missing architectural tile sprite `{arch_tile}`");
         }
     }
 }

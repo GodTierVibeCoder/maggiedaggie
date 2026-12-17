@@ -60,6 +60,35 @@ fn nearby_stele_at(game: &Game, player_pos: GridPos, tile: GridPos) -> Option<En
     })
 }
 
+fn furniture_at(game: &Game, tile: GridPos) -> Option<(u64, String, sim_core::components::PlacedFurniture)> {
+    game.sim.world().iter_entities().find_map(|er| {
+        let pos = er.get::<GridPos>()?;
+        let pf = er.get::<sim_core::components::PlacedFurniture>()?;
+        if *pos != tile || pf.concealed {
+            return None;
+        }
+        let sid = er.get::<sim_core::components::StableId>()?.0;
+        let name = er
+            .get::<sim_core::components::DisplayName>()
+            .map_or_else(|| pf.def_id.clone(), |d| d.0.clone());
+        Some((sid, name, pf.clone()))
+    })
+}
+
+fn harvest_node_at(game: &Game, tile: GridPos) -> Option<(Entity, String, sim_core::components::HarvestableNode)> {
+    game.sim.world().iter_entities().find_map(|er| {
+        let pos = er.get::<GridPos>()?;
+        let hn = er.get::<sim_core::components::HarvestableNode>()?;
+        if *pos != tile || hn.remaining == 0 {
+            return None;
+        }
+        let name = er
+            .get::<sim_core::components::DisplayName>()
+            .map_or_else(|| hn.node_kind.clone(), |d| d.0.clone());
+        Some((er.id(), name, hn.clone()))
+    })
+}
+
 fn can_possess_body(game: &Game, player: Entity, target: Entity, player_pos: GridPos, tile: GridPos) -> bool {
     if target == player || player_pos.chebyshev(tile) > 3 {
         return false;
@@ -243,6 +272,18 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 sim_core::Tile::StairsUp => items.push(MenuItem::new("Climb the stairs", MenuCommand::Act(Action::Ascend))),
                 _ => {}
             }
+            if game.sim.world_state().basement_return.is_some() {
+                items.push(MenuItem::new(
+                    "Climb out of Secret Cellar",
+                    MenuCommand::FurnitureAct(0, sim_core::furniture::FurnitureAction::ExitBasement),
+                ));
+            }
+            if let Some((sid, name, _)) = furniture_at(game, tile) {
+                items.push(MenuItem::new(
+                    format!("{name} ▸"),
+                    MenuCommand::OpenTileSubmenu(tile, TileSubcategory::FurnitureMenu(tile, sid)),
+                ));
+            }
             if let Some((tab_e, anc_name, anc_realm, turns)) = game.sim.nearby_spirit_tablet(tile) {
                 items.push(MenuItem::new(
                     format!("Offer incense at {anc_name}'s Tablet ({anc_realm}, {turns}t)"),
@@ -251,6 +292,18 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             }
             if let Some(stele_e) = nearby_stele_at(game, player.pos, tile) {
                 items.push(MenuItem::new("Ponder Sword-Scar Stele", MenuCommand::PonderStele(stele_e)));
+            }
+            if adj && let Some((sid, name, _)) = furniture_at(game, tile) {
+                items.push(MenuItem::new(
+                    format!("{name} ▸"),
+                    MenuCommand::OpenTileSubmenu(tile, TileSubcategory::FurnitureMenu(tile, sid)),
+                ));
+            }
+            if adj && let Some((node_e, name, hn)) = harvest_node_at(game, tile) {
+                items.push(MenuItem::new(
+                    format!("Harvest {name} ({} left)", hn.remaining),
+                    MenuCommand::HarvestNode(node_e),
+                ));
             }
             if let Some(arr_e) = nearby_sealing_array(game, player.pos, tile) {
                 items.push(MenuItem::new(
@@ -346,6 +399,18 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             }
             if let Some(stele_e) = nearby_stele_at(game, player.pos, tile) {
                 items.push(MenuItem::new("Ponder Sword-Scar Stele", MenuCommand::PonderStele(stele_e)));
+            }
+            if adj && let Some((sid, name, _)) = furniture_at(game, tile) {
+                items.push(MenuItem::new(
+                    format!("{name} ▸"),
+                    MenuCommand::OpenTileSubmenu(tile, TileSubcategory::FurnitureMenu(tile, sid)),
+                ));
+            }
+            if adj && let Some((node_e, name, hn)) = harvest_node_at(game, tile) {
+                items.push(MenuItem::new(
+                    format!("Harvest {name} ({} left)", hn.remaining),
+                    MenuCommand::HarvestNode(node_e),
+                ));
             }
             if let Some(arr_e) = nearby_sealing_array(game, player.pos, tile) {
                 items.push(MenuItem::new(
@@ -530,6 +595,7 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             }
             items.push(MenuItem::new("Explore (auto)", MenuCommand::Act(Action::Explore)));
             items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
+            items.push(MenuItem::new("Search nearby for secret trapdoors", MenuCommand::SearchTrapdoors));
             items.push(MenuItem::new("Wash at Spirit Spring / Water", MenuCommand::WashSpiritSpring));
             if let Some(p) = player {
                 if sim_core::persona_stats::is_foundation_or_higher(game.sim.world(), p) {
@@ -615,6 +681,8 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
         TileSubcategory::DongfuMenu(pos) => {
             use sim_core::components::BuildKind;
             items.push(MenuItem::new("Inspect Room Feng Shui & Land", MenuCommand::InspectFengShui(pos)));
+            items.push(MenuItem::new("Toggle Feng Shui Overlay (Shift+F)", MenuCommand::ToggleFengShuiOverlay));
+            items.push(MenuItem::new("Architect Mode: Floors/Windows ▸", MenuCommand::OpenArchitectMenu));
             let ppos = player.and_then(|p| views.iter().find(|v| v.entity == p).map(|v| v.pos));
             let walkable = game.sim.tile_map().get(pos).is_walkable();
             if !walkable && ppos.is_some_and(|pp| pp != pos) {
@@ -629,6 +697,54 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
                 }
             }
             items.push(MenuItem::new("Buy Land Deed (120c)", MenuCommand::BuyLandDeed));
+        }
+        TileSubcategory::FurnitureMenu(_pos, sid) => {
+            use sim_core::content::FurnitureCategory as FC;
+            use sim_core::furniture::FurnitureAction as FA;
+            if let Some((_, _name, pf)) = game.sim.world().iter_entities().find_map(|er| {
+                let s = er.get::<sim_core::components::StableId>()?;
+                if s.0 != sid {
+                    return None;
+                }
+                let pf = er.get::<sim_core::components::PlacedFurniture>()?.clone();
+                let dn = er.get::<sim_core::components::DisplayName>().map_or_else(|| pf.def_id.clone(), |d| d.0.clone());
+                Some((s.0, dn, pf))
+            }) {
+                let cat = game.sim.content().furniture.get(&pf.def_id).map(|d| d.category);
+                match cat {
+                    Some(FC::Door) => {
+                        let lbl = if pf.closed { "Open door" } else { "Close door" };
+                        items.push(MenuItem::new(lbl, MenuCommand::FurnitureAct(sid, FA::ToggleDoor)));
+                    }
+                    Some(FC::Storage) => {
+                        items.push(MenuItem::new("Open / loot container", MenuCommand::FurnitureAct(sid, FA::OpenChest)));
+                        if pf.trap.is_some() && pf.trap_armed {
+                            items.push(MenuItem::new("Disarm chest trap", MenuCommand::FurnitureAct(sid, FA::DisarmTrap)));
+                        } else if pf.trap.is_none() {
+                            items.push(MenuItem::new("Rig needle trap", MenuCommand::FurnitureAct(sid, FA::RigTrap)));
+                        }
+                    }
+                    Some(FC::Bed) => {
+                        items.push(MenuItem::new("Rest / sleep in bed", MenuCommand::FurnitureAct(sid, FA::RestBed)));
+                    }
+                    Some(FC::Bath) => {
+                        items.push(MenuItem::new("Soak in bathhouse tub", MenuCommand::FurnitureAct(sid, FA::SoakBath)));
+                    }
+                    Some(FC::Trapdoor) => {
+                        items.push(MenuItem::new("Descend through Secret Trapdoor", MenuCommand::FurnitureAct(sid, FA::EnterTrapdoor)));
+                    }
+                    Some(FC::Workstation) => {
+                        items.push(MenuItem::new("Open Crafting & Refining (r)", MenuCommand::OpenCrafting));
+                    }
+                    _ => {}
+                }
+                if pf.owner_faction.is_some() {
+                    items.push(MenuItem::new("Claim with Furniture Ticket", MenuCommand::FurnitureAct(sid, FA::ClaimWithTicket)));
+                    items.push(MenuItem::new("Steal / Smash Furniture (-Karma)", MenuCommand::FurnitureAct(sid, FA::StealOrSmash)));
+                } else {
+                    items.push(MenuItem::new("Reclaim / Smash Furniture", MenuCommand::FurnitureAct(sid, FA::StealOrSmash)));
+                }
+            }
         }
         TileSubcategory::ImpostorMenu(target) => {
             use sim_core::duels::ImpostorAction as I;
@@ -1113,12 +1229,19 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             Err(e) => ui.info = vec![format!("Succession failed: {e}")],
         },
         MenuCommand::OpenCrafting => {
-            let recipes = game.sim.craft_recipes();
+            let mut recipes = game.sim.craft_recipes();
+            recipes.sort_by_key(|r| (!r.ready, r.discipline.clone(), r.name.clone()));
             let mut entries: Vec<MenuItem> = recipes
                 .into_iter()
                 .map(|r| match r.blocked_reason {
-                    None => MenuItem::new(format!("[{}] {} ({})", r.discipline, r.name, r.summary), MenuCommand::Act(Action::Craft(r.index))),
-                    Some(why) => MenuItem::new(format!("[{}] {} — {why}", r.discipline, r.name), MenuCommand::Close),
+                    None => MenuItem::new(
+                        short_label(&format!("[{}] {} ({})", r.discipline, r.name, r.summary), 54),
+                        MenuCommand::Act(Action::Craft(r.index)),
+                    ),
+                    Some(why) => MenuItem::new(
+                        short_label(&format!("[{}] {} — {why}", r.discipline, r.name), 54),
+                        MenuCommand::Close,
+                    ),
                 })
                 .collect();
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
@@ -2473,6 +2596,111 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         },
         MenuCommand::GhostPhase(dir) => match game.sim.species_phase_step(dir) {
             Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::FurnitureAct(sid, act) => match game.sim.furniture_action(sid, act) {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::HarvestNode(node) => match game.sim.harvest_node(node) {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::SearchTrapdoors => match game.sim.search_nearby_secrets() {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ToggleFengShuiOverlay => {
+            ui.feng_shui_overlay = !ui.feng_shui_overlay;
+            game.revision += 1;
+            let state = if ui.feng_shui_overlay {
+                let rooms = game.sim.inspect_feng_shui_rooms();
+                let cur = game.sim.player_pos().map(|p| game.sim.feng_shui_at(p));
+                let cur_note = cur.map_or_else(String::new, |r| {
+                    format!(" Here: {} [{} {:+}]", r.room_role.label(), r.grade.short_label(), r.score)
+                });
+                format!("Feng Shui Room Overlay ON ({} enclosed room(s)).{cur_note}", rooms.len())
+            } else {
+                "Feng Shui Room Overlay OFF.".to_string()
+            };
+            ui.info = vec![state];
+        }
+        MenuCommand::OpenArchitectMenu => {
+            let Some(ppos) = game.sim.player_pos() else { return };
+            let cur_tile = game.sim.tile_map().get(ppos);
+            let adj_water = sim_core::Direction::ALL
+                .into_iter()
+                .map(|d| ppos.step(d))
+                .find(|p| game.sim.tile_map().get(*p).is_water());
+            let adj_empty = sim_core::Direction::ALL
+                .into_iter()
+                .map(|d| ppos.step(d))
+                .find(|p| game.sim.tile_map().is_walkable(*p) && !game.sim.tile_map().get(*p).is_water());
+            let mut entries = vec![
+                MenuItem::new("Toggle Feng Shui Overlay (Shift+F)", MenuCommand::ToggleFengShuiOverlay),
+                MenuItem::new("Lay Wood Floor here (1x Timber Plank)", MenuCommand::ArchitectFloor(ppos, sim_core::Tile::WoodFloor)),
+                MenuItem::new("Lay Flagstone Road here (1x Cut Stone)", MenuCommand::ArchitectFloor(ppos, sim_core::Tile::PavedRoad)),
+                MenuItem::new("Lay Jade Chamber Tile here (1x Jade Slab)", MenuCommand::ArchitectFloor(ppos, sim_core::Tile::JadeFloor)),
+            ];
+            if let Some(wpos) = adj_water {
+                entries.push(MenuItem::new("Build Timber Bridge (2x Timber Plank)", MenuCommand::ArchitectFloor(wpos, sim_core::Tile::Bridge)));
+            }
+            if let Some(epos) = adj_empty {
+                entries.push(MenuItem::new("Build Lattice Window East/Adj (1x Plank)", MenuCommand::ArchitectWall(epos, true)));
+                entries.push(MenuItem::new("Build Stone/Wood Wall Adj (1x Block/Plank)", MenuCommand::ArchitectWall(epos, false)));
+                if let Some(player) = game.sim.player()
+                    && let Some(inv) = game.sim.inventory(player)
+                {
+                    for it in inv.carried {
+                        if let Some(inst) = game.sim.world().get::<sim_core::components::ItemInstance>(it.entity)
+                            && inst.furniture_def.is_some()
+                        {
+                            entries.push(MenuItem::new(
+                                short_label(&format!("Place {}", it.display_name), 54),
+                                MenuCommand::PlaceFurnitureKit(it.entity, epos),
+                            ));
+                        }
+                    }
+                }
+            }
+            let _ = cur_tile;
+            entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+            ui.menu = Some(ContextMenu::new(Some(ppos), None, entries));
+        }
+        MenuCommand::ArchitectFloor(pos, tile) => match game.sim.lay_architect_floor(pos, tile) {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ArchitectWall(pos, is_window) => match game.sim.build_architect_wall(pos, is_window) {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::PlaceFurnitureKit(kit, pos) => match game.sim.place_furniture_kit(kit, pos) {
+            Ok(msg) => {
+                game.generation += 1;
                 game.revision += 1;
                 ui.reset_with_info(vec![msg]);
             }

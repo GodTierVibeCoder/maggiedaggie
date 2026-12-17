@@ -18,6 +18,7 @@ var overlay_layer: MapOverlayLayer
 
 var index_textures := {}  # "key|tags" -> ImageTexture (or null)
 var ow_terrain_textures := {}  # 10..19 -> Texture2D
+var arch_tile_textures := {}  # 20..27 -> Texture2D
 var floor_tex: Texture2D
 var wall_tex: Texture2D
 var stairs_down_tex: Texture2D
@@ -143,6 +144,19 @@ func update_biome_textures(biome: String) -> void:
 	}
 	for code in ow_keys:
 		ow_terrain_textures[code] = _load_index_sprite(ow_keys[code])
+	arch_tile_textures.clear()
+	var arch_keys := {
+		20: "tile_window",
+		21: "tile_paved_road",
+		22: "tile_wood_floor",
+		23: "tile_jade_floor",
+		24: "tile_bridge",
+		25: "tile_canal_water",
+		26: "tile_swift_river",
+		27: "tile_hot_spring",
+	}
+	for code in arch_keys:
+		arch_tile_textures[code] = _load_index_sprite(arch_keys[code])
 
 
 func update_world_data() -> void:
@@ -258,16 +272,34 @@ func _draw_terrain_fallback(canvas: CanvasItem) -> void:
 				continue
 			if code >= 10 and code <= 19 and ow_terrain_textures.has(code) and ow_terrain_textures[code] != null:
 				continue
+			if code >= 20 and code <= 27 and arch_tile_textures.has(code) and arch_tile_textures[code] != null:
+				continue
 			var is_wall := code == 2
-			if (is_wall and has_wall_tex) or (not is_wall and has_floor_tex):
+			if (is_wall and has_wall_tex) or (code == 1 and has_floor_tex):
 				continue
 			var seen := visible_cells[i] == 1
 			var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
 			var col: Color
 			if not seen:
-				col = c_wdim if is_wall else c_dim
+				col = c_wdim if (is_wall or code == 20) else c_dim
 			elif is_wall:
 				col = c_wall
+			elif code == 20:
+				col = theme.slot_color(30).lerp(c_wall, 0.55)
+			elif code == 21:
+				col = theme.slot_color(10)
+			elif code == 22:
+				col = theme.slot_color(13)
+			elif code == 23:
+				col = theme.slot_color(19)
+			elif code == 24:
+				col = theme.slot_color(28)
+			elif code == 25:
+				col = theme.slot_color(30).darkened(0.25)
+			elif code == 26:
+				col = theme.slot_color(30)
+			elif code == 27:
+				col = theme.slot_color(22)
 			elif (x * 7 + y * 13 + x * y) % 9 == 0:
 				col = c_floor_alt
 			else:
@@ -296,6 +328,11 @@ func _draw_sprites(canvas: CanvasItem) -> void:
 				var otex: Texture2D = ow_terrain_textures.get(code)
 				if otex != null:
 					canvas.draw_texture_rect(otex, rect, false, mod)
+					continue
+			if code >= 20 and code <= 27:
+				var atex: Texture2D = arch_tile_textures.get(code)
+				if atex != null:
+					canvas.draw_texture_rect(atex, rect, false, mod)
 					continue
 			if code == 2:
 				if wall_tex != null:
@@ -385,16 +422,16 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 			if code == 0:
 				continue
 			var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
-			if code == 2:
-				if y > 0 and tiles[(y - 1) * map_size.x + x] != 2:
+			if code == 2 or code == 20:
+				if y > 0 and tiles[(y - 1) * map_size.x + x] != 2 and tiles[(y - 1) * map_size.x + x] != 20:
 					canvas.draw_rect(Rect2(rect.position.x, rect.position.y, TILE, 2.0), Color(0.82, 0.88, 0.92, 0.20), true)
 				if y + 1 < map_size.y:
 					var si := (y + 1) * map_size.x + x
-					if tiles[si] != 0 and tiles[si] != 2:
+					if tiles[si] != 0 and tiles[si] != 2 and tiles[si] != 20:
 						canvas.draw_rect(Rect2(x * TILE, (y + 1) * TILE, TILE, 10.0), Color(0.0, 0.0, 0.0, 0.30), true)
 				if x + 1 < map_size.x:
 					var ei := y * map_size.x + x + 1
-					if tiles[ei] != 0 and tiles[ei] != 2:
+					if tiles[ei] != 0 and tiles[ei] != 2 and tiles[ei] != 20:
 						canvas.draw_rect(Rect2((x + 1) * TILE, y * TILE, 6.0, TILE), Color(0.0, 0.0, 0.0, 0.16), true)
 			elif code == 1 and ((x * 11 + y * 17) % 13 == 0):
 				canvas.draw_rect(rect, Color(0.0, 0.0, 0.0, 0.06), true)

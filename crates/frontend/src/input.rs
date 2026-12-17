@@ -23,7 +23,7 @@ pub enum Key {
     Kp1, Kp2, Kp3, Kp4, Kp5, Kp6, Kp7, Kp8, Kp9,
     Period, Comma, Slash, Space, Enter, Escape, Tab,
     PageUp, PageDown, BracketLeft, BracketRight,
-    F1, F2, F3, F5, F6, F7, F8,
+    F1, F2, F3, F5, F6, F7, F8, F9,
 }
 
 impl Key {
@@ -165,6 +165,43 @@ impl Frontend {
 
     pub fn drain_audio_cues(&mut self) -> Vec<&'static str> {
         self.audio_cues.drain(..).collect()
+    }
+
+    /// Overlay tiles (ground FX, active formations, plus toggleable V4.4 Feng Shui room aura tint/banners).
+    pub fn overlay_views(&self) -> Vec<sim_core::sim::OverlayCellView> {
+        let mut out = self.game.sim.overlay_views();
+        if self.ui.feng_shui_overlay {
+            use sim_core::dongfu::FengShuiGrade;
+            for r in self.game.sim.inspect_feng_shui_rooms() {
+                let clash = r.report.element_clash || r.report.scorching_wood_clash || r.report.molten_slag_clash;
+                let (glyph, pal) = match (r.report.grade, clash) {
+                    (_, true) | (FengShuiGrade::BalefulYinLair, _) => ('!', 27u8),
+                    (FengShuiGrade::SupremeGrottoHeaven, false) => ('*', 29u8),
+                    (FengShuiGrade::AuspiciousAbode, false) => ('+', 20u8),
+                    (FengShuiGrade::BalancedChamber, false) => ('o', 22u8),
+                };
+                let label = format!("Feng Shui: {} ({})", r.report.room_role.label(), r.report.grade.label());
+                for c in r.cells {
+                    let banner = (c == r.center).then(|| {
+                        format!(
+                            "{} [{} {:+}]",
+                            r.report.room_role.label(),
+                            r.report.grade.short_label(),
+                            r.report.score
+                        )
+                    });
+                    out.push(sim_core::sim::OverlayCellView {
+                        pos: c,
+                        glyph,
+                        palette_index: pal,
+                        label: label.clone(),
+                        sprite: None,
+                        banner,
+                    });
+                }
+            }
+        }
+        out
     }
 
     fn record_turn_cues(&mut self, prev_pos: Option<GridPos>) {
@@ -698,12 +735,16 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenChronicles);
                 } else if key == Key::F8 {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenNemesisBoard);
+                } else if key == Key::F9 {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenArchitectMenu);
                 } else if key == Key::BracketRight {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenHeavenlyCourtMenu);
                 } else if key == Key::BracketLeft {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenModReport);
                 } else if shift && key == Key::Slash {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenControls);
+                } else if shift && key == Key::F {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::ToggleFengShuiOverlay);
                 } else if key == Key::F
                     && let Some(player) = self.game.sim.player()
                 {
@@ -1146,6 +1187,13 @@ impl Frontend {
             }
             "load" => {
                 execute(&mut self.game, &mut self.ui, MenuCommand::Load);
+            }
+            "feng_shui_overlay" => {
+                execute(&mut self.game, &mut self.ui, MenuCommand::ToggleFengShuiOverlay);
+            }
+            "architect" => {
+                self.ui.mode = InputMode::Normal;
+                execute(&mut self.game, &mut self.ui, MenuCommand::OpenArchitectMenu);
             }
             "profile_probe" => {
                 if let InputMode::Profile(who) = cur_mode

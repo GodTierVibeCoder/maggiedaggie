@@ -31,6 +31,14 @@ mod tile_code {
     pub const WALL: u8 = 2;
     pub const STAIRS_DOWN: u8 = 3;
     pub const STAIRS_UP: u8 = 4;
+    pub const WINDOW: u8 = 20;
+    pub const PAVED_ROAD: u8 = 21;
+    pub const WOOD_FLOOR: u8 = 22;
+    pub const JADE_FLOOR: u8 = 23;
+    pub const BRIDGE: u8 = 24;
+    pub const CANAL_WATER: u8 = 25;
+    pub const SWIFT_RIVER: u8 = 26;
+    pub const HOT_SPRING: u8 = 27;
 }
 
 struct PreloadedMods {
@@ -138,6 +146,7 @@ fn map_godot_key(code: i64) -> Option<FeKey> {
         GKey::F6 => FeKey::F6,
         GKey::F7 => FeKey::F7,
         GKey::F8 => FeKey::F8,
+        GKey::F9 => FeKey::F9,
         _ => return None,
     })
 }
@@ -286,6 +295,30 @@ fn spec_from_dict(spec: &Dictionary) -> CharacterSpec {
         Some(PortraitOverride { slot_parts, skin, hair, eyes, eyes_right, cloth })
     };
 
+    let clan_s = dict_str(spec, "clan_name");
+    let clan_name = (!clan_s.trim().is_empty()).then(|| clan_s.trim().to_string());
+    let mut custom_family = Vec::new();
+    if let Some(arr) = spec.get("custom_family").and_then(|v| v.try_to::<Array<Dictionary>>().ok()) {
+        for item in arr.iter_shared() {
+            let sex_m = if dict_str(&item, "sex").eq_ignore_ascii_case("male") {
+                sim_core::components::Sex::Male
+            } else {
+                sim_core::components::Sex::Female
+            };
+            let sr = dict_str(&item, "spirit_root");
+            let spirit_root_m = (!sr.trim().is_empty() && sr != "random").then(|| sr.trim().to_string());
+            custom_family.push(sim_core::CustomFamilyMemberSpec {
+                name: dict_str(&item, "name"),
+                sex: sex_m,
+                age: dict_i64(&item, "age", 20).clamp(12, 120) as u32,
+                relation: sim_core::CustomFamilyRelation::from_id(&dict_str(&item, "relation")),
+                spirit_root: spirit_root_m,
+                obsessive: dict_bool(&item, "obsessive", false),
+                placement: sim_core::FamilyStartPlacement::from_id(&dict_str(&item, "placement")),
+            });
+        }
+    }
+
     CharacterSpec {
         name: (!name_s.trim().is_empty()).then(|| name_s.trim().to_string()),
         sex,
@@ -301,6 +334,8 @@ fn spec_from_dict(spec: &Dictionary) -> CharacterSpec {
         persona_override: None,
         unbound_sandbox,
         tutorial,
+        clan_name,
+        custom_family,
     }
 }
 
@@ -761,8 +796,16 @@ impl XianluSim {
                 } else {
                     match map.get(pos) {
                         Tile::Wall => [72, 82, 98, 255],
+                        Tile::Window => [138, 178, 198, 255],
                         Tile::StairsDown => [212, 168, 72, 255],
                         Tile::StairsUp => [116, 212, 192, 255],
+                        Tile::PavedRoad => [64, 68, 76, 255],
+                        Tile::WoodFloor => [88, 62, 42, 255],
+                        Tile::JadeFloor => [52, 108, 92, 255],
+                        Tile::Bridge => [148, 114, 72, 255],
+                        Tile::CanalWater => [44, 112, 134, 255],
+                        Tile::SwiftRiver => [54, 146, 182, 255],
+                        Tile::HotSpring => [112, 198, 192, 255],
                         Tile::Floor => [28, 36, 48, 255],
                     }
                 };
@@ -1046,7 +1089,15 @@ impl XianluSim {
                         Tile::Wall => tile_code::WALL,
                         Tile::StairsDown => tile_code::STAIRS_DOWN,
                         Tile::StairsUp => tile_code::STAIRS_UP,
-                        _ => tile_code::FLOOR,
+                        Tile::Window => tile_code::WINDOW,
+                        Tile::PavedRoad => tile_code::PAVED_ROAD,
+                        Tile::WoodFloor => tile_code::WOOD_FLOOR,
+                        Tile::JadeFloor => tile_code::JADE_FLOOR,
+                        Tile::Bridge => tile_code::BRIDGE,
+                        Tile::CanalWater => tile_code::CANAL_WATER,
+                        Tile::SwiftRiver => tile_code::SWIFT_RIVER,
+                        Tile::HotSpring => tile_code::HOT_SPRING,
+                        Tile::Floor => tile_code::FLOOR,
                     }
                 });
             }
@@ -1099,7 +1150,7 @@ impl XianluSim {
     fn overlays(&self) -> Array<Dictionary> {
         let mut out = Array::new();
         let Some(fe) = self.fe.as_ref() else { return out };
-        for o in fe.game.sim.overlay_views() {
+        for o in fe.overlay_views() {
             let mut d = Dictionary::new();
             d.set("x", o.pos.x);
             d.set("y", o.pos.y);
@@ -1841,6 +1892,39 @@ impl XianluSim {
     fn weaver_encyclopedia(&self, category: i32) -> PackedStringArray {
         let mut out = PackedStringArray::new();
         let Some(wv) = self.weaver.as_ref() else { return out };
+        if category == 5 {
+            out.push(&format!(
+                "Geography, Climate Provinces & Generated Settlements ({}x{} Continent, {} Sites):",
+                wv.grid.width(),
+                wv.grid.height(),
+                wv.sites.len()
+            ));
+            for prov in sim_core::worldgen::ClimateProvince::ALL {
+                let cnt = wv
+                    .sites
+                    .iter()
+                    .filter(|s| wv.grid.province_at(s.x, s.y) == prov)
+                    .count();
+                out.push(&format!("  {} — {} site(s) · {}", prov.name(), cnt, prov.weather_hazard_note()));
+            }
+            out.push("");
+            out.push("Discovered Settlements, Sects & Ruins:");
+            let mut sorted_sites: Vec<&sim_core::world_sim::OverworldSite> = wv.sites.iter().collect();
+            sorted_sites.sort_by_key(|s| (s.id, s.x, s.y));
+            for s in sorted_sites.into_iter().take(24) {
+                let prov = wv.grid.province_at(s.x, s.y);
+                out.push(&format!(
+                    "  [{},{}] {} — {:?} ({} · Faction: {})",
+                    s.x,
+                    s.y,
+                    s.name,
+                    s.kind,
+                    prov.name(),
+                    s.faction
+                ));
+            }
+            return out;
+        }
         for (line, _) in wv.ledger.encyclopedia_lines(category.max(0) as usize) {
             out.push(&line);
         }
