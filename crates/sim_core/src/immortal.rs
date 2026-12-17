@@ -362,13 +362,16 @@ fn build_world_state_for_plane(seed: u64, world_id: &str, reg: &ContentRegistry)
                 faction,
                 biome_id: b.id.clone(),
                 realm_biome: realm_b,
-                x: ((idx * 3 + 1) % 9) as i32,
-                y: ((idx * 2 + 1) % 5) as i32,
+                x: 20 + ((idx * 12) % 40) as i32,
+                y: 15 + ((idx * 8) % 20) as i32,
                 danger: if kind == SiteKind::SecretRealm { 8 } else { 4 },
                 prosperity: 100,
                 cleared: false,
                 active_event: None,
                 snapshot: None,
+                discovered: true,
+                procedural_tag: None,
+                gate_rung_cleared: 0,
             });
         }
     }
@@ -413,6 +416,7 @@ fn build_world_state_for_plane(seed: u64, world_id: &str, reg: &ContentRegistry)
         }],
         legends: Vec::new(),
         pending_heavenfall_site: None,
+        ..WorldState::default()
     }
 }
 

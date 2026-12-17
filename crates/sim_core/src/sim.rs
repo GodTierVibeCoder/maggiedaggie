@@ -377,6 +377,7 @@ impl Simulation {
                 tick_settlement_gossip,
                 crate::surfaces::tick_surfaces_and_tribulation,
                 crate::crafts::tick_crafts,
+                crate::dongfu::tick_dongfu,
                 crate::sect::tick_sect,
                 crate::world_sim::tick_world_sim,
                 crate::immortal::tick_immortal,
@@ -1117,14 +1118,19 @@ impl Simulation {
                 }
             }
 
+            let prev_player_pos = is_player.then(|| self.world.get::<GridPos>(actor).copied()).flatten();
             self.world.resource_mut::<CurrentActor>().0 = Some(actor);
             self.turn_schedule.run(&mut self.world);
             self.world.resource_mut::<CurrentActor>().0 = None;
             if let Some((traveller, delta)) = self.world.resource_mut::<dungeon::PendingFloorChange>().0.take() {
-                self.change_floor(traveller, delta);
+                if delta > 0 && self.in_overworld_map() {
+                    let _ = self.enter_local_tile();
+                } else {
+                    self.change_floor(traveller, delta);
+                }
             }
-            if let Some((dx, dy, from_pos)) = self.world.resource_mut::<crate::world_sim::PendingOverlandStep>().0.take() {
-                match self.step_overland(dx, dy, Some(from_pos), false) {
+            if let Some((dx, dy, _from_pos)) = self.world.resource_mut::<crate::world_sim::PendingOverlandStep>().0.take() {
+                match self.enter_overworld_with_step(dx, dy, false) {
                     Ok(_) => self.world.resource_mut::<TurnOutcome>().spent = true,
                     Err(msg) => {
                         let tick = self.world.resource::<GameTime>().ticks;
@@ -1147,6 +1153,15 @@ impl Simulation {
                 && let Some(mut energy) = self.world.get_mut::<Energy>(actor)
             {
                 energy.current = energy.current.saturating_sub(ACTION_COST);
+            }
+            if is_player {
+                if self.in_overworld_map() {
+                    if let Some(ppos) = prev_player_pos {
+                        crate::overworld_map::on_overworld_player_turn(self, ppos, spent);
+                    }
+                } else if spent {
+                    let _ = crate::duels::maybe_trigger_sore_loser_ambush(self);
+                }
             }
             // An auto-mode turn that spent no time would repeat forever: end every auto-mode
             // and hand control back.
@@ -1318,7 +1333,21 @@ impl Simulation {
                 });
             }
         }
-        if self.current_floor() == 0 && self.world_state().overland_active && !self.world_state().sites.is_empty() {
+        if self.in_overworld_map() {
+            for s in &self.world_state().sites {
+                if s.discovered {
+                    let pos = GridPos::new(s.x, s.y);
+                    if vision.is_explored(pos) {
+                        out.push(OverlayCellView {
+                            pos,
+                            glyph: s.kind.symbol(),
+                            palette_index: 29,
+                            label: s.name.clone(),
+                        });
+                    }
+                }
+            }
+        } else if self.current_floor() == 0 && self.world_state().overland_active && !self.world_state().sites.is_empty() {
             let (w, h) = (self.tile_map().width(), self.tile_map().height());
             for (x, y, glyph) in [(w / 2, 0, '^'), (w / 2, h - 1, 'v'), (0, h / 2, '<'), (w - 1, h / 2, '>')] {
                 let pos = GridPos::new(x, y);
@@ -1343,6 +1372,15 @@ impl Simulation {
             return String::new();
         }
         let mut parts: Vec<String> = Vec::new();
+        if self.in_overworld_map() {
+            let ws = self.world_state();
+            if !ws.grid.is_empty() {
+                parts.push(ws.grid.get(pos.x, pos.y).label().to_string());
+            }
+            if let Some(s) = ws.site_at(pos.x, pos.y).filter(|s| s.discovered) {
+                parts.push(format!("{} ({}) — press > to enter", s.name, s.kind.label()));
+            }
+        }
         if self.is_visible(pos) {
             let cursor_e = self.commander_cursor();
             let player_faction = self.player().and_then(|p| self.world.get::<Faction>(p).cloned());
@@ -1486,6 +1524,15 @@ impl Simulation {
             return vec![format!("{tile_label} ({biome_name}) — remembered; you can't see it right now.")];
         }
         let mut lines = vec![format!("{tile_label} ({biome_name})")];
+        if self.in_overworld_map() {
+            let ws = self.world_state();
+            if !ws.grid.is_empty() {
+                lines.push(format!("Overworld terrain: {}", ws.grid.get(pos.x, pos.y).label()));
+            }
+            if let Some(s) = ws.site_at(pos.x, pos.y).filter(|s| s.discovered) {
+                lines.push(format!("Site: {} ({}) — press > to enter", s.name, s.kind.label()));
+            }
+        }
         if let Some((_, _, dir_word, dest)) = self.border_overland_exit(pos) {
             lines.push(format!("Overland border {dir_word}: leads to {dest} (walk into border edge to cross)"));
         }

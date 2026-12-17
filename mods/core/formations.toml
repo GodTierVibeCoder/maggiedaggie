@@ -93,3 +93,13 @@ element = "metal"
 radius = 3
 power = 35
 palette_index = 28
+
+[[formation]]
+id = "hermit_illusion_veil"
+name = "Cloud-Mist Hermit Illusion Array"
+description = "Refracts spiritual aura across 6 tiles, hiding unauthorized cave-abodes from sect and village tax patrols."
+kind = "illusion_veil"
+element = "water"
+radius = 6
+power = 12
+palette_index = 31

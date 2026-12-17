@@ -251,4 +251,39 @@
         assert!(all_lines.iter().any(|l| l.contains("Sword Martial Strike")));
     }
 
+    #[test]
+    fn v2_7_overworld_dongfu_and_arena_menus_render_cleanly() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 42, None, false, false, false).unwrap();
+
+        // Self root menu keeps <= 8 rows and opens Dongfu Build & Feng Shui submenu cleanly.
+        let ppos = fe.game.sim.player_pos().unwrap();
+        fe.handle_mouse_click(false, (480.0, 320.0), (ppos.x, ppos.y), (1280.0, 720.0));
+        let self_root = fe.menu_snapshot().unwrap();
+        assert!(self_root.rows.len() <= 8, "self root menu too cluttered: {:?}", self_root.rows);
+        assert!(self_root.rows.iter().any(|(l, _)| l.contains("Dongfu Build & Feng Shui ▸")));
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenTileSubmenu(ppos, TileSubcategory::DongfuMenu(ppos)));
+        let df_menu = fe.menu_snapshot().unwrap();
+        for (row, _) in &df_menu.rows {
+            assert!(row.chars().count() <= 58, "dongfu menu row too long: {row}");
+        }
+        fe.handle_key(Key::Escape, false);
+
+        // Tab enters the live 80x50 Overworld and updates HUD tag; > returns cleanly.
+        fe.handle_key(Key::Tab, false);
+        assert!(fe.game.sim.in_overworld_map());
+        let hud = build_hud(&mut fe.game, &fe.ui);
+        assert!(hud.status.contains("[OVERWORLD 80x50]"), "HUD missing overworld badge: {}", hud.status);
+
+        // Chronicles modal renders the 25x13 regional minimap & estate summary cleanly.
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenChronicles);
+        let chron = build_modal(&mut fe.game, PanelKind::Chronicles);
+        assert!(chron.lines.iter().any(|(l, _)| l.contains("Regional Minimap (25x13")));
+        fe.ui.mode = InputMode::Normal;
+
+        // Pressing '>' (`Shift+.`) in Overworld steps down into the local parcel.
+        fe.handle_key(Key::Period, true);
+        assert!(!fe.game.sim.in_overworld_map());
+    }
+
 

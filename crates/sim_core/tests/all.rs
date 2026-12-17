@@ -58,6 +58,8 @@ mod v2_5_nemesis;
 mod v2_5_full;
 #[path = "suite/v2_6_skills_dao_seals.rs"]
 mod v2_6_skills_dao_seals;
+#[path = "suite/v2_7_overworld_dongfu_duels.rs"]
+mod v2_7_overworld_dongfu_duels;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

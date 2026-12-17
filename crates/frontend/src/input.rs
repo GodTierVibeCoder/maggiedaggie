@@ -418,7 +418,13 @@ impl Frontend {
             }
             InputMode::Normal => {
                 if shift && key == Key::Period {
-                    execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Descend));
+                    if self.game.sim.in_overworld_map() {
+                        execute(&mut self.game, &mut self.ui, MenuCommand::EnterLocalTile);
+                    } else {
+                        execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Descend));
+                    }
+                } else if key == Key::Enter && self.game.sim.in_overworld_map() {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::EnterLocalTile);
                 } else if shift && key == Key::Comma {
                     execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Ascend));
                 } else if let Some(dir) = dir {
@@ -444,7 +450,11 @@ impl Frontend {
                 } else if key == Key::T {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenFamilyTree);
                 } else if key == Key::Tab {
-                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenOverworld);
+                    if self.game.sim.in_overworld_map() || self.game.sim.current_floor() != 0 {
+                        execute(&mut self.game, &mut self.ui, MenuCommand::OpenOverworld);
+                    } else {
+                        execute(&mut self.game, &mut self.ui, MenuCommand::EnterOverworld);
+                    }
                 } else if key == Key::F6 {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenSectMenu);
                 } else if key == Key::F7 {
@@ -757,7 +767,11 @@ impl Frontend {
             }
             "overworld" => {
                 self.ui.mode = InputMode::Normal;
-                execute(&mut self.game, &mut self.ui, MenuCommand::OpenOverworld);
+                if self.game.sim.in_overworld_map() || self.game.sim.current_floor() != 0 {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenOverworld);
+                } else {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::EnterOverworld);
+                }
             }
             "sect" => {
                 self.ui.mode = InputMode::Normal;

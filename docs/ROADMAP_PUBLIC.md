@@ -4,15 +4,20 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Playable Right Now (Alpha V2.6)
+## Playable Right Now (Alpha V2.7)
 
+- **Live 80×50 Overworld, Sword-Flight & Constrained Worldgen (New in V2.7)**:
+  - **Walkable & Flyable 80×50 Overworld (`Tab` / `>`)**: Step off a map edge or press `Tab` to traverse an interactive `80×50` regional map with Foundation+ Sword-Flight across high peaks and wide rivers, click-to-march, roving merchant caravans/patrols/bandits/Nemeses, and tactical road ambushes.
+  - **Constrained Procedural Worldgen**: Data-driven `[[site_anchor]]` landmarks connected by A* Imperial Roads plus ~20 procedural caves, tombs, herb valleys, dragon veins, and ruins (half hidden until explored, sensed, or revealed by teahouse leads).
+  - **Freeform *Dongfu* ("Build Anywhere") & Feng Shui Geomancy**: Excavate cave walls (`Dig Wall`), build walls, doorways, pill furnaces, anvils, spirit wells, meditation daises, and herb plots anywhere; acquire legal *Crimson Land Deeds* or cloak hermit abodes behind *Illusion Arrays* vs. faction land patrols; tune Five-Element room Feng Shui (*Supreme Grotto-Heaven* through *Baleful Yin Lair*, *Scorching Wood* furnace hazards) and pass ancestral estates to heirs.
+  - **Mountain-Gate 1v1 Honor Challenges, 8-Fighter Tournaments & Teahouse Rumors**: Climb legal non-lethal 4-rung *Shanmen* sect honor ladders (with sore-loser masked elder ambushes), win 3-round tournament brackets, hear 3-tier distorted teahouse rumors revealing hidden sites, and confront swaggering `jianghu_impostor` frauds.
 - **Title Screen, Character Creation & Settings**: Customize portrait, sex, age, origin story, Spirit Root, personality traits, innate Physique, Wanderer vs. Sect Founder start, and Checkpoint vs. Permadeath.
 - **Tactical Turn-Based Exploration & Combat**:
   - 32-color biome palettes, pixel-art sprites & procedural synth SFX.
   - **Aimed Strikes & Limbs**: Target Arms, Legs, Head, or Lower Dantian; severe wounds cripple stats or sever limbs; smash foes through interior walls. Fit bronze/spirit-wood prosthetics or regrow limbs with high-grade rebirth elixirs.
   - **Skills & Branching Dao Arts**: Practical proficiencies plus combat-weighted Technique Mastery (`Initial -> Minor -> Major -> Perfect -> Dao`) with live XP gauges (`Skills & Arts` tab) and player-chosen branching Dao evolutions at Tier 4.
   - **6-Tab Status Window (`f`) & Aura Fog**: NPC stats, concealed motives (`33` personality traits with outer social masks), and secrets are masked behind Divine Sense / trust; earn trust, **Probe (`p`)**, or burn incense at a Spirit Tablet to pierce their veil.
-- **Unified Skills, Dao Technique Creation, Sealing Arrays, Possession & Wacky Deviations (New in V2.6)**:
+- **Unified Skills, Dao Technique Creation, Sealing Arrays, Possession & Wacky Deviations**:
   - **26 Core Skills & Procedural NPC Signature Arts**: Slow, earned skill awakening (`45–90` uses with midpoint hints), **Fortuitous Encounters (*Qiyu*)** at ancient Sword-Scar Steles, storms, ancestral tablets, and 1-HP survival, plus learning unique styles from NPCs via tuition, Friend/Spouse/Master bonds, captive extortion, or high Divine Sense combat observation.
   - **Create Your Own Martial Arts & Cultivation Scriptures**: Found original Martial Strikes, Qi Projections, Footwork Leaps, Recovery guards (Foundation+), and Cultivation Scriptures (Core Formation+) scaled by Dao comprehension—including playable flawed drafts revisable later and transcribable onto **Jade-Slip Manuals**.
   - **Sealing Arrays, Ancient Sealed Beings, *Duoshe*, "Grandpa-in-a-Ring" & Sentient Pills**: Deploy Spirit-Stone powered Sealing Arrays to trap and suppress foes or siphon prisoner Qi; parley with Ancient Sealed Cultivators in ruins; commune with antique soul-housing rings (1-HP bailouts vs. Soul-Sea erosion duels); jump vessels via Nascent Soul *Duoshe* possession; snatch fleeing top-grade **Sentient Elixirs** and survive wacky Qi-deviation mishaps.
@@ -37,11 +42,7 @@ Welcome! This roadmap shows what is **playable in this Early Alpha build** and w
 
 ---
 
-## Planned Upcoming Updates (V2.7 – V2.9)
-
-### V2.7 — Multi-Region 80×50 Overworld, Freeform *Dongfu*, Feng Shui & Gate Challenges
-- Walkable/flyable **Multi-Region 80×50 Overworld**, distance-constrained procedural worldgen + roving caravans/Nemeses, and building hermit caves & workshops **anywhere** with Land Deeds, Illusion Arrays, and **Feng Shui Geomancy**.
-- **Mountain-Gate 1v1 Honor Challenges**, playable tournament brackets, and wildly exaggerated teahouse rumors.
+## Planned Upcoming Updates (V2.8 – V2.9)
 
 ### V2.8 — Playable Non-Human Origins, Point-Buy Scenarios & Tutorial
 - Asymmetric non-human starts (**Spirit Beast**, **Sword/Treasure Spirit**, **Yin Ghost / Jiangshi**, **Plant Spirit**, **Bronze Automaton**) plus deep Point-Buy Creator & optional **Willow Ford Tutorial Scenario**.

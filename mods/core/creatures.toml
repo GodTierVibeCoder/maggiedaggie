@@ -553,3 +553,73 @@ techniques = ["sword_qi", "cloud_step"]
 equipment = [{ item = "spirit_iron_jian" }, { item = "padded_robe" }]
 inventory = [{ item = "mid_spirit_stone" }, { item = "ancient_soul_ring", chance = 35 }]
 insight = 45
+
+[[creature]]
+id = "roving_caravan"
+name = "emerald spirit caravan"
+sprite = "roving_caravan"
+description = "A lacquered spirit-ox merchant wagon hauling medicinal herbs, spirit stones, and regional land deeds across roads."
+glyph = "C"
+palette_index = 29
+max_hp = 38
+speed = 95
+damage = [2, 5]
+accuracy = 75
+sight_radius = 9
+faction = "emerald_market"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [24, 55]
+carry_capacity = 70.0
+realm = "qi_condensation"
+inventory = [{ item = "land_deed", chance = 80 }, { item = "minor_healing_pill", chance = 80 }, { item = "spirit_stone", chance = 75 }]
+insight = 4
+
+[[creature]]
+id = "jianghu_impostor"
+name = "swaggering Jianghu impostor"
+sprite = "jianghu_impostor"
+description = "A shameless loudmouth wearing flashy robes and claiming every exaggerated rumor of your exploits as their own."
+glyph = "I"
+palette_index = 28
+max_hp = 20
+speed = 105
+damage = [2, 4]
+accuracy = 70
+sight_radius = 8
+faction = "jianghu"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [20, 42]
+carry_capacity = 30.0
+realm = "body_tempering"
+equipment = [{ item = "rusted_jian" }, { item = "padded_robe" }]
+inventory = [{ item = "copper_cash" }, { item = "spirit_stone", chance = 35 }]
+insight = 3
+
+[[creature]]
+id = "masked_elder_assassin"
+name = "masked sect shadow-assassin"
+sprite = "jackal_bandit"
+description = "A veiled assassin using suspiciously orthodox sword-qi, dispatched quietly by a humiliated elder."
+glyph = "a"
+palette_index = 26
+max_hp = 36
+speed = 115
+damage = [4, 8]
+accuracy = 85
+sight_radius = 10
+faction = "jianghu"
+ai = "hostile"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [28, 52]
+carry_capacity = 40.0
+realm = "foundation_establishment"
+method = "azure_cloud_sutra"
+techniques = ["sword_qi"]
+equipment = [{ item = "spirit_iron_jian" }, { item = "padded_robe" }]
+inventory = [{ item = "spirit_stone", chance = 85 }, { item = "blank_jade_slip", chance = 30 }]
+insight = 12

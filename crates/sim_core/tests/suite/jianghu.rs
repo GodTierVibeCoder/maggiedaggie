@@ -22,11 +22,15 @@ fn overworld_sites_and_factions_load_and_render_map() {
 
     let sim = Simulation::new(content(), WorldConfig { seed: 42, ..Default::default() }).unwrap();
     let ws = sim.world_state();
-    assert!(ws.sites.len() >= 6, "overworld should expose multiple destinations");
+    assert!(ws.sites.len() >= 18, "80x50 overworld should place anchored + procedural sites: {}", ws.sites.len());
+    assert_eq!(ws.sites[1].name, "Green Bamboo Market");
+    assert_eq!(ws.sites[2].name, "Azure Cloud Peaks");
+    assert!(ws.sites.iter().any(|s| s.discovered) && ws.sites.iter().any(|s| !s.discovered));
     assert!(ws.factions.len() >= 6);
     assert!(ws.npcs.len() >= 10, "background Jianghu cultivators seeded");
     let map = sim.overworld_ascii_map();
-    assert_eq!(map.len(), 5);
+    assert_eq!(map.len(), 50);
+    assert_eq!(map[0].chars().count(), 80);
     assert!(map.iter().any(|r| r.contains('@')));
 }
 
@@ -91,14 +95,14 @@ fn overland_edge_walking_crosses_wilderness_into_market_town_and_saves() {
     assert_eq!(sim_core::systems::TICKS_PER_DAY, 960);
     let mut sim = Simulation::new(content(), WorldConfig { seed: 42, ..Default::default() }).unwrap();
     sim.advance_until_input();
-    assert_eq!(sim.world_state().player_overworld_pos(), (1, 2));
+    let start_ow = sim.world_state().player_overworld_pos();
 
     // Stepping 300 turns still stays inside Day 1 under slower 960-tick days.
     sim.world_mut().resource_mut::<sim_core::systems::GameTime>().ticks = 300;
     assert_eq!(sim.time().day(), 1);
     sim.world_mut().resource_mut::<sim_core::systems::GameTime>().ticks = 0;
 
-    // Walk east off the village outer border (w - 2 -> w - 1) into overland wilderness [2,2].
+    // Walk east off the village outer border (w - 2 -> w - 1) onto the live 80x50 Overworld!
     let (w, h) = (sim.tile_map().width(), sim.tile_map().height());
     let player = sim.player().unwrap();
     *sim.world_mut().get_mut::<GridPos>(player).unwrap() = GridPos::new(w - 2, h / 2);
@@ -106,36 +110,21 @@ fn overland_edge_walking_crosses_wilderness_into_market_town_and_saves() {
     sim.submit(Action::Move(Direction::E));
     sim.advance_until_input();
 
-    assert_eq!(sim.world_state().player_overworld_pos(), (2, 2));
-    assert_eq!(sim.world_state().overworld_pos, Some((2, 2)));
-    assert!(sim.zone_name().contains("[2,2]"), "expected wilderness tile name, got {}", sim.zone_name());
-    let arrived_wilds = sim.player_pos().unwrap();
-    assert!(arrived_wilds.x <= 4, "expected western arrival in wilderness, got {arrived_wilds:?}");
-    assert!(sim.time().ticks >= 480, "half-day overland walk should advance ticks");
+    assert!(sim.in_overworld_map(), "walking off a surface border should enter the live 80x50 Overworld");
+    let stepped = sim.world_state().player_overworld_pos();
+    assert!(stepped.0 >= start_ow.0 && stepped.1 == start_ow.1);
 
-    // Walk east off wilderness [2,2] into Green Bamboo Market [3,2].
-    let (ww, wh) = (sim.tile_map().width(), sim.tile_map().height());
-    let player = sim.player().unwrap();
-    *sim.world_mut().get_mut::<GridPos>(player).unwrap() = GridPos::new(ww - 2, wh / 2);
-    sim.refresh_vision();
-    sim.submit(Action::Move(Direction::E));
-    sim.advance_until_input();
+    // Move onto Green Bamboo Market on the Overworld and enter (`>`) its local chunk.
+    let mkt = (sim.world_state().sites[1].x, sim.world_state().sites[1].y);
+    let p_ow = sim.player().unwrap();
+    *sim.world_mut().get_mut::<GridPos>(p_ow).unwrap() = GridPos::new(mkt.0, mkt.1);
+    sim.world_mut().resource_mut::<WorldState>().overworld_pos = Some(mkt);
+    sim.enter_local_tile().unwrap();
 
-    assert_eq!(sim.world_state().player_overworld_pos(), (3, 2));
+    assert!(!sim.in_overworld_map());
+    assert_eq!(sim.world_state().player_overworld_pos(), mkt);
     assert_eq!(sim.world_state().overworld_pos, None);
     assert_eq!(sim.zone_name(), "Green Bamboo Market");
-    let arrived_mkt = sim.player_pos().unwrap();
-    assert!(arrived_mkt.x <= 4, "expected western arrival at market town, got {arrived_mkt:?}");
-
-    // Walk back west into [2,2] wilderness and verify save/load preserves everything cleanly.
-    let (mw, mh) = (sim.tile_map().width(), sim.tile_map().height());
-    let player = sim.player().unwrap();
-    *sim.world_mut().get_mut::<GridPos>(player).unwrap() = GridPos::new(1, mh / 2);
-    sim.refresh_vision();
-    sim.submit(Action::Move(Direction::W));
-    sim.advance_until_input();
-    assert_eq!(sim.world_state().player_overworld_pos(), (2, 2));
-    assert!(sim.player_pos().unwrap().x >= mw - 5);
 
     let json = sim.save().to_json();
     let mut loaded = Simulation::load(content(), &SaveGame::from_json(&json).unwrap()).unwrap();
@@ -146,14 +135,14 @@ fn overland_edge_walking_crosses_wilderness_into_market_town_and_saves() {
 fn overland_walk_replay_and_slower_days_are_deterministic() {
     let mut sim = Simulation::new(content(), WorldConfig { seed: 88, ..Default::default() }).unwrap();
     sim.advance_until_input();
+    let s0 = sim.world_state().player_overworld_pos();
     sim.walk_overland(1, 0).unwrap();
-    assert_eq!(sim.world_state().player_overworld_pos(), (2, 2));
+    assert_eq!(sim.world_state().player_overworld_pos(), (s0.0 + 1, s0.1));
     assert_eq!(sim.time().ticks, 480);
     assert_eq!(sim.time().day(), 1);
 
     sim.walk_overland(1, 0).unwrap();
-    assert_eq!(sim.world_state().player_overworld_pos(), (3, 2));
-    assert_eq!(sim.zone_name(), "Green Bamboo Market");
+    assert_eq!(sim.world_state().player_overworld_pos(), (s0.0 + 2, s0.1));
     assert_eq!(sim.time().ticks, 960);
     assert_eq!(sim.time().day(), 2);
 

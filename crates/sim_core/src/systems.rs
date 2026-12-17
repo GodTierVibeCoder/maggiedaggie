@@ -795,6 +795,9 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     if target_neutral || was_bonded {
         crate::social::propagate_harm(world, attacker, target, false);
         cultivation::add_heart_demon(world, attacker, 15, -15);
+        if target_neutral && world.get::<DirectPlayerControl>(attacker).is_some() && world.get::<HonorDuelist>(target).is_none() {
+            crate::duels::breach_honor_duel(world, "striking an outsider during an honor duel");
+        }
     }
     if world.get::<NeutralAi>(target).is_some() {
         world.entity_mut(target).remove::<NeutralAi>().insert(HostileAi);
@@ -1137,6 +1140,9 @@ fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amou
         && let Some(src) = source
     {
         crate::nemesis::record_mistreatment(world, src, target);
+    }
+    if crate::duels::try_resolve_honor_duel_yield(world, target, source) {
+        return;
     }
     if dead {
         if !crate::possession::try_ring_bailout(world, target) {

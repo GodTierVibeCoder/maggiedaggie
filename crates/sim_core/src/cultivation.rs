@@ -821,6 +821,13 @@ fn meditation_rates(world: &World, actor: Entity) -> Option<(i32, u32, i32, Opti
         qi_gain = ((qi_gain * world_qi_pct as i32 + 50) / 100).max(1);
         progress_gain = ((progress_gain * world_qi_pct + 50) / 100).max(1);
     }
+    if let Some(pos) = world.get::<GridPos>(actor).copied() {
+        let (fs_qi, fs_pct) = crate::dongfu::meditation_feng_shui_bonus(world, pos);
+        qi_gain = (qi_gain + fs_qi).max(1);
+        if fs_pct != 0 {
+            progress_gain = (((progress_gain as i32 * (100 + fs_pct)).max(50) as u32) + 50) / 100;
+        }
+    }
     Some((qi_gain, progress_gain, realm.meditation_hp_regen, cult.method.clone(), method.map(|m| m.element)))
 }
 
@@ -1134,6 +1141,9 @@ fn complete_realm_promotion(world: &mut World, actor: Entity, next_id: &str) {
         format!("{} breaks through to {next_name}!", capitalize(&who))
     };
     push_log_seen(world, &[actor], text);
+    if is_player {
+        crate::duels::record_deed(world, &format!("broke through to {next_name}"));
+    }
 }
 
 pub fn handle_breakthrough(world: &mut World, actor: Entity) {
@@ -1487,6 +1497,9 @@ pub fn tick_tribulation(world: &mut World) {
                 cult.heart_demon = cult.heart_demon.saturating_sub(10);
             }
             push_log_seen(world, &[te], "The thunderclouds part — Heaven's lightning tempers your body and soul!");
+            if world.get::<DirectPlayerControl>(te).is_some() {
+                crate::duels::record_deed(world, "defied Heaven's Tribulation lightning");
+            }
         }
         return;
     }

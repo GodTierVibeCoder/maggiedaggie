@@ -985,6 +985,13 @@ impl crate::sim::Simulation {
         if let Some(log) = &mut self.replay {
             log.commands.push(crate::save::ReplayCommand::SucceedAs(heir_id));
         }
+        if !self.world_state().dongfu_parcels.is_empty() {
+            let note = format!("{old_name}'s Dongfu Estate(s) passed to heir {h_name} (Gen {gen_num})");
+            self.world_mut()
+                .resource_mut::<crate::world_sim::WorldState>()
+                .ancestral_dongfu_notes
+                .push(note);
+        }
         push_log(self.world_mut(), format!("Generation {gen_num}: you continue as {h_name}, carrying {old_name}'s legacy."));
         Ok(format!("You now walk the road as {h_name} (Generation {gen_num})."))
     }

@@ -202,6 +202,8 @@ fn craft_recipe(world: &mut World, actor: Entity, idx: u16) -> Result<(), String
         let has_nearby = actor_pos.is_some_and(|apos| {
             let mut q = world.query::<(&GridPos, &ItemKind)>();
             q.iter(world).any(|(p, k)| &k.0 == st && p.chebyshev(apos) <= 2)
+                || (st == "pill_furnace" && crate::dongfu::has_built_station_near(world, apos, BuildKind::PillFurnace))
+                || (st == "forge_anvil" && crate::dongfu::has_built_station_near(world, apos, BuildKind::ForgeAnvil))
         });
         if !has_in_bag && !has_nearby {
             let sname = world.resource::<ContentRegistry>().items.get(st).map_or(st.as_str(), |d| d.name.as_str());
@@ -230,6 +232,29 @@ fn craft_recipe(world: &mut World, actor: Entity, idx: u16) -> Result<(), String
         && let Some(def) = world.resource::<ContentRegistry>().items.get(fl)
     {
         bonus += def.furnace_bonus;
+    }
+    if let Some(apos) = world.get::<GridPos>(actor).copied() {
+        let fs = crate::dongfu::evaluate_feng_shui(world, apos);
+        match recipe.discipline {
+            CraftDiscipline::Alchemy => {
+                bonus += fs.alchemy_bonus;
+                if fs.scorching_wood_clash && world.resource_mut::<crate::rng::SimRng>().chance(25) {
+                    world
+                        .resource_mut::<SurfaceMap>()
+                        .0
+                        .insert(apos, crate::surfaces::SurfaceCell { kind: SurfaceKind::Fire, ttl: Some(4) });
+                    push_log_seen(
+                        world,
+                        &[actor],
+                        "Scorching Wood Feng Shui clash! Furnace sparks ignite timber smoke around you!",
+                    );
+                }
+            }
+            CraftDiscipline::Forging if fs.molten_slag_clash => {
+                bonus -= 8;
+            }
+            _ => {}
+        }
     }
 
     for inp in &recipe.inputs {
@@ -908,6 +933,10 @@ impl crate::sim::Simulation {
                     let nearby = actor_pos.is_some_and(|apos| {
                         let mut q = world.query::<(&GridPos, &ItemKind)>();
                         q.iter(world).any(|(gp, k)| &k.0 == st && gp.chebyshev(apos) <= 2)
+                            || (st == "pill_furnace"
+                                && crate::dongfu::has_built_station_near(world, apos, BuildKind::PillFurnace))
+                            || (st == "forge_anvil"
+                                && crate::dongfu::has_built_station_near(world, apos, BuildKind::ForgeAnvil))
                     });
                     if !in_bag && !nearby {
                         let sname = reg.items.get(st).map_or(st.as_str(), |d| d.name.as_str());

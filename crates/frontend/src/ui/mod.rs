@@ -66,6 +66,8 @@ pub enum TileSubcategory {
     SubdueHostile(Entity),
     SealingArray(Entity),
     AncientPrisoner(Entity),
+    DongfuMenu(GridPos),
+    ImpostorMenu(Entity),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,6 +170,19 @@ pub enum MenuCommand {
     PonderStele(Entity),
     SnatchSentientPill(Entity),
     PossessBody(Entity),
+    EnterOverworld,
+    EnterLocalTile,
+    ToggleSwordFlight,
+    MarchOverworld(u16),
+    DigWall(GridPos),
+    ConstructDongfu(GridPos, sim_core::components::BuildKind),
+    InspectFengShui(GridPos),
+    BuyLandDeed,
+    PayLandTax(Entity),
+    StartGateChallenge,
+    EnterTournament,
+    VisitTeahouse,
+    ImpostorAct(Entity, sim_core::duels::ImpostorAction),
     Close,
 }
 

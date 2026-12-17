@@ -85,6 +85,19 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
     let mut items = Vec::new();
 
     if let Some(player) = player {
+        if game.sim.in_overworld_map() {
+            if tile == player.pos {
+                items.push(MenuItem::new("Enter local area here (>)", MenuCommand::EnterLocalTile));
+            }
+            items.push(MenuItem::new("Toggle Sword-Flight", MenuCommand::ToggleSwordFlight));
+            if tile != player.pos && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
+                items.push(MenuItem::new("March here", MenuCommand::Act(Action::TravelTo(tile))));
+            }
+            items.push(MenuItem::new("Overworld Sites & Fast-Travel ▸", MenuCommand::OpenOverworld));
+            items.push(MenuItem::new("Inspect", MenuCommand::Inspect(tile)));
+            items.push(MenuItem::new("Cancel", MenuCommand::Close));
+            return items;
+        }
         let creature = views.iter().find(|v| v.pos == tile && v.is_creature && !v.dead && !v.is_player && v.visible);
         let corpse = views
             .iter()
@@ -120,10 +133,23 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                     let is_elder = c.kind.as_deref() == Some("sect_elder");
                     let is_broker = c.kind.as_deref() == Some("shadow_broker");
                     let is_warden = game.sim.world().get::<sim_core::components::PrisonWarden>(c.entity).is_some();
+                    let is_tax_collector = game
+                        .sim
+                        .world()
+                        .get::<sim_core::components::LandTaxCollector>(c.entity)
+                        .is_some_and(|t| !t.paid);
+                    let is_impostor = game
+                        .sim
+                        .world()
+                        .get::<sim_core::components::ImpostorState>(c.entity)
+                        .is_some_and(|im| !im.settled);
                     if is_warden && sim_core::captivity::is_sealed(game.sim.world(), player.entity) {
                         use sim_core::components::PrisonAction as P;
                         items.push(MenuItem::new("Bribe jailer (40% ransom)", MenuCommand::PrisonAct(P::BribeWarden)));
                         items.push(MenuItem::new("Pay full ransom to jailer", MenuCommand::PrisonAct(P::PayRansom)));
+                    } else if is_tax_collector {
+                        items.push(MenuItem::new("Pay Land Tax (60c)", MenuCommand::PayLandTax(c.entity)));
+                        items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
                     } else {
                         items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
                         if game.sim.can_trade_with(player.entity, c.entity) {
@@ -144,10 +170,17 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                         "Bonds, Romance & Oaths ▸",
                         MenuCommand::OpenTileSubmenu(tile, TileSubcategory::NpcBonds(c.entity)),
                     ));
-                    items.push(MenuItem::new(
-                        "Combat & Provoke ▸",
-                        MenuCommand::OpenTileSubmenu(tile, TileSubcategory::NpcCombat(c.entity)),
-                    ));
+                    if is_impostor {
+                        items.push(MenuItem::new(
+                            "Confront Impostor ▸",
+                            MenuCommand::OpenTileSubmenu(tile, TileSubcategory::ImpostorMenu(c.entity)),
+                        ));
+                    } else {
+                        items.push(MenuItem::new(
+                            "Combat & Provoke ▸",
+                            MenuCommand::OpenTileSubmenu(tile, TileSubcategory::NpcCombat(c.entity)),
+                        ));
+                    }
                 } else {
                     if let Some(ai) = game.sim.world().get::<sim_core::sect::ColonistAi>(c.entity) {
                         items.push(MenuItem::new(
@@ -251,6 +284,10 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 "Menus & Panels ▸",
                 MenuCommand::OpenTileSubmenu(tile, TileSubcategory::SelfPanels(tile)),
             ));
+            items.push(MenuItem::new(
+                "Dongfu Build & Feng Shui ▸",
+                MenuCommand::OpenTileSubmenu(tile, TileSubcategory::DongfuMenu(tile)),
+            ));
             if game.sim.sect_founded() && game.sim.tile_map().is_walkable(tile) {
                 items.push(MenuItem::new("Sect facility ▸", MenuCommand::OpenDesignate(tile)));
             }
@@ -321,6 +358,12 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 items.push(MenuItem::new(
                     format!("Techniques ({}) ▸", techs.len()),
                     MenuCommand::OpenTileSubmenu(tile, TileSubcategory::TileTechniques(tile)),
+                ));
+            }
+            if player.pos.chebyshev(tile) <= 1 {
+                items.push(MenuItem::new(
+                    "Dongfu Build & Dig ▸",
+                    MenuCommand::OpenTileSubmenu(tile, TileSubcategory::DongfuMenu(tile)),
                 ));
             }
             if game.sim.sect_founded() && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
@@ -444,6 +487,32 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             if game.sim.on_teleport_beacon(pos) {
                 items.push(MenuItem::new("Step through Space-Folding Beacon", MenuCommand::Act(Action::UseTeleportArray)));
             }
+            let site_kind = {
+                let ws = game.sim.world_state();
+                if ws.overworld_pos.is_none() {
+                    ws.sites.get(ws.current_site as usize).map(|s| s.kind)
+                } else {
+                    None
+                }
+            };
+            match site_kind {
+                Some(sim_core::world_sim::SiteKind::Sect) => {
+                    let next_rung = (game.sim.gate_rung_cleared() + 1).min(4);
+                    items.push(MenuItem::new(
+                        format!("Mountain-Gate Duel (Rung {next_rung}/4)"),
+                        MenuCommand::StartGateChallenge,
+                    ));
+                    items.push(MenuItem::new("Enter 8-Fighter Tournament", MenuCommand::EnterTournament));
+                }
+                Some(sim_core::world_sim::SiteKind::MarketTown) => {
+                    items.push(MenuItem::new("Enter 8-Fighter Tournament", MenuCommand::EnterTournament));
+                    items.push(MenuItem::new("Visit Teahouse (5c — Rumors)", MenuCommand::VisitTeahouse));
+                }
+                Some(sim_core::world_sim::SiteKind::Village) => {
+                    items.push(MenuItem::new("Visit Teahouse (5c — Rumors)", MenuCommand::VisitTeahouse));
+                }
+                _ => {}
+            }
             items.push(MenuItem::new("Explore (auto)", MenuCommand::Act(Action::Explore)));
             items.push(MenuItem::new("Wait a turn", MenuCommand::Act(Action::Wait)));
             if let Some(p) = player {
@@ -513,6 +582,30 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             items.push(MenuItem::new("Bargain for Lost Art (2S)", MenuCommand::AncientPrisonerAct(prisoner, A::BargainSkill)));
             items.push(MenuItem::new("Reinforce Seal (2S, +Karma)", MenuCommand::AncientPrisonerAct(prisoner, A::ReinforceSeal)));
             items.push(MenuItem::new("Break Nine-Chain Seal!", MenuCommand::AncientPrisonerAct(prisoner, A::BreakSeal)));
+        }
+        TileSubcategory::DongfuMenu(pos) => {
+            use sim_core::components::BuildKind;
+            items.push(MenuItem::new("Inspect Room Feng Shui & Land", MenuCommand::InspectFengShui(pos)));
+            let ppos = player.and_then(|p| views.iter().find(|v| v.entity == p).map(|v| v.pos));
+            let walkable = game.sim.tile_map().get(pos).is_walkable();
+            if !walkable && ppos.is_some_and(|pp| pp != pos) {
+                items.push(MenuItem::new("Excavate Rock Wall", MenuCommand::DigWall(pos)));
+            } else {
+                for k in BuildKind::ALL {
+                    if k.is_wall() && ppos == Some(pos) {
+                        continue;
+                    }
+                    let lbl = short_label(&format!("Build {} ({}c)", k.label(), k.cost_copper()), 54);
+                    items.push(MenuItem::new(lbl, MenuCommand::ConstructDongfu(pos, k)));
+                }
+            }
+            items.push(MenuItem::new("Buy Land Deed (120c)", MenuCommand::BuyLandDeed));
+        }
+        TileSubcategory::ImpostorMenu(target) => {
+            use sim_core::duels::ImpostorAction as I;
+            items.push(MenuItem::new("Expose & Slap Impostor (+Face)", MenuCommand::ImpostorAct(target, I::ExposeAndSlap)));
+            items.push(MenuItem::new("Extort Franchise Royalties (+80c)", MenuCommand::ImpostorAct(target, I::ExtortRoyalties)));
+            items.push(MenuItem::new("Recruit as Shadow Decoy", MenuCommand::ImpostorAct(target, I::RecruitDecoy)));
         }
     }
 
@@ -1016,32 +1109,38 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::OpenOverworld => {
+            let in_ow = game.sim.in_overworld_map();
+            let cur_floor = game.sim.current_floor();
             let ws = game.sim.world_state();
             let cur = ws.player_overworld_pos();
             let in_wilds = ws.overworld_pos.is_some();
-            let mut entries: Vec<MenuItem> = ws
-                .sites
-                .iter()
-                .map(|s| {
-                    let dist = (cur.0 - s.x).abs().max((cur.1 - s.y).abs()).max(1);
-                    let here = if !in_wilds && s.id == ws.current_site { " [Here]" } else { "" };
-                    let ev = s.active_event.as_deref().map_or(String::new(), |e| format!(" <{e}>"));
-                    let clr = if s.cleared { " (Conquered)" } else { "" };
-                    let label = format!(
-                        "{} ({}) [{},{}]{here}{clr}{ev} — {dist}d travel",
-                        s.name,
-                        s.kind.label(),
-                        s.x,
-                        s.y
-                    );
-                    let cmd = if !in_wilds && s.id == ws.current_site {
-                        MenuCommand::Close
-                    } else {
-                        MenuCommand::TravelSite(s.id)
-                    };
-                    MenuItem::new(label, cmd)
-                })
-                .collect();
+            let mut entries = Vec::new();
+            if in_ow {
+                entries.push(MenuItem::new("Enter local area here (>)", MenuCommand::EnterLocalTile));
+                entries.push(MenuItem::new("Toggle Sword-Flight", MenuCommand::ToggleSwordFlight));
+            } else if cur_floor == 0 && !ws.grid.is_empty() {
+                entries.push(MenuItem::new("Step onto 80x50 Overworld Map", MenuCommand::EnterOverworld));
+            }
+            for s in ws.sites.iter().filter(|s| s.discovered) {
+                let dist = ((cur.0 - s.x).abs().max((cur.1 - s.y).abs()) / 3).max(1);
+                let here = if !in_ow && !in_wilds && s.id == ws.current_site { " [Here]" } else { "" };
+                let ev = s.active_event.as_deref().map_or(String::new(), |e| format!(" <{e}>"));
+                let clr = if s.cleared { " *" } else { "" };
+                if in_ow && (s.x, s.y) != cur && entries.len() < 8 {
+                    let mlbl = short_label(&format!("March -> {} [{},{}]", s.name, s.x, s.y), 54);
+                    entries.push(MenuItem::new(mlbl, MenuCommand::MarchOverworld(s.id)));
+                }
+                let label = short_label(
+                    &format!("{} [{},{}]{here}{clr}{ev} ({dist}d)", s.name, s.x, s.y),
+                    54,
+                );
+                let cmd = if !in_ow && !in_wilds && s.id == ws.current_site {
+                    MenuCommand::Close
+                } else {
+                    MenuCommand::TravelSite(s.id)
+                };
+                entries.push(MenuItem::new(label, cmd));
+            }
             entries.push(MenuItem::new("View Jianghu Chronicles & Map (F7)", MenuCommand::OpenChronicles));
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(ContextMenu::new(None, None, entries));
@@ -1773,6 +1872,136 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         MenuCommand::PossessBody(target) => match game.sim.possess_body(target) {
             Ok(msg) => {
                 game.outcome = game.sim.advance_until_input();
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::EnterOverworld => match game.sim.enter_overworld() {
+            Ok(msg) => {
+                game.outcome = game.sim.advance_until_input();
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(_) => {
+                execute(game, ui, MenuCommand::OpenOverworld);
+            }
+        },
+        MenuCommand::EnterLocalTile => match game.sim.enter_local_tile() {
+            Ok(msg) => {
+                game.outcome = game.sim.advance_until_input();
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ToggleSwordFlight => match game.sim.toggle_sword_flight() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::MarchOverworld(site_id) => {
+            if !game.sim.in_overworld_map() {
+                let _ = game.sim.enter_overworld();
+            }
+            if let Some((x, y, sname)) = game
+                .sim
+                .world_state()
+                .sites
+                .iter()
+                .find(|s| s.id == site_id)
+                .map(|s| (s.x, s.y, s.name.clone()))
+            {
+                game.generation += 1;
+                game.revision += 1;
+                game.act(Action::TravelTo(GridPos::new(x, y)));
+                ui.reset_with_info(vec![format!("Marching toward {sname} [{x},{y}]...")]);
+            } else {
+                ui.info = vec!["Unknown site destination.".to_string()];
+            }
+        }
+        MenuCommand::DigWall(pos) => match game.sim.dig_wall(pos) {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ConstructDongfu(pos, kind) => match game.sim.construct_dongfu(pos, kind) {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::InspectFengShui(pos) => {
+            let fs = game.sim.feng_shui_at(pos);
+            let jur = game.sim.current_jurisdiction_label();
+            let mut info = vec![
+                format!(
+                    "Feng Shui: {} (score {:+}) | Med {:+}% | Alch {:+}",
+                    fs.grade.label(),
+                    fs.score,
+                    fs.meditation_pct,
+                    fs.alchemy_bonus
+                ),
+                format!(
+                    "Parcel: {jur} | Enclosed: {} ({} tiles)",
+                    if fs.enclosed { "yes" } else { "no" },
+                    fs.room_tiles
+                ),
+            ];
+            for n in fs.notes {
+                info.push(format!("  - {n}"));
+            }
+            ui.info = info;
+        }
+        MenuCommand::BuyLandDeed => match game.sim.buy_land_deed() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::PayLandTax(target) => match game.sim.pay_land_tax(target) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::StartGateChallenge => match game.sim.start_gate_challenge() {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::EnterTournament => match game.sim.enter_tournament() {
+            Ok(msg) => {
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::VisitTeahouse => match game.sim.visit_teahouse() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ImpostorAct(target, act) => match game.sim.impostor_action(target, act) {
+            Ok(msg) => {
                 game.generation += 1;
                 game.revision += 1;
                 ui.reset_with_info(vec![msg]);

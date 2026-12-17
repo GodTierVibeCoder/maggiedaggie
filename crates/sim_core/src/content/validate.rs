@@ -464,6 +464,19 @@ fn validate_cultivation(reg: &ContentRegistry, err: &mut impl FnMut(&str, String
             err(&o.source, format!("office `{}` names unknown min_realm `{}`", o.id, o.min_realm));
         }
     }
+    for sa in reg.site_anchors.values() {
+        if !reg.biomes.contains_key(&sa.biome_id) {
+            err(&sa.source, format!("site anchor `{}` names unknown biome `{}`", sa.id, sa.biome_id));
+        }
+        if let Some(rb) = &sa.realm_biome
+            && !reg.biomes.contains_key(rb)
+        {
+            err(&sa.source, format!("site anchor `{}` names unknown realm_biome `{rb}`", sa.id));
+        }
+        if !reg.factions.contains_key(&sa.faction) {
+            err(&sa.source, format!("site anchor `{}` names unknown faction `{}`", sa.id, sa.faction));
+        }
+    }
     for g in reg.grades.values() {
         if g.sub_grades.is_empty() {
             err(&g.source, format!("grade `{}` needs at least one sub-grade", g.id));

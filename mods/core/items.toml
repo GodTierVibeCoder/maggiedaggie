@@ -1066,3 +1066,31 @@ value = 520
 material = "spirit_fungus"
 pill_toxicity = 8
 on_use = { verb = "swallow", heal = 60, qi = 80, soul_exp = 50, body_exp = 50, mend_meridians = 4, breakthrough_bonus = 35, message = "Living immortal pill radiance surges cleanly through every meridian!" }
+
+[[item]]
+id = "land_deed"
+name = "crimson-sealed land deed"
+sprite = "land_deed"
+description = "An official sect or market deed granting legal title to build a private Dongfu estate on one Overworld parcel."
+category = "tool"
+grade = "mortal"
+glyph = "?"
+palette_index = 29
+weight = 0.1
+value = 60
+material = "cloth"
+on_use = { verb = "claim", message = "You stamp your seal upon the crimson deed." }
+
+[[item]]
+id = "illusion_array_banner"
+name = "cloud-mist illusion banner"
+sprite = "illusion_banner"
+description = "Deploys a Cloud-Mist Hermit Illusion Array to cloak secluded cave-abodes from faction land patrols."
+category = "tool"
+grade = "spirit"
+glyph = "F"
+palette_index = 31
+weight = 0.7
+value = 110
+material = "cloth"
+deploys_formation = "hermit_illusion_veil"

@@ -1,0 +1,126 @@
+# Constrained 80x50 Overworld Landmarks (`[[site_anchor]]`).
+# Placed deterministically after `[0]` starting site while respecting distance bounds and A* roads.
+
+[[site_anchor]]
+id = "green_bamboo_market"
+order = 1
+name = "Green Bamboo Market"
+kind = "market_town"
+faction = "emerald_market"
+biome_id = "market_town"
+realm_biome = "misty_bamboo_forest"
+danger = 1
+prosperity = 80
+preferred_terrains = ["plains", "road", "bamboo_forest"]
+min_dist_from_start = 6
+max_dist_from_start = 15
+min_dist_any = 5
+connect_road = true
+
+[[site_anchor]]
+id = "azure_cloud_peaks"
+order = 2
+name = "Azure Cloud Peaks"
+kind = "sect"
+faction = "azure_cloud_sect"
+biome_id = "azure_cloud_sect"
+realm_biome = "fallen_immortal_ruins"
+danger = 2
+prosperity = 85
+preferred_terrains = ["hills", "spirit_valley", "plains"]
+min_dist_from_start = 12
+max_dist_from_start = 26
+min_dist_any = 7
+connect_road = true
+
+[[site_anchor]]
+id = "black_wind_stronghold"
+order = 3
+name = "Black Wind Stronghold"
+kind = "bandit_fortress"
+faction = "black_wind_bandits"
+biome_id = "black_wind_stronghold"
+danger = 4
+prosperity = 40
+preferred_terrains = ["hills", "bamboo_forest"]
+min_dist_from_start = 14
+max_dist_from_start = 32
+min_dist_any = 8
+connect_road = true
+
+[[site_anchor]]
+id = "weeping_jade_grotto"
+order = 4
+name = "Weeping Jade Grotto"
+kind = "secret_realm"
+faction = "undead"
+biome_id = "weeping_jade_caverns"
+danger = 4
+prosperity = 25
+preferred_terrains = ["hills", "spirit_marsh", "bamboo_forest"]
+min_dist_from_start = 10
+max_dist_from_start = 28
+min_dist_any = 6
+connect_road = false
+
+[[site_anchor]]
+id = "fallen_immortal_ruins"
+order = 5
+name = "Fallen Immortal Ruins"
+kind = "secret_realm"
+faction = "undead"
+biome_id = "fallen_immortal_ruins"
+danger = 5
+prosperity = 20
+preferred_terrains = ["spirit_valley", "hills", "plains"]
+min_dist_from_start = 20
+max_dist_from_start = 48
+min_dist_any = 8
+connect_road = false
+
+[[site_anchor]]
+id = "misty_bamboo_sea"
+order = 6
+name = "Misty Bamboo Sea"
+kind = "wilds"
+faction = "beasts"
+biome_id = "misty_bamboo_forest"
+danger = 3
+prosperity = 45
+preferred_terrains = ["bamboo_forest", "spirit_marsh"]
+min_dist_from_start = 8
+max_dist_from_start = 22
+min_dist_any = 5
+connect_road = true
+
+[[site_anchor]]
+id = "cloudstep_ferry"
+order = 7
+name = "Cloudstep Ferry"
+kind = "village"
+faction = "willow_ford"
+biome_id = "river_village"
+realm_biome = "weeping_jade_caverns"
+danger = 1
+prosperity = 50
+preferred_terrains = ["plains", "spirit_marsh"]
+min_dist_from_start = 12
+max_dist_from_start = 28
+min_dist_any = 6
+connect_road = true
+
+[[site_anchor]]
+id = "crimson_lotus_sect"
+order = 8
+name = "Crimson Lotus Pavilion"
+kind = "sect"
+faction = "jianghu"
+biome_id = "azure_cloud_sect"
+realm_biome = "fallen_immortal_ruins"
+danger = 3
+prosperity = 70
+preferred_terrains = ["hills", "spirit_valley"]
+min_dist_from_start = 24
+max_dist_from_start = 52
+min_dist_any = 8
+connect_road = true

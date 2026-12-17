@@ -859,6 +859,9 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         if repaired > 0 {
             text.push_str(&format!(" (+{repaired} durability)"));
         }
+        if def.id == "land_deed" {
+            crate::dongfu::grant_deed_for_current_parcel(world);
+        }
         let mended = if effect.mend_meridians > 0 { crate::meridians::mend(world, actor, effect.mend_meridians) } else { Vec::new() };
         for (part, condition) in &mended {
             text.push_str(&format!(" ({part} {})", condition.label()));

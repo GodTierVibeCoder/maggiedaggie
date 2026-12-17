@@ -712,6 +712,147 @@ pub struct QiMishap {
     pub leaky_sword_turns: u8,
 }
 
+/// Marker linking a live map entity on the 80x50 Overworld layer back to `WorldState.roving_parties`.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OverworldRovingRef(pub u64);
+
+/// Freeform *Dongfu* cave-abode construction options.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BuildKind {
+    SpiritWoodWall,
+    JadeStoneWall,
+    IronveinWall,
+    CaveDoor,
+    PillFurnace,
+    ForgeAnvil,
+    SpiritWell,
+    MeditationDais,
+    HerbPlot,
+}
+
+impl BuildKind {
+    pub const ALL: [Self; 9] = [
+        Self::SpiritWoodWall,
+        Self::JadeStoneWall,
+        Self::IronveinWall,
+        Self::CaveDoor,
+        Self::PillFurnace,
+        Self::ForgeAnvil,
+        Self::SpiritWell,
+        Self::MeditationDais,
+        Self::HerbPlot,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SpiritWoodWall => "Spirit-Wood Wall",
+            Self::JadeStoneWall => "Jade-Stone Wall",
+            Self::IronveinWall => "Ironvein Wall",
+            Self::CaveDoor => "Cave Doorway",
+            Self::PillFurnace => "Pill Furnace",
+            Self::ForgeAnvil => "Forge Anvil",
+            Self::SpiritWell => "Spirit Well",
+            Self::MeditationDais => "Meditation Dais",
+            Self::HerbPlot => "Herb Plot",
+        }
+    }
+
+    pub fn element(self) -> crate::content::Element {
+        use crate::content::Element;
+        match self {
+            Self::SpiritWoodWall | Self::CaveDoor | Self::HerbPlot => Element::Wood,
+            Self::JadeStoneWall | Self::MeditationDais => Element::Earth,
+            Self::IronveinWall | Self::ForgeAnvil => Element::Metal,
+            Self::PillFurnace => Element::Fire,
+            Self::SpiritWell => Element::Water,
+        }
+    }
+
+    pub fn cost_copper(self) -> u64 {
+        match self {
+            Self::SpiritWoodWall | Self::CaveDoor => 15,
+            Self::JadeStoneWall | Self::HerbPlot => 20,
+            Self::IronveinWall => 25,
+            Self::SpiritWell | Self::MeditationDais => 30,
+            Self::PillFurnace | Self::ForgeAnvil => 40,
+        }
+    }
+
+    pub fn is_wall(self) -> bool {
+        matches!(self, Self::SpiritWoodWall | Self::JadeStoneWall | Self::IronveinWall)
+    }
+
+    pub fn glyph(self) -> char {
+        match self {
+            Self::SpiritWoodWall | Self::JadeStoneWall | Self::IronveinWall => '#',
+            Self::CaveDoor => '+',
+            Self::PillFurnace => '&',
+            Self::ForgeAnvil => 'T',
+            Self::SpiritWell => 'O',
+            Self::MeditationDais => '^',
+            Self::HerbPlot => '"',
+        }
+    }
+
+    pub fn palette_index(self) -> u8 {
+        match self {
+            Self::SpiritWoodWall | Self::HerbPlot => 20,
+            Self::JadeStoneWall | Self::MeditationDais => 29,
+            Self::IronveinWall | Self::ForgeAnvil => 11,
+            Self::CaveDoor => 13,
+            Self::PillFurnace => 27,
+            Self::SpiritWell => 30,
+        }
+    }
+
+    pub fn sprite(self) -> &'static str {
+        match self {
+            Self::SpiritWoodWall | Self::JadeStoneWall | Self::IronveinWall => "wall",
+            Self::CaveDoor => "dongfu_door",
+            Self::PillFurnace => "bronze_pill_furnace",
+            Self::ForgeAnvil => "spirit_iron_ore",
+            Self::SpiritWell => "spirit_stone",
+            Self::MeditationDais => "ancestral_spirit_tablet",
+            Self::HerbPlot => "lingzhi",
+        }
+    }
+}
+
+/// Player-constructed wall, cave door, or workshop fixture inside a local map.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacedStructure {
+    pub kind: BuildKind,
+    pub builder_id: u64,
+}
+
+/// Faction land patrol / tax collector dispatched when building without a deed or illusion veil.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LandTaxCollector {
+    pub faction: String,
+    pub amount_copper: u64,
+    #[serde(default)]
+    pub paid: bool,
+}
+
+/// Active opponent in a legal 1v1 Sect Gate Honor Challenge or Tournament bout.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HonorDuelist {
+    pub sect_faction: String,
+    pub rung: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tournament_round: Option<u8>,
+}
+
+/// Swaggering NPC impostor spreading exaggerated stories under the player's name.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImpostorState {
+    pub claims_name: String,
+    pub boast: String,
+    #[serde(default)]
+    pub settled: bool,
+}
+
 /// Enshrined Spirit Tablet anchoring a fallen elder/ancestor's remnant spirit & daily counsel.
 #[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpiritTablet {

@@ -832,6 +832,9 @@ impl Simulation {
 
         let msg = format!("You clamp spirit-iron chains onto {tname}, sealing their meridians!");
         push_log(self.world_mut(), msg.clone());
+        if self.active_duel_active() {
+            crate::duels::breach_honor_duel(self.world_mut(), "shackling an opponent during an honor duel");
+        }
         self.push_replay(ReplayCommand::ShackleCaptive { target: target_sid });
         self.refresh_vision();
         Ok(msg)

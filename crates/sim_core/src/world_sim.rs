@@ -19,8 +19,7 @@ use bevy_ecs::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const OVERWORLD_W: i32 = 9;
-pub const OVERWORLD_H: i32 = 5;
+pub use crate::worldgen::{OVERWORLD_H, OVERWORLD_W};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -93,6 +92,12 @@ pub struct OverworldSite {
     pub cleared: bool,
     pub active_event: Option<String>,
     pub snapshot: Option<SiteSnapshot>,
+    #[serde(default)]
+    pub discovered: bool,
+    #[serde(default)]
+    pub procedural_tag: Option<String>,
+    #[serde(default)]
+    pub gate_rung_cleared: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +153,40 @@ pub struct WorldState {
     pub chronicles: Vec<ChronicleEntry>,
     pub legends: Vec<String>,
     pub pending_heavenfall_site: Option<u16>,
+    #[serde(default)]
+    pub grid: crate::worldgen::OverworldGrid,
+    #[serde(default)]
+    pub in_overworld_map: bool,
+    #[serde(default)]
+    pub sword_flight: bool,
+    #[serde(default)]
+    pub flight_step_parity: u8,
+    #[serde(default)]
+    pub overworld_explored: Vec<String>,
+    #[serde(default)]
+    pub overworld_party: Vec<EntitySave>,
+    #[serde(default)]
+    pub roving_parties: Vec<crate::overworld_map::RovingParty>,
+    #[serde(default)]
+    pub active_skirmish: Option<(i32, i32)>,
+    #[serde(default)]
+    pub deeded_cells: BTreeSet<(i32, i32)>,
+    #[serde(default)]
+    pub dongfu_parcels: Vec<(i32, i32, u16)>,
+    #[serde(default)]
+    pub ancestral_dongfu_notes: Vec<String>,
+    #[serde(default)]
+    pub active_duel: Option<crate::duels::ActiveHonorDuel>,
+    #[serde(default)]
+    pub active_tournament: Option<crate::duels::ActiveTournament>,
+    #[serde(default)]
+    pub pending_sore_loser_ambush: Option<String>,
+    #[serde(default)]
+    pub has_impostor_decoy: bool,
+    #[serde(default)]
+    pub rumors: Vec<crate::duels::RumorEntry>,
+    #[serde(default)]
+    pub deeds_recorded: Vec<String>,
 }
 
 impl Default for WorldState {
@@ -171,6 +210,23 @@ impl Default for WorldState {
                 let _ = rng.range_inclusive(0, 1);
                 None
             },
+            grid: crate::worldgen::OverworldGrid::default(),
+            in_overworld_map: false,
+            sword_flight: false,
+            flight_step_parity: 0,
+            overworld_explored: Vec::new(),
+            overworld_party: Vec::new(),
+            roving_parties: Vec::new(),
+            active_skirmish: None,
+            deeded_cells: BTreeSet::new(),
+            dongfu_parcels: Vec::new(),
+            ancestral_dongfu_notes: Vec::new(),
+            active_duel: None,
+            active_tournament: None,
+            pending_sore_loser_ambush: None,
+            has_impostor_decoy: false,
+            rumors: Vec::new(),
+            deeds_recorded: Vec::new(),
         }
     }
 }
@@ -222,51 +278,22 @@ impl WorldState {
             .find(|b| b.kind == BiomeKind::Realm && b.spawn_weight > 0)
             .map(|b| b.id.clone());
 
-        let mut sites = vec![OverworldSite {
-            id: 0,
-            name: start_zone_name.to_string(),
-            kind: start_kind,
-            faction: start_faction.to_string(),
-            biome_id: start_biome_id.to_string(),
-            realm_biome: if start_kind == SiteKind::Village { realm_fallback.clone() } else { None },
-            x: 1,
-            y: 2,
-            danger: if start_kind == SiteKind::SecretRealm { 3 } else { 1 },
-            prosperity: 55,
-            cleared: false,
-            active_event: None,
-            snapshot: None,
-        }];
-
-        let site_specs = [
-            ("Green Bamboo Market", SiteKind::MarketTown, "emerald_market", "market_town", Some("misty_bamboo_forest"), 3, 2, 1, 80),
-            ("Azure Cloud Peaks", SiteKind::Sect, "azure_cloud_sect", "azure_cloud_sect", Some("fallen_immortal_ruins"), 5, 1, 2, 85),
-            ("Black Wind Stronghold", SiteKind::BanditFortress, "black_wind_bandits", "black_wind_stronghold", None, 7, 1, 4, 40),
-            ("Weeping Jade Grotto", SiteKind::SecretRealm, "undead", "weeping_jade_caverns", None, 2, 4, 4, 25),
-            ("Fallen Immortal Ruins", SiteKind::SecretRealm, "undead", "fallen_immortal_ruins", None, 6, 4, 5, 20),
-            ("Misty Bamboo Sea", SiteKind::Wilds, "beasts", "misty_bamboo_forest", None, 4, 3, 3, 45),
-            ("Cloudstep Ferry", SiteKind::Village, "willow_ford", "river_village", Some("weeping_jade_caverns"), 8, 3, 1, 50),
-        ];
-
-        for (i, &(name, kind, faction, biome, realm_b, x, y, danger, pros)) in site_specs.iter().enumerate() {
-            if reg.biomes.contains_key(biome) {
-                sites.push(OverworldSite {
-                    id: (i + 1) as u16,
-                    name: name.to_string(),
-                    kind,
-                    faction: faction.to_string(),
-                    biome_id: biome.to_string(),
-                    realm_biome: realm_b.filter(|r| reg.biomes.contains_key(*r)).map(str::to_string),
-                    x,
-                    y,
-                    danger,
-                    prosperity: pros,
-                    cleared: false,
-                    active_event: None,
-                    snapshot: None,
-                });
-            }
-        }
+        let start_realm_biome = if start_kind == SiteKind::Village {
+            realm_fallback
+        } else {
+            None
+        };
+        let (grid, sites) = crate::worldgen::generate_world_map(
+            seed,
+            start_zone_name,
+            start_kind,
+            start_faction,
+            start_biome_id,
+            start_realm_biome,
+            reg,
+        );
+        let overworld_explored = grid.initial_explored(&sites);
+        let roving_parties = crate::overworld_map::seed_roving_parties(&grid, &sites, &mut rng);
 
         // Seed 16 living background Jianghu cultivators across factions & settlements.
         let mortal_realms: Vec<_> = reg.realm_ladder().into_iter().filter(|r| r.tier == Tier::Mortal).collect();
@@ -323,6 +350,23 @@ impl WorldState {
             chronicles,
             legends: Vec::new(),
             pending_heavenfall_site: None,
+            grid,
+            in_overworld_map: false,
+            sword_flight: false,
+            flight_step_parity: 0,
+            overworld_explored,
+            overworld_party: Vec::new(),
+            roving_parties,
+            active_skirmish: None,
+            deeded_cells: BTreeSet::new(),
+            dongfu_parcels: Vec::new(),
+            ancestral_dongfu_notes: Vec::new(),
+            active_duel: None,
+            active_tournament: None,
+            pending_sore_loser_ambush: None,
+            has_impostor_decoy: false,
+            rumors: Vec::new(),
+            deeds_recorded: Vec::new(),
         }
     }
 
@@ -380,16 +424,28 @@ impl WorldState {
             return None;
         }
         Some(match self.site_at(x, y) {
-            Some(s) => format!("{} ({})", s.name, s.kind.label()),
-            None => Self::wilderness_name(cur_world, x, y),
+            Some(s) if s.discovered => format!("{} ({})", s.name, s.kind.label()),
+            _ => {
+                if !self.grid.is_empty() {
+                    format!("{} [{x},{y}]", self.grid.get(x, y).label())
+                } else {
+                    Self::wilderness_name(cur_world, x, y)
+                }
+            }
         })
     }
 
-    /// 9x5 ASCII regional map for the UI modal (`@` marks player's current cell).
+    /// 80x50 ASCII regional map (`@` marks player's current cell).
     pub fn overworld_ascii_map(&self) -> Vec<String> {
-        let mut grid = vec![vec!['.'; OVERWORLD_W as usize]; OVERWORLD_H as usize];
+        let mut grid: Vec<Vec<char>> = if !self.grid.is_empty() {
+            (0..OVERWORLD_H)
+                .map(|y| (0..OVERWORLD_W).map(|x| self.grid.get(x, y).code()).collect())
+                .collect()
+        } else {
+            vec![vec!['.'; OVERWORLD_W as usize]; OVERWORLD_H as usize]
+        };
         for s in &self.sites {
-            if (0..OVERWORLD_W).contains(&s.x) && (0..OVERWORLD_H).contains(&s.y) {
+            if s.discovered && (0..OVERWORLD_W).contains(&s.x) && (0..OVERWORLD_H).contains(&s.y) {
                 grid[s.y as usize][s.x as usize] = s.kind.symbol();
             }
         }
@@ -397,9 +453,36 @@ impl WorldState {
         if (0..OVERWORLD_W).contains(&px) && (0..OVERWORLD_H).contains(&py) {
             grid[py as usize][px as usize] = '@';
         }
-        grid.into_iter()
-            .map(|row| row.into_iter().map(|c| format!("{c} ")).collect::<String>().trim_end().to_string())
-            .collect()
+        grid.into_iter().map(|row| row.into_iter().collect()).collect()
+    }
+
+    /// `(2*half_w+1) x (2*half_h+1)` ASCII viewport centered on the player for UI panels.
+    pub fn overworld_viewport_ascii(&self, half_w: i32, half_h: i32) -> Vec<String> {
+        let (px, py) = self.player_overworld_pos();
+        let mut out = Vec::new();
+        for dy in -half_h..=half_h {
+            let y = py + dy;
+            let mut row = String::new();
+            for dx in -half_w..=half_w {
+                let x = px + dx;
+                let ch = if x == px && y == py {
+                    '@'
+                } else if !(0..OVERWORLD_W).contains(&x) || !(0..OVERWORLD_H).contains(&y) {
+                    ' '
+                } else if let Some(s) = self.site_at(x, y).filter(|s| s.discovered) {
+                    s.kind.symbol()
+                } else if self.roving_parties.iter().any(|p| p.x == x && p.y == y) {
+                    'C'
+                } else if !self.grid.is_empty() {
+                    self.grid.get(x, y).code()
+                } else {
+                    '.'
+                };
+                row.push(ch);
+            }
+            out.push(row);
+        }
+        out
     }
 }
 
@@ -420,15 +503,19 @@ pub fn record_realm_conquest(world: &mut World, guardian_name: &str) {
         .find(|e| e.contains::<DirectPlayerControl>())
         .and_then(|e| e.get::<DisplayName>().map(|n| n.0.clone()))
         .unwrap_or_else(|| "A nameless wanderer".to_string());
-    let mut ws = world.resource_mut::<WorldState>();
-    let cur = ws.current_site;
-    let site_name = ws.sites.get(cur as usize).map_or_else(|| "a secret realm".to_string(), |s| s.name.clone());
-    if let Some(site) = ws.sites.get_mut(cur as usize) {
-        site.cleared = true;
-    }
-    let msg = format!("{hero} slew {guardian_name} and conquered {site_name}!");
-    ws.legends.push(format!("Day {day}: {msg}"));
-    ws.push_chronicle(day, "Conquest", msg);
+    let site_name = {
+        let mut ws = world.resource_mut::<WorldState>();
+        let cur = ws.current_site;
+        let site_name = ws.sites.get(cur as usize).map_or_else(|| "a secret realm".to_string(), |s| s.name.clone());
+        if let Some(site) = ws.sites.get_mut(cur as usize) {
+            site.cleared = true;
+        }
+        let msg = format!("{hero} slew {guardian_name} and conquered {site_name}!");
+        ws.legends.push(format!("Day {day}: {msg}"));
+        ws.push_chronicle(day, "Conquest", msg);
+        site_name
+    };
+    crate::duels::record_deed(world, &format!("slew {guardian_name} at {site_name}"));
 }
 
 /// Simulate `days` of off-screen Jianghu life: NPC cultivation/aging/marriages/children/feuds,
@@ -731,14 +818,14 @@ pub fn step_background_days(world: &mut World, days: u32) {
         let mut q = world.query_filtered::<(Option<&DisplayName>, Option<&Cultivation>), With<DirectPlayerControl>>();
         q.iter(world).next().and_then(|(dn, c)| Some((dn?.0.clone(), c?.karma)))
     };
-    if let Some((pname, karma)) = player_karma_info
-        && karma <= -35
-        && (cur_day + 1).is_multiple_of(15)
-    {
-        crate::social::add_reputation(world, "azure_cloud_sect", -4);
-        let msg = format!("Righteous sects posted a Scarlet-Jade Bounty on {pname} for demonic karma!");
-        world.resource_mut::<WorldState>().push_chronicle(cur_day + 1, "Bounty", msg.clone());
-        announcements.push(msg);
+    if let Some((pname, karma)) = player_karma_info {
+        crate::duels::escalate_rumors(&mut world.resource_mut::<WorldState>(), &pname, days);
+        if karma <= -35 && (cur_day + 1).is_multiple_of(15) {
+            crate::social::add_reputation(world, "azure_cloud_sect", -4);
+            let msg = format!("Righteous sects posted a Scarlet-Jade Bounty on {pname} for demonic karma!");
+            world.resource_mut::<WorldState>().push_chronicle(cur_day + 1, "Bounty", msg.clone());
+            announcements.push(msg);
+        }
     }
     if let Some(note) = announcements.into_iter().last() {
         push_log(world, note);
@@ -775,19 +862,24 @@ impl Simulation {
         let (cur_id, dist_days, _target_exists, site_name, biome_id, realm_biome, kind) = {
             let ws = self.world().resource::<WorldState>();
             let cur_id = ws.current_site;
-            if ws.overworld_pos.is_none() && cur_id == site_id {
+            if !ws.in_overworld_map && ws.overworld_pos.is_none() && cur_id == site_id {
                 return Err("You are already here.".to_string());
             }
             let Some(dst) = ws.sites.get(site_id as usize) else {
                 return Err("Unknown Jianghu destination.".to_string());
             };
             let (cx, cy) = ws.player_overworld_pos();
-            let dist = (cx - dst.x).abs().max((cy - dst.y).abs()).max(1) as u32;
+            let dist = ((cx - dst.x).abs().max((cy - dst.y).abs()) / 3).max(1) as u32;
             (cur_id, dist, true, dst.name.clone(), dst.biome_id.clone(), dst.realm_biome.clone(), dst.kind)
         };
 
-        // 1. Freeze current site (all non-traveller entities + Dungeon + active floor).
-        crate::nemesis::withdraw_all(self.world_mut());
+        // 1. Freeze current site or leave Overworld map cleanly.
+        let was_in_overworld = self.in_overworld_map();
+        if was_in_overworld {
+            crate::overworld_map::despawn_roving_markers(self.world_mut());
+        } else {
+            crate::nemesis::withdraw_all(self.world_mut());
+        }
         let world = self.world_mut();
         let player = world
             .query_filtered::<(Entity, &StableId), With<DirectPlayerControl>>()
@@ -803,50 +895,66 @@ impl Simulation {
             .map(|(e, _)| e)
             .collect();
 
-        let mut travellers = BTreeSet::from([player]);
-        for member in std::iter::once(player).chain(companions.iter().copied()) {
-            travellers.insert(member);
-            if let Some(inv) = world.get::<Inventory>(member) {
-                travellers.extend(inv.items.iter().copied());
-            }
-            if let Some(body) = world.get::<Body>(member) {
-                travellers.extend(body.equipped());
-            }
-        }
-        let mut staying: Vec<(u64, Entity)> = world
-            .query::<(Entity, &StableId)>()
-            .iter(world)
-            .filter(|(e, _)| !travellers.contains(e))
-            .map(|(e, id)| (id.0, e))
-            .collect();
-        staying.sort();
-        let active_entities: Vec<EntitySave> = staying.iter().map(|(id, e)| save_entity(world, *id, *e)).collect();
-        for (_, e) in &staying {
-            world.despawn(*e);
-        }
-        let old_map = world.resource::<TileMap>().clone();
-        let active_explored = tileset_rows(&world.resource::<PlayerVision>().explored, &old_map);
-        let active_surfaces = std::mem::take(&mut *world.resource_mut::<SurfaceMap>());
-        let old_dungeon = world.resource::<Dungeon>().clone();
-        let snap = SiteSnapshot {
-            biome: world.resource::<ActiveBiome>().0.clone(),
-            zone_name: world.resource::<ZoneName>().0.clone(),
-            dungeon: old_dungeon,
-            active_map: old_map.to_ascii(),
-            active_explored,
-            active_entities,
-            active_surfaces,
-        };
-        let restored = {
+        let restored = if was_in_overworld {
+            let old_map = world.resource::<TileMap>().clone();
+            let rows = tileset_rows(&world.resource::<PlayerVision>().explored, &old_map);
             let mut ws = world.resource_mut::<WorldState>();
-            if let Some((wx, wy)) = ws.overworld_pos.take() {
-                ws.upsert_wilderness_snapshot(wx, wy, snap);
-            } else {
-                ws.sites[cur_id as usize].snapshot = Some(snap);
-            }
+            ws.overworld_explored = rows;
+            ws.in_overworld_map = false;
+            ws.active_skirmish = None;
             ws.current_site = site_id;
             ws.overland_active = true;
             ws.overworld_pos = None;
+            ws.sites[site_id as usize].discovered = true;
+            ws.sites[site_id as usize].snapshot.take()
+        } else {
+            let mut travellers = BTreeSet::from([player]);
+            for member in std::iter::once(player).chain(companions.iter().copied()) {
+                travellers.insert(member);
+                if let Some(inv) = world.get::<Inventory>(member) {
+                    travellers.extend(inv.items.iter().copied());
+                }
+                if let Some(body) = world.get::<Body>(member) {
+                    travellers.extend(body.equipped());
+                }
+            }
+            let mut staying: Vec<(u64, Entity)> = world
+                .query::<(Entity, &StableId)>()
+                .iter(world)
+                .filter(|(e, _)| !travellers.contains(e))
+                .map(|(e, id)| (id.0, e))
+                .collect();
+            staying.sort();
+            let active_entities: Vec<EntitySave> = staying.iter().map(|(id, e)| save_entity(world, *id, *e)).collect();
+            for (_, e) in &staying {
+                world.despawn(*e);
+            }
+            let old_map = world.resource::<TileMap>().clone();
+            let active_explored = tileset_rows(&world.resource::<PlayerVision>().explored, &old_map);
+            let active_surfaces = std::mem::take(&mut *world.resource_mut::<SurfaceMap>());
+            let old_dungeon = world.resource::<Dungeon>().clone();
+            let snap = SiteSnapshot {
+                biome: world.resource::<ActiveBiome>().0.clone(),
+                zone_name: world.resource::<ZoneName>().0.clone(),
+                dungeon: old_dungeon,
+                active_map: old_map.to_ascii(),
+                active_explored,
+                active_entities,
+                active_surfaces,
+            };
+            let mut ws = world.resource_mut::<WorldState>();
+            if ws.active_skirmish.take().is_none() {
+                if let Some((wx, wy)) = ws.overworld_pos.take() {
+                    ws.upsert_wilderness_snapshot(wx, wy, snap);
+                } else {
+                    ws.sites[cur_id as usize].snapshot = Some(snap);
+                }
+            } else {
+                ws.overworld_pos = None;
+            }
+            ws.current_site = site_id;
+            ws.overland_active = true;
+            ws.sites[site_id as usize].discovered = true;
             ws.sites[site_id as usize].snapshot.take()
         };
 
@@ -909,11 +1017,21 @@ impl Simulation {
                     w.insert_resource(layout.map.clone());
                 }
                 self.populate_floor(&biome, &layout, 0, total).map_err(|e| format!("{e}"))?;
+                crate::overworld_map::seed_procedural_site_bonuses(self, site_id as usize);
                 let explored = TileSet::for_map(&layout.map);
                 let entry = layout.rooms.first().map(|r| r.center());
                 (layout.map, explored, entry)
             }
         };
+
+        let mut all_companions = companions;
+        // Restore Overworld-parked companions when arriving from the 80x50 map.
+        all_companions.extend(crate::overworld_map::restore_parked_companions(
+            self,
+            player,
+            preferred_entry.unwrap_or_else(|| GridPos::new(1, 1)),
+        ));
+        let companions = all_companions;
 
         // 4. Land player & companions cleanly near entrance / town plaza / stairs up, plus Heavenfall shards.
         let entrance = map
@@ -987,7 +1105,7 @@ impl Simulation {
             return None;
         }
         let ws = self.world_state();
-        if !ws.overland_active || ws.sites.is_empty() {
+        if !ws.overland_active || ws.in_overworld_map || ws.sites.is_empty() {
             return None;
         }
         let map = self.tile_map();

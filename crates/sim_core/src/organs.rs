@@ -606,6 +606,9 @@ impl Simulation {
         if !extractable_organs(&self.world, target).contains(&kind) {
             return Err(format!("No unharvested {} remains on that target.", kind.label()));
         }
+        if self.active_duel_active() {
+            crate::duels::breach_honor_duel(self.world_mut(), "vivisecting organs on the dueling ground");
+        }
 
         let target_sid = self.world.get::<StableId>(target).map_or(0, |s| s.0);
         let donor_name = self

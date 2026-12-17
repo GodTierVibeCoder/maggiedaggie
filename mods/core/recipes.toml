@@ -192,3 +192,11 @@ description = "Refine spirit iron and runed bronze silk into a deployable multi-
 inputs = [{ item = "spirit_iron_ore", count = 2 }, { item = "spirit_stone", count = 3 }]
 output = "sealing_array_banner"
 min_realm = "qi_condensation"
+
+[[recipe]]
+id = "weave_illusion_banner"
+name = "Weave Cloud-Mist Illusion Banner"
+discipline = "talisman"
+description = "Bind illusion mist silk and lingzhi incense into a veil banner that hides secluded cave-abodes from patrols."
+inputs = [{ item = "spirit_stone", count = 1 }, { item = "lingzhi", count = 1 }]
+output = "illusion_array_banner"

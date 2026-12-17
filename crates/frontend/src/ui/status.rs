@@ -25,7 +25,17 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
         }
         Some(p) => {
             let (hp, max) = p.health.unwrap_or((0, 0));
-            let sect_tag = if game.sim.is_sect_mode() { " [SECT COMMANDER]" } else { "" };
+            let sect_tag = if game.sim.is_sect_mode() {
+                " [SECT COMMANDER]"
+            } else if game.sim.in_overworld_map() {
+                if game.sim.sword_flight_active() {
+                    " [OVERWORLD 80x50] [SWORD-FLIGHT]"
+                } else {
+                    " [OVERWORLD 80x50]"
+                }
+            } else {
+                ""
+            };
             let pouch = game
                 .sim
                 .wallet(p.entity)

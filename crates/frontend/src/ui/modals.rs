@@ -50,11 +50,31 @@ pub fn build_modal(game: &mut Game, kind: PanelKind) -> ModalSnapshot {
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
         }
         PanelKind::Chronicles => {
+            let jurisdiction = game.sim.current_jurisdiction_label();
             let ws = game.sim.world_state();
+            let discovered_count = ws.sites.iter().filter(|s| s.discovered).count();
+            let total_sites = ws.sites.len();
             let title = format!("The Jianghu — Day {} (F7 / Esc to close)", ws.last_simulated_day + 1);
-            let mut lines = vec![("Overworld Map (@ = you, V = Village, M = Market, S = Sect, B = Stronghold, R = Realm, W = Wilds):".to_string(), highlight)];
-            for row in ws.overworld_ascii_map() {
+            let mut lines = vec![
+                (format!("Regional Minimap (25x13 around @)   Sites: {discovered_count}/{total_sites}"), highlight),
+                (format!("Parcel: {jurisdiction}   Dongfu Estates: {}", ws.dongfu_parcels.len()), dim),
+            ];
+            for row in ws.overworld_viewport_ascii(12, 6) {
                 lines.push((format!("  {row}"), text));
+            }
+            if !ws.rumors.is_empty() {
+                lines.push((String::new(), text));
+                lines.push(("Teahouse Rumor Mill:".to_string(), highlight));
+                for r in ws.rumors.iter().rev().take(4) {
+                    lines.push((format!("  * [Day {}] {}", r.day, r.rendered), text));
+                }
+            }
+            if !ws.ancestral_dongfu_notes.is_empty() {
+                lines.push((String::new(), text));
+                lines.push(("Ancestral Dongfu Estates:".to_string(), highlight));
+                for note in ws.ancestral_dongfu_notes.iter().rev().take(3) {
+                    lines.push((format!("  * {note}"), dim));
+                }
             }
             lines.push((String::new(), text));
             lines.push(("Regional Powers & Wars:".to_string(), highlight));

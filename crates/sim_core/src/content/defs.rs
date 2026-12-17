@@ -1128,6 +1128,7 @@ pub enum FormationKind {
     LightningRod,
     SealingCage,
     SealingArray,
+    IllusionVeil,
 }
 
 /// Deployable map formation / array (`[[formation]]`).
@@ -1374,6 +1375,46 @@ pub struct ModFile {
     pub world: Vec<WorldDef>,
     #[serde(default)]
     pub office: Vec<OfficeDef>,
+    #[serde(default)]
+    pub site_anchor: Vec<SiteAnchorDef>,
+}
+
+/// Constrained overworld landmark anchor (`[[site_anchor]]`) for deterministic procedural worldgen.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SiteAnchorDef {
+    pub id: String,
+    pub order: u16,
+    pub name: String,
+    pub kind: String,
+    pub faction: String,
+    pub biome_id: String,
+    #[serde(default)]
+    pub realm_biome: Option<String>,
+    #[serde(default = "default_one_u8")]
+    pub danger: u8,
+    #[serde(default = "default_prosperity")]
+    pub prosperity: i32,
+    #[serde(default)]
+    pub preferred_terrains: Vec<String>,
+    #[serde(default)]
+    pub min_dist_from_start: i32,
+    #[serde(default = "default_max_anchor_dist")]
+    pub max_dist_from_start: i32,
+    #[serde(default)]
+    pub min_dist_any: i32,
+    #[serde(default)]
+    pub connect_road: bool,
+    #[serde(skip)]
+    pub source: String,
+}
+
+fn default_prosperity() -> i32 {
+    50
+}
+
+fn default_max_anchor_dist() -> i32 {
+    60
 }
 
 /// Layer slots of a portrait, in drawing order (back to front).
@@ -1627,6 +1668,7 @@ pub struct ContentRegistryInner {
     pub factions: BTreeMap<String, FactionDef>,
     pub worlds: BTreeMap<String, WorldDef>,
     pub offices: BTreeMap<String, OfficeDef>,
+    pub site_anchors: BTreeMap<String, SiteAnchorDef>,
 }
 
 /// Shared copy-on-write handle to loaded content so cloning across systems/worlds is O(1).

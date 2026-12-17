@@ -275,6 +275,18 @@ pub enum ReplayCommand {
     PossessBody { target: u64 },
     SnatchSentientPill { pill: u64 },
     PonderStele { stele: u64 },
+    /// V2.7 Live 80x50 Overworld, Freeform Dongfu & Mountain-Gate Honor Duels.
+    EnterOverworld,
+    EnterLocalTile,
+    ToggleSwordFlight,
+    DigWall(GridPos),
+    ConstructDongfu { pos: GridPos, kind: BuildKind },
+    BuyLandDeed,
+    PayLandTax(u64),
+    StartGateChallenge,
+    EnterTournament,
+    VisitTeahouse,
+    ImpostorAction { target: u64, act: crate::duels::ImpostorAction },
 }
 
 /// World seed + every command submitted since generation.
@@ -441,6 +453,16 @@ pub struct EntitySave {
     pub sentient_pill: Option<SentientPill>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub qi_mishap: Option<QiMishap>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overworld_roving: Option<OverworldRovingRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub placed_structure: Option<PlacedStructure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tax_collector: Option<LandTaxCollector>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub honor_duelist: Option<HonorDuelist>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub impostor: Option<ImpostorState>,
 }
 
 /// A complete snapshot of a simulation.
@@ -860,6 +882,43 @@ impl Simulation {
                         let _ = sim.ponder_stele(e);
                     }
                 }
+                ReplayCommand::EnterOverworld => {
+                    let _ = sim.enter_overworld_with_step(0, 0, false);
+                }
+                ReplayCommand::EnterLocalTile => {
+                    let _ = sim.enter_local_tile();
+                }
+                ReplayCommand::ToggleSwordFlight => {
+                    let _ = sim.toggle_sword_flight();
+                }
+                ReplayCommand::DigWall(pos) => {
+                    let _ = sim.dig_wall(*pos);
+                }
+                ReplayCommand::ConstructDongfu { pos, kind } => {
+                    let _ = sim.construct_dongfu(*pos, *kind);
+                }
+                ReplayCommand::BuyLandDeed => {
+                    let _ = sim.buy_land_deed();
+                }
+                ReplayCommand::PayLandTax(id) => {
+                    if let Some(e) = sim.stable_id_map().get(id).copied() {
+                        let _ = sim.pay_land_tax(e);
+                    }
+                }
+                ReplayCommand::StartGateChallenge => {
+                    let _ = sim.start_gate_challenge();
+                }
+                ReplayCommand::EnterTournament => {
+                    let _ = sim.enter_tournament();
+                }
+                ReplayCommand::VisitTeahouse => {
+                    let _ = sim.visit_teahouse();
+                }
+                ReplayCommand::ImpostorAction { target, act } => {
+                    if let Some(e) = sim.stable_id_map().get(target).copied() {
+                        let _ = sim.impostor_action(e, *act);
+                    }
+                }
             }
         }
         Ok(sim)
@@ -1007,6 +1066,11 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         ancient_prisoner: world.get::<AncientPrisoner>(e).cloned(),
         sentient_pill: world.get::<SentientPill>(e).cloned(),
         qi_mishap: world.get::<QiMishap>(e).copied(),
+        overworld_roving: world.get::<OverworldRovingRef>(e).copied(),
+        placed_structure: world.get::<PlacedStructure>(e).copied(),
+        tax_collector: world.get::<LandTaxCollector>(e).cloned(),
+        honor_duelist: world.get::<HonorDuelist>(e).cloned(),
+        impostor: world.get::<ImpostorState>(e).cloned(),
     }
 }
 
@@ -1065,6 +1129,11 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.ancient_prisoner);
     opt!(s.sentient_pill);
     opt!(s.qi_mishap);
+    opt!(s.overworld_roving);
+    opt!(s.placed_structure);
+    opt!(s.tax_collector);
+    opt!(s.honor_duelist);
+    opt!(s.impostor);
     if s.commander_cursor {
         e.insert(crate::sect::CommanderCursor);
     }
