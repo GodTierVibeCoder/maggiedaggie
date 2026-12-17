@@ -1400,15 +1400,51 @@ impl Simulation {
                         sprite_tags.push("eye_tint".to_string());
                     }
                     if is_creature && !dead {
+                        let ck = ckind.map(|k| k.0.as_str());
+                        let is_humanoid = matches!(
+                            ck,
+                            Some(
+                                "wanderer"
+                                    | "bandit"
+                                    | "jackal_bandit"
+                                    | "merchant"
+                                    | "village_elder"
+                                    | "jade_scholar"
+                                    | "pill_peddler"
+                                    | "shadow_broker"
+                                    | "sect_elder"
+                                    | "sect_disciple"
+                                    | "palace_guard"
+                                    | "corrupt_censor"
+                                    | "villager"
+                                    | "herbalist"
+                                    | "blacksmith"
+                                    | "imperial_guard"
+                                    | "jianghu_impostor"
+                            )
+                        ) || is_player;
+                        let nonhuman_skin = matches!(
+                            ck,
+                            Some(
+                                "player_jiangshi"
+                                    | "moss_jiangshi"
+                                    | "player_plant_spirit"
+                                    | "player_automaton"
+                                    | "bronze_puppet"
+                                    | "player_sword_spirit"
+                                    | "player_heart_demon"
+                                    | "natal_soul_avatar"
+                            )
+                        );
                         if let Some(p) = portrait_opt {
-                            sprite_tags.push(format!("cloth_ramp_{}", p.cloth % 6));
+                            sprite_tags.push(format!("cloth_ramp_{}", p.cloth % 7));
+                            if is_humanoid && !nonhuman_skin {
+                                sprite_tags.push(format!("skin_ramp_{}", p.skin % 7));
+                            }
                         }
-                        if let Some(body) = body_opt {
-                            let is_humanoid = matches!(
-                                ckind.map(|k| k.0.as_str()),
-                                Some("wanderer" | "bandit" | "jackal_bandit" | "merchant" | "village_elder" | "jade_scholar" | "pill_peddler" | "shadow_broker" | "sect_elder" | "sect_disciple" | "palace_guard" | "corrupt_censor")
-                            ) || is_player;
-                            if is_humanoid {
+                        if is_humanoid
+                            && let Some(body) = body_opt
+                        {
                                 for part in &body.parts {
                                     if part.condition == PartCondition::Severed {
                                         if part.kind == "hand" {
@@ -1437,7 +1473,6 @@ impl Simulation {
                                     }
                                 }
                             }
-                        }
                         if let Some(c) = cult_opt {
                             let ord = reg.realms.get(&c.realm).map_or(0, |r| r.order);
                             if ord >= 11 {

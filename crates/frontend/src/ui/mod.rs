@@ -273,7 +273,7 @@ impl ContextMenu {
         let height = rows as f32 * MENU_ROW_HEIGHT + MENU_PADDING * 2.0;
         let origin = match anchor {
             Some(((cx, cy), (wx, wy))) => (cx.min((wx - width).max(0.0)).max(0.0), cy.min((wy - height).max(0.0)).max(0.0)),
-            None => (24.0, 108.0),
+            None => (420.0, 64.0),
         };
         Self { tile, origin, items, hovered: None, width, scroll: 0 }
     }
@@ -338,12 +338,13 @@ pub fn menu_contains(menu: &ContextMenu, point: (f32, f32)) -> bool {
     lx >= 0.0 && ly >= 0.0 && lx <= menu.width && ly <= height
 }
 
-pub fn inventory_origin(window: (f32, f32)) -> (f32, f32) {
-    ((window.0 - INV_WIDTH - 12.0).max(0.0), INV_TOP)
+pub fn inventory_origin_for_rows(window: (f32, f32), row_count: usize) -> (f32, f32) {
+    let h = INV_PADDING * 2.0 + row_count as f32 * INV_ROW_HEIGHT;
+    (((window.0 - INV_WIDTH) * 0.5).floor().max(0.0), ((window.1 - h) * 0.5).floor().max(0.0))
 }
 
 pub fn inventory_row_at(ui: &UiState, window: (f32, f32), point: (f32, f32)) -> Option<Entity> {
-    let (ox, oy) = inventory_origin(window);
+    let (ox, oy) = inventory_origin_for_rows(window, ui.inventory_rows.len());
     let lx = point.0 - ox - INV_PADDING;
     let ly = point.1 - oy - INV_PADDING;
     if lx < 0.0 || lx > INV_WIDTH - INV_PADDING * 2.0 || ly < 0.0 {

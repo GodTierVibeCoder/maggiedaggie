@@ -448,8 +448,8 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 lines.push((format!("  {} — Standing {:+} [{}]", f.name, sc, tier.label()), slot));
             }
             lines.push((String::new(), text));
-            lines.push(("Four-Stream Commissions & Vows:".to_string(), highlight));
-            for q in &qlog.quests {
+            lines.push(("Four-Stream Commissions & Vows (Press 1-9 to Accept / Claim):".to_string(), highlight));
+            for (idx, q) in qlog.quests.iter().enumerate() {
                 let st_lbl = match q.status {
                     sim_core::quests::QuestStatus::Available => "Available",
                     sim_core::quests::QuestStatus::Active => "Active",
@@ -457,11 +457,11 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                     sim_core::quests::QuestStatus::Claimed => "Completed",
                 };
                 let slot = if q.status == sim_core::quests::QuestStatus::Completed { highlight } else { text };
+                let hotkey = if idx < 9 { format!("[{}] ", idx + 1) } else { String::new() };
                 lines.push((
                     format!(
-                        "  [{}] #{} {} ({}/{}) — {} [Reward: {}c + {}S + {} Merit +{} Rep]",
+                        "  {hotkey}[{}] {} ({}/{}) — {} [Reward: {}c + {}S + {} Merit +{} Rep]",
                         q.stream.label(),
-                        q.id,
                         q.title,
                         q.progress,
                         q.target_count,

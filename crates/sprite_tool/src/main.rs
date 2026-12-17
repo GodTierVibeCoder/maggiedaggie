@@ -153,14 +153,32 @@ fn run() -> Result<(), String> {
         let text = std::fs::read_to_string(&icon_txt).map_err(|e| format!("read {}: {e}", icon_txt.display()))?;
         let icon_sprite = parse("icon_32", &text)?;
         let small = render(&icon_sprite, reference);
+        let tiny_16 = downsample_nearest(&small, 16, 16);
+        let mid_48 = resize_nearest(&small, 48, 48);
         let large = upscale_nearest(&small, 8);
         let png_path = root.join("godot/xianlu/icon.png");
         save(&large, &png_path)?;
         let ico_path = root.join("godot/xianlu/icon.ico");
-        save_ico(&[&small, &large], &ico_path)?;
+        save_ico(&[&tiny_16, &small, &mid_48, &large], &ico_path)?;
         println!("wrote custom game icon {} & {}", png_path.display(), ico_path.display());
     }
     Ok(())
+}
+
+fn downsample_nearest(src: &RgbaImage, w: u32, h: u32) -> RgbaImage {
+    resize_nearest(src, w, h)
+}
+
+fn resize_nearest(src: &RgbaImage, w: u32, h: u32) -> RgbaImage {
+    let mut out = RgbaImage::new(w, h);
+    for y in 0..h {
+        let sy = (y * src.height()) / h.max(1);
+        for x in 0..w {
+            let sx = (x * src.width()) / w.max(1);
+            out.put_pixel(x, y, *src.get_pixel(sx, sy));
+        }
+    }
+    out
 }
 
 fn upscale_nearest(src: &RgbaImage, scale: u32) -> RgbaImage {

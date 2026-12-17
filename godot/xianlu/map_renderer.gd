@@ -240,11 +240,11 @@ func _draw_terrain_fallback(canvas: CanvasItem) -> void:
 	if map_size == Vector2i.ZERO or not playing:
 		return
 	var b := _visible_tile_bounds()
-	var c_floor: Color = theme.role("floor_lit")
-	var c_floor_alt: Color = c_floor.lightened(0.06)
-	var c_wall: Color = theme.role("wall_lit")
-	var c_dim: Color = theme.role("floor_memory")
-	var c_wdim: Color = theme.role("wall_memory")
+	var c_floor: Color = theme.role("floor")
+	var c_floor_alt: Color = theme.role("floor_alt")
+	var c_wall: Color = theme.role("wall")
+	var c_dim: Color = theme.role("floor_remembered")
+	var c_wdim: Color = theme.role("wall_remembered")
 	var has_floor_tex := floor_tex != null
 	var has_wall_tex := wall_tex != null
 	var c_bg: Color = theme.role("ui_background")

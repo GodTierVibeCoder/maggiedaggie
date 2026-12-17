@@ -83,24 +83,58 @@ impl SpriteIndexLibrary {
         let base = self.sources.get(key)?;
         let mut pixels = base.pixels.clone();
 
-        // Tint modifiers shift organic/skin or highlight slots cleanly inside the 32-color ramp.
+        // Tint modifiers shift cloth garments & humanoid skin tones cleanly inside the 32-color ramp.
         for tag in sprite_tags {
             if let Some(ramp_str) = tag.strip_prefix("cloth_ramp_")
                 && let Ok(ramp_idx) = ramp_str.parse::<usize>()
             {
-                let target_ramp: [u8; 4] = match ramp_idx % 6 {
-                    0 => [12, 13, 14, 15], // jade-sage default
-                    1 => [24, 25, 26, 27], // azure silk
-                    2 => [20, 21, 22, 23], // crimson cloud
-                    3 => [16, 17, 18, 19], // earthen ink
-                    4 => [8, 9, 10, 11],   // iron dusk
-                    _ => [28, 29, 30, 31], // imperial gold-amber
+                let target_ramp: [u8; 4] = match ramp_idx % 7 {
+                    0 => [5, 6, 7, 14],     // indigo-azure cloth
+                    1 => [24, 25, 26, 27],  // crimson cloud
+                    2 => [16, 17, 18, 19],  // emerald jade
+                    3 => [12, 13, 14, 15],  // amethyst-violet
+                    4 => [13, 14, 15, 31],  // spirit frost
+                    5 => [10, 28, 29, 31],  // imperial gold-amber
+                    _ => [8, 9, 10, 11],    // earthen ink / dusk slate
                 };
                 for px in &mut pixels {
                     if let Some(s) = *px
                         && (12..=15).contains(&s)
                     {
                         *px = Some(target_ramp[(s - 12) as usize]);
+                    }
+                }
+            }
+            if base.width == 48
+                && base.height == 48
+                && let Some(skin_str) = tag.strip_prefix("skin_ramp_")
+                && let Ok(skin_idx) = skin_str.parse::<usize>()
+            {
+                let target_skin: [u8; 3] = match skin_idx % 7 {
+                    0 => [28, 31, 31], // fair porcelain
+                    1 => [28, 29, 31], // warm bronze / honey
+                    2 => [9, 11, 28],  // deep amber
+                    3 => [22, 23, 30], // yin ghost frost
+                    4 => [18, 20, 22], // plant spirit jade
+                    5 => [10, 28, 29], // automaton bronze
+                    _ => [13, 14, 15], // stone/sword spirit
+                };
+                for (idx, px) in pixels.iter_mut().enumerate() {
+                    let x = idx as u32 % base.width;
+                    let y = idx as u32 / base.width;
+                    let is_eye_sparkle = (x == 21 || x == 26) && y == 12;
+                    let in_head = (7..=20).contains(&y) && (16..=32).contains(&x);
+                    let in_hand = (29..=33).contains(&y) && !(19..=29).contains(&x);
+                    if !is_eye_sparkle
+                        && (in_head || in_hand)
+                        && let Some(s) = *px
+                    {
+                        match s {
+                            28 => *px = Some(target_skin[0]),
+                            29 => *px = Some(target_skin[1]),
+                            31 => *px = Some(target_skin[2]),
+                            _ => {}
+                        }
                     }
                 }
             }
@@ -207,6 +241,24 @@ mod tests {
         assert_eq!((w, h), (2, 1));
         assert_eq!(&rgba[0..4], &[19, 19, 19, 255]);
         assert_eq!(&rgba[4..8], &[28, 28, 28, 255]);
+    }
+
+    #[test]
+    fn cloth_and_skin_ramps_apply_to_humanoid_sprites_without_touching_eye_sparkle() {
+        let mut lib = SpriteIndexLibrary::default();
+        let mut pixels = vec![None; 48 * 48];
+        // Garment pixel at (24, 24) using slot 12 -> cloth_ramp_1 sets [24,25,26,27] -> 24
+        pixels[24 * 48 + 24] = Some(12);
+        // Face pixel at (24, 13) using slot 29 -> skin_ramp_2 [9, 11, 28] -> 11
+        pixels[13 * 48 + 24] = Some(29);
+        // Eye sparkle at (21, 12) using slot 31 -> must remain 31
+        pixels[12 * 48 + 21] = Some(31);
+        lib.insert_test("wanderer", IndexedSprite { width: 48, height: 48, pixels });
+
+        let (_, _, rgba) = lib.index_rgba("wanderer", &["cloth_ramp_1".into(), "skin_ramp_2".into()]).unwrap();
+        assert_eq!(rgba[(24 * 48 + 24) * 4], 24);
+        assert_eq!(rgba[(13 * 48 + 24) * 4], 11);
+        assert_eq!(rgba[(12 * 48 + 21) * 4], 31);
     }
 
     #[test]

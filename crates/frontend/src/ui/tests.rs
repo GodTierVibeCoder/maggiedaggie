@@ -416,4 +416,38 @@
         }
     }
 
+    #[test]
+    fn context_menu_avoids_top_plaque_centered_inventory_hit_tests_and_quest_hotkeys_work() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 42, None, false, false, false).unwrap();
+
+        // 1. OpenCultivation opens clear of the Top-Left Plaque (`x >= 420.0`) with all rows populated & clickable.
+        fe.handle_key(Key::V, false);
+        let menu_snap = fe.menu_snapshot().expect("cultivation menu open");
+        assert!(menu_snap.x >= 420.0, "menu should not overlap top-left plaque: x={}", menu_snap.x);
+        assert!(menu_snap.rows.iter().all(|(lbl, _)| !lbl.trim().is_empty()));
+        assert_eq!(menu_row_at(fe.ui.menu.as_ref().unwrap(), (440.0, 76.0)), Some(0));
+        fe.handle_key(Key::Escape, false);
+
+        // 2. Centered Inventory panel matches `inventory_row_at` click coordinates.
+        fe.handle_key(Key::I, false);
+        let inv_snap = fe.inventory_snapshot((1280.0, 800.0)).expect("inventory open");
+        let expected_x = ((1280.0 - INV_WIDTH) * 0.5).floor();
+        assert_eq!(inv_snap.x, expected_x);
+        if let Some((row_i, _)) = fe.ui.inventory_rows.iter().enumerate().find(|(_, e)| e.is_some()) {
+            let cy = inv_snap.y + INV_PADDING + row_i as f32 * INV_ROW_HEIGHT + 4.0;
+            assert!(inventory_row_at(&fe.ui, (1280.0, 800.0), (inv_snap.x + 24.0, cy)).is_some());
+        }
+        // Left-click outside centered inventory closes it cleanly.
+        fe.handle_mouse_click(true, (10.0, 10.0), (0, 0), (1280.0, 800.0));
+        assert_eq!(fe.ui.mode, InputMode::Normal);
+
+        // 3. QuestLog accepts quest via `[1]` hotkey and surfaces feedback inside the open modal.
+        fe.handle_key(Key::J, true);
+        assert_eq!(fe.ui.mode, InputMode::Modal(PanelKind::QuestLog));
+        fe.handle_key(Key::Digit1, false);
+        let modal = fe.modal_snapshot().expect("quest modal open with inline feedback");
+        assert!(modal.lines.iter().any(|(l, _)| l.starts_with(">> ")), "{:?}", modal.lines);
+    }
+
 

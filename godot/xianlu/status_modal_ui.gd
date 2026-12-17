@@ -73,6 +73,8 @@ var modal_panel: PanelContainer
 var modal_title: Label
 var modal_scroll: ScrollContainer
 var modal_lines_box: VBoxContainer
+var modal_action_box: HFlowContainer
+var modal_action_btns: Array[Button] = []
 var modal_footer: Label
 var modal_close_btn: Button
 var last_modal_title := ""
@@ -315,19 +317,24 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	# Pooled floating context menu
 	menu_panel = theme.make_panel(6, true)
 	menu_panel.visible = false
+	menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(menu_panel)
 	menu_box = VBoxContainer.new()
+	menu_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_box.add_theme_constant_override("separation", 0)
 	menu_panel.add_child(menu_box)
 	menu_footer_lbl = theme.make_label(12)
+	menu_footer_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_footer_lbl.visible = false
 	menu_box.add_child(menu_footer_lbl)
 
 	# Inventory panel
-	inv_panel = theme.make_panel(8, true)
+	inv_panel = theme.make_panel(10, true)
 	inv_panel.visible = false
+	inv_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(inv_panel)
 	inv_box = VBoxContainer.new()
+	inv_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inv_box.add_theme_constant_override("separation", 0)
 	inv_panel.add_child(inv_box)
 
@@ -480,6 +487,22 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	modal_lines_box.add_theme_constant_override("separation", 3)
 	modal_scroll.add_child(modal_lines_box)
 
+	modal_action_box = HFlowContainer.new()
+	modal_action_box.visible = false
+	modal_action_box.add_theme_constant_override("h_separation", 6)
+	modal_action_box.add_theme_constant_override("v_separation", 4)
+	mvbox.add_child(modal_action_box)
+	for a_idx in 9:
+		var slot_idx := a_idx
+		var ab: Button = theme.make_button("[%d]" % (slot_idx + 1), 12, false)
+		ab.focus_mode = Control.FOCUS_NONE
+		ab.pressed.connect(func() -> void:
+			if sim != null:
+				sim.key_input(KEY_1 + slot_idx, false)
+		)
+		modal_action_box.add_child(ab)
+		modal_action_btns.append(ab)
+
 	modal_footer = theme.make_label(13)
 	mvbox.add_child(modal_footer)
 
@@ -540,6 +563,8 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 	_theme.restyle_button(profile_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false)
 	_theme.restyle_button(end_load_btn, bg_col, panel_col, hi_col, text_col, dim_col, false)
 	_theme.restyle_button(end_title_btn, bg_col, panel_col, hi_col, text_col, dim_col, true)
+	for ab in modal_action_btns:
+		_theme.restyle_button(ab, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
 
 
 func refresh_gameplay(vp: Vector2) -> void:
@@ -632,7 +657,7 @@ func refresh_gameplay(vp: Vector2) -> void:
 
 	var bb_lines: PackedStringArray = PackedStringArray()
 	for raw_l in h.get("log_lines", []):
-		var s := str(raw_l).replace("[", "[lb]").replace("]", "[rb]")
+		var s := str(raw_l).replace("[", "[lb]")
 		var tag_col := "#" + text_col.to_html(false)
 		if "Psychosis" in str(raw_l):
 			tag_col = "#c792ea"
@@ -651,29 +676,51 @@ func refresh_gameplay(vp: Vector2) -> void:
 	_refresh_end_screen(bg_col, text_col, dim_col)
 	display_modal_dict(_parse_json_dict(sim.modal_panel_json()))
 
+	var heavy_overlay: bool = modal_panel.visible or profile_panel.visible or end_panel.visible or (world_atlas_panel != null and world_atlas_panel.visible)
+	top_panel.modulate.a = 0.25 if heavy_overlay else 1.0
+	atlas_panel.modulate.a = 0.25 if heavy_overlay else 1.0
+
 
 func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Color) -> void:
 	var m: Dictionary = _parse_json_dict(sim.menu_json())
 	if not bool(m.get("active", false)):
 		menu_panel.visible = false
 		return
-	var rows: Array = m.rows
+	var rows: Array = m.get("rows", [])
 	menu_panel.visible = true
 	menu_panel.position = Vector2(float(m.x), float(m.y))
 	menu_panel.custom_minimum_size = Vector2(float(m.width), 0)
-	_theme.set_panel_bg(menu_panel, bg_col, dim_col)
+	_theme.set_panel_bg(menu_panel, bg_col, _theme.role("ui_highlight"))
 
 	var need := rows.size()
 	while menu_rows.size() < need:
-		var rp: PanelContainer = _theme.make_panel(4)
+		var rp := PanelContainer.new()
+		rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0, 0, 0, 0)
+		sb.content_margin_left = 8
+		sb.content_margin_right = 8
+		sb.content_margin_top = 0
+		sb.content_margin_bottom = 0
+		sb.corner_radius_top_left = 3
+		sb.corner_radius_top_right = 3
+		sb.corner_radius_bottom_left = 3
+		sb.corner_radius_bottom_right = 3
+		rp.add_theme_stylebox_override("panel", sb)
 		var rl: Label = _theme.make_label(14)
+		rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		rl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		rp.add_child(rl)
 		menu_box.add_child(rp)
-		menu_rows.append({"panel": rp, "lbl": rl})
+		menu_rows.append({"panel": rp, "lbl": rl, "sb": sb})
 
 	var row_w := float(m.width) - 12.0
 	var row_h := float(m.row_height)
 	var font_sz: int = _theme.scaled_font(14)
+	var hi_col: Color = _theme.role("ui_highlight")
+	var hover_bg := Color(panel_col.r * 0.55 + 0.08, panel_col.g * 0.55 + 0.09, panel_col.b * 0.60 + 0.11, 0.95)
 	for i in menu_rows.size():
 		var entry := menu_rows[i]
 		var rp := entry.panel as PanelContainer
@@ -682,17 +729,19 @@ func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Co
 			continue
 		var r: Dictionary = rows[i]
 		var rl := entry.lbl as Label
-		rl.custom_minimum_size = Vector2(row_w, row_h)
-		rl.text = str(r.label)
+		var sb := entry.sb as StyleBoxFlat
+		rl.custom_minimum_size = Vector2(maxf(0.0, row_w - 16.0), row_h)
+		rl.text = str(r.get("label", ""))
 		rl.add_theme_font_size_override("font_size", font_sz)
-		if bool(r.selected):
-			_theme.set_panel_bg(rp, panel_col)
-			rl.add_theme_color_override("font_color", _theme.role("ui_highlight"))
+		if bool(r.get("hovered", false)):
+			sb.bg_color = hover_bg
+			rl.add_theme_color_override("font_color", hi_col)
 		else:
-			_theme.set_panel_bg(rp, Color(0, 0, 0, 0))
+			sb.bg_color = Color(0, 0, 0, 0)
 			rl.add_theme_color_override("font_color", text_col)
 
-	var footer_s := str(m.get("footer", ""))
+	var raw_f: Variant = m.get("footer", null)
+	var footer_s := str(raw_f) if raw_f is String else ""
 	menu_footer_lbl.visible = footer_s != ""
 	menu_footer_lbl.text = footer_s
 	menu_footer_lbl.add_theme_color_override("font_color", dim_col)
@@ -704,22 +753,26 @@ func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
 	if not bool(inv.get("active", false)):
 		inv_panel.visible = false
 		return
-	var rows: Array = inv.rows
+	var rows: Array = inv.get("rows", [])
 	inv_panel.visible = true
 	var pad: float = float(inv.padding)
 	var rh: float = float(inv.row_height)
 	var w: float = float(inv.width)
 	var h: float = pad * 2.0 + rows.size() * rh
-	inv_panel.position = Vector2(floor((vp.x - w) * 0.5), floor((vp.y - h) * 0.5))
+	inv_panel.position = Vector2(float(inv.x), float(inv.y))
 	inv_panel.custom_minimum_size = Vector2(w, h)
 	_theme.set_panel_bg(inv_panel, bg_col, hi_col)
 	_theme.ensure_label_pool(inv_box, rows.size(), 15)
 	for i in rows.size():
 		var r: Dictionary = rows[i]
 		var lbl := inv_box.get_child(i) as Label
-		lbl.custom_minimum_size = Vector2(w, rh)
-		lbl.text = str(r.label)
-		lbl.add_theme_color_override("font_color", _theme.slot_color(int(r.slot)))
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.custom_minimum_size = Vector2(maxf(0.0, w - pad * 2.0), rh)
+		lbl.text = str(r.get("label", ""))
+		lbl.add_theme_color_override("font_color", _theme.slot_color(int(r.get("slot", 0))))
 
 
 func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: Color, dim_col: Color) -> void:
@@ -847,6 +900,8 @@ func _refresh_end_screen(bg_col: Color, text_col: Color, dim_col: Color) -> void
 	end_footer.add_theme_color_override("font_color", dim_col)
 	_theme.restyle_button(end_load_btn, bg_col, panel_col, hi_col, text_col, dim_col, false)
 	_theme.restyle_button(end_title_btn, bg_col, panel_col, hi_col, text_col, dim_col, true)
+	for ab in modal_action_btns:
+		_theme.restyle_button(ab, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
 
 
 func display_modal_dict(m: Dictionary) -> void:
@@ -880,11 +935,25 @@ func display_modal_dict(m: Dictionary) -> void:
 	modal_title.add_theme_color_override("font_color", hi_col)
 	var lines: Array = m.get("lines", [])
 	_theme.ensure_label_pool(modal_lines_box, lines.size(), 15)
+	var has_hotkey_1 := false
 	for i in lines.size():
 		var l: Dictionary = lines[i]
 		var lbl := modal_lines_box.get_child(i) as Label
-		lbl.text = str(l.text)
+		var lt := str(l.text)
+		lbl.text = lt
 		lbl.add_theme_color_override("font_color", _theme.slot_color(int(l.slot)))
+		if "[1]" in lt:
+			has_hotkey_1 = true
+	var is_chronicles := title_s.begins_with("Legends Encyclopedia")
+	var show_actions := title_modal_kind == "" and (has_hotkey_1 or is_chronicles)
+	modal_action_box.visible = show_actions
+	if show_actions:
+		var max_slot := 5 if is_chronicles else 9
+		for ai in modal_action_btns.size():
+			var ab := modal_action_btns[ai]
+			ab.visible = ai < max_slot
+			if ab.visible:
+				_theme.restyle_button(ab, bg_col, panel_col, hi_col, text_col, dim_col, is_chronicles, 12)
 	modal_footer.text = str(m.get("footer", ""))
 	modal_footer.add_theme_font_size_override("font_size", _theme.scaled_font(13))
 	modal_footer.add_theme_color_override("font_color", dim_col)

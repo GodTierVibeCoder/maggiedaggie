@@ -114,7 +114,7 @@ def shade_band(y: int, h: int, x: int, w: int, ramp: tuple[int, int, int, int]) 
 # ---------------------------------------------------------------------------
 def build_humanoid_48(
     variant: str,
-    skin_ramp: tuple[int, int, int] = (23, 22, 31),
+    skin_ramp: tuple[int, int, int] = (28, 29, 31),
     hair_ramp: tuple[int, int, int] = (1, 3, 6),
     cloth_ramp: tuple[int, int, int, int] = (12, 13, 14, 15),
     accent: int = 29,

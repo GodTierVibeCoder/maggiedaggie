@@ -77,6 +77,7 @@ pub struct MenuVm {
     pub width: f32,
     pub row_height: f32,
     pub padding: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footer: Option<String>,
     pub rows: Vec<MenuRowVm>,
 }

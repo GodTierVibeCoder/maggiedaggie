@@ -377,6 +377,7 @@ impl XianluSim {
         let (t, dm, h, dg) = title_ui_slots(Some(pre));
         let (text, dim, hi, danger) = (t as i64, dm as i64, h as i64, dg as i64);
         let r = &pre.mod_report;
+        d.set("active", true);
         d.set(
             "title",
             GString::from(format!("Mod Load & Validation Report ({} loaded, {} error(s))", r.loaded_mods.len(), r.errors.len()).as_str()),
@@ -428,6 +429,7 @@ impl XianluSim {
         let mut d = Dictionary::new();
         let (text, dim, hi, _) = title_ui_slots(self.preloaded.as_ref());
         let m = frontend::ui::build_controls_modal(hi, text, dim);
+        d.set("active", true);
         d.set("title", GString::from(m.title.as_str()));
         d.set("footer", GString::from(m.footer.as_str()));
         let mut lines = Array::new();
@@ -684,7 +686,10 @@ impl XianluSim {
         );
         let mut tags = Vec::new();
         if let Some(p) = portrait {
-            tags.push(format!("cloth_ramp_{}", p.cloth % 6));
+            tags.push(format!("cloth_ramp_{}", p.cloth % 7));
+            if resolved_species == PlayableSpecies::Human {
+                tags.push(format!("skin_ramp_{}", p.skin % 7));
+            }
         }
         if matches!(cspec.background.as_deref(), Some("fallen_clan" | "imperial_guard" | "wanderer" | "river_wanderer"))
             || resolved_species == PlayableSpecies::Human
@@ -1547,12 +1552,14 @@ impl XianluSim {
                             OverworldTerrain::River | OverworldTerrain::DeepWater => [26u8, 62, 98],
                             OverworldTerrain::HighPeaks | OverworldTerrain::SnowPeaks => [120, 128, 136],
                             _ => match fac {
-                                "azure_sword_sect" => [72, 134, 198],
-                                "crimson_lotus_cult" => [182, 66, 74],
-                                "iron_palm_league" => [184, 126, 62],
-                                "imperial_court" => [146, 98, 186],
-                                "jade_merchant_guild" => [72, 168, 118],
-                                "player_sect" => [226, 196, 86],
+                                "azure_cloud_sect" => [72, 148, 214],
+                                "black_wind_bandits" => [196, 68, 72],
+                                "mortal_imperial_court" | "orthodox_court" => [168, 108, 206],
+                                "emerald_market" => [76, 178, 122],
+                                "willow_ford" | "jianghu" => [194, 148, 78],
+                                "censorate_clique" => [116, 178, 212],
+                                "void_rebel_host" | "undead" => [156, 76, 132],
+                                "beasts" => [118, 162, 74],
                                 _ => [64, 72, 70],
                             },
                         };
@@ -1605,7 +1612,7 @@ impl XianluSim {
                         let explored_row = ws.overworld_explored.get(y as usize);
                         let seen = explored_row
                             .and_then(|r| r.as_bytes().get(x as usize))
-                            .is_some_and(|&b| b == b'#');
+                            .is_some_and(|&b| b == b'1' || b == b'#');
                         let pcol = prov.atlas_rgba();
                         let base = match t {
                             OverworldTerrain::DeepWater => [26u8, 66, 108],

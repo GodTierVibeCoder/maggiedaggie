@@ -626,6 +626,8 @@ func open_weaver_preview(step_yrs: int = 300) -> void:
 func _rebuild_portrait_studio() -> void:
 	for c in char_portrait_vbox.get_children():
 		c.queue_free()
+	char_all_labels = char_all_labels.filter(func(x) -> bool: return is_instance_valid(x))
+	char_all_buttons = char_all_buttons.filter(func(x) -> bool: return is_instance_valid(x))
 	char_portrait_part_idx.clear()
 	char_portrait_slot_lbls.clear()
 	char_color_lbls.clear()
@@ -1158,9 +1160,12 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 	if char_destiny_lbl != null:
 		var over := bool(_last_eval.get("over_budget", false))
 		char_destiny_lbl.add_theme_color_override("font_color", _col_danger if over else hi_col)
+	char_all_labels = char_all_labels.filter(func(x) -> bool: return is_instance_valid(x))
+	char_all_buttons = char_all_buttons.filter(func(x) -> bool: return is_instance_valid(x))
 	for l in char_all_labels:
 		l.add_theme_color_override("font_color", text_col)
 	for ck in char_all_checks:
-		ck.add_theme_color_override("font_color", text_col)
+		if is_instance_valid(ck):
+			ck.add_theme_color_override("font_color", text_col)
 	for b in char_all_buttons:
 		_theme.restyle_button(b, bg_col, panel_col, hi_col, text_col, dim_col, b == char_start_btn)

@@ -297,6 +297,7 @@ func _on_toolbar_action(action: String) -> void:
 		return
 	if sim != null:
 		sim.trigger_ui_action(action)
+		_refresh()
 
 
 func _refresh() -> void:

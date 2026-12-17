@@ -360,6 +360,28 @@ impl Frontend {
                     return;
                 }
             }
+            if kind == PanelKind::QuestLog
+                && let Some(slot) = key.menu_slot()
+            {
+                let picked = self.game.sim.quest_log().quests.get(slot).map(|q| (q.id, q.status));
+                if let Some((qid, status)) = picked {
+                    match status {
+                        sim_core::quests::QuestStatus::Available => {
+                            execute(&mut self.game, &mut self.ui, MenuCommand::AcceptQuest(qid));
+                            return;
+                        }
+                        sim_core::quests::QuestStatus::Completed => {
+                            execute(&mut self.game, &mut self.ui, MenuCommand::ClaimQuestReward(qid));
+                            return;
+                        }
+                        _ => {
+                            self.ui.info = vec!["Quest is already Active or Completed.".to_string()];
+                            self.ui.revision += 1;
+                            return;
+                        }
+                    }
+                }
+            }
             if kind == PanelKind::ImperialCourt
                 && let Some(slot) = key.menu_slot()
             {
@@ -797,7 +819,7 @@ impl Frontend {
                 self.ui.menu = Some(ContextMenu::new(None, Some((cursor, window)), items));
                 self.ui.last_menu_anchor = self.ui.menu.as_ref().map(|m| (m.tile, m.origin));
                 self.ui.revision += 1;
-            } else if !left {
+            } else {
                 self.ui.mode = InputMode::Normal;
                 self.ui.revision += 1;
             }
@@ -888,7 +910,29 @@ impl Frontend {
 
     pub fn modal_snapshot(&mut self) -> Option<ModalSnapshot> {
         match self.ui.mode {
-            InputMode::Modal(kind) => Some(build_modal_with_tab(&mut self.game, kind, self.ui.chronicles_tab)),
+            InputMode::Modal(kind) => {
+                let mut snap = build_modal_with_tab(&mut self.game, kind, self.ui.chronicles_tab);
+                if !self.ui.info.is_empty() {
+                    let roles = self.game.palette_roles();
+                    let mut prefix = Vec::with_capacity(self.ui.info.len() + 1);
+                    for line in &self.ui.info {
+                        let is_err = line.starts_with("Need ")
+                            || line.starts_with("Reach ")
+                            || line.starts_with("Cannot ")
+                            || line.starts_with("Only ")
+                            || line.starts_with("Clear ")
+                            || line.starts_with("Gather ")
+                            || line.starts_with("Ancient ")
+                            || line.starts_with("Bloodline ");
+                        let slot = if is_err { roles.ui_danger.0 } else { roles.ui_highlight.0 };
+                        prefix.push((format!(">> {line}"), slot));
+                    }
+                    prefix.push((String::new(), roles.ui_text.0));
+                    prefix.extend(snap.lines);
+                    snap.lines = prefix;
+                }
+                Some(snap)
+            }
             _ => None,
         }
     }

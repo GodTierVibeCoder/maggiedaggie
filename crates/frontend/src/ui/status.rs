@@ -203,7 +203,7 @@ pub fn refresh_inventory_cache(game: &mut Game, ui: &mut UiState, window: (f32, 
     ui.inventory_letters = letters;
     ui.inventory_rows = rows.iter().map(|(_, item, _, _)| *item).collect();
 
-    let (x, y) = inventory_origin(window);
+    let (x, y) = inventory_origin_for_rows(window, rows.len());
     let snapshot_rows = rows
         .into_iter()
         .map(|(label, item, is_header, name_slot)| {
