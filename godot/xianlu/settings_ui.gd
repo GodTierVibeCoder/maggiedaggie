@@ -124,6 +124,7 @@ var _drag_offset := Vector2.ZERO
 var _dragging := false
 
 var _on_changed: Callable
+var _on_window_mode_changed: Callable
 var _on_reset_windows: Callable
 var _on_open_save_mgr: Callable
 var _on_export_save: Callable
@@ -518,6 +519,8 @@ func _build_tab_display(parent: VBoxContainer, theme, zoom_steps: Array) -> void
 	win_opt.item_selected.connect(func(i: int) -> void:
 		settings.window_mode = i
 		save_to_disk()
+		if _on_window_mode_changed.is_valid():
+			_on_window_mode_changed.call(i)
 		_on_changed.call(false)
 	)
 	r_win.add_child(win_opt)
@@ -1010,8 +1013,10 @@ func _build_tab_gameplay_audio(parent: VBoxContainer, theme) -> void:
 	reset_all_btn = theme.make_button("Reset All Settings", 13, false)
 	reset_all_btn.pressed.connect(func() -> void:
 		var done_tuts: Variant = settings.get("completed_tutorials", [])
+		var keep_wm: int = int(settings.get("window_mode", 0))
 		settings = _default_settings_copy()
 		settings["completed_tutorials"] = done_tuts
+		settings["window_mode"] = keep_wm
 		force_touch_hud = false
 		override_ui_scale_pct = 0
 		reset_position()
@@ -1100,6 +1105,10 @@ func _build_tab_mods_saves(parent: VBoxContainer, theme) -> void:
 			mod_status_lbl.text = str(_on_import_mod_file.call(p))
 	)
 	add_child(mod_file_dialog)
+
+
+func set_window_mode_callback(on_wm: Callable) -> void:
+	_on_window_mode_changed = on_wm
 
 
 func set_window_reset_callback(on_reset: Callable) -> void:

@@ -72,6 +72,7 @@ var _suppress_map_tap_until_ms := 0
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	get_tree().root.gui_embed_subwindows = true
 	var seed := int(Time.get_unix_time_from_system())
 	var biome := ""
 	var permadeath := false
@@ -208,6 +209,10 @@ func _ready() -> void:
 
 	_build_scene_modules()
 	get_viewport().size_changed.connect(_on_viewport_resized)
+	if win_size_arg == "" and int(settings_ui.settings.get("window_mode", 0)) != 0:
+		_apply_window_mode_explicit(int(settings_ui.settings.get("window_mode", 0)))
+	else:
+		_sync_window_mode_from_os()
 	_apply_settings(false, true)
 
 	sim = XianluSim.new()
@@ -379,6 +384,7 @@ func _build_scene_modules() -> void:
 	settings_ui.build(ui_layer, theme, map_renderer.ZOOM_STEPS, func(update_zoom: bool) -> void:
 		_apply_settings(true, update_zoom)
 	)
+	settings_ui.set_window_mode_callback(_apply_window_mode_explicit)
 	settings_ui.set_save_callbacks(_open_save_manager, _export_save_backup, _import_save_backup)
 	settings_ui.set_window_reset_callback(func() -> void:
 		if status_ui != null:
@@ -388,7 +394,43 @@ func _build_scene_modules() -> void:
 	ui_layer.move_child(settings_ui, -1)
 
 
+func _is_desktop_windowed_platform() -> bool:
+	return screenshot_path == "" and not OS.has_feature("android") and not OS.has_feature("ios")
+
+
+func _apply_window_mode_explicit(mode_idx: int) -> void:
+	if not _is_desktop_windowed_platform():
+		return
+	var mode := DisplayServer.WINDOW_MODE_WINDOWED
+	match mode_idx:
+		1: mode = DisplayServer.WINDOW_MODE_MAXIMIZED
+		2: mode = DisplayServer.WINDOW_MODE_FULLSCREEN
+	var cur := DisplayServer.window_get_mode()
+	if mode_idx == 2 and (cur == DisplayServer.WINDOW_MODE_FULLSCREEN or cur == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN):
+		return
+	if cur != mode:
+		DisplayServer.window_set_mode(mode)
+
+
+func _sync_window_mode_from_os() -> void:
+	if not _is_desktop_windowed_platform() or settings_ui == null:
+		return
+	var cur := DisplayServer.window_get_mode()
+	if cur == DisplayServer.WINDOW_MODE_MINIMIZED:
+		return
+	var mapped := 0
+	if cur == DisplayServer.WINDOW_MODE_FULLSCREEN or cur == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+		mapped = 2
+	elif cur == DisplayServer.WINDOW_MODE_MAXIMIZED:
+		mapped = 1
+	if int(settings_ui.settings.get("window_mode", 0)) != mapped:
+		settings_ui.settings["window_mode"] = mapped
+		settings_ui.save_to_disk()
+		settings_ui.sync_controls()
+
+
 func _on_viewport_resized() -> void:
+	_sync_window_mode_from_os()
 	var vp := get_viewport().get_visible_rect().size
 	if settings_ui != null:
 		settings_ui.apply_layout(vp)
@@ -400,13 +442,6 @@ func _on_viewport_resized() -> void:
 
 func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
 	var s: Dictionary = settings_ui.settings
-	if screenshot_path == "" and not OS.has_feature("android") and not OS.has_feature("ios"):
-		var mode := DisplayServer.WINDOW_MODE_WINDOWED
-		match int(s.window_mode):
-			1: mode = DisplayServer.WINDOW_MODE_MAXIMIZED
-			2: mode = DisplayServer.WINDOW_MODE_FULLSCREEN
-		if DisplayServer.window_get_mode() != mode:
-			DisplayServer.window_set_mode(mode)
 
 	var scale_pct: int = settings_ui.effective_ui_scale_pct()
 	get_tree().root.content_scale_factor = float(scale_pct) / 100.0
@@ -424,7 +459,7 @@ func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
 	map_renderer.show_tile_grid = bool(s.get("show_tile_grid", false))
 	map_renderer.show_combat_flash = bool(s.get("combat_flash_vfx", true))
 	if update_zoom:
-		map_renderer.set_zoom_index(int(s.get("default_zoom_idx", 2)), false)
+		map_renderer.set_zoom_index(int(s.get("default_zoom_idx", 2)), true)
 	if status_ui != null:
 		status_ui.touch_tap_mode = int(s.get("touch_tap_mode", 1))
 		status_ui.configure_mobile_ui(touch_on, hide_keys, collapsed_pref, bool(s.get("show_toolbar", true)), _expand_drawer_arg)
@@ -506,7 +541,9 @@ func _open_tutorial_academy(ch := 1) -> void:
 
 
 func _open_settings() -> void:
-	_apply_settings(false, false)
+	_sync_window_mode_from_os()
+	settings_ui.sync_controls()
+	settings_ui.apply_layout(get_viewport().get_visible_rect().size)
 	if _settings_tab_arg >= 0:
 		settings_ui.set_tab(_settings_tab_arg)
 	settings_ui.panel.visible = true
@@ -864,6 +901,16 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _is_desktop_windowed_platform() and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F11 or (event.keycode == KEY_ENTER and event.alt_pressed):
+			var next_wm := 0 if int(settings_ui.settings.get("window_mode", 0)) == 2 else 2
+			settings_ui.settings["window_mode"] = next_wm
+			settings_ui.save_to_disk()
+			_apply_window_mode_explicit(next_wm)
+			settings_ui.sync_controls()
+			get_viewport().set_input_as_handled()
+			return
+
 	if settings_ui.panel.visible:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 			settings_ui.panel.visible = false
