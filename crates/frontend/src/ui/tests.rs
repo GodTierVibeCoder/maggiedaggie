@@ -614,4 +614,51 @@
         assert!(tree_menu.rows.iter().any(|(l, _)| l.contains("Harvest")));
     }
 
+    #[test]
+    fn v0511_touch_safe_tap_menu_activation_and_look_cursor_work_cleanly() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 77, None, false, false, false).unwrap();
+        fe.set_viewport_size(800.0, 360.0);
+        fe.set_touch_options(true, 1);
 
+        let ppos = fe.game.sim.player_pos().unwrap();
+        let walk_adj = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+            .into_iter()
+            .map(|(dx, dy)| GridPos::new(ppos.x + dx, ppos.y + dy))
+            .find(|gp| {
+                fe.game.sim.tile_map().is_walkable(*gp)
+                    && !fe.game.sim.entity_views().into_iter().any(|v| v.pos == *gp && v.is_creature && !v.dead)
+            })
+            .unwrap();
+
+        fe.handle_mouse_click(true, (200.0, 200.0), (walk_adj.x, walk_adj.y), (800.0, 360.0));
+        assert_eq!(fe.ui.pending_tap_goal, Some(walk_adj));
+        assert_eq!(fe.game.sim.player_pos(), Some(ppos));
+        fe.handle_mouse_click(true, (200.0, 200.0), (walk_adj.x, walk_adj.y), (800.0, 360.0));
+        assert_eq!(fe.ui.pending_tap_goal, None);
+        assert_eq!(fe.game.sim.player_pos(), Some(walk_adj));
+
+        let rev_before = fe.ui.revision;
+        fe.trigger_action("own_tile_menu");
+        let here_menu = fe.menu_snapshot().expect("own tile menu open");
+        assert!(!here_menu.all_rows.is_empty());
+        assert!(fe.ui.revision > rev_before);
+        let sub_idx = here_menu.all_rows.iter().position(|(l, _)| l.contains("▸"));
+        if let Some(si) = sub_idx {
+            let rev_sub = fe.ui.revision;
+            fe.activate_menu_index(si);
+            assert!(fe.ui.revision > rev_sub, "submenu activation must bump ui.revision for Godot refresh");
+            assert!(fe.menu_snapshot().is_some(), "submenu should stay open after clicking ▸ item");
+        }
+        let close_idx = fe.menu_snapshot().unwrap().all_rows.len() - 1;
+        fe.activate_menu_index(close_idx);
+        assert!(fe.menu_snapshot().is_none(), "activating Close/Cancel must dismiss menu cleanly");
+
+        fe.trigger_action("look");
+        assert_eq!(fe.ui.mode, InputMode::Look);
+        let cur0 = fe.ui.look_cursor;
+        fe.trigger_action("move_dir:1,0");
+        assert_eq!(fe.ui.look_cursor, GridPos::new(cur0.x + 1, cur0.y));
+        fe.trigger_action("look_menu");
+        assert!(fe.menu_snapshot().is_some(), "Inspect ☰ in Look mode must open target tile menu");
+    }

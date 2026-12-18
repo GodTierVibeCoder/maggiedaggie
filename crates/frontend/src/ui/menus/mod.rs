@@ -14,6 +14,17 @@ pub fn build_menu_snapshot(menu: &ContextMenu) -> MenuSnapshot {
         let num = (i - menu.scroll + 1) % 10;
         rows.push((format!("{num}. {}", item.label), menu.hovered == Some(i)));
     }
+    let mut all_rows = Vec::with_capacity(menu.items.len());
+    for (i, item) in menu.items.iter().enumerate() {
+        let prefix = if i < 9 {
+            format!("{}. ", i + 1)
+        } else if i == 9 {
+            "0. ".to_string()
+        } else {
+            format!("{}. ", i + 1)
+        };
+        all_rows.push((format!("{prefix}{}", item.label), menu.hovered == Some(i)));
+    }
     let footer = (menu.items.len() > menu.max_rows).then(|| {
         format!("{}-{} of {}  (scroll for more)", visible.start + 1, visible.end, menu.items.len())
     });
@@ -26,6 +37,7 @@ pub fn build_menu_snapshot(menu: &ContextMenu) -> MenuSnapshot {
         row_height: menu.row_height,
         padding: MENU_PADDING,
         rows,
+        all_rows,
         footer,
     }
 }
@@ -711,7 +723,8 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
                     if k.is_wall() && ppos == Some(pos) {
                         continue;
                     }
-                    let lbl = short_label(&format!("Build {} ({}c)", k.label(), k.cost_copper()), 54);
+                    let (_, mat_short) = k.required_materials();
+                    let lbl = short_label(&format!("Build {} ({}c, {})", k.label(), k.cost_copper(), mat_short), 54);
                     items.push(MenuItem::new(lbl, MenuCommand::ConstructDongfu(pos, k)));
                 }
             }

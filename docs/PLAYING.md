@@ -13,7 +13,7 @@ From the **Title Screen** (`仙 路 · XIANLU`) you can:
 - **Found a Sect — Colony Mode**: start immediately in colony-focus management.
 - **Tutorials — 6-Chapter Academy**: guided hands-on lessons playable in any order with Safe Practice protection.
 - **Dao Compendium & Controls (`?` / `F1`)**: search every mechanic and keybinding at any time.
-- **Settings**: 5 organized tabs (**Display**, **Touch & D-Pad**, **Windows & HUD**, **Gameplay & Audio**, **Mods & Saves**) including Overall UI Scale (`100%–200%`), **Technique Bar Scale (`70%–160%`)**, **Virtual D-Pad Size (`60%–160%`)**, draggable window resets, Auto-Explore pause rules, and external `.toml` mod importing (`user://settings.cfg`).
+- **Settings & Community**: 5 organized tabs (**Display**, **Touch & D-Pad**, **Windows & HUD**, **Gameplay & Audio**, **Mods & Saves**) including Overall UI Scale (`100%–200%`), **Technique Bar Scale (`70%–160%`)**, **Virtual D-Pad Size (`60%–160%`)**, draggable window resets, Auto-Explore pause rules, external `.toml` mod importing (`user://settings.cfg`), and a Title-Screen **Join Discord** button (`https://discord.gg/2wW9WBNRtT`).
 
 ## Controls
 
@@ -23,8 +23,8 @@ From the **Title Screen** (`仙 路 · XIANLU`) you can:
 | Wait | `.` or `Space` | Own tile → Wait a turn |
 | Pick up | `g` or `,` | Own tile → Pick up … |
 | Inventory & Relics | `i` (`a-z` picks item, `PgUp`/`PgDn` pages) | `[Inv (i)]` button; Refine/Inscribe/Socket/Blood-Bind in item menu |
-| Character profile & Meridians | `f` | `[Profile (f)]` button or right-click creature |
-| Look / Inspect | `x` (`Enter` menu, `t` travel) | Right-click tile → Inspect; hover tile for quick summary |
+| Character profile & Meridians | `f` | Tap HUD character portrait, `[Status (f)]` button, or right-click creature |
+| Look / Inspect | `x` (`Enter` menu, `t` travel) | Touch HUD `Look 🔍` cursor mode + D-Pad `✓` / `Inspect ☰`, or right-click tile |
 | Meditate / Cultivation | `m` / `v` (breakthrough, 1y/5y Seclusion) | `[Med (m)]` / `[Cult (v)]` buttons |
 | Techniques 1–9 | `1`–`9` then aim (`Tab` cycles targets) | Left-click to cast; Right-click / `Esc` cancels |
 | Crafting & Alchemy | `r` (pills, forging, arrays, herbs, puppets, beast taming) | `[Craft (r)]` button |

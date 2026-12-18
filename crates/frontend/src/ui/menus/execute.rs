@@ -472,7 +472,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             entries.push(MenuItem::new("Natal Fabao, Alchemy & Gu Jars ▸", MenuCommand::OpenAlchemyNatal));
             entries.push(MenuItem::new("Dianxue, Chemistry, Medicine & Bloodline ▸", MenuCommand::OpenPhysicianArts));
             if !ov.state.founded {
-                entries.push(MenuItem::new("Found Sect on this ground", MenuCommand::FoundSect));
+                entries.push(MenuItem::new("Found Sect here (Foundation+, 100c, +15 Rep/Deed)", MenuCommand::FoundSect));
             } else {
                 let toggle_lbl = if ov.in_cursor_mode {
                     "Switch to Patriarch Embodiment (DirectControl)"
@@ -672,7 +672,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.mode = InputMode::Modal(PanelKind::SectOverview);
             ui.menu = None;
         }
-        MenuCommand::FoundSect => match game.sim.found_sect(None) {
+        MenuCommand::FoundSect => match game.sim.found_sect_midrun(None) {
             Ok(msg) => {
                 ui.info = vec![msg];
                 game.revision += 1;
@@ -704,7 +704,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         MenuCommand::OpenDesignate(pos) => {
             let mut entries: Vec<MenuItem> = sim_core::sect::FacilityKind::ALL
                 .iter()
-                .map(|&k| MenuItem::new(format!("Designate {} ({})", k.label(), k.glyph()), MenuCommand::Designate(pos, Some(k))))
+                .map(|&k| MenuItem::new(format!("Designate {} ({}, 3 stones)", k.label(), k.glyph()), MenuCommand::Designate(pos, Some(k))))
                 .collect();
             entries.push(MenuItem::new("Clear facility designation", MenuCommand::Designate(pos, None)));
             if ui.last_menu_anchor.and_then(|(t, _)| t).is_some() {

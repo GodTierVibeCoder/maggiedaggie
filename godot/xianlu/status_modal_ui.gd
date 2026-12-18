@@ -60,11 +60,15 @@ var touch_btn_npc_menu: Button
 var touch_btn_pickup: Button
 var touch_btn_stairs: Button
 var touch_btn_here: Button
+var touch_btn_look: Button
 var touch_btn_center: Button
 var touch_btn_cancel: Button
 var touch_btn_log: Button
 
 var touch_hud_active := false
+var touch_tap_mode := 1
+var _look_mode_active := false
+var _targeting_mode_active := false
 var hide_keybinds := false
 var _show_toolbar_pref := true
 var _drawer_collapsed_pref := false
@@ -85,15 +89,25 @@ var menu_panel: PanelContainer
 var menu_drag_bar: PanelContainer
 var menu_drag_lbl: Label
 var menu_drag_close_btn: Button
+var menu_outer_vbox: VBoxContainer
+var menu_scroll: ScrollContainer
 var menu_box: VBoxContainer
 var menu_rows: Array[Dictionary] = []
 var menu_footer_lbl: Label
+var _was_menu_visible := false
+var _last_menu_signature := ""
+var _last_menu_hovered_idx := -1
+var _menu_guard_until_ms := 0
 
 var inv_panel: PanelContainer
 var inv_drag_bar: PanelContainer
 var inv_drag_lbl: Label
 var inv_drag_close_btn: Button
+var inv_scroll: ScrollContainer
 var inv_box: VBoxContainer
+var inv_rows: Array[Button] = []
+var _portrait_press_pos := Vector2.ZERO
+var _portrait_has_press := false
 
 var profile_panel: PanelContainer
 var profile_frame: PanelContainer
@@ -191,8 +205,13 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	hud_portrait_frame = theme.make_panel(3, true)
 	hud_portrait_frame.custom_minimum_size = Vector2(92, 92)
 	hud_portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	hud_portrait_frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	hud_portrait_frame.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	hud_portrait_frame.tooltip_text = "Open Character Status & Profile (f)"
+	hud_portrait_frame.gui_input.connect(_on_hud_portrait_input)
 	p_row.add_child(hud_portrait_frame)
 	hud_portrait_rect = TextureRect.new()
+	hud_portrait_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_portrait_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	hud_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	hud_portrait_rect.custom_minimum_size = Vector2(84, 84)
@@ -428,6 +447,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	toolbar_box.add_theme_constant_override("h_separation", 4)
 	toolbar_box.add_theme_constant_override("v_separation", 4)
 	toolbar_scroll.add_child(toolbar_box)
+	theme.configure_touch_scroll(toolbar_scroll)
 	var defs := [
 		["Inv (i)", "Inv", "inventory", false],
 		["Cult (v)", "Cult", "cultivation", false],
@@ -538,7 +558,12 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	touch_btn_npc_menu = theme.make_button("Interact ☰", 12, true)
 	touch_btn_npc_menu.custom_minimum_size = Vector2(78, 38)
 	touch_btn_npc_menu.focus_mode = Control.FOCUS_NONE
-	touch_btn_npc_menu.pressed.connect(func() -> void: _callbacks.toolbar_action.call("interact_menu"))
+	touch_btn_npc_menu.pressed.connect(func() -> void:
+		if _look_mode_active:
+			_callbacks.toolbar_action.call("look_menu")
+		else:
+			_callbacks.toolbar_action.call("interact_menu")
+	)
 	touch_actions_grid.add_child(touch_btn_npc_menu)
 
 	touch_btn_pickup = theme.make_button("Pick Up", 12, true)
@@ -567,6 +592,12 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 			_callbacks.center_camera.call()
 	)
 	touch_actions_grid.add_child(touch_btn_center)
+
+	touch_btn_look = theme.make_button("Look 🔍", 12, false)
+	touch_btn_look.custom_minimum_size = Vector2(78, 38)
+	touch_btn_look.focus_mode = Control.FOCUS_NONE
+	touch_btn_look.pressed.connect(func() -> void: _callbacks.toolbar_action.call("look"))
+	touch_actions_grid.add_child(touch_btn_look)
 
 	touch_btn_cancel = theme.make_button("✕ Back", 12, true)
 	touch_btn_cancel.custom_minimum_size = Vector2(78, 38)
@@ -599,14 +630,24 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	inv_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	inv_panel.gui_input.connect(_on_floating_rust_panel_input)
 	add_child(inv_panel)
+	inv_scroll = ScrollContainer.new()
+	inv_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	inv_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	inv_panel.add_child(inv_scroll)
 	inv_box = VBoxContainer.new()
-	inv_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inv_box.add_theme_constant_override("separation", 0)
-	inv_panel.add_child(inv_box)
+	inv_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inv_box.add_theme_constant_override("separation", 2)
+	inv_scroll.add_child(inv_box)
+	theme.configure_touch_scroll(inv_scroll)
 	_bind_rust_window_drag(inv_drag_bar, inv_panel, "inventory")
 
 	# Pooled floating context / crafting / cultivation / architect menu + draggable grip bar (above Inventory)
 	menu_drag_bar = _make_drag_bar(theme, "⠿ Window", func() -> void:
+		if Time.get_ticks_msec() < _menu_guard_until_ms:
+			return
+		_menu_guard_until_ms = Time.get_ticks_msec() + 180
+		if _callbacks.has("suppress_map_tap"):
+			_callbacks.suppress_map_tap.call(240)
 		_callbacks.toolbar_action.call("cancel")
 	)
 	menu_drag_lbl = menu_drag_bar.get_meta("drag_lbl") as Label
@@ -618,14 +659,27 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	menu_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	menu_panel.gui_input.connect(_on_floating_rust_panel_input)
 	add_child(menu_panel)
+	menu_outer_vbox = VBoxContainer.new()
+	menu_outer_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_outer_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	menu_outer_vbox.add_theme_constant_override("separation", 4)
+	menu_panel.add_child(menu_outer_vbox)
+	menu_scroll = ScrollContainer.new()
+	menu_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	menu_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	menu_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	menu_outer_vbox.add_child(menu_scroll)
 	menu_box = VBoxContainer.new()
-	menu_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu_box.add_theme_constant_override("separation", 0)
-	menu_panel.add_child(menu_box)
+	menu_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_box.add_theme_constant_override("separation", 2)
+	menu_scroll.add_child(menu_box)
 	menu_footer_lbl = theme.make_label(12)
 	menu_footer_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_footer_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	menu_footer_lbl.visible = false
-	menu_box.add_child(menu_footer_lbl)
+	menu_outer_vbox.add_child(menu_footer_lbl)
+	theme.configure_touch_scroll(menu_scroll)
 	_bind_rust_window_drag(menu_drag_bar, menu_panel, "menu_dynamic")
 
 	# Profile / Status window (6-tab Elin style with 192x192 2x crisp portrait)
@@ -707,6 +761,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	profile_lines_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	profile_lines_box.add_theme_constant_override("separation", 3)
 	profile_scroll.add_child(profile_lines_box)
+	theme.configure_touch_scroll(profile_scroll)
 
 	profile_footer = theme.make_label(13)
 	pvbox.add_child(profile_footer)
@@ -780,6 +835,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	modal_lines_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	modal_lines_box.add_theme_constant_override("separation", 3)
 	modal_scroll.add_child(modal_lines_box)
+	theme.configure_touch_scroll(modal_scroll)
 
 	modal_action_box = HFlowContainer.new()
 	modal_action_box.visible = false
@@ -836,6 +892,8 @@ func configure_mobile_ui(p_touch_hud: bool, p_hide_keys: bool, p_collapsed_pref:
 	_drawer_collapsed_pref = p_collapsed_pref
 	if expand_now:
 		drawer_expanded = true
+	elif not p_show_toolbar:
+		drawer_expanded = false
 	elif prev_coll_pref != p_collapsed_pref or prev_touch != p_touch_hud:
 		drawer_expanded = not p_collapsed_pref
 	apply_layout(get_viewport_rect().size)
@@ -972,7 +1030,7 @@ func apply_layout(vp: Vector2) -> void:
 		var abtn_w := (72.0 if _is_compact_vp else 80.0) * act_scale
 		var abtn_h := (32.0 if _is_compact_vp else 38.0) * act_scale
 		var af_sz := clampi(int(round(12.0 * act_scale)), 10, 17)
-		for ab in [touch_btn_talk, touch_btn_npc_menu, touch_btn_pickup, touch_btn_stairs, touch_btn_here, touch_btn_center, touch_btn_cancel, touch_btn_log]:
+		for ab in [touch_btn_talk, touch_btn_npc_menu, touch_btn_pickup, touch_btn_stairs, touch_btn_here, touch_btn_look, touch_btn_center, touch_btn_cancel, touch_btn_log]:
 			if ab != null:
 				ab.custom_minimum_size = Vector2(abtn_w, abtn_h)
 				ab.add_theme_font_size_override("font_size", _theme.scaled_font(af_sz))
@@ -1036,7 +1094,7 @@ func apply_layout(vp: Vector2) -> void:
 	hotbar_panel.offset_bottom = -sb
 	hotbar_panel.offset_top = -sb - round(44.0 * hotbar_scale)
 	if toolbar_scroll != null:
-		var show_drawer: bool = _show_toolbar_pref and drawer_expanded
+		var show_drawer: bool = drawer_expanded
 		toolbar_scroll.visible = show_drawer
 		if show_drawer:
 			var max_dw := drawer_w - 18.0
@@ -1058,11 +1116,11 @@ func apply_layout(vp: Vector2) -> void:
 		hb.custom_minimum_size.y = hb_btn_h
 		hb.add_theme_font_size_override("font_size", scaled_hb_font)
 	if drawer_toggle_btn != null:
-		drawer_toggle_btn.visible = _show_toolbar_pref
-		drawer_toggle_btn.text = "▾ Hide" if drawer_expanded else "☰ Menus"
+		drawer_toggle_btn.visible = true
+		drawer_toggle_btn.text = "▾ Hide" if drawer_expanded else ("☰" if not _show_toolbar_pref else "☰ Menus")
 		drawer_toggle_btn.custom_minimum_size.y = hb_btn_h
 		drawer_toggle_btn.add_theme_font_size_override("font_size", scaled_hb_font)
-	var show_pinned := (not drawer_expanded) or (not _show_toolbar_pref)
+	var show_pinned := (not drawer_expanded) and _show_toolbar_pref
 	for qd in pinned_quick_btns:
 		var qb := qd.btn as Button
 		qb.visible = show_pinned
@@ -1075,7 +1133,7 @@ func apply_layout(vp: Vector2) -> void:
 		tb.custom_minimum_size.y = hb_btn_h
 		tb.add_theme_font_size_override("font_size", scaled_hb_font)
 	if toolbar_scroll != null:
-		var show_drawer_post: bool = _show_toolbar_pref and drawer_expanded
+		var show_drawer_post: bool = drawer_expanded
 		if show_drawer_post:
 			var max_dw_post := drawer_w - 18.0
 			var max_dh_post := minf(196.0 * hotbar_scale, vp.y * (0.54 if _is_compact_vp else 0.44))
@@ -1180,18 +1238,23 @@ func open_title_modal(kind: String) -> void:
 			"footer": "See CHANGELOG.md & ROADMAP.md inside the release folder for full details.",
 			"lines": [
 				{"text": "Multi-Slot Save Manager, Cross-Version Compatibility & Protected Copies:", "slot": hi_slot},
-				{"text": "  • Main Menu 'Load & Manage Saves' + In-Game 'Saves' modal lets you load any save on Desktop & Mobile", "slot": txt_slot},
+				{"text": "  • Main Menu 'Load & Manage Saves' + In-Game 'Saves' modal lets me manage runs across Desktop & Mobile", "slot": txt_slot},
 				{"text": "  • Save [LOCKED] Protected Copies that Quicksave (F2) & Travel Autosave never overwrite unless unlocked", "slot": txt_slot},
 				{"text": "  • Cross-version save migration & persistent user://saves transfer cleanly across versions with [v0.5.11] badges", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
-				{"text": "Scalable Technique Bar, Tutorial Academy Fix & Draggable Windows:", "slot": hi_slot},
-				{"text": "  • Technique & Action Bar Scale (70%-160%) in Settings + compact -/100%/+ controls inside Menus drawer", "slot": txt_slot},
-				{"text": "  • Fixed Tutorial Academy chapter list & lesson detail panel display + defensive multi-platform rendering", "slot": txt_slot},
-				{"text": "  • Drag Crafting, Menus, Inventory, Profile, Settings, World Atlas, Modals & HUD cards by ⠿ grip bar", "slot": txt_slot},
-				{"text": "  • Virtual D-Pad Size (60%-160%), 5-Tab Settings, Auto-Explore stop rules & readable Patch Notes colors", "slot": txt_slot},
+				{"text": "Touch HUD, Scrollable Menus & Controls Fixes:", "slot": hi_slot},
+				{"text": "  • Native touch-drag ScrollContainers on Settings, Save Manager, Inventories, Character Creation & all Context/Sub-Menus", "slot": txt_slot},
+				{"text": "  • Input debounce guard stops Context Menu click-through, submenu bounce & Cancel open/close loops", "slot": txt_slot},
+				{"text": "  • Safe 2-Tap Confirm now applies to both adjacent combat/walk tiles and the World Atlas map", "slot": txt_slot},
+				{"text": "  • Dedicated 'Look 🔍' Touch Cursor pill, floating '☰' Menu fallback when hidden, & tap HUD Portrait for Status Profile", "slot": txt_slot},
+				{"text": "", "slot": txt_slot},
+				{"text": "Scalable HUD, Character Creation & Progression Balance:", "slot": hi_slot},
+				{"text": "  • Technique & Action Bar Scale (70%-160%), Virtual D-Pad Size (60%-160%), Title 'Join Discord' & Fixed Tutorial Academy", "slot": txt_slot},
+				{"text": "  • World History Weaver 'Reset History' button, Reroll World no longer scrambles customized portraits", "slot": txt_slot},
+				{"text": "  • Enforced Foundation/Body/Soul/Rep/Deed requirements for Founding Sects & material/tile checks for Architect structures", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
 				{"text": "What's Next (Preview):", "slot": hi_slot},
-				{"text": "  • Upcoming Updates: Dedicated Graphical System Windows, Inventory & Storage Rings, Elin-style Skills & Pixel Art upgrades!", "slot": txt_slot},
+				{"text": "  • Join my Discord (Title Screen button) for feedback! Next major updates: Dedicated System Windows, Storage Rings & Pixel Art upgrades.", "slot": txt_slot},
 			],
 		})
 		return
@@ -1243,11 +1306,11 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 	if save_mgr_panel != null and save_mgr_panel.visible:
 		_refresh_save_manager()
 	for db in touch_dpad_btns:
-		_theme.restyle_button(db, bg_col, panel_col, hi_col, text_col, dim_col, db.text == "●", 14)
+		_theme.restyle_button(db, bg_col, panel_col, hi_col, text_col, dim_col, db.text == "●" or db.text == "✓", 14)
 	for ab_t in [
 		[touch_btn_talk, true], [touch_btn_npc_menu, true], [touch_btn_pickup, true],
-		[touch_btn_stairs, true], [touch_btn_here, false], [touch_btn_center, true],
-		[touch_btn_cancel, true], [touch_btn_log, false],
+		[touch_btn_stairs, true], [touch_btn_here, false], [touch_btn_look, _look_mode_active],
+		[touch_btn_center, true], [touch_btn_cancel, true], [touch_btn_log, false],
 	]:
 		if ab_t[0] != null:
 			_theme.restyle_button(ab_t[0], bg_col, panel_col, hi_col, text_col, dim_col, bool(ab_t[1]), 12)
@@ -1392,17 +1455,28 @@ func refresh_gameplay(vp: Vector2) -> void:
 		var g_cnt := int(h.get("ground_item_count", 0))
 		var stairs_s := str(h.get("stairs_label", ""))
 		var can_cancel := bool(h.get("can_cancel", false))
+		_look_mode_active = bool(h.get("look_mode", false))
+		_targeting_mode_active = bool(h.get("targeting_mode", false))
+		if touch_dpad_btns.size() > 4 and touch_dpad_btns[4] != null:
+			touch_dpad_btns[4].text = "✓" if (_look_mode_active or _targeting_mode_active) else "●"
+		if touch_btn_look != null:
+			touch_btn_look.visible = touch_hud_active
+			touch_btn_look.text = "Exit 🔍" if _look_mode_active else "Look 🔍"
+			_theme.restyle_button(touch_btn_look, bg_col, panel_col, hi_col, text_col, dim_col, _look_mode_active, 12)
 		if touch_btn_talk != null:
-			touch_btn_talk.visible = npc_s != ""
+			touch_btn_talk.visible = npc_s != "" and not _look_mode_active
 			touch_btn_talk.text = "Talk: %s" % npc_s.left(10)
 		if touch_btn_npc_menu != null:
-			touch_btn_npc_menu.visible = (npc_s != "" or obj_s != "")
-			touch_btn_npc_menu.text = "NPC ☰" if npc_s != "" else ("Use: %s" % obj_s.left(9))
+			touch_btn_npc_menu.visible = _look_mode_active or (npc_s != "" or obj_s != "")
+			if _look_mode_active:
+				touch_btn_npc_menu.text = "Inspect ☰"
+			else:
+				touch_btn_npc_menu.text = "NPC ☰" if npc_s != "" else ("Use: %s" % obj_s.left(9))
 		if touch_btn_pickup != null:
-			touch_btn_pickup.visible = g_cnt > 0
+			touch_btn_pickup.visible = g_cnt > 0 and not _look_mode_active
 			touch_btn_pickup.text = "Get (%d)" % g_cnt
 		if touch_btn_stairs != null:
-			touch_btn_stairs.visible = stairs_s != ""
+			touch_btn_stairs.visible = stairs_s != "" and not _look_mode_active
 			touch_btn_stairs.text = stairs_s
 		if touch_btn_center != null:
 			touch_btn_center.visible = touch_hud_active and _camera_panned
@@ -1464,29 +1538,55 @@ func refresh_gameplay(vp: Vector2) -> void:
 func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Color) -> void:
 	var menu_raw: String = sim.menu_json()
 	var hi_col_menu: Color = _theme.role("ui_highlight")
-	var cache_key := "%s|%s|%s|%s" % [menu_raw, str(bg_col), str(panel_col), str(hi_col_menu)]
+	var cache_key := "%s|%s|%s|%s|%s" % [menu_raw, str(bg_col), str(panel_col), str(hi_col_menu), str(int(get_viewport_rect().size.y))]
 	if cache_key == _last_menu_key:
 		return
 	_last_menu_key = cache_key
 	var m: Dictionary = _parse_json_dict(menu_raw)
 	if not bool(m.get("active", false)):
 		menu_panel.visible = false
+		_was_menu_visible = false
+		_last_menu_signature = ""
+		_last_menu_hovered_idx = -1
 		if menu_drag_bar != null:
 			menu_drag_bar.visible = false
 		return
-	var rows: Array = m.get("rows", [])
+	var rows: Array = m.get("all_rows", [])
+	if rows.is_empty():
+		rows = m.get("rows", [])
 	_active_menu_win_kind = str(m.get("kind", "menu"))
 	var menu_title := str(m.get("title", "Window"))
+	var sig := "%s|%s|%d" % [_active_menu_win_kind, menu_title, rows.size()]
+	if not _was_menu_visible or sig != _last_menu_signature:
+		_menu_guard_until_ms = Time.get_ticks_msec() + 220
+		_was_menu_visible = true
+		_last_menu_signature = sig
+		_last_menu_hovered_idx = -1
+		if menu_scroll != null:
+			menu_scroll.scroll_vertical = 0
+	var vp := get_viewport_rect().size
 	var bar_h := 30.0 if touch_hud_active else 25.0
+	var menu_w := float(m.width)
+	var row_h := float(m.row_height)
+	var pad := float(m.padding)
+	var raw_f: Variant = m.get("footer", null)
+	var footer_s := str(raw_f) if raw_f is String else ""
+	var footer_h := 24.0 if footer_s != "" else 0.0
+	var max_scroll_h := maxf(130.0, vp.y - float(m.y) - pad * 2.0 - footer_h - 18.0)
+	var content_h := float(rows.size()) * (row_h + 2.0) + 4.0
+	var scroll_h := clampf(content_h, minf(48.0, max_scroll_h), max_scroll_h)
 	menu_panel.visible = true
 	menu_panel.position = Vector2(float(m.x), float(m.y))
-	menu_panel.custom_minimum_size = Vector2(float(m.width), 0)
+	menu_panel.custom_minimum_size = Vector2(menu_w, scroll_h + pad * 2.0 + footer_h)
+	menu_panel.size = Vector2.ZERO
 	_theme.set_panel_bg(menu_panel, bg_col, hi_col_menu)
+	if menu_scroll != null:
+		menu_scroll.custom_minimum_size = Vector2(maxf(120.0, menu_w - pad * 2.0), scroll_h)
 	if menu_drag_bar != null:
 		menu_drag_bar.visible = true
 		menu_drag_bar.position = Vector2(float(m.x), maxf(2.0, float(m.y) - bar_h))
-		menu_drag_bar.custom_minimum_size = Vector2(float(m.width), bar_h)
-		menu_drag_bar.size = Vector2(float(m.width), bar_h)
+		menu_drag_bar.custom_minimum_size = Vector2(menu_w, bar_h)
+		menu_drag_bar.size = Vector2(menu_w, bar_h)
 		_theme.set_panel_bg(menu_drag_bar, panel_col, hi_col_menu)
 		menu_drag_lbl.text = "⠿ %s" % menu_title
 		menu_drag_lbl.add_theme_color_override("font_color", hi_col_menu)
@@ -1494,63 +1594,69 @@ func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Co
 
 	var need := rows.size()
 	while menu_rows.size() < need:
-		var rp := PanelContainer.new()
-		rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0, 0, 0, 0)
-		sb.content_margin_left = 8
-		sb.content_margin_right = 8
-		sb.content_margin_top = 0
-		sb.content_margin_bottom = 0
-		sb.corner_radius_top_left = 3
-		sb.corner_radius_top_right = 3
-		sb.corner_radius_bottom_left = 3
-		sb.corner_radius_bottom_right = 3
-		rp.add_theme_stylebox_override("panel", sb)
-		var rl: Label = _theme.make_label(14)
-		rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		rl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		rp.add_child(rl)
-		menu_box.add_child(rp)
-		menu_rows.append({"panel": rp, "lbl": rl, "sb": sb})
+		var idx := menu_rows.size()
+		var btn: Button = _theme.make_button("", 14, false)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.pressed.connect(func() -> void:
+			_on_menu_row_activated(idx)
+		)
+		menu_box.add_child(btn)
+		menu_rows.append({"btn": btn})
 
-	var row_w := float(m.width) - 12.0
-	var row_h := float(m.row_height)
-	var font_sz: int = _theme.scaled_font(14)
+	var row_w := maxf(100.0, menu_w - pad * 2.0 - 14.0)
+	var font_sz: int = clampi(_theme.scaled_font(14), 11, 24)
 	var hi_col: Color = _theme.role("ui_highlight")
-	var hover_bg := Color(panel_col.r * 0.55 + 0.08, panel_col.g * 0.55 + 0.09, panel_col.b * 0.60 + 0.11, 0.95)
+	var hovered_idx := -1
 	for i in menu_rows.size():
-		var entry := menu_rows[i]
-		var rp := entry.panel as PanelContainer
-		rp.visible = i < need
-		if not rp.visible:
+		var btn := menu_rows[i].btn as Button
+		btn.visible = i < need
+		if not btn.visible:
 			continue
 		var r: Dictionary = rows[i]
-		var rl := entry.lbl as Label
-		var sb := entry.sb as StyleBoxFlat
-		rl.custom_minimum_size = Vector2(maxf(0.0, row_w - 16.0), row_h)
-		rl.text = str(r.get("label", ""))
-		rl.add_theme_font_size_override("font_size", font_sz)
-		if bool(r.get("hovered", false)):
-			sb.bg_color = hover_bg
-			rl.add_theme_color_override("font_color", hi_col)
-		else:
-			sb.bg_color = Color(0, 0, 0, 0)
-			rl.add_theme_color_override("font_color", text_col)
+		var is_hov := bool(r.get("hovered", false))
+		if is_hov:
+			hovered_idx = i
+		btn.custom_minimum_size = Vector2(row_w, row_h)
+		btn.text = str(r.get("label", ""))
+		_theme.restyle_button(btn, bg_col, panel_col, hi_col, text_col, dim_col, is_hov, 14)
+		btn.add_theme_font_size_override("font_size", font_sz)
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS
 
-	var raw_f: Variant = m.get("footer", null)
-	var footer_s := str(raw_f) if raw_f is String else ""
 	menu_footer_lbl.visible = footer_s != ""
 	menu_footer_lbl.text = footer_s
 	menu_footer_lbl.add_theme_color_override("font_color", dim_col)
-	menu_box.move_child(menu_footer_lbl, menu_box.get_child_count() - 1)
+	if menu_scroll != null:
+		_theme.configure_touch_scroll(menu_scroll)
+		if hovered_idx >= 0 and hovered_idx != _last_menu_hovered_idx:
+			_last_menu_hovered_idx = hovered_idx
+			var target_y := float(hovered_idx) * (row_h + 2.0)
+			if target_y < float(menu_scroll.scroll_vertical):
+				menu_scroll.scroll_vertical = int(target_y)
+			elif target_y + row_h > float(menu_scroll.scroll_vertical) + scroll_h:
+				menu_scroll.scroll_vertical = int(maxf(0.0, target_y + row_h - scroll_h))
+
+
+func _on_menu_row_activated(idx: int) -> void:
+	if sim == null or Time.get_ticks_msec() < _menu_guard_until_ms:
+		return
+	_menu_guard_until_ms = Time.get_ticks_msec() + 200
+	if _callbacks.has("suppress_map_tap"):
+		_callbacks.suppress_map_tap.call(240)
+	sim.activate_menu_item(idx)
+	if _callbacks.has("refresh_now"):
+		_callbacks.refresh_now.call()
 
 
 func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
 	var inv_raw: String = sim.inventory_panel_json(vp.x, vp.y)
-	var cache_key := "%s|%s|%s" % [inv_raw, str(bg_col), str(hi_col)]
+	var panel_col: Color = _theme.role("ui_panel")
+	var text_col: Color = _theme.role("ui_text")
+	var dim_col: Color = _theme.role("ui_text_dim")
+	var cache_key := "%s|%s|%s|%s|%s" % [inv_raw, str(bg_col), str(panel_col), str(hi_col), str(int(vp.y))]
 	if cache_key == _last_inv_key:
 		return
 	_last_inv_key = cache_key
@@ -1560,35 +1666,73 @@ func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
 		if inv_drag_bar != null:
 			inv_drag_bar.visible = false
 		return
+	var was_vis := inv_panel.visible
 	var rows: Array = inv.get("rows", [])
 	inv_panel.visible = true
+	if not was_vis:
+		_menu_guard_until_ms = Time.get_ticks_msec() + 200
+		if inv_scroll != null:
+			inv_scroll.scroll_vertical = 0
 	var pad: float = float(inv.padding)
 	var rh: float = float(inv.row_height)
 	var w: float = float(inv.width)
-	var h: float = pad * 2.0 + rows.size() * rh
+	var max_scroll_h := maxf(140.0, vp.y - float(inv.y) - pad * 2.0 - 18.0)
+	var content_h: float = float(rows.size()) * (rh + 2.0) + 4.0
+	var scroll_h := clampf(content_h, minf(60.0, max_scroll_h), max_scroll_h)
+	var h: float = pad * 2.0 + scroll_h
 	inv_panel.position = Vector2(float(inv.x), float(inv.y))
 	inv_panel.custom_minimum_size = Vector2(w, h)
+	inv_panel.size = Vector2.ZERO
 	_theme.set_panel_bg(inv_panel, bg_col, hi_col)
+	if inv_scroll != null:
+		inv_scroll.custom_minimum_size = Vector2(maxf(120.0, w - pad * 2.0), scroll_h)
 	if inv_drag_bar != null:
 		var ibar_h := 30.0 if touch_hud_active else 25.0
 		inv_drag_bar.visible = true
 		inv_drag_bar.position = Vector2(float(inv.x), maxf(2.0, float(inv.y) - ibar_h))
 		inv_drag_bar.custom_minimum_size = Vector2(w, ibar_h)
 		inv_drag_bar.size = Vector2(w, ibar_h)
-		_theme.set_panel_bg(inv_drag_bar, _theme.role("ui_panel"), hi_col)
+		_theme.set_panel_bg(inv_drag_bar, panel_col, hi_col)
 		inv_drag_lbl.add_theme_color_override("font_color", hi_col)
-		_theme.restyle_button(inv_drag_close_btn, bg_col, _theme.role("ui_panel"), hi_col, _theme.role("ui_text"), _theme.role("ui_text_dim"), false, 11)
-	_theme.ensure_label_pool(inv_box, rows.size(), 15)
-	for i in rows.size():
+		_theme.restyle_button(inv_drag_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
+	while inv_rows.size() < rows.size():
+		var idx := inv_rows.size()
+		var btn: Button = _theme.make_button("", 14, false)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.pressed.connect(func() -> void:
+			_on_inv_row_activated(idx)
+		)
+		inv_box.add_child(btn)
+		inv_rows.append(btn)
+	var row_w := maxf(100.0, w - pad * 2.0 - 14.0)
+	for i in inv_rows.size():
+		var btn := inv_rows[i]
+		btn.visible = i < rows.size()
+		if not btn.visible:
+			continue
 		var r: Dictionary = rows[i]
-		var lbl := inv_box.get_child(i) as Label
-		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.custom_minimum_size = Vector2(maxf(0.0, w - pad * 2.0), rh)
-		lbl.text = str(r.get("label", ""))
-		lbl.add_theme_color_override("font_color", _theme.slot_color(int(r.get("slot", int(_theme.roles.get("ui_text", 31))))))
+		var slot_col: Color = _theme.slot_color(int(r.get("slot", int(_theme.roles.get("ui_text", 31)))))
+		btn.custom_minimum_size = Vector2(row_w, rh)
+		btn.text = str(r.get("label", ""))
+		_theme.restyle_button(btn, bg_col, panel_col, hi_col, slot_col, dim_col, false, 14)
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS
+	if inv_scroll != null:
+		_theme.configure_touch_scroll(inv_scroll)
+
+
+func _on_inv_row_activated(row_idx: int) -> void:
+	if sim == null or Time.get_ticks_msec() < _menu_guard_until_ms:
+		return
+	_menu_guard_until_ms = Time.get_ticks_msec() + 200
+	if _callbacks.has("suppress_map_tap"):
+		_callbacks.suppress_map_tap.call(240)
+	sim.activate_inventory_row(row_idx)
+	if _callbacks.has("refresh_now"):
+		_callbacks.refresh_now.call()
 
 
 func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: Color, dim_col: Color) -> void:
@@ -1821,7 +1965,7 @@ func _process(delta: float) -> void:
 		else:
 			qb.modulate = Color.WHITE
 	if drawer_toggle_btn != null:
-		var pulse_drawer := (not found_visible_btn) and (_pulsed_hud_action != "hotbar_1") and (not drawer_expanded) and _show_toolbar_pref
+		var pulse_drawer := (not found_visible_btn) and (_pulsed_hud_action != "hotbar_1") and (not drawer_expanded)
 		drawer_toggle_btn.modulate = pulse_col if pulse_drawer else Color.WHITE
 	if hotbar_btns.size() > 0:
 		hotbar_btns[0].modulate = pulse_col if _pulsed_hud_action == "hotbar_1" else Color.WHITE
@@ -2051,31 +2195,38 @@ func _make_drag_bar(theme, title_text: String, on_close: Callable) -> PanelConta
 	return bar
 
 
+func is_atlas_two_tap_confirm() -> bool:
+	return touch_hud_active and touch_tap_mode == 1
+
+
+func has_open_floating_menu() -> bool:
+	return (menu_panel != null and menu_panel.visible) or (inv_panel != null and inv_panel.visible)
+
+
+func _on_hud_portrait_input(ev: InputEvent) -> void:
+	if _callbacks.is_empty():
+		return
+	if ev is InputEventScreenTouch and ev.index == 0:
+		if ev.pressed:
+			_portrait_press_pos = ev.position
+			_portrait_has_press = true
+		elif _portrait_has_press:
+			_portrait_has_press = false
+			if ev.position.distance_to(_portrait_press_pos) < 20.0:
+				if _callbacks.has("suppress_map_tap"):
+					_callbacks.suppress_map_tap.call(240)
+				_callbacks.toolbar_action.call("profile")
+		get_viewport().set_input_as_handled()
+	elif ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and int(ev.device) != InputEvent.DEVICE_ID_EMULATION:
+		_callbacks.toolbar_action.call("profile")
+		get_viewport().set_input_as_handled()
+
+
 func _on_floating_rust_panel_input(ev: InputEvent) -> void:
-	if sim == null:
-		return
-	var vp := get_viewport_rect().size
-	if ev is InputEventScreenTouch:
-		if not ev.pressed and ev.index == 0:
-			sim.mouse_click(true, ev.position.x, ev.position.y, 0, 0, vp.x, vp.y)
+	if ev is InputEventScreenTouch or ev is InputEventScreenDrag:
 		get_viewport().set_input_as_handled()
-		return
-	if int(ev.device) == InputEvent.DEVICE_ID_EMULATION:
-		return
-	var gp := get_viewport().get_mouse_position()
-	if ev is InputEventMouseMotion:
-		sim.mouse_move(gp.x, gp.y, 0, 0)
+	elif ev is InputEventMouseButton and int(ev.device) != InputEvent.DEVICE_ID_EMULATION:
 		get_viewport().set_input_as_handled()
-	elif ev is InputEventMouseButton and ev.pressed:
-		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			sim.mouse_wheel(1.0, gp.x, gp.y)
-			get_viewport().set_input_as_handled()
-		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			sim.mouse_wheel(-1.0, gp.x, gp.y)
-			get_viewport().set_input_as_handled()
-		elif ev.button_index == MOUSE_BUTTON_LEFT or ev.button_index == MOUSE_BUTTON_RIGHT:
-			sim.mouse_click(ev.button_index == MOUSE_BUTTON_LEFT, gp.x, gp.y, 0, 0, vp.x, vp.y)
-			get_viewport().set_input_as_handled()
 
 
 func _notify_drag_saved() -> void:

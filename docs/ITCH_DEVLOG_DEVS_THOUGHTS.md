@@ -49,7 +49,7 @@ I'm proud of how systemic the simulation already is, especially the *Dwarf Fortr
 ### Final Thoughts
 I'm building *Xianlu* because I love weird, deep, emergent worlds where one tiny decision snowballs into an unforgettable story. It's going to take steady step-by-step updates to bring every UI window, worldgen layer, and sprite up to the vision in my head—and I'm excited to keep chipping away at it.
 
-**If you have ANY ideas—whether it's a QoL tweak, a classic xianxia trope, a Storage Ring twist, a weird *Elin*-style skill, or something completely unhinged and wacky—don't be afraid to shoot them to me in the comments! I read every single suggestion, and I may just decide to put your idea straight into the game.**
+**If you have ANY ideas—whether it's a QoL tweak, a classic xianxia trope, a Storage Ring twist, a weird *Elin*-style skill, or something completely unhinged and wacky—don't be afraid to shoot them to me in the comments or on [the Xianlu Discord](https://discord.gg/2wW9WBNRtT)! I read every single suggestion, and I may just decide to put your idea straight into the game.**
 
 See you on the Immortal Path,  
 **— nubyll**

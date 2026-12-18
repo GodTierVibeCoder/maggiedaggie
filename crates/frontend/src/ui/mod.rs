@@ -695,6 +695,7 @@ pub struct MenuSnapshot {
     pub row_height: f32,
     pub padding: f32,
     pub rows: Vec<(String, bool)>,
+    pub all_rows: Vec<(String, bool)>,
     pub footer: Option<String>,
 }
 

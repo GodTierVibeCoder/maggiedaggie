@@ -42,6 +42,10 @@ pub struct HudVm {
     pub pending_tap_x: i32,
     #[serde(default)]
     pub pending_tap_y: i32,
+    #[serde(default)]
+    pub look_mode: bool,
+    #[serde(default)]
+    pub targeting_mode: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -100,6 +104,8 @@ pub struct MenuVm {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footer: Option<String>,
     pub rows: Vec<MenuRowVm>,
+    #[serde(default)]
+    pub all_rows: Vec<MenuRowVm>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

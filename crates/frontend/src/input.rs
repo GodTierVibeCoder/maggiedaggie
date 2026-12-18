@@ -1263,12 +1263,22 @@ impl Frontend {
                         .into_iter()
                         .find(|v| v.pos == tile && v.is_creature && !v.dead && !v.is_player && v.visible);
                     if let Some(c) = blocking_creature {
-                        self.ui.pending_tap_goal = None;
                         if c.hostile {
-                            if let Some(dir) = Direction::from_delta(tile.x - p.x, tile.y - p.y) {
-                                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
+                            if self.ui.touch_mode && self.ui.touch_tap_mode == 1 && self.ui.pending_tap_goal != Some(tile) {
+                                self.ui.pending_tap_goal = Some(tile);
+                                self.ui.info = vec![format!(
+                                    "Tap [{},{}] again to strike {} (or long-press for menu).",
+                                    tile.x, tile.y, c.name
+                                )];
+                                self.ui.revision = self.ui.revision.saturating_add(1);
+                            } else {
+                                self.ui.pending_tap_goal = None;
+                                if let Some(dir) = Direction::from_delta(tile.x - p.x, tile.y - p.y) {
+                                    execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
+                                }
                             }
                         } else {
+                            self.ui.pending_tap_goal = None;
                             let items = build_tile_menu(&mut self.game, tile);
                             self.open_menu_at(Some(tile), Some((cursor, window)), items);
                         }
@@ -1278,6 +1288,13 @@ impl Frontend {
                         self.ui.pending_tap_goal = None;
                         let items = build_tile_menu(&mut self.game, tile);
                         self.open_menu_at(Some(tile), Some((cursor, window)), items);
+                    } else if self.ui.touch_mode && self.ui.touch_tap_mode == 1 && self.ui.pending_tap_goal != Some(tile) {
+                        self.ui.pending_tap_goal = Some(tile);
+                        self.ui.info = vec![format!(
+                            "Tap [{},{}] again to step there (or long-press for menu).",
+                            tile.x, tile.y
+                        )];
+                        self.ui.revision = self.ui.revision.saturating_add(1);
                     } else {
                         self.ui.pending_tap_goal = None;
                         if self.game.sim.tile_map().is_walkable(tile) {
@@ -1629,10 +1646,38 @@ impl Frontend {
                 execute(&mut self.game, &mut self.ui, MenuCommand::OpenArchitectMenu);
             }
             "wait" => {
-                self.ui.mode = InputMode::Normal;
-                self.ui.menu = None;
                 self.ui.pending_tap_goal = None;
-                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Wait));
+                match cur_mode {
+                    InputMode::Look => {
+                        let tile = self.ui.look_cursor;
+                        self.ui.mode = InputMode::Normal;
+                        let items = build_tile_menu(&mut self.game, tile);
+                        self.open_menu_at(Some(tile), None, items);
+                    }
+                    InputMode::Targeting(purpose) => {
+                        let target = self.ui.look_cursor;
+                        self.ui.mode = InputMode::Normal;
+                        execute(&mut self.game, &mut self.ui, MenuCommand::Act(aimed_action(purpose, target)));
+                    }
+                    _ => {
+                        self.ui.mode = InputMode::Normal;
+                        self.ui.menu = None;
+                        execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Wait));
+                    }
+                }
+            }
+            "look_menu" => {
+                self.ui.pending_tap_goal = None;
+                let tile = if cur_mode == InputMode::Look {
+                    self.ui.look_cursor
+                } else if let Some(pos) = self.game.sim.player_pos() {
+                    pos
+                } else {
+                    return;
+                };
+                self.ui.mode = InputMode::Normal;
+                let items = build_tile_menu(&mut self.game, tile);
+                self.open_menu_at(Some(tile), None, items);
             }
             "pickup" => {
                 self.ui.mode = InputMode::Normal;
@@ -1780,6 +1825,52 @@ impl Frontend {
         self.maybe_autosave_on_travel();
         self.clamp_open_menu();
         self.record_turn_cues(prev_pos);
+    }
+
+    /// Activate a row from the currently open [`ContextMenu`] by item index.
+    pub fn activate_menu_index(&mut self, idx: usize) {
+        self.sync_generation();
+        if self.game.is_auto_running() {
+            self.game.cancel_auto();
+            self.ui.info = vec!["Interrupted.".to_string()];
+            self.ui.revision += 1;
+            self.audio_cues.push_back("ui_click");
+            return;
+        }
+        let prev_pos = self.game.sim.player_pos();
+        let Some(menu) = self.ui.menu.as_ref() else { return };
+        let Some(item) = menu.items.get(idx).cloned() else { return };
+        let anchor = (menu.tile, menu.origin);
+        self.ui.menu = None;
+        self.ui.pending_tap_goal = None;
+        if matches!(item.command, MenuCommand::Close) {
+            self.ui.last_menu_anchor = None;
+        } else {
+            self.ui.last_menu_anchor = Some(anchor);
+            execute(&mut self.game, &mut self.ui, item.command);
+            if self.ui.menu.is_none() {
+                self.ui.last_menu_anchor = None;
+            }
+        }
+        self.sync_generation();
+        self.maybe_autosave_on_travel();
+        self.clamp_open_menu();
+        self.ui.revision = self.ui.revision.saturating_add(1);
+        self.audio_cues.push_back("ui_click");
+        self.record_turn_cues(prev_pos);
+    }
+
+    /// Activate a row from the open Inventory panel by visible row index.
+    pub fn activate_inventory_index(&mut self, row_idx: usize) {
+        self.sync_generation();
+        if self.ui.mode != InputMode::Inventory {
+            return;
+        }
+        if let Some(Some(item)) = self.ui.inventory_rows.get(row_idx).copied() {
+            let items = build_item_menu(&mut self.game, item);
+            self.open_menu_at(None, None, items);
+            self.audio_cues.push_back("ui_click");
+        }
     }
 
     /// Clear open menus/modals back to live map input after an external save import.

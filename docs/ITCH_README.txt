@@ -21,9 +21,10 @@ QUICKSTART
 4. On Desktop: Left-click tiles to pathfind/interact, or Right-click any
    tile/NPC/item for contextual submenus.
 5. On Android: Use the bottom-left 8-way Virtual D-Pad + context pills
-   (`Talk`, `Get`, `Here ☰`), Safe 2-Tap Confirm, 350 ms Tap-and-Hold for
-   Right-Click menus, 1-finger pan, and pinch-to-zoom. Customize UI Scale
-   (100%-200%) & Tap Behavior in Settings anytime.
+   (`Talk`, `Get`, `Here ☰`, `Look 🔍`), Safe 2-Tap Confirm (Map & World Atlas),
+   tap HUD portrait for Status Profile, 350 ms Tap-and-Hold for Right-Click menus,
+   1-finger pan, scrollable Touch menus, and pinch-to-zoom. Even with the Menu Bar
+   hidden in Settings, a compact floating `☰` button stays reachable.
 
 WHAT TO EXPECT
 --------------
@@ -40,7 +41,8 @@ WHAT TO EXPECT
 PLEASE SHARE YOUR FEEDBACK!
 ---------------------------
 If you hit a bug, balance quirk, mobile layout rough edge, or wild story,
-please leave a comment on itch.io — player feedback directly guides updates!
+please leave a comment on itch.io or join the Discord server
+(https://discord.gg/2wW9WBNRtT) — player feedback directly guides updates!
 
 Included docs:
   * `CHANGELOG.md` — Recent update notes (`v0.5.11`)

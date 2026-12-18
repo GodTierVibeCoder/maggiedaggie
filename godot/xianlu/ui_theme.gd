@@ -153,6 +153,30 @@ func ensure_label_pool(box: VBoxContainer, count: int, base_font_size: int) -> v
 			lbl.add_theme_font_size_override("font_size", sz)
 
 
+func configure_touch_scroll(sc: ScrollContainer) -> void:
+	if sc == null:
+		return
+	sc.mouse_filter = Control.MOUSE_FILTER_STOP
+	sc.follow_focus = false
+	if sc.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED:
+		sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	var vbar := sc.get_v_scroll_bar()
+	if vbar != null:
+		vbar.custom_minimum_size.x = maxf(vbar.custom_minimum_size.x, 12.0)
+	_propagate_scroll_pass(sc)
+
+
+func _propagate_scroll_pass(node: Node) -> void:
+	for child in node.get_children():
+		if child is ScrollContainer:
+			continue
+		if child is Control:
+			var ctrl := child as Control
+			if ctrl.mouse_filter == Control.MOUSE_FILTER_STOP:
+				ctrl.mouse_filter = Control.MOUSE_FILTER_PASS
+		_propagate_scroll_pass(child)
+
+
 func update_rgba_texture(rect: TextureRect, tex_cache: Array, w: int, h: int, rgba: PackedByteArray) -> bool:
 	if w <= 0 or h <= 0 or rgba.size() != w * h * 4:
 		rect.texture = null

@@ -504,6 +504,24 @@ impl XianluSim {
     }
 
     #[func]
+    fn activate_menu_item(&mut self, index: i32) {
+        if index >= 0
+            && let Some(fe) = self.fe.as_mut()
+        {
+            fe.activate_menu_index(index as usize);
+        }
+    }
+
+    #[func]
+    fn activate_inventory_row(&mut self, index: i32) {
+        if index >= 0
+            && let Some(fe) = self.fe.as_mut()
+        {
+            fe.activate_inventory_index(index as usize);
+        }
+    }
+
+    #[func]
     fn map_size(&self) -> Vector2i {
         self.map_size_impl()
     }

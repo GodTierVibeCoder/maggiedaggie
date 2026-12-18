@@ -23,6 +23,7 @@ var title_btn_controls: Button
 var title_btn_settings: Button
 var title_btn_mods: Button
 var title_btn_changelog: Button
+var title_btn_discord: Button
 var title_btn_quit: Button
 var _latest_save_slot_id := "quicksave"
 
@@ -30,6 +31,7 @@ var _latest_save_slot_id := "quicksave"
 var char_panel: PanelContainer
 var char_title_lbl: Label
 var char_left_scroll: ScrollContainer
+var char_right_scroll: ScrollContainer
 var char_left_col: VBoxContainer
 var char_portrait_frame: PanelContainer
 var char_portrait_tex: TextureRect
@@ -97,6 +99,7 @@ var char_all_checks: Array[CheckBox] = []
 # 6-Chapter Tutorial Academy Screen
 var tutorial_panel: PanelContainer
 var tut_left_scroll: ScrollContainer
+var tut_steps_scroll: ScrollContainer
 var tut_detail_panel: PanelContainer
 var tut_heading_lbl: Label
 var tut_chap_title_lbl: Label
@@ -234,11 +237,18 @@ func _build_title_screen() -> void:
 	title_btn_changelog.pressed.connect(func() -> void: _callbacks.open_title_modal.call("changelog"))
 	foot_row.add_child(title_btn_changelog)
 
+	title_btn_discord = _theme.make_button("Join Discord", 14, false)
+	title_btn_discord.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_btn_discord.tooltip_text = "Open the Xianlu community Discord server (https://discord.gg/2wW9WBNRtT)"
+	title_btn_discord.pressed.connect(func() -> void: OS.shell_open("https://discord.gg/2wW9WBNRtT"))
+	foot_row.add_child(title_btn_discord)
+
 	title_btn_quit = _theme.make_button("Quit to Desktop", 14, false)
 	title_btn_quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_btn_quit.pressed.connect(func() -> void: _callbacks.quit.call())
 	foot_row.add_child(title_btn_quit)
 
+	_theme.configure_touch_scroll(title_scroll)
 	title_meta = _theme.make_label(12)
 	title_meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tvbox.add_child(title_meta)
@@ -335,6 +345,7 @@ func _build_char_create_screen() -> void:
 	char_summary_lbl = _theme.make_label(12)
 	char_summary_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sum_scroll.add_child(char_summary_lbl)
+	_theme.configure_touch_scroll(sum_scroll)
 
 	# Right column: tabbed Origin & Destiny / 11-Layer Portrait Studio
 	var right_col := VBoxContainer.new()
@@ -366,10 +377,13 @@ func _build_char_create_screen() -> void:
 	char_all_buttons.append(char_tab_family_btn)
 
 	var right_scroll := ScrollContainer.new()
+	char_right_scroll = right_scroll
 	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	right_col.add_child(right_scroll)
+	_theme.configure_touch_scroll(right_scroll)
+	_theme.configure_touch_scroll(char_left_scroll)
 
 	var right_stack := VBoxContainer.new()
 	right_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -593,8 +607,12 @@ func _build_weaver_tab() -> void:
 
 	weaver_play_btn = _theme.make_button("Play", 12, true)
 	weaver_play_btn.pressed.connect(func() -> void:
-		_ensure_weaver_initialized(false)
-		weaver_playing = not weaver_playing
+		if weaver_target_years > 0 and weaver_current_year >= weaver_target_years:
+			_ensure_weaver_initialized(true)
+			weaver_playing = true
+		else:
+			_ensure_weaver_initialized(false)
+			weaver_playing = not weaver_playing
 		weaver_play_btn.text = "Pause" if weaver_playing else "Play"
 	)
 	ctrl_row.add_child(weaver_play_btn)
@@ -611,6 +629,17 @@ func _build_weaver_tab() -> void:
 		)
 		ctrl_row.add_child(b)
 		char_all_buttons.append(b)
+
+	var reset_hist_btn: Button = _theme.make_button("Reset History", 12, false)
+	reset_hist_btn.tooltip_text = "Rewind the World History timeline back to Year 0 without changing your world seed or portrait"
+	reset_hist_btn.pressed.connect(func() -> void:
+		weaver_playing = false
+		if weaver_play_btn != null:
+			weaver_play_btn.text = "Play"
+		_ensure_weaver_initialized(true)
+	)
+	ctrl_row.add_child(reset_hist_btn)
+	char_all_buttons.append(reset_hist_btn)
 
 	var reroll_btn: Button = _theme.make_button("Reroll World", 12, false)
 	reroll_btn.pressed.connect(func() -> void:
@@ -946,6 +975,8 @@ func _rebuild_family_rows() -> void:
 		)
 		row2.add_child(obs_chk)
 		char_all_checks.append(obs_chk)
+	if char_right_scroll != null:
+		_theme.configure_touch_scroll(char_right_scroll)
 
 
 func open_family_demo() -> void:
@@ -1071,6 +1102,8 @@ func _rebuild_portrait_studio() -> void:
 		next_b.pressed.connect(func() -> void: _step_color_ramp(key, 1, total, count_key))
 		row.add_child(next_b)
 		char_all_buttons.append(next_b)
+	if char_right_scroll != null:
+		_theme.configure_touch_scroll(char_right_scroll)
 
 
 func _reset_portrait_layers() -> void:
@@ -1579,6 +1612,7 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 		[title_btn_settings, false],
 		[title_btn_mods, false],
 		[title_btn_changelog, false],
+		[title_btn_discord, false],
 		[title_btn_quit, false],
 	]:
 		if pair[0] != null:
@@ -1602,6 +1636,8 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 		_theme.restyle_button(tut_back_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 14)
 		_theme.restyle_button(tut_comp_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 14)
 		_theme.restyle_button(tut_start_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 15)
+	_theme.configure_touch_scroll(tut_left_scroll)
+	_theme.configure_touch_scroll(tut_steps_scroll)
 
 	_theme.set_panel_bg(char_panel, bg_col, hi_col)
 	_theme.set_panel_bg(char_portrait_frame, panel_col, hi_col)
@@ -1653,6 +1689,7 @@ func _build_tutorial_screen() -> void:
 	tut_left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tut_left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	cols.add_child(tut_left_scroll)
+	_theme.configure_touch_scroll(tut_left_scroll)
 
 	var left_col := VBoxContainer.new()
 	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1701,6 +1738,7 @@ func _build_tutorial_screen() -> void:
 	right_col.add_child(tut_chap_example_lbl)
 
 	var steps_scroll := ScrollContainer.new()
+	tut_steps_scroll = steps_scroll
 	steps_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	steps_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	steps_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1709,6 +1747,7 @@ func _build_tutorial_screen() -> void:
 	tut_steps_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tut_steps_box.add_theme_constant_override("separation", 5)
 	steps_scroll.add_child(tut_steps_box)
+	_theme.configure_touch_scroll(steps_scroll)
 
 	tut_safe_chk = CheckBox.new()
 	tut_safe_chk.text = "Safe Practice Protection (Auto-rescue & heal on lethal hazards, drowning, or cauldron blasts)"
@@ -1806,6 +1845,8 @@ func _refresh_tutorial_academy() -> void:
 	for i in tut_chap_btns.size():
 		_theme.restyle_button(tut_chap_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, (i + 1) == selected_tutorial_chapter, 13)
 	_theme.restyle_button(tut_start_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 15)
+	_theme.configure_touch_scroll(tut_left_scroll)
+	_theme.configure_touch_scroll(tut_steps_scroll)
 
 
 func _start_selected_tutorial() -> void:

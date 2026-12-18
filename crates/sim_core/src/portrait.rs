@@ -220,7 +220,8 @@ pub fn build_custom_portrait(
     ovr: Option<&PortraitOverride>,
 ) -> Option<Portrait> {
     let style = reg.portrait_style.as_ref()?;
-    let mut rng = SimRng::derive(world_seed ^ splitmix64(portrait_seed), 0x4348_4152);
+    let seed_basis = if portrait_seed != 0 { splitmix64(portrait_seed) } else { world_seed };
+    let mut rng = SimRng::derive(seed_basis, 0x4348_4152);
     let mut portrait = generate(reg, persona, &mut rng)?;
 
     let mut set_slot_part = |slot: PortraitSlot, part_id: &str| {

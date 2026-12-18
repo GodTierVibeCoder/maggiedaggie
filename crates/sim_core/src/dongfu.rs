@@ -856,17 +856,37 @@ impl crate::sim::Simulation {
         if pos.x == 0 || pos.y == 0 || pos.x >= w - 1 || pos.y >= h - 1 {
             return Err("Cannot build over the outer map boundary.".to_string());
         }
+        if matches!(tile, Tile::StairsDown | Tile::StairsUp) {
+            return Err("Cannot build over stairs or map transitions.".to_string());
+        }
         if !tile.is_walkable() || tile.is_water() {
             return Err("Excavate that wall or cross to dry ground before placing structures there.".to_string());
         }
+        let occupied = self.world().iter_entities().any(|e| {
+            e.get::<GridPos>() == Some(&pos)
+                && (e.contains::<PlacedStructure>()
+                    || e.contains::<PlacedFurniture>()
+                    || e.contains::<HarvestableNode>()
+                    || (!e.contains::<Dead>() && e.contains::<Health>() && pos != ppos))
+        });
+        if occupied {
+            return Err("That tile already holds a structure, furniture, obstacle, or creature.".to_string());
+        }
+        let (mat_opts, mat_label) = kind.required_materials();
+        let chosen_mat = mat_opts
+            .iter()
+            .find(|id| crate::crafts::count_inventory_item(self.world(), player, id) >= 1)
+            .copied()
+            .ok_or_else(|| format!("Building {} requires {mat_label} in your pack.", kind.label()))?;
         let cost = kind.cost_copper();
         let paid = self
             .world_mut()
             .get_mut::<Wallet>(player)
             .is_some_and(|mut w| w.pay_copper_value(cost));
         if !paid {
-            return Err(format!("Need {cost}c worth of coin/stones to build {}.", kind.label()));
+            return Err(format!("Need {cost}c worth of coin/stones (plus {mat_label}) to build {}.", kind.label()));
         }
+        crate::crafts::consume_inventory_items(self.world_mut(), player, chosen_mat, 1);
 
         if kind.is_wall() {
             self.world_mut().resource_mut::<TileMap>().set(pos, Tile::Wall);
@@ -1015,6 +1035,12 @@ impl crate::sim::Simulation {
             return Err("Stand within 2 tiles of the floor site.".to_string());
         }
         let cur = self.tile_map().get(pos);
+        if matches!(cur, Tile::StairsDown | Tile::StairsUp) {
+            return Err("Cannot pave over stairs or map transitions.".to_string());
+        }
+        if cur == tile {
+            return Err(format!("This spot already has {}.", tile.label()));
+        }
         let (req_item, req_count) = match tile {
             Tile::WoodFloor => {
                 if !cur.is_walkable() || cur.is_water() {
@@ -1077,12 +1103,25 @@ impl crate::sim::Simulation {
         if ppos.chebyshev(pos) > 2 || pos == ppos {
             return Err("Choose an adjacent empty tile (not your own feet).".to_string());
         }
-        let map = self.tile_map();
-        if !map.in_bounds(pos) || pos.x == 0 || pos.y == 0 || pos.x == map.width() - 1 || pos.y == map.height() - 1 {
-            return Err("Cannot build on border cliffs.".to_string());
+        {
+            let map = self.tile_map();
+            if !map.in_bounds(pos) || pos.x == 0 || pos.y == 0 || pos.x == map.width() - 1 || pos.y == map.height() - 1 {
+                return Err("Cannot build on border cliffs.".to_string());
+            }
+            let cur = map.get(pos);
+            if !map.is_walkable(pos) || cur.is_water() || matches!(cur, Tile::StairsDown | Tile::StairsUp) {
+                return Err("Walls & windows require dry walkable tiles (not water or stairs).".to_string());
+            }
         }
-        if !map.is_walkable(pos) || map.get(pos).is_water() {
-            return Err("Walls & windows require dry walkable tiles.".to_string());
+        let blocked = self.world().iter_entities().any(|e| {
+            e.get::<GridPos>() == Some(&pos)
+                && (e.contains::<PlacedStructure>()
+                    || e.contains::<PlacedFurniture>()
+                    || e.contains::<HarvestableNode>()
+                    || (!e.contains::<Dead>() && e.contains::<Health>()))
+        });
+        if blocked {
+            return Err("Clear creatures, furniture, and structures from that tile before raising a wall.".to_string());
         }
         let mat_item = if is_window {
             if crate::crafts::count_inventory_item(self.world(), player, "timber_plank") < 1 {

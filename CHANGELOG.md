@@ -1,8 +1,23 @@
 # Xianlu (仙路) — Changelog
 
-## v0.5.11 (2026-12-17) — Save Manager & Cross-Version Saves, Draggable Windows, Scalable Technique Bar & Settings
+## v0.5.11 (2026-12-18) — Save Manager, Touch & Menu Fixes, Balance Gates & Community Links
 
-### Multi-Slot Save Manager, Cross-Version Compatibility & Protected Copies
+### Touch HUD, Scrollable Context Menus & Controls Fixes
+- **Real Scrollable Context Menus & Inventory (`menu_scroll` / `inv_scroll`)**: Fixed "Show More" panels lacking scrollbars and closing on touch drag — every Context Menu, Sub-Menu (`▸`), Crafting panel, and Inventory now renders all items cleanly inside native touch-drag `ScrollContainer`s without closing or clicking through on release.
+- **220ms Input Debounce & Clean Cancel Handling**: Opening `Here ☰`, long-pressing a tile, tapping `▸` submenus, or tapping `Cancel` / `✕ Back` now guards against touch-up click-through, submenu bounce, and Cancel open/close loops.
+- **Native Touch Scrolling Across All Windows**: Settings, Save Manager, Character Creation tabs, Tutorial Academy, Profile, and World Atlas now scroll smoothly via 1-finger touch drag without freezing on sliders/buttons.
+- **Safe 2-Tap Confirm on Map & World Atlas**: Touch `Safe 2-Tap Confirm` now enforces two-tap confirmation on adjacent tiles, hostile strikes, and World Atlas destinations/teleport arrays.
+- **Floating `☰` Menu Toggle Fallback**: Turning off *Show Bottom Menu Bar* in Settings now keeps a compact floating `☰` toggle button accessible so action drawers are never locked out.
+- **Dedicated Touch `Look 🔍` Cursor Mode**: Added a `Look 🔍` toggle pill on the Touch HUD so mobile players can glide the yellow inspection cursor with the 8-way D-Pad, tap `✓` to inspect, or tap `Inspect ☰` for the full tile menu.
+- **Tap Character Portrait for Status Profile**: Tapping the top-left HUD portrait plaque directly opens your Character Status & Profile window (`f`) on both Desktop and Mobile.
+
+### Character Creation, World History Weaver & Progression Balance
+- **Title-Screen Discord Community Button**: Added a **Join Discord** button (`https://discord.gg/2wW9WBNRtT`) right beside *What's New* on the Title Screen.
+- **Decoupled Portrait Seed on World Reroll**: Clicking *Reroll World* in Character Creation now only regenerates the map and history while keeping your customized portrait intact.
+- **World History `Reset History` Button**: Added a dedicated **Reset History** button next to *Play* / *+10 Yrs* / *+50 Yrs* in World History Weaver to rewind cleanly back to Year 0.
+- **Sect Founding & Architect Mode Requirements**: Mid-run Sect founding (`found_sect_midrun`) now requires Foundation Establishment (or Body/Soul Tier 2+), +15 Jianghu Reputation/Fame or a Land Deed, and 100c; designating Sect facilities now costs 3 Sect Spirit Stones (or 60c) on dry in-bounds ground; and Dongfu/Architect construction enforces material checks and forbids stairs/duplicate stacking.
+
+### Multi-Slot Save Manager, Cross-Version Saves, Draggable Windows & Settings
 - **Main Menu `Load & Manage Saves` + In-Game `Saves` Modal**: Browse and load any save directly from the Title Screen or pause menu—no longer restricted to a single quicksave! Every save slot displays Character Name, Cultivation Realm, Location, Day/Turn, Timestamp, and **Game Version (`[v0.5.11]` or `[Legacy <=v0.5.10]`)**.
 - **Separate Travel Autosave + Quicksave (`F2`) + Protected `[LOCKED]` Save Copies**:
   - Moving between dungeon floors, local regions, or the Continental Overworld automatically saves to an independent `autosave.json` slot (while keeping Tutorial Academy sessions isolated so they never overwrite your real run).

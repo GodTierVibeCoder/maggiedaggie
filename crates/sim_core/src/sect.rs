@@ -808,7 +808,7 @@ impl Simulation {
             st.founded = true;
             st.name = sect_name.clone();
             st.faction = faction;
-            st.spirit_stones = st.spirit_stones.max(60);
+            st.spirit_stones = st.spirit_stones.max(85);
             st.herb_stock = st.herb_stock.max(8);
             st.ore_stock = st.ore_stock.max(6);
             st.array_integrity = st.array_integrity.max(50);
@@ -833,6 +833,47 @@ impl Simulation {
         push_log(self.world_mut(), format!("You proclaim the founding of {sect_name}! Press F6 to govern your disciples."));
         self.push_replay(ReplayCommand::FoundSect);
         Ok(format!("{sect_name} founded!"))
+    }
+
+    /// Mid-run Sect founding from protagonist play: requires Foundation Establishment (or Body/Soul Tier 2+),
+    /// +15 Jianghu Reputation/Fame or a Crimson Land Deed on unclaimed ground, and 100c (5 spirit stones).
+    pub fn found_sect_midrun(&mut self, custom_name: Option<String>) -> Result<String, String> {
+        if self.sect_founded() {
+            return Err(format!("{} is already founded.", self.world().resource::<SectState>().name));
+        }
+        let founder = self.patriarch_entity().or_else(|| self.player()).ok_or("No founder available.")?;
+        let realm_order = self
+            .world()
+            .get::<Cultivation>(founder)
+            .and_then(|c| self.content().realms.get(&c.realm))
+            .map_or(0, |r| r.order);
+        let paths = self.ascension_paths();
+        if realm_order < 3 && paths.tixiu.realm.tier() < 2 && paths.soul.soul_tier < 2 {
+            return Err("Founding a Sect requires Foundation Establishment (or Body/Soul Tier 2+) — train further first.".to_string());
+        }
+        let (ox, oy) = self.world_state().player_overworld_pos();
+        let in_major_hq = self.world_state().sites.iter().any(|s| {
+            s.x == ox
+                && s.y == oy
+                && matches!(s.kind, crate::world_sim::SiteKind::Sect | crate::world_sim::SiteKind::ImperialCapital)
+        });
+        if in_major_hq {
+            return Err("Cannot erect your own mountain gate inside an existing Sect HQ or Imperial Capital.".to_string());
+        }
+        let has_deed = self.world_state().deeded_cells.contains(&(ox, oy));
+        let max_rep = self.reputation().0.values().copied().max().unwrap_or(0);
+        let fame = self.tianji().street_fame.abs();
+        if !has_deed && max_rep < 15 && fame < 15 {
+            return Err("Need +15 Jianghu Reputation/Fame or a Crimson Land Deed on this parcel to found a Sect.".to_string());
+        }
+        let paid = self
+            .world_mut()
+            .get_mut::<Wallet>(founder)
+            .is_some_and(|mut w| w.pay_copper_value(100));
+        if !paid {
+            return Err("Need 100c (1 Silver / 5 Spirit Stones) to erect your Sect Mountain Gate & treasury.".to_string());
+        }
+        self.found_sect(custom_name)
     }
 
     /// Swap control cleanly between `DirectPlayerControl` (protagonist) and
@@ -914,8 +955,40 @@ impl Simulation {
         if !self.sect_founded() {
             return Err("Found a sect first (F6).".to_string());
         }
-        if !self.tile_map().is_walkable(pos) {
-            return Err("Designate walkable ground inside your sect.".to_string());
+        let (w, h, tile) = {
+            let map = self.tile_map();
+            if !map.in_bounds(pos) {
+                return Err("Facility out of bounds.".to_string());
+            }
+            (map.width(), map.height(), map.get(pos))
+        };
+        if pos.x == 0 || pos.y == 0 || pos.x >= w - 1 || pos.y >= h - 1 {
+            return Err("Cannot designate facilities on the outer cliff boundary.".to_string());
+        }
+        if !tile.is_walkable() || tile.is_water() || matches!(tile, Tile::StairsDown | Tile::StairsUp) {
+            return Err("Designate flat dry ground inside your sect (not water or stairs).".to_string());
+        }
+        if let Some(k) = kind {
+            let already_same = self
+                .world()
+                .resource::<SettlementJobBoard>()
+                .facilities
+                .get(&pos)
+                == Some(&k);
+            if !already_same {
+                let mut paid = false;
+                if self.world().resource::<SectState>().spirit_stones >= 3 {
+                    self.world_mut().resource_mut::<SectState>().spirit_stones -= 3;
+                    paid = true;
+                } else if let Some(payer) = self.patriarch_entity().or_else(|| self.player())
+                    && let Some(mut wallet) = self.world_mut().get_mut::<Wallet>(payer)
+                {
+                    paid = wallet.pay_copper_value(60);
+                }
+                if !paid {
+                    return Err(format!("Need 3 Sect Spirit Stones (or 60c) to establish a {}.", k.label()));
+                }
+            }
         }
         {
             let mut jb = self.world_mut().resource_mut::<SettlementJobBoard>();

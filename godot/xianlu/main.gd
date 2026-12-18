@@ -62,13 +62,12 @@ var touch_points := {}
 var _touch_start_pos := Vector2.ZERO
 var _touch_start_ms := 0
 var _touch_panning := false
-var _touch_menu_scroll := false
-var _menu_scroll_accum := 0.0
 var _touch_pinching := false
 var _pinch_prev_dist := 0.0
 var _pinch_max_delta := 0.0
 var _long_press_fired := false
 var _last_touch_ms := -1000
+var _suppress_map_tap_until_ms := 0
 
 
 func _ready() -> void:
@@ -325,6 +324,9 @@ func _build_scene_modules() -> void:
 	status_ui = $UiLayer/HudModalLayer
 	status_ui.build(ui_layer, theme, {
 		"toolbar_action": _on_toolbar_action,
+		"refresh_now": _refresh,
+		"suppress_map_tap": func(ms: int) -> void:
+			_suppress_map_tap_until_ms = maxi(_suppress_map_tap_until_ms, Time.get_ticks_msec() + ms),
 		"return_to_title": _show_title_screen,
 		"close_modal": func() -> void: status_ui.close_modal(screen_mode == ScreenMode.PLAYING),
 		"mark_tutorial_completed": func(ch: int) -> void: settings_ui.mark_tutorial_completed(ch),
@@ -424,6 +426,7 @@ func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
 	if update_zoom:
 		map_renderer.set_zoom_index(int(s.get("default_zoom_idx", 2)), false)
 	if status_ui != null:
+		status_ui.touch_tap_mode = int(s.get("touch_tap_mode", 1))
 		status_ui.configure_mobile_ui(touch_on, hide_keys, collapsed_pref, bool(s.get("show_toolbar", true)), _expand_drawer_arg)
 		status_ui.configure_hud_prefs(
 			settings_ui.effective_dpad_scale(),
@@ -734,6 +737,7 @@ func _migrate_legacy_portable_saves(target_saves_dir: String) -> void:
 
 
 func _on_toolbar_action(action: String) -> void:
+	_suppress_map_tap_until_ms = maxi(_suppress_map_tap_until_ms, Time.get_ticks_msec() + 200)
 	if action == "settings":
 		_open_settings()
 		return
@@ -805,11 +809,11 @@ func _process(delta: float) -> void:
 					dpad_repeat_timer = 0.0
 					_on_toolbar_action(held_dpad_cmd)
 
-		if touch_points.size() == 1 and not _touch_panning and not _touch_pinching and not _touch_menu_scroll and not _long_press_fired:
+		if touch_points.size() == 1 and not _touch_panning and not _touch_pinching and not _long_press_fired and not status_ui.has_open_floating_menu():
 			var held_ms := Time.get_ticks_msec() - _touch_start_ms
 			var lp_thresh := clampi(int(settings_ui.settings.get("long_press_ms", 350)), 200, 600)
 			var lp_tile: Vector2i = map_renderer.world_tile_at_screen(_touch_start_pos)
-			if held_ms >= 120 and held_ms < lp_thresh and not status_ui.menu_panel.visible and not status_ui.inv_panel.visible:
+			if held_ms >= 120 and held_ms < lp_thresh:
 				map_renderer.long_press_preview = {
 					"active": true,
 					"x": lp_tile.x,
@@ -818,6 +822,7 @@ func _process(delta: float) -> void:
 				}
 			elif held_ms >= lp_thresh:
 				_long_press_fired = true
+				_suppress_map_tap_until_ms = Time.get_ticks_msec() + 260
 				map_renderer.long_press_preview = {}
 				var vp_lp := get_viewport_rect().size
 				sim.mouse_click(false, _touch_start_pos.x, _touch_start_pos.y, lp_tile.x, lp_tile.y, vp_lp.x, vp_lp.y)
@@ -913,8 +918,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				_touch_start_pos = event.position
 				_touch_start_ms = _last_touch_ms
 				_touch_panning = false
-				_touch_menu_scroll = status_ui.menu_panel.visible and status_ui.menu_panel.get_global_rect().has_point(event.position)
-				_menu_scroll_accum = 0.0
 				_touch_pinching = false
 				_long_press_fired = false
 			elif touch_points.size() == 2:
@@ -938,19 +941,19 @@ func _unhandled_input(event: InputEvent) -> void:
 					var mt: Vector2i = map_renderer.world_tile_at_screen(mid)
 					sim.mouse_click(false, mid.x, mid.y, mt.x, mt.y, vp.x, vp.y)
 					_refresh()
-			elif touch_points.size() == 1 and not _touch_panning and not _touch_pinching and not _touch_menu_scroll and not _long_press_fired:
-				var tap_tile: Vector2i = map_renderer.world_tile_at_screen(event.position)
-				sim.mouse_click(true, event.position.x, event.position.y, tap_tile.x, tap_tile.y, vp.x, vp.y)
-				_refresh()
-			elif _touch_menu_scroll and touch_points.size() == 1 and absf(_menu_scroll_accum) < 12.0:
-				var tap_mt: Vector2i = map_renderer.world_tile_at_screen(event.position)
-				sim.mouse_click(true, event.position.x, event.position.y, tap_mt.x, tap_mt.y, vp.x, vp.y)
-				_refresh()
+			elif touch_points.size() == 1 and not _touch_panning and not _touch_pinching and not _long_press_fired:
+				if _last_touch_ms >= _suppress_map_tap_until_ms and event.position.distance_to(_touch_start_pos) <= 18.0:
+					if status_ui.has_open_floating_menu():
+						_suppress_map_tap_until_ms = _last_touch_ms + 240
+						_on_toolbar_action("cancel")
+					else:
+						var tap_tile: Vector2i = map_renderer.world_tile_at_screen(event.position)
+						sim.mouse_click(true, event.position.x, event.position.y, tap_tile.x, tap_tile.y, vp.x, vp.y)
+						_refresh()
 			touch_points.erase(event.index)
 			map_renderer.long_press_preview = {}
 			if touch_points.is_empty():
 				_touch_panning = false
-				_touch_menu_scroll = false
 				_touch_pinching = false
 		return
 	if event is InputEventScreenDrag:
@@ -969,14 +972,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pinch_prev_dist = new_dist
 			_touch_pinching = true
 		elif touch_points.size() == 1 and not _touch_pinching:
-			if _touch_menu_scroll:
-				_menu_scroll_accum += event.relative.y
-				if absf(_menu_scroll_accum) >= 24.0:
-					var steps := int(_menu_scroll_accum / 24.0)
-					_menu_scroll_accum -= float(steps) * 24.0
-					sim.mouse_wheel(float(steps), event.position.x, event.position.y)
-					_refresh()
-			elif _touch_panning or event.position.distance_to(_touch_start_pos) > 14.0:
+			if _touch_panning or event.position.distance_to(_touch_start_pos) > 14.0:
 				_touch_panning = true
 				map_renderer.long_press_preview = {}
 				map_renderer.pan_camera_screen_delta(event.relative)
@@ -1005,6 +1001,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				map_renderer.step_zoom(-1)
 			return
 		elif event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
+			if status_ui.has_open_floating_menu():
+				_on_toolbar_action("cancel")
+				return
 			var t: Vector2i = map_renderer.world_tile_under_mouse()
 			sim.mouse_click(event.button_index == MOUSE_BUTTON_LEFT, m.x, m.y, t.x, t.y, vp.x, vp.y)
 			return

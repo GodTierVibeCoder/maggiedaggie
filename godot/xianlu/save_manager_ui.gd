@@ -13,6 +13,7 @@ var quicksave_btn: Button
 var new_locked_btn: Button
 var new_slot_btn: Button
 var import_btn: Button
+var list_scroll: ScrollContainer
 var list_vbox: VBoxContainer
 var mods_dir := ""
 var is_playing := false
@@ -115,6 +116,7 @@ func build(host, theme) -> PanelContainer:
 	vbox.add_child(status_lbl)
 
 	var scroll := ScrollContainer.new()
+	list_scroll = scroll
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -124,6 +126,7 @@ func build(host, theme) -> PanelContainer:
 	list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list_vbox.add_theme_constant_override("separation", 8)
 	scroll.add_child(list_vbox)
+	theme.configure_touch_scroll(scroll)
 
 	dir_lbl = theme.make_label(11)
 	dir_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -319,3 +322,4 @@ func refresh() -> void:
 		)
 		theme.restyle_button(del_btn, bg_col, panel_col, hi_col, text_col if not is_locked else danger_col, dim_col, false, 12)
 		brow.add_child(del_btn)
+	theme.configure_touch_scroll(list_scroll)

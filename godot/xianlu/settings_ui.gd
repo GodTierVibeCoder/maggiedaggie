@@ -420,6 +420,7 @@ func build(_ui_layer: CanvasLayer, theme, zoom_steps: Array, on_changed: Callabl
 	close_btn = theme.make_button("Done (Esc)", 15, true)
 	close_btn.pressed.connect(func() -> void: panel.visible = false)
 	sfoot.add_child(close_btn)
+	theme.configure_touch_scroll(scroll_box)
 
 
 func _build_tab_display(parent: VBoxContainer, theme, zoom_steps: Array) -> void:
@@ -676,7 +677,7 @@ func _build_tab_touch_dpad(parent: VBoxContainer, theme) -> void:
 	var r_tap := _make_row(parent, theme, "Map Tap Behavior:")
 	tap_mode_opt = OptionButton.new()
 	tap_mode_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tap_mode_opt.add_item("Safe 2-Tap Confirm (>1 tile)", 0)
+	tap_mode_opt.add_item("Safe 2-Tap Confirm (Map & Atlas)", 0)
 	tap_mode_opt.add_item("Single Step Toward Tap", 1)
 	tap_mode_opt.add_item("Direct Auto-Walk on Tap", 2)
 	tap_mode_opt.add_item("D-Pad Only (Tap = Tile Menu)", 3)

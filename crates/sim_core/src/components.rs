@@ -792,6 +792,20 @@ impl BuildKind {
         matches!(self, Self::SpiritWoodWall | Self::JadeStoneWall | Self::IronveinWall)
     }
 
+    pub fn required_materials(self) -> (&'static [&'static str], &'static str) {
+        match self {
+            Self::SpiritWoodWall | Self::CaveDoor | Self::HerbPlot => {
+                (&["timber_plank", "raw_timber_log", "raw_bamboo_culm"], "1x Timber/Bamboo")
+            }
+            Self::JadeStoneWall | Self::MeditationDais | Self::SpiritWell => {
+                (&["cut_stone_block", "polished_jade_slab", "raw_stone_chunk", "raw_jade_boulder"], "1x Stone/Jade")
+            }
+            Self::IronveinWall | Self::PillFurnace | Self::ForgeAnvil => {
+                (&["metal_ingot", "cut_stone_block", "spirit_iron_ore", "raw_stone_chunk"], "1x Ingot/Stone")
+            }
+        }
+    }
+
     pub fn glyph(self) -> char {
         match self {
             Self::SpiritWoodWall | Self::JadeStoneWall | Self::IronveinWall => '#',

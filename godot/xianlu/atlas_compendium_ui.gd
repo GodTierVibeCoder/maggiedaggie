@@ -9,6 +9,7 @@ var world_atlas_close_btn: Button
 var world_atlas_tab_btns: Array[Button] = []
 var world_atlas_zoom_btns: Array[Button] = []
 var world_atlas_scroll: ScrollContainer
+var world_atlas_arr_scroll: ScrollContainer
 var world_atlas_tex: TextureRect
 var _world_atlas_cache := []
 var world_atlas_info_lbl: Label
@@ -18,6 +19,10 @@ var world_atlas_overlay_mode := 0
 var world_atlas_zoom := 1
 var _world_atlas_w := 220
 var _world_atlas_h := 140
+var _atlas_press_pos := Vector2.ZERO
+var _atlas_has_press := false
+var _atlas_pending_tile := Vector2i(-1, -1)
+var _atlas_pending_array_id := -1
 
 var compendium_panel: PanelContainer
 var compendium_title_lbl: Label
@@ -97,9 +102,10 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	world_atlas_tex = TextureRect.new()
 	world_atlas_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	world_atlas_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
-	world_atlas_tex.mouse_filter = Control.MOUSE_FILTER_STOP
+	world_atlas_tex.mouse_filter = Control.MOUSE_FILTER_PASS
 	world_atlas_tex.gui_input.connect(_on_world_atlas_input)
 	world_atlas_scroll.add_child(world_atlas_tex)
+	theme.configure_touch_scroll(world_atlas_scroll)
 
 	var side := VBoxContainer.new()
 	side.custom_minimum_size = Vector2(270, 0)
@@ -116,8 +122,10 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	var arr_scroll := ScrollContainer.new()
 	arr_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(arr_scroll)
+	world_atlas_arr_scroll = arr_scroll
 	world_atlas_arrays_box = VBoxContainer.new()
 	world_atlas_arrays_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	theme.configure_touch_scroll(arr_scroll)
 	world_atlas_arrays_box.add_theme_constant_override("separation", 4)
 	arr_scroll.add_child(world_atlas_arrays_box)
 
@@ -135,17 +143,52 @@ func _atlas_coords_from_pos(pos: Vector2) -> Vector2i:
 	return Vector2i(tx, ty)
 
 
+func _needs_two_tap() -> bool:
+	return _host != null and _host.is_atlas_two_tap_confirm()
+
+
+func _handle_atlas_map_tap(tc: Vector2i) -> void:
+	if _host == null or _host.sim == null or tc.x < 0:
+		return
+	if _needs_two_tap():
+		if _atlas_pending_tile.x >= 0 and absi(tc.x - _atlas_pending_tile.x) <= 1 and absi(tc.y - _atlas_pending_tile.y) <= 1:
+			var dest := _atlas_pending_tile
+			_atlas_pending_tile = Vector2i(-1, -1)
+			_atlas_pending_array_id = -1
+			world_atlas_footer_lbl.text = _host.sim.atlas_travel_to(dest.x, dest.y)
+		else:
+			_atlas_pending_tile = tc
+			_atlas_pending_array_id = -1
+			world_atlas_footer_lbl.text = "Tap [%d,%d] again to confirm travel — %s" % [tc.x, tc.y, _host.sim.atlas_tile_info(tc.x, tc.y)]
+	else:
+		_atlas_pending_tile = Vector2i(-1, -1)
+		_atlas_pending_array_id = -1
+		world_atlas_footer_lbl.text = _host.sim.atlas_travel_to(tc.x, tc.y)
+
+
 func _on_world_atlas_input(ev: InputEvent) -> void:
 	if _host.sim == null:
 		return
-	if ev is InputEventMouseMotion:
+	if ev is InputEventMouseMotion and int(ev.device) != InputEvent.DEVICE_ID_EMULATION:
 		var tc := _atlas_coords_from_pos(ev.position)
 		if tc.x >= 0:
-			world_atlas_footer_lbl.text = _host.sim.atlas_tile_info(tc.x, tc.y) + "   |   Left-click map to travel here"
-	elif ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-		var tc := _atlas_coords_from_pos(ev.position)
-		if tc.x >= 0:
-			world_atlas_footer_lbl.text = _host.sim.atlas_travel_to(tc.x, tc.y)
+			world_atlas_footer_lbl.text = _host.sim.atlas_tile_info(tc.x, tc.y) + "   |   Click map to travel here"
+	elif ev is InputEventScreenTouch and ev.index == 0:
+		if ev.pressed:
+			_atlas_press_pos = ev.position
+			_atlas_has_press = true
+		elif _atlas_has_press:
+			_atlas_has_press = false
+			if ev.position.distance_to(_atlas_press_pos) < 16.0:
+				_handle_atlas_map_tap(_atlas_coords_from_pos(ev.position))
+	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and int(ev.device) != InputEvent.DEVICE_ID_EMULATION:
+		if ev.pressed:
+			_atlas_press_pos = ev.position
+			_atlas_has_press = true
+		elif _atlas_has_press:
+			_atlas_has_press = false
+			if ev.position.distance_to(_atlas_press_pos) < 16.0:
+				_handle_atlas_map_tap(_atlas_coords_from_pos(ev.position))
 
 
 func refresh_world_atlas(title_s: String) -> void:
@@ -153,7 +196,11 @@ func refresh_world_atlas(title_s: String) -> void:
 		return
 	var sim = _host.sim
 	var theme = _host._theme
+	var just_opened := not world_atlas_panel.visible
 	world_atlas_panel.visible = true
+	if just_opened:
+		_atlas_pending_tile = Vector2i(-1, -1)
+		_atlas_pending_array_id = -1
 	var hi_col: Color = theme.role("ui_highlight")
 	var text_col: Color = theme.role("ui_text")
 	var dim_col: Color = theme.role("ui_text_dim")
@@ -204,15 +251,40 @@ func refresh_world_atlas(title_s: String) -> void:
 			var sid := int(s.id)
 			var sx := int(s.x)
 			var sy := int(s.y)
+			var sname := str(s.name)
 			btn.pressed.connect(func() -> void:
-				if is_array:
-					world_atlas_footer_lbl.text = sim.atlas_teleport_array(sid)
+				if _needs_two_tap():
+					if is_array:
+						if _atlas_pending_array_id == sid:
+							_atlas_pending_array_id = -1
+							_atlas_pending_tile = Vector2i(-1, -1)
+							world_atlas_footer_lbl.text = sim.atlas_teleport_array(sid)
+						else:
+							_atlas_pending_array_id = sid
+							_atlas_pending_tile = Vector2i(-1, -1)
+							world_atlas_footer_lbl.text = "Tap %s [%d,%d] again to confirm teleport." % [sname, sx, sy]
+					else:
+						var target_tc := Vector2i(sx, sy)
+						if _atlas_pending_tile == target_tc:
+							_atlas_pending_tile = Vector2i(-1, -1)
+							_atlas_pending_array_id = -1
+							world_atlas_footer_lbl.text = sim.atlas_travel_to(sx, sy)
+						else:
+							_atlas_pending_tile = target_tc
+							_atlas_pending_array_id = -1
+							world_atlas_footer_lbl.text = "Tap %s [%d,%d] again to confirm travel." % [sname, sx, sy]
 				else:
-					world_atlas_footer_lbl.text = sim.atlas_travel_to(sx, sy)
+					_atlas_pending_tile = Vector2i(-1, -1)
+					_atlas_pending_array_id = -1
+					if is_array:
+						world_atlas_footer_lbl.text = sim.atlas_teleport_array(sid)
+					else:
+						world_atlas_footer_lbl.text = sim.atlas_travel_to(sx, sy)
 			)
 			theme.restyle_button(btn, bg_col, panel_col, hi_col, text_col, dim_col, is_array, 11)
 			world_atlas_arrays_box.add_child(btn)
 			shown += 1
+	theme.configure_touch_scroll(world_atlas_arr_scroll)
 
 
 func build_compendium(host, theme) -> PanelContainer:

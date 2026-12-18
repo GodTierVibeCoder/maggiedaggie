@@ -360,6 +360,8 @@ impl XianluSim {
             has_pending_tap: touch_ctx.pending_tap.is_some(),
             pending_tap_x: touch_ctx.pending_tap.map_or(0, |p| p.x),
             pending_tap_y: touch_ctx.pending_tap.map_or(0, |p| p.y),
+            look_mode: fe.ui.mode == frontend::ui::InputMode::Look,
+            targeting_mode: matches!(fe.ui.mode, frontend::ui::InputMode::Targeting(_)),
         };
         GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
     }
@@ -377,6 +379,7 @@ impl XianluSim {
                 padding: m.padding,
                 footer: m.footer,
                 rows: m.rows.into_iter().map(|(label, hovered)| MenuRowVm { label, hovered }).collect(),
+                all_rows: m.all_rows.into_iter().map(|(label, hovered)| MenuRowVm { label, hovered }).collect(),
             },
             None => MenuVm {
                 active: false,
@@ -389,6 +392,7 @@ impl XianluSim {
                 padding: 0.0,
                 footer: None,
                 rows: Vec::new(),
+                all_rows: Vec::new(),
             },
         };
         GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())

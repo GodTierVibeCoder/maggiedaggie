@@ -116,6 +116,15 @@ fn freeform_dongfu_digging_feng_shui_scorch_clash_and_deeds_work_and_save() {
     if let Some(mut w) = sim.world_mut().get_mut::<Wallet>(player) {
         w.receive_copper_value(1000);
     }
+    for mat_id in ["cut_stone_block", "timber_plank", "metal_ingot"] {
+        let n = if mat_id == "metal_ingot" { 6 } else { 15 };
+        for _ in 0..n {
+            if let Ok(it) = sim.spawn_item(mat_id, GridPos::new(2, 2)) {
+                sim.world_mut().entity_mut(it).remove::<GridPos>();
+                sim.world_mut().get_mut::<sim_core::components::Inventory>(player).unwrap().items.push(it);
+            }
+        }
+    }
 
     // Walk into a wilderness parcel outside village walls first.
     sim.walk_overland(1, 0).unwrap();
@@ -381,4 +390,87 @@ fn mountain_gate_honor_duels_tournament_rumors_and_impostor_flow_cleanly() {
     let json = sim.save().to_json();
     let mut loaded = Simulation::load(content(), &SaveGame::from_json(&json).unwrap()).unwrap();
     assert_eq!(sim.state_hash(), loaded.state_hash());
+}
+
+#[test]
+fn v0511_portrait_seed_world_reroll_invariance_and_sect_architect_gates() {
+    let reg = content();
+    let persona = sim_core::components::Persona {
+        sex: sim_core::components::Sex::Female,
+        age: 19,
+    };
+    let p_a = sim_core::portrait::build_custom_portrait(
+        &reg,
+        11111,
+        777,
+        persona,
+        sim_core::species::PlayableSpecies::Human,
+        None,
+    )
+    .unwrap();
+    let p_b = sim_core::portrait::build_custom_portrait(
+        &reg,
+        99999,
+        777,
+        persona,
+        sim_core::species::PlayableSpecies::Human,
+        None,
+    )
+    .unwrap();
+    assert_eq!(p_a, p_b, "portrait_seed != 0 must remain identical across Reroll World seeds");
+
+    let mut sim = Simulation::new(reg, WorldConfig { seed: 73, ..Default::default() }).unwrap();
+    sim.advance_until_input();
+    // 1. Fresh Mortal character without Foundation Establishment / Rep / 100c cannot found a Sect mid-run.
+    let err_mortal = sim.found_sect_midrun(Some("Test Gate".to_string())).unwrap_err();
+    assert!(err_mortal.contains("Foundation Establishment"), "{err_mortal}");
+
+    // Advance player realm to Foundation Establishment (`foundation_establishment`) & check Rep/Deed + 100c gates.
+    let player = sim.player().unwrap();
+    sim.world_mut().get_mut::<Cultivation>(player).unwrap().realm = "foundation_establishment".into();
+    let err_rep = sim.found_sect_midrun(Some("Test Gate".to_string())).unwrap_err();
+    assert!(err_rep.contains("Reputation") || err_rep.contains("Land Deed"), "{err_rep}");
+
+    let (ox, oy) = sim.world_state().player_overworld_pos();
+    sim.world_mut().resource_mut::<sim_core::world_sim::WorldState>().deeded_cells.insert((ox, oy));
+    let err_coin = sim.found_sect_midrun(Some("Test Gate".to_string())).unwrap_err();
+    assert!(err_coin.contains("100c"), "{err_coin}");
+
+    sim.world_mut().get_mut::<Wallet>(player).unwrap().receive_copper_value(120);
+    let ok_msg = sim.found_sect_midrun(Some("Crimson Dawn Pavilion".to_string())).unwrap();
+    assert!(ok_msg.contains("Crimson Dawn Pavilion"), "{ok_msg}");
+    assert!(sim.sect_founded());
+
+    // 2. Designating facility consumes 3 Sect Spirit Stones & blocks out-of-bounds / stair tiles.
+    let sect_stones_before = sim.world().resource::<sim_core::sect::SectState>().spirit_stones;
+    let ppos = sim.player_pos().unwrap();
+    let err_oob = sim.designate_facility(GridPos::new(-1, -1), Some(sim_core::sect::FacilityKind::AlchemyHall)).unwrap_err();
+    assert!(err_oob.contains("bounds"), "{err_oob}");
+    let open_tile = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)]
+        .into_iter()
+        .map(|(dx, dy)| GridPos::new(ppos.x + dx, ppos.y + dy))
+        .find(|gp| {
+            let t = sim.tile_map().get(*gp);
+            sim.tile_map().is_walkable(*gp)
+                && !t.is_water()
+                && !matches!(t, sim_core::Tile::StairsDown | sim_core::Tile::StairsUp)
+        })
+        .unwrap();
+    sim.designate_facility(open_tile, Some(sim_core::sect::FacilityKind::AlchemyHall)).unwrap();
+    assert_eq!(sim.world().resource::<sim_core::sect::SectState>().spirit_stones, sect_stones_before - 3);
+
+    // 3. Dongfu / Architect build enforces material check & forbids duplicate stacking on occupied tile.
+    let err_mat = sim.construct_dongfu(open_tile, BuildKind::MeditationDais).unwrap_err();
+    assert!(err_mat.contains("requires"), "{err_mat}");
+    sim.world_mut().get_mut::<Wallet>(player).unwrap().receive_copper_value(100);
+    for _ in 0..2 {
+        let item_e = sim.spawn_item("cut_stone_block", ppos).unwrap();
+        sim.submit(Action::PickUp(item_e));
+        sim.advance_until_input();
+    }
+    sim.construct_dongfu(open_tile, BuildKind::MeditationDais).unwrap();
+    assert!(
+        sim.construct_dongfu(open_tile, BuildKind::MeditationDais).is_err(),
+        "cannot stack second structure on occupied tile"
+    );
 }

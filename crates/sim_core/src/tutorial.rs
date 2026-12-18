@@ -1416,6 +1416,7 @@ pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: 
                     map.set(GridPos::new(x, y), Tile::WoodFloor);
                 }
             }
+            map.set(GridPos::new(22, 7), Tile::Floor);
             map.set(GridPos::new(23, 10), Tile::WoodFloor);
             map.set(GridPos::new(23, 3), Tile::Window);
 
