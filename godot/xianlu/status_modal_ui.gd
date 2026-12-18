@@ -36,6 +36,10 @@ var hotbar_panel: PanelContainer
 var hotbar_box: HBoxContainer
 var hotbar_btns: Array[Button] = []
 var pinned_quick_btns: Array[Dictionary] = []
+var hotbar_scale_box: HBoxContainer
+var hotbar_scale_minus_btn: Button
+var hotbar_scale_pct_btn: Button
+var hotbar_scale_plus_btn: Button
 var drawer_toggle_btn: Button
 var toolbar_scroll: ScrollContainer
 var toolbar_box: HFlowContainer
@@ -66,6 +70,7 @@ var _camera_panned := false
 var touch_dpad_scale := 1.0
 var touch_dpad_opacity := 0.90
 var touch_dpad_side := 0  # 0 = Bottom-Left, 1 = Bottom-Right
+var hotbar_scale := 1.0
 var hud_opacity := 0.90
 var show_minimap_pref := true
 var log_height_mode := 1  # 0 = Compact, 1 = Standard, 2 = Tall, 3 = Hidden
@@ -166,6 +171,24 @@ var compendium_tab_btns: Array[Button] = []
 var compendium_rich: RichTextLabel
 var compendium_footer_lbl: Label
 var compendium_category := 0
+
+var save_mgr_panel: PanelContainer
+var save_mgr_title_lbl: Label
+var save_mgr_close_btn: Button
+var save_mgr_dir_lbl: Label
+var save_mgr_status_lbl: Label
+var save_mgr_label_row: HBoxContainer
+var save_mgr_label_edit: LineEdit
+var save_mgr_quicksave_btn: Button
+var save_mgr_new_locked_btn: Button
+var save_mgr_new_slot_btn: Button
+var save_mgr_import_btn: Button
+var save_mgr_list_vbox: VBoxContainer
+var save_mgr_card_panels: Array[PanelContainer] = []
+var save_mgr_card_btns: Array[Dictionary] = []
+var save_mgr_card_lbls: Array[Dictionary] = []
+var save_mgr_mods_dir := ""
+var save_mgr_is_playing := false
 
 var _theme
 var _callbacks := {}
@@ -391,6 +414,34 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		top_row.add_child(qb)
 		pinned_quick_btns.append({"btn": qb, "full": qfull, "short": qshort, "action": qact})
 
+	hotbar_scale_box = HBoxContainer.new()
+	hotbar_scale_box.add_theme_constant_override("separation", 2)
+	top_row.add_child(hotbar_scale_box)
+	hotbar_scale_minus_btn = theme.make_button("-", 11, false)
+	hotbar_scale_minus_btn.focus_mode = Control.FOCUS_NONE
+	hotbar_scale_minus_btn.tooltip_text = "Shrink Technique & Action Bar"
+	hotbar_scale_minus_btn.pressed.connect(func() -> void:
+		if _callbacks.has("adjust_hotbar_scale"):
+			_callbacks.adjust_hotbar_scale.call(-10)
+	)
+	hotbar_scale_box.add_child(hotbar_scale_minus_btn)
+	hotbar_scale_pct_btn = theme.make_button("100%", 11, false)
+	hotbar_scale_pct_btn.focus_mode = Control.FOCUS_NONE
+	hotbar_scale_pct_btn.tooltip_text = "Reset Technique & Action Bar scale to 100%"
+	hotbar_scale_pct_btn.pressed.connect(func() -> void:
+		if _callbacks.has("adjust_hotbar_scale"):
+			_callbacks.adjust_hotbar_scale.call(0)
+	)
+	hotbar_scale_box.add_child(hotbar_scale_pct_btn)
+	hotbar_scale_plus_btn = theme.make_button("+", 11, false)
+	hotbar_scale_plus_btn.focus_mode = Control.FOCUS_NONE
+	hotbar_scale_plus_btn.tooltip_text = "Enlarge Technique & Action Bar"
+	hotbar_scale_plus_btn.pressed.connect(func() -> void:
+		if _callbacks.has("adjust_hotbar_scale"):
+			_callbacks.adjust_hotbar_scale.call(10)
+	)
+	hotbar_scale_box.add_child(hotbar_scale_plus_btn)
+
 	drawer_toggle_btn = theme.make_button("▾ Hide", 11, true)
 	drawer_toggle_btn.focus_mode = Control.FOCUS_NONE
 	drawer_toggle_btn.pressed.connect(func() -> void:
@@ -435,6 +486,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		["Arch (F9)", "Arch", "architect", false],
 		["Help (?)", "Help", "controls", true],
 		["Save (F2)", "Save", "save", false],
+		["Saves", "Saves", "save_manager", true],
 		["Cfg", "Settings", "settings", false],
 		["Title", "Title", "title", false],
 	]
@@ -782,6 +834,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 
 	_build_world_atlas_modal(theme)
 	_build_compendium_modal(theme)
+	_build_save_manager_modal(theme)
 
 
 func _safe_margins(vp: Vector2) -> Dictionary:
@@ -814,10 +867,11 @@ func configure_mobile_ui(p_touch_hud: bool, p_hide_keys: bool, p_collapsed_pref:
 	apply_layout(get_viewport_rect().size)
 
 
-func configure_hud_prefs(p_dpad_scale: float, p_dpad_opacity: float, p_dpad_side: int, p_hud_opacity: float, p_show_minimap: bool, p_log_height_mode: int) -> void:
+func configure_hud_prefs(p_dpad_scale: float, p_dpad_opacity: float, p_dpad_side: int, p_hud_opacity: float, p_show_minimap: bool, p_log_height_mode: int, p_hotbar_scale := 1.0) -> void:
 	touch_dpad_scale = clampf(p_dpad_scale, 0.60, 1.60)
 	touch_dpad_opacity = clampf(p_dpad_opacity, 0.35, 1.0)
 	touch_dpad_side = clampi(p_dpad_side, 0, 1)
+	hotbar_scale = clampf(p_hotbar_scale, 0.70, 1.60)
 	hud_opacity = clampf(p_hud_opacity, 0.60, 1.0)
 	show_minimap_pref = p_show_minimap
 	log_height_mode = clampi(p_log_height_mode, 0, 3)
@@ -952,6 +1006,12 @@ func apply_layout(vp: Vector2) -> void:
 	var log_heights := [92.0, 140.0, 220.0, 0.0]
 	var std_log_h: float = log_heights[clampi(log_height_mode, 0, 3)]
 	var swap_drawer_left := touch_hud_active and touch_dpad_side == 1
+
+	# Bottom-Right (or Bottom-Left when Left-Handed D-Pad) Scalable Hotbar + Collapsible Menu Drawer
+	var base_drawer_w := minf(440.0, vp.x * 0.50) if (touch_hud_active or _is_compact_vp) else 720.0
+	var max_avail_w := maxf(260.0, vp.x - sl - sr - (324.0 if (not touch_hud_active and log_height_mode != 3) else 16.0))
+	var drawer_w := clampf(base_drawer_w * hotbar_scale, 260.0, max_avail_w)
+
 	if touch_hud_active:
 		bottom_panel.anchor_top = 1.0
 		bottom_panel.anchor_bottom = 1.0
@@ -970,18 +1030,20 @@ func apply_layout(vp: Vector2) -> void:
 		bottom_panel.offset_bottom = -sb - stack_pad
 		bottom_panel.offset_top = -sb - stack_pad - log_h_m
 	else:
+		var desk_log_w := minf(498.0, maxf(300.0, vp.x - sl - sr - drawer_w - 14.0))
 		bottom_panel.anchor_left = 0.0
 		bottom_panel.anchor_right = 0.0
 		bottom_panel.anchor_top = 1.0
 		bottom_panel.anchor_bottom = 1.0
 		bottom_panel.offset_left = sl
-		bottom_panel.offset_right = sl + 498.0
+		bottom_panel.offset_right = sl + desk_log_w
 		bottom_panel.offset_bottom = -sb
 		bottom_panel.offset_top = -sb - maxf(64.0, std_log_h)
 	_apply_panel_drag_offset(bottom_panel, "hud_log", vp, true)
 
-	# Bottom-Right (or Bottom-Left when Left-Handed D-Pad) Hotbar + Collapsible Menu Drawer
-	var drawer_w := minf(440.0, vp.x * 0.50) if (touch_hud_active or _is_compact_vp) else 720.0
+	var hb_font_px := clampi(int(round(11.0 * hotbar_scale)), 9, 20)
+	var hb_btn_h := round((30.0 if (touch_hud_active or _is_compact_vp) else 25.0) * hotbar_scale)
+	var scaled_hb_font: int = _theme.scaled_font(hb_font_px)
 	if swap_drawer_left:
 		hotbar_panel.anchor_left = 0.0
 		hotbar_panel.anchor_right = 0.0
@@ -995,30 +1057,58 @@ func apply_layout(vp: Vector2) -> void:
 	hotbar_panel.anchor_top = 1.0
 	hotbar_panel.anchor_bottom = 1.0
 	hotbar_panel.offset_bottom = -sb
-	hotbar_panel.offset_top = -sb - 44.0
+	hotbar_panel.offset_top = -sb - round(44.0 * hotbar_scale)
 	if toolbar_scroll != null:
 		var show_drawer: bool = _show_toolbar_pref and drawer_expanded
 		toolbar_scroll.visible = show_drawer
 		if show_drawer:
 			var max_dw := drawer_w - 18.0
-			var max_dh := minf(196.0, vp.y * (0.48 if _is_compact_vp else 0.36))
+			var max_dh := minf(196.0 * hotbar_scale, vp.y * (0.54 if _is_compact_vp else 0.44))
 			toolbar_scroll.custom_minimum_size = Vector2(max_dw, max_dh)
 		else:
 			toolbar_scroll.custom_minimum_size = Vector2.ZERO
+	if hotbar_scale_box != null:
+		hotbar_scale_box.visible = drawer_expanded
+		if hotbar_scale_pct_btn != null:
+			hotbar_scale_pct_btn.text = "%d%%" % int(round(hotbar_scale * 100.0))
+			hotbar_scale_pct_btn.custom_minimum_size = Vector2(round(40.0 * clampf(hotbar_scale, 0.85, 1.35)), hb_btn_h)
+			hotbar_scale_pct_btn.add_theme_font_size_override("font_size", scaled_hb_font)
+		for sbtn in [hotbar_scale_minus_btn, hotbar_scale_plus_btn]:
+			if sbtn != null:
+				sbtn.custom_minimum_size = Vector2(round(24.0 * clampf(hotbar_scale, 0.85, 1.35)), hb_btn_h)
+				sbtn.add_theme_font_size_override("font_size", scaled_hb_font)
+	for hb in hotbar_btns:
+		hb.custom_minimum_size.y = hb_btn_h
+		hb.add_theme_font_size_override("font_size", scaled_hb_font)
 	if drawer_toggle_btn != null:
 		drawer_toggle_btn.visible = _show_toolbar_pref
 		drawer_toggle_btn.text = "▾ Hide" if drawer_expanded else "☰ Menus"
-		drawer_toggle_btn.custom_minimum_size.y = 30.0 if (touch_hud_active or _is_compact_vp) else 0.0
+		drawer_toggle_btn.custom_minimum_size.y = hb_btn_h
+		drawer_toggle_btn.add_theme_font_size_override("font_size", scaled_hb_font)
 	var show_pinned := (not drawer_expanded) or (not _show_toolbar_pref)
 	for qd in pinned_quick_btns:
 		var qb := qd.btn as Button
 		qb.visible = show_pinned
 		qb.text = str(qd.short) if hide_keybinds else str(qd.full)
-		qb.custom_minimum_size.y = 30.0 if (touch_hud_active or _is_compact_vp) else 0.0
+		qb.custom_minimum_size.y = hb_btn_h
+		qb.add_theme_font_size_override("font_size", scaled_hb_font)
 	for item in toolbar_buttons:
 		var tb := item.btn as Button
 		tb.text = str(item.short) if hide_keybinds else str(item.full)
-		tb.custom_minimum_size.y = 32.0 if touch_hud_active else 0.0
+		tb.custom_minimum_size.y = hb_btn_h
+		tb.add_theme_font_size_override("font_size", scaled_hb_font)
+	if toolbar_scroll != null:
+		var show_drawer_post: bool = _show_toolbar_pref and drawer_expanded
+		if show_drawer_post:
+			var max_dw_post := drawer_w - 18.0
+			var max_dh_post := minf(196.0 * hotbar_scale, vp.y * (0.54 if _is_compact_vp else 0.44))
+			if toolbar_box != null:
+				toolbar_box.custom_minimum_size.x = maxf(180.0, max_dw_post - 8.0)
+			var fit_h := maxf(hb_btn_h + 8.0, toolbar_box.get_combined_minimum_size().y + 6.0) if toolbar_box != null else max_dh_post
+			toolbar_scroll.custom_minimum_size = Vector2(max_dw_post, minf(fit_h, max_dh_post))
+		else:
+			toolbar_scroll.custom_minimum_size = Vector2.ZERO
+		hotbar_panel.reset_size()
 
 	# Staggered Non-Overlapping Modals & Profile Panel
 	var m_top := 0.03 if _is_compact_vp else 0.08
@@ -1053,6 +1143,13 @@ func apply_layout(vp: Vector2) -> void:
 		compendium_panel.anchor_bottom = m_bot if _is_compact_vp else 0.92
 		_reset_anchor_offsets(compendium_panel)
 		_apply_panel_drag_offset(compendium_panel, "compendium", vp, true)
+	if save_mgr_panel != null:
+		save_mgr_panel.anchor_left = 0.03 if _is_compact_vp else 0.11
+		save_mgr_panel.anchor_right = 0.97 if _is_compact_vp else 0.89
+		save_mgr_panel.anchor_top = m_top if _is_compact_vp else 0.07
+		save_mgr_panel.anchor_bottom = m_bot if _is_compact_vp else 0.92
+		_reset_anchor_offsets(save_mgr_panel)
+		_apply_panel_drag_offset(save_mgr_panel, "save_mgr", vp, true)
 
 
 func set_gameplay_visible(vis: bool) -> void:
@@ -1105,18 +1202,19 @@ func open_title_modal(kind: String) -> void:
 			"title": "Xianlu Patch Notes — v0.5.11",
 			"footer": "See CHANGELOG.md & ROADMAP.md inside the release folder for full details.",
 			"lines": [
-				{"text": "Universal Draggable Windows & Separate Default Spots:", "slot": hi_slot},
-				{"text": "  • Drag Crafting, Menus, Inventory, Profile, Settings, World Atlas, Modals & HUD panels by ⠿ bar (Mouse or Touch!)", "slot": txt_slot},
-				{"text": "  • Crafting (r) now opens on Left-Middle clear of the top Academy Help Banner, Cultivation & Inventory", "slot": txt_slot},
-				{"text": "  • Window positions can save automatically across sessions with 1-click Reset in Settings", "slot": txt_slot},
+				{"text": "Multi-Slot Save Manager, Cross-Version Compatibility & Protected Copies:", "slot": hi_slot},
+				{"text": "  • Main Menu 'Load & Manage Saves' + In-Game 'Saves' modal lets you load any save on Desktop & Mobile", "slot": txt_slot},
+				{"text": "  • Save [LOCKED] Protected Copies that Quicksave (F2) & Travel Autosave never overwrite unless unlocked", "slot": txt_slot},
+				{"text": "  • Cross-version save migration & persistent user://saves transfer cleanly across versions with [v0.5.11] badges", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
-				{"text": "Mobile D-Pad Size & Expanded 5-Tab Settings:", "slot": hi_slot},
-				{"text": "  • Separate Virtual D-Pad Size (60%-160%), Opacity (35%-100%) & Left/Right-Handed swap sliders", "slot": txt_slot},
-				{"text": "  • Configurable Long-Press delay (200-600ms), Touch Haptics, HUD Opacity, Log Size & Map Tile Grid", "slot": txt_slot},
-				{"text": "  • Auto-Explore stop rules (Harvestables / Neutral NPCs) & Turbo speed, plus readable Patch Notes colors", "slot": txt_slot},
+				{"text": "Scalable Technique Bar, Tutorial Academy Fix & Draggable Windows:", "slot": hi_slot},
+				{"text": "  • Technique & Action Bar Scale (70%-160%) in Settings + compact -/100%/+ controls inside Menus drawer", "slot": txt_slot},
+				{"text": "  • Fixed Tutorial Academy chapter list & lesson detail panel display + defensive multi-platform rendering", "slot": txt_slot},
+				{"text": "  • Drag Crafting, Menus, Inventory, Profile, Settings, World Atlas, Modals & HUD cards by ⠿ grip bar", "slot": txt_slot},
+				{"text": "  • Virtual D-Pad Size (60%-160%), 5-Tab Settings, Auto-Explore stop rules & readable Patch Notes colors", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
 				{"text": "What's Next (Preview):", "slot": hi_slot},
-				{"text": "  • Upcoming Major Update: Dedicated graphical split-pane windows for Crafting, Cultivation, Alchemy & Trade!", "slot": txt_slot},
+				{"text": "  • Upcoming Updates: Dedicated Graphical System Windows, Inventory & Storage Rings, Elin-style Skills & Pixel Art upgrades!", "slot": txt_slot},
 			],
 		})
 		return
@@ -1148,16 +1246,22 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 	info_label.add_theme_font_size_override("font_size", _theme.scaled_font(12))
 	hover_label.add_theme_font_size_override("font_size", _theme.scaled_font(12))
 	log_rich.add_theme_font_size_override("normal_font_size", _theme.scaled_font(13))
+	var hb_font_sz := clampi(int(round(11.0 * hotbar_scale)), 9, 20)
 	for hb in hotbar_btns:
-		_theme.restyle_button(hb, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
+		_theme.restyle_button(hb, bg_col, panel_col, hi_col, text_col, dim_col, false, hb_font_sz)
+	for sb in [hotbar_scale_minus_btn, hotbar_scale_pct_btn, hotbar_scale_plus_btn]:
+		if sb != null:
+			_theme.restyle_button(sb, bg_col, panel_col, hi_col, text_col, dim_col, false, hb_font_sz)
 	if drawer_toggle_btn != null:
-		_theme.restyle_button(drawer_toggle_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 11)
+		_theme.restyle_button(drawer_toggle_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, hb_font_sz)
 	for qd in pinned_quick_btns:
-		_theme.restyle_button(qd.btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
+		_theme.restyle_button(qd.btn, bg_col, panel_col, hi_col, text_col, dim_col, false, hb_font_sz)
 	for item in toolbar_buttons:
 		var tb := item.btn as Button
 		tb.text = str(item.short) if hide_keybinds else str(item.full)
-		_theme.restyle_button(tb, bg_col, panel_col, hi_col, text_col, dim_col, bool(item.accent), 11)
+		_theme.restyle_button(tb, bg_col, panel_col, hi_col, text_col, dim_col, bool(item.accent), hb_font_sz)
+	if save_mgr_panel != null and save_mgr_panel.visible:
+		_refresh_save_manager()
 	for db in touch_dpad_btns:
 		_theme.restyle_button(db, bg_col, panel_col, hi_col, text_col, dim_col, db.text == "●", 14)
 	for ab_t in [
@@ -2158,6 +2262,305 @@ func _build_compendium_modal(theme) -> void:
 	compendium_footer_lbl = theme.make_label(12)
 	compendium_footer_lbl.text = "Filter by Tutorial Chapter tab or search any keyword   |   Esc to close"
 	vbox.add_child(compendium_footer_lbl)
+
+
+func _build_save_manager_modal(theme) -> void:
+	save_mgr_panel = theme.make_panel(14, true)
+	save_mgr_panel.visible = false
+	save_mgr_panel.anchor_left = 0.11
+	save_mgr_panel.anchor_right = 0.89
+	save_mgr_panel.anchor_top = 0.07
+	save_mgr_panel.anchor_bottom = 0.92
+	add_child(save_mgr_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 8)
+	save_mgr_panel.add_child(vbox)
+
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
+	_bind_panel_drag(hdr, save_mgr_panel, "save_mgr")
+	vbox.add_child(hdr)
+	save_mgr_title_lbl = theme.make_label(20)
+	save_mgr_title_lbl.text = "⠿ Save Manager — Cross-Version Saves & Protected Copies"
+	save_mgr_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(save_mgr_title_lbl)
+
+	save_mgr_close_btn = theme.make_button("Close (Esc)", 13, false)
+	save_mgr_close_btn.focus_mode = Control.FOCUS_NONE
+	save_mgr_close_btn.pressed.connect(close_save_manager)
+	hdr.add_child(save_mgr_close_btn)
+
+	save_mgr_label_row = HBoxContainer.new()
+	save_mgr_label_row.add_theme_constant_override("separation", 6)
+	vbox.add_child(save_mgr_label_row)
+	save_mgr_label_edit = LineEdit.new()
+	save_mgr_label_edit.placeholder_text = "Optional slot label (e.g. Before Foundation Tribulation)"
+	save_mgr_label_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_mgr_label_row.add_child(save_mgr_label_edit)
+
+	var actions_flow := HFlowContainer.new()
+	actions_flow.add_theme_constant_override("h_separation", 8)
+	actions_flow.add_theme_constant_override("v_separation", 6)
+	vbox.add_child(actions_flow)
+
+	save_mgr_quicksave_btn = theme.make_button("Quicksave (F2)", 13, false)
+	save_mgr_quicksave_btn.focus_mode = Control.FOCUS_NONE
+	save_mgr_quicksave_btn.pressed.connect(func() -> void:
+		if sim == null:
+			return
+		var res: Dictionary = sim.save_to_slot(save_mgr_mods_dir, "quicksave", "Quicksave", false, true)
+		save_mgr_status_lbl.text = str(res.get("message", "Quicksave complete."))
+		_refresh_save_manager()
+	)
+	actions_flow.add_child(save_mgr_quicksave_btn)
+
+	save_mgr_new_locked_btn = theme.make_button("+ Save Protected Copy [LOCKED]", 13, true)
+	save_mgr_new_locked_btn.focus_mode = Control.FOCUS_NONE
+	save_mgr_new_locked_btn.pressed.connect(func() -> void:
+		if sim == null:
+			return
+		var lbl := save_mgr_label_edit.text.strip_edges() if save_mgr_label_edit != null else ""
+		var res: Dictionary = sim.save_to_slot(save_mgr_mods_dir, "new_copy", lbl, true, false)
+		save_mgr_status_lbl.text = str(res.get("message", "Protected copy saved."))
+		if bool(res.get("ok", false)) and save_mgr_label_edit != null:
+			save_mgr_label_edit.text = ""
+		_refresh_save_manager()
+	)
+	actions_flow.add_child(save_mgr_new_locked_btn)
+
+	save_mgr_new_slot_btn = theme.make_button("+ Save Unlocked Slot", 13, false)
+	save_mgr_new_slot_btn.focus_mode = Control.FOCUS_NONE
+	save_mgr_new_slot_btn.pressed.connect(func() -> void:
+		if sim == null:
+			return
+		var lbl := save_mgr_label_edit.text.strip_edges() if save_mgr_label_edit != null else ""
+		var res: Dictionary = sim.save_to_slot(save_mgr_mods_dir, "new_copy", lbl, false, false)
+		save_mgr_status_lbl.text = str(res.get("message", "Save slot written."))
+		if bool(res.get("ok", false)) and save_mgr_label_edit != null:
+			save_mgr_label_edit.text = ""
+		_refresh_save_manager()
+	)
+	actions_flow.add_child(save_mgr_new_slot_btn)
+
+	save_mgr_import_btn = theme.make_button("Import Save from Clipboard", 13, false)
+	save_mgr_import_btn.focus_mode = Control.FOCUS_NONE
+	save_mgr_import_btn.pressed.connect(func() -> void:
+		if _callbacks.has("import_save_clip"):
+			save_mgr_status_lbl.text = str(_callbacks.import_save_clip.call())
+		_refresh_save_manager()
+	)
+	actions_flow.add_child(save_mgr_import_btn)
+
+	save_mgr_status_lbl = theme.make_label(12)
+	save_mgr_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	save_mgr_status_lbl.text = "Protected [LOCKED] copies are never overwritten by Quicksave (F2) or Region-Travel Autosave."
+	vbox.add_child(save_mgr_status_lbl)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(scroll)
+
+	save_mgr_list_vbox = VBoxContainer.new()
+	save_mgr_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_mgr_list_vbox.add_theme_constant_override("separation", 8)
+	scroll.add_child(save_mgr_list_vbox)
+
+	save_mgr_dir_lbl = theme.make_label(11)
+	save_mgr_dir_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(save_mgr_dir_lbl)
+
+
+func open_save_manager(p_mods_dir: String, is_playing: bool) -> void:
+	if save_mgr_panel == null:
+		return
+	save_mgr_mods_dir = p_mods_dir
+	save_mgr_is_playing = is_playing
+	save_mgr_panel.visible = true
+	save_mgr_panel.move_to_front()
+	apply_layout(get_viewport_rect().size)
+	_refresh_save_manager()
+
+
+func close_save_manager() -> void:
+	if save_mgr_label_edit != null:
+		save_mgr_label_edit.release_focus()
+	if save_mgr_panel != null:
+		save_mgr_panel.visible = false
+	if _callbacks.has("refresh_title_if_idle"):
+		_callbacks.refresh_title_if_idle.call()
+
+
+func _refresh_save_manager() -> void:
+	if sim == null or save_mgr_panel == null:
+		return
+	var hi_col: Color = _theme.role("ui_highlight")
+	var text_col: Color = _theme.role("ui_text")
+	var dim_col: Color = _theme.role("ui_text_dim")
+	var danger_col: Color = _theme.role("ui_danger")
+	var bg_col: Color = _theme.role("ui_background")
+	bg_col.a = 0.97
+	var panel_col: Color = _theme.role("ui_panel")
+	_theme.set_panel_bg(save_mgr_panel, bg_col, hi_col)
+	save_mgr_title_lbl.add_theme_color_override("font_color", hi_col)
+	save_mgr_status_lbl.add_theme_color_override("font_color", hi_col)
+	save_mgr_dir_lbl.add_theme_color_override("font_color", dim_col)
+	save_mgr_close_btn.text = _theme.strip_keybind("Close (Esc)")
+	_theme.restyle_button(save_mgr_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
+
+	var can_save_live := save_mgr_is_playing
+	save_mgr_label_row.visible = can_save_live
+	save_mgr_quicksave_btn.visible = can_save_live
+	save_mgr_new_locked_btn.visible = can_save_live
+	save_mgr_new_slot_btn.visible = can_save_live
+	_theme.restyle_button(save_mgr_quicksave_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
+	_theme.restyle_button(save_mgr_new_locked_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 13)
+	_theme.restyle_button(save_mgr_new_slot_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
+	_theme.restyle_button(save_mgr_import_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
+
+	var sdir := sim.saves_directory_path(save_mgr_mods_dir) if sim.has_method("saves_directory_path") else "user://saves"
+	save_mgr_dir_lbl.text = "Cross-Version Save Folder: %s  (older saves auto-migrate across updates; Android APKs upgrade in-place)" % sdir
+
+	for ch in save_mgr_list_vbox.get_children():
+		save_mgr_list_vbox.remove_child(ch)
+		ch.queue_free()
+
+	var slots: Array = sim.list_saves(save_mgr_mods_dir) if sim.has_method("list_saves") else []
+	if slots.is_empty():
+		var empty_lbl: Label = _theme.make_label(14)
+		empty_lbl.text = "No saves found yet. Start a New Journey or click 'Import Save from Clipboard'."
+		empty_lbl.add_theme_color_override("font_color", dim_col)
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		save_mgr_list_vbox.add_child(empty_lbl)
+		return
+
+	for sdict in slots:
+		var slot_id := str(sdict.get("slot_id", ""))
+		var kind := str(sdict.get("kind", "copy"))
+		var is_locked := bool(sdict.get("locked", false))
+		var is_legacy := bool(sdict.get("is_legacy", false))
+		var ver_str := str(sdict.get("game_version", "v0.5.11"))
+		var kind_badge := "[QUICKSAVE]" if kind == "quicksave" else ("[AUTOSAVE · TRAVEL]" if kind == "autosave" else ("[LOCKED COPY]" if is_locked else "[SAVED SLOT]"))
+		var ver_badge := "[%s · Legacy Migrated]" % ver_str if is_legacy else "[%s]" % ver_str
+
+		var card: PanelContainer = _theme.make_panel(10, is_locked)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_theme.set_panel_bg(card, panel_col, hi_col if is_locked else dim_col)
+		save_mgr_list_vbox.add_child(card)
+
+		var cv := VBoxContainer.new()
+		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cv.add_theme_constant_override("separation", 4)
+		card.add_child(cv)
+
+		var top_line := HBoxContainer.new()
+		top_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top_line.add_theme_constant_override("separation", 8)
+		cv.add_child(top_line)
+		var name_lbl: Label = _theme.make_label(15)
+		name_lbl.text = str(sdict.get("label", slot_id))
+		name_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.add_theme_color_override("font_color", hi_col if is_locked else text_col)
+		top_line.add_child(name_lbl)
+
+		var badges_lbl: Label = _theme.make_label(12)
+		badges_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		badges_lbl.text = "%s  %s" % [kind_badge, ver_badge]
+		badges_lbl.add_theme_color_override("font_color", hi_col if (is_locked or is_legacy) else dim_col)
+		top_line.add_child(badges_lbl)
+
+		var detail_lbl: Label = _theme.make_label(13)
+		detail_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		detail_lbl.text = "%s   |   Seed %s   |   %s" % [
+			str(sdict.get("summary_line", "")),
+			str(sdict.get("seed", 1)),
+			str(sdict.get("formatted_time", "")),
+		]
+		detail_lbl.add_theme_color_override("font_color", dim_col)
+		cv.add_child(detail_lbl)
+
+		var brow := HFlowContainer.new()
+		brow.add_theme_constant_override("h_separation", 6)
+		brow.add_theme_constant_override("v_separation", 4)
+		cv.add_child(brow)
+
+		var sid := slot_id
+		var load_btn: Button = _theme.make_button("Load Save", 12, true)
+		load_btn.focus_mode = Control.FOCUS_NONE
+		load_btn.pressed.connect(func() -> void:
+			if _callbacks.has("load_save_slot"):
+				var lres: Dictionary = _callbacks.load_save_slot.call(sid)
+				if not bool(lres.get("ok", false)):
+					save_mgr_status_lbl.text = str(lres.get("message", "Load failed."))
+		)
+		_theme.restyle_button(load_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 12)
+		brow.add_child(load_btn)
+
+		if save_mgr_is_playing and kind != "autosave" and not is_locked:
+			var cur_lbl := str(sdict.get("label", sid))
+			var ov_btn: Button = _theme.make_button("Overwrite Here", 12, false)
+			ov_btn.focus_mode = Control.FOCUS_NONE
+			ov_btn.pressed.connect(func() -> void:
+				var res: Dictionary = sim.save_to_slot(save_mgr_mods_dir, sid, cur_lbl, false, false)
+				save_mgr_status_lbl.text = str(res.get("message", "Saved."))
+				_refresh_save_manager()
+			)
+			_theme.restyle_button(ov_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
+			brow.add_child(ov_btn)
+
+		var cp_btn: Button = _theme.make_button("Copy & Lock", 12, false)
+		cp_btn.focus_mode = Control.FOCUS_NONE
+		cp_btn.pressed.connect(func() -> void:
+			var note := save_mgr_label_edit.text.strip_edges() if (save_mgr_label_edit != null and save_mgr_is_playing) else ""
+			var res: Dictionary = sim.duplicate_save_slot(save_mgr_mods_dir, sid, note, true)
+			save_mgr_status_lbl.text = str(res.get("message", "Protected copy created."))
+			_refresh_save_manager()
+		)
+		_theme.restyle_button(cp_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
+		brow.add_child(cp_btn)
+
+		if kind == "copy":
+			var lock_btn: Button = _theme.make_button("Unlock" if is_locked else "Lock Copy", 12, false)
+			lock_btn.focus_mode = Control.FOCUS_NONE
+			lock_btn.pressed.connect(func() -> void:
+				var res: Dictionary = sim.set_save_slot_locked(save_mgr_mods_dir, sid, not is_locked)
+				save_mgr_status_lbl.text = str(res.get("message", "Updated lock."))
+				_refresh_save_manager()
+			)
+			_theme.restyle_button(lock_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
+			brow.add_child(lock_btn)
+
+		var exp_btn: Button = _theme.make_button("Copy JSON", 12, false)
+		exp_btn.focus_mode = Control.FOCUS_NONE
+		exp_btn.pressed.connect(func() -> void:
+			var js := sim.export_save_slot_json(save_mgr_mods_dir, sid)
+			if js != "":
+				DisplayServer.clipboard_set(js)
+				save_mgr_status_lbl.text = "Copied JSON for '%s' to clipboard." % sid
+			else:
+				save_mgr_status_lbl.text = "Could not export save JSON."
+		)
+		_theme.restyle_button(exp_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
+		brow.add_child(exp_btn)
+
+		var del_btn: Button = _theme.make_button("Locked (Safe)" if is_locked else "Delete", 12, false)
+		del_btn.focus_mode = Control.FOCUS_NONE
+		del_btn.disabled = is_locked
+		if is_locked:
+			del_btn.tooltip_text = "Unlock this protected copy first to allow deleting."
+		del_btn.pressed.connect(func() -> void:
+			var res: Dictionary = sim.delete_save_slot(save_mgr_mods_dir, sid)
+			save_mgr_status_lbl.text = str(res.get("message", "Deleted."))
+			_refresh_save_manager()
+		)
+		_theme.restyle_button(del_btn, bg_col, panel_col, hi_col, text_col if not is_locked else danger_col, dim_col, false, 12)
+		brow.add_child(del_btn)
 
 
 func open_compendium(cat := 0, query := "") -> void:

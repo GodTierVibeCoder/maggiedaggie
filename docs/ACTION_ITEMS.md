@@ -347,12 +347,24 @@ Done *before* save/load so the save format is built around them from day one.
 
 ---
 
-## Completed — `v0.5.11` (Universal Draggable Windows, Non-Overlapping Crafting Spot, Mobile D-Pad Slider & 5-Tab Settings)
+## Completed — `v0.5.11` (Save Manager, Cross-Version Saves, Draggable Windows, Tutorial Fix, Scalable Technique Bar & 5-Tab Settings)
 
+- [x] **Multi-Slot Save Manager, Cross-Version Save Compatibility & Permanent Android Update Signing**:
+  - Added `#[serde(default)]` + forgiving optional deserializers + `MIN_COMPATIBLE_SAVE_VERSION = 1..SAVE_VERSION`, `game_version` (`v0.5.11`), `slot_label`, `locked`, `saved_unix_sec`, `SaveSummary`, and resilient biome/map/entity/content migration fallback in `crates/sim_core/src/save.rs` with new deterministic compatibility unit tests in `crates/sim_core/tests/suite/save.rs`.
+  - Added independent Region-Travel **Autosave (`autosave.json`)** (leaving Tutorial Academy runs isolated), locked-slot protection in `crates/frontend/src/game.rs` & `input.rs`, full multi-slot Save Manager bridge APIs (`list_saves`, `save_to_slot`, `duplicate_save_slot`, `set_save_slot_locked`, `delete_save_slot`, `load_save_slot`, `export_save_slot_json`) in `crates/godot_bridge/src/lib.rs`, Main Menu **`Load & Manage Saves`** button, draggable in-game/title **Save Manager** modal showing `[v0.5.11]` / `[Legacy <=v0.5.10]` version badges, unified persistent `user://saves/` + legacy portable save migration across all platforms, and permanent Android keystore signing in `.github/workflows/multiplatform-release.yml` so future APK updates preserve mobile saves.
+- [x] **Tutorial Academy Fix, Scalable Technique Bar & Solo-Dev Docs / Dev's Thoughts**:
+  - Fixed `title_char_ui.gd` Tutorial Academy right-pane lesson details framing, wrapping, and defensive method fallback (`tutorial_chapters_json_for`), added **Technique & Action Bar Scale (`70%–160%`)** slider in Settings + compact `- / 100% / +` controls in the expanded `☰ Menus` drawer across Desktop & Mobile, audited all docs to solo-developer `"I"` voice, expanded Roadmap/Action Items with **Inventory Revamp, Spatial Storage Rings (*Chuwu Jie*) & *Elin*-Style Life Skills**, and added `docs/ITCH_DEVLOG_DEVS_THOUGHTS.md`.
 - [x] **Universal Cross-Platform Window Dragging (`mouse` + `touch`) & Non-Overlapping Default Positions**:
   - Updated `crates/frontend` (`WindowSlot::ActionMenu / Crafting / ContextPopup`, separate Left-Middle default spot for Crafting `r` completely clear of the top Academy Tutorial Banner, Right-Middle default for Inventory `i`, Center for Cultivation/System/Architect `v`/`F9`, plus `set_window_position` & `MenuVm` `kind`/`title` serialization) and `godot/xianlu/status_modal_ui.gd` (filtering `DEVICE_ID_EMULATION`, full `InputEventScreenTouch`/`InputEventScreenDrag` + `move_to_front()`, taller `30px` touch grip bars, staggered modal defaults, movable HUD cards, persistent saved window offsets, and 1-click Reset).
 - [x] **Readable Patch Notes, Separate Mobile D-Pad Size Slider & 5-Tab Expanded Settings**:
-  - Fixed dark-on-dark Patch Notes text in `status_modal_ui.gd` (`ui_highlight` / `ui_text` biome roles + `--screen=changelog`), rebuilt `settings_ui.gd` into 5 wrapping category tabs (*Display*, *Touch & D-Pad*, *Windows & HUD*, *Gameplay & Audio*, *Mods & Saves*) with dedicated **Virtual D-Pad Size (`60%–160%`)**, D-Pad Opacity (`35%–100%`), Left/Right-Handed swap, Long-Press delay (`200–600 ms`), Touch Haptics, HUD Opacity, Chronicle Log height, Mini-Atlas toggle, Map Tile Grid, Combat Flash toggle, Auto-Explore pause rules (spotted harvestables / neutral NPCs), Turbo speed, Tutorial/Settings resets, and updated `v0.5.11` (`*-v0511`) versioning, `CHANGELOG.md`, `ROADMAP_PUBLIC.md`, and `ITCH_DEVLOG_LATEST.md`.
+  - Fixed dark-on-dark Patch Notes text in `status_modal_ui.gd` (`ui_highlight` / `ui_text` biome roles + `--screen=changelog`), rebuilt `settings_ui.gd` into 5 wrapping category tabs (*Display*, *Touch & D-Pad*, *Windows & HUD*, *Gameplay & Audio*, *Mods & Saves*) with dedicated **Virtual D-Pad Size (`60%–160%`)**, D-Pad Opacity (`35%–100%`), Left/Right-Handed swap, Long-Press delay (`200–600 ms`), Touch Haptics, HUD Opacity, Chronicle Log height, Mini-Atlas toggle, Map Tile Grid, Combat Flash toggle, Auto-Explore pause rules (spotted harvestables / neutral NPCs), Turbo speed, Tutorial/Settings resets, and updated `v0.5.11` (`*-v0511`) versioning.
+
+### Maintenance Reference — Version History & Rolling Back
+- **Annotated Git Release Tags**: Every release commit (`v0.5.10`, `v0.5.11`, etc.) is marked with an annotated Git tag and builds permanent 4-platform archives on GitHub Releases when pushed with `git push origin main --tags`.
+- **Reverting to an Older Version**:
+  - Inspect or run an exact older release cleanly in a temporary branch: `git checkout -b inspect-v0511 v0.5.11`
+  - Safely undo newer commits on `main` without erasing history: `git revert <bad_commit_sha>`
+  - Hard-restore a branch to an earlier verified tag: `git reset --hard v0.5.11`
 
 ## Completed — `v0.5.10` (Tutorial Academy, Searchable Compendium, Multi-Platform & Android Touch HUD)
 
@@ -379,6 +391,12 @@ Done *before* save/load so the save format is built around them from day one.
 - [ ] **Dedicated Merchant Trade & Town/Tavern Bulletin Board Window**: Dual-pane Player Bag vs. Shop Stock trade ledger with reputation/*Tianji* face modifiers, plus a visual **Bulletin Board** view rendering pinned parchment bounties and jade commission slips
 - [ ] **Dedicated Alchemy Cauldron & Five-Element Pill/Fabao Workstation (`Shift+N`)**: Multi-slot Five-Element reagent cauldron with flame temperature gauge, discovered synergy notebook, and *Benming Fabao* nurturing pane
 - [ ] **Dedicated Dongfu Architect & Feng Shui Brush Palette (`F9`)**: Movable visual tile/wall/furniture brush palette with live room Feng Shui score & Five-Element balance readout instead of numbered popup menus
+
+### Inventory Revamp, Spatial Storage Rings (*Chuwu Jie*) & *Elin*-Style Everyday Life Skills
+- [ ] **Overhauled Graphical Inventory Window (`i`)**: Filter tabs (*Weapons, Armor, Pills, Manuals, Materials, Artifacts, Oddities*), search bar, sort controls, item lock toggles, value-to-weight badges, and clean side-by-side stat/equipment comparison
+- [ ] **Spatial Storage Rings (*Chuwu Jie*) & Cosmos Pouches (*Qiankun Dai*)**: Weightless extradimensional container items scaled by **Cultivation Realm & Divine Sense**, nested sub-bag inspection, plus **lootable enemy Storage Rings** dropped by slain Elders, Nemeses, and Secret-Realm rivals
+- [ ] **Specialized Auto-Sorting Sub-Containers**: Craftable/lootable **Herb Satchels**, **Alchemy Pill Gourds**, **Spirit-Beast Bags**, and **Sword Boxes** that automatically route & organize gathered materials, consumables, beast cores, and flying blades
+- [ ] **Expanded *Elin*-Style Life, Craft & Wacky Skills**: Organic learn-by-living skills across **Cooking & Spirit-Cuisine**, **Fishing**, **Farming & Herb Gardening**, **Music / *Guqin* Performance**, **Pickpocketing**, **Relic Appraisal**, **Weightlifting / Carry Capacity**, **Faith / Shrine Offerings**, and **Sleep / Dream-Cultivation**
 
 ### In-World Quest Acquisition & Biaoju Mercenary Guild Career Path
 - [ ] **Pure Quest Journal & Contract Ledger (`j` — Zero Thin-Air Quests)**: Stop pre-seeding thin-air `Available` quests in `QuestLog::default()`; pressing `j` opens a pure tracker/journal for active contracts, personal vows, rumor leads, province hints, faction reputation, and Mercenary Tally progression (`Vi-keys` movement remains an opt-in Settings toggle)

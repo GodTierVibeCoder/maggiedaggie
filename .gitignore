@@ -5,3 +5,6 @@
 /saves
 /dist
 *.lnk
+*.keystore
+*.jks
+.xianlu_signing/

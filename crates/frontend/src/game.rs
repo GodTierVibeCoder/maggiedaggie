@@ -4,6 +4,12 @@ use sim_core::content::{BiomeRoles, Rgb8};
 use sim_core::{Action, AdvanceOutcome, CharacterSpec, ContentRegistry, SaveGame, SimError, Simulation, WorldConfig};
 use std::path::PathBuf;
 
+pub fn now_unix_sec() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
 /// Running game state plus persistence metadata.
 pub struct Game {
     pub sim: Simulation,
@@ -21,6 +27,8 @@ pub struct Game {
     pub save_path: PathBuf,
     /// Permadeath: deletes quicksave when the protagonist dies.
     pub permadeath: bool,
+    /// Whether automatic region/floor travel saves to `autosave.json` in [`Self::saves_dir`].
+    pub autosave_enabled: bool,
     /// Loaded mods, overrides, and any quarantined broken-mod diagnostics.
     pub mod_report: sim_core::content::ModValidationReport,
 }
@@ -61,8 +69,44 @@ impl Game {
             revision: 1,
             save_path,
             permadeath,
+            autosave_enabled: false,
             mod_report: sim_core::content::ModValidationReport::default(),
         })
+    }
+
+    /// Directory containing quicksave/autosave/protected save slots.
+    pub fn saves_dir(&self) -> Option<PathBuf> {
+        self.save_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(PathBuf::from)
+    }
+
+    /// Snapshot with player-facing slot metadata & timestamp stamped.
+    pub fn stamped_save(&mut self, slot_label: &str, locked: bool) -> SaveGame {
+        let mut save = self.sim.save();
+        save.slot_label = slot_label.to_string();
+        save.locked = locked;
+        save.saved_unix_sec = now_unix_sec();
+        save
+    }
+
+    /// Separate region/floor-travel autosave into `autosave.json` without touching manual or locked copies.
+    pub fn autosave(&mut self) -> Result<PathBuf, String> {
+        if !self.autosave_enabled || self.outcome == AdvanceOutcome::PlayerDead {
+            return Err("Autosave inactive.".to_string());
+        }
+        if self.sim.tutorial_state().active || self.sim.tutorial_state().academy_mode {
+            return Err("Tutorial Academy sessions do not overwrite adventure autosave.".to_string());
+        }
+        let Some(dir) = self.saves_dir() else {
+            return Err("No saves directory configured.".to_string());
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        let auto_path = dir.join("autosave.json");
+        let save = self.stamped_save("Autosave (Region Travel)", false);
+        save.write_to(&auto_path).map_err(|e| e.to_string())?;
+        Ok(auto_path)
     }
 
     /// Submit a player action and run the world until input is needed (or 1 interactive auto-step).
@@ -123,13 +167,23 @@ impl Game {
         if self.outcome == AdvanceOutcome::PlayerDead {
             return Err("The dead cannot save.".to_string());
         }
-        if let Some(parent) = self.save_path.parent()
+        let target = if self.save_path.exists()
+            && SaveGame::read_from(&self.save_path).is_ok_and(|existing| existing.locked)
+        {
+            self.saves_dir()
+                .map_or_else(|| self.save_path.clone(), |d| d.join("quicksave.json"))
+        } else {
+            self.save_path.clone()
+        };
+        if let Some(parent) = target.parent()
             && !parent.as_os_str().is_empty()
         {
             let _ = std::fs::create_dir_all(parent);
         }
-        self.sim.save().write_to(&self.save_path).map_err(|e| e.to_string())?;
-        Ok(format!("Saved to {}.", self.save_path.display()))
+        self.stamped_save("Quicksave", false)
+            .write_to(&target)
+            .map_err(|e| e.to_string())?;
+        Ok(format!("Saved to {} (Quicksave · {}).", target.display(), sim_core::save::GAME_VERSION_STR))
     }
 
     /// Serialize the live run into JSON for clipboard backup or Web download.
@@ -137,12 +191,13 @@ impl Game {
         if self.outcome == AdvanceOutcome::PlayerDead {
             return Err("The dead cannot export a save.".to_string());
         }
-        Ok(self.sim.save().to_json())
+        Ok(self.stamped_save("Exported Save", false).to_json())
     }
 
     /// Validate and load a save JSON string into the live session and quicksave slot.
     pub fn import_save_json(&mut self, json: &str) -> Result<String, String> {
-        let save = SaveGame::from_json(json).map_err(|e| e.to_string())?;
+        let mut save = SaveGame::from_json(json).map_err(|e| e.to_string())?;
+        save.locked = false;
         let mut sim = Simulation::load(self.content.clone(), &save).map_err(|e| e.to_string())?;
         if !self.save_path.as_os_str().is_empty() {
             if let Some(parent) = self.save_path.parent()

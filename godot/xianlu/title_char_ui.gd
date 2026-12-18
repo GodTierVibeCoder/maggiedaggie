@@ -15,6 +15,7 @@ var title_sub: Label
 var title_meta: Label
 var title_btn_continue: Button
 var title_save_lbl: Label
+var title_btn_saves: Button
 var title_btn_new: Button
 var title_btn_sect: Button
 var title_btn_tutorials: Button
@@ -23,6 +24,7 @@ var title_btn_settings: Button
 var title_btn_mods: Button
 var title_btn_changelog: Button
 var title_btn_quit: Button
+var _latest_save_slot_id := "quicksave"
 
 # Character Creation Screen
 var char_panel: PanelContainer
@@ -95,6 +97,7 @@ var char_all_checks: Array[CheckBox] = []
 # 6-Chapter Tutorial Academy Screen
 var tutorial_panel: PanelContainer
 var tut_left_scroll: ScrollContainer
+var tut_detail_panel: PanelContainer
 var tut_heading_lbl: Label
 var tut_chap_title_lbl: Label
 var tut_chap_diff_lbl: Label
@@ -190,6 +193,13 @@ func _build_title_screen() -> void:
 	title_save_lbl = _theme.make_label(12)
 	title_save_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tvbox.add_child(title_save_lbl)
+
+	title_btn_saves = _theme.make_button("Load & Manage Saves", 15, false)
+	title_btn_saves.pressed.connect(func() -> void:
+		if _callbacks.has("open_save_manager"):
+			_callbacks.open_save_manager.call()
+	)
+	tvbox.add_child(title_btn_saves)
 
 	title_btn_new = _theme.make_button("New Journey  —  Character Creation", 16, true)
 	title_btn_new.pressed.connect(func() -> void: _callbacks.open_char_create.call(false))
@@ -1240,8 +1250,12 @@ func show_title() -> Dictionary:
 		return {}
 	var info: Dictionary = sim.title_info(mods_dir)
 	var has_save := bool(info.get("has_quicksave", false))
+	var save_cnt := int(info.get("save_count", 0))
+	_latest_save_slot_id = str(info.get("latest_slot_id", "quicksave"))
 	title_btn_continue.disabled = not has_save
-	title_save_lbl.text = str(info.get("quicksave_summary", "")) if has_save else "(No quicksave found yet)"
+	title_save_lbl.text = str(info.get("quicksave_summary", "")) if has_save else "(No saves found yet — start a New Journey or Import Save)"
+	if title_btn_saves != null:
+		title_btn_saves.text = "Load & Manage Saves (%d)" % save_cnt if save_cnt > 0 else "Load & Manage Saves (Import)"
 	var m_cnt := int(info.get("mod_count", 0))
 	var m_err := int(info.get("mod_errors", 0))
 	title_btn_mods.text = "Mod Validation Report (%d mods, %d errors)" % [m_cnt, m_err]
@@ -1474,6 +1488,13 @@ func _on_title_continue() -> void:
 	if sim == null:
 		return
 	var perm: bool = _callbacks.default_permadeath.call()
+	if _latest_save_slot_id != "" and sim.has_method("load_save_slot"):
+		var res: Dictionary = sim.load_save_slot(mods_dir, _latest_save_slot_id, perm)
+		if bool(res.get("ok", false)):
+			_callbacks.enter_playing.call()
+			return
+		title_meta.text = "Load error: %s" % str(res.get("message", "Unknown error"))
+		return
 	var err := sim.start_custom_game(mods_dir, {
 		"seed": char_world_seed,
 		"load_quicksave": true,
@@ -1550,6 +1571,7 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 		tut_comp_btn.text = tcomp_cap
 	for pair in [
 		[title_btn_continue, true],
+		[title_btn_saves, false],
 		[title_btn_new, true],
 		[title_btn_sect, false],
 		[title_btn_tutorials, true],
@@ -1564,6 +1586,8 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 
 	if tutorial_panel != null:
 		_theme.set_panel_bg(tutorial_panel, bg_col, hi_col)
+		if tut_detail_panel != null:
+			_theme.set_panel_bg(tut_detail_panel, panel_col, dim_col)
 		tut_heading_lbl.add_theme_color_override("font_color", hi_col)
 		tut_chap_title_lbl.add_theme_color_override("font_color", hi_col)
 		tut_chap_diff_lbl.add_theme_color_override("font_color", dim_col)
@@ -1609,6 +1633,7 @@ func _build_tutorial_screen() -> void:
 	add_child(tutorial_panel)
 
 	var outer := VBoxContainer.new()
+	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	outer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_theme_constant_override("separation", 10)
 	tutorial_panel.add_child(outer)
@@ -1618,6 +1643,7 @@ func _build_tutorial_screen() -> void:
 	outer.add_child(tut_heading_lbl)
 
 	var cols := HBoxContainer.new()
+	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cols.add_theme_constant_override("separation", 16)
 	outer.add_child(cols)
@@ -1636,6 +1662,9 @@ func _build_tutorial_screen() -> void:
 		var ch := i + 1
 		var btn: Button = _theme.make_button("Chapter %d" % ch, 13, i == 0)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 40)
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.pressed.connect(func() -> void:
 			selected_tutorial_chapter = ch
 			_refresh_tutorial_academy()
@@ -1643,24 +1672,36 @@ func _build_tutorial_screen() -> void:
 		left_col.add_child(btn)
 		tut_chap_btns.append(btn)
 
+	tut_detail_panel = _theme.make_panel(14)
+	tut_detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tut_detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_child(tut_detail_panel)
+
 	var right_col := VBoxContainer.new()
 	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_col.add_theme_constant_override("separation", 8)
-	cols.add_child(right_col)
+	tut_detail_panel.add_child(right_col)
 
 	tut_chap_title_lbl = _theme.make_label(20)
+	tut_chap_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tut_chap_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right_col.add_child(tut_chap_title_lbl)
 	tut_chap_diff_lbl = _theme.make_label(13)
+	tut_chap_diff_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tut_chap_diff_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right_col.add_child(tut_chap_diff_lbl)
 	tut_chap_sum_lbl = _theme.make_label(14)
+	tut_chap_sum_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tut_chap_sum_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right_col.add_child(tut_chap_sum_lbl)
 	tut_chap_example_lbl = _theme.make_label(13)
+	tut_chap_example_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tut_chap_example_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right_col.add_child(tut_chap_example_lbl)
 
 	var steps_scroll := ScrollContainer.new()
+	steps_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	steps_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	steps_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	right_col.add_child(steps_scroll)
@@ -1716,16 +1757,22 @@ func _refresh_tutorial_academy() -> void:
 		return
 	var is_mobile := bool(_callbacks.is_touch_active.call()) if _callbacks.has("is_touch_active") else false
 	if tut_chapters_cache.is_empty() or _tut_cache_mobile != is_mobile:
-		var parsed: Variant = JSON.parse_string(sim.tutorial_chapters_json_for(is_mobile))
-		if parsed is Array:
+		var raw_tut := ""
+		if sim.has_method("tutorial_chapters_json_for"):
+			raw_tut = sim.tutorial_chapters_json_for(is_mobile)
+		elif sim.has_method("tutorial_chapters_json"):
+			raw_tut = sim.tutorial_chapters_json()
+		var parsed: Variant = JSON.parse_string(raw_tut)
+		if parsed is Array and not parsed.is_empty():
 			tut_chapters_cache = parsed
 			_tut_cache_mobile = is_mobile
 	for i in mini(tut_chap_btns.size(), tut_chapters_cache.size()):
 		var c: Dictionary = tut_chapters_cache[i]
 		var ch := int(c.get("chapter", i + 1))
 		var done := bool(_callbacks.is_tutorial_completed.call(ch)) if _callbacks.has("is_tutorial_completed") else false
+		var marker := "▸ " if ch == selected_tutorial_chapter else ""
 		var prefix := "[OK] " if done else ""
-		tut_chap_btns[i].text = "%s%s" % [prefix, str(c.get("title", "Chapter %d" % ch))]
+		tut_chap_btns[i].text = "%s%s%s" % [marker, prefix, str(c.get("title", "Chapter %d" % ch))]
 	var sel_idx := clampi(selected_tutorial_chapter - 1, 0, maxi(0, tut_chapters_cache.size() - 1))
 	if sel_idx < tut_chapters_cache.size():
 		var cur: Dictionary = tut_chapters_cache[sel_idx]
@@ -1736,10 +1783,13 @@ func _refresh_tutorial_academy() -> void:
 		tut_chap_sum_lbl.text = str(cur.get("summary", ""))
 		tut_chap_example_lbl.text = "Live Side-by-Side Comparison: %s" % str(cur.get("live_example", ""))
 		for child in tut_steps_box.get_children():
+			tut_steps_box.remove_child(child)
 			child.queue_free()
 		var steps: Array = cur.get("steps", [])
 		for si in steps.size():
 			var slbl: Label = _theme.make_label(13)
+			slbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			slbl.custom_minimum_size = Vector2(180, 0)
 			slbl.text = "  %d. %s" % [si + 1, str(steps[si])]
 			slbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			slbl.add_theme_color_override("font_color", _col_text)
@@ -1750,8 +1800,12 @@ func _refresh_tutorial_academy() -> void:
 	var hi_col: Color = _theme.role("ui_highlight")
 	var text_col: Color = _theme.role("ui_text")
 	var dim_col: Color = _theme.role("ui_text_dim")
+	_theme.set_panel_bg(tutorial_panel, bg_col, hi_col)
+	if tut_detail_panel != null:
+		_theme.set_panel_bg(tut_detail_panel, panel_col, dim_col)
 	for i in tut_chap_btns.size():
 		_theme.restyle_button(tut_chap_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, (i + 1) == selected_tutorial_chapter, 13)
+	_theme.restyle_button(tut_start_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 15)
 
 
 func _start_selected_tutorial() -> void:

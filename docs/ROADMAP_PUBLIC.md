@@ -6,8 +6,14 @@ Welcome! This roadmap shows what is **playable right now (`v0.5.11`)** alongside
 
 ## Playable Right Now (`v0.5.11`)
 
-- **Universal Draggable Windows, Separate Non-Overlapping Spots & 5-Tab Settings**:
-  - **Cross-Platform Movable Chrome (`⠿`)**: Drag Crafting, Action Menus, Inventory, Status Profile, Settings, World Atlas, Dao Compendium, Tutorial Banner (plus minimize `▾`), and HUD plaques smoothly with mouse or 1-finger touch, save window offsets automatically, and reset anytime in Settings.
+- **Multi-Slot Save Manager, Cross-Version Compatibility & Protected Copies**:
+  - **Load Any Save on All Platforms**: Open **Load & Manage Saves** right from the Main Menu (or **`Saves`** in-game) to browse Quicksaves, separate Region-Travel **Autosaves**, and **`[LOCKED]` Protected Copies**—each labeled with Character, Realm, Location, Day/Turn, Timestamp, and **Game Version (`[v0.5.11]` or `[Legacy <=v0.5.10]`)**.
+  - **Protect Important Runs**: Lock any save copy so `F2` Quicksave, Autosave, or accidental Delete can never overwrite it unless you explicitly unlock it.
+  - **Cross-Version Migration & Android Update Persistence**: Backward-compatible save deserialization gracefully preserves older runs across updates (even if mods change), unified `user://saves/` storage auto-imports older PC saves, and permanent APK signing keeps mobile saves intact across Android updates.
+- **Universal Draggable Windows, Scalable Technique Bar, Tutorial Fix & 5-Tab Settings**:
+  - **Scalable Technique & Action Bar (`70%–160%`)**: Resize the bottom-right Technique Hotbar & Menus drawer across both Desktop and Mobile via Settings or the compact `- / 100% / +` controls inside the expanded `☰ Menus` bar.
+  - **Fixed Tutorial Academy**: Repaired chapter selection and right-hand lesson detail rendering across all platforms.
+  - **Cross-Platform Movable Chrome (`⠿`)**: Drag Crafting, Action Menus, Inventory, Status Profile, Save Manager, Settings, World Atlas, Dao Compendium, Tutorial Banner (plus minimize `▾`), and HUD plaques smoothly with mouse or 1-finger touch, save window offsets automatically, and reset anytime in Settings.
   - **Separate Default Window Placement**: Crafting (`r`) opens on Left-Middle completely clear of the top Academy Tutorial Help banner, Inventory (`i`) opens on Right-Middle, and Action Menus/Profile/Modals stagger cleanly without stacking on top of each other.
   - **5-Tab Settings & Mobile D-Pad Sizing**: Separate **Virtual D-Pad Size (`60%–160%`)**, Opacity (`35%–100%`), Left/Right-Handed side swap, Long-Press delay (`200–600 ms`), Touch Haptics, `100%–200%` Overall UI Scale, HUD Opacity, Chronicle Log height, Map Tile Grid, Combat Flash toggle, and Auto-Explore pause rules (`Harvestables / Neutral NPCs`) + Turbo speed.
 - **Tutorials, Dao Compendium & Android / Touch Experience**:
@@ -35,6 +41,12 @@ Welcome! This roadmap shows what is **playable right now (`v0.5.11`)** alongside
 - **Dedicated Crafting & Refinement Studio (`r`)**: Replace the selectable popup list with a split-pane graphical window featuring category tabs (*Tools & Gear*, *Two-Stage Materials*, *Furniture & Dongfu*, *Talismans & Inscription*, *Cooking & Brewing*), live **Nearby Workstation indicators** (*Anvil, Carpentry Bench, Kiln, Loom, Stove, Cauldron*), material Five-Element stat inheritance previews, and `[Craft x1]` / `[Craft Batch]` controls.
 - **Dedicated Cultivation, Meridians & Manuals Window (`v`)**: Graphical scripture & technique slot manager, interactive Meridian acupoint diagram, Custom Dao Art synthesis pane, seclusion controls, and Breakthrough/Tribulation readiness gauge.
 - **Dedicated Alchemy Cauldron (`Shift+N`), Trade Ledger, Visual Bulletin Boards & Dongfu Architect Palette (`F9`)**: Multi-slot Five-Element reagent cauldron with flame stability gauge & recipe notebook; dual-pane Player Bag vs. Shop Stock commerce screen; visual parchment Town/Tavern Bulletin Boards; and a movable Architect & Feng Shui brush palette.
+
+### Inventory Revamp, Spatial Storage Rings & *Elin*-Style Life Skills
+- **Graphical Inventory Revamp & Filtering**: Overhauled tabbed inventory with category pills (*Weapons, Armor, Pills, Manuals, Materials, Artifacts, Oddities*), weight/value sorting, quick-equip & item lock protection, and clear stat comparison cards.
+- **Spatial Storage Rings (*Chuwu Jie*) & Cosmos Pouches (*Qiankun Dai*)**: Weightless extradimensional storage tiered by **Cultivation Realm & Divine Sense**, searchable sub-inventories, and **lootable enemy Storage Rings** dropped by slain elders, sect rivals, and secret-realm prodigies.
+- **Specialized Auto-Sorting Sub-Containers**: Dedicated **Herb Satchels**, **Alchemy Pill Gourds**, **Spirit-Beast Bags**, and **Sword Boxes** that automatically route harvested herbs, brewed pills, beast cores, and flying swords out of your main pack.
+- **Expanded *Elin*-Style Everyday, Utility & Wacky Life Skills**: Deep organic learn-by-living skills you train simply by living in the Jianghu—**Cooking & Spirit-Cuisine**, **Fishing**, **Farming & Herb Gardening**, **Music / *Guqin* Performance**, **Pickpocketing**, **Relic Appraisal**, **Weightlifting / Carry Capacity**, **Faith / Shrine Offerings**, and **Sleep / Dream-Cultivation**.
 
 ### Updated Pixel Art & Visual Polish
 - **Upgraded Character, Spirit Beast, Monster & Item Sprites**: Higher-detail shaded sprites across cultivators, bosses, Yao beasts, furniture, and relics, plus richer Overworld continent landmarks and province-unique wall/roof/water/terrain tilesets.

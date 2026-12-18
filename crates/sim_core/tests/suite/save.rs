@@ -135,3 +135,49 @@ fn bad_save_files_are_rejected_clearly() {
     let err = SaveGame::from_json(&save.to_json()).unwrap_err();
     assert!(err.to_string().contains("version 999"), "{err}");
 }
+
+#[test]
+fn legacy_older_version_save_without_new_fields_loads_cleanly() {
+    let mut sim = new_world(84);
+    play(&mut sim, 0..12);
+    let mut val: serde_json::Value = serde_json::from_str(&sim.save().to_json()).unwrap();
+    let obj = val.as_object_mut().unwrap();
+    obj.insert("version".to_string(), serde_json::json!(8));
+    obj.remove("game_version");
+    obj.remove("tutorial");
+    obj.remove("celestial_diyu");
+    obj.remove("ecology");
+    obj.remove("quest_log");
+    obj.remove("mortal_empire");
+
+    let legacy_json = serde_json::to_string_pretty(&val).unwrap();
+    let parsed = SaveGame::from_json(&legacy_json).expect("legacy save should parse");
+    assert!(parsed.is_legacy_version());
+    assert!(parsed.effective_game_version().contains("<=v0.5.10"));
+
+    let mut loaded = Simulation::load(content(), &parsed).expect("legacy save should migrate into v0.5.11");
+    let hashes = play(&mut loaded, 12..22);
+    assert!(!hashes.is_empty());
+}
+
+#[test]
+fn save_with_removed_mod_item_and_unknown_biome_migrates_gracefully() {
+    let mut sim = new_world(85);
+    play(&mut sim, 0..8);
+    let mut save = sim.save();
+    save.biome = "deleted_mod_biome_v9".to_string();
+    for ent in &mut save.entities {
+        if ent.item.is_some() {
+            ent.item = Some("deleted_mod_sword_999".to_string());
+            break;
+        }
+    }
+    if let Some(player) = save.entities.iter_mut().find(|e| e.player) {
+        player.mutations.get_or_insert_with(Default::default).0.push("nonexistent_mutation".to_string());
+    }
+
+    let mut loaded = Simulation::load(content(), &save).expect("removed mod entries should migrate cleanly");
+    assert_eq!(loaded.biome().id, "river_village");
+    let hashes = play(&mut loaded, 8..16);
+    assert!(!hashes.is_empty());
+}

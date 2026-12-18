@@ -171,11 +171,11 @@ jobs:
           cp target/x86_64-linux-android/release/libgodot_bridge.so godot/xianlu/bin/libgodot_bridge.android.x86_64.so
       - name: Install Godot ${{ env.GODOT_VERSION }} & Export Android APK
         env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_USER: ${{ secrets.ANDROID_KEYSTORE_USER }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
-          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /tmp/debug.keystore
-          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
         run: |
           curl -fsSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
           unzip -q godot.zip -d /tmp/godot
@@ -183,7 +183,18 @@ jobs:
           mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
           curl -fsSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
           unzip -q -j templates.tpz "templates/*" -d "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
-          keytool -genkey -v -keystore /tmp/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/release.keystore
+            SIGN_KS="/tmp/release.keystore"
+            SIGN_USER="${ANDROID_KEYSTORE_USER:-xianlukey}"
+            SIGN_PASS="${ANDROID_KEYSTORE_PASS:-android}"
+            echo "Using permanent release signing keystore ($SIGN_USER) so Android updates preserve user://saves."
+          else
+            keytool -genkey -v -keystore /tmp/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+            SIGN_KS="/tmp/debug.keystore"
+            SIGN_USER="androiddebugkey"
+            SIGN_PASS="android"
+          fi
           mkdir -p "$HOME/.config/godot"
           for cfg in "$HOME/.config/godot/editor_settings-4.8.tres" "$HOME/.config/godot/editor_settings-4.tres"; do
             cat > "$cfg" <<EOF
@@ -191,22 +202,25 @@ jobs:
           [resource]
           export/android/android_sdk_path = "${ANDROID_HOME}"
           export/android/java_sdk_path = "${JAVA_HOME}"
-          export/android/debug_keystore = "/tmp/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
+          export/android/debug_keystore = "${SIGN_KS}"
+          export/android/debug_keystore_user = "${SIGN_USER}"
+          export/android/debug_keystore_pass = "${SIGN_PASS}"
           EOF
           done
           mkdir -p dist/android
-          python3 -c '
-          import pathlib, re
+          SIGN_KS="$SIGN_KS" SIGN_USER="$SIGN_USER" SIGN_PASS="$SIGN_PASS" python3 -c '
+          import os, pathlib, re
           p = pathlib.Path("godot/xianlu/project.godot")
           s = re.sub(r"\[autoload\][\s\S]*?(?=\n\[|\Z)", "", p.read_text())
           s = re.sub(r"\[editor_plugins\][\s\S]*?(?=\n\[|\Z)", "", s)
           p.write_text(s)
+          ks = os.environ["SIGN_KS"]
+          ku = os.environ["SIGN_USER"]
+          kp = os.environ["SIGN_PASS"]
           ep = pathlib.Path("godot/xianlu/export_presets.cfg")
           cfg = ep.read_text().replace(
               "package/signed=true\n",
-              "package/signed=true\nkeystore/debug=\"/tmp/debug.keystore\"\nkeystore/debug_user=\"androiddebugkey\"\nkeystore/debug_password=\"android\"\nkeystore/release=\"/tmp/debug.keystore\"\nkeystore/release_user=\"androiddebugkey\"\nkeystore/release_password=\"android\"\n",
+              f"package/signed=true\nkeystore/debug=\"{ks}\"\nkeystore/debug_user=\"{ku}\"\nkeystore/debug_password=\"{kp}\"\nkeystore/release=\"{ks}\"\nkeystore/release_user=\"{ku}\"\nkeystore/release_password=\"{kp}\"\n",
           )
           ep.write_text(cfg)
           '

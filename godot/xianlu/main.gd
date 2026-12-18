@@ -51,6 +51,8 @@ var auto_step_timer := 0.0
 var _expand_drawer_arg := false
 var _settings_tab_arg := -1
 var _dpad_scale_arg := 0
+var _hotbar_scale_arg := 0
+var _saves_dir_arg := ""
 
 var held_dpad_cmd := ""
 var dpad_hold_timer := 0.0
@@ -88,6 +90,8 @@ func _ready() -> void:
 	var win_size_arg := ""
 	_settings_tab_arg = -1
 	_dpad_scale_arg = 0
+	_hotbar_scale_arg = 0
+	_saves_dir_arg = ""
 
 	var args := OS.get_cmdline_user_args()
 	var idx := 0
@@ -155,6 +159,10 @@ func _ready() -> void:
 			ui_scale_arg = clampi(int(arg.trim_prefix("--ui-scale=")), 100, 200)
 		elif arg.begins_with("--dpad-scale="):
 			_dpad_scale_arg = clampi(int(arg.trim_prefix("--dpad-scale=")), 60, 160)
+		elif arg.begins_with("--hotbar-scale="):
+			_hotbar_scale_arg = clampi(int(arg.trim_prefix("--hotbar-scale=")), 70, 160)
+		elif arg.begins_with("--saves-dir="):
+			_saves_dir_arg = arg.trim_prefix("--saves-dir=")
 		elif arg.begins_with("--settings-tab="):
 			_settings_tab_arg = clampi(int(arg.trim_prefix("--settings-tab=")), 0, 4)
 		elif arg.begins_with("--window-size="):
@@ -195,6 +203,8 @@ func _ready() -> void:
 		settings_ui.override_ui_scale_pct = ui_scale_arg
 	if _dpad_scale_arg >= 60:
 		settings_ui.settings.dpad_scale_pct = _dpad_scale_arg
+	if _hotbar_scale_arg >= 70:
+		settings_ui.settings.hotbar_scale_pct = _hotbar_scale_arg
 	theme.font_scale_idx = clampi(int(settings_ui.settings.font_scale), 0, 3)
 
 	_build_scene_modules()
@@ -203,15 +213,13 @@ func _ready() -> void:
 
 	sim = XianluSim.new()
 	sim.set_vi_keys(bool(settings_ui.settings.get("vi_keys", false)))
-	var use_sandbox_saves := (
-		OS.has_feature("android")
-		or OS.has_feature("ios")
-		or OS.has_feature("macos")
-		or not DirAccess.dir_exists_absolute(mods_dir.path_join("core"))
-	)
-	if use_sandbox_saves:
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://saves"))
-		sim.set_save_path(ProjectSettings.globalize_path("user://saves/quicksave.json"))
+	var saves_root := _saves_dir_arg.strip_edges()
+	if saves_root == "":
+		saves_root = ProjectSettings.globalize_path("user://saves")
+	DirAccess.make_dir_recursive_absolute(saves_root)
+	if _saves_dir_arg.strip_edges() == "":
+		_migrate_legacy_portable_saves(saves_root)
+	sim.set_save_path(saves_root.path_join("quicksave.json"))
 	map_renderer.sim = sim
 	title_char_ui.sim = sim
 	title_char_ui.mods_dir = mods_dir
@@ -249,7 +257,7 @@ func _ready() -> void:
 	title_char_ui.char_world_seed = maxi(1, abs(seed))
 
 	var direct_to_game := load_save or open_profile or biome != "" or skip_title or screen_arg == "game" or (screenshot_path != "" and screen_arg == "")
-	if tut_chapter_arg >= 1:
+	if tut_chapter_arg >= 1 and screen_arg != "tutorials":
 		var err := sim.start_custom_game(mods_dir, {
 			"seed": maxi(1, abs(seed)),
 			"unbound_sandbox": true,
@@ -303,6 +311,8 @@ func _ready() -> void:
 				status_ui.open_title_modal("controls")
 		elif screen_arg == "tutorials":
 			_open_tutorial_academy(maxi(1, tut_chapter_arg))
+		elif screen_arg == "saves":
+			_open_save_manager()
 		elif screen_arg == "changelog":
 			status_ui.open_title_modal("changelog")
 
@@ -319,6 +329,10 @@ func _build_scene_modules() -> void:
 		"close_modal": func() -> void: status_ui.close_modal(screen_mode == ScreenMode.PLAYING),
 		"mark_tutorial_completed": func(ch: int) -> void: settings_ui.mark_tutorial_completed(ch),
 		"open_tutorials": _open_tutorial_academy,
+		"load_save_slot": _load_save_slot,
+		"import_save_clip": _import_save_backup,
+		"refresh_title_if_idle": _refresh_title_if_idle,
+		"adjust_hotbar_scale": _adjust_hotbar_scale,
 		"dpad_hold_start": _on_dpad_hold_start,
 		"dpad_hold_end": _on_dpad_hold_end,
 		"center_camera": func() -> void:
@@ -344,6 +358,7 @@ func _build_scene_modules() -> void:
 	title_char_ui = $UiLayer/TitleCharScreen
 	title_char_ui.build(ui_layer, theme, {
 		"open_char_create": _open_char_create,
+		"open_save_manager": _open_save_manager,
 		"open_title_modal": func(k: String) -> void: status_ui.open_title_modal(k),
 		"open_compendium": func(cat: int) -> void: status_ui.open_compendium(cat, ""),
 		"open_settings": _open_settings,
@@ -362,7 +377,7 @@ func _build_scene_modules() -> void:
 	settings_ui.build(ui_layer, theme, map_renderer.ZOOM_STEPS, func(update_zoom: bool) -> void:
 		_apply_settings(true, update_zoom)
 	)
-	settings_ui.set_save_callbacks(_export_save_backup, _import_save_backup)
+	settings_ui.set_save_callbacks(_open_save_manager, _export_save_backup, _import_save_backup)
 	settings_ui.set_window_reset_callback(func() -> void:
 		if status_ui != null:
 			status_ui.reset_all_window_positions()
@@ -416,7 +431,8 @@ func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
 			clampi(int(s.get("dpad_side", 0)), 0, 1),
 			float(clampi(int(s.get("hud_opacity_pct", 92)), 60, 100)) / 100.0,
 			bool(s.get("show_minimap", true)),
-			clampi(int(s.get("log_height_mode", 1)), 0, 3)
+			clampi(int(s.get("log_height_mode", 1)), 0, 3),
+			settings_ui.effective_hotbar_scale()
 		)
 		_expand_drawer_arg = false
 		if not bool(s.get("show_hover_tooltip", true)):
@@ -457,6 +473,8 @@ func _show_title_screen() -> void:
 	status_ui.modal_panel.visible = false
 	if status_ui.compendium_panel != null:
 		status_ui.compendium_panel.visible = false
+	if status_ui.save_mgr_panel != null:
+		status_ui.save_mgr_panel.visible = false
 	var info: Dictionary = title_char_ui.show_title()
 	if info.has("palette"):
 		theme.palette = info.palette
@@ -472,6 +490,8 @@ func _open_char_create(sect_mode: bool) -> void:
 	status_ui.modal_panel.visible = false
 	if status_ui.compendium_panel != null:
 		status_ui.compendium_panel.visible = false
+	if status_ui.save_mgr_panel != null:
+		status_ui.save_mgr_panel.visible = false
 	title_char_ui.open_char_create(sect_mode, bool(settings_ui.settings.default_permadeath))
 	_retheme_static_panels()
 
@@ -495,6 +515,8 @@ func _enter_playing() -> void:
 	title_char_ui.hide_all()
 	settings_ui.panel.visible = false
 	status_ui.modal_panel.visible = false
+	if status_ui.save_mgr_panel != null:
+		status_ui.save_mgr_panel.visible = false
 	status_ui.title_modal_kind = ""
 	map_renderer.set_playing(true)
 	status_ui.set_gameplay_visible(true)
@@ -645,9 +667,67 @@ func _on_dpad_hold_end() -> void:
 	dpad_repeat_timer = 0.0
 
 
+func _open_save_manager() -> void:
+	if status_ui != null:
+		status_ui.open_save_manager(mods_dir, screen_mode == ScreenMode.PLAYING)
+
+
+func _load_save_slot(slot_id: String) -> Dictionary:
+	if sim == null or not sim.has_method("load_save_slot"):
+		return {"ok": false, "message": "Save manager not available."}
+	var res: Dictionary = sim.load_save_slot(mods_dir, slot_id, bool(settings_ui.settings.default_permadeath))
+	if bool(res.get("ok", false)):
+		_enter_playing()
+	return res
+
+
+func _adjust_hotbar_scale(delta_pct: int) -> void:
+	var cur := clampi(int(settings_ui.settings.get("hotbar_scale_pct", 100)), 70, 160)
+	settings_ui.settings["hotbar_scale_pct"] = 100 if delta_pct == 0 else clampi(cur + delta_pct, 70, 160)
+	settings_ui.save_to_disk()
+	_apply_settings(true, false)
+
+
+func _migrate_legacy_portable_saves(target_saves_dir: String) -> void:
+	var candidates: Array[String] = [
+		OS.get_executable_path().get_base_dir().path_join("saves"),
+		mods_dir.get_base_dir().path_join("saves"),
+	]
+	for src_dir: String in candidates:
+		if src_dir == "" or src_dir.simplify_path() == target_saves_dir.simplify_path():
+			continue
+		if not DirAccess.dir_exists_absolute(src_dir):
+			continue
+		var d := DirAccess.open(src_dir)
+		if d == null:
+			continue
+		d.list_dir_begin()
+		var fname := d.get_next()
+		while fname != "":
+			if not d.current_is_dir() and fname.ends_with(".json"):
+				var src_path: String = src_dir.path_join(fname)
+				var dst_path: String = target_saves_dir.path_join(fname)
+				if FileAccess.file_exists(dst_path):
+					dst_path = target_saves_dir.path_join("legacy_%s" % fname)
+				if not FileAccess.file_exists(dst_path):
+					var f_in := FileAccess.open(src_path, FileAccess.READ)
+					if f_in != null:
+						var txt := f_in.get_as_text()
+						f_in.close()
+						var f_out := FileAccess.open(dst_path, FileAccess.WRITE)
+						if f_out != null:
+							f_out.store_string(txt)
+							f_out.close()
+			fname = d.get_next()
+		d.list_dir_end()
+
+
 func _on_toolbar_action(action: String) -> void:
 	if action == "settings":
 		_open_settings()
+		return
+	if action == "save_manager":
+		_open_save_manager()
 		return
 	if action == "title":
 		_show_title_screen()
@@ -771,6 +851,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if settings_ui.panel.visible:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 			settings_ui.panel.visible = false
+			get_viewport().set_input_as_handled()
+		return
+
+	if status_ui.save_mgr_panel != null and status_ui.save_mgr_panel.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			status_ui.close_save_manager()
 			get_viewport().set_input_as_handled()
 		return
 

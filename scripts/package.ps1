@@ -123,7 +123,7 @@ Copy-Item (Join-Path $root 'LICENSE') (Join-Path $dest 'LICENSE') -Force
 
 if (-not $NoShortcut) {
     $shell = New-Object -ComObject WScript.Shell
-    foreach ($dir in @($root, 'C:\Users\tqt12\Downloads\maggiedaggie')) {
+    foreach ($dir in @($root, 'C:\Users\tqt12\Downloads\maggiedaggie', 'C:\Users\tqt12\maggiedaggie')) {
         if (Test-Path $dir) {
             $link = $shell.CreateShortcut((Join-Path $dir 'Play Xianlu.lnk'))
             $link.TargetPath = Join-Path $dest 'xianlu.exe'

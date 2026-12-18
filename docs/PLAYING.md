@@ -1,16 +1,18 @@
 # Playing Xianlu
 
 Double-click **xianlu.exe**, or the **Play Xianlu** shortcut in the project folder.
-The window title shows the build (commit + date), and your quicksave lives in `saves/` next to the game and persists across builds.
+The window title shows the build (commit + date). Saves now live in persistent cross-version `user://saves/` storage across all platforms (older desktop `saves/*.json` files import automatically, and Android APKs upgrade in-place without wiping saves).
 
-## Title Screen, Character Creation & Settings
+## Title Screen, Save Manager, Character Creation & Settings
 
 From the **Title Screen** (`仙 路 · XIANLU`) you can:
-- **Continue Journey** from your latest quicksave (when available).
-- **New Journey — Character Creation**: customize your Name, Sex, Age, 32×32 pixel-art portrait, Starting Origin (e.g. *River Wanderer*, *Fallen Clan Scion*, *Valley Apothecary*, *Sword-Sect Dropout*, *Demonic Cult Escapee*, *Wandering Banner-Bearer*), Spirit Root, two compatible Personality Traits, optional Innate Physique / Bloodline, Starting Mode (*Wanderer* or *Sect Founder*), Death Mode (*Checkpoint & Lineage* vs *Permadeath*), and World Seed.
+- **Continue Journey** from your newest quicksave or saved slot (showing Character, Realm, Turn, Location & Game Version).
+- **Load & Manage Saves**: open the multi-slot **Save Manager** to load any Quicksave, Region-Travel Autosave, or **`[LOCKED]` Protected Copy**, inspect `[v0.5.11]` / `[Legacy <=v0.5.10]` version tags, duplicate saves into protected backups, or Export/Import JSON.
+- **New Journey — Character Creation**: customize your Name, Sex, Age, 96×96 pixel-art portrait, Starting Origin, Spirit Root, compatible Personality Traits, optional Innate Physique / Bloodline, Family & Clan ties, World & History Weaver, Starting Mode (*Wanderer* or *Sect Founder*), Death Mode (*Checkpoint & Lineage* vs *Permadeath*), and World Seed.
 - **Found a Sect — Colony Mode**: start immediately in colony-focus management.
-- **Controls & Cultivation Guide (`?` / `F1`)**: view every keybinding and game mechanic at any time, from the Title Screen, the Top Action Bar button **`[Controls (?)]`**, or pressing `?` / `F1` in game.
-- **Settings**: adjust Window Mode, UI Text Size, Default Map Zoom, Key Hold Repeat Speed, Map Health Bars, Top Quick-Action Toolbar, Tile Hover Summary, and Default Permadeath (`user://settings.cfg`).
+- **Tutorials — 6-Chapter Academy**: guided hands-on lessons playable in any order with Safe Practice protection.
+- **Dao Compendium & Controls (`?` / `F1`)**: search every mechanic and keybinding at any time.
+- **Settings**: 5 organized tabs (**Display**, **Touch & D-Pad**, **Windows & HUD**, **Gameplay & Audio**, **Mods & Saves**) including Overall UI Scale (`100%–200%`), **Technique Bar Scale (`70%–160%`)**, **Virtual D-Pad Size (`60%–160%`)**, draggable window resets, Auto-Explore pause rules, and external `.toml` mod importing (`user://settings.cfg`).
 
 ## Controls
 

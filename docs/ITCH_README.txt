@@ -25,8 +25,10 @@ WHAT TO EXPECT
 * Xianlu is intentionally unforgiving when unprepared — carry healing pills,
   mind your Pill Toxicity, Yin/Yang Feng Shui clashes & Heart Demons, and
   know when to retreat.
-* Saves live in `saves/` on portable PC or `user://saves/` on Android/macOS,
-  with 1-click JSON Export & Clipboard Import in Settings.
+* Saves live in persistent cross-version `user://saves/` storage across Windows,
+  Linux, macOS, and Android (with automatic import of older PC `saves/` files).
+  Use **Load & Manage Saves** on the Title Screen (or **Saves** in-game) to browse
+  save versions, copy/lock **`[LOCKED]`** protected backups, or Export/Import JSON.
 * Custom `.toml` mods work on both Desktop (`mods/`) and Android
   (`Android/data/com.nubyll.xianlu/files/mods` or Settings -> Import `.toml`).
 

@@ -108,6 +108,7 @@ pub struct Frontend {
     pub sprites: SpriteIndexLibrary,
     pub ui: UiState,
     seen_generation: u64,
+    last_autosave_gen: u64,
     last_cursor: Option<(f32, f32)>,
     seen_log_total: u64,
     audio_cues: VecDeque<&'static str>,
@@ -166,6 +167,54 @@ impl Frontend {
             sprites,
             ui,
             seen_generation,
+            last_autosave_gen: seen_generation,
+            last_cursor: None,
+            seen_log_total,
+            audio_cues: VecDeque::new(),
+        })
+    }
+
+    /// Construct a live [`Frontend`] directly from an already-parsed [`sim_core::SaveGame`].
+    pub fn from_save(
+        content: ContentRegistry,
+        mod_report: ModValidationReport,
+        sprites: SpriteIndexLibrary,
+        save_path: PathBuf,
+        save: &sim_core::SaveGame,
+        permadeath: bool,
+        status_msg: Option<String>,
+    ) -> Result<Self, String> {
+        let mut sim = sim_core::Simulation::load(content.clone(), save).map_err(|e| e.to_string())?;
+        let outcome = sim.advance_until_input();
+        let sect_mode = save.summary_with_content(Some(&content)).sect_mode;
+        let game = Game {
+            sim,
+            content,
+            seed: save.seed,
+            biome_override: None,
+            sect_mode,
+            character: None,
+            outcome,
+            generation: 1,
+            revision: 1,
+            save_path,
+            permadeath,
+            autosave_enabled: false,
+            mod_report,
+        };
+        let mut info = Vec::new();
+        if let Some(m) = status_msg {
+            info.push(m);
+        }
+        let ui = UiState { info, ..Default::default() };
+        let seen_generation = game.generation;
+        let seen_log_total = game.sim.log().total();
+        Ok(Self {
+            game,
+            sprites,
+            ui,
+            seen_generation,
+            last_autosave_gen: seen_generation,
             last_cursor: None,
             seen_log_total,
             audio_cues: VecDeque::new(),
@@ -303,7 +352,15 @@ impl Frontend {
             }
         }
         self.sync_generation();
+        self.maybe_autosave_on_travel();
         self.record_turn_cues(prev_pos);
+    }
+
+    pub(crate) fn maybe_autosave_on_travel(&mut self) {
+        if self.game.generation != self.last_autosave_gen {
+            self.last_autosave_gen = self.game.generation;
+            let _ = self.game.autosave();
+        }
     }
 
     pub fn ui_revision(&self) -> u64 {
@@ -830,6 +887,7 @@ impl Frontend {
             InputMode::Inventory | InputMode::Profile(_) | InputMode::Modal(_) => {}
         }
         self.sync_generation();
+        self.maybe_autosave_on_travel();
         self.clamp_open_menu();
         self.record_turn_cues(prev_pos);
         if prev_ui != (self.ui.mode, self.ui.menu.is_some()) && self.audio_cues.is_empty() {
@@ -1269,6 +1327,7 @@ impl Frontend {
             self.open_menu_at(Some(tile), Some((cursor, window)), items);
         }
         self.sync_generation();
+        self.maybe_autosave_on_travel();
         self.clamp_open_menu();
         self.record_turn_cues(prev_pos);
     }
@@ -1560,6 +1619,7 @@ impl Frontend {
             }
             "load" => {
                 execute(&mut self.game, &mut self.ui, MenuCommand::Load);
+                self.last_autosave_gen = self.game.generation;
             }
             "feng_shui_overlay" => {
                 execute(&mut self.game, &mut self.ui, MenuCommand::ToggleFengShuiOverlay);
@@ -1717,6 +1777,7 @@ impl Frontend {
             _ => {}
         }
         self.sync_generation();
+        self.maybe_autosave_on_travel();
         self.clamp_open_menu();
         self.record_turn_cues(prev_pos);
     }
@@ -1727,6 +1788,7 @@ impl Frontend {
         self.ui.menu = None;
         self.ui.pending_tap_goal = None;
         self.sync_generation();
+        self.last_autosave_gen = self.game.generation;
         self.ui.revision += 1;
     }
 }

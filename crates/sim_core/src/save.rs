@@ -25,6 +25,10 @@ use std::path::Path;
 
 /// Bumped whenever the save format changes incompatibly.
 pub const SAVE_VERSION: u32 = 11;
+/// Lowest save format version that can still be loaded & migrated forward cleanly.
+pub const MIN_COMPATIBLE_SAVE_VERSION: u32 = 1;
+/// Current game release version embedded in every newly written save file.
+pub const GAME_VERSION_STR: &str = "v0.5.11";
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -359,8 +363,23 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
+fn is_zero_u64(v: &u64) -> bool {
+    *v == 0
+}
+
 fn is_healthy_part(c: &PartCondition) -> bool {
     *c == PartCondition::Healthy
+}
+
+/// Forgivingly deserialize an optional field so an unknown enum variant or changed field
+/// from another game version falls back to `None` instead of breaking the whole save.
+fn deserialize_forgiving_opt<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(opt.and_then(|v| serde_json::from_value(v).ok()))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -421,7 +440,7 @@ pub struct EntitySave {
     pub dead: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub meditating: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_forgiving_opt")]
     pub intent: Option<RecordedAction>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub travel: Option<GridPos>,
@@ -540,28 +559,83 @@ pub struct EntitySave {
     pub npc_schedule: Option<NpcSchedule>,
 }
 
+/// Summary metadata extracted quickly from a [`SaveGame`] without spawning the full ECS world.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveSummary {
+    pub character_name: String,
+    pub realm: String,
+    pub zone_name: String,
+    pub ticks: u64,
+    pub day: u64,
+    pub seed: u64,
+    pub game_version: String,
+    pub format_version: u32,
+    pub is_legacy: bool,
+    pub slot_label: String,
+    pub locked: bool,
+    pub saved_unix_sec: u64,
+    pub sect_mode: bool,
+}
+
+fn title_case_slug(slug: &str) -> String {
+    slug.split('_')
+        .filter(|s| !s.is_empty())
+        .map(|w| {
+            let mut ch = w.chars();
+            match ch.next() {
+                Some(first) => format!("{}{}", first.to_uppercase(), ch.as_str()),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// A complete snapshot of a simulation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SaveGame {
     pub version: u32,
+    /// Human-readable release version that wrote this save (e.g. `"v0.5.11"`).
+    #[serde(default)]
+    pub game_version: String,
+    /// Optional user-assigned label for multi-slot Save Manager entries.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub slot_label: String,
+    /// Protected copy lock flag: locked slots refuse overwrite/delete until explicitly unlocked.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub locked: bool,
+    /// Unix timestamp (seconds) stamped by the frontend when saving to disk.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub saved_unix_sec: u64,
     /// Mods loaded when the game was saved (informational).
+    #[serde(default)]
     pub mods: Vec<String>,
     pub seed: u64,
+    #[serde(default)]
     pub biome: String,
+    #[serde(default)]
     pub zone_name: String,
+    #[serde(default)]
     pub ticks: u64,
     pub map: Vec<String>,
     /// Explored cells, one string of `0`/`1` per map row.
+    #[serde(default)]
     pub explored: Vec<String>,
+    #[serde(default)]
     pub log: Vec<LogEntry>,
+    #[serde(default)]
     pub log_total: u64,
+    #[serde(default)]
     pub next_stable_id: u64,
     pub rng: RngState,
     pub name_rng: RngState,
     pub entities: Vec<EntitySave>,
+    #[serde(default, deserialize_with = "deserialize_forgiving_opt")]
     pub replay: Option<ReplayLog>,
     /// Floors of the secret realm, including snapshots of floors not currently active.
+    #[serde(default)]
     pub dungeon: crate::dungeon::Dungeon,
+    #[serde(default)]
     pub stats: crate::dungeon::RunStats,
     /// The player's auto-collect settings.
     #[serde(default)]
@@ -671,10 +745,81 @@ impl SaveGame {
 
     pub fn from_json(text: &str) -> Result<Self, SaveError> {
         let save: SaveGame = serde_json::from_str(text).map_err(|e| SaveError::Format(e.to_string()))?;
-        if save.version != SAVE_VERSION {
+        if save.version < MIN_COMPATIBLE_SAVE_VERSION || save.version > SAVE_VERSION {
             return Err(SaveError::Version { found: save.version, expected: SAVE_VERSION });
         }
         Ok(save)
+    }
+
+    /// Game release version string, falling back cleanly for legacy pre-v0.5.11 saves.
+    pub fn effective_game_version(&self) -> String {
+        if !self.game_version.trim().is_empty() {
+            self.game_version.trim().to_string()
+        } else {
+            format!("<=v0.5.10 (fmt v{})", self.version)
+        }
+    }
+
+    /// True if written by an older game build or older snapshot format revision.
+    pub fn is_legacy_version(&self) -> bool {
+        self.game_version.trim() != GAME_VERSION_STR || self.version < SAVE_VERSION
+    }
+
+    /// Extract human-readable slot summary metadata.
+    pub fn summary(&self) -> SaveSummary {
+        self.summary_with_content(None)
+    }
+
+    /// Extract human-readable slot summary metadata, resolving realm names via loaded content when present.
+    pub fn summary_with_content(&self, content: Option<&ContentRegistry>) -> SaveSummary {
+        let leader = self
+            .entities
+            .iter()
+            .find(|e| e.player)
+            .or_else(|| self.entities.iter().find(|e| e.commander_cursor));
+        let sect_mode = leader.is_some_and(|e| e.commander_cursor && !e.player);
+        let character_name = leader
+            .and_then(|e| e.name.as_deref())
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or("Wanderer")
+            .to_string();
+        let realm = if let Some(c) = leader.and_then(|e| e.cultivation.as_ref()) {
+            if let Some(def) = content.and_then(|reg| reg.realms.get(&c.realm)) {
+                if let Some(st) = def.stages.get(c.stage as usize).filter(|s| !s.trim().is_empty()) {
+                    format!("{} ({})", def.name, st)
+                } else {
+                    def.name.clone()
+                }
+            } else {
+                let pretty = title_case_slug(&c.realm);
+                if pretty.is_empty() { "Mortal".to_string() } else { pretty }
+            }
+        } else if sect_mode {
+            "Sect Commander".to_string()
+        } else {
+            "Mortal".to_string()
+        };
+        let day = self.ticks / crate::systems::TICKS_PER_DAY + 1;
+        let zone_name = if self.zone_name.trim().is_empty() {
+            title_case_slug(&self.biome)
+        } else {
+            self.zone_name.clone()
+        };
+        SaveSummary {
+            character_name,
+            realm,
+            zone_name,
+            ticks: self.ticks,
+            day,
+            seed: self.seed,
+            game_version: self.effective_game_version(),
+            format_version: self.version,
+            is_legacy: self.is_legacy_version(),
+            slot_label: self.slot_label.clone(),
+            locked: self.locked,
+            saved_unix_sec: self.saved_unix_sec,
+            sect_mode,
+        }
     }
 
     pub fn write_to(&self, path: &Path) -> Result<(), SaveError> {
@@ -708,6 +853,10 @@ impl Simulation {
         let log = world.resource::<MessageLog>();
         SaveGame {
             version: SAVE_VERSION,
+            game_version: GAME_VERSION_STR.to_string(),
+            slot_label: String::new(),
+            locked: false,
+            saved_unix_sec: 0,
             mods: world.resource::<ContentRegistry>().loaded_mods.clone(),
             seed: world.resource::<crate::rng::WorldSeed>().0,
             biome: world.resource::<ActiveBiome>().0.clone(),
@@ -794,17 +943,56 @@ impl Simulation {
         }
     }
 
-    /// Rebuild a simulation from a snapshot.
+    /// Rebuild a simulation from a snapshot, migrating compatible older versions cleanly.
     pub fn load(content: ContentRegistry, save: &SaveGame) -> Result<Simulation, SaveError> {
-        if save.version != SAVE_VERSION {
+        if save.version < MIN_COMPATIBLE_SAVE_VERSION || save.version > SAVE_VERSION {
             return Err(SaveError::Version { found: save.version, expected: SAVE_VERSION });
         }
-        let rows: Vec<&str> = save.map.iter().map(String::as_str).collect();
-        let map = TileMap::from_ascii(&rows);
-        let mut sim = Simulation::with_map(content, save.seed, &save.biome, map)?;
+        let mut migration_fixups = 0usize;
+        let biome_id: String = if content.biomes.contains_key(&save.biome) {
+            save.biome.clone()
+        } else {
+            migration_fixups += 1;
+            if content.biomes.contains_key("river_village") {
+                "river_village".to_string()
+            } else if content.biomes.contains_key("azure_cloud_sect") {
+                "azure_cloud_sect".to_string()
+            } else {
+                content
+                    .biomes
+                    .keys()
+                    .next()
+                    .cloned()
+                    .ok_or_else(|| SimError::UnknownBiome(save.biome.clone()))?
+            }
+        };
+        let fallback_rows = [
+            "########",
+            "#......#",
+            "#......#",
+            "########",
+        ];
+        let map = if save.map.is_empty() {
+            migration_fixups += 1;
+            TileMap::from_ascii(&fallback_rows)
+        } else {
+            let rows: Vec<&str> = save.map.iter().map(String::as_str).collect();
+            TileMap::from_ascii(&rows)
+        };
+        let (map_w, map_h) = (map.width().max(1), map.height().max(1));
+        let sanitized_entities = sanitize_entities_for_load(
+            &content,
+            &save.custom_arts,
+            &save.entities,
+            map_w,
+            map_h,
+            &mut migration_fixups,
+        );
+
+        let mut sim = Simulation::with_map(content, save.seed, &biome_id, map)?;
         sim.replay = save.replay.clone();
         let world = sim.world_mut();
-        spawn_entities(world, &save.entities);
+        spawn_entities(world, &sanitized_entities);
 
         // Resources.
         world.resource_mut::<GameTime>().ticks = save.ticks;
@@ -843,8 +1031,22 @@ impl Simulation {
         world.insert_resource(ZoneName(save.zone_name.clone()));
         world.insert_resource(SimRng::from_state(save.rng));
         world.insert_resource(NameRng(SimRng::from_state(save.name_rng)));
-        world.resource_mut::<NextStableId>().0 = save.next_stable_id;
+        world.resource_mut::<NextStableId>().0 = save.next_stable_id.max(
+            sanitized_entities.iter().map(|e| e.id).max().unwrap_or(0),
+        );
         world.resource_mut::<MessageLog>().restore(save.log.clone(), save.log_total);
+        if save.version < SAVE_VERSION
+            || (!save.game_version.trim().is_empty() && save.game_version.trim() != GAME_VERSION_STR)
+            || migration_fixups > 0
+        {
+            let from_ver = save.effective_game_version();
+            let note = if migration_fixups > 0 {
+                format!("Migrated save from {from_ver} to {GAME_VERSION_STR} ({migration_fixups} missing/legacy content entry skipped).")
+            } else {
+                format!("Loaded save from {from_ver} into {GAME_VERSION_STR}.")
+            };
+            world.resource_mut::<MessageLog>().push(save.ticks, note);
+        }
         let mut explored = TileSet::for_map(world.resource::<TileMap>());
         for (y, row) in save.explored.iter().enumerate() {
             for (x, c) in row.chars().enumerate() {
@@ -1218,6 +1420,81 @@ impl Simulation {
         let world = self.world_mut();
         world.query::<(Entity, &StableId)>().iter(world).map(|(e, id)| (id.0, e)).collect()
     }
+}
+
+/// Sanitize saved entities against the currently loaded content registry & map bounds so
+/// saves from older builds or removed optional mods load without panicking.
+fn sanitize_entities_for_load(
+    content: &ContentRegistry,
+    custom_arts: &crate::dao_creation::CustomArtsRegistry,
+    raw: &[EntitySave],
+    map_w: i32,
+    map_h: i32,
+    fixups: &mut usize,
+) -> Vec<EntitySave> {
+    let mut out = Vec::with_capacity(raw.len());
+    for entry in raw {
+        if entry.creature.is_none()
+            && !entry.player
+            && !entry.commander_cursor
+            && let Some(item_id) = entry.item.as_deref()
+            && !content.items.contains_key(item_id)
+        {
+            *fixups += 1;
+            continue;
+        }
+        let mut s = entry.clone();
+        if let Some(pos) = s.pos {
+            let clamped = GridPos::new(pos.x.clamp(0, map_w - 1), pos.y.clamp(0, map_h - 1));
+            if clamped != pos {
+                s.pos = Some(clamped);
+                *fixups += 1;
+            }
+        }
+        if let Some(cid) = s.creature.as_deref()
+            && !content.creatures.contains_key(cid)
+        {
+            let fallback = if s.hostile_ai && content.creatures.contains_key("bandit") {
+                "bandit"
+            } else if content.creatures.contains_key("villager") {
+                "villager"
+            } else {
+                content.creatures.keys().next().map(String::as_str).unwrap_or("villager")
+            };
+            s.creature = Some(fallback.to_string());
+            *fixups += 1;
+        }
+        if let Some(ref mut root) = s.spirit_root
+            && !content.spirit_roots.contains_key(&root.0)
+        {
+            let fallback = if content.spirit_roots.contains_key("mortal_waste") {
+                "mortal_waste"
+            } else {
+                content.spirit_roots.keys().next().map(String::as_str).unwrap_or("mortal_waste")
+            };
+            root.0 = fallback.to_string();
+            *fixups += 1;
+        }
+        if let Some(ref mut muts) = s.mutations {
+            let before = muts.0.len();
+            muts.0.retain(|id| content.mutations.contains_key(id));
+            *fixups += before - muts.0.len();
+        }
+        if let Some(ref mut phys) = s.physiques {
+            let before = phys.0.len();
+            phys.0.retain(|id| content.physiques.contains_key(id));
+            *fixups += before - phys.0.len();
+        }
+        if let Some(ref mut techs) = s.techniques {
+            let before = techs.0.len();
+            techs.0.retain(|id| {
+                content.techniques.contains_key(id) || custom_arts.techniques.contains_key(id)
+            });
+            *fixups += before - techs.0.len();
+        }
+        out.push(s);
+    }
+    out
 }
 
 /// Spawn saved entities and wire up their references to each other. Returns stable id -> entity.

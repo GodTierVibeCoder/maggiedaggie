@@ -5,35 +5,33 @@
 ---
 
 **Post Title:**
-`Xianlu v0.5.11 — Draggable Windows on All Platforms, Mobile D-Pad Size Slider, 5-Tab Settings & What's Next`
+`Xianlu v0.5.11 — Save Manager & Protected Copies, Cross-Version Saves, Draggable Windows & Scalable Technique Bar`
 
 **Summary / Subtitle:**
-`Draggable windows across PC & mobile touch, Crafting moved clear of the Tutorial Help banner, separate D-Pad Size slider, 5-tab expanded Settings, plus a look at the next major update!`
+`Load any save from the Main Menu, make [LOCKED] protected save copies, keep saves across updates on PC & Android, scale the Technique Bar on all platforms, drag every window anywhere, and browse the fixed Tutorial Academy!`
 
 **Post Body (Markdown):**
 
-Hey cultivators! Thanks again for all the detailed desktop and phone feedback! **v0.5.11** is now out with universal window dragging, a separate Mobile D-Pad Size slider, a clean 5-tab Settings overhaul, and readable Patch Notes.
+Hey cultivators! I've been hard at work polishing **v0.5.11** based on everyone's desktop and phone feedback—and alongside draggable windows, a mobile D-Pad size slider, and 5-tab Settings, this update now includes a full **Multi-Slot Save Manager**, **Cross-Version Save Compatibility**, a **Scalable Technique Bar**, and a **Tutorial Academy display fix**.
 
 ### What's New in `v0.5.11`
-- **Universal Draggable Windows Across All Platforms (Mouse & Touch)**: Every gameplay window—**Crafting (`r`)**, **Action Menus (`v`, `F9`)**, **Inventory (`i`)**, **Status Profile (`f`)**, **Settings**, **World Atlas (`Shift+M`)**, **Dao Compendium (`?`)**, **Tutorial Help Banner**, and even the HUD plaques—can now be dragged smoothly by its `⠿` bar with either a mouse or 1-finger touch, with optional position memory and a 1-click **Reset All Window Positions** button in Settings.
-- **Separate Non-Overlapping Crafting & Window Spots**: **Crafting & Refinement (`r`)** now opens in its own Left-Middle slot below your Cultivator Plaque so it never sits behind the top Academy Tutorial Help banner, while **Inventory (`i`)** opens cleanly on Right-Middle and **Action Menus** open in Center without stacking on top of each other.
-- **Separate Mobile D-Pad Size Slider & Touch Controls**: Added a dedicated **Virtual D-Pad & Touch Button Size (`60%–160%`)** slider with presets, alongside **D-Pad Opacity (`35%–100%`)**, **Left/Right-Handed Side Swap**, customizable **Long-Press Delay (`200–600 ms`)**, and **Touch Haptic Feedback**.
-- **5-Tab Expanded Settings**: Split Settings into **Display**, **Touch & D-Pad**, **Windows & HUD**, **Gameplay & Audio**, and **Mods & Saves**—adding **HUD Opacity**, **Chronicle Log Size (`Compact / Standard / Tall / Hidden`)**, **Map Tile Grid Overlay**, **Combat Flash Toggle**, **Turbo Repeat/Auto-Explore Speed**, **Auto-Explore Pause Rules** (pause near spotted herbs/nodes or neutral NPCs), and Reset buttons.
-- **Readable Patch Notes**: Fixed the dark-text color bug inside **`What's New (v0.5.11)`** on the Title Screen.
+- **Multi-Slot Save Manager (`Load & Manage Saves` on Main Menu + `Saves` In-Game)**: You can now browse and load **whichever save you want** directly from the Title Screen or pause menu on both PC and mobile! Every save card shows your **Character Name**, **Realm**, **Location**, **Day/Turn**, **Timestamp**, and **Game Version badge (`[v0.5.11]` or `[Legacy <=v0.5.10]`)**.
+- **Separate Travel Autosave + Quicksave (`F2`) + Protected `[LOCKED]` Copies**: Traveling between regions, floors, or the Overworld now writes to a separate `autosave.json` slot without touching your manual saves. Anytime in-game or in the Save Manager, you can save or click **`Copy & Lock`** to create a **`[LOCKED]` Protected Copy**—neither `F2` Quicksave, Autosave, nor accidental Delete can overwrite or remove a locked slot unless you explicitly unlock it first.
+- **Cross-Version Save Compatibility & Save Transfer Across Updates**: Saves now persist in Godot's unified `user://saves/` folder across all platforms (and Desktop automatically imports any older portable `saves/` files), Android APKs now use a permanent release signing key so future APK updates keep your mobile saves intact, and older save formats migrate forward gracefully without breaking when new systems are added or optional mods change.
+- **Scalable Technique & Action Bar (`70%–160%`) on All Platforms**: You can resize the bottom-right Technique Hotbar (`[1]..[8]`) and Action Drawer on **both Desktop and Mobile** via **Settings -> Windows & HUD** or directly using the compact **`- / 100% / +`** buttons inside the expanded `☰ Menus` drawer.
+- **Tutorial Academy Display & Selection Fix**: Fixed a build/script layout mismatch that caused Tutorial Academy chapter details to display blank or fail to select cleanly.
+- **Universal Draggable Windows & Non-Overlapping Spots**: Drag **Crafting (`r`)**, **Action Menus (`v`, `F9`)**, **Inventory (`i`)**, **Status Profile (`f`)**, **Save Manager**, **Settings**, **World Atlas (`Shift+M`)**, **Dao Compendium (`?`)**, **Tutorial Help Banner**, and HUD plaques by their `⠿` grip bar with mouse or 1-finger touch, save window positions automatically, and keep Crafting in Left-Middle clear of the Tutorial Help Banner.
+- **Separate Mobile D-Pad Size (`60%–160%`) & 5-Tab Settings**: Added D-Pad size/opacity/left-right swap sliders, custom long-press delay, haptics, HUD opacity, Chronicle log sizing, map tile grid, combat flash toggle, Auto-Explore pause rules (`Harvestables / Neutral NPCs`), Turbo speed, and readable `What's New` Patch Notes.
 
 ---
 
 ### What's Next — Next Major Update Preview & Expanded Roadmap!
-For our **next major update**, I'm planning to overhaul the main gameplay popups into **dedicated, full-featured graphical system windows** (similar to the 6-tab Elin Status Screen) so you never have to squint at long numbered lists when building, cultivating, or crafting:
-- **Dedicated Crafting & Refinement Studio (`r`)** with category tabs, live nearby Workstation indicators (*Anvil, Carpentry Bench, Kiln, Stove, Cauldron*), material Five-Element previews, and batch crafting.
-- **Dedicated Cultivation, Meridians & Scriptures Window (`v`)** with a visual Meridian acupoint diagram, technique/scripture slotting, Custom Dao Art designer, and Tribulation readiness meter.
-- **Dedicated Five-Element Alchemy Cauldron & Fabao Forge (`Shift+N`)**, **Dual-Pane Merchant Trade & Visual Town Bulletin Boards**, and **Dongfu Architect Brush Palette (`F9`)**.
-
-I've also updated the public roadmap with bigger long-term goals coming alongside and after the dedicated windows update:
-- **Updated Pixel Art & Visual Polish**: Higher-detail characters, spirit beasts, monsters, regional biome tiles, weather FX, and expanded robe/armor/prosthetic/mutation layers.
-- **In-Depth Pre-Embark World & History Creation**: Customize Qi-abundance eras, catastrophe frequency, sect density, faction rivalries, and preview/reroll provinces and centuries of world history before starting a run.
-- **Wackier Cultivation Chaos & Emergent Systems**: Sentient high-tier Alchemy Pills that grow legs and flee out of the cauldron, gossiping/jealous Sword Spirits, gourd/scroll-painting sealing, weird *Caves of Qud*-style Qi-deviation mutations & haunted prosthetics, rigging lightning-rod arrays to redirect Heavenly Tribulations onto rival sects, underground spirit-beast fighting/racing dens, and the ranked *Biaoju* Mercenary Escort Guild!
+For my **next major update**, I'm planning to overhaul the core gameplay popups into **dedicated, full-featured graphical system windows** (inspired by the 6-tab *Elin*-style Status Screen) plus an **Inventory Revamp** so you don't have to scroll long numbered lists:
+- **Dedicated Crafting & Refinement Studio (`r`)**, **Cultivation & Meridians Window (`v`)**, **Five-Element Alchemy Cauldron & Fabao Forge (`Shift+N`)**, **Dual-Pane Trade & Bulletin Boards**, and **Dongfu Architect Brush Palette (`F9`)**.
+- **Inventory Revamp & Spatial Storage Rings (*Chuwu Jie*)**: Upgraded graphical inventory tabs/filters alongside realm-tiered **Storage Rings**, **Cosmos Pouches (*Qiankun Dai*)**, lootable enemy Storage Rings, and specialized auto-sorting **Herb Satchels, Pill Gourds, Spirit-Beast Bags, and Sword Boxes**.
+- **Expanded *Elin*-Style Life Skills**: Organic learn-by-living skills like Cooking, Fishing, Farming & Herb Gardening, Music/Guqin Performance, Pickpocketing, Appraisal, Weightlifting, Faith Offerings, and Dream-Cultivation.
+- **Updated Pixel Art, Deeper World Creation & Wackier Chaos**: Higher-detail sprites and regional tilesets, richer pre-embark World Forge dials, runaway sentient pills, jealous sword spirits, Tribulation lightning-rod arrays, and the *Biaoju* Mercenary Guild!
 
 ---
 
-*Platform builds use clear versioned names (`xianlu-*-v0511.*`). Please share bug reports, mobile layout feedback, and ideas for dedicated system windows or wacky cultivation mechanics in the comments below!*
+*Check out my separate **Dev's Thoughts** post for a more personal look at where I want to take Xianlu next, and please drop any bug reports or wild ideas in the comments below—I read everything!*

@@ -1,7 +1,7 @@
 # Xianlu
 
 *(working title)* A systemic 2D top-down pixel-art cultivation roguelike in Rust, set in a strange
-Chinese-inspired world of our own. Temper your body, condense qi, survive qi deviations, make sworn
+original Chinese-inspired world. Temper your body, condense qi, survive qi deviations, make sworn
 siblings and blood enemies, fall in love, raise heirs, found a sect. Inspired by *Caves of Qud*,
 *Dwarf Fortress*, *Elin* and wuxia/xianxia fiction. See the [design spec](docs/DESIGN_SPEC.md).
 

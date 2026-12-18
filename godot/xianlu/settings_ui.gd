@@ -6,12 +6,14 @@ const REPEAT_INTERVALS := [0.11, 0.075, 0.045, 0.024]
 const AUTO_STEP_INTERVALS := [0.055, 0.030, 0.015, 0.007]
 const UI_SCALE_PRESETS := [100, 125, 150, 175, 200]
 const DPAD_SCALE_PRESETS := [75, 100, 125, 150]
+const HOTBAR_SCALE_PRESETS := [75, 100, 125, 150]
 const TAB_NAMES := ["Display", "Touch & D-Pad", "Windows & HUD", "Gameplay & Audio", "Mods & Saves"]
 
 var settings := {
 	"window_mode": 0,
 	"font_scale": 1,
 	"ui_scale_pct": 0,  # 0 = Auto (155 on Android/iOS, 100 on Desktop)
+	"hotbar_scale_pct": 100,  # 70..160 (Desktop & Mobile Technique/Action Bar scale)
 	"touch_hud_mode": 0,  # 0 = Auto (Mobile), 1 = Always On, 2 = Off
 	"touch_tap_mode": -1,  # -1 = Auto (2-Tap when Touch HUD active), 0..3 explicit
 	"dpad_scale_pct": 100,  # 60..160
@@ -79,6 +81,9 @@ var haptics_chk: CheckButton
 # Tab 2: Windows & HUD
 var reset_windows_btn: Button
 var remember_windows_chk: CheckButton
+var hotbar_scale_slider: HSlider
+var hotbar_scale_val_lbl: Label
+var hotbar_scale_preset_btns: Array[Button] = []
 var hud_opacity_slider: HSlider
 var hud_opacity_val_lbl: Label
 var log_height_opt: OptionButton
@@ -103,6 +108,7 @@ var reset_all_btn: Button
 var gameplay_status_lbl: Label
 
 # Tab 4: Mods & Saves
+var open_save_mgr_btn: Button
 var export_save_btn: Button
 var import_save_btn: Button
 var save_status_lbl: Label
@@ -119,6 +125,7 @@ var _dragging := false
 
 var _on_changed: Callable
 var _on_reset_windows: Callable
+var _on_open_save_mgr: Callable
 var _on_export_save: Callable
 var _on_import_save: Callable
 var _on_import_mod_file: Callable
@@ -133,6 +140,7 @@ func _default_settings_copy() -> Dictionary:
 		"window_mode": 0,
 		"font_scale": 1,
 		"ui_scale_pct": 0,
+		"hotbar_scale_pct": 100,
 		"touch_hud_mode": 0,
 		"touch_tap_mode": -1,
 		"dpad_scale_pct": 100,
@@ -190,6 +198,10 @@ func effective_ui_scale_pct() -> int:
 
 func effective_dpad_scale() -> float:
 	return float(clampi(int(settings.get("dpad_scale_pct", 100)), 60, 160)) / 100.0
+
+
+func effective_hotbar_scale() -> float:
+	return float(clampi(int(settings.get("hotbar_scale_pct", 100)), 70, 160)) / 100.0
 
 
 func effective_hide_keybinds() -> bool:
@@ -743,6 +755,73 @@ func _build_tab_windows_hud(parent: VBoxContainer, theme) -> void:
 	)
 	parent.add_child(remember_windows_chk)
 
+	# Scalable Technique Hotbar & Action Bar (70% - 160%, Desktop & Mobile)
+	var r_hbscale := _make_row(parent, theme, "Technique Bar Scale:")
+	var hbbox := VBoxContainer.new()
+	hbbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hbbox.add_theme_constant_override("separation", 4)
+	r_hbscale.add_child(hbbox)
+
+	var hbtop := HBoxContainer.new()
+	hbtop.add_theme_constant_override("separation", 6)
+	hbbox.add_child(hbtop)
+	var hb_minus: Button = theme.make_button("-", 14, false)
+	hb_minus.custom_minimum_size = Vector2(32, 30)
+	hb_minus.pressed.connect(func() -> void:
+		settings.hotbar_scale_pct = clampi(int(settings.get("hotbar_scale_pct", 100)) - 10, 70, 160)
+		save_to_disk()
+		_on_changed.call(false)
+	)
+	hbtop.add_child(hb_minus)
+	hotbar_scale_preset_btns.append(hb_minus)
+
+	hotbar_scale_slider = HSlider.new()
+	hotbar_scale_slider.min_value = 70
+	hotbar_scale_slider.max_value = 160
+	hotbar_scale_slider.step = 5
+	hotbar_scale_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hotbar_scale_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hotbar_scale_slider.value_changed.connect(func(v: float) -> void:
+		if hotbar_scale_val_lbl != null:
+			hotbar_scale_val_lbl.text = "%d%%" % int(round(v))
+	)
+	hotbar_scale_slider.drag_ended.connect(func(_c: bool) -> void:
+		settings.hotbar_scale_pct = clampi(int(round(hotbar_scale_slider.value)), 70, 160)
+		save_to_disk()
+		_on_changed.call(false)
+	)
+	hbtop.add_child(hotbar_scale_slider)
+
+	var hb_plus: Button = theme.make_button("+", 14, false)
+	hb_plus.custom_minimum_size = Vector2(32, 30)
+	hb_plus.pressed.connect(func() -> void:
+		settings.hotbar_scale_pct = clampi(int(settings.get("hotbar_scale_pct", 100)) + 10, 70, 160)
+		save_to_disk()
+		_on_changed.call(false)
+	)
+	hbtop.add_child(hb_plus)
+	hotbar_scale_preset_btns.append(hb_plus)
+
+	hotbar_scale_val_lbl = theme.make_label(13)
+	hotbar_scale_val_lbl.custom_minimum_size = Vector2(54, 0)
+	hbtop.add_child(hotbar_scale_val_lbl)
+	labels.append(hotbar_scale_val_lbl)
+
+	var hbpresets := HFlowContainer.new()
+	hbpresets.add_theme_constant_override("h_separation", 4)
+	hbpresets.add_theme_constant_override("v_separation", 4)
+	hbbox.add_child(hbpresets)
+	for pct in HOTBAR_SCALE_PRESETS:
+		var hbpval: int = pct
+		var hbpbtn: Button = theme.make_button("%d%%" % hbpval, 12, false)
+		hbpbtn.pressed.connect(func() -> void:
+			settings.hotbar_scale_pct = hbpval
+			save_to_disk()
+			_on_changed.call(false)
+		)
+		hbpresets.add_child(hbpbtn)
+		hotbar_scale_preset_btns.append(hbpbtn)
+
 	var r_hudop := _make_row(parent, theme, "HUD Panel Opacity:")
 	var hop_row := HBoxContainer.new()
 	hop_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -950,12 +1029,19 @@ func _build_tab_gameplay_audio(parent: VBoxContainer, theme) -> void:
 
 
 func _build_tab_mods_saves(parent: VBoxContainer, theme) -> void:
-	var r_backup := _make_row(parent, theme, "Save Backup:")
+	var r_backup := _make_row(parent, theme, "Save Slots & Backup:")
 	var bhbox := HFlowContainer.new()
 	bhbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bhbox.add_theme_constant_override("h_separation", 8)
 	bhbox.add_theme_constant_override("v_separation", 4)
 	r_backup.add_child(bhbox)
+	open_save_mgr_btn = theme.make_button("Open Save Manager", 13, true)
+	open_save_mgr_btn.pressed.connect(func() -> void:
+		panel.visible = false
+		if _on_open_save_mgr.is_valid():
+			_on_open_save_mgr.call()
+	)
+	bhbox.add_child(open_save_mgr_btn)
 	export_save_btn = theme.make_button("Export Save JSON", 13, false)
 	export_save_btn.pressed.connect(func() -> void:
 		if _on_export_save.is_valid() and save_status_lbl != null:
@@ -970,7 +1056,7 @@ func _build_tab_mods_saves(parent: VBoxContainer, theme) -> void:
 	bhbox.add_child(import_save_btn)
 
 	save_status_lbl = theme.make_label(12)
-	save_status_lbl.text = "Saves use user:// on Android/macOS (or saves/ on portable PC); export JSON anytime to back up."
+	save_status_lbl.text = "Saves live in persistent user://saves across versions on PC & Android; lock copies in Save Manager!"
 	save_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(save_status_lbl)
 
@@ -1019,7 +1105,8 @@ func set_window_reset_callback(on_reset: Callable) -> void:
 	_on_reset_windows = on_reset
 
 
-func set_save_callbacks(on_export: Callable, on_import: Callable) -> void:
+func set_save_callbacks(on_open_mgr: Callable, on_export: Callable, on_import: Callable) -> void:
+	_on_open_save_mgr = on_open_mgr
 	_on_export_save = on_export
 	_on_import_save = on_import
 
@@ -1111,6 +1198,11 @@ func sync_controls() -> void:
 
 	if remember_windows_chk != null:
 		remember_windows_chk.set_pressed_no_signal(bool(settings.get("remember_window_positions", true)))
+	var hb_pct := clampi(int(settings.get("hotbar_scale_pct", 100)), 70, 160)
+	if hotbar_scale_slider != null:
+		hotbar_scale_slider.set_value_no_signal(hb_pct)
+	if hotbar_scale_val_lbl != null:
+		hotbar_scale_val_lbl.text = "%d%%" % hb_pct
 	var hud_op := clampi(int(settings.get("hud_opacity_pct", 92)), 60, 100)
 	if hud_opacity_slider != null:
 		hud_opacity_slider.set_value_no_signal(hud_op)
@@ -1172,10 +1264,12 @@ func retheme(theme, bg_col: Color, panel_col: Color, hi_col: Color, text_col: Co
 		theme.restyle_button(pb, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
 	for db in dpad_scale_preset_btns:
 		theme.restyle_button(db, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
+	for hb in hotbar_scale_preset_btns:
+		theme.restyle_button(hb, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
 	for btn in [export_save_btn, import_save_btn, mod_paste_btn, mod_reload_btn, reset_tut_btn, reset_all_btn]:
 		if btn != null:
 			theme.restyle_button(btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
-	for ab in [reset_windows_btn, mod_import_btn]:
+	for ab in [reset_windows_btn, open_save_mgr_btn, mod_import_btn]:
 		if ab != null:
 			theme.restyle_button(ab, bg_col, panel_col, hi_col, text_col, dim_col, true, 13)
 	if close_btn != null:
