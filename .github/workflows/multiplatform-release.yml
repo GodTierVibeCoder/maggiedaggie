@@ -74,7 +74,7 @@ jobs:
   build-macos:
     name: macOS Universal (Apple Silicon + Intel)
     needs: test
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
