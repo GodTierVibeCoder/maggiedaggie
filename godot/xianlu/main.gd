@@ -389,7 +389,7 @@ func _build_scene_modules() -> void:
 
 
 func _on_viewport_resized() -> void:
-	var vp := get_viewport_rect().size
+	var vp := get_viewport().get_visible_rect().size
 	if settings_ui != null:
 		settings_ui.apply_layout(vp)
 	if title_char_ui != null:
@@ -774,7 +774,7 @@ func _refresh() -> void:
 		drawn_sim_revision = cur_sim_rev
 		map_renderer.update_world_data()
 
-	status_ui.refresh_gameplay(get_viewport_rect().size)
+	status_ui.refresh_gameplay(get_viewport().get_visible_rect().size)
 	map_renderer.tutorial_target = status_ui.get_tutorial_target()
 	map_renderer.pending_tap_tile = status_ui.get_pending_tap()
 	status_ui.set_camera_panned(map_renderer.camera_pan_offset.length() > 24.0)
@@ -979,7 +979,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				status_ui.set_camera_panned(map_renderer.camera_pan_offset.length() > 24.0)
 		return
 	if event is InputEventMouseMotion:
-		if Time.get_ticks_msec() - _last_touch_ms < 250:
+		if int(event.device) == InputEvent.DEVICE_ID_EMULATION or Time.get_ticks_msec() - _last_touch_ms < 350:
 			return
 		var m := get_viewport().get_mouse_position()
 		var t: Vector2i = map_renderer.world_tile_under_mouse()
@@ -989,7 +989,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			status_ui.set_hover_text(sim.hover_summary(t.x, t.y))
 		return
 	if event is InputEventMouseButton and event.pressed:
-		if Time.get_ticks_msec() - _last_touch_ms < 250:
+		if int(event.device) == InputEvent.DEVICE_ID_EMULATION or Time.get_ticks_msec() - _last_touch_ms < 350:
 			return
 		var m := get_viewport().get_mouse_position()
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:

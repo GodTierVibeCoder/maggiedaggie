@@ -2,8 +2,11 @@
 
 ## v0.5.11 (2026-12-18) — Save Manager, Touch & Menu Fixes, Balance Gates & Community Links
 
-### Touch HUD, Scrollable Context Menus & Controls Fixes
+### Touch HUD, Scrollable Context Menus & UI Layout Fixes
 - **Real Scrollable Context Menus & Inventory (`menu_scroll` / `inv_scroll`)**: Fixed "Show More" panels lacking scrollbars and closing on touch drag — every Context Menu, Sub-Menu (`▸`), Crafting panel, and Inventory now renders all items cleanly inside native touch-drag `ScrollContainer`s without closing or clicking through on release.
+- **Fixed Touch Safe 2-Tap Instant Proceed & Added `✓ Proceed` Pill**: Fixed emulated mouse events firing alongside `InputEventScreenTouch` so a single tap reliably stages Safe 2-Tap targets without instantly walking; added a contextual **`✓ Proceed`** button (and `✓` D-Pad center confirm).
+- **Categorized `☰ Menus` Drawer & Flush Bottom-Right Anchor**: Organized the 28-button drawer into compact category pills (**Core**, **Dao & Build**, **Jianghu**, **System**, **All**) and anchored the expanded drawer flush to the bottom-right corner with no floating gap underneath.
+- **Fixed PC/Laptop Overlap Priority, Minimap & Tutorial Clipping**: Raised floating Context/Inventory panels cleanly above HUD bars (`z_index` + container `MOUSE_FILTER_IGNORE`) so overlapping interaction options always click cleanly; anchored the Top-Right Overworld Minimap cleanly inside the viewport margin with wrapped location labels (`EXPAND_IGNORE_SIZE` + `GROW_DIRECTION_BEGIN`); wrapped Tutorial Academy checkboxes and reset panel offsets so *Start Chapter* stays completely visible at high UI scales; and removed the duplicate *Heavenly Metal Root* dropdown entry in Character Creation.
 - **220ms Input Debounce & Clean Cancel Handling**: Opening `Here ☰`, long-pressing a tile, tapping `▸` submenus, or tapping `Cancel` / `✕ Back` now guards against touch-up click-through, submenu bounce, and Cancel open/close loops.
 - **Native Touch Scrolling Across All Windows**: Settings, Save Manager, Character Creation tabs, Tutorial Academy, Profile, and World Atlas now scroll smoothly via 1-finger touch drag without freezing on sliders/buttons.
 - **Safe 2-Tap Confirm on Map & World Atlas**: Touch `Safe 2-Tap Confirm` now enforces two-tap confirmation on adjacent tiles, hostile strikes, and World Atlas destinations/teleport arrays.

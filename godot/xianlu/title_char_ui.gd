@@ -986,7 +986,7 @@ func open_family_demo() -> void:
 		char_family_entries = [
 			{"name": "Shen Yue", "sex": "female", "age": 19, "relation": "sworn_sibling", "spirit_root": "dual_wood_water", "obsessive": true, "placement": "travel_companion"},
 			{"name": "Lin Qinghe", "sex": "female", "age": 22, "relation": "spouse", "spirit_root": "ice_root", "obsessive": false, "placement": "home_settlement"},
-			{"name": "Elder Mu Cang", "sex": "male", "age": 64, "relation": "master", "spirit_root": "metal_heavenly_root", "obsessive": false, "placement": "distant_sect"},
+			{"name": "Elder Mu Cang", "sex": "male", "age": 64, "relation": "master", "spirit_root": "heavenly_root", "obsessive": false, "placement": "distant_sect"},
 			{"name": "Patriarch Shen Lie", "sex": "male", "age": 88, "relation": "parent", "spirit_root": "", "obsessive": false, "placement": "ancestral_tablet"},
 		]
 		_rebuild_family_rows()
@@ -1555,6 +1555,10 @@ func apply_layout(vp: Vector2) -> void:
 	if title_panel != null:
 		title_panel.custom_minimum_size = Vector2(minf(560.0, maxf(280.0, vp.x - 28.0)), 0)
 	if char_panel != null:
+		char_panel.offset_left = 0.0
+		char_panel.offset_right = 0.0
+		char_panel.offset_top = 0.0
+		char_panel.offset_bottom = 0.0
 		if compact:
 			char_panel.anchor_left = 0.02
 			char_panel.anchor_right = 0.98
@@ -1573,12 +1577,19 @@ func apply_layout(vp: Vector2) -> void:
 		char_actor_frame.custom_minimum_size = Vector2(72, 72) if compact else Vector2(110, 110)
 		char_actor_tex.custom_minimum_size = Vector2(64, 64) if compact else Vector2(96, 96)
 	if tutorial_panel != null:
-		tutorial_panel.anchor_left = 0.03 if compact else 0.06
-		tutorial_panel.anchor_right = 0.97 if compact else 0.94
-		tutorial_panel.anchor_top = 0.03 if compact else 0.07
-		tutorial_panel.anchor_bottom = 0.97 if compact else 0.93
+		tutorial_panel.offset_left = 0.0
+		tutorial_panel.offset_right = 0.0
+		tutorial_panel.offset_top = 0.0
+		tutorial_panel.offset_bottom = 0.0
+		tutorial_panel.anchor_left = 0.02 if compact else 0.05
+		tutorial_panel.anchor_right = 0.98 if compact else 0.95
+		tutorial_panel.anchor_top = 0.03 if compact else 0.06
+		tutorial_panel.anchor_bottom = 0.97 if compact else 0.94
 	if tut_left_scroll != null:
-		tut_left_scroll.custom_minimum_size.x = minf(340.0, vp.x * 0.40) if compact else 360.0
+		tut_left_scroll.custom_minimum_size.x = clampf(vp.x * 0.32, 180.0, 340.0)
+	if tut_back_btn != null and tut_comp_btn != null:
+		tut_back_btn.text = "Back" if vp.x < 720.0 else _theme.strip_keybind("Back to Title (Esc)")
+		tut_comp_btn.text = "Compendium" if vp.x < 720.0 else _theme.strip_keybind("Search Dao Compendium (?)")
 
 
 func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, dim_col: Color) -> void:
@@ -1662,10 +1673,11 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 func _build_tutorial_screen() -> void:
 	tutorial_panel = _theme.make_panel(16, true)
 	tutorial_panel.visible = false
-	tutorial_panel.anchor_left = 0.06
-	tutorial_panel.anchor_right = 0.94
-	tutorial_panel.anchor_top = 0.07
-	tutorial_panel.anchor_bottom = 0.93
+	tutorial_panel.clip_contents = true
+	tutorial_panel.anchor_left = 0.05
+	tutorial_panel.anchor_right = 0.95
+	tutorial_panel.anchor_top = 0.06
+	tutorial_panel.anchor_bottom = 0.94
 	add_child(tutorial_panel)
 
 	var outer := VBoxContainer.new()
@@ -1675,6 +1687,8 @@ func _build_tutorial_screen() -> void:
 	tutorial_panel.add_child(outer)
 
 	tut_heading_lbl = _theme.make_label(22)
+	tut_heading_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tut_heading_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tut_heading_lbl.text = "Xianlu Tutorial Academy — 6 Hands-On Chapters (Playable in Any Order)"
 	outer.add_child(tut_heading_lbl)
 
@@ -1710,6 +1724,7 @@ func _build_tutorial_screen() -> void:
 		tut_chap_btns.append(btn)
 
 	tut_detail_panel = _theme.make_panel(14)
+	tut_detail_panel.clip_contents = true
 	tut_detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tut_detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cols.add_child(tut_detail_panel)
@@ -1750,6 +1765,8 @@ func _build_tutorial_screen() -> void:
 	_theme.configure_touch_scroll(steps_scroll)
 
 	tut_safe_chk = CheckBox.new()
+	tut_safe_chk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tut_safe_chk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tut_safe_chk.text = "Safe Practice Protection (Auto-rescue & heal on lethal hazards, drowning, or cauldron blasts)"
 	tut_safe_chk.button_pressed = true
 	tut_safe_chk.toggled.connect(func(on: bool) -> void:

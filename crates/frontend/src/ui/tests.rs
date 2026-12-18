@@ -638,6 +638,18 @@
         assert_eq!(fe.ui.pending_tap_goal, None);
         assert_eq!(fe.game.sim.player_pos(), Some(walk_adj));
 
+        // Staging back toward ppos can also be confirmed via "confirm_tap" (`✓ Proceed`) or cancelled cleanly.
+        fe.handle_mouse_click(true, (200.0, 200.0), (ppos.x, ppos.y), (800.0, 360.0));
+        assert_eq!(fe.ui.pending_tap_goal, Some(ppos));
+        fe.trigger_action("cancel");
+        assert_eq!(fe.ui.pending_tap_goal, None);
+        assert_eq!(fe.game.sim.player_pos(), Some(walk_adj));
+        fe.handle_mouse_click(true, (200.0, 200.0), (ppos.x, ppos.y), (800.0, 360.0));
+        assert_eq!(fe.ui.pending_tap_goal, Some(ppos));
+        fe.trigger_action("confirm_tap");
+        assert_eq!(fe.ui.pending_tap_goal, None);
+        assert_eq!(fe.game.sim.player_pos(), Some(ppos));
+
         let rev_before = fe.ui.revision;
         fe.trigger_action("own_tile_menu");
         let here_menu = fe.menu_snapshot().expect("own tile menu open");

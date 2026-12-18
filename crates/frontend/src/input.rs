@@ -1058,6 +1058,26 @@ impl Frontend {
         None
     }
 
+    fn execute_confirmed_tap(&mut self, tile: GridPos) {
+        if let Some(p) = self.game.sim.player_pos()
+            && p.chebyshev(tile) == 1
+        {
+            let has_hostile = self
+                .game
+                .sim
+                .entity_views()
+                .into_iter()
+                .any(|v| v.pos == tile && v.is_creature && !v.dead && !v.is_player && v.visible && v.hostile);
+            if (has_hostile || self.game.sim.tile_map().is_walkable(tile))
+                && let Some(dir) = Direction::from_delta(tile.x - p.x, tile.y - p.y)
+            {
+                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
+                return;
+            }
+        }
+        execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::TravelTo(tile)));
+    }
+
     fn single_step_toward(&mut self, goal: GridPos) {
         let Some(ppos) = self.game.sim.player_pos() else { return };
         if ppos == goal {
@@ -1267,7 +1287,7 @@ impl Frontend {
                             if self.ui.touch_mode && self.ui.touch_tap_mode == 1 && self.ui.pending_tap_goal != Some(tile) {
                                 self.ui.pending_tap_goal = Some(tile);
                                 self.ui.info = vec![format!(
-                                    "Tap [{},{}] again to strike {} (or long-press for menu).",
+                                    "Selected [{},{}] — tap again or tap ✓ Proceed to strike {} (✕ Back to cancel).",
                                     tile.x, tile.y, c.name
                                 )];
                                 self.ui.revision = self.ui.revision.saturating_add(1);
@@ -1291,7 +1311,7 @@ impl Frontend {
                     } else if self.ui.touch_mode && self.ui.touch_tap_mode == 1 && self.ui.pending_tap_goal != Some(tile) {
                         self.ui.pending_tap_goal = Some(tile);
                         self.ui.info = vec![format!(
-                            "Tap [{},{}] again to step there (or long-press for menu).",
+                            "Selected [{},{}] — tap again or tap ✓ Proceed to step there (✕ Back to cancel).",
                             tile.x, tile.y
                         )];
                         self.ui.revision = self.ui.revision.saturating_add(1);
@@ -1316,7 +1336,7 @@ impl Frontend {
                             } else {
                                 self.ui.pending_tap_goal = Some(tile);
                                 self.ui.info = vec![format!(
-                                    "Tap [{},{}] again to walk there (or long-press for menu).",
+                                    "Selected [{},{}] — tap again or tap ✓ Proceed to walk there (✕ Back to cancel).",
                                     tile.x, tile.y
                                 )];
                                 self.ui.revision = self.ui.revision.saturating_add(1);
@@ -1645,8 +1665,13 @@ impl Frontend {
                 self.ui.mode = InputMode::Normal;
                 execute(&mut self.game, &mut self.ui, MenuCommand::OpenArchitectMenu);
             }
+            "confirm_tap" => {
+                if let Some(tile) = self.ui.pending_tap_goal.take() {
+                    self.execute_confirmed_tap(tile);
+                }
+            }
             "wait" => {
-                self.ui.pending_tap_goal = None;
+                let pending = self.ui.pending_tap_goal.take();
                 match cur_mode {
                     InputMode::Look => {
                         let tile = self.ui.look_cursor;
@@ -1658,6 +1683,11 @@ impl Frontend {
                         let target = self.ui.look_cursor;
                         self.ui.mode = InputMode::Normal;
                         execute(&mut self.game, &mut self.ui, MenuCommand::Act(aimed_action(purpose, target)));
+                    }
+                    InputMode::Normal if pending.is_some() => {
+                        if let Some(tile) = pending {
+                            self.execute_confirmed_tap(tile);
+                        }
                     }
                     _ => {
                         self.ui.mode = InputMode::Normal;

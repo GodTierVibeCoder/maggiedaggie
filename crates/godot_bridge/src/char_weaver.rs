@@ -164,8 +164,12 @@ impl XianluSim {
 
         let mut roots: Vec<_> = reg.spirit_roots.values().filter(|r| r.progress_percent > 0).collect();
         roots.sort_by_key(|r| (r.progress_percent, r.id.as_str()));
+        let mut seen_root_names = std::collections::BTreeSet::new();
         let mut root_arr = Array::new();
         for r in roots {
+            if !seen_root_names.insert(r.name.as_str()) {
+                continue;
+            }
             let mut item = Dictionary::new();
             item.set("id", GString::from(r.id.as_str()));
             item.set("name", GString::from(r.name.as_str()));
