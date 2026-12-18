@@ -33,6 +33,12 @@ var entity_textures: Array[Texture2D] = []
 var overlays: Array[Dictionary] = []
 var cursor_dict := {}
 var tutorial_target := {}
+var pending_tap_tile := {}
+var long_press_preview := {}
+
+var camera_pan_offset := Vector2.ZERO
+var _player_world_pos := Vector2.ZERO
+var _player_tile_pos := Vector2i(-999, -999)
 
 var prev_hp := {}
 var combat_vfx: Array[Dictionary] = []
@@ -100,7 +106,7 @@ func _process(delta: float) -> void:
 		sprites_layer.queue_redraw()
 		return
 	_idle_accum += delta
-	if bool(tutorial_target.get("active", false)):
+	if bool(tutorial_target.get("active", false)) or bool(pending_tap_tile.get("active", false)) or bool(long_press_preview.get("active", false)):
 		_pulse_accum += delta
 		if _pulse_accum >= 0.05:
 			_pulse_accum = 0.0
@@ -133,6 +139,50 @@ func set_zoom_index(idx: int, redraw := true) -> void:
 
 func step_zoom(delta_step: int) -> void:
 	set_zoom_index(zoom_idx + delta_step)
+
+
+func set_zoom_continuous(z: float) -> void:
+	var nz := clampf(z, 0.45, 2.50)
+	camera.zoom = Vector2(nz, nz)
+	var best_i := 0
+	var best_d := 999.0
+	for i in ZOOM_STEPS.size():
+		var d := absf(float(ZOOM_STEPS[i]) - nz)
+		if d < best_d:
+			best_d = d
+			best_i = i
+	zoom_idx = best_i
+	if playing:
+		terrain_layer.queue_redraw()
+		sprites_layer.queue_redraw()
+		overlay_layer.queue_redraw()
+
+
+func pan_camera_screen_delta(screen_delta: Vector2) -> void:
+	camera_pan_offset -= screen_delta / maxf(0.25, camera.zoom.x)
+	var lim := Vector2(maxi(1, map_size.x), maxi(1, map_size.y)) * float(TILE) * 0.55
+	camera_pan_offset.x = clampf(camera_pan_offset.x, -lim.x, lim.x)
+	camera_pan_offset.y = clampf(camera_pan_offset.y, -lim.y, lim.y)
+	camera.position = _player_world_pos + camera_pan_offset
+	if playing:
+		terrain_layer.queue_redraw()
+		sprites_layer.queue_redraw()
+		overlay_layer.queue_redraw()
+
+
+func reset_camera_pan() -> void:
+	camera_pan_offset = Vector2.ZERO
+	camera.position = _player_world_pos
+	if playing:
+		terrain_layer.queue_redraw()
+		sprites_layer.queue_redraw()
+		overlay_layer.queue_redraw()
+
+
+func world_tile_at_screen(screen_pos: Vector2) -> Vector2i:
+	var vp := get_viewport_rect().size
+	var world_pt := (screen_pos - vp * 0.5) / maxf(0.2, camera.zoom.x) + camera.position
+	return Vector2i(floori(world_pt.x / float(TILE)), floori(world_pt.y / float(TILE)))
 
 
 func update_biome_textures(biome: String) -> void:
@@ -196,7 +246,12 @@ func update_world_data() -> void:
 	if entities.size() > 0:
 		for e in entities:
 			if bool(e.is_player):
-				camera.position = Vector2(int(e.x) * TILE + TILE * 0.5, int(e.y) * TILE + TILE * 0.5)
+				var pt := Vector2i(int(e.x), int(e.y))
+				_player_world_pos = Vector2(pt.x * TILE + TILE * 0.5, pt.y * TILE + TILE * 0.5)
+				if pt != _player_tile_pos:
+					_player_tile_pos = pt
+					camera_pan_offset = Vector2.ZERO
+				camera.position = _player_world_pos + camera_pan_offset
 				break
 
 
@@ -554,3 +609,26 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 			canvas.draw_rect(Rect2(bx, by, bw, 17.0), Color(0.05, 0.07, 0.11, 0.92), true)
 			canvas.draw_rect(Rect2(bx, by, bw, 17.0), Color(1.0, 0.86, 0.34, 0.92), false, 1.5)
 			canvas.draw_string(font, Vector2(bx + 6.0, by + 13.0), tlabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.93, 0.62, 1.0))
+
+	if bool(pending_tap_tile.get("active", false)):
+		var px := float(int(pending_tap_tile.get("x", 0)) * TILE)
+		var py := float(int(pending_tap_tile.get("y", 0)) * TILE)
+		var pulse_p := 0.5 + 0.5 * sin(float(now_ms) * 0.008)
+		var fill_p := Color(0.32, 0.85, 0.72, 0.16 + 0.14 * pulse_p)
+		var edge_p := Color(0.55, 0.96, 0.82, 0.92)
+		canvas.draw_rect(Rect2(px + 2.0, py + 2.0, float(TILE - 4), float(TILE - 4)), fill_p, true)
+		canvas.draw_rect(Rect2(px + 1.0, py + 1.0, float(TILE - 2), float(TILE - 2)), edge_p, false, 2.0)
+		var msg := "Tap again -> Walk"
+		var tsz := font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+		var bw := tsz.x + 12.0
+		var bx := px + float(TILE) * 0.5 - bw * 0.5
+		var by := py - 21.0
+		canvas.draw_rect(Rect2(bx, by, bw, 16.0), Color(0.05, 0.08, 0.12, 0.90), true)
+		canvas.draw_rect(Rect2(bx, by, bw, 16.0), edge_p, false, 1.0)
+		canvas.draw_string(font, Vector2(bx + 6.0, by + 12.0), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, edge_p)
+
+	if bool(long_press_preview.get("active", false)):
+		var lx := float(int(long_press_preview.get("x", 0)) * TILE) + float(TILE) * 0.5
+		var ly := float(int(long_press_preview.get("y", 0)) * TILE) + float(TILE) * 0.5
+		var prog := clampf(float(long_press_preview.get("progress", 0.0)), 0.05, 1.0)
+		canvas.draw_arc(Vector2(lx, ly), float(TILE) * 0.46, -PI * 0.5, -PI * 0.5 + TAU * prog, 24, Color(1.0, 0.88, 0.40, 0.95), 3.0)

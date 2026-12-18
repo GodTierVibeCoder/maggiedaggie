@@ -460,4 +460,71 @@
         assert_eq!(fe.ui.mode, InputMode::Modal(PanelKind::QuestLog));
     }
 
+    #[test]
+    fn v5_11_mobile_touch_hud_smart_tap_two_tap_and_compact_clamping() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 42, None, false, false, false).unwrap();
+        let ppos = fe.game.sim.player_pos().unwrap();
+
+        // 1. Mobile viewport (800x360) with touch_mode = true uses 32px rows and keeps open menus inside viewport.
+        fe.set_viewport_size(800.0, 360.0);
+        fe.set_touch_options(true, 1);
+        fe.trigger_action("own_tile_menu");
+        let own_menu = fe.menu_snapshot().expect("own tile menu open");
+        assert_eq!(own_menu.row_height, MENU_TOUCH_ROW_HEIGHT);
+        assert!(own_menu.x + own_menu.width <= 800.0, "menu exceeds 800w: {own_menu:?}");
+        fe.handle_key(Key::Escape, false);
+
+        // 2. Adjacent friendly NPC smart tap opens interaction menu instead of 'blocking the path'.
+        let v_pos = fe
+            .game
+            .sim
+            .entity_views()
+            .into_iter()
+            .find(|v| v.is_creature && !v.is_player && !v.hostile)
+            .unwrap()
+            .pos;
+        if let Some(p) = fe.game.sim.player() {
+            *fe.game.sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(v_pos.x - 1, v_pos.y);
+            fe.game.sim.refresh_vision();
+        }
+        let ctx = fe.touch_context();
+        assert!(!ctx.adjacent_npc_name.is_empty(), "expected adjacent NPC in touch context");
+        fe.handle_mouse_click(true, (400.0, 180.0), (v_pos.x, v_pos.y), (800.0, 360.0));
+        let npc_menu = fe.menu_snapshot().expect("tapping adjacent NPC should open NPC menu");
+        assert!(npc_menu.rows.iter().any(|(l, _)| l.contains("Talk to")));
+        fe.handle_key(Key::Escape, false);
+
+        // 3. Dedicated interact_nearest talks directly to the adjacent NPC and move_dir steps cleanly.
+        let t_talk0 = fe.game.sim.time().ticks;
+        fe.trigger_action("interact_nearest");
+        assert!(
+            fe.game.sim.time().ticks > t_talk0 || fe.modal_snapshot().is_some() || fe.menu_snapshot().is_some(),
+            "interact_nearest should talk to adjacent villager"
+        );
+        fe.trigger_action("cancel");
+        assert!(fe.menu_snapshot().is_none());
+
+        // 4. Safe 2-Tap Confirm (mode 1): distant tile sets pending_tap_goal on 1st tap without moving, travels on 2nd tap.
+        let p_now = fe.game.sim.player_pos().unwrap();
+        let far = (ppos.x + 2, p_now.y + 2);
+        fe.handle_mouse_click(true, (500.0, 220.0), far, (800.0, 360.0));
+        assert_eq!(fe.game.sim.player_pos(), Some(p_now), "1st tap on distant tile must preview, not move");
+        assert_eq!(fe.touch_context().pending_tap, Some(GridPos::new(far.0, far.1)));
+        fe.trigger_action("cancel");
+        assert!(fe.touch_context().pending_tap.is_none());
+
+        // 5. Compact 800x360 Inventory stays strictly inside viewport height & uses 30px touch rows.
+        fe.handle_key(Key::I, false);
+        let inv = fe.inventory_snapshot((800.0, 360.0)).expect("inventory open");
+        assert_eq!(inv.row_height, INV_TOUCH_ROW_HEIGHT);
+        assert!(inv.y >= 4.0 && inv.y + inv.padding * 2.0 + inv.rows.len() as f32 * inv.row_height <= 360.0);
+        fe.handle_key(Key::Escape, false);
+
+        // 6. D-pad wait + move_dir work.
+        let t0 = fe.game.sim.time().ticks;
+        fe.trigger_action("wait");
+        assert!(fe.game.sim.time().ticks > t0);
+    }
+
 

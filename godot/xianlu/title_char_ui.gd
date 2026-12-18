@@ -1,11 +1,14 @@
 extends Control
 ## Title Screen and Character Creation UI.
 
+const XIANLU_VERSION := "v0.5.11-alpha"
+
 var sim: XianluSim
 var mods_dir := ""
 
 # Title Screen
 var title_backdrop: ColorRect
+var title_scroll: ScrollContainer
 var title_panel: PanelContainer
 var title_heading: Label
 var title_sub: Label
@@ -18,11 +21,14 @@ var title_btn_tutorials: Button
 var title_btn_controls: Button
 var title_btn_settings: Button
 var title_btn_mods: Button
+var title_btn_changelog: Button
 var title_btn_quit: Button
 
 # Character Creation Screen
 var char_panel: PanelContainer
 var char_title_lbl: Label
+var char_left_scroll: ScrollContainer
+var char_left_col: VBoxContainer
 var char_portrait_frame: PanelContainer
 var char_portrait_tex: TextureRect
 var _char_portrait_cache := []
@@ -88,6 +94,7 @@ var char_all_checks: Array[CheckBox] = []
 
 # 6-Chapter Tutorial Academy Screen
 var tutorial_panel: PanelContainer
+var tut_left_scroll: ScrollContainer
 var tut_heading_lbl: Label
 var tut_chap_title_lbl: Label
 var tut_chap_diff_lbl: Label
@@ -136,16 +143,29 @@ func _build_title_screen() -> void:
 	title_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(title_backdrop)
 
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	title_backdrop.add_child(center)
+	title_scroll = ScrollContainer.new()
+	title_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	title_backdrop.add_child(title_scroll)
 
-	title_panel = _theme.make_panel(26)
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	title_scroll.add_child(center)
+
+	var pad_margin := MarginContainer.new()
+	pad_margin.add_theme_constant_override("margin_top", 10)
+	pad_margin.add_theme_constant_override("margin_bottom", 10)
+	pad_margin.add_theme_constant_override("margin_left", 10)
+	pad_margin.add_theme_constant_override("margin_right", 10)
+	center.add_child(pad_margin)
+
+	title_panel = _theme.make_panel(22)
 	title_panel.custom_minimum_size = Vector2(560, 0)
-	center.add_child(title_panel)
+	pad_margin.add_child(title_panel)
 
 	var tvbox := VBoxContainer.new()
-	tvbox.add_theme_constant_override("separation", 10)
+	tvbox.add_theme_constant_override("separation", 8)
 	title_panel.add_child(tvbox)
 
 	title_heading = _theme.make_label(34)
@@ -159,7 +179,7 @@ func _build_title_screen() -> void:
 	tvbox.add_child(title_sub)
 
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 6)
+	spacer.custom_minimum_size = Vector2(0, 4)
 	tvbox.add_child(spacer)
 
 	title_btn_continue = _theme.make_button("Continue Journey", 16, true)
@@ -186,7 +206,7 @@ func _build_title_screen() -> void:
 	title_btn_controls.pressed.connect(func() -> void: _callbacks.open_title_modal.call("controls"))
 	tvbox.add_child(title_btn_controls)
 
-	title_btn_settings = _theme.make_button("Settings", 15, false)
+	title_btn_settings = _theme.make_button("Settings  —  UI Scale, Touch & Mods", 15, false)
 	title_btn_settings.pressed.connect(func() -> void: _callbacks.open_settings.call())
 	tvbox.add_child(title_btn_settings)
 
@@ -194,9 +214,19 @@ func _build_title_screen() -> void:
 	title_btn_mods.pressed.connect(func() -> void: _callbacks.open_title_modal.call("mod_report"))
 	tvbox.add_child(title_btn_mods)
 
-	title_btn_quit = _theme.make_button("Quit to Desktop", 15, false)
+	var foot_row := HBoxContainer.new()
+	foot_row.add_theme_constant_override("separation", 8)
+	tvbox.add_child(foot_row)
+
+	title_btn_changelog = _theme.make_button("What's New (%s)" % XIANLU_VERSION, 14, false)
+	title_btn_changelog.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_btn_changelog.pressed.connect(func() -> void: _callbacks.open_title_modal.call("changelog"))
+	foot_row.add_child(title_btn_changelog)
+
+	title_btn_quit = _theme.make_button("Quit to Desktop", 14, false)
+	title_btn_quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_btn_quit.pressed.connect(func() -> void: _callbacks.quit.call())
-	tvbox.add_child(title_btn_quit)
+	foot_row.add_child(title_btn_quit)
 
 	title_meta = _theme.make_label(12)
 	title_meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -226,11 +256,18 @@ func _build_char_create_screen() -> void:
 	cols.add_theme_constant_override("separation", 18)
 	root_vbox.add_child(cols)
 
-	# Left column: Synchronized 96x96 Portrait (2x) + 48x48 Map Actor (2x) + Destiny + Persona summary
+	# Left column: Synchronized 96x96 Portrait (2x) + 48x48 Map Actor (2x) + Destiny + Persona summary (scrollable on phones)
+	char_left_scroll = ScrollContainer.new()
+	char_left_scroll.custom_minimum_size = Vector2(340, 0)
+	char_left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	char_left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cols.add_child(char_left_scroll)
+
 	var left_col := VBoxContainer.new()
-	left_col.custom_minimum_size = Vector2(340, 0)
+	char_left_col = left_col
+	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_col.add_theme_constant_override("separation", 6)
-	cols.add_child(left_col)
+	char_left_scroll.add_child(left_col)
 
 	var pcenter := HBoxContainer.new()
 	pcenter.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -295,8 +332,10 @@ func _build_char_create_screen() -> void:
 	right_col.add_theme_constant_override("separation", 6)
 	cols.add_child(right_col)
 
-	var tab_bar := HBoxContainer.new()
-	tab_bar.add_theme_constant_override("separation", 8)
+	var tab_bar := HFlowContainer.new()
+	tab_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_bar.add_theme_constant_override("h_separation", 6)
+	tab_bar.add_theme_constant_override("v_separation", 4)
 	right_col.add_child(tab_bar)
 	char_tab_origin_btn = _theme.make_button("Origin, Species & Destiny", 13, true)
 	char_tab_origin_btn.pressed.connect(func() -> void: _set_char_tab(0))
@@ -1205,7 +1244,7 @@ func show_title() -> Dictionary:
 	var m_cnt := int(info.get("mod_count", 0))
 	var m_err := int(info.get("mod_errors", 0))
 	title_btn_mods.text = "Mod Validation Report (%d mods, %d errors)" % [m_cnt, m_err]
-	title_meta.text = "%s   |   Mods: %d (%d error(s))   |   Build ready" % [str(info.get("biome_name", "Xianlu")), m_cnt, m_err]
+	title_meta.text = "%s   |   %s   |   Mods: %d (%d error(s))" % [XIANLU_VERSION, str(info.get("biome_name", "Xianlu")), m_cnt, m_err]
 	return info
 
 
@@ -1456,6 +1495,37 @@ func _on_begin_cultivation() -> void:
 	_callbacks.enter_playing.call()
 
 
+func apply_layout(vp: Vector2) -> void:
+	var compact := vp.y < 520.0 or vp.x < 920.0
+	if title_panel != null:
+		title_panel.custom_minimum_size = Vector2(minf(560.0, maxf(280.0, vp.x - 28.0)), 0)
+	if char_panel != null:
+		if compact:
+			char_panel.anchor_left = 0.02
+			char_panel.anchor_right = 0.98
+			char_panel.anchor_top = 0.02
+			char_panel.anchor_bottom = 0.98
+		else:
+			char_panel.anchor_left = 0.03
+			char_panel.anchor_right = 0.97
+			char_panel.anchor_top = 0.03
+			char_panel.anchor_bottom = 0.97
+	if char_left_scroll != null:
+		char_left_scroll.custom_minimum_size.x = minf(240.0, vp.x * 0.34) if compact else 340.0
+	if char_portrait_frame != null:
+		char_portrait_frame.custom_minimum_size = Vector2(124, 124) if compact else Vector2(204, 204)
+		char_portrait_tex.custom_minimum_size = Vector2(114, 114) if compact else Vector2(192, 192)
+		char_actor_frame.custom_minimum_size = Vector2(72, 72) if compact else Vector2(110, 110)
+		char_actor_tex.custom_minimum_size = Vector2(64, 64) if compact else Vector2(96, 96)
+	if tutorial_panel != null:
+		tutorial_panel.anchor_left = 0.03 if compact else 0.06
+		tutorial_panel.anchor_right = 0.97 if compact else 0.94
+		tutorial_panel.anchor_top = 0.03 if compact else 0.07
+		tutorial_panel.anchor_bottom = 0.97 if compact else 0.93
+	if tut_left_scroll != null:
+		tut_left_scroll.custom_minimum_size.x = minf(340.0, vp.x * 0.40) if compact else 360.0
+
+
 func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, dim_col: Color) -> void:
 	_col_text = text_col
 	_col_hi = hi_col
@@ -1465,6 +1535,18 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 	title_sub.add_theme_color_override("font_color", text_col)
 	title_meta.add_theme_color_override("font_color", dim_col)
 	title_save_lbl.add_theme_color_override("font_color", dim_col)
+	if title_btn_controls != null:
+		var ctrl_cap: String = _theme.strip_keybind("Dao Compendium & Controls (?)")
+		title_btn_controls.text = ctrl_cap
+	if char_back_btn != null:
+		var cback_cap: String = _theme.strip_keybind("Back to Title (Esc)")
+		char_back_btn.text = cback_cap
+	if tut_back_btn != null:
+		var tback_cap: String = _theme.strip_keybind("Back to Title (Esc)")
+		tut_back_btn.text = tback_cap
+	if tut_comp_btn != null:
+		var tcomp_cap: String = _theme.strip_keybind("Search Dao Compendium (?)")
+		tut_comp_btn.text = tcomp_cap
 	for pair in [
 		[title_btn_continue, true],
 		[title_btn_new, true],
@@ -1473,9 +1555,11 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 		[title_btn_controls, true],
 		[title_btn_settings, false],
 		[title_btn_mods, false],
+		[title_btn_changelog, false],
 		[title_btn_quit, false],
 	]:
-		_theme.restyle_button(pair[0], bg_col, panel_col, hi_col, text_col, dim_col, pair[1])
+		if pair[0] != null:
+			_theme.restyle_button(pair[0], bg_col, panel_col, hi_col, text_col, dim_col, pair[1])
 
 	if tutorial_panel != null:
 		_theme.set_panel_bg(tutorial_panel, bg_col, hi_col)
@@ -1537,10 +1621,16 @@ func _build_tutorial_screen() -> void:
 	cols.add_theme_constant_override("separation", 16)
 	outer.add_child(cols)
 
+	tut_left_scroll = ScrollContainer.new()
+	tut_left_scroll.custom_minimum_size = Vector2(360, 0)
+	tut_left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tut_left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cols.add_child(tut_left_scroll)
+
 	var left_col := VBoxContainer.new()
-	left_col.custom_minimum_size = Vector2(360, 0)
+	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_col.add_theme_constant_override("separation", 8)
-	cols.add_child(left_col)
+	tut_left_scroll.add_child(left_col)
 	for i in 6:
 		var ch := i + 1
 		var btn: Button = _theme.make_button("Chapter %d" % ch, 13, i == 0)

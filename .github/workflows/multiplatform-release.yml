@@ -114,6 +114,7 @@ jobs:
           cp docs/ROADMAP_PUBLIC.md dist/xianlu-linux/ROADMAP.md
           cp docs/PLAYING.md dist/xianlu-linux/PLAYING.md
           cp docs/ITCH_README.txt dist/xianlu-linux/README.txt
+          cp CHANGELOG.md dist/xianlu-linux/CHANGELOG.md
           cp LICENSE dist/xianlu-linux/LICENSE
           tar -czf dist/xianlu-linux-x86_64.tar.gz -C dist xianlu-linux
       - uses: actions/upload-artifact@v7
@@ -169,8 +170,9 @@ jobs:
           codesign --force --deep --sign - dist/macos/Xianlu.app
           cp docs/ROADMAP_PUBLIC.md dist/macos/ROADMAP.md
           cp docs/PLAYING.md dist/macos/PLAYING.md
+          cp CHANGELOG.md dist/macos/CHANGELOG.md
           cp LICENSE dist/macos/LICENSE
-          (cd dist/macos && zip -ry ../xianlu-macos-universal.zip Xianlu.app ROADMAP.md PLAYING.md LICENSE)
+          (cd dist/macos && zip -ry ../xianlu-macos-universal.zip Xianlu.app ROADMAP.md PLAYING.md CHANGELOG.md LICENSE)
       - uses: actions/upload-artifact@v7
         with:
           name: xianlu-macos-universal

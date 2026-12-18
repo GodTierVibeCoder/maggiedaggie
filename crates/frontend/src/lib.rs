@@ -9,7 +9,7 @@ pub mod sprites;
 pub mod ui;
 
 pub use game::{Game, default_save_path};
-pub use input::{Frontend, Key};
+pub use input::{Frontend, Key, TouchContextSnapshot};
 pub use sprites::SpriteIndexLibrary;
 pub use ui::{EndScreenSnapshot, HudSnapshot, InventorySnapshot, MenuSnapshot, ModalSnapshot, ProfileGauge, ProfileSnapshot};
 

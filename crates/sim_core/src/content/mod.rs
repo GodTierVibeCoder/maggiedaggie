@@ -525,6 +525,141 @@ pub fn load_mods_dir_or_embedded(root: &Path) -> Result<(ContentRegistry, ModVal
     accept_mods_resilient(None, discovered.ordered, discovered.quarantined, discovered.errors)
 }
 
+/// Validate and install a single `.toml` mod (manifest or content snippet) under `root`,
+/// immediately testing it against the active mod stack (or embedded `core`).
+/// On validation failure or quarantine, newly created files are rolled back cleanly.
+pub fn install_user_mod_toml_into_dir(
+    root: &Path,
+    suggested_name: &str,
+    toml_text: &str,
+) -> Result<(ContentRegistry, ModValidationReport, String), String> {
+    let trimmed = toml_text.trim();
+    if trimmed.is_empty() {
+        return Err("Mod TOML is empty.".to_string());
+    }
+    let parsed: toml::Value = toml::from_str(trimmed).map_err(|e| format!("Invalid TOML syntax: {e}"))?;
+    let tbl = parsed.as_table().ok_or_else(|| "Mod TOML root must be a table.".to_string())?;
+
+    let sanitize_id = |raw: &str| -> String {
+        let mut out = String::new();
+        let mut prev_underscore = false;
+        for ch in raw.chars() {
+            if ch.is_ascii_alphanumeric() {
+                out.push(ch.to_ascii_lowercase());
+                prev_underscore = false;
+            } else if !prev_underscore && !out.is_empty() {
+                out.push('_');
+                prev_underscore = true;
+            }
+        }
+        let cleaned = out.trim_matches('_').to_string();
+        if cleaned.is_empty() || cleaned == CORE_MOD {
+            if cleaned == CORE_MOD {
+                "user_override".to_string()
+            } else {
+                "user_custom".to_string()
+            }
+        } else if cleaned.starts_with(|c: char| c.is_ascii_digit()) {
+            format!("m_{cleaned}")
+        } else {
+            cleaned
+        }
+    };
+
+    let stem = Path::new(suggested_name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("user_custom");
+
+    let is_manifest_only = tbl.contains_key("id") && tbl.contains_key("name") && !tbl.values().any(|v| v.is_array());
+    let mod_id = if is_manifest_only {
+        sanitize_id(tbl.get("id").and_then(|v| v.as_str()).unwrap_or(stem))
+    } else {
+        sanitize_id(stem)
+    };
+
+    let content_filename = if is_manifest_only {
+        "mod.toml".to_string()
+    } else if tbl.contains_key("item") {
+        "items.toml".to_string()
+    } else if tbl.contains_key("creature") {
+        "creatures.toml".to_string()
+    } else if tbl.contains_key("mutation") {
+        "mutations.toml".to_string()
+    } else if tbl.contains_key("recipe") {
+        "recipes.toml".to_string()
+    } else if tbl.contains_key("biome") {
+        "biomes.toml".to_string()
+    } else if tbl.contains_key("method") {
+        "cultivation.toml".to_string()
+    } else {
+        let base_file = sanitize_id(stem);
+        if base_file == "mod" { "content.toml".to_string() } else { format!("{base_file}.toml") }
+    };
+
+    let mod_dir = root.join(&mod_id);
+    let mod_dir_existed = mod_dir.exists();
+    std::fs::create_dir_all(&mod_dir).map_err(|e| format!("Could not create mod folder: {e}"))?;
+
+    let manifest_path = mod_dir.join("mod.toml");
+    let manifest_existed = manifest_path.exists();
+    let target_path = mod_dir.join(&content_filename);
+    let target_prev = std::fs::read_to_string(&target_path).ok();
+
+    let rollback = || {
+        if let Some(prev) = &target_prev {
+            let _ = std::fs::write(&target_path, prev);
+        } else {
+            let _ = std::fs::remove_file(&target_path);
+        }
+        if !manifest_existed && !is_manifest_only {
+            let _ = std::fs::remove_file(&manifest_path);
+        }
+        if !mod_dir_existed {
+            let _ = std::fs::remove_dir_all(&mod_dir);
+        }
+    };
+
+    if !manifest_existed && !is_manifest_only {
+        let auto_manifest = format!(
+            "id = \"{mod_id}\"\nname = \"User Mod ({mod_id})\"\nversion = \"0.1.0\"\nauthor = \"Player\"\ndescription = \"Custom user mod installed in-game.\"\ndependencies = [\"core\"]\n"
+        );
+        if let Err(e) = std::fs::write(&manifest_path, auto_manifest) {
+            rollback();
+            return Err(format!("Could not write mod.toml: {e}"));
+        }
+    }
+    if let Err(e) = std::fs::write(&target_path, trimmed) {
+        rollback();
+        return Err(format!("Could not write {content_filename}: {e}"));
+    }
+
+    match load_mods_dir_or_embedded(root) {
+        Ok((reg, report)) => {
+            if report.quarantined_mods.iter().any(|q| q == &mod_id) {
+                let err_detail = report
+                    .errors
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                rollback();
+                Err(if err_detail.is_empty() {
+                    format!("Mod `{mod_id}` failed validation and was rolled back.")
+                } else {
+                    err_detail
+                })
+            } else {
+                Ok((reg, report, mod_id))
+            }
+        }
+        Err(errs) => {
+            rollback();
+            Err(errs.to_string())
+        }
+    }
+}
+
 fn accept_mods_resilient(
     core_dir_entry: Option<(ModManifest, std::path::PathBuf)>,
     user_mods: Vec<(ModManifest, std::path::PathBuf)>,

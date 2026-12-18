@@ -7,6 +7,7 @@ use sim_core::{Action, Entity, GridPos};
 pub const MENU_MIN_WIDTH: f32 = 240.0;
 pub const MENU_MAX_WIDTH: f32 = 540.0;
 pub const MENU_ROW_HEIGHT: f32 = 24.0;
+pub const MENU_TOUCH_ROW_HEIGHT: f32 = 32.0;
 pub const MENU_PADDING: f32 = 6.0;
 pub const MENU_MAX_ROWS: usize = 12;
 pub const LOG_LINES: usize = 8;
@@ -14,6 +15,7 @@ pub const LOG_LINES: usize = 8;
 pub const INV_WIDTH: f32 = 420.0;
 pub const INV_TOP: f32 = 96.0;
 pub const INV_ROW_HEIGHT: f32 = 22.0;
+pub const INV_TOUCH_ROW_HEIGHT: f32 = 30.0;
 pub const INV_PADDING: f32 = 10.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -267,9 +269,12 @@ impl MenuItem {
 pub struct ContextMenu {
     pub tile: Option<GridPos>,
     pub origin: (f32, f32),
+    pub anchor: Option<((f32, f32), (f32, f32))>,
     pub items: Vec<MenuItem>,
     pub hovered: Option<usize>,
     pub width: f32,
+    pub row_height: f32,
+    pub max_rows: usize,
     pub scroll: usize,
 }
 
@@ -284,19 +289,75 @@ impl ContextMenu {
             Some(((cx, cy), (wx, wy))) => (cx.min((wx - width).max(0.0)).max(0.0), cy.min((wy - height).max(0.0)).max(0.0)),
             None => (420.0, 64.0),
         };
-        Self { tile, origin, items, hovered: None, width, scroll: 0 }
+        Self {
+            tile,
+            origin,
+            anchor,
+            items,
+            hovered: None,
+            width,
+            row_height: MENU_ROW_HEIGHT,
+            max_rows: MENU_MAX_ROWS,
+            scroll: 0,
+        }
+    }
+
+    /// Re-layout width, row height, max visible rows, and clamped origin for the active viewport.
+    pub fn apply_layout(&mut self, window: (f32, f32), touch_mode: bool) {
+        let wx = window.0.max(240.0);
+        let wy = window.1.max(220.0);
+        let row_h = if touch_mode { MENU_TOUCH_ROW_HEIGHT } else { MENU_ROW_HEIGHT };
+        let usable_h = (wy - MENU_PADDING * 2.0 - 16.0).max(row_h * 4.0);
+        let fit_rows = (usable_h / row_h).floor() as usize;
+        let max_rows = if self.items.len() > fit_rows && fit_rows > 4 {
+            fit_rows - 1
+        } else {
+            fit_rows
+        }
+        .clamp(4, MENU_MAX_ROWS);
+        let max_w = (wx - 16.0).clamp(180.0, MENU_MAX_WIDTH);
+        let min_w = MENU_MIN_WIDTH.min(max_w);
+        let longest = self.items.iter().map(|i| i.label.chars().count()).max().unwrap_or(0);
+        let width = (longest as f32 * 8.2 + 52.0).clamp(min_w, max_w);
+        let vis_rows = self.items.len().min(max_rows) + usize::from(self.items.len() > max_rows);
+        let height = vis_rows as f32 * row_h + MENU_PADDING * 2.0;
+
+        self.row_height = row_h;
+        self.max_rows = max_rows;
+        self.width = width;
+        let max_scroll = self.items.len().saturating_sub(max_rows);
+        self.scroll = self.scroll.min(max_scroll);
+
+        self.origin = match self.anchor {
+            Some(((cx, cy), _)) => (
+                cx.min((wx - width - 8.0).max(4.0)).max(4.0),
+                cy.min((wy - height - 8.0).max(4.0)).max(4.0),
+            ),
+            None => {
+                if 420.0 + width <= wx && 64.0 + height <= wy {
+                    (420.0, 64.0)
+                } else {
+                    (
+                        ((wx - width) * 0.5).floor().max(4.0),
+                        ((wy - height) * 0.5).floor().max(4.0),
+                    )
+                }
+            }
+        };
     }
 
     /// Anchor a submenu at the previous menu's screen position when opened from a right-click menu.
     pub fn sub(ui: &UiState, fallback_tile: Option<GridPos>, items: Vec<MenuItem>) -> Self {
-        match ui.last_menu_anchor {
+        let mut menu = match ui.last_menu_anchor {
             Some((prev_tile, origin)) => Self::new(fallback_tile.or(prev_tile), Some((origin, ui.last_window)), items),
             None => Self::new(fallback_tile, None, items),
-        }
+        };
+        menu.apply_layout(ui.last_window, ui.touch_mode);
+        menu
     }
 
     pub fn visible(&self) -> std::ops::Range<usize> {
-        self.scroll..(self.scroll + MENU_MAX_ROWS).min(self.items.len())
+        self.scroll..(self.scroll + self.max_rows).min(self.items.len())
     }
 
     pub fn move_selection(&mut self, delta: i32) {
@@ -314,15 +375,15 @@ impl ContextMenu {
     }
 
     pub fn scroll_by(&mut self, delta: i32) {
-        let max = self.items.len().saturating_sub(MENU_MAX_ROWS) as i32;
+        let max = self.items.len().saturating_sub(self.max_rows) as i32;
         self.scroll = (self.scroll as i32 + delta).clamp(0, max) as usize;
     }
 
     fn reveal(&mut self, row: usize) {
         if row < self.scroll {
             self.scroll = row;
-        } else if row >= self.scroll + MENU_MAX_ROWS {
-            self.scroll = row + 1 - MENU_MAX_ROWS;
+        } else if row >= self.scroll + self.max_rows {
+            self.scroll = row + 1 - self.max_rows;
         }
     }
 }
@@ -334,32 +395,55 @@ pub fn menu_row_at(menu: &ContextMenu, point: (f32, f32)) -> Option<usize> {
     if lx < 0.0 || lx > menu.width - MENU_PADDING * 2.0 || ly < 0.0 {
         return None;
     }
-    let row = menu.scroll + (ly / MENU_ROW_HEIGHT) as usize;
+    let row = menu.scroll + (ly / menu.row_height.max(16.0)) as usize;
     menu.visible().contains(&row).then_some(row)
 }
 
 /// Whether a window-space point is inside the menu's box.
 pub fn menu_contains(menu: &ContextMenu, point: (f32, f32)) -> bool {
-    let rows = menu.visible().len() + usize::from(menu.items.len() > MENU_MAX_ROWS);
-    let height = rows as f32 * MENU_ROW_HEIGHT + MENU_PADDING * 2.0;
+    let rows = menu.visible().len() + usize::from(menu.items.len() > menu.max_rows);
+    let height = rows as f32 * menu.row_height.max(16.0) + MENU_PADDING * 2.0;
     let lx = point.0 - menu.origin.0;
     let ly = point.1 - menu.origin.1;
     lx >= 0.0 && ly >= 0.0 && lx <= menu.width && ly <= height
 }
 
+pub fn inventory_row_height(ui: &UiState) -> f32 {
+    if ui.touch_mode { INV_TOUCH_ROW_HEIGHT } else { INV_ROW_HEIGHT }
+}
+
+pub fn inventory_width_for_window(window: (f32, f32)) -> f32 {
+    INV_WIDTH.min((window.0 - 16.0).max(240.0))
+}
+
+pub fn inventory_page_capacity(window: (f32, f32), touch_mode: bool, overhead_rows: usize) -> usize {
+    let row_h = if touch_mode { INV_TOUCH_ROW_HEIGHT } else { INV_ROW_HEIGHT };
+    if window.1 >= 680.0 && !touch_mode {
+        return 26;
+    }
+    let total_rows = ((window.1 - INV_PADDING * 2.0 - 16.0) / row_h).floor().max(6.0) as usize;
+    total_rows.saturating_sub(overhead_rows).clamp(2, 26)
+}
+
 pub fn inventory_origin_for_rows(window: (f32, f32), row_count: usize) -> (f32, f32) {
-    let h = INV_PADDING * 2.0 + row_count as f32 * INV_ROW_HEIGHT;
-    (((window.0 - INV_WIDTH) * 0.5).floor().max(0.0), ((window.1 - h) * 0.5).floor().max(0.0))
+    inventory_origin_for_rows_with(window, row_count, inventory_width_for_window(window), INV_ROW_HEIGHT)
+}
+
+pub fn inventory_origin_for_rows_with(window: (f32, f32), row_count: usize, width: f32, row_h: f32) -> (f32, f32) {
+    let h = INV_PADDING * 2.0 + row_count as f32 * row_h;
+    (((window.0 - width) * 0.5).floor().max(4.0), ((window.1 - h) * 0.5).floor().max(4.0))
 }
 
 pub fn inventory_row_at(ui: &UiState, window: (f32, f32), point: (f32, f32)) -> Option<Entity> {
-    let (ox, oy) = inventory_origin_for_rows(window, ui.inventory_rows.len());
+    let width = inventory_width_for_window(window);
+    let row_h = inventory_row_height(ui);
+    let (ox, oy) = inventory_origin_for_rows_with(window, ui.inventory_rows.len(), width, row_h);
     let lx = point.0 - ox - INV_PADDING;
     let ly = point.1 - oy - INV_PADDING;
-    if lx < 0.0 || lx > INV_WIDTH - INV_PADDING * 2.0 || ly < 0.0 {
+    if lx < 0.0 || lx > width - INV_PADDING * 2.0 || ly < 0.0 {
         return None;
     }
-    ui.inventory_rows.get((ly / INV_ROW_HEIGHT) as usize).copied().flatten()
+    ui.inventory_rows.get((ly / row_h) as usize).copied().flatten()
 }
 
 #[derive(Debug)]
@@ -376,6 +460,9 @@ pub struct UiState {
     pub chronicles_tab: usize,
     pub feng_shui_overlay: bool,
     pub vi_keys: bool,
+    pub touch_mode: bool,
+    pub touch_tap_mode: u8,
+    pub pending_tap_goal: Option<GridPos>,
     pub victory_dismissed: bool,
     pub revision: u64,
     pub last_window: (f32, f32),
@@ -397,6 +484,9 @@ impl Default for UiState {
             chronicles_tab: 0,
             feng_shui_overlay: false,
             vi_keys: false,
+            touch_mode: false,
+            touch_tap_mode: 0,
+            pending_tap_goal: None,
             victory_dismissed: false,
             revision: 0,
             last_window: (1280.0, 720.0),
@@ -412,12 +502,16 @@ impl UiState {
         let last_window = self.last_window;
         let fs_overlay = self.feng_shui_overlay;
         let vi_keys = self.vi_keys;
+        let touch_mode = self.touch_mode;
+        let touch_tap_mode = self.touch_tap_mode;
         *self = Self {
             info,
             revision: next_rev,
             last_window,
             feng_shui_overlay: fs_overlay,
             vi_keys,
+            touch_mode,
+            touch_tap_mode,
             ..Default::default()
         };
     }

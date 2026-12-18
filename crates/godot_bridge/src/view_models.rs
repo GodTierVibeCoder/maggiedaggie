@@ -26,6 +26,22 @@ pub struct HudVm {
     pub hygiene: u8,
     pub hygiene_label: String,
     pub hotbar: Vec<String>,
+    #[serde(default)]
+    pub adjacent_npc_name: String,
+    #[serde(default)]
+    pub adjacent_object_name: String,
+    #[serde(default)]
+    pub ground_item_count: u32,
+    #[serde(default)]
+    pub stairs_label: String,
+    #[serde(default)]
+    pub can_cancel: bool,
+    #[serde(default)]
+    pub has_pending_tap: bool,
+    #[serde(default)]
+    pub pending_tap_x: i32,
+    #[serde(default)]
+    pub pending_tap_y: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

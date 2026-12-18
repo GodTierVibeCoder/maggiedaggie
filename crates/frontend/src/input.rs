@@ -796,9 +796,192 @@ impl Frontend {
             InputMode::Inventory | InputMode::Profile(_) | InputMode::Modal(_) => {}
         }
         self.sync_generation();
+        self.clamp_open_menu();
         self.record_turn_cues(prev_pos);
         if prev_ui != (self.ui.mode, self.ui.menu.is_some()) && self.audio_cues.is_empty() {
             self.audio_cues.push_back("ui_open");
+        }
+    }
+
+    pub fn set_touch_options(&mut self, touch_mode: bool, tap_mode: u8) {
+        self.ui.touch_mode = touch_mode;
+        self.ui.touch_tap_mode = tap_mode.min(3);
+        if tap_mode != 1 {
+            self.ui.pending_tap_goal = None;
+        }
+        self.clamp_open_menu();
+        self.ui.revision = self.ui.revision.saturating_add(1);
+    }
+
+    pub fn set_viewport_size(&mut self, vw: f32, vh: f32) {
+        let next = (vw.max(240.0), vh.max(220.0));
+        if (self.ui.last_window.0 - next.0).abs() > 0.5 || (self.ui.last_window.1 - next.1).abs() > 0.5 {
+            self.ui.last_window = next;
+            self.clamp_open_menu();
+        }
+    }
+
+    fn clamp_open_menu(&mut self) {
+        let window = self.ui.last_window;
+        let touch = self.ui.touch_mode;
+        if let Some(menu) = self.ui.menu.as_mut() {
+            menu.apply_layout(window, touch);
+            self.ui.last_menu_anchor = Some((menu.tile, menu.origin));
+        }
+    }
+
+    fn open_menu_at(&mut self, tile: Option<GridPos>, anchor: Option<((f32, f32), (f32, f32))>, items: Vec<crate::ui::MenuItem>) {
+        let mut menu = ContextMenu::new(tile, anchor, items);
+        menu.apply_layout(self.ui.last_window, self.ui.touch_mode);
+        self.ui.last_menu_anchor = Some((menu.tile, menu.origin));
+        self.ui.menu = Some(menu);
+        self.ui.revision = self.ui.revision.saturating_add(1);
+    }
+
+    fn has_interactable_prop(&self, tile: GridPos) -> bool {
+        self.game.sim.world().iter_entities().any(|er| {
+            er.get::<GridPos>() == Some(&tile)
+                && (er.contains::<sim_core::components::HarvestableNode>()
+                    || er.contains::<sim_core::components::PlacedFurniture>()
+                    || er.contains::<sim_core::components::PrisonDoor>())
+        })
+    }
+
+    fn find_adjacent_interactable_tile(&mut self) -> Option<(GridPos, bool, Option<sim_core::Entity>, Option<sim_core::Entity>)> {
+        let ppos = self.game.sim.player_pos()?;
+        let mut npc: Option<(i32, GridPos, sim_core::Entity)> = None;
+        for v in self.game.sim.entity_views() {
+            if v.visible && v.is_creature && !v.dead && !v.is_player && !v.hostile {
+                let d = ppos.chebyshev(v.pos);
+                if d == 1 {
+                    let sq = ppos.distance_sq(v.pos);
+                    if npc.is_none_or(|(best_sq, _, _)| sq < best_sq) {
+                        npc = Some((sq, v.pos, v.entity));
+                    }
+                }
+            }
+        }
+        if let Some((_, pos, ent)) = npc {
+            return Some((pos, true, Some(ent), None));
+        }
+        let mut best_harvest: Option<(i32, GridPos, sim_core::Entity)> = None;
+        let mut best_prop: Option<(i32, GridPos)> = None;
+        for er in self.game.sim.world().iter_entities() {
+            let Some(&pos) = er.get::<GridPos>() else { continue };
+            if ppos.chebyshev(pos) != 1 {
+                continue;
+            }
+            let sq = ppos.distance_sq(pos);
+            if er.contains::<sim_core::components::HarvestableNode>() {
+                if best_harvest.is_none_or(|(bsq, _, _)| sq < bsq) {
+                    best_harvest = Some((sq, pos, er.id()));
+                }
+            } else if (er.contains::<sim_core::components::PlacedFurniture>()
+                || er.contains::<sim_core::components::PrisonDoor>()
+                || er.contains::<sim_core::components::Corpse>())
+                && best_prop.is_none_or(|(bsq, _)| sq < bsq)
+            {
+                best_prop = Some((sq, pos));
+            }
+        }
+        if let Some((_, pos, ent)) = best_harvest {
+            return Some((pos, false, None, Some(ent)));
+        }
+        if let Some((_, pos)) = best_prop {
+            return Some((pos, false, None, None));
+        }
+        None
+    }
+
+    fn single_step_toward(&mut self, goal: GridPos) {
+        let Some(ppos) = self.game.sim.player_pos() else { return };
+        if ppos == goal {
+            return;
+        }
+        let next = self
+            .game
+            .sim
+            .tile_map()
+            .find_dry_preferred_path(ppos, goal, |_| false)
+            .and_then(|path| path.get(1).copied())
+            .or_else(|| {
+                Direction::ALL
+                    .iter()
+                    .map(|d| ppos.step(*d))
+                    .filter(|pos| self.game.sim.tile_map().is_walkable(*pos))
+                    .min_by_key(|pos| pos.distance_sq(goal))
+            });
+        if let Some(step_pos) = next
+            && let Some(dir) = Direction::from_delta(step_pos.x - ppos.x, step_pos.y - ppos.y)
+        {
+            execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
+        } else if let Some(dir) = Direction::toward(ppos, goal) {
+            execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
+        }
+    }
+
+    pub fn touch_context(&mut self) -> TouchContextSnapshot {
+        let ppos = self.game.sim.player_pos();
+        let mut adjacent_npc_name = String::new();
+        let mut adjacent_object_name = String::new();
+        let mut ground_item_count = 0u32;
+        let mut stairs_label = String::new();
+
+        if let Some(pos) = ppos {
+            ground_item_count = self.game.sim.items_at(pos).len() as u32;
+            if self.game.sim.in_overworld_map() {
+                stairs_label = "Enter Area".to_string();
+            } else {
+                match self.game.sim.tile_map().get(pos) {
+                    sim_core::Tile::StairsDown => stairs_label = "Descend".to_string(),
+                    sim_core::Tile::StairsUp => stairs_label = "Ascend".to_string(),
+                    _ => {}
+                }
+            }
+            if let Some((apos, is_npc, npc_ent, harvest_ent)) = self.find_adjacent_interactable_tile() {
+                if is_npc && let Some(ent) = npc_ent {
+                    adjacent_npc_name = self
+                        .game
+                        .sim
+                        .world()
+                        .get::<sim_core::components::DisplayName>(ent)
+                        .map_or_else(|| "Villager".to_string(), |d| d.0.clone());
+                } else if let Some(ent) = harvest_ent {
+                    adjacent_object_name = self
+                        .game
+                        .sim
+                        .world()
+                        .get::<sim_core::components::DisplayName>(ent)
+                        .map_or_else(|| "Harvest".to_string(), |d| d.0.clone());
+                } else {
+                    adjacent_object_name = self
+                        .game
+                        .sim
+                        .world()
+                        .iter_entities()
+                        .find(|er| {
+                            er.get::<GridPos>() == Some(&apos)
+                                && (er.contains::<sim_core::components::PlacedFurniture>()
+                                    || er.contains::<sim_core::components::PrisonDoor>()
+                                    || er.contains::<sim_core::components::Corpse>())
+                        })
+                        .and_then(|er| er.get::<sim_core::components::DisplayName>().map(|d| d.0.clone()))
+                        .unwrap_or_else(|| "Object".to_string());
+                }
+            }
+        }
+        let can_cancel = self.game.is_auto_running()
+            || self.ui.menu.is_some()
+            || self.ui.mode != InputMode::Normal
+            || self.ui.pending_tap_goal.is_some();
+
+        TouchContextSnapshot {
+            adjacent_npc_name,
+            adjacent_object_name,
+            ground_item_count,
+            stairs_label,
+            can_cancel,
+            pending_tap: self.ui.pending_tap_goal,
         }
     }
 
@@ -900,16 +1083,86 @@ impl Frontend {
                 self.ui.info = self.game.sim.describe_tile(tile);
                 self.ui.revision += 1;
             } else {
-                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::TravelTo(tile)));
+                let ppos = self.game.sim.player_pos();
+                if Some(tile) == ppos {
+                    self.ui.pending_tap_goal = None;
+                    let items = build_tile_menu(&mut self.game, tile);
+                    self.open_menu_at(Some(tile), Some((cursor, window)), items);
+                } else if let Some(p) = ppos
+                    && p.chebyshev(tile) == 1
+                {
+                    let blocking_creature = self
+                        .game
+                        .sim
+                        .entity_views()
+                        .into_iter()
+                        .find(|v| v.pos == tile && v.is_creature && !v.dead && !v.is_player && v.visible);
+                    if let Some(c) = blocking_creature {
+                        self.ui.pending_tap_goal = None;
+                        if c.hostile {
+                            if let Some(dir) = Direction::from_delta(tile.x - p.x, tile.y - p.y) {
+                                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
+                            }
+                        } else {
+                            let items = build_tile_menu(&mut self.game, tile);
+                            self.open_menu_at(Some(tile), Some((cursor, window)), items);
+                        }
+                    } else if (self.has_interactable_prop(tile) && !self.game.sim.tile_map().is_walkable(tile))
+                        || self.ui.touch_tap_mode == 3
+                    {
+                        self.ui.pending_tap_goal = None;
+                        let items = build_tile_menu(&mut self.game, tile);
+                        self.open_menu_at(Some(tile), Some((cursor, window)), items);
+                    } else {
+                        self.ui.pending_tap_goal = None;
+                        if self.game.sim.tile_map().is_walkable(tile) {
+                            if let Some(dir) = Direction::from_delta(tile.x - p.x, tile.y - p.y) {
+                                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
+                            } else {
+                                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::TravelTo(tile)));
+                            }
+                        } else {
+                            execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::TravelTo(tile)));
+                        }
+                    }
+                } else {
+                    match self.ui.touch_tap_mode {
+                        1 => {
+                            if self.ui.pending_tap_goal == Some(tile) {
+                                self.ui.pending_tap_goal = None;
+                                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::TravelTo(tile)));
+                            } else {
+                                self.ui.pending_tap_goal = Some(tile);
+                                self.ui.info = vec![format!(
+                                    "Tap [{},{}] again to walk there (or long-press for menu).",
+                                    tile.x, tile.y
+                                )];
+                                self.ui.revision = self.ui.revision.saturating_add(1);
+                            }
+                        }
+                        2 => {
+                            self.ui.pending_tap_goal = None;
+                            self.single_step_toward(tile);
+                        }
+                        3 => {
+                            self.ui.pending_tap_goal = None;
+                            let items = build_tile_menu(&mut self.game, tile);
+                            self.open_menu_at(Some(tile), Some((cursor, window)), items);
+                        }
+                        _ => {
+                            self.ui.pending_tap_goal = None;
+                            execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::TravelTo(tile)));
+                        }
+                    }
+                }
             }
         } else {
+            self.ui.pending_tap_goal = None;
             let items = build_tile_menu(&mut self.game, tile);
-            let menu = ContextMenu::new(Some(tile), Some((cursor, window)), items);
-            self.ui.last_menu_anchor = Some((menu.tile, menu.origin));
-            self.ui.menu = Some(menu);
-            self.ui.revision += 1;
+            self.open_menu_at(Some(tile), Some((cursor, window)), items);
         }
         self.sync_generation();
+        self.clamp_open_menu();
         self.record_turn_cues(prev_pos);
     }
 
@@ -1208,6 +1461,131 @@ impl Frontend {
                 self.ui.mode = InputMode::Normal;
                 execute(&mut self.game, &mut self.ui, MenuCommand::OpenArchitectMenu);
             }
+            "wait" => {
+                self.ui.mode = InputMode::Normal;
+                self.ui.menu = None;
+                self.ui.pending_tap_goal = None;
+                execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Wait));
+            }
+            "pickup" => {
+                self.ui.mode = InputMode::Normal;
+                self.ui.menu = None;
+                self.ui.pending_tap_goal = None;
+                pick_up_here(&mut self.game, &mut self.ui);
+            }
+            "own_tile_menu" => {
+                self.ui.pending_tap_goal = None;
+                if let Some(pos) = self.game.sim.player_pos() {
+                    if self.ui.menu.as_ref().is_some_and(|m| m.tile == Some(pos)) {
+                        self.ui.menu = None;
+                        self.ui.revision = self.ui.revision.saturating_add(1);
+                    } else {
+                        self.ui.mode = InputMode::Normal;
+                        let items = build_tile_menu(&mut self.game, pos);
+                        self.open_menu_at(Some(pos), None, items);
+                    }
+                }
+            }
+            "interact_nearest" => {
+                self.ui.mode = InputMode::Normal;
+                self.ui.menu = None;
+                self.ui.pending_tap_goal = None;
+                if let Some((apos, is_npc, npc_ent, harvest_ent)) = self.find_adjacent_interactable_tile() {
+                    if is_npc && let Some(ent) = npc_ent {
+                        let is_special = self.game.sim.world().get::<sim_core::components::CagedCaptive>(ent).is_some()
+                            || (self.game.sim.world().get::<sim_core::components::PrisonWarden>(ent).is_some()
+                                && self.game.sim.player().is_some_and(|p| sim_core::captivity::is_sealed(self.game.sim.world(), p)));
+                        if is_special {
+                            let items = build_tile_menu(&mut self.game, apos);
+                            self.open_menu_at(Some(apos), None, items);
+                        } else {
+                            execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Talk(ent)));
+                        }
+                    } else if let Some(ent) = harvest_ent {
+                        execute(&mut self.game, &mut self.ui, MenuCommand::HarvestNode(ent));
+                    } else {
+                        let items = build_tile_menu(&mut self.game, apos);
+                        self.open_menu_at(Some(apos), None, items);
+                    }
+                } else if let Some(pos) = self.game.sim.player_pos()
+                    && !self.game.sim.items_at(pos).is_empty()
+                {
+                    pick_up_here(&mut self.game, &mut self.ui);
+                } else if self.game.sim.in_overworld_map() {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::EnterLocalTile);
+                } else if let Some(pos) = self.game.sim.player_pos() {
+                    match self.game.sim.tile_map().get(pos) {
+                        sim_core::Tile::StairsDown => execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Descend)),
+                        sim_core::Tile::StairsUp => execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Ascend)),
+                        _ => {
+                            let items = build_tile_menu(&mut self.game, pos);
+                            self.open_menu_at(Some(pos), None, items);
+                        }
+                    }
+                }
+            }
+            "interact_menu" => {
+                self.ui.pending_tap_goal = None;
+                self.ui.mode = InputMode::Normal;
+                if let Some((apos, _, _, _)) = self.find_adjacent_interactable_tile() {
+                    let items = build_tile_menu(&mut self.game, apos);
+                    self.open_menu_at(Some(apos), None, items);
+                } else if let Some(pos) = self.game.sim.player_pos() {
+                    let items = build_tile_menu(&mut self.game, pos);
+                    self.open_menu_at(Some(pos), None, items);
+                }
+            }
+            "stairs_or_enter" => {
+                self.ui.mode = InputMode::Normal;
+                self.ui.menu = None;
+                self.ui.pending_tap_goal = None;
+                if self.game.sim.in_overworld_map() {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::EnterLocalTile);
+                } else if let Some(pos) = self.game.sim.player_pos() {
+                    match self.game.sim.tile_map().get(pos) {
+                        sim_core::Tile::StairsDown => execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Descend)),
+                        sim_core::Tile::StairsUp => execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Ascend)),
+                        _ => {}
+                    }
+                }
+            }
+            "cancel" => {
+                self.ui.pending_tap_goal = None;
+                if self.ui.menu.take().is_some() || self.ui.mode != InputMode::Normal || !self.ui.info.is_empty() {
+                    self.ui.mode = InputMode::Normal;
+                    self.ui.info.clear();
+                    self.ui.revision = self.ui.revision.saturating_add(1);
+                }
+            }
+            other if other.starts_with("move_dir:") => {
+                let coords: Vec<i32> = other
+                    .trim_start_matches("move_dir:")
+                    .split(',')
+                    .filter_map(|s| s.trim().parse::<i32>().ok())
+                    .collect();
+                if coords.len() == 2
+                    && let Some(dir) = Direction::from_delta(coords[0], coords[1])
+                {
+                    self.ui.pending_tap_goal = None;
+                    match self.ui.mode {
+                        InputMode::Look | InputMode::Targeting(_) => {
+                            let next = self.ui.look_cursor.step(dir);
+                            if self.game.sim.tile_map().in_bounds(next) {
+                                self.ui.look_cursor = next;
+                                if self.ui.mode == InputMode::Look {
+                                    self.ui.info = self.game.sim.describe_tile(next);
+                                }
+                                self.ui.revision = self.ui.revision.saturating_add(1);
+                            }
+                        }
+                        _ => {
+                            self.ui.mode = InputMode::Normal;
+                            self.ui.menu = None;
+                            execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Move(dir)));
+                        }
+                    }
+                }
+            }
             "profile_probe" => {
                 if let InputMode::Profile(who) = cur_mode
                     && self.game.sim.player() != Some(who)
@@ -1232,6 +1610,7 @@ impl Frontend {
             _ => {}
         }
         self.sync_generation();
+        self.clamp_open_menu();
         self.record_turn_cues(prev_pos);
     }
 
@@ -1239,9 +1618,20 @@ impl Frontend {
     pub fn reset_to_gameplay(&mut self) {
         self.ui.mode = InputMode::Normal;
         self.ui.menu = None;
+        self.ui.pending_tap_goal = None;
         self.sync_generation();
         self.ui.revision += 1;
     }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct TouchContextSnapshot {
+    pub adjacent_npc_name: String,
+    pub adjacent_object_name: String,
+    pub ground_item_count: u32,
+    pub stairs_label: String,
+    pub can_cancel: bool,
+    pub pending_tap: Option<GridPos>,
 }
 
 fn aimed_action(purpose: TargetPurpose, target: GridPos) -> Action {

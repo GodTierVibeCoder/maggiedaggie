@@ -8,6 +8,7 @@
 param(
     [string]$Repo = "GodTierVibeCoder/maggiedaggie",
     [string]$ItchTarget = "nubyll/xianlu",
+    [string]$Version = "0.5.11-alpha",
     [string]$RunId = "",
     [switch]$DownloadLatest,
     [switch]$ButlerPush
@@ -49,10 +50,11 @@ foreach ($c in $channels) {
             if (-not (Get-Command butler -ErrorAction SilentlyContinue)) {
                 throw "butler CLI not found on PATH; install itch.io butler or upload via the itch.io web dashboard."
             }
-            & butler push $full "${ItchTarget}:$($c.channel)"
+            & butler push $full "${ItchTarget}:$($c.channel)" --userversion $Version
             if ($LASTEXITCODE -ne 0) { throw "butler push failed for $($c.channel)" }
         }
     } else {
         Write-Host ("  [MISS ] {0,-18} -> expected {1}" -f $c.name, $full)
     }
 }
+Write-Host "`nReady-to-post itch.io Devlog ($Version) -> $(Join-Path $root 'docs\ITCH_DEVLOG_LATEST.md')"

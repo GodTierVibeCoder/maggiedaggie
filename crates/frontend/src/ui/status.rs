@@ -145,12 +145,26 @@ pub fn refresh_inventory_cache(game: &mut Game, ui: &mut UiState, window: (f32, 
     let header = roles.ui_highlight.0;
     let dim = roles.ui_text_dim.0;
 
+    let compact_inv = window.1 < 520.0;
+    let empty_slot_names: Vec<&str> = inv
+        .equipped
+        .iter()
+        .filter(|s| s.item.is_none())
+        .map(|s| s.part_name.as_str())
+        .collect();
+    let empty_overhead = if compact_inv {
+        usize::from(!empty_slot_names.is_empty())
+    } else {
+        empty_slot_names.len()
+    };
+    let overhead_rows = empty_overhead + usize::from(!compact_inv) + 3 + usize::from(inv.carried.is_empty());
+    let per_page = inventory_page_capacity(window, ui.touch_mode, overhead_rows);
     let total = inv.equipped.iter().filter(|s| s.item.is_some()).count() + inv.carried.len();
-    let pages = total.div_ceil(26).max(1);
+    let pages = total.div_ceil(per_page).max(1);
     let page = ui.inventory_page.min(pages - 1);
     ui.inventory_page = page;
     ui.inventory_pages = pages;
-    let on_page = |index: usize| index / 26 == page;
+    let on_page = |index: usize| index / per_page == page;
     let mut rows: Vec<(String, Option<Entity>, bool, Option<u8>)> = Vec::new();
     let mut letters: Vec<Entity> = Vec::new();
     let mut index = 0usize;
@@ -158,8 +172,9 @@ pub fn refresh_inventory_cache(game: &mut Game, ui: &mut UiState, window: (f32, 
         let i = index;
         index += 1;
         on_page(i).then(|| {
+            let page_slot = i % per_page;
             letters.push(item);
-            (b'a' + (i % 26) as u8) as char
+            (b'a' + (page_slot % 26) as u8) as char
         })
     };
     let page_note = if pages > 1 { format!("   page {}/{} (PgUp/PgDn)", page + 1, pages) } else { String::new() };
@@ -176,11 +191,16 @@ pub fn refresh_inventory_cache(game: &mut Game, ui: &mut UiState, window: (f32, 
                     ));
                 }
             }
-            None if page == 0 => rows.push((format!("   {}: -", slot.part_name), None, false, None)),
+            None if page == 0 && !compact_inv => rows.push((format!("   {}: -", slot.part_name), None, false, None)),
             None => {}
         }
     }
-    rows.push((String::new(), None, false, None));
+    if compact_inv && !empty_slot_names.is_empty() {
+        rows.push((format!("   Empty: {}", empty_slot_names.join(", ")), None, false, None));
+    }
+    if !compact_inv {
+        rows.push((String::new(), None, false, None));
+    }
     let pouch_str = game
         .sim
         .wallet(player)
@@ -203,7 +223,9 @@ pub fn refresh_inventory_cache(game: &mut Game, ui: &mut UiState, window: (f32, 
     ui.inventory_letters = letters;
     ui.inventory_rows = rows.iter().map(|(_, item, _, _)| *item).collect();
 
-    let (x, y) = inventory_origin_for_rows(window, rows.len());
+    let inv_width = inventory_width_for_window(window);
+    let inv_row_h = inventory_row_height(ui);
+    let (x, y) = inventory_origin_for_rows_with(window, rows.len(), inv_width, inv_row_h);
     let snapshot_rows = rows
         .into_iter()
         .map(|(label, item, is_header, name_slot)| {
@@ -217,7 +239,7 @@ pub fn refresh_inventory_cache(game: &mut Game, ui: &mut UiState, window: (f32, 
             (label, color)
         })
         .collect();
-    Some(InventorySnapshot { x, y, width: INV_WIDTH, row_height: INV_ROW_HEIGHT, padding: INV_PADDING, rows: snapshot_rows })
+    Some(InventorySnapshot { x, y, width: inv_width, row_height: inv_row_h, padding: INV_PADDING, rows: snapshot_rows })
 }
 
 fn stat_suffix(item: &sim_core::ItemView) -> String {

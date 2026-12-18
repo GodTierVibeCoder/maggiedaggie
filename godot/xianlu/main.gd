@@ -48,6 +48,23 @@ var held_dir_key := -1
 var hold_timer := 0.0
 var repeat_timer := 0.0
 var auto_step_timer := 0.0
+var _expand_drawer_arg := false
+
+var held_dpad_cmd := ""
+var dpad_hold_timer := 0.0
+var dpad_repeat_timer := 0.0
+
+var touch_points := {}
+var _touch_start_pos := Vector2.ZERO
+var _touch_start_ms := 0
+var _touch_panning := false
+var _touch_menu_scroll := false
+var _menu_scroll_accum := 0.0
+var _touch_pinching := false
+var _pinch_prev_dist := 0.0
+var _pinch_max_delta := 0.0
+var _long_press_fired := false
+var _last_touch_ms := -1000
 
 
 func _ready() -> void:
@@ -64,6 +81,9 @@ func _ready() -> void:
 	var tut_chapter_arg := 0
 	var compendium_tab_arg := -1
 	var compendium_query_arg := ""
+	var touch_hud_arg := false
+	var ui_scale_arg := 0
+	var win_size_arg := ""
 
 	var args := OS.get_cmdline_user_args()
 	var idx := 0
@@ -123,7 +143,22 @@ func _ready() -> void:
 			compendium_tab_arg = clampi(int(args[idx]), 0, 6)
 		elif arg.begins_with("--compendium-query="):
 			compendium_query_arg = arg.trim_prefix("--compendium-query=")
+		elif arg == "--touch-hud":
+			touch_hud_arg = true
+		elif arg == "--expand-drawer":
+			_expand_drawer_arg = true
+		elif arg.begins_with("--ui-scale="):
+			ui_scale_arg = clampi(int(arg.trim_prefix("--ui-scale=")), 100, 200)
+		elif arg.begins_with("--window-size="):
+			win_size_arg = arg.trim_prefix("--window-size=")
 		idx += 1
+
+	if win_size_arg.contains("x"):
+		var wh := win_size_arg.split("x")
+		if wh.size() == 2:
+			var ww := clampi(int(wh[0]), 480, 3840)
+			var hh := clampi(int(wh[1]), 320, 2160)
+			DisplayServer.window_set_size(Vector2i(ww, hh))
 
 	if mods_dir == "":
 		var res_root := ProjectSettings.globalize_path("res://")
@@ -140,12 +175,20 @@ func _ready() -> void:
 			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://mods"))
 			mods_dir = ProjectSettings.globalize_path("user://mods")
 
+	if OS.has_feature("android"):
+		_sync_android_external_mods(mods_dir)
+
 	theme = UiThemeScript.new()
 	settings_ui = $UiLayer/SettingsModal
 	settings_ui.load_from_disk()
-	theme.font_scale_idx = clampi(int(settings_ui.settings.font_scale), 0, 2)
+	if touch_hud_arg:
+		settings_ui.force_touch_hud = true
+	if ui_scale_arg >= 100:
+		settings_ui.override_ui_scale_pct = ui_scale_arg
+	theme.font_scale_idx = clampi(int(settings_ui.settings.font_scale), 0, 3)
 
 	_build_scene_modules()
+	get_viewport().size_changed.connect(_on_viewport_resized)
 	_apply_settings(false, true)
 
 	sim = XianluSim.new()
@@ -171,6 +214,15 @@ func _ready() -> void:
 		_show_title_screen()
 		title_char_ui.set_startup_error("Startup error: %s" % preload_err)
 		return
+
+	settings_ui.set_mod_callbacks(
+		_import_mod_file,
+		_paste_mod_toml,
+		_reload_user_mods,
+		"%s\nMods folder: %s" % [sim.list_user_mods_summary(mods_dir), mods_dir]
+	)
+	sim.set_touch_options(settings_ui.is_touch_hud_active(), settings_ui.effective_touch_tap_mode())
+	_on_viewport_resized()
 
 	title_char_ui.populate_options()
 	title_char_ui.char_world_seed = maxi(1, abs(seed))
@@ -244,6 +296,11 @@ func _build_scene_modules() -> void:
 		"close_modal": func() -> void: status_ui.close_modal(screen_mode == ScreenMode.PLAYING),
 		"mark_tutorial_completed": func(ch: int) -> void: settings_ui.mark_tutorial_completed(ch),
 		"open_tutorials": _open_tutorial_academy,
+		"dpad_hold_start": _on_dpad_hold_start,
+		"dpad_hold_end": _on_dpad_hold_end,
+		"center_camera": func() -> void:
+			map_renderer.reset_camera_pan()
+			status_ui.set_camera_panned(false),
 	})
 
 	title_char_ui = $UiLayer/TitleCharScreen
@@ -271,9 +328,19 @@ func _build_scene_modules() -> void:
 	ui_layer.move_child(settings_ui, -1)
 
 
+func _on_viewport_resized() -> void:
+	var vp := get_viewport_rect().size
+	if settings_ui != null:
+		settings_ui.apply_layout(vp)
+	if title_char_ui != null:
+		title_char_ui.apply_layout(vp)
+	if status_ui != null:
+		status_ui.apply_layout(vp)
+
+
 func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
 	var s: Dictionary = settings_ui.settings
-	if screenshot_path == "":
+	if screenshot_path == "" and not OS.has_feature("android") and not OS.has_feature("ios"):
 		var mode := DisplayServer.WINDOW_MODE_WINDOWED
 		match int(s.window_mode):
 			1: mode = DisplayServer.WINDOW_MODE_MAXIMIZED
@@ -281,19 +348,31 @@ func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
 		if DisplayServer.window_get_mode() != mode:
 			DisplayServer.window_set_mode(mode)
 
+	var scale_pct: int = settings_ui.effective_ui_scale_pct()
+	get_tree().root.content_scale_factor = float(scale_pct) / 100.0
+
+	var touch_on: bool = settings_ui.is_touch_hud_active()
+	var hide_keys: bool = settings_ui.effective_hide_keybinds()
+	var collapsed_pref: bool = settings_ui.effective_toolbar_collapsed()
+
 	settings_ui.sync_controls()
-	theme.font_scale_idx = clampi(int(s.font_scale), 0, 2)
+	theme.font_scale_idx = clampi(int(s.font_scale), 0, 3)
+	theme.hide_keybind_labels = hide_keys
 	if sfx != null:
 		sfx.set_volume_level(int(s.sfx_volume), screenshot_path != "")
 	map_renderer.show_health_bars = bool(s.show_health_bars)
 	if update_zoom:
 		map_renderer.set_zoom_index(int(s.default_zoom_idx), false)
 	if status_ui != null:
-		status_ui.set_toolbar_visible(bool(s.show_toolbar))
+		status_ui.configure_mobile_ui(touch_on, hide_keys, collapsed_pref, bool(s.show_toolbar), _expand_drawer_arg)
+		_expand_drawer_arg = false
 		if not bool(s.show_hover_tooltip):
 			status_ui.set_hover_text("")
 	if sim != null:
 		sim.set_vi_keys(bool(s.get("vi_keys", false)))
+		sim.set_touch_options(touch_on, settings_ui.effective_touch_tap_mode())
+
+	_on_viewport_resized()
 
 	if reapply_visuals:
 		drawn_ui_revision = -1
@@ -417,6 +496,110 @@ func _import_save_backup() -> String:
 	return msg
 
 
+func _sync_android_external_mods(target_mods_dir: String) -> void:
+	var readme := "Xianlu External Mods Guide (.toml)\nPlace folders like <mod_id>/mod.toml + items.toml here, or use Settings -> Import .toml File / Paste Mod TOML inside Xianlu!\n\nExample mod.toml:\nid = \"my_mod\"\nname = \"My Custom Mod\"\nversion = \"0.1.0\"\nauthor = \"Cultivator\"\ndependencies = [\"core\"]\n"
+	DirAccess.make_dir_recursive_absolute(target_mods_dir)
+	var rf := FileAccess.open(target_mods_dir.path_join("README_MODS.txt"), FileAccess.WRITE)
+	if rf != null:
+		rf.store_string(readme)
+		rf.close()
+	var ext_root := "/storage/emulated/0/Android/data/com.nubyll.xianlu/files/mods"
+	if not DirAccess.dir_exists_absolute(ext_root):
+		DirAccess.make_dir_recursive_absolute(ext_root)
+	if DirAccess.dir_exists_absolute(ext_root):
+		var erf := FileAccess.open(ext_root.path_join("README_MODS.txt"), FileAccess.WRITE)
+		if erf != null:
+			erf.store_string(readme)
+			erf.close()
+		var d := DirAccess.open(ext_root)
+		if d != null:
+			d.list_dir_begin()
+			var sub := d.get_next()
+			while sub != "":
+				if d.current_is_dir() and not sub.begins_with(".") and sub != "core":
+					_copy_mod_tree(ext_root.path_join(sub), target_mods_dir.path_join(sub))
+				sub = d.get_next()
+			d.list_dir_end()
+
+
+func _copy_mod_tree(src: String, dst: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dst)
+	var d := DirAccess.open(src)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var entry := d.get_next()
+	while entry != "":
+		if not entry.begins_with("."):
+			var sp := src.path_join(entry)
+			var dp := dst.path_join(entry)
+			if d.current_is_dir():
+				_copy_mod_tree(sp, dp)
+			elif entry.ends_with(".toml") or entry.ends_with(".png"):
+				var f_in := FileAccess.open(sp, FileAccess.READ)
+				if f_in != null:
+					var data := f_in.get_buffer(f_in.get_length())
+					f_in.close()
+					var f_out := FileAccess.open(dp, FileAccess.WRITE)
+					if f_out != null:
+						f_out.store_buffer(data)
+						f_out.close()
+		entry = d.get_next()
+	d.list_dir_end()
+
+
+func _import_mod_file(file_path: String) -> String:
+	if sim == null:
+		return "Simulation not ready."
+	var f := FileAccess.open(file_path, FileAccess.READ)
+	if f == null:
+		return "Could not read file: %s" % file_path
+	var text := f.get_as_text()
+	f.close()
+	var res: Dictionary = sim.install_user_mod_toml(mods_dir, file_path.get_file(), text)
+	_refresh_title_if_idle()
+	return str(res.get("message", "Mod import finished."))
+
+
+func _paste_mod_toml() -> String:
+	if sim == null:
+		return "Simulation not ready."
+	var clip := DisplayServer.clipboard_get().strip_edges()
+	if clip == "":
+		return "Clipboard is empty — copy a Xianlu .toml mod first."
+	var res: Dictionary = sim.install_user_mod_toml(mods_dir, "clipboard_mod.toml", clip)
+	_refresh_title_if_idle()
+	return str(res.get("message", "Mod import finished."))
+
+
+func _reload_user_mods() -> String:
+	if sim == null:
+		return "Simulation not ready."
+	if OS.has_feature("android"):
+		_sync_android_external_mods(mods_dir)
+	var res: Dictionary = sim.reload_mods(mods_dir)
+	_refresh_title_if_idle()
+	return "%s\nMods folder: %s" % [str(res.get("message", "")), mods_dir]
+
+
+func _refresh_title_if_idle() -> void:
+	if screen_mode == ScreenMode.TITLE and title_char_ui != null:
+		title_char_ui.show_title()
+
+
+func _on_dpad_hold_start(dir_cmd: String) -> void:
+	held_dpad_cmd = dir_cmd
+	dpad_hold_timer = 0.0
+	dpad_repeat_timer = 0.0
+	_on_toolbar_action(dir_cmd)
+
+
+func _on_dpad_hold_end() -> void:
+	held_dpad_cmd = ""
+	dpad_hold_timer = 0.0
+	dpad_repeat_timer = 0.0
+
+
 func _on_toolbar_action(action: String) -> void:
 	if action == "settings":
 		_open_settings()
@@ -455,6 +638,8 @@ func _refresh() -> void:
 
 	status_ui.refresh_gameplay(get_viewport_rect().size)
 	map_renderer.tutorial_target = status_ui.get_tutorial_target()
+	map_renderer.pending_tap_tile = status_ui.get_pending_tap()
+	status_ui.set_camera_panned(map_renderer.camera_pan_offset.length() > 24.0)
 	map_renderer.update_cursor_and_redraw(sim_changed)
 
 
@@ -478,6 +663,36 @@ func _process(delta: float) -> void:
 			hold_timer = 0.0
 			repeat_timer = 0.0
 
+		if held_dpad_cmd != "" and not settings_ui.panel.visible:
+			dpad_hold_timer += delta
+			if dpad_hold_timer >= REPEAT_DELAY:
+				dpad_repeat_timer += delta
+				if dpad_repeat_timer >= interval:
+					dpad_repeat_timer = 0.0
+					_on_toolbar_action(held_dpad_cmd)
+
+		if touch_points.size() == 1 and not _touch_panning and not _touch_pinching and not _touch_menu_scroll and not _long_press_fired:
+			var held_ms := Time.get_ticks_msec() - _touch_start_ms
+			var lp_tile: Vector2i = map_renderer.world_tile_at_screen(_touch_start_pos)
+			if held_ms >= 120 and held_ms < 350 and not status_ui.menu_panel.visible and not status_ui.inv_panel.visible:
+				map_renderer.long_press_preview = {
+					"active": true,
+					"x": lp_tile.x,
+					"y": lp_tile.y,
+					"progress": float(held_ms - 120) / 230.0,
+				}
+			elif held_ms >= 350:
+				_long_press_fired = true
+				map_renderer.long_press_preview = {}
+				var vp_lp := get_viewport_rect().size
+				sim.mouse_click(false, _touch_start_pos.x, _touch_start_pos.y, lp_tile.x, lp_tile.y, vp_lp.x, vp_lp.y)
+				if OS.has_feature("android") or OS.has_feature("ios"):
+					Input.vibrate_handheld(18)
+				_refresh()
+		else:
+			if not map_renderer.long_press_preview.is_empty():
+				map_renderer.long_press_preview = {}
+
 		if not settings_ui.panel.visible and not sim.blocks_movement_repeat() and sim.is_auto_running():
 			var auto_int: float = settings_ui.auto_step_interval()
 			auto_step_timer += delta
@@ -497,6 +712,11 @@ func _process(delta: float) -> void:
 
 	if screenshot_path != "":
 		frames += 1
+		if frames == 2:
+			_on_viewport_resized()
+			if screen_mode == ScreenMode.PLAYING:
+				drawn_ui_revision = -1
+				_refresh()
 		if frames == 20:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(screenshot_path)
@@ -535,7 +755,91 @@ func _unhandled_input(event: InputEvent) -> void:
 	if sim == null:
 		return
 	var vp := get_viewport().get_visible_rect().size
+	if event is InputEventMagnifyGesture:
+		map_renderer.set_zoom_continuous(map_renderer.camera.zoom.x * event.factor)
+		return
+	if event is InputEventPanGesture:
+		map_renderer.pan_camera_screen_delta(-event.delta * 16.0)
+		status_ui.set_camera_panned(map_renderer.camera_pan_offset.length() > 24.0)
+		return
+	if event is InputEventScreenTouch:
+		_last_touch_ms = Time.get_ticks_msec()
+		if event.pressed:
+			touch_points[event.index] = event.position
+			if touch_points.size() == 1:
+				_touch_start_pos = event.position
+				_touch_start_ms = _last_touch_ms
+				_touch_panning = false
+				_touch_menu_scroll = status_ui.menu_panel.visible and status_ui.menu_panel.get_global_rect().has_point(event.position)
+				_menu_scroll_accum = 0.0
+				_touch_pinching = false
+				_long_press_fired = false
+			elif touch_points.size() == 2:
+				var keys_arr := touch_points.keys()
+				var p0: Vector2 = touch_points[keys_arr[0]]
+				var p1: Vector2 = touch_points[keys_arr[1]]
+				_pinch_prev_dist = p0.distance_to(p1)
+				_pinch_max_delta = 0.0
+				_touch_pinching = true
+				_touch_panning = false
+				_long_press_fired = false
+				map_renderer.long_press_preview = {}
+		else:
+			if _touch_pinching and touch_points.size() == 2:
+				var keys_r := touch_points.keys()
+				var rp0: Vector2 = touch_points[keys_r[0]]
+				var rp1: Vector2 = touch_points[keys_r[1]]
+				var mid := (rp0 + rp1) * 0.5
+				var held_two := _last_touch_ms - _touch_start_ms
+				if _pinch_max_delta < 18.0 and held_two < 280:
+					var mt: Vector2i = map_renderer.world_tile_at_screen(mid)
+					sim.mouse_click(false, mid.x, mid.y, mt.x, mt.y, vp.x, vp.y)
+					_refresh()
+			elif touch_points.size() == 1 and not _touch_panning and not _touch_pinching and not _touch_menu_scroll and not _long_press_fired:
+				var tap_tile: Vector2i = map_renderer.world_tile_at_screen(event.position)
+				sim.mouse_click(true, event.position.x, event.position.y, tap_tile.x, tap_tile.y, vp.x, vp.y)
+				_refresh()
+			elif _touch_menu_scroll and touch_points.size() == 1 and absf(_menu_scroll_accum) < 12.0:
+				var tap_mt: Vector2i = map_renderer.world_tile_at_screen(event.position)
+				sim.mouse_click(true, event.position.x, event.position.y, tap_mt.x, tap_mt.y, vp.x, vp.y)
+				_refresh()
+			touch_points.erase(event.index)
+			map_renderer.long_press_preview = {}
+			if touch_points.is_empty():
+				_touch_panning = false
+				_touch_menu_scroll = false
+				_touch_pinching = false
+		return
+	if event is InputEventScreenDrag:
+		_last_touch_ms = Time.get_ticks_msec()
+		touch_points[event.index] = event.position
+		if touch_points.size() >= 2:
+			var dkeys := touch_points.keys()
+			var dp0: Vector2 = touch_points[dkeys[0]]
+			var dp1: Vector2 = touch_points[dkeys[1]]
+			var new_dist := dp0.distance_to(dp1)
+			if _pinch_prev_dist > 12.0 and new_dist > 12.0:
+				_pinch_max_delta += absf(new_dist - _pinch_prev_dist)
+				map_renderer.set_zoom_continuous(map_renderer.camera.zoom.x * (new_dist / _pinch_prev_dist))
+			_pinch_prev_dist = new_dist
+			_touch_pinching = true
+		elif touch_points.size() == 1 and not _touch_pinching:
+			if _touch_menu_scroll:
+				_menu_scroll_accum += event.relative.y
+				if absf(_menu_scroll_accum) >= 24.0:
+					var steps := int(_menu_scroll_accum / 24.0)
+					_menu_scroll_accum -= float(steps) * 24.0
+					sim.mouse_wheel(float(steps), event.position.x, event.position.y)
+					_refresh()
+			elif _touch_panning or event.position.distance_to(_touch_start_pos) > 14.0:
+				_touch_panning = true
+				map_renderer.long_press_preview = {}
+				map_renderer.pan_camera_screen_delta(event.relative)
+				status_ui.set_camera_panned(map_renderer.camera_pan_offset.length() > 24.0)
+		return
 	if event is InputEventMouseMotion:
+		if Time.get_ticks_msec() - _last_touch_ms < 250:
+			return
 		var m := get_viewport().get_mouse_position()
 		var t: Vector2i = map_renderer.world_tile_under_mouse()
 		sim.mouse_move(m.x, m.y, t.x, t.y)
@@ -544,6 +848,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			status_ui.set_hover_text(sim.hover_summary(t.x, t.y))
 		return
 	if event is InputEventMouseButton and event.pressed:
+		if Time.get_ticks_msec() - _last_touch_ms < 250:
+			return
 		var m := get_viewport().get_mouse_position()
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			if not sim.mouse_wheel(1.0, m.x, m.y):

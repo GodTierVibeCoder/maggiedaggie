@@ -1,11 +1,31 @@
 extends RefCounted
 ## Shared 32-color biome palette theme & Sleek Jade-Lacquer obsidian/gold UI components.
 
-const FONT_SCALES := [0.9, 1.0, 1.15]
+const FONT_SCALES := [0.9, 1.0, 1.15, 1.30]
+const KEYBIND_SUFFIXES := [
+	" (? / F1)", " (?/F1)", " (Shift+F)", " (Esc)", " (Tab)",
+	" (F1)", " (F2)", " (F3)", " (F5)", " (F6)", " (F7)", " (F8)", " (F9)",
+	" (?)", " (i)", " (v)", " (m)", " (r)", " (f)", " (t)", " (j)",
+	" (M)", " (I)", " (B)", " (L)", " (W)", " (N)", " (P)", " (E)", " (U)", " (])",
+]
 
 var palette := PackedColorArray()
 var roles := {}
 var font_scale_idx := 1
+var hide_keybind_labels := false
+
+
+func strip_keybind(caption: String) -> String:
+	if not hide_keybind_labels:
+		return caption
+	var out := caption
+	for sfx in KEYBIND_SUFFIXES:
+		if out.ends_with(sfx):
+			out = out.substr(0, out.length() - sfx.length())
+			break
+	if out.begins_with("[") and out.ends_with(" --"):
+		return "--"
+	return out
 
 
 func slot_color(slot: int) -> Color:

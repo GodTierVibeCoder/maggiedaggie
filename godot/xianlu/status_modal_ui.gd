@@ -33,8 +33,34 @@ var log_rich: RichTextLabel
 var hotbar_panel: PanelContainer
 var hotbar_box: HBoxContainer
 var hotbar_btns: Array[Button] = []
+var pinned_quick_btns: Array[Dictionary] = []
+var drawer_toggle_btn: Button
+var toolbar_scroll: ScrollContainer
 var toolbar_box: HFlowContainer
 var toolbar_buttons: Array[Dictionary] = []
+
+var touch_hud_container: HBoxContainer
+var touch_dpad_panel: PanelContainer
+var touch_dpad_btns: Array[Button] = []
+var touch_actions_panel: PanelContainer
+var touch_actions_grid: GridContainer
+var touch_btn_talk: Button
+var touch_btn_npc_menu: Button
+var touch_btn_pickup: Button
+var touch_btn_stairs: Button
+var touch_btn_here: Button
+var touch_btn_center: Button
+var touch_btn_cancel: Button
+var touch_btn_log: Button
+
+var touch_hud_active := false
+var hide_keybinds := false
+var _show_toolbar_pref := true
+var _drawer_collapsed_pref := false
+var drawer_expanded := true
+var compact_log_expanded := false
+var _is_compact_vp := false
+var _camera_panned := false
 
 var menu_panel: PanelContainer
 var menu_box: VBoxContainer
@@ -106,6 +132,7 @@ var tut_comp_btn: Button
 var tut_continue_btn: Button
 var tut_academy_btn: Button
 var _last_tut_target := {}
+var _last_pending_tap := {}
 var _pulsed_hud_action := ""
 var _pulse_time := 0.0
 
@@ -280,9 +307,14 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	hvbox.add_theme_constant_override("separation", 4)
 	hotbar_panel.add_child(hvbox)
 
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 4)
+	hvbox.add_child(top_row)
+
 	hotbar_box = HBoxContainer.new()
+	hotbar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hotbar_box.add_theme_constant_override("separation", 4)
-	hvbox.add_child(hotbar_box)
+	top_row.add_child(hotbar_box)
 	for slot_i in 8:
 		var kidx := slot_i
 		var hb: Button = theme.make_button("[%d] --" % (slot_i + 1), 11, slot_i == 0)
@@ -295,48 +327,196 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		hotbar_box.add_child(hb)
 		hotbar_btns.append(hb)
 
+	var quick_defs := [
+		["Inv (i)", "Inv", "inventory"],
+		["Status (f)", "Status", "profile"],
+		["Craft (r)", "Craft", "crafting"],
+		["Quests (j)", "Quests", "quests"],
+	]
+	for qd in quick_defs:
+		var qfull := str(qd[0])
+		var qshort := str(qd[1])
+		var qact := str(qd[2])
+		var qb: Button = theme.make_button(qfull, 11, false)
+		qb.focus_mode = Control.FOCUS_NONE
+		qb.visible = false
+		qb.pressed.connect(func() -> void:
+			_callbacks.toolbar_action.call(qact)
+		)
+		top_row.add_child(qb)
+		pinned_quick_btns.append({"btn": qb, "full": qfull, "short": qshort, "action": qact})
+
+	drawer_toggle_btn = theme.make_button("▾ Hide", 11, true)
+	drawer_toggle_btn.focus_mode = Control.FOCUS_NONE
+	drawer_toggle_btn.pressed.connect(func() -> void:
+		drawer_expanded = not drawer_expanded
+		apply_layout(get_viewport_rect().size)
+	)
+	top_row.add_child(drawer_toggle_btn)
+
+	toolbar_scroll = ScrollContainer.new()
+	toolbar_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	toolbar_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hvbox.add_child(toolbar_scroll)
+
 	toolbar_box = HFlowContainer.new()
+	toolbar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toolbar_box.add_theme_constant_override("h_separation", 4)
-	toolbar_box.add_theme_constant_override("v_separation", 3)
-	hvbox.add_child(toolbar_box)
+	toolbar_box.add_theme_constant_override("v_separation", 4)
+	toolbar_scroll.add_child(toolbar_box)
 	var defs := [
-		["Inv (i)", "inventory", false],
-		["Cult (v)", "cultivation", false],
-		["Med (m)", "meditate", false],
-		["Craft (r)", "crafting", false],
-		["Status (f)", "profile", false],
-		["Clan (t)", "family", false],
-		["Map (Tab)", "overworld", false],
-		["Atlas (M)", "world_atlas", true],
-		["Sect (F6)", "sect", false],
-		["Quests (j)", "quests", false],
-		["Empire (I)", "empire", false],
-		["Paths (B)", "body_soul", false],
-		["Scrolls (L)", "leaderboards", false],
-		["Wars (W)", "diplomacy", false],
-		["Fabao (N)", "natal", false],
-		["Arts (P)", "physician", false],
-		["World (E)", "phenomena", false],
-		["Heaven (U)", "celestial", true],
-		["Court (])", "court", false],
-		["Logs (F7)", "chronicles", false],
-		["Rivals (F8)", "nemeses", false],
-		["FengShui (Shift+F)", "feng_shui_overlay", true],
-		["Arch (F9)", "architect", false],
-		["Help (?)", "controls", true],
-		["Save (F2)", "save", false],
-		["Cfg", "settings", false],
-		["Title", "title", false],
+		["Inv (i)", "Inv", "inventory", false],
+		["Cult (v)", "Cult", "cultivation", false],
+		["Med (m)", "Med", "meditate", false],
+		["Craft (r)", "Craft", "crafting", false],
+		["Status (f)", "Status", "profile", false],
+		["Clan (t)", "Clan", "family", false],
+		["Map (Tab)", "Map", "overworld", false],
+		["Atlas (M)", "Atlas", "world_atlas", true],
+		["Sect (F6)", "Sect", "sect", false],
+		["Quests (j)", "Quests", "quests", false],
+		["Empire (I)", "Empire", "empire", false],
+		["Paths (B)", "Paths", "body_soul", false],
+		["Scrolls (L)", "Scrolls", "leaderboards", false],
+		["Wars (W)", "Wars", "diplomacy", false],
+		["Fabao (N)", "Fabao", "natal", false],
+		["Arts (P)", "Arts", "physician", false],
+		["World (E)", "World", "phenomena", false],
+		["Heaven (U)", "Heaven", "celestial", true],
+		["Court (])", "Court", "court", false],
+		["Logs (F7)", "Logs", "chronicles", false],
+		["Rivals (F8)", "Rivals", "nemeses", false],
+		["FengShui (Shift+F)", "FengShui", "feng_shui_overlay", true],
+		["Arch (F9)", "Arch", "architect", false],
+		["Help (?)", "Help", "controls", true],
+		["Save (F2)", "Save", "save", false],
+		["Cfg", "Settings", "settings", false],
+		["Title", "Title", "title", false],
 	]
 	for item in defs:
 		var lbl := str(item[0])
-		var act := str(item[1])
-		var accent := bool(item[2])
+		var short_lbl := str(item[1])
+		var act := str(item[2])
+		var accent := bool(item[3])
 		var btn: Button = theme.make_button(lbl, 11, accent)
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.pressed.connect(func() -> void: _callbacks.toolbar_action.call(act))
+		btn.pressed.connect(func() -> void:
+			if touch_hud_active and _drawer_collapsed_pref and not act in ["meditate", "feng_shui_overlay", "save"]:
+				drawer_expanded = false
+				apply_layout(get_viewport_rect().size)
+			_callbacks.toolbar_action.call(act)
+		)
 		toolbar_box.add_child(btn)
-		toolbar_buttons.append({"btn": btn, "accent": accent, "action": act})
+		toolbar_buttons.append({"btn": btn, "accent": accent, "action": act, "full": lbl, "short": short_lbl})
+
+	# 5. Bottom-Left 8-Way Virtual D-Pad + Context Quick-Action Pills (for Mobile/Touch HUD)
+	touch_hud_container = HBoxContainer.new()
+	touch_hud_container.visible = false
+	touch_hud_container.anchor_left = 0.0
+	touch_hud_container.anchor_top = 1.0
+	touch_hud_container.anchor_right = 0.0
+	touch_hud_container.anchor_bottom = 1.0
+	touch_hud_container.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	touch_hud_container.add_theme_constant_override("separation", 8)
+	add_child(touch_hud_container)
+
+	touch_dpad_panel = theme.make_panel(6, true)
+	touch_hud_container.add_child(touch_dpad_panel)
+	var dgrid := GridContainer.new()
+	dgrid.columns = 3
+	dgrid.add_theme_constant_override("h_separation", 4)
+	dgrid.add_theme_constant_override("v_separation", 4)
+	touch_dpad_panel.add_child(dgrid)
+	var dpad_defs := [
+		["↖", "-1,-1"], ["↑", "0,-1"], ["↗", "1,-1"],
+		["←", "-1,0"],  ["●", "wait"], ["→", "1,0"],
+		["↙", "-1,1"],  ["↓", "0,1"],  ["↘", "1,1"],
+	]
+	for dd in dpad_defs:
+		var cap := str(dd[0])
+		var dcmd := str(dd[1])
+		var db: Button = theme.make_button(cap, 15, dcmd == "wait")
+		db.focus_mode = Control.FOCUS_NONE
+		db.custom_minimum_size = Vector2(44, 40)
+		if dcmd == "wait":
+			db.pressed.connect(func() -> void: _callbacks.toolbar_action.call("wait"))
+		else:
+			var full_dir := "move_dir:" + dcmd
+			db.button_down.connect(func() -> void:
+				if _callbacks.has("dpad_hold_start"):
+					_callbacks.dpad_hold_start.call(full_dir)
+				else:
+					_callbacks.toolbar_action.call(full_dir)
+			)
+			db.button_up.connect(func() -> void:
+				if _callbacks.has("dpad_hold_end"):
+					_callbacks.dpad_hold_end.call()
+			)
+		dgrid.add_child(db)
+		touch_dpad_btns.append(db)
+
+	touch_actions_panel = theme.make_panel(6, false)
+	touch_actions_panel.size_flags_vertical = Control.SIZE_SHRINK_END
+	touch_hud_container.add_child(touch_actions_panel)
+	touch_actions_grid = GridContainer.new()
+	touch_actions_grid.columns = 2
+	touch_actions_grid.add_theme_constant_override("h_separation", 5)
+	touch_actions_grid.add_theme_constant_override("v_separation", 5)
+	touch_actions_panel.add_child(touch_actions_grid)
+
+	touch_btn_talk = theme.make_button("Talk", 12, true)
+	touch_btn_talk.custom_minimum_size = Vector2(78, 38)
+	touch_btn_talk.focus_mode = Control.FOCUS_NONE
+	touch_btn_talk.pressed.connect(func() -> void: _callbacks.toolbar_action.call("interact_nearest"))
+	touch_actions_grid.add_child(touch_btn_talk)
+
+	touch_btn_npc_menu = theme.make_button("Interact ☰", 12, true)
+	touch_btn_npc_menu.custom_minimum_size = Vector2(78, 38)
+	touch_btn_npc_menu.focus_mode = Control.FOCUS_NONE
+	touch_btn_npc_menu.pressed.connect(func() -> void: _callbacks.toolbar_action.call("interact_menu"))
+	touch_actions_grid.add_child(touch_btn_npc_menu)
+
+	touch_btn_pickup = theme.make_button("Pick Up", 12, true)
+	touch_btn_pickup.custom_minimum_size = Vector2(78, 38)
+	touch_btn_pickup.focus_mode = Control.FOCUS_NONE
+	touch_btn_pickup.pressed.connect(func() -> void: _callbacks.toolbar_action.call("pickup"))
+	touch_actions_grid.add_child(touch_btn_pickup)
+
+	touch_btn_stairs = theme.make_button("Descend", 12, true)
+	touch_btn_stairs.custom_minimum_size = Vector2(78, 38)
+	touch_btn_stairs.focus_mode = Control.FOCUS_NONE
+	touch_btn_stairs.pressed.connect(func() -> void: _callbacks.toolbar_action.call("stairs_or_enter"))
+	touch_actions_grid.add_child(touch_btn_stairs)
+
+	touch_btn_here = theme.make_button("Here ☰", 12, false)
+	touch_btn_here.custom_minimum_size = Vector2(78, 38)
+	touch_btn_here.focus_mode = Control.FOCUS_NONE
+	touch_btn_here.pressed.connect(func() -> void: _callbacks.toolbar_action.call("own_tile_menu"))
+	touch_actions_grid.add_child(touch_btn_here)
+
+	touch_btn_center = theme.make_button("Center", 12, true)
+	touch_btn_center.custom_minimum_size = Vector2(78, 38)
+	touch_btn_center.focus_mode = Control.FOCUS_NONE
+	touch_btn_center.pressed.connect(func() -> void:
+		if _callbacks.has("center_camera"):
+			_callbacks.center_camera.call()
+	)
+	touch_actions_grid.add_child(touch_btn_center)
+
+	touch_btn_cancel = theme.make_button("✕ Back", 12, true)
+	touch_btn_cancel.custom_minimum_size = Vector2(78, 38)
+	touch_btn_cancel.focus_mode = Control.FOCUS_NONE
+	touch_btn_cancel.pressed.connect(func() -> void: _callbacks.toolbar_action.call("cancel"))
+	touch_actions_grid.add_child(touch_btn_cancel)
+
+	touch_btn_log = theme.make_button("Log", 12, false)
+	touch_btn_log.custom_minimum_size = Vector2(64, 38)
+	touch_btn_log.focus_mode = Control.FOCUS_NONE
+	touch_btn_log.pressed.connect(func() -> void:
+		compact_log_expanded = not compact_log_expanded
+		apply_layout(get_viewport_rect().size)
+	)
+	touch_actions_grid.add_child(touch_btn_log)
 
 	# Pooled floating context menu
 	menu_panel = theme.make_panel(6, true)
@@ -535,11 +715,177 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	_build_compendium_modal(theme)
 
 
+func _safe_margins(vp: Vector2) -> Dictionary:
+	var pad_x := 10.0
+	var pad_y := 10.0
+	var win_sz := Vector2(DisplayServer.window_get_size())
+	var safe := Rect2i(DisplayServer.get_display_safe_area())
+	if win_sz.x > 0.0 and win_sz.y > 0.0 and safe.size.x > 0 and safe.size.y > 0:
+		var sx := vp.x / win_sz.x
+		var sy := vp.y / win_sz.y
+		var left_px := maxf(pad_x, float(safe.position.x) * sx + 4.0)
+		var right_px := maxf(pad_x, (win_sz.x - float(safe.end.x)) * sx + 4.0)
+		var top_px := maxf(pad_y, float(safe.position.y) * sy + 4.0)
+		var bottom_px := maxf(pad_y, (win_sz.y - float(safe.end.y)) * sy + 4.0)
+		return {"left": left_px, "right": right_px, "top": top_px, "bottom": bottom_px}
+	return {"left": pad_x, "right": pad_x, "top": pad_y, "bottom": pad_y}
+
+
+func configure_mobile_ui(p_touch_hud: bool, p_hide_keys: bool, p_collapsed_pref: bool, p_show_toolbar: bool, expand_now := false) -> void:
+	var prev_touch := touch_hud_active
+	var prev_coll_pref := _drawer_collapsed_pref
+	touch_hud_active = p_touch_hud
+	hide_keybinds = p_hide_keys
+	_show_toolbar_pref = p_show_toolbar
+	_drawer_collapsed_pref = p_collapsed_pref
+	if expand_now:
+		drawer_expanded = true
+	elif prev_coll_pref != p_collapsed_pref or prev_touch != p_touch_hud:
+		drawer_expanded = not p_collapsed_pref
+	apply_layout(get_viewport_rect().size)
+
+
+func set_camera_panned(panned: bool) -> void:
+	_camera_panned = panned
+	if touch_btn_center != null:
+		touch_btn_center.visible = touch_hud_active and panned
+
+
+func apply_layout(vp: Vector2) -> void:
+	if top_panel == null:
+		return
+	var safe := _safe_margins(vp)
+	var sl := float(safe.get("left", 10.0))
+	var sr := float(safe.get("right", 10.0))
+	var st := float(safe.get("top", 10.0))
+	var sb := float(safe.get("bottom", 10.0))
+	_is_compact_vp = vp.y < 520.0 or vp.x < 960.0
+
+	# Top-Left Player Plaque
+	var plaque_w := 284.0 if _is_compact_vp else 396.0
+	top_panel.offset_left = sl
+	top_panel.offset_top = st
+	top_panel.offset_right = sl + plaque_w
+	if _is_compact_vp:
+		hud_portrait_frame.custom_minimum_size = Vector2(58, 58)
+		hud_portrait_rect.custom_minimum_size = Vector2(50, 50)
+	else:
+		hud_portrait_frame.custom_minimum_size = Vector2(92, 92)
+		hud_portrait_rect.custom_minimum_size = Vector2(84, 84)
+
+	# Top-Right Mini-Atlas
+	var atlas_w := 142.0 if _is_compact_vp else 216.0
+	atlas_panel.offset_right = -sr
+	atlas_panel.offset_left = -sr - atlas_w
+	atlas_panel.offset_top = st
+	atlas_rect.custom_minimum_size = Vector2(122, 62) if _is_compact_vp else Vector2(198, 108)
+
+	# Tutorial Banner
+	if tutorial_banner_panel != null:
+		tutorial_banner_panel.offset_left = sl + plaque_w + 10.0
+		tutorial_banner_panel.offset_right = -sr - atlas_w - 10.0
+		tutorial_banner_panel.offset_top = st
+
+	# Touch HUD (8-Way D-Pad + Context Quick-Action Pills)
+	if touch_hud_container != null:
+		touch_hud_container.offset_left = sl
+		touch_hud_container.offset_bottom = -sb
+		var dbtn_sz := Vector2(40, 36) if _is_compact_vp else Vector2(46, 42)
+		for db in touch_dpad_btns:
+			db.custom_minimum_size = dbtn_sz
+		var abtn_h := 34.0 if _is_compact_vp else 38.0
+		for ab in [touch_btn_talk, touch_btn_npc_menu, touch_btn_pickup, touch_btn_stairs, touch_btn_here, touch_btn_center, touch_btn_cancel, touch_btn_log]:
+			if ab != null:
+				ab.custom_minimum_size.y = abtn_h
+		if touch_btn_log != null:
+			touch_btn_log.visible = touch_hud_active and _is_compact_vp
+
+	# Bottom-Left Chronicle Log (positioned cleanly above the D-Pad so it never collides with D-Pad or Tutorial Banner)
+	if touch_hud_active:
+		bottom_panel.anchor_left = 0.0
+		bottom_panel.anchor_right = 0.0
+		bottom_panel.anchor_top = 1.0
+		bottom_panel.anchor_bottom = 1.0
+		if _is_compact_vp:
+			var log_top_pad := -sb - (248.0 if compact_log_expanded else 194.0)
+			bottom_panel.offset_left = sl
+			bottom_panel.offset_right = sl + plaque_w
+			bottom_panel.offset_bottom = -sb - 124.0
+			bottom_panel.offset_top = log_top_pad
+		else:
+			bottom_panel.offset_left = sl
+			bottom_panel.offset_right = sl + 330.0
+			bottom_panel.offset_bottom = -sb - 156.0
+			bottom_panel.offset_top = -sb - 246.0
+	else:
+		bottom_panel.anchor_left = 0.0
+		bottom_panel.anchor_right = 0.0
+		bottom_panel.anchor_top = 1.0
+		bottom_panel.anchor_bottom = 1.0
+		bottom_panel.offset_left = sl
+		bottom_panel.offset_top = -sb - 140.0
+		bottom_panel.offset_right = sl + 498.0
+		bottom_panel.offset_bottom = -sb
+
+	# Bottom-Right Hotbar + Collapsible Menu Drawer (strictly bounded within viewport margins)
+	var drawer_w := minf(440.0, vp.x * 0.50) if (touch_hud_active or _is_compact_vp) else 720.0
+	hotbar_panel.offset_right = -sr
+	hotbar_panel.offset_bottom = -sb
+	hotbar_panel.offset_top = -sb - 44.0
+	hotbar_panel.offset_left = -sr - drawer_w
+	if toolbar_scroll != null:
+		var show_drawer: bool = _show_toolbar_pref and drawer_expanded
+		toolbar_scroll.visible = show_drawer
+		if show_drawer:
+			var max_dw := drawer_w - 18.0
+			var max_dh := minf(196.0, vp.y * (0.48 if _is_compact_vp else 0.36))
+			toolbar_scroll.custom_minimum_size = Vector2(max_dw, max_dh)
+		else:
+			toolbar_scroll.custom_minimum_size = Vector2.ZERO
+	if drawer_toggle_btn != null:
+		drawer_toggle_btn.visible = _show_toolbar_pref
+		drawer_toggle_btn.text = "▾ Hide" if drawer_expanded else "☰ Menus"
+		drawer_toggle_btn.custom_minimum_size.y = 30.0 if (touch_hud_active or _is_compact_vp) else 0.0
+	var show_pinned := (not drawer_expanded) or (not _show_toolbar_pref)
+	for qd in pinned_quick_btns:
+		var qb := qd.btn as Button
+		qb.visible = show_pinned
+		qb.text = str(qd.short) if hide_keybinds else str(qd.full)
+		qb.custom_minimum_size.y = 30.0 if (touch_hud_active or _is_compact_vp) else 0.0
+	for item in toolbar_buttons:
+		var tb := item.btn as Button
+		tb.text = str(item.short) if hide_keybinds else str(item.full)
+		tb.custom_minimum_size.y = 32.0 if touch_hud_active else 0.0
+
+	# Modals & Profile Panel mobile height adaptation
+	var m_top := 0.03 if _is_compact_vp else 0.09
+	var m_bot := 0.97 if _is_compact_vp else 0.89
+	if profile_panel != null:
+		profile_panel.anchor_left = 0.03 if _is_compact_vp else 0.06
+		profile_panel.anchor_right = 0.97 if _is_compact_vp else 0.94
+		profile_panel.anchor_top = m_top
+		profile_panel.anchor_bottom = m_bot
+		profile_frame.custom_minimum_size = Vector2(118, 118) if _is_compact_vp else Vector2(204, 204)
+		profile_portrait.custom_minimum_size = Vector2(108, 108) if _is_compact_vp else Vector2(192, 192)
+	if modal_panel != null:
+		modal_panel.anchor_left = 0.04 if _is_compact_vp else 0.12
+		modal_panel.anchor_right = 0.96 if _is_compact_vp else 0.88
+		modal_panel.anchor_top = m_top
+		modal_panel.anchor_bottom = m_bot
+	if compendium_panel != null:
+		compendium_panel.anchor_left = 0.03 if _is_compact_vp else 0.05
+		compendium_panel.anchor_right = 0.97 if _is_compact_vp else 0.95
+		compendium_panel.anchor_top = m_top
+		compendium_panel.anchor_bottom = m_bot
+
+
 func set_gameplay_visible(vis: bool) -> void:
 	top_panel.visible = vis
 	atlas_panel.visible = vis
 	bottom_panel.visible = vis
 	hotbar_panel.visible = vis
+	if touch_hud_container != null:
+		touch_hud_container.visible = vis and touch_hud_active
 	if not vis:
 		menu_panel.visible = false
 		inv_panel.visible = false
@@ -558,7 +904,8 @@ func set_gameplay_visible(vis: bool) -> void:
 
 
 func set_toolbar_visible(vis: bool) -> void:
-	toolbar_box.visible = vis
+	_show_toolbar_pref = vis
+	apply_layout(get_viewport_rect().size)
 
 
 func set_hover_text(summary: String) -> void:
@@ -570,6 +917,27 @@ func open_title_modal(kind: String) -> void:
 	if sim == null:
 		return
 	title_modal_kind = kind
+	if kind == "changelog":
+		display_modal_dict({
+			"active": true,
+			"title": "Xianlu Patch Notes — v0.5.11-alpha (Mobile & QoL Update)",
+			"footer": "See CHANGELOG.md & ROADMAP.md inside the release folder for full details.",
+			"lines": [
+				{"text": "Mobile & Touch HUD (V5.11 Phase 2):", "slot": 1},
+				{"text": "  • Bottom-left 8-Way Virtual D-Pad (with center Wait & hold-to-repeat)", "slot": 0},
+				{"text": "  • Context Quick-Action Pills: Talk to NPC, Interact, Pick Up, Stairs, Here, Back", "slot": 0},
+				{"text": "  • Smart Map Tap: Tapping adjacent villager/item/prop opens its menu; distant tiles use Safe 2-Tap Confirm", "slot": 0},
+				{"text": "  • Gestures: 350ms Tap-and-Hold (or 2-finger tap) for Right-Click, 1-finger pan, pinch-to-zoom", "slot": 0},
+				{"text": "UI Scale, Keybinds & Menu Drawer:", "slot": 1},
+				{"text": "  • Overall UI Scale Slider (100%-200%, Auto 155% on phones) + Extra Large text option", "slot": 0},
+				{"text": "  • Toggle to hide keyboard shortcut tags like (i)/(F6)/(Esc) on buttons", "slot": 0},
+				{"text": "  • Collapsible bottom-right Menus drawer keeping 70%+ of the viewport clear", "slot": 0},
+				{"text": "Android External .toml Modding & V5.10 Academy:", "slot": 1},
+				{"text": "  • Install custom .toml mods from Settings (Import File / Paste Clipboard) into user://mods", "slot": 0},
+				{"text": "  • Includes V5.10 6-Chapter Tutorial Academy, Live Example Chambers & Searchable Dao Compendium", "slot": 0},
+			],
+		})
+		return
 	var m: Dictionary = sim.controls_preview() if kind == "controls" else sim.mod_report_preview()
 	display_modal_dict(m)
 
@@ -600,8 +968,31 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 	log_rich.add_theme_font_size_override("normal_font_size", _theme.scaled_font(13))
 	for hb in hotbar_btns:
 		_theme.restyle_button(hb, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
+	if drawer_toggle_btn != null:
+		_theme.restyle_button(drawer_toggle_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 11)
+	for qd in pinned_quick_btns:
+		_theme.restyle_button(qd.btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
 	for item in toolbar_buttons:
-		_theme.restyle_button(item.btn, bg_col, panel_col, hi_col, text_col, dim_col, bool(item.accent), 11)
+		var tb := item.btn as Button
+		tb.text = str(item.short) if hide_keybinds else str(item.full)
+		_theme.restyle_button(tb, bg_col, panel_col, hi_col, text_col, dim_col, bool(item.accent), 11)
+	for db in touch_dpad_btns:
+		_theme.restyle_button(db, bg_col, panel_col, hi_col, text_col, dim_col, db.text == "●", 14)
+	for ab_t in [
+		[touch_btn_talk, true], [touch_btn_npc_menu, true], [touch_btn_pickup, true],
+		[touch_btn_stairs, true], [touch_btn_here, false], [touch_btn_center, true],
+		[touch_btn_cancel, true], [touch_btn_log, false],
+	]:
+		if ab_t[0] != null:
+			_theme.restyle_button(ab_t[0], bg_col, panel_col, hi_col, text_col, dim_col, bool(ab_t[1]), 12)
+	if touch_dpad_panel != null:
+		_theme.set_panel_bg(touch_dpad_panel, panel_col, hi_col)
+		_theme.set_panel_bg(touch_actions_panel, panel_col, dim_col)
+	var close_lbl: String = _theme.strip_keybind("Close (Esc)")
+	modal_close_btn.text = close_lbl
+	profile_close_btn.text = close_lbl
+	var probe_lbl: String = _theme.strip_keybind("Probe Aura (P)")
+	profile_probe_btn.text = probe_lbl
 	_theme.restyle_button(modal_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false)
 	_theme.restyle_button(profile_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false)
 	_theme.restyle_button(end_load_btn, bg_col, panel_col, hi_col, text_col, dim_col, false)
@@ -611,6 +1002,9 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 
 
 func refresh_gameplay(vp: Vector2) -> void:
+	if sim != null:
+		sim.set_viewport_size(vp.x, vp.y)
+	apply_layout(vp)
 	var text_col: Color = _theme.role("ui_text")
 	var dim_col: Color = _theme.role("ui_text_dim")
 	var hi_col: Color = _theme.role("ui_highlight")
@@ -662,10 +1056,14 @@ func refresh_gameplay(vp: Vector2) -> void:
 	hud_meta_lbl.add_theme_color_override("font_color", danger_col if san <= 35 else dim_col)
 
 	var raw_help := str(h.get("help", ""))
-	if raw_help.begins_with("Move:"):
-		help_label.text = "WASD / Click: Move & Act · Right-Click: Menu · ?: Controls"
+	if touch_hud_active or _is_compact_vp:
+		help_label.visible = false
 	else:
-		help_label.text = raw_help
+		help_label.visible = true
+		if raw_help.begins_with("Move:"):
+			help_label.text = "WASD / Click: Move & Act · Right-Click: Menu · ?: Controls"
+		else:
+			help_label.text = raw_help
 	help_label.add_theme_color_override("font_color", dim_col)
 	var info_str := str(h.get("info", ""))
 	info_label.visible = info_str != ""
@@ -687,16 +1085,51 @@ func refresh_gameplay(vp: Vector2) -> void:
 	atlas_day_lbl.add_theme_color_override("font_color", dim_col)
 
 	var hotbar_arr: Array = h.get("hotbar", [])
+	var max_slots := hotbar_btns.size()
+	if touch_hud_active or _is_compact_vp:
+		max_slots = clampi(maxi(1, hotbar_arr.size()), 1, 4)
 	for i in hotbar_btns.size():
 		var hb := hotbar_btns[i]
+		hb.visible = i < max_slots
+		if not hb.visible:
+			continue
 		if i < hotbar_arr.size():
-			hb.text = str(hotbar_arr[i])
+			var raw_cap := str(hotbar_arr[i])
+			if hide_keybinds:
+				var lb_i := raw_cap.find("[")
+				var rb_i := raw_cap.rfind("]")
+				if lb_i >= 0 and rb_i > lb_i:
+					raw_cap = raw_cap.substr(lb_i + 1, rb_i - lb_i - 1)
+			hb.text = raw_cap
 			hb.disabled = false
 			_theme.restyle_button(hb, bg_col, panel_col, hi_col, text_col, dim_col, true, 11)
 		else:
-			hb.text = "[%d] --" % (i + 1)
+			hb.text = "--" if hide_keybinds else "[%d] --" % (i + 1)
 			hb.disabled = true
 			_theme.restyle_button(hb, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
+
+	if touch_hud_container != null:
+		var npc_s := str(h.get("adjacent_npc_name", ""))
+		var obj_s := str(h.get("adjacent_object_name", ""))
+		var g_cnt := int(h.get("ground_item_count", 0))
+		var stairs_s := str(h.get("stairs_label", ""))
+		var can_cancel := bool(h.get("can_cancel", false))
+		if touch_btn_talk != null:
+			touch_btn_talk.visible = npc_s != ""
+			touch_btn_talk.text = "Talk: %s" % npc_s.left(10)
+		if touch_btn_npc_menu != null:
+			touch_btn_npc_menu.visible = (npc_s != "" or obj_s != "")
+			touch_btn_npc_menu.text = "NPC ☰" if npc_s != "" else ("Use: %s" % obj_s.left(9))
+		if touch_btn_pickup != null:
+			touch_btn_pickup.visible = g_cnt > 0
+			touch_btn_pickup.text = "Get (%d)" % g_cnt
+		if touch_btn_stairs != null:
+			touch_btn_stairs.visible = stairs_s != ""
+			touch_btn_stairs.text = stairs_s
+		if touch_btn_center != null:
+			touch_btn_center.visible = touch_hud_active and _camera_panned
+		if touch_btn_cancel != null:
+			touch_btn_cancel.visible = can_cancel
 
 	var bb_lines: PackedStringArray = PackedStringArray()
 	for raw_l in h.get("log_lines", []):
@@ -720,9 +1153,20 @@ func refresh_gameplay(vp: Vector2) -> void:
 	display_modal_dict(_parse_json_dict(sim.modal_panel_json()))
 	_refresh_tutorial_banner(bg_col, panel_col, hi_col, text_col, dim_col)
 
+	_last_pending_tap = {
+		"active": bool(h.get("has_pending_tap", false)),
+		"x": int(h.get("pending_tap_x", 0)),
+		"y": int(h.get("pending_tap_y", 0)),
+	}
 	var heavy_overlay: bool = modal_panel.visible or profile_panel.visible or end_panel.visible or (world_atlas_panel != null and world_atlas_panel.visible) or (compendium_panel != null and compendium_panel.visible)
 	top_panel.modulate.a = 0.25 if heavy_overlay else 1.0
 	atlas_panel.modulate.a = 0.25 if heavy_overlay else 1.0
+	if touch_hud_container != null:
+		touch_hud_container.visible = touch_hud_active and not heavy_overlay
+	if touch_hud_active and _is_compact_vp:
+		bottom_panel.visible = (compact_log_expanded or not heavy_overlay) and not heavy_overlay
+	else:
+		bottom_panel.visible = true
 	if tutorial_banner_panel != null and tutorial_banner_panel.visible:
 		tutorial_banner_panel.modulate.a = 0.18 if heavy_overlay else 1.0
 
@@ -1223,6 +1667,10 @@ func get_tutorial_target() -> Dictionary:
 	return _last_tut_target
 
 
+func get_pending_tap() -> Dictionary:
+	return _last_pending_tap
+
+
 func _build_tutorial_banner(theme) -> void:
 	tutorial_banner_panel = theme.make_panel(8, true)
 	tutorial_banner_panel.visible = false
@@ -1449,6 +1897,7 @@ func _refresh_compendium() -> void:
 	_theme.set_panel_bg(compendium_panel, bg_col, hi_col)
 	compendium_title_lbl.add_theme_color_override("font_color", hi_col)
 	compendium_footer_lbl.add_theme_color_override("font_color", dim_col)
+	compendium_close_btn.text = _theme.strip_keybind("Close (Esc)")
 	_theme.restyle_button(compendium_clear_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
 	_theme.restyle_button(compendium_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
 	for i in compendium_tab_btns.size():

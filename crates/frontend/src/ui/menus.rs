@@ -11,14 +11,14 @@ pub fn build_menu_snapshot(menu: &ContextMenu) -> MenuSnapshot {
         let num = (i - menu.scroll + 1) % 10;
         rows.push((format!("{num}. {}", item.label), menu.hovered == Some(i)));
     }
-    let footer = (menu.items.len() > MENU_MAX_ROWS).then(|| {
+    let footer = (menu.items.len() > menu.max_rows).then(|| {
         format!("{}-{} of {}  (scroll for more)", visible.start + 1, visible.end, menu.items.len())
     });
     MenuSnapshot {
         x: menu.origin.0,
         y: menu.origin.1,
         width: menu.width,
-        row_height: MENU_ROW_HEIGHT,
+        row_height: menu.row_height,
         padding: MENU_PADDING,
         rows,
         footer,

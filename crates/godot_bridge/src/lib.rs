@@ -66,6 +66,8 @@ pub struct XianluSim {
     weaver: Option<HistoryWeaverPreview>,
     save_path_override: Option<PathBuf>,
     vi_keys_override: bool,
+    touch_mode_override: bool,
+    touch_tap_mode_override: u8,
     #[base]
     base: Base<RefCounted>,
 }
@@ -73,7 +75,16 @@ pub struct XianluSim {
 #[godot_api]
 impl IRefCounted for XianluSim {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { fe: None, preloaded: None, weaver: None, save_path_override: None, vi_keys_override: false, base }
+        Self {
+            fe: None,
+            preloaded: None,
+            weaver: None,
+            save_path_override: None,
+            vi_keys_override: false,
+            touch_mode_override: false,
+            touch_tap_mode_override: 0,
+            base,
+        }
     }
 }
 
@@ -393,6 +404,111 @@ impl XianluSim {
         if let Some(fe) = self.fe.as_mut() {
             fe.ui.vi_keys = enabled;
             fe.ui.revision = fe.ui.revision.saturating_add(1);
+        }
+    }
+
+    #[func]
+    fn set_touch_options(&mut self, touch_mode: bool, tap_mode: i64) {
+        let clamped_tap = tap_mode.clamp(0, 3) as u8;
+        self.touch_mode_override = touch_mode;
+        self.touch_tap_mode_override = clamped_tap;
+        if let Some(fe) = self.fe.as_mut() {
+            fe.set_touch_options(touch_mode, clamped_tap);
+        }
+    }
+
+    #[func]
+    fn set_viewport_size(&mut self, vw: f32, vh: f32) {
+        if let Some(fe) = self.fe.as_mut() {
+            fe.set_viewport_size(vw, vh);
+        }
+    }
+
+    #[func]
+    fn reload_mods(&mut self, mods_dir: GString) -> Dictionary {
+        let mut out = Dictionary::new();
+        self.preloaded = None;
+        let mods_str = mods_dir.to_string();
+        match self.ensure_preloaded(&mods_str) {
+            Ok(pre) => {
+                let ids: Vec<&str> = pre.mod_report.loaded_mods.iter().map(|m| m.id.as_str()).collect();
+                let count = ids.len() as i64;
+                let err_count = pre.mod_report.errors.len() as i64;
+                let msg = if err_count == 0 {
+                    format!("Loaded {count} mod(s): {}", ids.join(", "))
+                } else {
+                    format!("Loaded {count} mod(s) with {err_count} warning(s): {}", ids.join(", "))
+                };
+                out.set("ok", true);
+                out.set("mod_count", count);
+                out.set("mod_errors", err_count);
+                out.set("message", GString::from(msg.as_str()));
+            }
+            Err(e) => {
+                out.set("ok", false);
+                out.set("mod_count", 0_i64);
+                out.set("mod_errors", 1_i64);
+                out.set("message", GString::from(e.as_str()));
+            }
+        }
+        out
+    }
+
+    #[func]
+    fn install_user_mod_toml(&mut self, mods_dir: GString, suggested_name: GString, toml_text: GString) -> Dictionary {
+        let mut out = Dictionary::new();
+        let mods_str = mods_dir.to_string();
+        let sugg_str = suggested_name.to_string();
+        let raw = toml_text.to_string();
+        match sim_core::content::install_user_mod_toml_into_dir(Path::new(&mods_str), &sugg_str, &raw) {
+            Ok((content, mod_report, mod_id)) => {
+                let sprites = match content.palettes.get(REFERENCE_PALETTE) {
+                    Some(reference) => SpriteIndexLibrary::load(Path::new(&mods_str), &reference.colors),
+                    None => SpriteIndexLibrary::default(),
+                };
+                let count = mod_report.loaded_mods.len() as i64;
+                let errs = mod_report.errors.len() as i64;
+                self.preloaded = Some(PreloadedMods {
+                    mods_dir: mods_str,
+                    content,
+                    mod_report,
+                    sprites,
+                });
+                let msg = format!("Installed user mod '{mod_id}' ({count} mods active, {errs} errors).");
+                out.set("ok", true);
+                out.set("mod_id", GString::from(mod_id.as_str()));
+                out.set("mod_count", count);
+                out.set("message", GString::from(msg.as_str()));
+            }
+            Err(e) => {
+                out.set("ok", false);
+                out.set("mod_count", 0_i64);
+                out.set("message", GString::from(e.as_str()));
+            }
+        }
+        out
+    }
+
+    #[func]
+    fn list_user_mods_summary(&mut self, mods_dir: GString) -> GString {
+        let mods_str = mods_dir.to_string();
+        match self.ensure_preloaded(&mods_str) {
+            Ok(pre) => {
+                let names: Vec<String> = pre
+                    .mod_report
+                    .loaded_mods
+                    .iter()
+                    .map(|m| format!("{} v{}", m.id, m.version))
+                    .collect();
+                let s = format!(
+                    "Active mods ({}, {} errs): {}",
+                    names.len(),
+                    pre.mod_report.errors.len(),
+                    names.join(", ")
+                );
+                GString::from(s.as_str())
+            }
+            Err(e) => GString::from(e.as_str()),
         }
     }
 
@@ -1050,6 +1166,7 @@ impl XianluSim {
         ) {
             Ok(mut fe) => {
                 fe.ui.vi_keys = self.vi_keys_override;
+                fe.set_touch_options(self.touch_mode_override, self.touch_tap_mode_override);
                 self.fe = Some(fe);
                 GString::new()
             }
@@ -1089,6 +1206,7 @@ impl XianluSim {
         ) {
             Ok(mut fe) => {
                 fe.ui.vi_keys = self.vi_keys_override;
+                fe.set_touch_options(self.touch_mode_override, self.touch_tap_mode_override);
                 self.fe = Some(fe);
                 GString::new()
             }
@@ -1517,6 +1635,7 @@ impl XianluSim {
                 hygiene_label = sim_core::persona_stats::hygiene_label(ps.hygiene).to_string();
             }
         }
+        let touch_ctx = fe.touch_context();
         let vm = HudVm {
             status: s.status,
             status_danger: s.status_danger,
@@ -1540,6 +1659,14 @@ impl XianluSim {
             hygiene,
             hygiene_label,
             hotbar,
+            adjacent_npc_name: touch_ctx.adjacent_npc_name,
+            adjacent_object_name: touch_ctx.adjacent_object_name,
+            ground_item_count: touch_ctx.ground_item_count,
+            stairs_label: touch_ctx.stairs_label,
+            can_cancel: touch_ctx.can_cancel,
+            has_pending_tap: touch_ctx.pending_tap.is_some(),
+            pending_tap_x: touch_ctx.pending_tap.map_or(0, |p| p.x),
+            pending_tap_y: touch_ctx.pending_tap.map_or(0, |p| p.y),
         };
         GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
     }

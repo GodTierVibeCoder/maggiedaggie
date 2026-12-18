@@ -229,3 +229,43 @@ fn embedded_core_matches_disk_core_mod() {
     assert!(fb_report.errors.is_empty());
     assert_eq!(fallback.items.len(), emb.items.len());
 }
+
+#[test]
+fn external_user_mod_toml_installs_over_embedded_core_and_rolls_back_bad_toml() {
+    let dir = std::env::temp_dir().join(format!("xianlu_android_mods_test_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    // Valid item mod snippet (without disk `core/` folder, mirroring Android `user://mods`)
+    let good_toml = r#"
+[[item]]
+id = "jade_mobile_pill"
+name = "Mobile Elixir"
+category = "pill"
+glyph = "*"
+palette_index = 12
+weight = 0.2
+value = 50
+material = "stone"
+"#;
+    let (reg, rep, mod_id) =
+        sim_core::content::install_user_mod_toml_into_dir(&dir, "jade_mobile_mod.toml", good_toml).unwrap();
+    assert_eq!(mod_id, "jade_mobile_mod");
+    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+    assert!(reg.items.contains_key("jade_mobile_pill"));
+    assert!(dir.join("jade_mobile_mod/mod.toml").is_file());
+    assert!(dir.join("jade_mobile_mod/items.toml").is_file());
+
+    // Invalid TOML / bad reference rolls back cleanly without corrupting the folder
+    let bad_toml = r#"
+[[item]]
+id = "BAD ID WITH SPACES"
+name = "Broken"
+glyph = '?'
+"#;
+    let err = sim_core::content::install_user_mod_toml_into_dir(&dir, "broken_mod.toml", bad_toml).unwrap_err();
+    assert!(!err.is_empty());
+    assert!(!dir.join("broken_mod").exists(), "broken mod folder must be rolled back");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
