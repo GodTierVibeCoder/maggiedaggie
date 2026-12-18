@@ -88,6 +88,10 @@ pub struct MenuRowVm {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct MenuVm {
     pub active: bool,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub title: String,
     pub x: f32,
     pub y: f32,
     pub width: f32,

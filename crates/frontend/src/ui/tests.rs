@@ -429,16 +429,16 @@
         assert_eq!(menu_row_at(fe.ui.menu.as_ref().unwrap(), (440.0, 76.0)), Some(0));
         fe.handle_key(Key::Escape, false);
 
-        // 2. Centered Inventory panel matches `inventory_row_at` click coordinates.
+        // 2. Right-Middle Inventory panel avoids Center ActionMenus/Crafting and matches `inventory_row_at` click coordinates.
         fe.handle_key(Key::I, false);
         let inv_snap = fe.inventory_snapshot((1280.0, 800.0)).expect("inventory open");
-        let expected_x = ((1280.0 - INV_WIDTH) * 0.5).floor();
+        let expected_x = (1280.0 - INV_WIDTH - 24.0).floor();
         assert_eq!(inv_snap.x, expected_x);
         if let Some((row_i, _)) = fe.ui.inventory_rows.iter().enumerate().find(|(_, e)| e.is_some()) {
             let cy = inv_snap.y + INV_PADDING + row_i as f32 * INV_ROW_HEIGHT + 4.0;
             assert!(inventory_row_at(&fe.ui, (1280.0, 800.0), (inv_snap.x + 24.0, cy)).is_some());
         }
-        // Left-click outside centered inventory closes it cleanly.
+        // Left-click outside inventory closes it cleanly.
         fe.handle_mouse_click(true, (10.0, 10.0), (0, 0), (1280.0, 800.0));
         assert_eq!(fe.ui.mode, InputMode::Normal);
 
@@ -556,17 +556,38 @@
         )
         .unwrap();
 
-        // 1. In Tutorial Ch.3 on desktop (1280x800), Crafting opens cleanly BELOW the top Tutorial Banner (`y >= 160.0`).
+        // 1. In Tutorial Ch.3 on desktop (1280x800), Crafting opens in its OWN separate Left-Middle slot,
+        //    clear of BOTH the top-center Tutorial Banner (x=414..1046, y<=176) AND Cultivation/Inventory defaults.
         fe.set_viewport_size(1280.0, 800.0);
         fe.trigger_action("crafting");
         let craft_snap = fe.menu_snapshot().expect("crafting menu open");
-        assert!(craft_snap.y >= 160.0, "crafting menu overlapped top tutorial banner: y={}", craft_snap.y);
+        assert_eq!(craft_snap.kind, "crafting");
+        assert!(craft_snap.x < 400.0 && craft_snap.y >= 170.0, "crafting overlapped plaque/tutorial: {craft_snap:?}");
 
-        // 2. Moving the menu persists & updates hit-testing accurately.
-        fe.set_window_position("menu", 640.0, 260.0, 1280.0, 800.0);
+        fe.trigger_action("cultivation");
+        let cult_snap = fe.menu_snapshot().expect("cultivation menu open");
+        assert_eq!(cult_snap.kind, "menu");
+        assert!(cult_snap.x >= 420.0 && cult_snap.y >= 180.0, "cultivation overlapped crafting or tutorial: {cult_snap:?}");
+        fe.handle_key(Key::Escape, false);
+
+        fe.trigger_action("inventory");
+        let inv_def = fe.inventory_snapshot((1280.0, 800.0)).expect("inventory open");
+        assert!(inv_def.x >= 700.0 && inv_def.y >= 180.0, "inventory should sit on right side: {inv_def:?}");
+        assert!(craft_snap.x + craft_snap.width <= inv_def.x, "crafting and inventory default positions overlapped!");
+        fe.handle_key(Key::Escape, false);
+
+        // 2. Moving "crafting" independently persists without moving "menu" (Cultivation), and "reset" clears both.
+        fe.trigger_action("crafting");
+        fe.set_window_position("crafting", 640.0, 260.0, 1280.0, 800.0);
         let moved_snap = fe.menu_snapshot().expect("moved crafting menu");
         assert_eq!((moved_snap.x, moved_snap.y), (640.0, 260.0));
         assert_eq!(menu_row_at(fe.ui.menu.as_ref().unwrap(), (660.0, 272.0)), Some(0));
+        fe.trigger_action("cultivation");
+        let cult_after = fe.menu_snapshot().expect("cultivation keeps its own position");
+        assert_eq!(cult_after.x, 424.0);
+        fe.set_window_position("reset", 0.0, 0.0, 1280.0, 800.0);
+        fe.trigger_action("crafting");
+        assert!(fe.menu_snapshot().unwrap().x < 400.0, "reset restores crafting left-middle default");
         fe.handle_key(Key::Escape, false);
 
         // 3. Moving Inventory updates both snapshot coordinates and inventory_row_at hit-testing.

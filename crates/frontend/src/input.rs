@@ -268,6 +268,40 @@ impl Frontend {
     pub fn step_auto(&mut self) {
         let prev_pos = self.game.sim.player_pos();
         self.game.step_auto();
+        if self.game.is_auto_running() {
+            let mut pause_reason: Option<String> = None;
+            if self.ui.stop_explore_on_harvest && let Some(ppos) = self.game.sim.player_pos() {
+                for er in self.game.sim.world().iter_entities() {
+                    if let (Some(pos), Some(hn)) = (
+                        er.get::<GridPos>(),
+                        er.get::<sim_core::components::HarvestableNode>(),
+                    )
+                        && hn.remaining > 0
+                        && ppos.chebyshev(*pos) <= 3
+                        && self.game.sim.is_visible(*pos)
+                    {
+                        let name = er
+                            .get::<sim_core::components::DisplayName>()
+                            .map_or_else(|| hn.node_kind.clone(), |d| d.0.clone());
+                        pause_reason = Some(format!("Auto-explore paused near harvestable {name}."));
+                        break;
+                    }
+                }
+            }
+            if pause_reason.is_none() && self.ui.stop_explore_on_npc && let Some(ppos) = self.game.sim.player_pos() {
+                for v in self.game.sim.entity_views() {
+                    if v.visible && v.is_creature && !v.dead && !v.is_player && !v.hostile && ppos.chebyshev(v.pos) <= 5 {
+                        pause_reason = Some(format!("Auto-explore paused near {}.", v.name));
+                        break;
+                    }
+                }
+            }
+            if let Some(reason) = pause_reason {
+                self.game.cancel_auto();
+                self.ui.info = vec![reason];
+                self.ui.revision = self.ui.revision.saturating_add(1);
+            }
+        }
         self.sync_generation();
         self.record_turn_cues(prev_pos);
     }
@@ -813,6 +847,11 @@ impl Frontend {
         self.ui.revision = self.ui.revision.saturating_add(1);
     }
 
+    pub fn set_explore_stop_prefs(&mut self, stop_on_harvest: bool, stop_on_npc: bool) {
+        self.ui.stop_explore_on_harvest = stop_on_harvest;
+        self.ui.stop_explore_on_npc = stop_on_npc;
+    }
+
     pub fn set_viewport_size(&mut self, vw: f32, vh: f32) {
         let next = (vw.max(240.0), vh.max(220.0));
         if (self.ui.last_window.0 - next.0).abs() > 0.5 || (self.ui.last_window.1 - next.1).abs() > 0.5 {
@@ -827,9 +866,13 @@ impl Frontend {
         let tut = self.game.sim.tutorial_state();
         let tut_active = tut.active && !tut.completed;
         self.ui.tutorial_banner_active = tut_active;
-        let floating_override = self.ui.floating_menu_origin;
+        let slot_override = self.ui.menu.as_ref().and_then(|m| match m.slot {
+            crate::ui::WindowSlot::Crafting => self.ui.crafting_menu_origin,
+            crate::ui::WindowSlot::ActionMenu => self.ui.floating_menu_origin,
+            crate::ui::WindowSlot::ContextPopup => self.ui.popup_menu_origin,
+        });
         if let Some(menu) = self.ui.menu.as_mut() {
-            menu.apply_layout_with(window, touch, tut_active, floating_override);
+            menu.apply_layout_with(window, touch, tut_active, slot_override);
             self.ui.last_menu_anchor = Some((menu.tile, menu.origin));
         }
     }
@@ -837,12 +880,34 @@ impl Frontend {
     pub fn set_window_position(&mut self, kind: &str, x: f32, y: f32, vw: f32, vh: f32) {
         self.set_viewport_size(vw, vh);
         match kind {
+            "crafting" => {
+                self.ui.crafting_menu_origin = Some((x, y));
+                if let Some(menu) = self.ui.menu.as_mut()
+                    && menu.slot == crate::ui::WindowSlot::Crafting
+                {
+                    menu.pinned_origin = Some((x, y));
+                }
+                self.clamp_open_menu();
+            }
+            "popup" => {
+                self.ui.popup_menu_origin = Some((x, y));
+                if let Some(menu) = self.ui.menu.as_mut()
+                    && menu.slot == crate::ui::WindowSlot::ContextPopup
+                {
+                    menu.pinned_origin = Some((x, y));
+                }
+                self.clamp_open_menu();
+            }
             "menu" => {
                 if let Some(menu) = self.ui.menu.as_mut() {
                     menu.pinned_origin = Some((x, y));
-                    if menu.anchor.is_none() {
-                        self.ui.floating_menu_origin = Some((x, y));
+                    match menu.slot {
+                        crate::ui::WindowSlot::Crafting => self.ui.crafting_menu_origin = Some((x, y)),
+                        crate::ui::WindowSlot::ActionMenu => self.ui.floating_menu_origin = Some((x, y)),
+                        crate::ui::WindowSlot::ContextPopup => self.ui.popup_menu_origin = Some((x, y)),
                     }
+                } else {
+                    self.ui.floating_menu_origin = Some((x, y));
                 }
                 self.clamp_open_menu();
             }
@@ -851,6 +916,8 @@ impl Frontend {
             }
             "reset" => {
                 self.ui.floating_menu_origin = None;
+                self.ui.crafting_menu_origin = None;
+                self.ui.popup_menu_origin = None;
                 self.ui.inventory_origin_override = None;
                 if let Some(menu) = self.ui.menu.as_mut() {
                     menu.pinned_origin = None;
@@ -867,7 +934,12 @@ impl Frontend {
         let tut_active = tut.active && !tut.completed;
         self.ui.tutorial_banner_active = tut_active;
         let mut menu = ContextMenu::new(tile, anchor, items);
-        menu.apply_layout_with(self.ui.last_window, self.ui.touch_mode, tut_active, self.ui.floating_menu_origin);
+        let slot_override = match menu.slot {
+            crate::ui::WindowSlot::Crafting => self.ui.crafting_menu_origin,
+            crate::ui::WindowSlot::ActionMenu => self.ui.floating_menu_origin,
+            crate::ui::WindowSlot::ContextPopup => self.ui.popup_menu_origin,
+        };
+        menu.apply_layout_with(self.ui.last_window, self.ui.touch_mode, tut_active, slot_override);
         self.ui.last_menu_anchor = Some((menu.tile, menu.origin));
         self.ui.menu = Some(menu);
         self.ui.revision = self.ui.revision.saturating_add(1);

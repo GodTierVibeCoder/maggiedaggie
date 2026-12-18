@@ -347,6 +347,13 @@ Done *before* save/load so the save format is built around them from day one.
 
 ---
 
+## Completed — `v0.5.11` (Universal Draggable Windows, Non-Overlapping Crafting Spot, Mobile D-Pad Slider & 5-Tab Settings)
+
+- [x] **Universal Cross-Platform Window Dragging (`mouse` + `touch`) & Non-Overlapping Default Positions**:
+  - Updated `crates/frontend` (`WindowSlot::ActionMenu / Crafting / ContextPopup`, separate Left-Middle default spot for Crafting `r` completely clear of the top Academy Tutorial Banner, Right-Middle default for Inventory `i`, Center for Cultivation/System/Architect `v`/`F9`, plus `set_window_position` & `MenuVm` `kind`/`title` serialization) and `godot/xianlu/status_modal_ui.gd` (filtering `DEVICE_ID_EMULATION`, full `InputEventScreenTouch`/`InputEventScreenDrag` + `move_to_front()`, taller `30px` touch grip bars, staggered modal defaults, movable HUD cards, persistent saved window offsets, and 1-click Reset).
+- [x] **Readable Patch Notes, Separate Mobile D-Pad Size Slider & 5-Tab Expanded Settings**:
+  - Fixed dark-on-dark Patch Notes text in `status_modal_ui.gd` (`ui_highlight` / `ui_text` biome roles + `--screen=changelog`), rebuilt `settings_ui.gd` into 5 wrapping category tabs (*Display*, *Touch & D-Pad*, *Windows & HUD*, *Gameplay & Audio*, *Mods & Saves*) with dedicated **Virtual D-Pad Size (`60%–160%`)**, D-Pad Opacity (`35%–100%`), Left/Right-Handed swap, Long-Press delay (`200–600 ms`), Touch Haptics, HUD Opacity, Chronicle Log height, Mini-Atlas toggle, Map Tile Grid, Combat Flash toggle, Auto-Explore pause rules (spotted harvestables / neutral NPCs), Turbo speed, Tutorial/Settings resets, and updated `v0.5.11` (`*-v0511`) versioning, `CHANGELOG.md`, `ROADMAP_PUBLIC.md`, and `ITCH_DEVLOG_LATEST.md`.
+
 ## Completed — `v0.5.10` (Tutorial Academy, Searchable Compendium, Multi-Platform & Android Touch HUD)
 
 ### Title-Screen 6-Chapter Tutorial Academy, Live Example Chambers & Dao Compendium
@@ -425,3 +432,8 @@ Done *before* save/load so the save format is built around them from day one.
 - [ ] **Physical Yaochi Peach Orchard & Laoshan Pill Furnace Steal Encounter**: Let `StagePeachAndPillVaultHeist` transition into a stealth/rush raid map on `empyrean_court_capital` where players dodge Celestial Marshals while stuffing immortal peaches before alarm bells chime
 - [ ] **Awakened Past-Life Technique Slot Unlocks on Reincarnation**: Automatically restore 1 lost signature Dao technique (`CustomArtsRegistry` / previous cycle spell) whenever `awakened_memory_pct` crosses `50%` and `100%` during Foundation/Golden Core breakthroughs
 - [ ] **Cross-World Faith Decree Broadcasting**: Let a crowned Celestial Emperor toggle Lower-World Shrine taxation or Miracle Rain edicts that visibly change NPC goodwill across stored mortal settlements upon descending through the Astral Gate
+
+### Deep Pre-Embark World Creation, Updated Pixel Art & Wacky Cultivation Chaos
+- [ ] **In-Depth Pre-Embark *World Forge* Setup**: Interactive world-creation dials to tune Spiritual-Qi abundance vs. Mage-Bane drought eras, catastrophe & beast-tide frequency, sect density, faction rivalries, and preview/reroll provinces, towns & centuries of causal history before embarking
+- [ ] **Updated Pixel Art, Biomes & Visual Polish**: Upgraded shaded `48×48` sprites across characters, spirit beasts, monsters, furniture, and relics; richer overworld continent landmarks & regional architectural tiles; animated weather/Qi surface FX; and expanded robe, mask, prosthetic & mutation paperdoll layers
+- [ ] **Wacky Sentient Creations & Chaotic Dao Shenanigans**: Runaway Sovereign Alchemy Pills sprouting legs and fleeing cauldron lids; gossiping/jealous or rebellious Sword & Artifact Spirits; spatial Spirit Gourds & Painted Landscape Scrolls for sealing rivals; weird *Caves of Qud*-flavored Qi-deviation mutations & cursed/haunted prosthetics; rigging copper/jade lightning-rod arrays to redirect Heavenly Tribulations onto enemy sect gates; and Spirit-Beast fighting/racing dens + teahouse rumor betting + disguised wandering Old Monsters

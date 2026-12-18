@@ -15,6 +15,8 @@ pub fn build_menu_snapshot(menu: &ContextMenu) -> MenuSnapshot {
         format!("{}-{} of {}  (scroll for more)", visible.start + 1, visible.end, menu.items.len())
     });
     MenuSnapshot {
+        kind: menu.slot.key().to_string(),
+        title: menu.title.clone(),
         x: menu.origin.0,
         y: menu.origin.1,
         width: menu.width,
@@ -22,6 +24,20 @@ pub fn build_menu_snapshot(menu: &ContextMenu) -> MenuSnapshot {
         padding: MENU_PADDING,
         rows,
         footer,
+    }
+}
+
+pub fn finalize_open_menu(game: &Game, ui: &mut UiState) {
+    let tut = game.sim.tutorial_state();
+    let tut_active = tut.active && !tut.completed;
+    ui.tutorial_banner_active = tut_active;
+    let override_pos = ui.menu.as_ref().and_then(|m| match m.slot {
+        WindowSlot::Crafting => ui.crafting_menu_origin,
+        WindowSlot::ActionMenu => ui.floating_menu_origin,
+        WindowSlot::ContextPopup => ui.popup_menu_origin,
+    });
+    if let Some(menu) = ui.menu.as_mut() {
+        menu.apply_layout_with(ui.last_window, ui.touch_mode, tut_active, override_pos);
     }
 }
 
@@ -1070,7 +1086,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
         }
         MenuCommand::OpenCollectSettings => {
-            ui.menu = Some(ContextMenu::new(None, None, collect_settings_menu(game)));
+            ui.menu = Some(
+                ContextMenu::new(None, None, collect_settings_menu(game))
+                    .with_slot_and_title(WindowSlot::ActionMenu, "Auto-Collect Rules"),
+            );
             ui.info = vec!["Auto-explore (o) picks up items that pass these rules.".to_string()];
         }
         MenuCommand::ToggleCollect(category) => {
@@ -1081,7 +1100,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 rules.categories.push(category);
             }
             game.sim.set_auto_collect_rules(rules);
-            ui.menu = Some(ContextMenu::new(None, None, collect_settings_menu(game)));
+            ui.menu = Some(
+                ContextMenu::new(None, None, collect_settings_menu(game))
+                    .with_slot_and_title(WindowSlot::ActionMenu, "Auto-Collect Rules"),
+            );
         }
         MenuCommand::CycleCollectRatio => {
             let mut rules = game.sim.auto_collect_rules().clone();
@@ -1089,7 +1111,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             let next = STEPS.iter().position(|s| *s > rules.min_value_per_weight).unwrap_or(0);
             rules.min_value_per_weight = STEPS[next];
             game.sim.set_auto_collect_rules(rules);
-            ui.menu = Some(ContextMenu::new(None, None, collect_settings_menu(game)));
+            ui.menu = Some(
+                ContextMenu::new(None, None, collect_settings_menu(game))
+                    .with_slot_and_title(WindowSlot::ActionMenu, "Auto-Collect Rules"),
+            );
         }
         MenuCommand::OpenInventory => {
             ui.mode = InputMode::Inventory;
@@ -1097,9 +1122,17 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         }
         MenuCommand::OpenCultivation => {
             let items = build_cultivation_menu(game);
-            ui.menu = Some(ContextMenu::new(None, None, items));
+            ui.menu = Some(
+                ContextMenu::new(None, None, items)
+                    .with_slot_and_title(WindowSlot::ActionMenu, "Cultivation & Arts"),
+            );
         }
-        MenuCommand::OpenSystem => ui.menu = Some(ContextMenu::new(None, None, system_menu(game))),
+        MenuCommand::OpenSystem => {
+            ui.menu = Some(
+                ContextMenu::new(None, None, system_menu(game))
+                    .with_slot_and_title(WindowSlot::ActionMenu, "System"),
+            );
+        }
         MenuCommand::OpenProfile(who) => {
             if Some(who) != game.sim.player() && game.sim.tutorial_state().active {
                 game.sim.tutorial_ui_milestone("inspect_npc");
@@ -1220,7 +1253,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 return;
             }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            ui.menu = Some(
+                ContextMenu::new(None, None, entries)
+                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+            );
         }
         MenuCommand::SucceedAs(heir_id) => match game.sim.succeed_as(heir_id) {
             Ok(msg) => {
@@ -1248,7 +1284,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 })
                 .collect();
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            ui.menu = Some(
+                ContextMenu::new(None, None, entries)
+                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+            );
         }
         MenuCommand::BeginInscribe(item) => {
             let mut entries: Vec<MenuItem> = game
@@ -1354,7 +1393,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
             entries.push(MenuItem::new("View Jianghu Chronicles & Map (F7)", MenuCommand::OpenChronicles));
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            ui.menu = Some(
+                ContextMenu::new(None, None, entries)
+                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+            );
         }
         MenuCommand::OpenWorldAtlas => {
             if game.sim.tutorial_state().active {
@@ -1439,7 +1481,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 entries.push(MenuItem::new("Provoke / defend Sect War raid wave", MenuCommand::TriggerSectWar));
             }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            ui.menu = Some(
+                ContextMenu::new(None, None, entries)
+                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+            );
         }
         MenuCommand::OpenSectPolitics => {
             use sim_core::sect_politics::{CouncilMotion, SectDoctrine, SectPoliticsAction};
@@ -1705,7 +1750,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 entries.push(MenuItem::new("Heavenly Court & Worlds Chronicle", MenuCommand::OpenHeavenlyCourtPanel));
             }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            ui.menu = Some(
+                ContextMenu::new(None, None, entries)
+                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+            );
         }
         MenuCommand::OpenCourtWorldsMenu => {
             let ov = game.sim.immortal_overview();
@@ -1895,7 +1943,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 return;
             }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            ui.menu = Some(
+                ContextMenu::new(None, None, entries)
+                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+            );
         }
         MenuCommand::BeginAimedAttack(target) => {
             use sim_core::components::AimTarget;
@@ -2210,7 +2261,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
             entries.push(MenuItem::new("← Back", MenuCommand::OpenCultivation));
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            ui.menu = Some(
+                ContextMenu::new(None, None, entries)
+                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+            );
         }
         MenuCommand::OpenCustomArtDaoMenu(kind) => {
             let player_daos = game
@@ -2240,7 +2294,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 .collect();
             entries.push(MenuItem::new("← Back", MenuCommand::OpenCustomArtMenu));
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(None, None, entries));
+            ui.menu = Some(
+                ContextMenu::new(None, None, entries)
+                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+            );
         }
         MenuCommand::CreateCustomArt(kind, dao_idx) => {
             let dao_id = game.sim.content().daos.keys().nth(dao_idx as usize).cloned();
@@ -2698,7 +2755,10 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
             let _ = cur_tile;
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(Some(ppos), None, entries));
+            ui.menu = Some(
+                ContextMenu::new(Some(ppos), None, entries)
+                    .with_slot_and_title(WindowSlot::ActionMenu, "Dongfu Architect"),
+            );
         }
         MenuCommand::ArchitectFloor(pos, tile) => match game.sim.lay_architect_floor(pos, tile) {
             Ok(msg) => {
@@ -2726,6 +2786,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         },
         MenuCommand::Close => {}
     }
+    finalize_open_menu(game, ui);
     ui.revision += 1;
 }
 
@@ -2779,7 +2840,11 @@ pub fn show_auction_menu(game: &mut Game, ui: &mut UiState, banner_note: Option<
         }
     }
     entries.push(MenuItem::new("Leave Auction Hall", MenuCommand::Close));
-    ui.menu = Some(ContextMenu::new(None, None, entries));
+    ui.menu = Some(
+        ContextMenu::new(None, None, entries)
+            .with_slot_and_title(WindowSlot::ActionMenu, "Black-Market Auction"),
+    );
+    finalize_open_menu(game, ui);
 }
 
 /// Next visible hostile after `from`, ordered by distance from player.
@@ -2811,7 +2876,11 @@ pub fn pick_up_here(game: &mut Game, ui: &mut UiState) {
                 .map(|i| MenuItem::new(format!("Pick up the {}", i.display_name), MenuCommand::Act(Action::PickUp(i.entity))))
                 .collect();
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
-            ui.menu = Some(ContextMenu::new(Some(pos), None, entries));
+            ui.menu = Some(
+                ContextMenu::new(Some(pos), None, entries)
+                    .with_slot_and_title(WindowSlot::ContextPopup, "Pick Up"),
+            );
+            finalize_open_menu(game, ui);
             ui.revision += 1;
         }
     }

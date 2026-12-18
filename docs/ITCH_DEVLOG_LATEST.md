@@ -1,50 +1,39 @@
-# Ready-to-Post itch.io Devlog (v0.5.10)
+# Ready-to-Post itch.io Devlog (v0.5.11)
 
 > Copy & paste the title and body below into **Dashboard -> Xianlu -> Devlog -> Write a new post** on itch.io.
 
 ---
 
 **Post Title:**
-`Xianlu v0.5.10 — Android Touch HUD, 100–200% UI Scale, Collapsible Drawer & External Modding`
+`Xianlu v0.5.11 — Draggable Windows on All Platforms, Mobile D-Pad Size Slider, 5-Tab Settings & What's Next`
 
 **Summary / Subtitle:**
-`Huge thanks for the phone playtest feedback! Here is v0.5.10 with a full Touch HUD, 100–200% UI Scale, Android .toml modding, and the 6-Chapter Tutorial Academy.`
+`Draggable windows across PC & mobile touch, Crafting moved clear of the Tutorial Help banner, separate D-Pad Size slider, 5-tab expanded Settings, plus a look at the next major update!`
 
 **Post Body (Markdown):**
 
-Hey cultivators! Thank you so much to everyone testing **Xianlu** and sharing detailed phone-landscape (`~800×360`) feedback! **v0.5.10** is live now with a major Android & Touch HUD usability update alongside desktop & Steam Deck improvements:
+Hey cultivators! Thanks again for all the detailed desktop and phone feedback! **v0.5.11** is now out with universal window dragging, a separate Mobile D-Pad Size slider, a clean 5-tab Settings overhaul, and readable Patch Notes.
 
-### Android & Touch Control Improvements
-- **8-Way Virtual D-Pad + Center Wait**: Smooth hold-to-repeat 8-way movement in the bottom-left with a center **`●` Wait** button.
-- **Smart Context Quick-Action Pills**: When standing next to a villager, harvestable plant/ore node, chest/station, items on the ground, or stairs/overworld portal, one-tap buttons (**Talk**, **NPC ☰ / Use**, **Get**, **Descend / Enter Area**, **Here ☰**, **✕ Back**) appear right next to the D-Pad.
-- **Smart Map Taps (No More "Blocking the Path" or Accidental Walks)**:
-  - Tapping **yourself** opens your own-tile menu directly.
-  - Tapping an **adjacent friendly NPC or station** opens their interaction menu (`Talk`, `Trade`, etc.) instead of saying they are blocking your path.
-  - **Safe 2-Tap Confirm** (on by default in Touch mode; configurable in Settings): tapping a distant tile highlights it first (`Tap again -> Walk`) so you never accidentally march halfway across the map!
-- **Full Touch Gestures**:
-  - **Tap & Hold (350 ms)** *(or quick 2-finger tap)* opens Right-Click context menus.
-  - **1-Finger Drag** pans the camera *(with a quick `Center` button)* or scrolls open menus.
-  - **2-Finger Pinch** continuously zooms the camera in and out.
-
-### UI Scale, Cleaner Buttons & Collapsible Menus
-- **Overall UI Scale Slider (100%–200%)**: Defaults to **155% Auto** on phones, with preset buttons (`100%` – `200%`) and **Extra Large (130%)** text in **Settings**. Title Screen, Settings, Character Creation, and Tutorial Academy now scroll cleanly at compact phone resolutions.
-- **Hide Keyboard Shortcuts Toggle**: Strips `(i)`, `(F6)`, `(Esc)`, `[1]` labels cleanly on touchscreens (auto-enabled in Touch HUD mode).
-- **Collapsible `☰ Menus` Drawer**: Keeps only pinned quick buttons + active technique slots visible by default while tucking the full action grid into a compact expandable drawer.
-- **In-Game Version & Patch Notes**: Added **`What's New (v0.5.10)`** right on the Title Screen.
-
-### Android External `.toml` Modding Support
-External `.toml` modding on Android is supported right now!
-1. Drop mod folders (`<mod_id>/mod.toml` + `items.toml` / `creatures.toml` / etc.) into `Android/data/com.nubyll.xianlu/files/mods/` *(Xianlu creates `README_MODS.txt` there on first launch)*, **or**
-2. Open **Settings -> External Mods (.toml)** and tap **`Import .toml File`** or **`Paste Mod TOML`** to install and validate a `.toml` mod directly inside the app — layered automatically over the built-in `core` mod.
-
-### 6-Chapter Tutorial Academy, Movable Windows & Searchable Dao Compendium
-- **Movable Windows & Non-Overlapping Crafting**: Added draggable title/grip bars (`⠿ Move`) to **Crafting, Context Menus, Inventory, Tutorial Banner (with minimize `▾`), Status Profile, World Atlas, Settings, and Dao Compendium**, and fixed Crafting/Menus appearing behind the top Tutorial Banner during Chapter 3+ lessons.
-- **Step-by-Step Tutorial Fixes + Mobile Wording**: Fixed Chapter 2 skipping Step 2 and aligned Steps 1–6 across all chapters (including mobile smart-taps on adjacent trees/stations); tutorial prompts now automatically adapt to **D-Pad / Tap / `☰ Menus`** wording on Touch HUD!
-- Tap **Tutorials — 6-Chapter Academy** on the Title Screen to practice survival, Qi cultivation, two-stage crafting, Feng Shui room building (live side-by-side comparison chambers!), Jianghu sects, and alternate Dao paths with **Safe Practice** protection enabled.
-- Tap **`?`** anywhere for the searchable **7-Tab Dao Compendium**.
-
-### Note on Supported Platforms
-- Going forward, **Xianlu** focuses natively on **Android APK, Windows, Linux / Steam Deck, and macOS** (we've retired the experimental Browser/HTML5 target so saves and external `.toml` mods work reliably everywhere).
+### What's New in `v0.5.11`
+- **Universal Draggable Windows Across All Platforms (Mouse & Touch)**: Every gameplay window—**Crafting (`r`)**, **Action Menus (`v`, `F9`)**, **Inventory (`i`)**, **Status Profile (`f`)**, **Settings**, **World Atlas (`Shift+M`)**, **Dao Compendium (`?`)**, **Tutorial Help Banner**, and even the HUD plaques—can now be dragged smoothly by its `⠿` bar with either a mouse or 1-finger touch, with optional position memory and a 1-click **Reset All Window Positions** button in Settings.
+- **Separate Non-Overlapping Crafting & Window Spots**: **Crafting & Refinement (`r`)** now opens in its own Left-Middle slot below your Cultivator Plaque so it never sits behind the top Academy Tutorial Help banner, while **Inventory (`i`)** opens cleanly on Right-Middle and **Action Menus** open in Center without stacking on top of each other.
+- **Separate Mobile D-Pad Size Slider & Touch Controls**: Added a dedicated **Virtual D-Pad & Touch Button Size (`60%–160%`)** slider with presets, alongside **D-Pad Opacity (`35%–100%`)**, **Left/Right-Handed Side Swap**, customizable **Long-Press Delay (`200–600 ms`)**, and **Touch Haptic Feedback**.
+- **5-Tab Expanded Settings**: Split Settings into **Display**, **Touch & D-Pad**, **Windows & HUD**, **Gameplay & Audio**, and **Mods & Saves**—adding **HUD Opacity**, **Chronicle Log Size (`Compact / Standard / Tall / Hidden`)**, **Map Tile Grid Overlay**, **Combat Flash Toggle**, **Turbo Repeat/Auto-Explore Speed**, **Auto-Explore Pause Rules** (pause near spotted herbs/nodes or neutral NPCs), and Reset buttons.
+- **Readable Patch Notes**: Fixed the dark-text color bug inside **`What's New (v0.5.11)`** on the Title Screen.
 
 ---
-*Note for returning Android & Desktop testers: Please redownload **v0.5.10** for all new mobile controls, UI scaling, external mod importing, and the Tutorial Academy! Feedback and bug reports in the comments are always welcome.*
+
+### What's Next — Next Major Update Preview & Expanded Roadmap!
+For our **next major update**, I'm planning to overhaul the main gameplay popups into **dedicated, full-featured graphical system windows** (similar to the 6-tab Elin Status Screen) so you never have to squint at long numbered lists when building, cultivating, or crafting:
+- **Dedicated Crafting & Refinement Studio (`r`)** with category tabs, live nearby Workstation indicators (*Anvil, Carpentry Bench, Kiln, Stove, Cauldron*), material Five-Element previews, and batch crafting.
+- **Dedicated Cultivation, Meridians & Scriptures Window (`v`)** with a visual Meridian acupoint diagram, technique/scripture slotting, Custom Dao Art designer, and Tribulation readiness meter.
+- **Dedicated Five-Element Alchemy Cauldron & Fabao Forge (`Shift+N`)**, **Dual-Pane Merchant Trade & Visual Town Bulletin Boards**, and **Dongfu Architect Brush Palette (`F9`)**.
+
+I've also updated the public roadmap with bigger long-term goals coming alongside and after the dedicated windows update:
+- **Updated Pixel Art & Visual Polish**: Higher-detail characters, spirit beasts, monsters, regional biome tiles, weather FX, and expanded robe/armor/prosthetic/mutation layers.
+- **In-Depth Pre-Embark World & History Creation**: Customize Qi-abundance eras, catastrophe frequency, sect density, faction rivalries, and preview/reroll provinces and centuries of world history before starting a run.
+- **Wackier Cultivation Chaos & Emergent Systems**: Sentient high-tier Alchemy Pills that grow legs and flee out of the cauldron, gossiping/jealous Sword Spirits, gourd/scroll-painting sealing, weird *Caves of Qud*-style Qi-deviation mutations & haunted prosthetics, rigging lightning-rod arrays to redirect Heavenly Tribulations onto rival sects, underground spirit-beast fighting/racing dens, and the ranked *Biaoju* Mercenary Escort Guild!
+
+---
+
+*Platform builds use clear versioned names (`xianlu-*-v0511.*`). Please share bug reports, mobile layout feedback, and ideas for dedicated system windows or wacky cultivation mechanics in the comments below!*

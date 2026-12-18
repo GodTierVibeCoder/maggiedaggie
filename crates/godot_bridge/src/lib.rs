@@ -418,6 +418,13 @@ impl XianluSim {
     }
 
     #[func]
+    fn set_explore_stop_prefs(&mut self, stop_on_harvest: bool, stop_on_npc: bool) {
+        if let Some(fe) = self.fe.as_mut() {
+            fe.set_explore_stop_prefs(stop_on_harvest, stop_on_npc);
+        }
+    }
+
+    #[func]
     fn set_viewport_size(&mut self, vw: f32, vh: f32) {
         if let Some(fe) = self.fe.as_mut() {
             fe.set_viewport_size(vw, vh);
@@ -1475,6 +1482,8 @@ impl XianluSim {
         let mut d = Dictionary::new();
         let Some(fe) = self.fe.as_ref() else { return d };
         if let Some(m) = fe.menu_snapshot() {
+            d.set("kind", GString::from(m.kind.as_str()));
+            d.set("title", GString::from(m.title.as_str()));
             d.set("x", m.x);
             d.set("y", m.y);
             d.set("width", m.width);
@@ -1676,6 +1685,8 @@ impl XianluSim {
         let vm = match self.fe.as_ref().and_then(|fe| fe.menu_snapshot()) {
             Some(m) => MenuVm {
                 active: true,
+                kind: m.kind,
+                title: m.title,
                 x: m.x,
                 y: m.y,
                 width: m.width,
@@ -1686,6 +1697,8 @@ impl XianluSim {
             },
             None => MenuVm {
                 active: false,
+                kind: String::new(),
+                title: String::new(),
                 x: 0.0,
                 y: 0.0,
                 width: 0.0,

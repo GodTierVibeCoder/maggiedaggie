@@ -9,7 +9,7 @@ on:
 env:
   GODOT_VERSION: 4.8-stable
   GODOT_TEMPLATE_DIR: 4.8.stable
-  RELEASE_SUFFIX: v0510
+  RELEASE_SUFFIX: v0511
   CARGO_TERM_COLOR: always
 
 jobs:

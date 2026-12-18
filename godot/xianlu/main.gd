@@ -49,6 +49,8 @@ var hold_timer := 0.0
 var repeat_timer := 0.0
 var auto_step_timer := 0.0
 var _expand_drawer_arg := false
+var _settings_tab_arg := -1
+var _dpad_scale_arg := 0
 
 var held_dpad_cmd := ""
 var dpad_hold_timer := 0.0
@@ -84,6 +86,8 @@ func _ready() -> void:
 	var touch_hud_arg := false
 	var ui_scale_arg := 0
 	var win_size_arg := ""
+	_settings_tab_arg = -1
+	_dpad_scale_arg = 0
 
 	var args := OS.get_cmdline_user_args()
 	var idx := 0
@@ -149,6 +153,10 @@ func _ready() -> void:
 			_expand_drawer_arg = true
 		elif arg.begins_with("--ui-scale="):
 			ui_scale_arg = clampi(int(arg.trim_prefix("--ui-scale=")), 100, 200)
+		elif arg.begins_with("--dpad-scale="):
+			_dpad_scale_arg = clampi(int(arg.trim_prefix("--dpad-scale=")), 60, 160)
+		elif arg.begins_with("--settings-tab="):
+			_settings_tab_arg = clampi(int(arg.trim_prefix("--settings-tab=")), 0, 4)
 		elif arg.begins_with("--window-size="):
 			win_size_arg = arg.trim_prefix("--window-size=")
 		idx += 1
@@ -185,6 +193,8 @@ func _ready() -> void:
 		settings_ui.force_touch_hud = true
 	if ui_scale_arg >= 100:
 		settings_ui.override_ui_scale_pct = ui_scale_arg
+	if _dpad_scale_arg >= 60:
+		settings_ui.settings.dpad_scale_pct = _dpad_scale_arg
 	theme.font_scale_idx = clampi(int(settings_ui.settings.font_scale), 0, 3)
 
 	_build_scene_modules()
@@ -221,6 +231,18 @@ func _ready() -> void:
 		"%s\nMods folder: %s" % [sim.list_user_mods_summary(mods_dir), mods_dir]
 	)
 	sim.set_touch_options(settings_ui.is_touch_hud_active(), settings_ui.effective_touch_tap_mode())
+	sim.set_explore_stop_prefs(bool(settings_ui.settings.get("stop_explore_harvest", false)), bool(settings_ui.settings.get("stop_explore_npc", false)))
+	if bool(settings_ui.settings.get("remember_window_positions", true)):
+		var saved_wo: Variant = settings_ui.settings.get("window_offsets", {})
+		if saved_wo is Dictionary and not saved_wo.is_empty():
+			status_ui.set_all_window_offsets(saved_wo)
+			var vp_init := get_viewport_rect().size
+			for rk in ["crafting", "menu", "popup", "inventory"]:
+				if saved_wo.has(rk) and saved_wo[rk] is Array and saved_wo[rk].size() >= 2:
+					sim.set_window_position(rk, float(saved_wo[rk][0]), float(saved_wo[rk][1]), vp_init.x, vp_init.y)
+			if saved_wo.has("settings") and saved_wo["settings"] is Array and saved_wo["settings"].size() >= 2:
+				settings_ui._drag_offset = Vector2(float(saved_wo["settings"][0]), float(saved_wo["settings"][1]))
+				settings_ui.apply_layout(vp_init)
 	_on_viewport_resized()
 
 	title_char_ui.populate_options()
@@ -302,6 +324,21 @@ func _build_scene_modules() -> void:
 		"center_camera": func() -> void:
 			map_renderer.reset_camera_pan()
 			status_ui.set_camera_panned(false),
+		"save_window_offsets": func(offsets: Dictionary) -> void:
+			if not bool(settings_ui.settings.get("remember_window_positions", true)):
+				return
+			var merged: Dictionary = settings_ui.settings.get("window_offsets", {}).duplicate()
+			for k in offsets:
+				merged[k] = offsets[k]
+			settings_ui.settings["window_offsets"] = merged
+			settings_ui.save_to_disk(),
+		"save_rust_window_pos": func(wkind: String, wx: float, wy: float) -> void:
+			if not bool(settings_ui.settings.get("remember_window_positions", true)):
+				return
+			var merged: Dictionary = settings_ui.settings.get("window_offsets", {}).duplicate()
+			merged[wkind] = [wx, wy]
+			settings_ui.settings["window_offsets"] = merged
+			settings_ui.save_to_disk(),
 	})
 
 	title_char_ui = $UiLayer/TitleCharScreen
@@ -326,6 +363,10 @@ func _build_scene_modules() -> void:
 		_apply_settings(true, update_zoom)
 	)
 	settings_ui.set_save_callbacks(_export_save_backup, _import_save_backup)
+	settings_ui.set_window_reset_callback(func() -> void:
+		if status_ui != null:
+			status_ui.reset_all_window_positions()
+	)
 	ui_layer.move_child(status_ui, 1)
 	ui_layer.move_child(settings_ui, -1)
 
@@ -362,17 +403,28 @@ func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
 	theme.hide_keybind_labels = hide_keys
 	if sfx != null:
 		sfx.set_volume_level(int(s.sfx_volume), screenshot_path != "")
-	map_renderer.show_health_bars = bool(s.show_health_bars)
+	map_renderer.show_health_bars = bool(s.get("show_health_bars", true))
+	map_renderer.show_tile_grid = bool(s.get("show_tile_grid", false))
+	map_renderer.show_combat_flash = bool(s.get("combat_flash_vfx", true))
 	if update_zoom:
-		map_renderer.set_zoom_index(int(s.default_zoom_idx), false)
+		map_renderer.set_zoom_index(int(s.get("default_zoom_idx", 2)), false)
 	if status_ui != null:
-		status_ui.configure_mobile_ui(touch_on, hide_keys, collapsed_pref, bool(s.show_toolbar), _expand_drawer_arg)
+		status_ui.configure_mobile_ui(touch_on, hide_keys, collapsed_pref, bool(s.get("show_toolbar", true)), _expand_drawer_arg)
+		status_ui.configure_hud_prefs(
+			settings_ui.effective_dpad_scale(),
+			float(clampi(int(s.get("dpad_opacity_pct", 90)), 35, 100)) / 100.0,
+			clampi(int(s.get("dpad_side", 0)), 0, 1),
+			float(clampi(int(s.get("hud_opacity_pct", 92)), 60, 100)) / 100.0,
+			bool(s.get("show_minimap", true)),
+			clampi(int(s.get("log_height_mode", 1)), 0, 3)
+		)
 		_expand_drawer_arg = false
-		if not bool(s.show_hover_tooltip):
+		if not bool(s.get("show_hover_tooltip", true)):
 			status_ui.set_hover_text("")
 	if sim != null:
 		sim.set_vi_keys(bool(s.get("vi_keys", false)))
 		sim.set_touch_options(touch_on, settings_ui.effective_touch_tap_mode())
+		sim.set_explore_stop_prefs(bool(s.get("stop_explore_harvest", false)), bool(s.get("stop_explore_npc", false)))
 
 	_on_viewport_resized()
 
@@ -432,7 +484,10 @@ func _open_tutorial_academy(ch := 1) -> void:
 
 func _open_settings() -> void:
 	_apply_settings(false, false)
+	if _settings_tab_arg >= 0:
+		settings_ui.set_tab(_settings_tab_arg)
 	settings_ui.panel.visible = true
+	settings_ui.panel.move_to_front()
 
 
 func _enter_playing() -> void:
@@ -579,6 +634,8 @@ func _on_dpad_hold_start(dir_cmd: String) -> void:
 	held_dpad_cmd = dir_cmd
 	dpad_hold_timer = 0.0
 	dpad_repeat_timer = 0.0
+	if bool(settings_ui.settings.get("touch_haptics", true)) and (OS.has_feature("android") or OS.has_feature("ios")):
+		Input.vibrate_handheld(8)
 	_on_toolbar_action(dir_cmd)
 
 
@@ -659,20 +716,21 @@ func _process(delta: float) -> void:
 
 		if touch_points.size() == 1 and not _touch_panning and not _touch_pinching and not _touch_menu_scroll and not _long_press_fired:
 			var held_ms := Time.get_ticks_msec() - _touch_start_ms
+			var lp_thresh := clampi(int(settings_ui.settings.get("long_press_ms", 350)), 200, 600)
 			var lp_tile: Vector2i = map_renderer.world_tile_at_screen(_touch_start_pos)
-			if held_ms >= 120 and held_ms < 350 and not status_ui.menu_panel.visible and not status_ui.inv_panel.visible:
+			if held_ms >= 120 and held_ms < lp_thresh and not status_ui.menu_panel.visible and not status_ui.inv_panel.visible:
 				map_renderer.long_press_preview = {
 					"active": true,
 					"x": lp_tile.x,
 					"y": lp_tile.y,
-					"progress": float(held_ms - 120) / 230.0,
+					"progress": float(held_ms - 120) / float(maxi(40, lp_thresh - 120)),
 				}
-			elif held_ms >= 350:
+			elif held_ms >= lp_thresh:
 				_long_press_fired = true
 				map_renderer.long_press_preview = {}
 				var vp_lp := get_viewport_rect().size
 				sim.mouse_click(false, _touch_start_pos.x, _touch_start_pos.y, lp_tile.x, lp_tile.y, vp_lp.x, vp_lp.y)
-				if OS.has_feature("android") or OS.has_feature("ios"):
+				if bool(settings_ui.settings.get("touch_haptics", true)) and (OS.has_feature("android") or OS.has_feature("ios")):
 					Input.vibrate_handheld(18)
 				_refresh()
 		else:

@@ -28,6 +28,8 @@ var atlas_loc_lbl: Label
 var atlas_day_lbl: Label
 
 var bottom_panel: PanelContainer
+var log_drag_hdr: HBoxContainer
+var log_drag_lbl: Label
 var log_rich: RichTextLabel
 
 var hotbar_panel: PanelContainer
@@ -61,6 +63,13 @@ var drawer_expanded := true
 var compact_log_expanded := false
 var _is_compact_vp := false
 var _camera_panned := false
+var touch_dpad_scale := 1.0
+var touch_dpad_opacity := 0.90
+var touch_dpad_side := 0  # 0 = Bottom-Left, 1 = Bottom-Right
+var hud_opacity := 0.90
+var show_minimap_pref := true
+var log_height_mode := 1  # 0 = Compact, 1 = Standard, 2 = Tall, 3 = Hidden
+var _active_menu_win_kind := "menu"
 
 var menu_panel: PanelContainer
 var menu_drag_bar: PanelContainer
@@ -204,13 +213,16 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	p_row.add_child(p_stats)
 
 	var head_row := HBoxContainer.new()
+	_bind_panel_drag(head_row, top_panel, "hud_top", false)
 	p_stats.add_child(head_row)
 	hud_name_lbl = theme.make_label(14)
+	hud_name_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	hud_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud_name_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
 	hud_name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head_row.add_child(hud_name_lbl)
 	hud_realm_lbl = theme.make_label(12)
+	hud_realm_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	hud_realm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud_realm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud_realm_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -285,9 +297,13 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	)
 	avbox.add_child(atlas_rect)
 	atlas_loc_lbl = theme.make_label(11)
+	atlas_loc_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	avbox.add_child(atlas_loc_lbl)
 	atlas_day_lbl = theme.make_label(11)
+	atlas_day_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	avbox.add_child(atlas_day_lbl)
+	_bind_panel_drag(atlas_loc_lbl, atlas_panel, "hud_atlas", false)
+	_bind_panel_drag(atlas_day_lbl, atlas_panel, "hud_atlas", false)
 
 	# 3. Bottom-Left Translucent Chronicle Feed
 	bottom_panel = theme.make_panel(8)
@@ -298,6 +314,19 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	bottom_panel.offset_right = 510
 	bottom_panel.offset_bottom = -12
 	add_child(bottom_panel)
+	var bvbox := VBoxContainer.new()
+	bvbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bvbox.add_theme_constant_override("separation", 2)
+	bottom_panel.add_child(bvbox)
+	log_drag_hdr = HBoxContainer.new()
+	_bind_panel_drag(log_drag_hdr, bottom_panel, "hud_log", true)
+	bvbox.add_child(log_drag_hdr)
+	log_drag_lbl = theme.make_label(11)
+	log_drag_lbl.text = "⠿ Chronicle"
+	log_drag_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	log_drag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	log_drag_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+	log_drag_hdr.add_child(log_drag_lbl)
 	log_rich = RichTextLabel.new()
 	log_rich.bbcode_enabled = true
 	log_rich.scroll_following = true
@@ -305,7 +334,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	log_rich.add_theme_font_size_override("normal_font_size", theme.scaled_font(13))
 	log_rich.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	log_rich.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	bottom_panel.add_child(log_rich)
+	bvbox.add_child(log_rich)
 
 	# 4. Bottom-Right Technique Hotbar + Compact Menu Pills
 	hotbar_panel = theme.make_panel(6)
@@ -577,15 +606,15 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	menu_footer_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_footer_lbl.visible = false
 	menu_box.add_child(menu_footer_lbl)
-	_bind_rust_window_drag(menu_drag_bar, menu_panel, "menu")
+	_bind_rust_window_drag(menu_drag_bar, menu_panel, "menu_dynamic")
 
 	# Profile / Status window (6-tab Elin style with 192x192 2x crisp portrait)
 	profile_panel = theme.make_panel(12, true)
 	profile_panel.visible = false
-	profile_panel.anchor_left = 0.06
-	profile_panel.anchor_right = 0.94
-	profile_panel.anchor_top = 0.09
-	profile_panel.anchor_bottom = 0.89
+	profile_panel.anchor_left = 0.04
+	profile_panel.anchor_right = 0.88
+	profile_panel.anchor_top = 0.08
+	profile_panel.anchor_bottom = 0.88
 	add_child(profile_panel)
 	var phbox := HBoxContainer.new()
 	phbox.add_theme_constant_override("separation", 18)
@@ -617,6 +646,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	_bind_panel_drag(phead, profile_panel, "profile")
 	pvbox.add_child(phead)
 	profile_title = theme.make_label(20)
+	profile_title.mouse_filter = Control.MOUSE_FILTER_PASS
 	profile_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	profile_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	profile_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -700,10 +730,10 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	# Generic scrollable modal panel
 	modal_panel = theme.make_panel(14, true)
 	modal_panel.visible = false
-	modal_panel.anchor_left = 0.12
-	modal_panel.anchor_right = 0.88
-	modal_panel.anchor_top = 0.10
-	modal_panel.anchor_bottom = 0.88
+	modal_panel.anchor_left = 0.16
+	modal_panel.anchor_right = 0.94
+	modal_panel.anchor_top = 0.11
+	modal_panel.anchor_bottom = 0.89
 	add_child(modal_panel)
 	var mvbox := VBoxContainer.new()
 	mvbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -714,6 +744,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	_bind_panel_drag(mhead, modal_panel, "modal")
 	mvbox.add_child(mhead)
 	modal_title = theme.make_label(22)
+	modal_title.mouse_filter = Control.MOUSE_FILTER_PASS
 	modal_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mhead.add_child(modal_title)
 	modal_close_btn = theme.make_button("Close (Esc)", 13, false)
@@ -783,6 +814,43 @@ func configure_mobile_ui(p_touch_hud: bool, p_hide_keys: bool, p_collapsed_pref:
 	apply_layout(get_viewport_rect().size)
 
 
+func configure_hud_prefs(p_dpad_scale: float, p_dpad_opacity: float, p_dpad_side: int, p_hud_opacity: float, p_show_minimap: bool, p_log_height_mode: int) -> void:
+	touch_dpad_scale = clampf(p_dpad_scale, 0.60, 1.60)
+	touch_dpad_opacity = clampf(p_dpad_opacity, 0.35, 1.0)
+	touch_dpad_side = clampi(p_dpad_side, 0, 1)
+	hud_opacity = clampf(p_hud_opacity, 0.60, 1.0)
+	show_minimap_pref = p_show_minimap
+	log_height_mode = clampi(p_log_height_mode, 0, 3)
+	apply_layout(get_viewport_rect().size)
+
+
+func get_all_window_offsets() -> Dictionary:
+	var out := {}
+	for k in _panel_offsets:
+		var v: Vector2 = _panel_offsets[k]
+		out[str(k)] = [v.x, v.y]
+	return out
+
+
+func set_all_window_offsets(saved: Dictionary) -> void:
+	_panel_offsets.clear()
+	for k in saved:
+		var arr: Variant = saved[k]
+		if arr is Array and arr.size() >= 2:
+			_panel_offsets[str(k)] = Vector2(float(arr[0]), float(arr[1]))
+	apply_layout(get_viewport_rect().size)
+
+
+func reset_all_window_positions() -> void:
+	_panel_offsets.clear()
+	var vp := get_viewport_rect().size
+	if sim != null:
+		sim.set_window_position("reset", 0.0, 0.0, vp.x, vp.y)
+	apply_layout(vp)
+	if _callbacks.has("save_window_offsets"):
+		_callbacks.save_window_offsets.call(get_all_window_offsets())
+
+
 func set_camera_panned(panned: bool) -> void:
 	_camera_panned = panned
 	if touch_btn_center != null:
@@ -799,11 +867,17 @@ func apply_layout(vp: Vector2) -> void:
 	var sb := float(safe.get("bottom", 10.0))
 	_is_compact_vp = vp.y < 520.0 or vp.x < 960.0
 
-	# Top-Left Player Plaque
+	# Top-Left Player Plaque (draggable via head_row)
 	var plaque_w := 246.0 if vp.x < 760.0 else (284.0 if _is_compact_vp else 396.0)
+	top_panel.anchor_left = 0.0
+	top_panel.anchor_right = 0.0
+	top_panel.anchor_top = 0.0
+	top_panel.anchor_bottom = 0.0
 	top_panel.offset_left = sl
 	top_panel.offset_top = st
 	top_panel.offset_right = sl + plaque_w
+	top_panel.offset_bottom = st + 148.0
+	_apply_panel_drag_offset(top_panel, "hud_top", vp, true)
 	if _is_compact_vp:
 		hud_portrait_frame.custom_minimum_size = Vector2(54, 54)
 		hud_portrait_rect.custom_minimum_size = Vector2(46, 46)
@@ -811,69 +885,117 @@ func apply_layout(vp: Vector2) -> void:
 		hud_portrait_frame.custom_minimum_size = Vector2(92, 92)
 		hud_portrait_rect.custom_minimum_size = Vector2(84, 84)
 
-	# Top-Right Mini-Atlas
+	# Top-Right Mini-Atlas (draggable via atlas labels)
 	var atlas_w := 128.0 if vp.x < 760.0 else (142.0 if _is_compact_vp else 216.0)
+	atlas_panel.anchor_left = 1.0
+	atlas_panel.anchor_right = 1.0
+	atlas_panel.anchor_top = 0.0
+	atlas_panel.anchor_bottom = 0.0
 	atlas_panel.offset_right = -sr
 	atlas_panel.offset_left = -sr - atlas_w
 	atlas_panel.offset_top = st
+	atlas_panel.offset_bottom = st + (98.0 if _is_compact_vp else 160.0)
+	_apply_panel_drag_offset(atlas_panel, "hud_atlas", vp, true)
 	atlas_rect.custom_minimum_size = Vector2(110, 54) if vp.x < 760.0 else (Vector2(122, 62) if _is_compact_vp else Vector2(198, 108))
 
-	# Tutorial Banner
+	# Tutorial Banner (top-center, draggable & collapsible)
 	if tutorial_banner_panel != null:
 		tutorial_banner_panel.anchor_left = 0.0
 		tutorial_banner_panel.anchor_right = 1.0
+		tutorial_banner_panel.anchor_top = 0.0
+		tutorial_banner_panel.anchor_bottom = 0.0
 		tutorial_banner_panel.offset_left = sl + plaque_w + 8.0
-		tutorial_banner_panel.offset_right = -sr - atlas_w - 8.0
+		tutorial_banner_panel.offset_right = -sr - (atlas_w + 8.0 if show_minimap_pref else 0.0)
 		tutorial_banner_panel.offset_top = st
+		tutorial_banner_panel.offset_bottom = st + 136.0
 		_apply_panel_drag_offset(tutorial_banner_panel, "tutorial", vp, false)
 
-	# Touch HUD (8-Way D-Pad + Context Quick-Action Pills)
+	# Touch HUD (8-Way D-Pad + Context Quick-Action Pills) with dedicated size, opacity & handedness
+	var dbtn_sz := (Vector2(40, 36) if _is_compact_vp else Vector2(46, 42)) * touch_dpad_scale
+	var dgrid_h := dbtn_sz.y * 3.0 + 22.0
 	if touch_hud_container != null:
-		touch_hud_container.offset_left = sl
+		touch_hud_container.modulate.a = touch_dpad_opacity
+		var swap_right := touch_dpad_side == 1
+		if swap_right:
+			touch_hud_container.anchor_left = 1.0
+			touch_hud_container.anchor_right = 1.0
+			touch_hud_container.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+			touch_hud_container.offset_right = -sr
+			touch_hud_container.offset_left = -sr - 10.0
+		else:
+			touch_hud_container.anchor_left = 0.0
+			touch_hud_container.anchor_right = 0.0
+			touch_hud_container.grow_horizontal = Control.GROW_DIRECTION_END
+			touch_hud_container.offset_left = sl
+			touch_hud_container.offset_right = sl + 10.0
+		touch_hud_container.anchor_top = 1.0
+		touch_hud_container.anchor_bottom = 1.0
+		touch_hud_container.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		touch_hud_container.offset_bottom = -sb
-		var dbtn_sz := Vector2(40, 36) if _is_compact_vp else Vector2(46, 42)
+		touch_hud_container.offset_top = -sb - dgrid_h
+		var dpad_font := clampi(int(round(15.0 * clampf(touch_dpad_scale, 0.72, 1.45))), 11, 22)
 		for db in touch_dpad_btns:
 			db.custom_minimum_size = dbtn_sz
-		var abtn_h := 34.0 if _is_compact_vp else 38.0
+			db.add_theme_font_size_override("font_size", _theme.scaled_font(dpad_font))
+		var act_scale := clampf(touch_dpad_scale, 0.76, 1.38)
+		var abtn_w := (72.0 if _is_compact_vp else 80.0) * act_scale
+		var abtn_h := (32.0 if _is_compact_vp else 38.0) * act_scale
+		var af_sz := clampi(int(round(12.0 * act_scale)), 10, 17)
 		for ab in [touch_btn_talk, touch_btn_npc_menu, touch_btn_pickup, touch_btn_stairs, touch_btn_here, touch_btn_center, touch_btn_cancel, touch_btn_log]:
 			if ab != null:
-				ab.custom_minimum_size.y = abtn_h
+				ab.custom_minimum_size = Vector2(abtn_w, abtn_h)
+				ab.add_theme_font_size_override("font_size", _theme.scaled_font(af_sz))
 		if touch_btn_log != null:
 			touch_btn_log.visible = touch_hud_active and _is_compact_vp
 
-	# Bottom-Left Chronicle Log (positioned cleanly above the D-Pad so it never collides with D-Pad or Tutorial Banner)
+	# Chronicle Log (Bottom-Left or opposite D-Pad; supports Compact / Standard / Tall / Hidden + drag)
+	var log_heights := [92.0, 140.0, 220.0, 0.0]
+	var std_log_h: float = log_heights[clampi(log_height_mode, 0, 3)]
+	var swap_drawer_left := touch_hud_active and touch_dpad_side == 1
 	if touch_hud_active:
-		bottom_panel.anchor_left = 0.0
-		bottom_panel.anchor_right = 0.0
 		bottom_panel.anchor_top = 1.0
 		bottom_panel.anchor_bottom = 1.0
-		if _is_compact_vp:
-			var log_top_pad := -sb - (248.0 if compact_log_expanded else 194.0)
-			bottom_panel.offset_left = sl
-			bottom_panel.offset_right = sl + plaque_w
-			bottom_panel.offset_bottom = -sb - 124.0
-			bottom_panel.offset_top = log_top_pad
+		if swap_drawer_left:
+			bottom_panel.anchor_left = 1.0
+			bottom_panel.anchor_right = 1.0
+			bottom_panel.offset_right = -sr
+			bottom_panel.offset_left = -sr - (plaque_w if _is_compact_vp else 330.0)
 		else:
+			bottom_panel.anchor_left = 0.0
+			bottom_panel.anchor_right = 0.0
 			bottom_panel.offset_left = sl
-			bottom_panel.offset_right = sl + 330.0
-			bottom_panel.offset_bottom = -sb - 156.0
-			bottom_panel.offset_top = -sb - 246.0
+			bottom_panel.offset_right = sl + (plaque_w if _is_compact_vp else 330.0)
+		var stack_pad := dgrid_h + 10.0
+		var log_h_m := (124.0 if compact_log_expanded else 70.0) if _is_compact_vp else maxf(68.0, std_log_h - 40.0)
+		bottom_panel.offset_bottom = -sb - stack_pad
+		bottom_panel.offset_top = -sb - stack_pad - log_h_m
 	else:
 		bottom_panel.anchor_left = 0.0
 		bottom_panel.anchor_right = 0.0
 		bottom_panel.anchor_top = 1.0
 		bottom_panel.anchor_bottom = 1.0
 		bottom_panel.offset_left = sl
-		bottom_panel.offset_top = -sb - 140.0
 		bottom_panel.offset_right = sl + 498.0
 		bottom_panel.offset_bottom = -sb
+		bottom_panel.offset_top = -sb - maxf(64.0, std_log_h)
+	_apply_panel_drag_offset(bottom_panel, "hud_log", vp, true)
 
-	# Bottom-Right Hotbar + Collapsible Menu Drawer (strictly bounded within viewport margins)
+	# Bottom-Right (or Bottom-Left when Left-Handed D-Pad) Hotbar + Collapsible Menu Drawer
 	var drawer_w := minf(440.0, vp.x * 0.50) if (touch_hud_active or _is_compact_vp) else 720.0
-	hotbar_panel.offset_right = -sr
+	if swap_drawer_left:
+		hotbar_panel.anchor_left = 0.0
+		hotbar_panel.anchor_right = 0.0
+		hotbar_panel.offset_left = sl
+		hotbar_panel.offset_right = sl + drawer_w
+	else:
+		hotbar_panel.anchor_left = 1.0
+		hotbar_panel.anchor_right = 1.0
+		hotbar_panel.offset_right = -sr
+		hotbar_panel.offset_left = -sr - drawer_w
+	hotbar_panel.anchor_top = 1.0
+	hotbar_panel.anchor_bottom = 1.0
 	hotbar_panel.offset_bottom = -sb
 	hotbar_panel.offset_top = -sb - 44.0
-	hotbar_panel.offset_left = -sr - drawer_w
 	if toolbar_scroll != null:
 		var show_drawer: bool = _show_toolbar_pref and drawer_expanded
 		toolbar_scroll.visible = show_drawer
@@ -898,12 +1020,12 @@ func apply_layout(vp: Vector2) -> void:
 		tb.text = str(item.short) if hide_keybinds else str(item.full)
 		tb.custom_minimum_size.y = 32.0 if touch_hud_active else 0.0
 
-	# Modals & Profile Panel mobile height adaptation
-	var m_top := 0.03 if _is_compact_vp else 0.09
-	var m_bot := 0.97 if _is_compact_vp else 0.89
+	# Staggered Non-Overlapping Modals & Profile Panel
+	var m_top := 0.03 if _is_compact_vp else 0.08
+	var m_bot := 0.97 if _is_compact_vp else 0.88
 	if profile_panel != null:
-		profile_panel.anchor_left = 0.03 if _is_compact_vp else 0.06
-		profile_panel.anchor_right = 0.97 if _is_compact_vp else 0.94
+		profile_panel.anchor_left = 0.03 if _is_compact_vp else 0.04
+		profile_panel.anchor_right = 0.97 if _is_compact_vp else 0.88
 		profile_panel.anchor_top = m_top
 		profile_panel.anchor_bottom = m_bot
 		_reset_anchor_offsets(profile_panel)
@@ -911,10 +1033,10 @@ func apply_layout(vp: Vector2) -> void:
 		profile_frame.custom_minimum_size = Vector2(118, 118) if _is_compact_vp else Vector2(204, 204)
 		profile_portrait.custom_minimum_size = Vector2(108, 108) if _is_compact_vp else Vector2(192, 192)
 	if modal_panel != null:
-		modal_panel.anchor_left = 0.04 if _is_compact_vp else 0.12
-		modal_panel.anchor_right = 0.96 if _is_compact_vp else 0.88
-		modal_panel.anchor_top = m_top
-		modal_panel.anchor_bottom = m_bot
+		modal_panel.anchor_left = 0.04 if _is_compact_vp else 0.16
+		modal_panel.anchor_right = 0.96 if _is_compact_vp else 0.94
+		modal_panel.anchor_top = m_top if _is_compact_vp else 0.11
+		modal_panel.anchor_bottom = m_bot if _is_compact_vp else 0.89
 		_reset_anchor_offsets(modal_panel)
 		_apply_panel_drag_offset(modal_panel, "modal", vp, true)
 	if world_atlas_panel != null:
@@ -925,18 +1047,18 @@ func apply_layout(vp: Vector2) -> void:
 		_reset_anchor_offsets(world_atlas_panel)
 		_apply_panel_drag_offset(world_atlas_panel, "world_atlas", vp, true)
 	if compendium_panel != null:
-		compendium_panel.anchor_left = 0.03 if _is_compact_vp else 0.05
-		compendium_panel.anchor_right = 0.97 if _is_compact_vp else 0.95
-		compendium_panel.anchor_top = m_top
-		compendium_panel.anchor_bottom = m_bot
+		compendium_panel.anchor_left = 0.03 if _is_compact_vp else 0.07
+		compendium_panel.anchor_right = 0.97 if _is_compact_vp else 0.93
+		compendium_panel.anchor_top = m_top if _is_compact_vp else 0.07
+		compendium_panel.anchor_bottom = m_bot if _is_compact_vp else 0.92
 		_reset_anchor_offsets(compendium_panel)
 		_apply_panel_drag_offset(compendium_panel, "compendium", vp, true)
 
 
 func set_gameplay_visible(vis: bool) -> void:
 	top_panel.visible = vis
-	atlas_panel.visible = vis
-	bottom_panel.visible = vis
+	atlas_panel.visible = vis and show_minimap_pref
+	bottom_panel.visible = vis and (log_height_mode != 3)
 	hotbar_panel.visible = vis
 	if touch_hud_container != null:
 		touch_hud_container.visible = vis and touch_hud_active
@@ -980,24 +1102,21 @@ func open_title_modal(kind: String) -> void:
 		var txt_slot := int(_theme.roles.get("ui_text", 31))
 		display_modal_dict({
 			"active": true,
-			"title": "Xianlu Patch Notes — v0.5.10",
+			"title": "Xianlu Patch Notes — v0.5.11",
 			"footer": "See CHANGELOG.md & ROADMAP.md inside the release folder for full details.",
 			"lines": [
-				{"text": "Android & Touch Controls:", "slot": hi_slot},
-				{"text": "  • Bottom-left 8-Way Virtual D-Pad (with center Wait & hold-to-repeat)", "slot": txt_slot},
-				{"text": "  • Context Quick-Action Pills: Talk to NPC, Interact, Pick Up, Stairs, Here, Back", "slot": txt_slot},
-				{"text": "  • Smart Map Tap: Tapping adjacent villager/item/prop opens its menu; distant tiles use Safe 2-Tap Confirm", "slot": txt_slot},
-				{"text": "  • Gestures: 350ms Tap-and-Hold (or 2-finger tap) for Right-Click, 1-finger pan, pinch-to-zoom", "slot": txt_slot},
+				{"text": "Universal Draggable Windows & Separate Default Spots:", "slot": hi_slot},
+				{"text": "  • Drag Crafting, Menus, Inventory, Profile, Settings, World Atlas, Modals & HUD panels by ⠿ bar (Mouse or Touch!)", "slot": txt_slot},
+				{"text": "  • Crafting (r) now opens on Left-Middle clear of the top Academy Help Banner, Cultivation & Inventory", "slot": txt_slot},
+				{"text": "  • Window positions can save automatically across sessions with 1-click Reset in Settings", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
-				{"text": "UI Scale, Keybinds & Menu Drawer:", "slot": hi_slot},
-				{"text": "  • Overall UI Scale Slider (100%-200%, Auto 155% on phones) + Extra Large text option", "slot": txt_slot},
-				{"text": "  • Toggle to hide keyboard shortcut tags like (i)/(F6)/(Esc) on buttons", "slot": txt_slot},
-				{"text": "  • Collapsible bottom-right Menus drawer keeping 70%+ of the viewport clear", "slot": txt_slot},
+				{"text": "Mobile D-Pad Size & Expanded 5-Tab Settings:", "slot": hi_slot},
+				{"text": "  • Separate Virtual D-Pad Size (60%-160%), Opacity (35%-100%) & Left/Right-Handed swap sliders", "slot": txt_slot},
+				{"text": "  • Configurable Long-Press delay (200-600ms), Touch Haptics, HUD Opacity, Log Size & Map Tile Grid", "slot": txt_slot},
+				{"text": "  • Auto-Explore stop rules (Harvestables / Neutral NPCs) & Turbo speed, plus readable Patch Notes colors", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
-				{"text": "External .toml Modding, Movable Windows & Tutorial Academy:", "slot": hi_slot},
-				{"text": "  • Install custom .toml mods from Settings (Import File / Paste Clipboard) into user://mods", "slot": txt_slot},
-				{"text": "  • Draggable grip bars on Crafting, Context Menus, Inventory, Tutorial Banner & Modals", "slot": txt_slot},
-				{"text": "  • Playable 6-Chapter Tutorial Academy (PC + Mobile Touch wording) & Searchable Dao Compendium", "slot": txt_slot},
+				{"text": "What's Next (Preview):", "slot": hi_slot},
+				{"text": "  • Upcoming Major Update: Dedicated graphical split-pane windows for Crafting, Cultivation, Alchemy & Trade!", "slot": txt_slot},
 			],
 		})
 		return
@@ -1083,14 +1202,16 @@ func refresh_gameplay(vp: Vector2) -> void:
 	var hi_col: Color = _theme.role("ui_highlight")
 	var danger_col: Color = _theme.role("ui_danger")
 	var panel_col: Color = _theme.role("ui_panel")
-	panel_col.a = 0.87
+	panel_col.a = clampf(hud_opacity * 0.94, 0.45, 0.98)
 	var bg_col: Color = _theme.role("ui_background")
-	bg_col.a = 0.90
+	bg_col.a = clampf(hud_opacity, 0.55, 0.98)
 
 	_theme.set_panel_bg(top_panel, panel_col, hi_col)
 	_theme.set_panel_bg(hud_portrait_frame, bg_col, hi_col)
 	_theme.set_panel_bg(atlas_panel, panel_col, hi_col)
 	_theme.set_panel_bg(bottom_panel, panel_col, dim_col)
+	if log_drag_lbl != null:
+		log_drag_lbl.add_theme_color_override("font_color", dim_col)
 	_theme.set_panel_bg(hotbar_panel, panel_col, dim_col)
 
 	var h: Dictionary = _parse_json_dict(sim.hud_json())
@@ -1238,10 +1359,13 @@ func refresh_gameplay(vp: Vector2) -> void:
 	}
 	var heavy_overlay: bool = modal_panel.visible or profile_panel.visible or end_panel.visible or (world_atlas_panel != null and world_atlas_panel.visible) or (compendium_panel != null and compendium_panel.visible)
 	top_panel.modulate.a = 0.25 if heavy_overlay else 1.0
+	atlas_panel.visible = show_minimap_pref
 	atlas_panel.modulate.a = 0.25 if heavy_overlay else 1.0
 	if touch_hud_container != null:
 		touch_hud_container.visible = touch_hud_active and not heavy_overlay
-	if touch_hud_active and _is_compact_vp:
+	if log_height_mode == 3:
+		bottom_panel.visible = false
+	elif touch_hud_active and _is_compact_vp:
 		bottom_panel.visible = (compact_log_expanded or not heavy_overlay) and not heavy_overlay
 	else:
 		bottom_panel.visible = true
@@ -1257,6 +1381,9 @@ func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Co
 			menu_drag_bar.visible = false
 		return
 	var rows: Array = m.get("rows", [])
+	_active_menu_win_kind = str(m.get("kind", "menu"))
+	var menu_title := str(m.get("title", "Window"))
+	var bar_h := 30.0 if touch_hud_active else 25.0
 	menu_panel.visible = true
 	menu_panel.position = Vector2(float(m.x), float(m.y))
 	menu_panel.custom_minimum_size = Vector2(float(m.width), 0)
@@ -1264,10 +1391,11 @@ func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Co
 	_theme.set_panel_bg(menu_panel, bg_col, hi_col_menu)
 	if menu_drag_bar != null:
 		menu_drag_bar.visible = true
-		menu_drag_bar.position = Vector2(float(m.x), maxf(2.0, float(m.y) - 24.0))
-		menu_drag_bar.custom_minimum_size = Vector2(float(m.width), 24.0)
-		menu_drag_bar.size = Vector2(float(m.width), 24.0)
+		menu_drag_bar.position = Vector2(float(m.x), maxf(2.0, float(m.y) - bar_h))
+		menu_drag_bar.custom_minimum_size = Vector2(float(m.width), bar_h)
+		menu_drag_bar.size = Vector2(float(m.width), bar_h)
 		_theme.set_panel_bg(menu_drag_bar, panel_col, hi_col_menu)
+		menu_drag_lbl.text = "⠿ %s" % menu_title
 		menu_drag_lbl.add_theme_color_override("font_color", hi_col_menu)
 		_theme.restyle_button(menu_drag_close_btn, bg_col, panel_col, hi_col_menu, text_col, dim_col, false, 11)
 
@@ -1344,10 +1472,11 @@ func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
 	inv_panel.custom_minimum_size = Vector2(w, h)
 	_theme.set_panel_bg(inv_panel, bg_col, hi_col)
 	if inv_drag_bar != null:
+		var ibar_h := 30.0 if touch_hud_active else 25.0
 		inv_drag_bar.visible = true
-		inv_drag_bar.position = Vector2(float(inv.x), maxf(2.0, float(inv.y) - 24.0))
-		inv_drag_bar.custom_minimum_size = Vector2(w, 24.0)
-		inv_drag_bar.size = Vector2(w, 24.0)
+		inv_drag_bar.position = Vector2(float(inv.x), maxf(2.0, float(inv.y) - ibar_h))
+		inv_drag_bar.custom_minimum_size = Vector2(w, ibar_h)
+		inv_drag_bar.size = Vector2(w, ibar_h)
 		_theme.set_panel_bg(inv_drag_bar, _theme.role("ui_panel"), hi_col)
 		inv_drag_lbl.add_theme_color_override("font_color", hi_col)
 		_theme.restyle_button(inv_drag_close_btn, bg_col, _theme.role("ui_panel"), hi_col, _theme.role("ui_text"), _theme.role("ui_text_dim"), false, 11)
@@ -1380,7 +1509,7 @@ func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: 
 		last_profile_title = title_s
 		last_profile_tab = active_tab
 		profile_scroll.scroll_vertical = 0
-	profile_title.text = title_s
+	profile_title.text = "⠿ %s" % title_s
 	profile_title.add_theme_font_size_override("font_size", _theme.scaled_font(20))
 	profile_title.add_theme_color_override("font_color", hi_col)
 
@@ -1537,7 +1666,7 @@ func display_modal_dict(m: Dictionary) -> void:
 	if title_s != last_modal_title:
 		last_modal_title = title_s
 		modal_scroll.scroll_vertical = 0
-	modal_title.text = title_s
+	modal_title.text = "⠿ %s" % title_s
 	modal_title.add_theme_font_size_override("font_size", _theme.scaled_font(22))
 	modal_title.add_theme_color_override("font_color", hi_col)
 	var lines: Array = m.get("lines", [])
@@ -1693,7 +1822,7 @@ func _refresh_world_atlas_modal(title_s: String) -> void:
 	bg_col.a = 0.96
 	var panel_col: Color = _theme.role("ui_panel")
 	_theme.set_panel_bg(world_atlas_panel, bg_col, hi_col)
-	world_atlas_title.text = title_s
+	world_atlas_title.text = "⠿ %s" % title_s
 	world_atlas_title.add_theme_color_override("font_color", hi_col)
 	_theme.restyle_button(world_atlas_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
 	for i in world_atlas_tab_btns.size():
@@ -1965,7 +2094,7 @@ func _build_compendium_modal(theme) -> void:
 	_bind_panel_drag(hdr, compendium_panel, "compendium")
 	vbox.add_child(hdr)
 	compendium_title_lbl = theme.make_label(20)
-	compendium_title_lbl.text = "Dao Compendium & Controls Encyclopedia (? / F1)"
+	compendium_title_lbl.text = "⠿ Dao Compendium & Controls Encyclopedia (? / F1)"
 	compendium_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(compendium_title_lbl)
 
@@ -2120,10 +2249,17 @@ func _make_drag_bar(theme, title_text: String, on_close: Callable) -> PanelConta
 
 
 func _on_floating_rust_panel_input(ev: InputEvent) -> void:
-	if sim == null or int(ev.device) == InputEvent.DEVICE_ID_EMULATION:
+	if sim == null:
+		return
+	var vp := get_viewport_rect().size
+	if ev is InputEventScreenTouch:
+		if not ev.pressed and ev.index == 0:
+			sim.mouse_click(true, ev.position.x, ev.position.y, 0, 0, vp.x, vp.y)
+		get_viewport().set_input_as_handled()
+		return
+	if int(ev.device) == InputEvent.DEVICE_ID_EMULATION:
 		return
 	var gp := get_viewport().get_mouse_position()
-	var vp := get_viewport_rect().size
 	if ev is InputEventMouseMotion:
 		sim.mouse_move(gp.x, gp.y, 0, 0)
 		get_viewport().set_input_as_handled()
@@ -2139,27 +2275,57 @@ func _on_floating_rust_panel_input(ev: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+func _notify_drag_saved() -> void:
+	if _callbacks.has("save_window_offsets"):
+		_callbacks.save_window_offsets.call(get_all_window_offsets())
+
+
 func _bind_rust_window_drag(handle: Control, panel: PanelContainer, win_kind: String) -> void:
 	var st := {"dragging": false}
 	handle.mouse_default_cursor_shape = Control.CURSOR_MOVE
 	handle.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-			if ev.pressed and not bool(st.dragging):
+		var is_press := false
+		var is_release := false
+		var delta := Vector2.ZERO
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and int(ev.device) != InputEvent.DEVICE_ID_EMULATION:
+			is_press = ev.pressed
+			is_release = not ev.pressed
+		elif ev is InputEventScreenTouch and ev.index == 0:
+			is_press = ev.pressed
+			is_release = not ev.pressed
+		elif ev is InputEventMouseMotion and bool(st.dragging) and int(ev.device) != InputEvent.DEVICE_ID_EMULATION:
+			delta = (ev as InputEventMouseMotion).relative
+		elif ev is InputEventScreenDrag and bool(st.dragging) and ev.index == 0:
+			delta = (ev as InputEventScreenDrag).relative
+		else:
+			return
+
+		if is_press:
+			if not bool(st.dragging):
 				_active_drag_count += 1
-			elif not ev.pressed and bool(st.dragging):
-				_active_drag_count = maxi(0, _active_drag_count - 1)
-			st.dragging = ev.pressed
+			st.dragging = true
+			panel.move_to_front()
+			handle.move_to_front()
 			get_viewport().set_input_as_handled()
-		elif ev is InputEventMouseMotion and bool(st.dragging):
+		elif is_release:
+			if bool(st.dragging):
+				_active_drag_count = maxi(0, _active_drag_count - 1)
+			st.dragging = false
+			_notify_drag_saved()
+			get_viewport().set_input_as_handled()
+		elif delta != Vector2.ZERO:
 			var vp := get_viewport_rect().size
-			var mm := ev as InputEventMouseMotion
-			var next_pos: Vector2 = panel.position + mm.relative
+			var bar_h := handle.size.y if handle.size.y > 0.0 else 26.0
+			var next_pos: Vector2 = panel.position + delta
 			next_pos.x = clampf(next_pos.x, 4.0, maxf(4.0, vp.x - panel.size.x - 4.0))
-			next_pos.y = clampf(next_pos.y, 26.0, maxf(26.0, vp.y - panel.size.y - 4.0))
+			next_pos.y = clampf(next_pos.y, bar_h + 2.0, maxf(bar_h + 2.0, vp.y - panel.size.y - 4.0))
 			panel.position = next_pos
-			handle.position = Vector2(next_pos.x, maxf(2.0, next_pos.y - 24.0))
+			handle.position = Vector2(next_pos.x, maxf(2.0, next_pos.y - bar_h))
+			var target_kind := _active_menu_win_kind if win_kind == "menu_dynamic" else win_kind
 			if sim != null:
-				sim.set_window_position(win_kind, next_pos.x, next_pos.y, vp.x, vp.y)
+				sim.set_window_position(target_kind, next_pos.x, next_pos.y, vp.x, vp.y)
+			if _callbacks.has("save_rust_window_pos"):
+				_callbacks.save_rust_window_pos.call(target_kind, next_pos.x, next_pos.y)
 			get_viewport().set_input_as_handled()
 	)
 
@@ -2191,22 +2357,43 @@ func _apply_panel_drag_offset(panel: Control, key: String, vp: Vector2, adjust_b
 		panel.offset_bottom += clamped_y
 
 
-func _bind_panel_drag(handle: Control, _panel: Control, key: String, _adjust_bottom := true) -> void:
+func _bind_panel_drag(handle: Control, target_panel: Control, key: String, _adjust_bottom := true) -> void:
 	var st := {"dragging": false}
 	handle.mouse_filter = Control.MOUSE_FILTER_STOP
 	handle.mouse_default_cursor_shape = Control.CURSOR_MOVE
 	handle.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-			if ev.pressed and not bool(st.dragging):
+		var is_press := false
+		var is_release := false
+		var delta := Vector2.ZERO
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and int(ev.device) != InputEvent.DEVICE_ID_EMULATION:
+			is_press = ev.pressed
+			is_release = not ev.pressed
+		elif ev is InputEventScreenTouch and ev.index == 0:
+			is_press = ev.pressed
+			is_release = not ev.pressed
+		elif ev is InputEventMouseMotion and bool(st.dragging) and int(ev.device) != InputEvent.DEVICE_ID_EMULATION:
+			delta = (ev as InputEventMouseMotion).relative
+		elif ev is InputEventScreenDrag and bool(st.dragging) and ev.index == 0:
+			delta = (ev as InputEventScreenDrag).relative
+		else:
+			return
+
+		if is_press:
+			if not bool(st.dragging):
 				_active_drag_count += 1
-			elif not ev.pressed and bool(st.dragging):
-				_active_drag_count = maxi(0, _active_drag_count - 1)
-			st.dragging = ev.pressed
+			st.dragging = true
+			if target_panel != null:
+				target_panel.move_to_front()
 			get_viewport().set_input_as_handled()
-		elif ev is InputEventMouseMotion and bool(st.dragging):
+		elif is_release:
+			if bool(st.dragging):
+				_active_drag_count = maxi(0, _active_drag_count - 1)
+			st.dragging = false
+			_notify_drag_saved()
+			get_viewport().set_input_as_handled()
+		elif delta != Vector2.ZERO:
 			var prev: Vector2 = _panel_offsets.get(key, Vector2.ZERO)
-			var mm := ev as InputEventMouseMotion
-			_panel_offsets[key] = prev + mm.relative
+			_panel_offsets[key] = prev + delta
 			apply_layout(get_viewport_rect().size)
 			get_viewport().set_input_as_handled()
 	)

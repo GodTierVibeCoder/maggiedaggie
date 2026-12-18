@@ -265,8 +265,28 @@ impl MenuItem {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WindowSlot {
+    #[default]
+    ActionMenu,
+    Crafting,
+    ContextPopup,
+}
+
+impl WindowSlot {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::ActionMenu => "menu",
+            Self::Crafting => "crafting",
+            Self::ContextPopup => "popup",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ContextMenu {
+    pub slot: WindowSlot,
+    pub title: String,
     pub tile: Option<GridPos>,
     pub origin: (f32, f32),
     pub anchor: Option<((f32, f32), (f32, f32))>,
@@ -286,11 +306,15 @@ impl ContextMenu {
         let width = (longest as f32 * 8.2 + 52.0).clamp(MENU_MIN_WIDTH, MENU_MAX_WIDTH);
         let rows = items.len().min(MENU_MAX_ROWS) + usize::from(items.len() > MENU_MAX_ROWS);
         let height = rows as f32 * MENU_ROW_HEIGHT + MENU_PADDING * 2.0;
+        let slot = if anchor.is_some() { WindowSlot::ContextPopup } else { WindowSlot::ActionMenu };
+        let title = if anchor.is_some() { "Actions".to_string() } else { "Menu".to_string() };
         let origin = match anchor {
             Some(((cx, cy), (wx, wy))) => (cx.min((wx - width).max(0.0)).max(0.0), cy.min((wy - height).max(0.0)).max(0.0)),
-            None => (420.0, 64.0),
+            None => (424.0, 64.0),
         };
         Self {
+            slot,
+            title,
             tile,
             origin,
             anchor,
@@ -302,6 +326,12 @@ impl ContextMenu {
             max_rows: MENU_MAX_ROWS,
             scroll: 0,
         }
+    }
+
+    pub fn with_slot_and_title(mut self, slot: WindowSlot, title: impl Into<String>) -> Self {
+        self.slot = slot;
+        self.title = title.into();
+        self
     }
 
     /// Re-layout width, row height, max visible rows, and clamped origin for the active viewport.
@@ -320,14 +350,31 @@ impl ContextMenu {
         let wx = window.0.max(240.0);
         let wy = window.1.max(220.0);
         let row_h = if touch_mode { MENU_TOUCH_ROW_HEIGHT } else { MENU_ROW_HEIGHT };
-        let usable_h = (wy - MENU_PADDING * 2.0 - 28.0).max(row_h * 4.0);
-        let fit_rows = (usable_h / row_h).floor() as usize;
+        let min_y = if touch_mode { 34.0 } else { 28.0 };
+        let is_desktop_crafting = self.slot == WindowSlot::Crafting && !touch_mode && wx >= 1000.0 && wy >= 600.0;
+        let top_reserve = if tutorial_banner_active {
+            if touch_mode { 226.0 } else { 224.0 }
+        } else if is_desktop_crafting {
+            210.0
+        } else if touch_mode {
+            64.0
+        } else {
+            min_y
+        };
+        let bottom_reserve = if touch_mode { 58.0 } else if is_desktop_crafting { 158.0 } else { 48.0 };
+        let fit_base_h = (wy - MENU_PADDING * 2.0 - top_reserve - bottom_reserve).max(row_h * 4.0);
+        let fit_rows = (fit_base_h / row_h).floor() as usize;
+        let cap_rows = if touch_mode && wy < 560.0 {
+            if tutorial_banner_active { 6 } else { 8 }
+        } else {
+            MENU_MAX_ROWS
+        };
         let max_rows = if self.items.len() > fit_rows && fit_rows > 4 {
             fit_rows - 1
         } else {
             fit_rows
         }
-        .clamp(4, MENU_MAX_ROWS);
+        .clamp(4, cap_rows);
         let max_w = (wx - 16.0).clamp(180.0, MENU_MAX_WIDTH);
         let min_w = MENU_MIN_WIDTH.min(max_w);
         let longest = self.items.iter().map(|i| i.label.chars().count()).max().unwrap_or(0);
@@ -344,32 +391,62 @@ impl ContextMenu {
         self.origin = if let Some((px, py)) = self.pinned_origin {
             (
                 px.min((wx - width - 4.0).max(4.0)).max(4.0),
-                py.min((wy - height - 4.0).max(26.0)).max(26.0),
+                py.min((wy - height - 4.0).max(min_y)).max(min_y),
+            )
+        } else if let Some((fx, fy)) = floating_override {
+            (
+                fx.min((wx - width - 4.0).max(4.0)).max(4.0),
+                fy.min((wy - height - 4.0).max(min_y)).max(min_y),
             )
         } else {
             match self.anchor {
-                Some(((cx, cy), _)) => (
-                    cx.min((wx - width - 8.0).max(4.0)).max(4.0),
-                    cy.min((wy - height - 8.0).max(26.0)).max(26.0),
-                ),
-                None => {
-                    if let Some((fx, fy)) = floating_override {
-                        (
-                            fx.min((wx - width - 4.0).max(4.0)).max(4.0),
-                            fy.min((wy - height - 4.0).max(26.0)).max(26.0),
-                        )
-                    } else {
-                        let default_y = if tutorial_banner_active && wy >= 360.0 { 168.0 } else { 64.0 };
-                        if 420.0 + width <= wx && default_y + height <= wy {
-                            (420.0, default_y)
+                Some(((cx, cy), _)) => {
+                    let x = cx.min((wx - width - 8.0).max(4.0)).max(4.0);
+                    let mut y = cy.min((wy - height - 8.0).max(min_y)).max(min_y);
+                    if tutorial_banner_active && wy >= 480.0 && x < wx - 140.0 && x + width > 250.0 && y < 176.0 {
+                        y = 196.0_f32.min((wy - height - 8.0).max(min_y)).max(min_y);
+                    }
+                    (x, y)
+                }
+                None => match self.slot {
+                    WindowSlot::Crafting => {
+                        if !touch_mode && wx >= 1000.0 && wy >= 600.0 {
+                            let x = 20.0_f32.min((wx - width - 6.0).max(4.0)).max(4.0);
+                            let y = 224.0_f32.min((wy - height - 156.0).max(176.0)).max(min_y);
+                            (x, y)
+                        } else if touch_mode {
+                            let target_x = (wx - width - 16.0).min(456.0).max((wx - width) * 0.50).max(6.0);
+                            let target_y = if tutorial_banner_active { 226.0_f32 } else { 96.0_f32 };
+                            (
+                                target_x.min((wx - width - 6.0).max(4.0)).max(4.0),
+                                target_y.min((wy - height - 56.0).max(min_y)).max(min_y),
+                            )
+                        } else {
+                            let target_y = if tutorial_banner_active { 196.0_f32 } else { 84.0_f32 };
+                            let x = 16.0_f32.min((wx - width - 6.0).max(6.0));
+                            let y = target_y.min((wy - height - 6.0).max(min_y)).max(min_y);
+                            (x, y)
+                        }
+                    }
+                    WindowSlot::ActionMenu | WindowSlot::ContextPopup => {
+                        let default_y: f32 = if tutorial_banner_active {
+                            if wy >= 600.0 { 224.0 } else { 196.0 }
+                        } else {
+                            64.0
+                        };
+                        if 424.0 + width <= wx {
+                            (
+                                424.0,
+                                default_y.min((wy - height - 52.0).max(min_y)).max(min_y),
+                            )
                         } else {
                             (
-                                ((wx - width) * 0.5).floor().max(4.0),
-                                ((wy - height) * 0.5).floor().max(26.0),
+                                (wx - width - 14.0).max(6.0),
+                                default_y.min((wy - height - 6.0).max(min_y)).max(min_y),
                             )
                         }
                     }
-                }
+                },
             }
         };
     }
@@ -459,7 +536,15 @@ pub fn inventory_origin_for_rows(window: (f32, f32), row_count: usize) -> (f32, 
 
 pub fn inventory_origin_for_rows_with(window: (f32, f32), row_count: usize, width: f32, row_h: f32) -> (f32, f32) {
     let h = INV_PADDING * 2.0 + row_count as f32 * row_h;
-    (((window.0 - width) * 0.5).floor().max(4.0), ((window.1 - h) * 0.5).floor().max(26.0))
+    if window.0 >= 1040.0 {
+        let x = (window.0 - width - 24.0).floor().max(440.0);
+        let y = 196.0_f32.min((window.1 - h - 56.0).max(30.0)).max(30.0);
+        (x, y)
+    } else {
+        let x = (window.0 - width - 10.0).floor().max(6.0);
+        let y = ((window.1 - h - 46.0).max(34.0)).min(118.0_f32.max((window.1 - h - 8.0).max(30.0))).max(30.0);
+        (x, y)
+    }
 }
 
 pub fn inventory_origin_for_ui(ui: &UiState, window: (f32, f32), row_count: usize, width: f32, row_h: f32) -> (f32, f32) {
@@ -507,7 +592,11 @@ pub struct UiState {
     pub pending_tap_goal: Option<GridPos>,
     pub tutorial_banner_active: bool,
     pub floating_menu_origin: Option<(f32, f32)>,
+    pub crafting_menu_origin: Option<(f32, f32)>,
+    pub popup_menu_origin: Option<(f32, f32)>,
     pub inventory_origin_override: Option<(f32, f32)>,
+    pub stop_explore_on_harvest: bool,
+    pub stop_explore_on_npc: bool,
     pub victory_dismissed: bool,
     pub revision: u64,
     pub last_window: (f32, f32),
@@ -534,7 +623,11 @@ impl Default for UiState {
             pending_tap_goal: None,
             tutorial_banner_active: false,
             floating_menu_origin: None,
+            crafting_menu_origin: None,
+            popup_menu_origin: None,
             inventory_origin_override: None,
+            stop_explore_on_harvest: false,
+            stop_explore_on_npc: false,
             victory_dismissed: false,
             revision: 0,
             last_window: (1280.0, 720.0),
@@ -554,7 +647,11 @@ impl UiState {
         let touch_tap_mode = self.touch_tap_mode;
         let tutorial_banner_active = self.tutorial_banner_active;
         let floating_menu_origin = self.floating_menu_origin;
+        let crafting_menu_origin = self.crafting_menu_origin;
+        let popup_menu_origin = self.popup_menu_origin;
         let inventory_origin_override = self.inventory_origin_override;
+        let stop_explore_on_harvest = self.stop_explore_on_harvest;
+        let stop_explore_on_npc = self.stop_explore_on_npc;
         *self = Self {
             info,
             revision: next_rev,
@@ -565,7 +662,11 @@ impl UiState {
             touch_tap_mode,
             tutorial_banner_active,
             floating_menu_origin,
+            crafting_menu_origin,
+            popup_menu_origin,
             inventory_origin_override,
+            stop_explore_on_harvest,
+            stop_explore_on_npc,
             ..Default::default()
         };
     }
@@ -586,6 +687,8 @@ pub struct HudSnapshot {
 
 #[derive(Debug, Clone)]
 pub struct MenuSnapshot {
+    pub kind: String,
+    pub title: String,
     pub x: f32,
     pub y: f32,
     pub width: f32,

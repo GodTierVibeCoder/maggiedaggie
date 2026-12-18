@@ -8,6 +8,8 @@ var theme
 var sim: XianluSim
 var playing := false
 var show_health_bars := true
+var show_tile_grid := false
+var show_combat_flash := true
 var zoom_idx := 2
 
 var camera: Camera2D
@@ -497,6 +499,8 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 						canvas.draw_rect(Rect2((x + 1) * TILE, y * TILE, 6.0, TILE), Color(0.0, 0.0, 0.0, 0.16), true)
 			elif code == 1 and ((x * 11 + y * 17) % 13 == 0):
 				canvas.draw_rect(rect, Color(0.0, 0.0, 0.0, 0.06), true)
+			if show_tile_grid and camera.zoom.x >= 0.65 and visible_cells[i] == 1:
+				canvas.draw_rect(rect, Color(1.0, 1.0, 1.0, 0.07), false, 1.0)
 
 			if (code == 3 and not has_sd_tex) or (code == 4 and not has_su_tex):
 				var seen := visible_cells[i] == 1
@@ -565,7 +569,7 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 			continue
 		var vx := float(int(v.x)) * TILE
 		var vy := float(int(v.y)) * TILE
-		if age <= 110:
+		if age <= 110 and show_combat_flash:
 			var prog := float(age) / 110.0
 			var slash_col := Color(1.0, 0.96, 0.78, 1.0 - prog * 0.65)
 			canvas.draw_rect(Rect2(vx + 6, vy + 6, TILE - 12, TILE - 12), Color(1.0, 0.35, 0.35, 0.25 * (1.0 - prog)), true)
