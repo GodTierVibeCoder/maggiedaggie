@@ -1,18 +1,18 @@
-# Ready-to-Post itch.io Devlog (v0.5.1)
+# Ready-to-Post itch.io Devlog (v0.5.10)
 
 > Copy & paste the title and body below into **Dashboard -> Xianlu -> Devlog -> Write a new post** on itch.io.
 
 ---
 
 **Post Title:**
-`Xianlu v0.5.1 — Android Touch HUD, 100–200% UI Scale, Collapsible Drawer & External Modding`
+`Xianlu v0.5.10 — Android Touch HUD, 100–200% UI Scale, Collapsible Drawer & External Modding`
 
 **Summary / Subtitle:**
-`Huge thanks for the phone playtest feedback! Here is v0.5.1 with a full Touch HUD, 100–200% UI Scale, Android .toml modding, and the 6-Chapter Tutorial Academy.`
+`Huge thanks for the phone playtest feedback! Here is v0.5.10 with a full Touch HUD, 100–200% UI Scale, Android .toml modding, and the 6-Chapter Tutorial Academy.`
 
 **Post Body (Markdown):**
 
-Hey cultivators! Thank you so much to everyone testing **Xianlu** and sharing detailed phone-landscape (`~800×360`) feedback! **v0.5.1** is live now with a major Android & Touch HUD usability update alongside desktop & Steam Deck improvements:
+Hey cultivators! Thank you so much to everyone testing **Xianlu** and sharing detailed phone-landscape (`~800×360`) feedback! **v0.5.10** is live now with a major Android & Touch HUD usability update alongside desktop & Steam Deck improvements:
 
 ### Android & Touch Control Improvements
 - **8-Way Virtual D-Pad + Center Wait**: Smooth hold-to-repeat 8-way movement in the bottom-left with a center **`●` Wait** button.
@@ -30,7 +30,7 @@ Hey cultivators! Thank you so much to everyone testing **Xianlu** and sharing de
 - **Overall UI Scale Slider (100%–200%)**: Defaults to **155% Auto** on phones, with preset buttons (`100%` – `200%`) and **Extra Large (130%)** text in **Settings**. Title Screen, Settings, Character Creation, and Tutorial Academy now scroll cleanly at compact phone resolutions.
 - **Hide Keyboard Shortcuts Toggle**: Strips `(i)`, `(F6)`, `(Esc)`, `[1]` labels cleanly on touchscreens (auto-enabled in Touch HUD mode).
 - **Collapsible `☰ Menus` Drawer**: Keeps only pinned quick buttons + active technique slots visible by default while tucking the full action grid into a compact expandable drawer.
-- **In-Game Version & Patch Notes**: Added **`What's New (v0.5.1)`** right on the Title Screen.
+- **In-Game Version & Patch Notes**: Added **`What's New (v0.5.10)`** right on the Title Screen.
 
 ### Android External `.toml` Modding Support
 External `.toml` modding on Android is supported right now!
@@ -47,4 +47,4 @@ External `.toml` modding on Android is supported right now!
 - Going forward, **Xianlu** focuses natively on **Android APK, Windows, Linux / Steam Deck, and macOS** (we've retired the experimental Browser/HTML5 target so saves and external `.toml` mods work reliably everywhere).
 
 ---
-*Note for returning Android & Desktop testers: Please redownload **v0.5.1** for all new mobile controls, UI scaling, external mod importing, and the Tutorial Academy! Feedback and bug reports in the comments are always welcome.*
+*Note for returning Android & Desktop testers: Please redownload **v0.5.10** for all new mobile controls, UI scaling, external mod importing, and the Tutorial Academy! Feedback and bug reports in the comments are always welcome.*

@@ -1,10 +1,10 @@
 # Xianlu (仙路) — Public Development Roadmap
 
-Welcome! This roadmap shows what is **playable right now (`v0.5.1`)** alongside **freeform upcoming guidelines** that may be reordered, expanded, or reshaped as player feedback comes in. Follow progress or share ideas and bug reports in the **itch.io comments**!
+Welcome! This roadmap shows what is **playable right now (`v0.5.10`)** alongside **freeform upcoming guidelines** that may be reordered, expanded, or reshaped as player feedback comes in. Follow progress or share ideas and bug reports in the **itch.io comments**!
 
 ---
 
-## Playable Right Now (`v0.5.1`)
+## Playable Right Now (`v0.5.10`)
 
 - **Tutorials, Dao Compendium & Android / Touch Experience**:
   - **6-Chapter Tutorial Academy**: Title-screen interactive lessons playable in any order with `[OK]` badges, Safe Practice protection, side-by-side live comparison chambers (*Spirit Vein vs. Barren stone*, *Steady vs. Overdrive Cauldron*, *Supreme Grotto-Heaven vs. Baleful Yin Feng Shui*), glowing tile/button pulses, and seamless Chapter 1 continuation into the full world.

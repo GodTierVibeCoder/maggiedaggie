@@ -11,7 +11,8 @@ param(
     [switch]$Fast,
     [switch]$PruneTarget,
     [switch]$NoShortcut,
-    [switch]$Itch
+    [switch]$Itch,
+    [string]$FileSuffix = "v0510"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -137,10 +138,12 @@ if (-not $NoShortcut) {
 
 if ($Itch) {
     $itchDest = Join-Path $root 'dist\xianlu-itch'
-    $zipPath = Join-Path $root 'dist\xianlu-win64-alpha.zip'
+    $zipPath = Join-Path $root "dist\xianlu-win64-alpha-$FileSuffix.zip"
+    $legacyZip = Join-Path $root 'dist\xianlu-win64-alpha.zip'
     $assetsDir = Join-Path $root 'dist\itch_assets'
     if (Test-Path $itchDest) { Remove-Item $itchDest -Recurse -Force }
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+    if ($legacyZip -ne $zipPath -and (Test-Path $legacyZip)) { Remove-Item $legacyZip -Force }
     New-Item -ItemType Directory -Force -Path $itchDest | Out-Null
     New-Item -ItemType Directory -Force -Path $assetsDir | Out-Null
 

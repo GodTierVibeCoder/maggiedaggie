@@ -3,7 +3,7 @@ extends Node2D
 ## Connects `XianluSim` with modular theme, batched renderer, title/char-creation, HUD/modals, and synth SFX.
 ##
 ## CLI args after `--`: `--seed=<n>`, `--biome=<id>`, `--mods=<dir>`, `--screenshot=<png>`,
-## `--screen=title|charcreate|settings|controls|game`, `--skip-title`, `--permadeath`, `--load`,
+## `--screen=title|charcreate|settings|controls|tutorials|changelog|game`, `--skip-title`, `--permadeath`, `--load`,
 ## `--profile`, `--profile-tab=<n>`.
 
 const UiThemeScript = preload("res://ui_theme.gd")
@@ -281,6 +281,8 @@ func _ready() -> void:
 				status_ui.open_title_modal("controls")
 		elif screen_arg == "tutorials":
 			_open_tutorial_academy(maxi(1, tut_chapter_arg))
+		elif screen_arg == "changelog":
+			status_ui.open_title_modal("changelog")
 
 
 func _build_scene_modules() -> void:

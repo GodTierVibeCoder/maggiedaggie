@@ -347,7 +347,7 @@ Done *before* save/load so the save format is built around them from day one.
 
 ---
 
-## Completed — `v0.5.1` (Tutorial Academy, Searchable Compendium, Multi-Platform & Android Touch HUD)
+## Completed — `v0.5.10` (Tutorial Academy, Searchable Compendium, Multi-Platform & Android Touch HUD)
 
 ### Title-Screen 6-Chapter Tutorial Academy, Live Example Chambers & Dao Compendium
 - [x] **Title-Screen `[ Tutorials ]` 6-Chapter Academy**: Add a top-level Tutorials button on the Title Screen opening a 6-chapter lesson selector playable in any order with persistent completion checkmarks, plus an option at the end of Chapter 1 to seamlessly continue that character into a full sandbox world (*Ch. 1 Mortal Survival & Tactical Combat*; *Ch. 2 Qi Cultivation, Meridians & Tribulations*; *Ch. 3 Foraging, Tools, Two-Stage Crafting & Cauldron Alchemy*; *Ch. 4 Dongfu Building, Architect Mode & Feng Shui*; *Ch. 5 Living Jianghu, Sects, Social Bonds & World Atlas*; *Ch. 6 Alternate Dao Paths: Ti Xiu, Pure Soul & Playable Xinmo*)

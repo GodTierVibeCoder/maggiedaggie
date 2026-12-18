@@ -8,7 +8,8 @@
 param(
     [string]$Repo = "GodTierVibeCoder/maggiedaggie",
     [string]$ItchTarget = "nubyll/xianlu",
-    [string]$Version = "0.5.1",
+    [string]$Version = "0.5.10",
+    [string]$FileSuffix = "v0510",
     [string]$RunId = "",
     [switch]$DownloadLatest,
     [switch]$ButlerPush
@@ -33,23 +34,25 @@ if ($DownloadLatest) {
 }
 
 $channels = @(
-    @{ name = "Windows x86_64";   channel = "windows"; file = "xianlu-win64-alpha\xianlu-win64-alpha.zip" },
-    @{ name = "Linux & SteamDeck";channel = "linux";   file = "xianlu-linux-x86_64\xianlu-linux-x86_64.tar.gz" },
-    @{ name = "macOS Universal";  channel = "macos";   file = "xianlu-macos-universal\xianlu-macos-universal.zip" },
-    @{ name = "Android APK";      channel = "android"; file = "xianlu-android-apk\xianlu-android-arm64.apk" }
+    @{ name = "Windows x86_64";   channel = "windows"; file = "xianlu-win64-alpha-$FileSuffix\xianlu-win64-alpha-$FileSuffix.zip" },
+    @{ name = "Linux & SteamDeck";channel = "linux";   file = "xianlu-linux-x86_64-$FileSuffix\xianlu-linux-x86_64-$FileSuffix.tar.gz" },
+    @{ name = "macOS Universal";  channel = "macos";   file = "xianlu-macos-universal-$FileSuffix\xianlu-macos-universal-$FileSuffix.zip" },
+    @{ name = "Android APK";      channel = "android"; file = "xianlu-android-arm64-$FileSuffix\xianlu-android-arm64-$FileSuffix.apk" }
 )
 
 Write-Host "`nAvailable itch.io Release Packages:"
 foreach ($c in $channels) {
     $full = Join-Path $outDir $c.file
     if (Test-Path $full) {
-        $mb = [Math]::Round((Get-Item $full).Length / 1MB, 2)
-        Write-Host ("  [READY] {0,-18} ({1} MB) -> {2}" -f $c.name, $mb, $full)
+        $flat = Join-Path $outDir (Split-Path -Leaf $full)
+        Copy-Item $full $flat -Force
+        $mb = [Math]::Round((Get-Item $flat).Length / 1MB, 2)
+        Write-Host ("  [READY] {0,-18} ({1} MB) -> {2}" -f $c.name, $mb, $flat)
         if ($ButlerPush) {
             if (-not (Get-Command butler -ErrorAction SilentlyContinue)) {
                 throw "butler CLI not found on PATH; install itch.io butler or upload via the itch.io web dashboard."
             }
-            & butler push $full "${ItchTarget}:$($c.channel)" --userversion $Version
+            & butler push $flat "${ItchTarget}:$($c.channel)" --userversion $Version
             if ($LASTEXITCODE -ne 0) { throw "butler push failed for $($c.channel)" }
         }
     } else {

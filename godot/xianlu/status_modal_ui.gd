@@ -976,24 +976,28 @@ func open_title_modal(kind: String) -> void:
 		return
 	title_modal_kind = kind
 	if kind == "changelog":
+		var hi_slot := int(_theme.roles.get("ui_highlight", 29))
+		var txt_slot := int(_theme.roles.get("ui_text", 31))
 		display_modal_dict({
 			"active": true,
-			"title": "Xianlu Patch Notes — v0.5.1",
+			"title": "Xianlu Patch Notes — v0.5.10",
 			"footer": "See CHANGELOG.md & ROADMAP.md inside the release folder for full details.",
 			"lines": [
-				{"text": "Android & Touch Controls:", "slot": 1},
-				{"text": "  • Bottom-left 8-Way Virtual D-Pad (with center Wait & hold-to-repeat)", "slot": 0},
-				{"text": "  • Context Quick-Action Pills: Talk to NPC, Interact, Pick Up, Stairs, Here, Back", "slot": 0},
-				{"text": "  • Smart Map Tap: Tapping adjacent villager/item/prop opens its menu; distant tiles use Safe 2-Tap Confirm", "slot": 0},
-				{"text": "  • Gestures: 350ms Tap-and-Hold (or 2-finger tap) for Right-Click, 1-finger pan, pinch-to-zoom", "slot": 0},
-				{"text": "UI Scale, Keybinds & Menu Drawer:", "slot": 1},
-				{"text": "  • Overall UI Scale Slider (100%-200%, Auto 155% on phones) + Extra Large text option", "slot": 0},
-				{"text": "  • Toggle to hide keyboard shortcut tags like (i)/(F6)/(Esc) on buttons", "slot": 0},
-				{"text": "  • Collapsible bottom-right Menus drawer keeping 70%+ of the viewport clear", "slot": 0},
-				{"text": "External .toml Modding, Movable Windows & Tutorial Academy:", "slot": 1},
-				{"text": "  • Install custom .toml mods from Settings (Import File / Paste Clipboard) into user://mods", "slot": 0},
-				{"text": "  • Draggable grip bars on Crafting, Context Menus, Inventory, Tutorial Banner & Modals", "slot": 0},
-				{"text": "  • Playable 6-Chapter Tutorial Academy (PC + Mobile Touch wording) & Searchable Dao Compendium", "slot": 0},
+				{"text": "Android & Touch Controls:", "slot": hi_slot},
+				{"text": "  • Bottom-left 8-Way Virtual D-Pad (with center Wait & hold-to-repeat)", "slot": txt_slot},
+				{"text": "  • Context Quick-Action Pills: Talk to NPC, Interact, Pick Up, Stairs, Here, Back", "slot": txt_slot},
+				{"text": "  • Smart Map Tap: Tapping adjacent villager/item/prop opens its menu; distant tiles use Safe 2-Tap Confirm", "slot": txt_slot},
+				{"text": "  • Gestures: 350ms Tap-and-Hold (or 2-finger tap) for Right-Click, 1-finger pan, pinch-to-zoom", "slot": txt_slot},
+				{"text": "", "slot": txt_slot},
+				{"text": "UI Scale, Keybinds & Menu Drawer:", "slot": hi_slot},
+				{"text": "  • Overall UI Scale Slider (100%-200%, Auto 155% on phones) + Extra Large text option", "slot": txt_slot},
+				{"text": "  • Toggle to hide keyboard shortcut tags like (i)/(F6)/(Esc) on buttons", "slot": txt_slot},
+				{"text": "  • Collapsible bottom-right Menus drawer keeping 70%+ of the viewport clear", "slot": txt_slot},
+				{"text": "", "slot": txt_slot},
+				{"text": "External .toml Modding, Movable Windows & Tutorial Academy:", "slot": hi_slot},
+				{"text": "  • Install custom .toml mods from Settings (Import File / Paste Clipboard) into user://mods", "slot": txt_slot},
+				{"text": "  • Draggable grip bars on Crafting, Context Menus, Inventory, Tutorial Banner & Modals", "slot": txt_slot},
+				{"text": "  • Playable 6-Chapter Tutorial Academy (PC + Mobile Touch wording) & Searchable Dao Compendium", "slot": txt_slot},
 			],
 		})
 		return
@@ -1357,7 +1361,7 @@ func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.custom_minimum_size = Vector2(maxf(0.0, w - pad * 2.0), rh)
 		lbl.text = str(r.get("label", ""))
-		lbl.add_theme_color_override("font_color", _theme.slot_color(int(r.get("slot", 0))))
+		lbl.add_theme_color_override("font_color", _theme.slot_color(int(r.get("slot", int(_theme.roles.get("ui_text", 31))))))
 
 
 func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: Color, dim_col: Color) -> void:
@@ -1544,7 +1548,7 @@ func display_modal_dict(m: Dictionary) -> void:
 		var lbl := modal_lines_box.get_child(i) as Label
 		var lt := str(l.text)
 		lbl.text = lt
-		lbl.add_theme_color_override("font_color", _theme.slot_color(int(l.slot)))
+		lbl.add_theme_color_override("font_color", _theme.slot_color(int(l.get("slot", int(_theme.roles.get("ui_text", 31))))))
 		if "[1]" in lt:
 			has_hotkey_1 = true
 	var is_chronicles := title_s.begins_with("Legends Encyclopedia")
@@ -2076,7 +2080,7 @@ func _refresh_compendium() -> void:
 		blocks.append("[color=%s][b]─── Keyboard & Mouse Controls Reference ───[/b][/color]" % hi_hex)
 		for cl in controls:
 			var ct := str(cl.get("text", "")).replace("[", "[lb]")
-			var ccol: Color = _theme.slot_color(int(cl.get("slot", 0)))
+			var ccol: Color = _theme.slot_color(int(cl.get("slot", int(_theme.roles.get("ui_text", 31)))))
 			var chex: String = "#" + ccol.to_html(false)
 			blocks.append("[color=%s]%s[/color]" % [chex, ct])
 	if blocks.is_empty():

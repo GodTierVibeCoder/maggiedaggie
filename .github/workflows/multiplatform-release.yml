@@ -9,6 +9,7 @@ on:
 env:
   GODOT_VERSION: 4.8-stable
   GODOT_TEMPLATE_DIR: 4.8.stable
+  RELEASE_SUFFIX: v0510
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -64,11 +65,11 @@ jobs:
           cp docs/ITCH_README.txt dist/xianlu-linux/README.txt
           cp CHANGELOG.md dist/xianlu-linux/CHANGELOG.md
           cp LICENSE dist/xianlu-linux/LICENSE
-          tar -czf dist/xianlu-linux-x86_64.tar.gz -C dist xianlu-linux
+          tar -czf dist/xianlu-linux-x86_64-${RELEASE_SUFFIX}.tar.gz -C dist xianlu-linux
       - uses: actions/upload-artifact@v7
         with:
-          name: xianlu-linux-x86_64
-          path: dist/xianlu-linux-x86_64.tar.gz
+          name: xianlu-linux-x86_64-${{ env.RELEASE_SUFFIX }}
+          path: dist/xianlu-linux-x86_64-${{ env.RELEASE_SUFFIX }}.tar.gz
 
   build-macos:
     name: macOS Universal (Apple Silicon + Intel)
@@ -120,11 +121,11 @@ jobs:
           cp docs/PLAYING.md dist/macos/PLAYING.md
           cp CHANGELOG.md dist/macos/CHANGELOG.md
           cp LICENSE dist/macos/LICENSE
-          (cd dist/macos && zip -ry ../xianlu-macos-universal.zip Xianlu.app ROADMAP.md PLAYING.md CHANGELOG.md LICENSE)
+          (cd dist/macos && zip -ry ../xianlu-macos-universal-${RELEASE_SUFFIX}.zip Xianlu.app ROADMAP.md PLAYING.md CHANGELOG.md LICENSE)
       - uses: actions/upload-artifact@v7
         with:
-          name: xianlu-macos-universal
-          path: dist/xianlu-macos-universal.zip
+          name: xianlu-macos-universal-${{ env.RELEASE_SUFFIX }}
+          path: dist/xianlu-macos-universal-${{ env.RELEASE_SUFFIX }}.zip
 
   build-android:
     name: Android APK (arm64 + x86_64)
@@ -209,11 +210,11 @@ jobs:
           )
           ep.write_text(cfg)
           '
-          /tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path godot/xianlu --export-release "Android" ../../dist/android/xianlu-android-arm64.apk
+          /tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path godot/xianlu --export-release "Android" ../../dist/android/xianlu-android-arm64-${RELEASE_SUFFIX}.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: xianlu-android-apk
-          path: dist/android/xianlu-android-arm64.apk
+          name: xianlu-android-arm64-${{ env.RELEASE_SUFFIX }}
+          path: dist/android/xianlu-android-arm64-${{ env.RELEASE_SUFFIX }}.apk
 
   build-windows:
     name: Windows x86_64
@@ -235,11 +236,11 @@ jobs:
           Invoke-WebRequest -Uri "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_export_templates.tpz" -OutFile templates.zip
           Expand-Archive templates.zip -DestinationPath C:\godot_tpl
           Copy-Item C:\godot_tpl\templates\* $tplDir -Force
-          powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -GodotExe "C:\godot_bin\Godot_v${{ env.GODOT_VERSION }}_win64.exe" -Itch -NoShortcut
+          powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -GodotExe "C:\godot_bin\Godot_v${{ env.GODOT_VERSION }}_win64.exe" -Itch -NoShortcut -FileSuffix "${{ env.RELEASE_SUFFIX }}"
       - uses: actions/upload-artifact@v7
         with:
-          name: xianlu-win64-alpha
-          path: dist/xianlu-win64-alpha.zip
+          name: xianlu-win64-alpha-${{ env.RELEASE_SUFFIX }}
+          path: dist/xianlu-win64-alpha-${{ env.RELEASE_SUFFIX }}.zip
 
   github-release:
     name: Publish Multi-Platform GitHub Release

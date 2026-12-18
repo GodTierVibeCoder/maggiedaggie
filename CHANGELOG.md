@@ -1,6 +1,6 @@
 # Xianlu (仙路) — Changelog
 
-## v0.5.1 (2026-12-17) — Android Touch HUD, UI Scaling & External Modding
+## v0.5.10 (2026-12-17) — Android Touch HUD, UI Scaling & External Modding
 
 ### Android & Touch Controls
 - **8-Way Virtual D-Pad & Context Quick-Action Bar**: Added an on-screen 8-way D-Pad (bottom-left) with hold-to-repeat movement, a center **Wait (`●`)** button, and smart contextual quick-action buttons (`Talk: <Name>`, `NPC ☰` / `Use: <Object>`, `Get (<N>)`, `Descend` / `Ascend` / `Enter Area`, `Here ☰`, `Center`, `✕ Back`, and collapsible `Log`).
