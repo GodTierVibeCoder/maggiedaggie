@@ -1,7 +1,7 @@
 extends Control
 ## Title Screen and Character Creation UI.
 
-const XIANLU_VERSION := "v0.5.11-alpha"
+const XIANLU_VERSION := "v0.5.1"
 
 var sim: XianluSim
 var mods_dir := ""

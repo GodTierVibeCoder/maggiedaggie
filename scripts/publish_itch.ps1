@@ -1,5 +1,5 @@
 # Downloads the latest green Multi-Platform Release CI artifacts from GitHub Actions
-# into dist\itch_multiplatform\ and optionally pushes all 5 channels via itch.io `butler`.
+# into dist\itch_multiplatform\ and optionally pushes all 4 channels via itch.io `butler`.
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File scripts\publish_itch.ps1 -DownloadLatest
@@ -8,7 +8,7 @@
 param(
     [string]$Repo = "GodTierVibeCoder/maggiedaggie",
     [string]$ItchTarget = "nubyll/xianlu",
-    [string]$Version = "0.5.11-alpha",
+    [string]$Version = "0.5.1",
     [string]$RunId = "",
     [switch]$DownloadLatest,
     [switch]$ButlerPush
@@ -26,14 +26,13 @@ if ($DownloadLatest) {
     if (-not $RunId) {
         throw "No completed successful multiplatform-release.yml run found for $Repo."
     }
-    Write-Host "Downloading all 5 platform artifacts from CI run $RunId -> $outDir ..."
+    Write-Host "Downloading all 4 platform artifacts from CI run $RunId -> $outDir ..."
     Get-ChildItem $outDir -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
     gh run download $RunId -R $Repo -D $outDir
     if ($LASTEXITCODE -ne 0) { throw "gh run download failed ($LASTEXITCODE)" }
 }
 
 $channels = @(
-    @{ name = "Browser HTML5";    channel = "html5";   file = "xianlu-web-itch\xianlu-web-itch.zip" },
     @{ name = "Windows x86_64";   channel = "windows"; file = "xianlu-win64-alpha\xianlu-win64-alpha.zip" },
     @{ name = "Linux & SteamDeck";channel = "linux";   file = "xianlu-linux-x86_64\xianlu-linux-x86_64.tar.gz" },
     @{ name = "macOS Universal";  channel = "macos";   file = "xianlu-macos-universal\xianlu-macos-universal.zip" },

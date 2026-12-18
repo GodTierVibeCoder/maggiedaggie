@@ -920,10 +920,10 @@ func open_title_modal(kind: String) -> void:
 	if kind == "changelog":
 		display_modal_dict({
 			"active": true,
-			"title": "Xianlu Patch Notes — v0.5.11-alpha (Mobile & QoL Update)",
+			"title": "Xianlu Patch Notes — v0.5.1",
 			"footer": "See CHANGELOG.md & ROADMAP.md inside the release folder for full details.",
 			"lines": [
-				{"text": "Mobile & Touch HUD (V5.11 Phase 2):", "slot": 1},
+				{"text": "Android & Touch Controls:", "slot": 1},
 				{"text": "  • Bottom-left 8-Way Virtual D-Pad (with center Wait & hold-to-repeat)", "slot": 0},
 				{"text": "  • Context Quick-Action Pills: Talk to NPC, Interact, Pick Up, Stairs, Here, Back", "slot": 0},
 				{"text": "  • Smart Map Tap: Tapping adjacent villager/item/prop opens its menu; distant tiles use Safe 2-Tap Confirm", "slot": 0},
@@ -932,9 +932,9 @@ func open_title_modal(kind: String) -> void:
 				{"text": "  • Overall UI Scale Slider (100%-200%, Auto 155% on phones) + Extra Large text option", "slot": 0},
 				{"text": "  • Toggle to hide keyboard shortcut tags like (i)/(F6)/(Esc) on buttons", "slot": 0},
 				{"text": "  • Collapsible bottom-right Menus drawer keeping 70%+ of the viewport clear", "slot": 0},
-				{"text": "Android External .toml Modding & V5.10 Academy:", "slot": 1},
+				{"text": "External .toml Modding & Tutorial Academy:", "slot": 1},
 				{"text": "  • Install custom .toml mods from Settings (Import File / Paste Clipboard) into user://mods", "slot": 0},
-				{"text": "  • Includes V5.10 6-Chapter Tutorial Academy, Live Example Chambers & Searchable Dao Compendium", "slot": 0},
+				{"text": "  • Playable 6-Chapter Tutorial Academy, Live Example Chambers & Searchable Dao Compendium", "slot": 0},
 			],
 		})
 		return

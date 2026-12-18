@@ -347,65 +347,25 @@ Done *before* save/load so the save format is built around them from day one.
 
 ---
 
-## V5 — Deep Jianghu Simulation, Physical Realms, Tactical Choreography & Celestial Arenas
+## Completed — `v0.5.1` (Tutorial Academy, Searchable Compendium, Multi-Platform & Android Touch HUD)
 
-### V5.1 — Regional Weather, Monsoon Currents, Cartography Scrolls & Provincial Customs
-- [ ] **Procedural Regional Weather & Seasonal Monsoon Currents**: Tie `ClimateProvince` wind/humidity maps to `folding_spirit_skiff` sailing speeds across `EasternDragonSea` and sandstorm visibility penalties in `WesternSaltDesert`
-- [ ] **Cartography Fog-Revealing Scrolls & Paid Mapmakers**: Let wandering Cartographers in Market Towns sell partial continental World Atlas charts covering specific provinces rather than revealing everything by foot alone
-- [ ] **Provincial Customs, Toll Ferries & Smuggling Checkpoints**: Bridges and major Imperial highway border gates between neighboring provinces inspect demonic karma, contraband beasts, and wanted bounties unless bribed or bypassed on Spirit-Skiffs across wild waters
-
-### V5.2 — Counterfeit Relics, Era-Stratified Ruin Archaeology & Multi-Peak Sect Architecture
-- [ ] **Artifact Stele Rubbings & Counterfeit Relic Forging**: Let high-Inscription cultivators copy genuine `ItemHistory` lineages onto forged jade slips or counterfeit swords to bait greedy Auction bidders (with Scholar-appraisal checks!)
-- [ ] **Archaeology & Era-Stratified Ruin Architects**: Distinct visual floor tilesets and guardian archetypes per historical Era (*Age of Dawning Meridians* stone tablets vs. *Crimson Lotus Schism* blood altars) inside `causal_ruin:` sites
-- [ ] **Playable 7-Year Sect Tournament Brackets & Inner-Peak Physical Architecture**: Generate distinct architectural peak courtyards (Sword Peak cliffside sparring rings, Punishment Cliff solitude caves, 5-story Scripture Tower interior stairs) on Azure Cloud Peaks rather than a single flat compound
-
-### V5.3 — Palace Jinshi Trivia, Dragon-Throne Chamber, Dynastic Decrees & Host-Cycle Xinmo
-- [ ] **Palace Examination Trivia & Physical Dragon-Throne Room Map**: Turn Imperial Palace *Jinshi* exams into interactive poetry/law/stratagem choices affecting Eunuch vs. Six Ministries loyalty, and reserve a dedicated Throne Hall inner chamber floor inside `jade_imperial_capital`
-- [ ] **Dynastic Mandate Decrees & Tax/Levies**: Let a player-Emperor issue realm-wide decrees taxing sects, drafting border armies across overland settlements, or stripping orthodox privileges via Imperial Censors
-- [ ] **Playable NPC Host Day-Cycle & Inner-Voice Temptation Dialogue (*Xinmo*)**: Let a parasitic *Xinmo* watch their unwitting NPC host patrol sect halls during passive turns and choose contextual whispered temptations during conversations with the host's lovers and elders
-
-### V5.4 — Environmental Crucibles, Printable Tianji Pamphlets & Face-Value Merchant Pricing
-- [ ] **Environmental Crucible Tiles Inside Local Biomes**: Turn active volcano lava tiles, glacier chasms, and sword-gravity shrines inside overworld caverns directly into in-world *Ti Xiu* body-tempering spots with hazard tick feedback
-- [ ] **Printable Seasonal *Tianji* Pamphlets & Interactive Broker Auctions**: Issue physical `tianji_jade_scroll` pamphlets into merchants' 3-day restocking tables that decrypt specific `???` slots on read, and let high-fame players pay *Tianji* brokers to erase masked aliases once exposed
-- [ ] **Face-Value Merchant Pricing Hook**: Wire `tianji.merchant_face_discount_pct` and `merchant_face_surcharge` directly into `commerce::effective_price` for non-Neutral famed players while preserving 100% baseline fixed prices for deterministic tests
-
-### V5.5 — Animated Atlas Caravans, Tactical Siege Choreography & Embodied Fabao / Wine Cellars
-- [ ] **Animated Overworld Caravan Token Icons**: Draw marching camel/cart pixel tokens on the interactive World Atlas (`Shift+M`) showing active `SupplyCaravan` routes and ambush flashpoints in real time
-- [ ] **Playable Siege Wall Breaches & Array Trigger Choreography**: Have individual `PlacedFormation` trap glyphs fire visible AoE bolts against approaching Wave 1–3 siege captains turn-by-turn inside the Sect entrance courtyard
-- [ ] **Physical Artifact Spirit Companions & Multi-Stage Aged Wine Cellars**: Spawn an embodied `natal_fabao` entity onto local dungeon tiles as an orbiting companion sprite during `ProjectArtifactSpiritAvatar`, and increase `aged_spirit_wine` Qi potency dynamically with `GameTime` burial age
-
-### V5.6 — Five-Element Cauldron Synergies, Steam-Fog FOV & Spirit-Ice Crisis Wakeups
-- [ ] **Alchemy Cauldron Elemental Synergy Table**: Let multi-slot ingredient combinations (e.g., Wood herb + Water essence + Fire Beast Core) synthesize bespoke Five-Element custom pills with persistent recipe discovery notebooks
-- [ ] **True-Sight Obstruction on `SteamFog` Tiles**: Hook `SurfaceKind::SteamFog` directly into `fov::compute_fov` opacity checks so billowing steam shields rogues from ranged Sword Qi locks in tight corridors
-- [ ] **Live Heir Crisis Wakeup During Spirit-Ice Entombment**: Interrupt multi-decade `EntombInSpiritIce` hibernation automatically if an heir or Clan Spirit Tablet sends an ancestral blood-distress signal during a Sect Siege
-
-### V5.7 — Local-Grid Yao-King Heralds, Atlas Divination Omen Pins & Ten-Hall Diyu Map
-- [ ] **Visible Local-Grid Herald & Roaming Yao-King Arena**: Spawn a physical multi-tile Yao-King Herald mini-boss and roving beast packs onto the active local chunk whenever a province enters `beast_tide_active`
-- [ ] **Hexagram Divination Omen Pinning on World Atlas**: Render predicted Heavenfall Meteor impact coordinates and Mirage City mist circles directly as pulsing glyph pins on `PanelKind::WorldAtlas`
-- [ ] **Dedicated Ten-Hall *Diyu* Ghost Floor Map**: Turn `DescendYellowSpringsSoulRescue` into a navigable multi-room Underworld floor tileset (Naihe Bridge, Three-Lives Stone, Yama's Ledger Hall) with Ox-Head & Horse-Face Wardens and Hell-Judge dialogue
-
-### V5.8 — Physical Yaochi Vault Heist, Past-Life Technique Unlocks & Cross-World Faith Decrees
-- [ ] **Physical Yaochi Peach Orchard & Laoshan Pill Furnace Steal Encounter**: Let `StagePeachAndPillVaultHeist` transition into a stealth/rush raid map on `empyrean_court_capital` where players dodge Celestial Marshals while stuffing immortal peaches before alarm bells chime
-- [ ] **Awakened Past-Life Technique Slot Unlocks on Reincarnation**: Automatically restore 1 lost signature Dao technique (`CustomArtsRegistry` / previous cycle spell) whenever `awakened_memory_pct` crosses `50%` and `100%` during Foundation/Golden Core breakthroughs
-- [ ] **Cross-World Faith Decree Broadcasting**: Let a crowned Celestial Emperor toggle Lower-World Shrine taxation or Miracle Rain edicts that visibly change NPC goodwill across stored mortal settlements upon descending through the Astral Gate
-
-### V5.9 — Dense Living Local Maps, Clustered Foraging, Harvesting Tools & Ambient Ecology
-- [ ] **Clustered Biome Flora, Cave Veins & Seasonal Regrowth (45–80+ Nodes/Map)**: Populate settlements, wilderness parcels, and dungeon/cavern/forest realm floors (1+) with natural biome clusters—bamboo thickets with shoots, mulberry groves with spirit-silk cocoons, wild alchemy herb patches & mushroom rings, riverside lotus/reed/clay beds, and cavern walls lined with ore veins, jade seams & glowing quartz—with seasonal regrowth across `GameTime`
-- [ ] **Bare-Hands Foraging + Crafted Harvesting Tools & Gathering Skills**: Allow Turn-1 bare-hands foraging of basic wood, stone, bamboo, and wild herbs, while crafted Lumber Axes, Mining Pickaxes, and Herb Sickles (paired with Foraging, Mining & Lumbering skill progression) double harvest speed & yield and unlock rare high-tier veins (`Star-Iron`, `Frost-Jade`, `Spirit-Jade` cores)
-- [ ] **Ambient Wildlife & Hunting Ecology**: Spawn passive and skittish local critters (spirit-deer, wild boars, spirit-rabbits, canal koi, crane flocks, cave bats, dusk fireflies) that graze, flee, and drop beast meat (fueling *Ti Xiu* feasts), pelts, bones & alchemy reagents when hunted or trapped
-- [ ] **Street, Courtyard & Roadside Micro-Life**: Populate towns, sects, and post roads with awning-shaded market stalls, town bulletin boards, wayside incense shrines (minor travel/karma blessings), sect courtyard wooden training dummies with actively sparring disciples, villagers tending spirit-rice paddies, and campfires visited by traveling peddlers and wandering physicians
-
-### V5.10 — Title-Screen 6-Chapter Tutorial Academy, Live Example Chambers & Dao Compendium
+### Title-Screen 6-Chapter Tutorial Academy, Live Example Chambers & Dao Compendium
 - [x] **Title-Screen `[ Tutorials ]` 6-Chapter Academy**: Add a top-level Tutorials button on the Title Screen opening a 6-chapter lesson selector playable in any order with persistent completion checkmarks, plus an option at the end of Chapter 1 to seamlessly continue that character into a full sandbox world (*Ch. 1 Mortal Survival & Tactical Combat*; *Ch. 2 Qi Cultivation, Meridians & Tribulations*; *Ch. 3 Foraging, Tools, Two-Stage Crafting & Cauldron Alchemy*; *Ch. 4 Dongfu Building, Architect Mode & Feng Shui*; *Ch. 5 Living Jianghu, Sects, Social Bonds & World Atlas*; *Ch. 6 Alternate Dao Paths: Ti Xiu, Pure Soul & Playable Xinmo*)
 - [x] **Side-by-Side Live Example Chambers**: Build hands-on comparison rooms with a Mentor NPC demonstrating working vs. failing setups side-by-side (e.g., inspecting a *Supreme Grotto-Heaven* room next to a clashing *Baleful Yin Lair* under `Shift+F` and fixing the clash hands-on; stabilizing an overheating alchemy cauldron beside a steady flame)
 - [x] **Step-by-Step Objective Banner & Visual Tile/HUD Pulse**: Pair the non-blocking tutorial objective tracker with an animated visual pulse/arrow highlighting the exact map tile, resource node, NPC, or HUD toolbar button needed for the active step
 - [x] **Searchable Dao Compendium (`?` Encyclopedia Tab) & Safe Practice Toggle**: Add an in-game searchable Dao Compendium cross-linked with worked examples from every tutorial chapter, plus an optional *Safe Practice* toggle inside tutorials providing auto-heal / instant step retry on cauldron blasts, river drowning, or failed tribulations
 
-### V5.11 — Cross-Platform Release Matrix (Browser HTML5, Linux/Steam Deck, macOS Universal & Android Touch APK)
-- [x] **Phase 1 — Embedded Core Mods, `user://` Sandbox Saves, JSON Save Backup & GitHub Actions Matrix**: Compile-time embedded `mods/core` fallback (`28` TOMLs + `207` PNG sprites) with optional external user-mod overlay, cross-platform `user://saves/quicksave.json` persistence (Browser IndexedDB, Android/macOS/Linux sandboxes + portable desktop compatibility) with Clipboard/File Save JSON Export & Import, multi-target `xianlu.gdextension` + `export_presets.cfg`, and automated GitHub Actions build matrix (`.github/workflows/multiplatform-release.yml`) for Web HTML5 (`nothreads`), Linux `x86_64`, macOS Universal (`.app`), Windows `x86_64`, and Android `arm64` APK
-- [x] **Phase 2 — Android / Mobile Landscape Hybrid Touch HUD, 100–200% UI Scale & External Android Modding**: Added bottom-left **8-way Virtual D-Pad** (`Wait` center button + hold-to-repeat), contextual quick-action pills (`Talk`, `NPC ☰` / `Use`, `Get`, `Descend/Enter Area`, `Here ☰`, `Center`, `✕ Back`, `Log`), smart map taps (own-tile & adjacent NPC/prop menu opening + configurable **Safe 2-Tap Confirm** / Single-Step / Auto-Walk / D-Pad-Only modes), `350 ms` long-press & 2-finger tap Right-Click, 1-finger camera pan, 2-finger pinch-to-zoom (`0.45x–2.50x`), **100%–200% Overall UI Scale slider** + scrollable phone-landscape layouts (`~800×360`), **Hide Keybinds** toggle, collapsible `☰ Menus` bottom-right drawer, Android `user://mods` + `Android/data/com.nubyll.xianlu/files/mods` sync + Settings `.toml` File/Clipboard Mod Importer, and `CHANGELOG.md` / `docs/ITCH_DEVLOG_LATEST.md` *(local USB ADB deployment & macOS Xcode iOS `.xcframework` export remain optional device-specific packaging tasks)*
+### Native Multi-Platform Releases & Android Touch HUD (Browser Target Retired)
+- [x] **Embedded Core Mods, `user://` Sandbox Saves, JSON Save Backup & CI Matrix**: Compile-time embedded `mods/core` fallback (`28` TOMLs + `207` PNG sprites) with optional external user-mod overlay, cross-platform `user://saves/quicksave.json` persistence with Clipboard/File Save JSON Export & Import, multi-target `xianlu.gdextension` + `export_presets.cfg`, and automated GitHub Actions build matrix (`.github/workflows/multiplatform-release.yml`) for **Windows `x86_64`**, **Linux / Steam Deck `x86_64`**, **macOS Universal (`.app`)**, and **Android `arm64`/`x86_64` APK** *(Browser/HTML5 retired so saves and `.toml` modding stay native & reliable)*
+- [x] **Android / Mobile Landscape Hybrid Touch HUD, 100–200% UI Scale & External Android Modding**: Bottom-left **8-way Virtual D-Pad** (`Wait` center button + hold-to-repeat), contextual quick-action pills (`Talk`, `NPC ☰` / `Use`, `Get`, `Descend/Enter Area`, `Here ☰`, `Center`, `✕ Back`, `Log`), smart map taps (own-tile & adjacent NPC/prop menu opening + configurable **Safe 2-Tap Confirm** / Single-Step / Auto-Walk / D-Pad-Only modes), `350 ms` long-press & 2-finger tap Right-Click, 1-finger camera pan, 2-finger pinch-to-zoom (`0.45x–2.50x`), **100%–200% Overall UI Scale slider** + scrollable phone-landscape layouts (`~800×360`), **Hide Keybinds** toggle, collapsible `☰ Menus` bottom-right drawer, Android `user://mods` + `Android/data/com.nubyll.xianlu/files/mods` sync + Settings `.toml` File/Clipboard Mod Importer, and `CHANGELOG.md` / `docs/ITCH_DEVLOG_LATEST.md` *(local USB ADB deployment & macOS Xcode iOS `.xcframework` export remain optional device-specific packaging tasks)*
 
-### V5.12 — Movable Multi-Window Desktop UI & Dedicated Interactive Workstation Screens
+---
+
+## Freeform Upcoming Feature Guidelines (Flexible Order — Not Tied to Version Numbers)
+
+> **Guideline Note**: The items below are **freeform feature ideas and engineering guidelines** rather than strict sequential versions or locked promises. Pull, combine, reorder, or drop items anytime based on playtesting & player feedback.
+
+### Movable Multi-Window Desktop UI & Dedicated Interactive Workstation Screens
 - [ ] **Draggable, Pinnable Multi-Window Chrome (`DraggableWindow`)**: Drag any gameplay window (Inventory, Status/Profile, Crafting Studio, Cultivation, Quest Journal, Trade/Bulletin Board, Alchemy/Fabao, Sect Hall, Architect Palette) by its Jade-Lacquer header bar with viewport clamping, click-to-focus z-ordering, **side-by-side multi-window pinning** (e.g., keeping Inventory open beside Crafting Studio or Merchant Trade), persistent window positions in `user://settings.cfg`, and `[Reset Window Positions]` in Settings
 - [ ] **Dedicated Crafting & Refinement Studio Window (`r`)**: Replace the `1..9` selectable popup list with a Status-style split-pane graphical window featuring category tabs (*Tools & Gear*, *Two-Stage Materials*, *Furniture & Dongfu*, *Talismans & Inscription*, *Cooking & Brewing*), live **Nearby Workstation indicator** (*Anvil, Carpentry Bench, Kiln, Loom, Stove, Pill Cauldron*), filterable recipe list, material/ingot/plank slot selector with Five-Element & stat inheritance preview, and `[Craft x1]` / `[Craft Batch]` controls
 - [ ] **Dedicated Cultivation, Meridians & Manuals Window (`v`)**: Graphical scripture & technique slot manager, Meridian acupoint chart, Custom Dao Art synthesis pane, seclusion controls, and Breakthrough/Tribulation readiness gauge
@@ -413,9 +373,55 @@ Done *before* save/load so the save format is built around them from day one.
 - [ ] **Dedicated Alchemy Cauldron & Five-Element Pill/Fabao Workstation (`Shift+N`)**: Multi-slot Five-Element reagent cauldron with flame temperature gauge, discovered synergy notebook, and *Benming Fabao* nurturing pane
 - [ ] **Dedicated Dongfu Architect & Feng Shui Brush Palette (`F9`)**: Movable visual tile/wall/furniture brush palette with live room Feng Shui score & Five-Element balance readout instead of numbered popup menus
 
-### V5.13 — In-World Quest Acquisition & Biaoju Mercenary Guild Career Path
-- [ ] **Pure Quest Journal & Contract Ledger (`j` — Zero Thin-Air Quests)**: Stop pre-seeding thin-air `Available` quests in `QuestLog::default()`; pressing `j` opens a pure tracker/journal for active contracts, personal vows, rumor leads, province hints, faction reputation, and Mercenary Tally progression (`Vi-keys` movement moved to an opt-in Settings toggle)
+### In-World Quest Acquisition & Biaoju Mercenary Guild Career Path
+- [ ] **Pure Quest Journal & Contract Ledger (`j` — Zero Thin-Air Quests)**: Stop pre-seeding thin-air `Available` quests in `QuestLog::default()`; pressing `j` opens a pure tracker/journal for active contracts, personal vows, rumor leads, province hints, faction reputation, and Mercenary Tally progression (`Vi-keys` movement remains an opt-in Settings toggle)
 - [ ] **Physical In-World Quest Discovery Only**: Quests and contracts are acquired exclusively in-world by inspecting **Town/Guild Bulletin Boards (`bulletin_board`)**, buying tea/wine or speaking with **Tavern & Teahouse Brokers** for rumors and discreet jobs, choosing **"Ask about work or local troubles"** in NPC dialogue, or visiting **Sect Task Hall plaques/deacons** inside a sect compound
 - [ ] **Ranked Mercenary Guild / Escort Bureau (*Biaoju* / *Yongbing*)**: Neutral non-sect career ladder with **Iron -> Bronze -> Silver -> Gold -> Jade -> Heaven-Rank Mercenary Tallies**, hazard pay, guild quartermaster access, and neutral war-contract standing
 - [ ] **Live Escort, Wanted Bounty & Siege-Auxiliary Contracts**: Escort physical Overworld caravans/VIPs through bandit & beast ambushes, hunt Wanted cultivators (*Dead or Captured in Meridian Chains*), guard ruin/herb expeditions, or fight as paid **Siege Auxiliaries** in faction wars without sect lock-in
 - [ ] **Hireable Mercenary Retainers & `"Biaoju Mercenary Escort"` Starting Origin**: Recruit paid mercenary squadmates/bodyguards at taverns for daily coin/spirit-stone upkeep, plus a new **`Biaoju Mercenary Escort`** Character Creation origin starting at a Market Town Escort Bureau with an Iron Tally, starter contract, and guild standing
+
+### Dense Living Local Maps, Clustered Foraging, Harvesting Tools & Ambient Ecology
+- [ ] **Clustered Biome Flora, Cave Veins & Seasonal Regrowth (45–80+ Nodes/Map)**: Populate settlements, wilderness parcels, and dungeon/cavern/forest realm floors (1+) with natural biome clusters—bamboo thickets with shoots, mulberry groves with spirit-silk cocoons, wild alchemy herb patches & mushroom rings, riverside lotus/reed/clay beds, and cavern walls lined with ore veins, jade seams & glowing quartz—with seasonal regrowth across `GameTime`
+- [ ] **Bare-Hands Foraging + Crafted Harvesting Tools & Gathering Skills**: Allow Turn-1 bare-hands foraging of basic wood, stone, bamboo, and wild herbs, while crafted Lumber Axes, Mining Pickaxes, and Herb Sickles (paired with Foraging, Mining & Lumbering skill progression) double harvest speed & yield and unlock rare high-tier veins (`Star-Iron`, `Frost-Jade`, `Spirit-Jade` cores)
+- [ ] **Ambient Wildlife & Hunting Ecology**: Spawn passive and skittish local critters (spirit-deer, wild boars, spirit-rabbits, canal koi, crane flocks, cave bats, dusk fireflies) that graze, flee, and drop beast meat (fueling *Ti Xiu* feasts), pelts, bones & alchemy reagents when hunted or trapped
+- [ ] **Street, Courtyard & Roadside Micro-Life**: Populate towns, sects, and post roads with awning-shaded market stalls, town bulletin boards, wayside incense shrines (minor travel/karma blessings), sect courtyard wooden training dummies with actively sparring disciples, villagers tending spirit-rice paddies, and campfires visited by traveling peddlers and wandering physicians
+
+### Regional Weather, Monsoon Currents, Cartography Scrolls & Provincial Customs
+- [ ] **Procedural Regional Weather & Seasonal Monsoon Currents**: Tie `ClimateProvince` wind/humidity maps to `folding_spirit_skiff` sailing speeds across `EasternDragonSea` and sandstorm visibility penalties in `WesternSaltDesert`
+- [ ] **Cartography Fog-Revealing Scrolls & Paid Mapmakers**: Let wandering Cartographers in Market Towns sell partial continental World Atlas charts covering specific provinces rather than revealing everything by foot alone
+- [ ] **Provincial Customs, Toll Ferries & Smuggling Checkpoints**: Bridges and major Imperial highway border gates between neighboring provinces inspect demonic karma, contraband beasts, and wanted bounties unless bribed or bypassed on Spirit-Skiffs across wild waters
+
+### Counterfeit Relics, Era-Stratified Ruin Archaeology & Multi-Peak Sect Architecture
+- [ ] **Artifact Stele Rubbings & Counterfeit Relic Forging**: Let high-Inscription cultivators copy genuine `ItemHistory` lineages onto forged jade slips or counterfeit swords to bait greedy Auction bidders (with Scholar-appraisal checks!)
+- [ ] **Archaeology & Era-Stratified Ruin Architects**: Distinct visual floor tilesets and guardian archetypes per historical Era (*Age of Dawning Meridians* stone tablets vs. *Crimson Lotus Schism* blood altars) inside `causal_ruin:` sites
+- [ ] **Playable 7-Year Sect Tournament Brackets & Inner-Peak Physical Architecture**: Generate distinct architectural peak courtyards (Sword Peak cliffside sparring rings, Punishment Cliff solitude caves, 5-story Scripture Tower interior stairs) on Azure Cloud Peaks rather than a single flat compound
+
+### Palace Jinshi Trivia, Dragon-Throne Chamber, Dynastic Decrees & Host-Cycle Xinmo
+- [ ] **Palace Examination Trivia & Physical Dragon-Throne Room Map**: Turn Imperial Palace *Jinshi* exams into interactive poetry/law/stratagem choices affecting Eunuch vs. Six Ministries loyalty, and reserve a dedicated Throne Hall inner chamber floor inside `jade_imperial_capital`
+- [ ] **Dynastic Mandate Decrees & Tax/Levies**: Let a player-Emperor issue realm-wide decrees taxing sects, drafting border armies across overland settlements, or stripping orthodox privileges via Imperial Censors
+- [ ] **Playable NPC Host Day-Cycle & Inner-Voice Temptation Dialogue (*Xinmo*)**: Let a parasitic *Xinmo* watch their unwitting NPC host patrol sect halls during passive turns and choose contextual whispered temptations during conversations with the host's lovers and elders
+
+### Environmental Crucibles, Printable Tianji Pamphlets & Face-Value Merchant Pricing
+- [ ] **Environmental Crucible Tiles Inside Local Biomes**: Turn active volcano lava tiles, glacier chasms, and sword-gravity shrines inside overworld caverns directly into in-world *Ti Xiu* body-tempering spots with hazard tick feedback
+- [ ] **Printable Seasonal *Tianji* Pamphlets & Interactive Broker Auctions**: Issue physical `tianji_jade_scroll` pamphlets into merchants' 3-day restocking tables that decrypt specific `???` slots on read, and let high-fame players pay *Tianji* brokers to erase masked aliases once exposed
+- [ ] **Face-Value Merchant Pricing Hook**: Wire `tianji.merchant_face_discount_pct` and `merchant_face_surcharge` directly into `commerce::effective_price` for non-Neutral famed players while preserving 100% baseline fixed prices for deterministic tests
+
+### Animated Atlas Caravans, Tactical Siege Choreography & Embodied Fabao / Wine Cellars
+- [ ] **Animated Overworld Caravan Token Icons**: Draw marching camel/cart pixel tokens on the interactive World Atlas (`Shift+M`) showing active `SupplyCaravan` routes and ambush flashpoints in real time
+- [ ] **Playable Siege Wall Breaches & Array Trigger Choreography**: Have individual `PlacedFormation` trap glyphs fire visible AoE bolts against approaching Wave 1–3 siege captains turn-by-turn inside the Sect entrance courtyard
+- [ ] **Physical Artifact Spirit Companions & Multi-Stage Aged Wine Cellars**: Spawn an embodied `natal_fabao` entity onto local dungeon tiles as an orbiting companion sprite during `ProjectArtifactSpiritAvatar`, and increase `aged_spirit_wine` Qi potency dynamically with `GameTime` burial age
+
+### Five-Element Cauldron Synergies, Steam-Fog FOV & Spirit-Ice Crisis Wakeups
+- [ ] **Alchemy Cauldron Elemental Synergy Table**: Let multi-slot ingredient combinations (e.g., Wood herb + Water essence + Fire Beast Core) synthesize bespoke Five-Element custom pills with persistent recipe discovery notebooks
+- [ ] **True-Sight Obstruction on `SteamFog` Tiles**: Hook `SurfaceKind::SteamFog` directly into `fov::compute_fov` opacity checks so billowing steam shields rogues from ranged Sword Qi locks in tight corridors
+- [ ] **Live Heir Crisis Wakeup During Spirit-Ice Entombment**: Interrupt multi-decade `EntombInSpiritIce` hibernation automatically if an heir or Clan Spirit Tablet sends an ancestral blood-distress signal during a Sect Siege
+
+### Local-Grid Yao-King Heralds, Atlas Divination Omen Pins & Ten-Hall Diyu Map
+- [ ] **Visible Local-Grid Herald & Roaming Yao-King Arena**: Spawn a physical multi-tile Yao-King Herald mini-boss and roving beast packs onto the active local chunk whenever a province enters `beast_tide_active`
+- [ ] **Hexagram Divination Omen Pinning on World Atlas**: Render predicted Heavenfall Meteor impact coordinates and Mirage City mist circles directly as pulsing glyph pins on `PanelKind::WorldAtlas`
+- [ ] **Dedicated Ten-Hall *Diyu* Ghost Floor Map**: Turn `DescendYellowSpringsSoulRescue` into a navigable multi-room Underworld floor tileset (Naihe Bridge, Three-Lives Stone, Yama's Ledger Hall) with Ox-Head & Horse-Face Wardens and Hell-Judge dialogue
+
+### Physical Yaochi Vault Heist, Past-Life Technique Unlocks & Cross-World Faith Decrees
+- [ ] **Physical Yaochi Peach Orchard & Laoshan Pill Furnace Steal Encounter**: Let `StagePeachAndPillVaultHeist` transition into a stealth/rush raid map on `empyrean_court_capital` where players dodge Celestial Marshals while stuffing immortal peaches before alarm bells chime
+- [ ] **Awakened Past-Life Technique Slot Unlocks on Reincarnation**: Automatically restore 1 lost signature Dao technique (`CustomArtsRegistry` / previous cycle spell) whenever `awakened_memory_pct` crosses `50%` and `100%` during Foundation/Golden Core breakthroughs
+- [ ] **Cross-World Faith Decree Broadcasting**: Let a crowned Celestial Emperor toggle Lower-World Shrine taxation or Miracle Rain edicts that visibly change NPC goodwill across stored mortal settlements upon descending through the Astral Gate

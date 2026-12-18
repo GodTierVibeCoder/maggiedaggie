@@ -75,9 +75,7 @@ var _theme_ref
 func _is_mobile_platform() -> bool:
 	if force_touch_hud:
 		return true
-	if OS.has_feature("android") or OS.has_feature("ios"):
-		return true
-	return OS.has_feature("web") and DisplayServer.is_touchscreen_available()
+	return OS.has_feature("android") or OS.has_feature("ios")
 
 
 func is_touch_hud_active() -> bool:
@@ -451,7 +449,7 @@ func build(_ui_layer: CanvasLayer, theme, zoom_steps: Array, on_changed: Callabl
 	bhbox.add_child(import_save_btn)
 
 	save_status_lbl = theme.make_label(12)
-	save_status_lbl.text = "Saves use user:// (IndexedDB in Browser); export JSON anytime to back up."
+	save_status_lbl.text = "Saves use user:// on Android/macOS (or saves/ on portable PC); export JSON anytime to back up."
 	save_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	svbox.add_child(save_status_lbl)
 

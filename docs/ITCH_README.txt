@@ -1,49 +1,42 @@
-XIANLU (仙路) — EARLY ALPHA
-=============================
+XIANLU (仙路) — EARLY ALPHA (v0.5.1)
+=====================================
 
-Thank you for trying the Early Alpha build of Xianlu — a systemic 2D cultivation
-& martial-world roguelike inspired by Caves of Qud, Dwarf Fortress, and Elin.
+Thank you for trying Xianlu — a systemic 2D cultivation & martial-world
+roguelike inspired by Caves of Qud, Dwarf Fortress, and Elin.
 
 QUICKSTART
 ----------
-1. Double-click `xianlu.exe` to launch.
-2. Choose "New Journey — Character Creation" (single protagonist) or
-   "Found a Sect — Colony Focus Mode" (found a sect & assign disciples).
-3. Press `?` or `F1` (or click `[Controls (?)]` in the top bar) at any time
-   to open the full controls & mechanics reference.
-4. Left-click tiles to pathfind, or Right-click any tile, NPC, item, or your
-   own tile for a full context-sensitive Actions Menu (Talk, Trade, Gift,
-   Spar, Train, Courting, Swear Bonds, Aimed Strikes, Crafting, Alchemy, Arrays).
+1. Launch `xianlu.exe` (Windows), `./xianlu.x86_64` (Linux / Steam Deck),
+   `Xianlu.app` (macOS), or install the Android APK.
+2. Choose "Tutorials — 6-Chapter Academy" for guided hands-on lessons,
+   "New Journey — Character Creation" for a solo run, or "Found a Sect"
+   for Colony Focus Mode.
+3. Press `?` / `F1` (or tap `Help` / `Search Dao Compendium`) anytime to
+   search mechanics and controls.
+4. On Desktop: Left-click tiles to pathfind/interact, or Right-click any
+   tile/NPC/item for contextual submenus.
+5. On Android: Use the bottom-left 8-way Virtual D-Pad + context pills
+   (`Talk`, `Get`, `Here ☰`), Safe 2-Tap Confirm, 350 ms Tap-and-Hold for
+   Right-Click menus, 1-finger pan, and pinch-to-zoom. Customize UI Scale
+   (100%-200%) & Tap Behavior in Settings anytime.
 
-WHAT TO EXPECT IN THIS EARLY ALPHA
-----------------------------------
-* What works today:
-  - Mortal-to-Immortal realm ladder, Body & Soul paths, Spirit Roots, Physiques,
-    and multi-wave Heavenly Tribulations.
-  - Learn-by-doing skills (including Dual Wielding, Unarmed, Stealth, Medicine,
-    and Silver Tongue) that awaken naturally through use.
-  - Aimed tactical melee strikes (Arm, Legs, Head, Lower Dantian), limb
-    severing, bronze/spirit-wood prosthetics, wall knockbacks, and elixir rebirth.
-  - Weightless coin & spirit-stone currency pouch + village NPC buy/sell trade.
-  - 6-tab Status Window (`f`), NPC Aura Masking & Divine Sense Probing (`p`).
-  - Relationships, romance, marriage, multi-generation heirs & clan succession.
-  - Open TOML modding in `mods/core/` (see `MODDING.md`).
-
-* Fair warning (Early Alpha!):
-  - Xianlu is intentionally unforgiving if you rush in unprepared — bring
-    healing pills, watch your Pill Toxicity & Heart Demons, and retreat
-    upstairs when outnumbered.
-  - Systems from V2.3 through V2.8 in `ROADMAP.md` are actively in development.
-  - Quicksaves live in `saves/` next to `xianlu.exe` and may reset across major
-    alpha updates.
+WHAT TO EXPECT
+--------------
+* Xianlu is intentionally unforgiving when unprepared — carry healing pills,
+  mind your Pill Toxicity, Yin/Yang Feng Shui clashes & Heart Demons, and
+  know when to retreat.
+* Saves live in `saves/` on portable PC or `user://saves/` on Android/macOS,
+  with 1-click JSON Export & Clipboard Import in Settings.
+* Custom `.toml` mods work on both Desktop (`mods/`) and Android
+  (`Android/data/com.nubyll.xianlu/files/mods` or Settings -> Import `.toml`).
 
 PLEASE SHARE YOUR FEEDBACK!
 ---------------------------
-If you run into a bug, have a balance suggestion, want a new martial art or
-quirk, or pulled off an absurd survival story, please leave a comment on the
-itch.io page! Player comments directly shape the next updates.
+If you hit a bug, balance quirk, mobile layout rough edge, or wild story,
+please leave a comment on itch.io — player feedback directly guides updates!
 
-Further reading included in this folder:
-  * `ROADMAP.md`  — What is playable now vs upcoming V2.3–V2.8 milestones
-  * `PLAYING.md`  — Keybindings & launch options
-  * `MODDING.md`  — How to mod items, realms, creatures, and palettes
+Included docs:
+  * `CHANGELOG.md` — Recent update notes (`v0.5.1`)
+  * `ROADMAP.md`   — Current features & freeform upcoming guidelines
+  * `PLAYING.md`   — Controls, launch options & CLI tools
+  * `MODDING.md`   — How to author `.toml` mods and sprites

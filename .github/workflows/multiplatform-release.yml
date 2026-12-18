@@ -24,58 +24,6 @@ jobs:
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
 
-  build-web:
-    name: Browser HTML5 (WebGL2 + WASM nothreads)
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          targets: wasm32-unknown-emscripten
-          components: rust-src
-      - uses: emscripten-core/setup-emsdk@v16
-        with:
-          version: 6.0.12
-          no-cache: true
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: web
-      - name: Build godot_bridge WebAssembly (nothreads)
-        env:
-          RUSTFLAGS: "-C panic=abort -C link-args=-sSIDE_MODULE=2 -Zlink-native-libraries=no"
-        run: |
-          cargo +nightly build -Zbuild-std=core,alloc,panic_abort,std --target wasm32-unknown-emscripten --release -p godot_bridge --features web-nothreads --locked
-          mkdir -p godot/xianlu/bin
-          cp target/wasm32-unknown-emscripten/release/godot_bridge.wasm godot/xianlu/bin/godot_bridge.nothreads.wasm
-      - name: Install Godot ${{ env.GODOT_VERSION }} & Export Templates
-        run: |
-          curl -fsSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
-          unzip -q godot.zip -d /tmp/godot
-          chmod +x /tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64
-          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
-          curl -fsSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-          unzip -q -j templates.tpz "templates/*" -d "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
-      - name: Export Web HTML5 Package
-        run: |
-          mkdir -p dist/web
-          python3 -c '
-          import pathlib, re
-          p = pathlib.Path("godot/xianlu/project.godot")
-          s = re.sub(r"\[autoload\][\s\S]*?(?=\n\[|\Z)", "", p.read_text())
-          s = re.sub(r"\[editor_plugins\][\s\S]*?(?=\n\[|\Z)", "", s)
-          p.write_text(s)
-          '
-          /tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path godot/xianlu --export-release "Web" ../../dist/web/index.html
-          cp docs/ROADMAP_PUBLIC.md dist/web/ROADMAP.md
-          cp docs/PLAYING.md dist/web/PLAYING.md
-          cp LICENSE dist/web/LICENSE
-          (cd dist/web && zip -r ../xianlu-web-itch.zip .)
-      - uses: actions/upload-artifact@v7
-        with:
-          name: xianlu-web-itch
-          path: dist/xianlu-web-itch.zip
-
   build-linux:
     name: Linux & Steam Deck (x86_64)
     needs: test
@@ -295,7 +243,7 @@ jobs:
 
   github-release:
     name: Publish Multi-Platform GitHub Release
-    needs: [build-web, build-linux, build-macos, build-android, build-windows]
+    needs: [build-linux, build-macos, build-android, build-windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

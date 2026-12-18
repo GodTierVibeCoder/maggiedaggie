@@ -194,8 +194,7 @@ func _ready() -> void:
 	sim = XianluSim.new()
 	sim.set_vi_keys(bool(settings_ui.settings.get("vi_keys", false)))
 	var use_sandbox_saves := (
-		OS.has_feature("web")
-		or OS.has_feature("android")
+		OS.has_feature("android")
 		or OS.has_feature("ios")
 		or OS.has_feature("macos")
 		or not DirAccess.dir_exists_absolute(mods_dir.path_join("core"))
@@ -450,16 +449,6 @@ func _enter_playing() -> void:
 	_refresh()
 
 
-func _flush_web_quicksave(json_text: String) -> void:
-	if json_text == "" or not OS.has_feature("web"):
-		return
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://saves"))
-	var f := FileAccess.open("user://saves/quicksave.json", FileAccess.WRITE)
-	if f != null:
-		f.store_string(json_text)
-		f.close()
-
-
 func _export_save_backup() -> String:
 	if sim == null:
 		return "Simulation not ready."
@@ -472,9 +461,6 @@ func _export_save_backup() -> String:
 	if f != null:
 		f.store_string(json_text)
 		f.close()
-	if OS.has_feature("web"):
-		JavaScriptBridge.download_buffer(json_text.to_utf8_buffer(), "xianlu_save.json", "application/json")
-		return "Downloaded xianlu_save.json & copied JSON to clipboard."
 	return "Copied save JSON to clipboard & wrote user://saves/xianlu_backup.json."
 
 
@@ -488,7 +474,6 @@ func _import_save_backup() -> String:
 	var ok := bool(res.get("ok", false))
 	var msg := str(res.get("message", "Import failed."))
 	if ok:
-		_flush_web_quicksave(clip)
 		if screen_mode == ScreenMode.PLAYING:
 			_refresh()
 		else:
@@ -609,8 +594,6 @@ func _on_toolbar_action(action: String) -> void:
 		return
 	if sim != null:
 		sim.trigger_ui_action(action)
-		if action == "save":
-			_flush_web_quicksave(sim.export_save_json(mods_dir))
 		_refresh()
 
 
@@ -883,8 +866,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			hold_timer = 0.0
 			repeat_timer = 0.0
 		sim.key_input(key, event.shift_pressed)
-		if key == KEY_F2:
-			_flush_web_quicksave(sim.export_save_json(mods_dir))
 
 
 func _is_dir_keycode(key: int) -> bool:
