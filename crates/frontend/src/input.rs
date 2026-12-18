@@ -824,15 +824,50 @@ impl Frontend {
     fn clamp_open_menu(&mut self) {
         let window = self.ui.last_window;
         let touch = self.ui.touch_mode;
+        let tut = self.game.sim.tutorial_state();
+        let tut_active = tut.active && !tut.completed;
+        self.ui.tutorial_banner_active = tut_active;
+        let floating_override = self.ui.floating_menu_origin;
         if let Some(menu) = self.ui.menu.as_mut() {
-            menu.apply_layout(window, touch);
+            menu.apply_layout_with(window, touch, tut_active, floating_override);
             self.ui.last_menu_anchor = Some((menu.tile, menu.origin));
         }
     }
 
+    pub fn set_window_position(&mut self, kind: &str, x: f32, y: f32, vw: f32, vh: f32) {
+        self.set_viewport_size(vw, vh);
+        match kind {
+            "menu" => {
+                if let Some(menu) = self.ui.menu.as_mut() {
+                    menu.pinned_origin = Some((x, y));
+                    if menu.anchor.is_none() {
+                        self.ui.floating_menu_origin = Some((x, y));
+                    }
+                }
+                self.clamp_open_menu();
+            }
+            "inventory" => {
+                self.ui.inventory_origin_override = Some((x, y));
+            }
+            "reset" => {
+                self.ui.floating_menu_origin = None;
+                self.ui.inventory_origin_override = None;
+                if let Some(menu) = self.ui.menu.as_mut() {
+                    menu.pinned_origin = None;
+                }
+                self.clamp_open_menu();
+            }
+            _ => {}
+        }
+        self.ui.revision = self.ui.revision.saturating_add(1);
+    }
+
     fn open_menu_at(&mut self, tile: Option<GridPos>, anchor: Option<((f32, f32), (f32, f32))>, items: Vec<crate::ui::MenuItem>) {
+        let tut = self.game.sim.tutorial_state();
+        let tut_active = tut.active && !tut.completed;
+        self.ui.tutorial_banner_active = tut_active;
         let mut menu = ContextMenu::new(tile, anchor, items);
-        menu.apply_layout(self.ui.last_window, self.ui.touch_mode);
+        menu.apply_layout_with(self.ui.last_window, self.ui.touch_mode, tut_active, self.ui.floating_menu_origin);
         self.ui.last_menu_anchor = Some((menu.tile, menu.origin));
         self.ui.menu = Some(menu);
         self.ui.revision = self.ui.revision.saturating_add(1);
@@ -1107,7 +1142,7 @@ impl Frontend {
                             let items = build_tile_menu(&mut self.game, tile);
                             self.open_menu_at(Some(tile), Some((cursor, window)), items);
                         }
-                    } else if (self.has_interactable_prop(tile) && !self.game.sim.tile_map().is_walkable(tile))
+                    } else if (self.has_interactable_prop(tile) && (self.ui.touch_mode || !self.game.sim.tile_map().is_walkable(tile)))
                         || self.ui.touch_tap_mode == 3
                     {
                         self.ui.pending_tap_goal = None;

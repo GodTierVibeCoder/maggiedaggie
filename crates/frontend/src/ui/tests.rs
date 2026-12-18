@@ -527,4 +527,70 @@
         assert!(fe.game.sim.time().ticks > t0);
     }
 
+    #[test]
+    fn v0_5_1_tutorial_crafting_placement_movable_windows_and_mobile_prop_taps() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let content = sim_core::load_mods_dir(&mods_dir).unwrap();
+        let sprites = crate::SpriteIndexLibrary::default();
+        let config = sim_core::WorldConfig {
+            seed: 513,
+            continent_size: sim_core::worldgen::ContinentSize::Compact,
+            history_years: 150,
+            character: Some(sim_core::CharacterSpec {
+                tutorial_chapter: Some(3),
+                tutorial_safe_practice: Some(true),
+                unbound_sandbox: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut fe = Frontend::from_preloaded(
+            content,
+            sim_core::content::ModValidationReport::default(),
+            sprites,
+            std::env::temp_dir().join("xianlu_v051_ui_test.json"),
+            config,
+            false,
+            false,
+            false,
+        )
+        .unwrap();
+
+        // 1. In Tutorial Ch.3 on desktop (1280x800), Crafting opens cleanly BELOW the top Tutorial Banner (`y >= 160.0`).
+        fe.set_viewport_size(1280.0, 800.0);
+        fe.trigger_action("crafting");
+        let craft_snap = fe.menu_snapshot().expect("crafting menu open");
+        assert!(craft_snap.y >= 160.0, "crafting menu overlapped top tutorial banner: y={}", craft_snap.y);
+
+        // 2. Moving the menu persists & updates hit-testing accurately.
+        fe.set_window_position("menu", 640.0, 260.0, 1280.0, 800.0);
+        let moved_snap = fe.menu_snapshot().expect("moved crafting menu");
+        assert_eq!((moved_snap.x, moved_snap.y), (640.0, 260.0));
+        assert_eq!(menu_row_at(fe.ui.menu.as_ref().unwrap(), (660.0, 272.0)), Some(0));
+        fe.handle_key(Key::Escape, false);
+
+        // 3. Moving Inventory updates both snapshot coordinates and inventory_row_at hit-testing.
+        fe.trigger_action("inventory");
+        fe.set_window_position("inventory", 140.0, 210.0, 1280.0, 800.0);
+        let inv_snap = fe.inventory_snapshot((1280.0, 800.0)).expect("moved inventory");
+        assert_eq!((inv_snap.x, inv_snap.y), (140.0, 210.0));
+        if let Some((row_i, _)) = fe.ui.inventory_rows.iter().enumerate().find(|(_, e)| e.is_some()) {
+            let cy = inv_snap.y + INV_PADDING + row_i as f32 * inv_snap.row_height + 4.0;
+            assert!(inventory_row_at(&fe.ui, (1280.0, 800.0), (inv_snap.x + 24.0, cy)).is_some());
+        }
+        fe.handle_key(Key::Escape, false);
+
+        // 4. Touch HUD switches tutorial prompt to D-Pad/tap wording & tapping adjacent Ironwood tree opens Harvest menu.
+        fe.set_touch_options(true, 1);
+        let hud = fe.hud_snapshot();
+        assert!(!hud.status.contains("Right-click"), "mobile HUD must not tell touch player to Right-click: {}", hud.status);
+        if let Some(p) = fe.game.sim.player() {
+            *fe.game.sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(6, 6);
+            fe.game.sim.refresh_vision();
+        }
+        fe.handle_mouse_click(true, (300.0, 180.0), (5, 6), (800.0, 360.0));
+        let tree_menu = fe.menu_snapshot().expect("tapping adjacent harvest tree should open menu");
+        assert!(tree_menu.rows.iter().any(|(l, _)| l.contains("Harvest")));
+    }
+
 

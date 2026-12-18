@@ -312,6 +312,7 @@ func _build_scene_modules() -> void:
 		"show_title": _show_title_screen,
 		"default_permadeath": func() -> bool: return bool(settings_ui.settings.default_permadeath),
 		"is_tutorial_completed": func(ch: int) -> bool: return settings_ui.is_tutorial_completed(ch),
+		"is_touch_active": func() -> bool: return settings_ui.is_touch_hud_active(),
 		"get_safe_practice": func() -> bool: return bool(settings_ui.settings.get("tutorial_safe_practice", true)),
 		"set_safe_practice": func(on: bool) -> void:
 			settings_ui.settings["tutorial_safe_practice"] = on
@@ -747,6 +748,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		_last_touch_ms = Time.get_ticks_msec()
+		if (status_ui != null and status_ui.is_dragging_window()) or (settings_ui != null and settings_ui._dragging):
+			return
 		if event.pressed:
 			touch_points[event.index] = event.position
 			if touch_points.size() == 1:
@@ -795,6 +798,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenDrag:
 		_last_touch_ms = Time.get_ticks_msec()
+		if (status_ui != null and status_ui.is_dragging_window()) or (settings_ui != null and settings_ui._dragging):
+			return
 		touch_points[event.index] = event.position
 		if touch_points.size() >= 2:
 			var dkeys := touch_points.keys()

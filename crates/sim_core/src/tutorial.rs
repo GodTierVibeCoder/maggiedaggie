@@ -32,6 +32,7 @@ pub const MS_PROBED_OR_INSPECTED_NPC: u32 = 1 << 5;
 pub const MS_SOCIAL_OR_QUEST_PANEL: u32 = 1 << 6;
 pub const MS_OPENED_WORLD_ATLAS: u32 = 1 << 7;
 pub const MS_SOUL_ART_USED: u32 = 1 << 8;
+pub const MS_TALKED_NPC: u32 = 1 << 9;
 
 fn default_chapter() -> u8 {
     1
@@ -87,11 +88,27 @@ const CH1_STEPS: [&str; 6] = [
     "Climb back up '<' to the surface and press Tab to enter the Overworld.",
 ];
 
+const CH1_STEPS_MOBILE: [&str; 6] = [
+    "Use the D-Pad to walk beside Mentor Elder and tap 'Talk' (or tap them).",
+    "Tap '☰ Menus -> Med' to Meditate and gather Qi.",
+    "Step onto '>' stairs with the D-Pad and tap 'Descend' to enter Floor 2 Cavern.",
+    "Bump a cave beast with the D-Pad or tap hotbar slot [1] to cast your Technique.",
+    "Step over loot and tap 'Get', then tap 'Inv' to use or equip an item.",
+    "Stand on '<' and tap 'Ascend', then tap '☰ Menus -> Map' to enter the Overworld.",
+];
+
 const CH2_STEPS: [&str; 4] = [
     "Right-click Mentor Elder Qingxuan and choose Talk.",
-    "Press 'i' and mend your Injured Meridian pill or study Azure Cloud Sutra.",
+    "Press 'i' and take your Meridian-Mending Pill or study Azure Cloud Sutra.",
     "Stand on the Left Chamber's glowing Spirit Vein [7,8] and Meditate ('m') to bottleneck.",
     "Open Cultivation ('v') and Attempt Breakthrough into Foundation Establishment.",
+];
+
+const CH2_STEPS_MOBILE: [&str; 4] = [
+    "Walk beside Mentor Elder Qingxuan with the D-Pad and tap 'Talk'.",
+    "Tap 'Inv' and take your Meridian-Mending Pill or study Azure Cloud Sutra.",
+    "Stand on the Left Chamber's glowing Spirit Vein [7,8] and tap '☰ Menus -> Med' to bottleneck.",
+    "Tap '☰ Menus -> Cult' and Attempt Breakthrough into Foundation Establishment.",
 ];
 
 const CH3_STEPS: [&str; 5] = [
@@ -99,7 +116,15 @@ const CH3_STEPS: [&str; 5] = [
     "Harvest Ironwood Timber Logs from the glowing tree [5,6] (Right-click -> Harvest).",
     "Stand beside the Sawhorse [9,6] and press 'r' to refine Timber Planks (Stage 1).",
     "Stand beside the Joiner Workbench [9,8] and press 'r' to craft a Furniture Kit (Stage 2).",
-    "Approach the Steady Pill Cauldron [21,7] and brew a pill ('Shift+N' or 'r').",
+    "Approach the Steady Pill Cauldron [21,7] and brew a pill ('r' or 'Shift+N').",
+];
+
+const CH3_STEPS_MOBILE: [&str; 5] = [
+    "Walk beside Mentor Master Lu with the D-Pad and tap 'Talk'.",
+    "Stand beside the glowing Ironwood tree [5,6] and tap 'Use' (or tap the tree) to Harvest.",
+    "Stand beside the Sawhorse [9,6] and tap 'Craft' to refine Timber Planks (Stage 1).",
+    "Stand beside the Joiner Workbench [9,8] and tap 'Craft' for a Furniture Kit (Stage 2).",
+    "Approach the Steady Pill Cauldron [21,7] and tap 'Craft' (or '☰ Menus -> Fabao') to brew a pill.",
 ];
 
 const CH4_STEPS: [&str; 4] = [
@@ -109,6 +134,13 @@ const CH4_STEPS: [&str; 4] = [
     "Build a floor/window via 'F9' (Arch) OR open 'i' and Assemble your Tea Table Kit.",
 ];
 
+const CH4_STEPS_MOBILE: [&str; 4] = [
+    "Walk beside Mentor Geomancer Lin with the D-Pad and tap 'Talk'.",
+    "Tap '☰ Menus -> FengShui' to compare Left Supreme vs Right Baleful Feng Shui.",
+    "Enter the Right Chamber, stand next to Furnace [22,7], tap 'Use' (or long-press) -> Reclaim / Smash.",
+    "Tap '☰ Menus -> Arch' to lay a floor/window OR tap 'Inv' to Assemble your Tea Table Kit.",
+];
+
 const CH5_STEPS: [&str; 4] = [
     "Probe or inspect Veiled Sword-Wanderer [17,9] (Right-click -> Status, then 'p').",
     "Converse with Mentor Envoy Su or open Quests ('j') / Sect Hall ('F6').",
@@ -116,11 +148,25 @@ const CH5_STEPS: [&str; 4] = [
     "Open the Zoomable World Atlas ('Shift+M' or Atlas) to inspect provinces.",
 ];
 
+const CH5_STEPS_MOBILE: [&str; 4] = [
+    "Walk near Veiled Sword-Wanderer [17,9], tap them -> Status, then tap 'Probe Aura'.",
+    "Tap 'Talk' beside Mentor Envoy Su or tap 'Quests' / '☰ Menus -> Sect'.",
+    "Tap '☰ Menus -> Map' to step out onto the Continental Overworld map.",
+    "Tap the top-right Mini-Map (or '☰ Menus -> Atlas') to inspect provinces.",
+];
+
 const CH6_STEPS: [&str; 4] = [
     "Right-click Mentor Sovereign Wuhen and choose Talk.",
     "Open Alternate Paths ('Shift+B' / Paths) and Feast Beast Meat [1] or lock Shackles [3].",
-    "Temper flesh in the Boiling Yao-Blood Bath ('Shift+B' -> [2]) or advance Body Realm [6].",
-    "Channel Pure Soul power ('Shift+B' -> [7] Blade Array, [8] Astral, or [9] Illusion).",
+    "Temper flesh in the Boiling Yao-Blood Bath ('Shift+B' -> [2]) or advance Body Realm [5].",
+    "Channel Pure Soul power ('Shift+B' -> [7] Refine Pure Soul & Telekinetic Array).",
+];
+
+const CH6_STEPS_MOBILE: [&str; 4] = [
+    "Walk beside Mentor Sovereign Wuhen with the D-Pad and tap 'Talk'.",
+    "Tap '☰ Menus -> Paths', then tap [1] Beast-Meat Feast or [3] Lock Shackles.",
+    "Inside Paths, tap [2] Boiling Yao-Blood Bath or [5] Body-Tempering Breakthrough.",
+    "Inside Paths, tap [7] Refine Pure Soul & Telekinetic Array.",
 ];
 
 const CHAPTERS: [TutorialChapterInfo; 6] = [
@@ -187,6 +233,55 @@ pub fn tutorial_chapters() -> &'static [TutorialChapterInfo] {
 pub fn chapter_info(chapter: u8) -> &'static TutorialChapterInfo {
     let idx = (chapter.clamp(1, 6) - 1) as usize;
     &CHAPTERS[idx]
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TutorialChapterView {
+    pub chapter: u8,
+    pub title: &'static str,
+    pub difficulty: &'static str,
+    pub summary: &'static str,
+    pub live_example: &'static str,
+    pub can_continue_sandbox: bool,
+    pub steps: &'static [&'static str],
+}
+
+pub fn steps_for_chapter(chapter: u8, mobile: bool) -> &'static [&'static str] {
+    if !mobile {
+        return chapter_info(chapter).steps;
+    }
+    match chapter.clamp(1, 6) {
+        1 => &CH1_STEPS_MOBILE,
+        2 => &CH2_STEPS_MOBILE,
+        3 => &CH3_STEPS_MOBILE,
+        4 => &CH4_STEPS_MOBILE,
+        5 => &CH5_STEPS_MOBILE,
+        _ => &CH6_STEPS_MOBILE,
+    }
+}
+
+pub fn tutorial_chapters_for(mobile: bool) -> Vec<TutorialChapterView> {
+    CHAPTERS
+        .iter()
+        .map(|c| {
+            let summary = if mobile && c.chapter == 4 {
+                "Read live Five-Element room Feng Shui with '☰ Menus -> FengShui', identify why Water bathtubs clash next to Fire furnaces, repair a Baleful room hands-on, and build with Architect tools."
+            } else if mobile && c.chapter == 5 {
+                "Pierce NPC Aura Fog with Divine Sense Probing, check commissions & standing ('Quests'), traverse the Continental Overworld ('Map'), and inspect trade/terrain overlays on the Atlas."
+            } else {
+                c.summary
+            };
+            TutorialChapterView {
+                chapter: c.chapter,
+                title: c.title,
+                difficulty: c.difficulty,
+                summary,
+                live_example: c.live_example,
+                can_continue_sandbox: c.can_continue_sandbox,
+                steps: steps_for_chapter(c.chapter, mobile),
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -458,48 +553,96 @@ impl TutorialState {
     }
 
     pub fn next_hint(&self) -> Option<&'static str> {
+        self.next_hint_for(false)
+    }
+
+    pub fn next_hint_for(&self, mobile: bool) -> Option<&'static str> {
         if !self.active {
             return None;
         }
         if self.completed {
             return Some("[Tutorial Complete: Walk the Jianghu freely!]");
         }
-        let info = chapter_info(self.chapter);
         if !self.academy_mode && self.chapter == 1 {
             if (self.completed_mask & BIT_TALK_ELDER) == 0 {
-                return Some("Right-click Village Elder -> Talk / Trade (t)");
+                return Some(if mobile {
+                    "Walk beside Village Elder and tap 'Talk' (or tap them)"
+                } else {
+                    "Right-click Village Elder -> Talk / Trade (t)"
+                });
             } else if (self.completed_mask & BIT_MEDITATE) == 0 {
-                return Some("Press 'm' to Meditate & gather Qi");
+                return Some(if mobile {
+                    "Tap '☰ Menus -> Med' to Meditate & gather Qi"
+                } else {
+                    "Press 'm' to Meditate & gather Qi"
+                });
             } else if (self.completed_mask & BIT_ENTER_CAVERN) == 0 {
-                return Some("Stand on '>' stairs & press '>' to enter Floor 2 Cavern");
+                return Some(if mobile {
+                    "Stand on '>' stairs & tap 'Descend' for Floor 2 Cavern"
+                } else {
+                    "Stand on '>' stairs & press '>' to enter Floor 2 Cavern"
+                });
             } else if (self.completed_mask & BIT_COMBAT_TECH) == 0 {
-                return Some("Fight a cave beast or press '1' to cast your Technique");
+                return Some(if mobile {
+                    "Bump a cave beast or tap slot [1] to cast your Technique"
+                } else {
+                    "Fight a cave beast or press '1' to cast your Technique"
+                });
             } else if (self.completed_mask & BIT_LOOT_PILL) == 0 {
-                return Some("Press 'g' to pick up loot & 'i' to use/equip an item");
+                return Some(if mobile {
+                    "Step on loot & tap 'Get', then tap 'Inv' to use/equip an item"
+                } else {
+                    "Press 'g' to pick up loot & 'i' to use/equip an item"
+                });
             } else if (self.completed_mask & BIT_OVERWORLD) == 0 {
-                return Some("Climb back to surface & press Tab to enter the 80x50 Overworld");
+                return Some(if mobile {
+                    "Stand on '<', tap 'Ascend', then '☰ Menus -> Map' for the Overworld"
+                } else {
+                    "Climb back to surface & press Tab to enter the 80x50 Overworld"
+                });
             }
         }
-        self.active_step_index().and_then(|idx| info.steps.get(idx).copied())
+        let steps = steps_for_chapter(self.chapter, mobile);
+        self.active_step_index().and_then(|idx| steps.get(idx).copied())
     }
 
     pub fn current_example_tip(&self) -> &'static str {
+        self.current_example_tip_for(false)
+    }
+
+    pub fn current_example_tip_for(&self, mobile: bool) -> &'static str {
         let info = chapter_info(self.chapter);
         match (self.chapter, self.active_step_index()) {
             (1, Some(0)) => "Mentor Elder Song adjusts hints live as you finish steps.",
-            (1, Some(2)) => "Caverns hold ore, herbs, and beasts—climb '<' anytime if wounded.",
+            (1, Some(2)) => {
+                if mobile {
+                    "Caverns hold ore, herbs, and beasts — tap 'Ascend' on '<' anytime if wounded."
+                } else {
+                    "Caverns hold ore, herbs, and beasts—climb '<' anytime if wounded."
+                }
+            }
             (2, Some(2)) => "Compare the Left Jade Spirit Vein (+double Qi rate) against the Right bare stone cell.",
             (3, Some(1..=3)) => "Materials harvested in Stage 1 stamp their hardness & color onto Stage 2 furniture and swords.",
             (3, Some(4)) => "Steady Flame brews safely; notice the East Overdrive cauldron exploded through stone walls!",
             (4, Some(1..=2)) => "Water bath tubs clash violently beside Fire furnaces (-20 score -> Baleful exposure!). Dismantle one to heal the room.",
-            (5, Some(0)) => "Probing ('p') pierces Aura Fog on strangers; weak Elders won't notice, high realms may strike back.",
+            (5, Some(0)) => {
+                if mobile {
+                    "Probing ('Probe Aura') pierces Aura Fog on strangers; weak Elders won't notice, high realms may strike back."
+                } else {
+                    "Probing ('p') pierces Aura Fog on strangers; weak Elders won't notice, high realms may strike back."
+                }
+            }
             (6, Some(_)) => "Ti Xiu uses 0 Spirit Root; Pure Soul uses Soul-Force; Mind-Sea Xinmo steals NPC vessels.",
             _ => info.live_example,
         }
     }
 
     pub fn hud_banner(&self) -> Option<String> {
-        let hint = self.next_hint()?;
+        self.hud_banner_for(false)
+    }
+
+    pub fn hud_banner_for(&self, mobile: bool) -> Option<String> {
+        let hint = self.next_hint_for(mobile)?;
         if self.completed {
             None
         } else if !self.academy_mode && self.chapter == 1 {
@@ -565,6 +708,25 @@ pub fn safe_practice_guard_hazard(world: &mut World, actor: Entity, cause: &str)
             world,
             format!("[Safe Practice] {cause} would normally maim/kill an unprepared cultivator—HP stabilized!"),
         );
+    }
+}
+
+/// Mark a non-blocking Chapter-1-only tutorial bit (so loot/combat actions in Ch. 2–6 never corrupt their steps).
+pub fn mark_ch1_step(world: &mut World, bit: u8) {
+    let is_ch1 = world.get_resource::<TutorialState>().is_some_and(|t| t.active && t.chapter == 1);
+    if is_ch1 {
+        mark_step(world, bit);
+    }
+}
+
+/// Record speaking/gifting an NPC without colliding with Ch. 5's Step 1 Probe bit.
+pub fn mark_talked_npc(world: &mut World) {
+    let ch = world.get_resource::<TutorialState>().filter(|t| t.active).map(|t| t.chapter);
+    if let Some(c) = ch {
+        if c != 5 {
+            mark_step(world, BIT_TALK_ELDER);
+        }
+        mark_milestone(world, MS_TALKED_NPC);
     }
 }
 
@@ -672,12 +834,7 @@ pub fn tick_tutorial(world: &mut World) {
                 if no_injured_meridian || studied_sutra {
                     mark_step(world, 1 << 1);
                 }
-                // 2: Meditate on Spirit Vein or reach realm bottleneck
-                let on_vein = world
-                    .get::<GridPos>(p)
-                    .copied()
-                    .and_then(|pos| world.resource::<SurfaceMap>().get(pos))
-                    .is_some_and(|s| s.kind == SurfaceKind::SpiritVein);
+                // 2: Reach full bottleneck ready for Breakthrough (e.g. by meditating on Left Chamber Spirit Vein [7,8])
                 let at_bn = world.get::<Cultivation>(p).is_some_and(|c| {
                     world
                         .resource::<ContentRegistry>()
@@ -685,7 +842,8 @@ pub fn tick_tutorial(world: &mut World) {
                         .get(&c.realm)
                         .is_some_and(|r| c.stage >= r.last_stage() && c.progress >= r.progress_per_stage)
                 });
-                if (meditating && on_vein) || at_bn {
+                let qi_full = world.get::<Qi>(p).is_none_or(|q| q.current >= q.max);
+                if at_bn && qi_full {
                     mark_step(world, 1 << 2);
                 }
                 // 3: Breakthrough attempted or left qi_condensation
@@ -740,9 +898,7 @@ pub fn tick_tutorial(world: &mut World) {
                 mark_step(world, 1 << 0);
             }
             // 1: Talk/Gift or open Quests / Sect panel
-            if (world.resource::<TutorialState>().completed_mask & BIT_TALK_ELDER) != 0
-                || (flags & MS_SOCIAL_OR_QUEST_PANEL) != 0
-            {
+            if (flags & (MS_TALKED_NPC | MS_SOCIAL_OR_QUEST_PANEL)) != 0 {
                 mark_step(world, 1 << 1);
             }
             // 2: Enter Continental Overworld
@@ -880,7 +1036,7 @@ fn resolve_pulse_target(world: &mut World, ch: u8, step: Option<usize>) -> (Opti
         (3, Some(1)) => (Some((5, 6)), "Harvest Ironwood".to_string(), String::new()),
         (3, Some(2)) => (Some((9, 6)), "Sawhorse Bench".to_string(), "crafting".to_string()),
         (3, Some(3)) => (Some((9, 8)), "Joiner Workbench".to_string(), "crafting".to_string()),
-        (3, Some(4)) => (Some((21, 7)), "Steady Cauldron".to_string(), "natal".to_string()),
+        (3, Some(4)) => (Some((21, 7)), "Steady Cauldron".to_string(), "crafting".to_string()),
         (4, Some(0)) => (Some((15, 12)), "Mentor Geomancer Lin".to_string(), String::new()),
         (4, Some(1)) => (None, String::new(), "feng_shui_overlay".to_string()),
         (4, Some(2)) => (Some((22, 7)), "Dismantle Clash".to_string(), String::new()),
@@ -898,12 +1054,16 @@ fn resolve_pulse_target(world: &mut World, ch: u8, step: Option<usize>) -> (Opti
 }
 
 pub fn build_tutorial_ui_snapshot(sim: &mut Simulation) -> TutorialUiSnapshot {
+    build_tutorial_ui_snapshot_for(sim, false)
+}
+
+pub fn build_tutorial_ui_snapshot_for(sim: &mut Simulation, mobile: bool) -> TutorialUiSnapshot {
     let (active, academy_mode, ch, completed, safe_practice, step_idx, worked_example, objective) = {
         let tut = sim.tutorial_state();
-        let info = chapter_info(tut.chapter);
+        let steps = steps_for_chapter(tut.chapter, mobile);
         let idx = tut.active_step_index();
         let obj = idx
-            .and_then(|i| info.steps.get(i).copied())
+            .and_then(|i| steps.get(i).copied())
             .unwrap_or("Chapter complete! Review any chapter in the Academy or continue cleanly.");
         (
             tut.active,
@@ -912,7 +1072,7 @@ pub fn build_tutorial_ui_snapshot(sim: &mut Simulation) -> TutorialUiSnapshot {
             tut.completed,
             tut.safe_practice,
             idx,
-            tut.current_example_tip().to_string(),
+            tut.current_example_tip_for(mobile).to_string(),
             obj.to_string(),
         )
     };
@@ -1087,7 +1247,12 @@ pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: 
                 });
             // Ensure a clearly labeled Mentor Elder stands nearby cleanly.
             let _ = spawn_tutorial_mentor(sim, "village_elder", "Mentor Elder Song", "village_elder", elder_pos, "willow_ford");
-            if let Ok(loot) = sim.spawn_item("minor_healing_pill", elder_pos.step(Direction::W)) {
+            let pill_pos = Direction::ALL
+                .into_iter()
+                .map(|d| elder_pos.step(d))
+                .find(|&p| p != ppos && sim.tile_map().is_walkable(p))
+                .unwrap_or(elder_pos);
+            if let Ok(loot) = sim.spawn_item("minor_healing_pill", pill_pos) {
                 let _ = loot;
             }
         }
@@ -1138,14 +1303,26 @@ pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: 
             let _ = crate::furniture::spawn_furniture(sim.world_mut(), "jade_meditation_bed", Some("spirit_jade"), GridPos::new(5, 6), None, false, None);
             spawn_tutorial_mentor(sim, "village_elder", "Mentor Elder Qingxuan", "village_elder", GridPos::new(14, 9), "willow_ford");
 
-            // Prime Qi Condensation stage 3 + one injured meridian + study pills & sutra
+            // Prime Qi Condensation peak bottleneck + one blocked meridian + study pills & sutra
+            let (last_stage, prog_req) = sim
+                .content()
+                .realms
+                .get("qi_condensation")
+                .map_or((8, 90), |r| (r.last_stage(), r.progress_per_stage));
             if let Some(mut cult) = sim.world_mut().get_mut::<Cultivation>(player) {
                 cult.realm = "qi_condensation".to_string();
-                cult.stage = 3;
-                cult.progress = 72;
-                cult.breakthrough_aid = 45;
+                if cult.method.as_deref().is_none_or(|m| m == "rustic_breathing") {
+                    cult.method = Some("weeping_jade_sutra".to_string());
+                }
+                cult.stage = last_stage;
+                cult.progress = prog_req.saturating_sub(4);
+                cult.breakthrough_aid = 55;
             }
-            let _ = crate::meridians::injure_specific_part_kind(sim.world_mut(), player, &["meridian"]);
+            let _ = crate::meridians::injure_random_meridian(sim.world_mut(), player);
+            crate::cultivation::recompute_stats(sim.world_mut(), player);
+            if let Some(mut qi) = sim.world_mut().get_mut::<Qi>(player) {
+                qi.current = qi.max;
+            }
             give_player_item(sim, player, "meridian_mending_pill", None, None);
             give_player_item(sim, player, "qi_gathering_pill", None, None);
             give_player_item(sim, player, "azure_cloud_manual", None, None);
@@ -1239,7 +1416,8 @@ pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: 
                     map.set(GridPos::new(x, y), Tile::WoodFloor);
                 }
             }
-            map.set(GridPos::new(23, 3), Tile::WoodFloor);
+            map.set(GridPos::new(23, 10), Tile::WoodFloor);
+            map.set(GridPos::new(23, 3), Tile::Window);
 
             reset_academy_room(sim, player, "Academy Ch.4: Side-by-Side Feng Shui & Dongfu Chambers", map, GridPos::new(15, 14));
             {
@@ -1251,7 +1429,7 @@ pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: 
             let _ = crate::furniture::spawn_furniture(sim.world_mut(), "dao_bookshelf", Some("ironwood"), GridPos::new(5, 5), None, false, None);
             let _ = crate::furniture::spawn_furniture(sim.world_mut(), "jade_meditation_bed", Some("spirit_jade"), GridPos::new(9, 5), None, false, None);
             // Right: Overcome Fire+Water clash chamber (player can pack/dismantle either fixture cleanly!)
-            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "wooden_door", Some("wood"), GridPos::new(23, 3), None, false, None);
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "wooden_door", Some("wood"), GridPos::new(23, 10), None, false, None);
             let _ = crate::furniture::spawn_furniture(sim.world_mut(), "smelting_furnace", Some("basalt"), GridPos::new(22, 7), None, false, None);
             let _ = crate::furniture::spawn_furniture(sim.world_mut(), "medicinal_bath_tub", Some("wood"), GridPos::new(24, 7), None, false, None);
 
@@ -1311,8 +1489,11 @@ pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: 
     }
 
     sim.refresh_vision();
-    let banner = sim.tutorial_hint().unwrap_or_default();
-    push_log(sim.world_mut(), format!("Entered {} — {banner}", chapter_info(ch).title));
+    let shield_note = if safe_practice { "Safe Practice: ON" } else { "Safe Practice: OFF" };
+    push_log(
+        sim.world_mut(),
+        format!("Entered {} ({shield_note} — follow the top Tutorial objective).", chapter_info(ch).title),
+    );
 }
 
 impl Simulation {
@@ -1325,7 +1506,11 @@ impl Simulation {
     }
 
     pub fn tutorial_ui_snapshot(&mut self) -> TutorialUiSnapshot {
-        build_tutorial_ui_snapshot(self)
+        build_tutorial_ui_snapshot_for(self, false)
+    }
+
+    pub fn tutorial_ui_snapshot_for(&mut self, mobile: bool) -> TutorialUiSnapshot {
+        build_tutorial_ui_snapshot_for(self, mobile)
     }
 
     pub fn set_tutorial_safe_practice(&mut self, enabled: bool) {

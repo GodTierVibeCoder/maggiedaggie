@@ -1724,6 +1724,13 @@ impl XianluSim {
     }
 
     #[func]
+    fn set_window_position(&mut self, kind: GString, x: f32, y: f32, vw: f32, vh: f32) {
+        if let Some(fe) = self.fe.as_mut() {
+            fe.set_window_position(&kind.to_string(), x, y, vw, vh);
+        }
+    }
+
+    #[func]
     fn profile_portrait_rgba(&mut self) -> PackedByteArray {
         self.fe
             .as_mut()
@@ -1811,8 +1818,14 @@ impl XianluSim {
 
     #[func]
     fn tutorial_chapters_json(&self) -> GString {
-        let list: Vec<TutorialChapterVm> = sim_core::tutorial::tutorial_chapters()
-            .iter()
+        let mobile = self.fe.as_ref().is_some_and(|fe| fe.ui.touch_mode);
+        self.tutorial_chapters_json_for(mobile)
+    }
+
+    #[func]
+    fn tutorial_chapters_json_for(&self, mobile: bool) -> GString {
+        let list: Vec<TutorialChapterVm> = sim_core::tutorial::tutorial_chapters_for(mobile)
+            .into_iter()
             .map(|c| TutorialChapterVm {
                 chapter: c.chapter,
                 title: c.title.to_string(),
@@ -1830,7 +1843,7 @@ impl XianluSim {
     fn tutorial_ui_json(&mut self) -> GString {
         let vm = match self.fe.as_mut() {
             Some(fe) => {
-                let s = fe.game.sim.tutorial_ui_snapshot();
+                let s = fe.game.sim.tutorial_ui_snapshot_for(fe.ui.touch_mode);
                 let (has_target_tile, target_x, target_y) = s
                     .target_tile
                     .map_or((false, 0, 0), |(x, y)| (true, x, y));
@@ -1910,9 +1923,26 @@ impl XianluSim {
             .collect();
         let controls = if category <= 0 {
             let ql = q.trim().to_ascii_lowercase();
+            let mobile = self.fe.as_ref().is_some_and(|fe| fe.ui.touch_mode);
+            let mut combined = Vec::new();
+            if mobile {
+                for line in [
+                    "Touch HUD & Mobile Controls:",
+                    "  8-Way D-Pad    Walk step-by-step (center dot waits a turn)",
+                    "  Quick Pills    Talk / NPC Menu / Use / Get / Stairs / Here / Back",
+                    "  Tap Adjacent   Talk to villagers, strike enemies, harvest/use props",
+                    "  Tap Distant    Preview tile (tap again to confirm walk)",
+                    "  Tap-and-Hold   Right-click context menu (or 2-finger quick tap)",
+                    "  1-Finger Drag  Pan camera or scroll open menu; 2-Finger Pinch: Zoom",
+                    "  Drag Bars      Grab top grip bar on Crafting/Inv/Modals to move windows",
+                    "",
+                ] {
+                    combined.push((line.to_string(), 29u8));
+                }
+            }
             let modal = frontend::ui::build_controls_modal(29, 30, 10);
-            modal
-                .lines
+            combined.extend(modal.lines);
+            combined
                 .into_iter()
                 .filter(|(text, _)| ql.is_empty() || text.to_ascii_lowercase().contains(&ql))
                 .map(|(text, slot)| TextSlotVm { text, slot })

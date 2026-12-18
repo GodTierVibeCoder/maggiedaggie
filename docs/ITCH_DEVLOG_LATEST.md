@@ -37,7 +37,9 @@ External `.toml` modding on Android is supported right now!
 1. Drop mod folders (`<mod_id>/mod.toml` + `items.toml` / `creatures.toml` / etc.) into `Android/data/com.nubyll.xianlu/files/mods/` *(Xianlu creates `README_MODS.txt` there on first launch)*, **or**
 2. Open **Settings -> External Mods (.toml)** and tap **`Import .toml File`** or **`Paste Mod TOML`** to install and validate a `.toml` mod directly inside the app — layered automatically over the built-in `core` mod.
 
-### 6-Chapter Tutorial Academy & Searchable Dao Compendium
+### 6-Chapter Tutorial Academy, Movable Windows & Searchable Dao Compendium
+- **Movable Windows & Non-Overlapping Crafting**: Added draggable title/grip bars (`⠿ Move`) to **Crafting, Context Menus, Inventory, Tutorial Banner (with minimize `▾`), Status Profile, World Atlas, Settings, and Dao Compendium**, and fixed Crafting/Menus appearing behind the top Tutorial Banner during Chapter 3+ lessons.
+- **Step-by-Step Tutorial Fixes + Mobile Wording**: Fixed Chapter 2 skipping Step 2 and aligned Steps 1–6 across all chapters (including mobile smart-taps on adjacent trees/stations); tutorial prompts now automatically adapt to **D-Pad / Tap / `☰ Menus`** wording on Touch HUD!
 - Tap **Tutorials — 6-Chapter Academy** on the Title Screen to practice survival, Qi cultivation, two-stage crafting, Feng Shui room building (live side-by-side comparison chambers!), Jianghu sects, and alternate Dao paths with **Safe Practice** protection enabled.
 - Tap **`?`** anywhere for the searchable **7-Tab Dao Compendium**.
 

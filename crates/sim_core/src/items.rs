@@ -519,7 +519,7 @@ pub fn handle_picked_up(world: &mut World, actor: Entity, item: Entity) {
     add_to_inventory(world, actor, item);
     crate::dao_creation::teach_slip_to_holder_on_pickup(world, actor, item);
     if world.get::<DirectPlayerControl>(actor).is_some() {
-        crate::tutorial::mark_step(world, crate::tutorial::BIT_LOOT_PILL);
+        crate::tutorial::mark_ch1_step(world, crate::tutorial::BIT_LOOT_PILL);
         world.resource_mut::<crate::world_sim::WorldState>().mark_wilderness_dirty();
         if let Some(id) = world.get::<ItemKind>(item).map(|k| k.0.clone()) {
             crate::quests::on_pickup_quest_progress(world, &id);
@@ -610,6 +610,9 @@ pub fn handle_equipped(world: &mut World, actor: Entity, item: Entity, part: usi
         format!("{} {} the {name} on {their} {part_name}.", capitalize(&who), verb(is_player, "put", "puts"))
     };
     push_log_seen(world, &[actor], text);
+    if is_player {
+        crate::tutorial::mark_ch1_step(world, crate::tutorial::BIT_LOOT_PILL);
+    }
 }
 
 pub fn handle_unequipped(world: &mut World, actor: Entity, item: Entity) {
@@ -928,7 +931,7 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             let _ = crate::sim::Simulation::install_bronze_arm(world, actor);
         }
         if is_player {
-            crate::tutorial::mark_step(world, crate::tutorial::BIT_LOOT_PILL);
+            crate::tutorial::mark_ch1_step(world, crate::tutorial::BIT_LOOT_PILL);
         }
         let mended = if effect.mend_meridians > 0 { crate::meridians::mend(world, actor, effect.mend_meridians) } else { Vec::new() };
         for (part, condition) in &mended {
@@ -1072,6 +1075,9 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             let learn = if is_player { "learn" } else { "learns" };
             push_log_seen(world, &[actor], format!("{who} {study} the {name} and {learn} {}!", technique.name));
             crate::cultivation::gain_soul_exp(world, actor, 10);
+        }
+        if is_player {
+            crate::tutorial::mark_ch1_step(world, crate::tutorial::BIT_LOOT_PILL);
         }
         return;
     }

@@ -270,6 +270,7 @@ pub struct ContextMenu {
     pub tile: Option<GridPos>,
     pub origin: (f32, f32),
     pub anchor: Option<((f32, f32), (f32, f32))>,
+    pub pinned_origin: Option<(f32, f32)>,
     pub items: Vec<MenuItem>,
     pub hovered: Option<usize>,
     pub width: f32,
@@ -293,6 +294,7 @@ impl ContextMenu {
             tile,
             origin,
             anchor,
+            pinned_origin: None,
             items,
             hovered: None,
             width,
@@ -304,10 +306,21 @@ impl ContextMenu {
 
     /// Re-layout width, row height, max visible rows, and clamped origin for the active viewport.
     pub fn apply_layout(&mut self, window: (f32, f32), touch_mode: bool) {
+        self.apply_layout_with(window, touch_mode, false, None);
+    }
+
+    /// Re-layout with tutorial-banner awareness and optional user-dragged origin override.
+    pub fn apply_layout_with(
+        &mut self,
+        window: (f32, f32),
+        touch_mode: bool,
+        tutorial_banner_active: bool,
+        floating_override: Option<(f32, f32)>,
+    ) {
         let wx = window.0.max(240.0);
         let wy = window.1.max(220.0);
         let row_h = if touch_mode { MENU_TOUCH_ROW_HEIGHT } else { MENU_ROW_HEIGHT };
-        let usable_h = (wy - MENU_PADDING * 2.0 - 16.0).max(row_h * 4.0);
+        let usable_h = (wy - MENU_PADDING * 2.0 - 28.0).max(row_h * 4.0);
         let fit_rows = (usable_h / row_h).floor() as usize;
         let max_rows = if self.items.len() > fit_rows && fit_rows > 4 {
             fit_rows - 1
@@ -328,19 +341,34 @@ impl ContextMenu {
         let max_scroll = self.items.len().saturating_sub(max_rows);
         self.scroll = self.scroll.min(max_scroll);
 
-        self.origin = match self.anchor {
-            Some(((cx, cy), _)) => (
-                cx.min((wx - width - 8.0).max(4.0)).max(4.0),
-                cy.min((wy - height - 8.0).max(4.0)).max(4.0),
-            ),
-            None => {
-                if 420.0 + width <= wx && 64.0 + height <= wy {
-                    (420.0, 64.0)
-                } else {
-                    (
-                        ((wx - width) * 0.5).floor().max(4.0),
-                        ((wy - height) * 0.5).floor().max(4.0),
-                    )
+        self.origin = if let Some((px, py)) = self.pinned_origin {
+            (
+                px.min((wx - width - 4.0).max(4.0)).max(4.0),
+                py.min((wy - height - 4.0).max(26.0)).max(26.0),
+            )
+        } else {
+            match self.anchor {
+                Some(((cx, cy), _)) => (
+                    cx.min((wx - width - 8.0).max(4.0)).max(4.0),
+                    cy.min((wy - height - 8.0).max(26.0)).max(26.0),
+                ),
+                None => {
+                    if let Some((fx, fy)) = floating_override {
+                        (
+                            fx.min((wx - width - 4.0).max(4.0)).max(4.0),
+                            fy.min((wy - height - 4.0).max(26.0)).max(26.0),
+                        )
+                    } else {
+                        let default_y = if tutorial_banner_active && wy >= 360.0 { 168.0 } else { 64.0 };
+                        if 420.0 + width <= wx && default_y + height <= wy {
+                            (420.0, default_y)
+                        } else {
+                            (
+                                ((wx - width) * 0.5).floor().max(4.0),
+                                ((wy - height) * 0.5).floor().max(26.0),
+                            )
+                        }
+                    }
                 }
             }
         };
@@ -352,7 +380,7 @@ impl ContextMenu {
             Some((prev_tile, origin)) => Self::new(fallback_tile.or(prev_tile), Some((origin, ui.last_window)), items),
             None => Self::new(fallback_tile, None, items),
         };
-        menu.apply_layout(ui.last_window, ui.touch_mode);
+        menu.apply_layout_with(ui.last_window, ui.touch_mode, ui.tutorial_banner_active, ui.floating_menu_origin);
         menu
     }
 
@@ -431,13 +459,27 @@ pub fn inventory_origin_for_rows(window: (f32, f32), row_count: usize) -> (f32, 
 
 pub fn inventory_origin_for_rows_with(window: (f32, f32), row_count: usize, width: f32, row_h: f32) -> (f32, f32) {
     let h = INV_PADDING * 2.0 + row_count as f32 * row_h;
-    (((window.0 - width) * 0.5).floor().max(4.0), ((window.1 - h) * 0.5).floor().max(4.0))
+    (((window.0 - width) * 0.5).floor().max(4.0), ((window.1 - h) * 0.5).floor().max(26.0))
+}
+
+pub fn inventory_origin_for_ui(ui: &UiState, window: (f32, f32), row_count: usize, width: f32, row_h: f32) -> (f32, f32) {
+    let wx = window.0.max(240.0);
+    let wy = window.1.max(220.0);
+    let h = INV_PADDING * 2.0 + row_count as f32 * row_h;
+    if let Some((ox, oy)) = ui.inventory_origin_override {
+        (
+            ox.min((wx - width - 4.0).max(4.0)).max(4.0),
+            oy.min((wy - h - 4.0).max(26.0)).max(26.0),
+        )
+    } else {
+        inventory_origin_for_rows_with(window, row_count, width, row_h)
+    }
 }
 
 pub fn inventory_row_at(ui: &UiState, window: (f32, f32), point: (f32, f32)) -> Option<Entity> {
     let width = inventory_width_for_window(window);
     let row_h = inventory_row_height(ui);
-    let (ox, oy) = inventory_origin_for_rows_with(window, ui.inventory_rows.len(), width, row_h);
+    let (ox, oy) = inventory_origin_for_ui(ui, window, ui.inventory_rows.len(), width, row_h);
     let lx = point.0 - ox - INV_PADDING;
     let ly = point.1 - oy - INV_PADDING;
     if lx < 0.0 || lx > width - INV_PADDING * 2.0 || ly < 0.0 {
@@ -463,6 +505,9 @@ pub struct UiState {
     pub touch_mode: bool,
     pub touch_tap_mode: u8,
     pub pending_tap_goal: Option<GridPos>,
+    pub tutorial_banner_active: bool,
+    pub floating_menu_origin: Option<(f32, f32)>,
+    pub inventory_origin_override: Option<(f32, f32)>,
     pub victory_dismissed: bool,
     pub revision: u64,
     pub last_window: (f32, f32),
@@ -487,6 +532,9 @@ impl Default for UiState {
             touch_mode: false,
             touch_tap_mode: 0,
             pending_tap_goal: None,
+            tutorial_banner_active: false,
+            floating_menu_origin: None,
+            inventory_origin_override: None,
             victory_dismissed: false,
             revision: 0,
             last_window: (1280.0, 720.0),
@@ -496,7 +544,7 @@ impl Default for UiState {
 }
 
 impl UiState {
-    /// Reset transient UI state while preserving monotonic `revision` so Godot never skips a refresh.
+    /// Reset transient UI state while preserving monotonic `revision` and user-dragged window positions.
     pub fn reset_with_info(&mut self, info: Vec<String>) {
         let next_rev = self.revision.saturating_add(1);
         let last_window = self.last_window;
@@ -504,6 +552,9 @@ impl UiState {
         let vi_keys = self.vi_keys;
         let touch_mode = self.touch_mode;
         let touch_tap_mode = self.touch_tap_mode;
+        let tutorial_banner_active = self.tutorial_banner_active;
+        let floating_menu_origin = self.floating_menu_origin;
+        let inventory_origin_override = self.inventory_origin_override;
         *self = Self {
             info,
             revision: next_rev,
@@ -512,6 +563,9 @@ impl UiState {
             vi_keys,
             touch_mode,
             touch_tap_mode,
+            tutorial_banner_active,
+            floating_menu_origin,
+            inventory_origin_override,
             ..Default::default()
         };
     }

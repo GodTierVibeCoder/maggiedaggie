@@ -61,6 +61,8 @@ var mod_file_dialog: FileDialog
 var close_btn: Button
 var labels: Array[Label] = []
 var _pending_mod_file_cb: Callable
+var _drag_offset := Vector2.ZERO
+var _dragging := false
 
 var _on_changed: Callable
 var _on_export_save: Callable
@@ -154,6 +156,27 @@ func apply_layout(vp: Vector2) -> void:
 		panel.anchor_right = 0.5 + half_frac
 		panel.anchor_top = 0.06
 		panel.anchor_bottom = 0.94
+	_apply_drag_offset(vp)
+
+
+func _apply_drag_offset(vp: Vector2) -> void:
+	if panel == null:
+		return
+	var base_l := panel.anchor_left * vp.x
+	var base_r := panel.anchor_right * vp.x
+	var base_t := panel.anchor_top * vp.y
+	var base_b := panel.anchor_bottom * vp.y
+	var min_dx := 4.0 - base_l
+	var max_dx := (vp.x - 4.0) - base_r
+	var min_dy := 4.0 - base_t
+	var max_dy := (vp.y - 4.0) - base_b
+	var dx := clampf(_drag_offset.x, minf(min_dx, max_dx), maxf(min_dx, max_dx))
+	var dy := clampf(_drag_offset.y, minf(min_dy, max_dy), maxf(min_dy, max_dy))
+	_drag_offset = Vector2(dx, dy)
+	panel.offset_left = dx
+	panel.offset_right = dx
+	panel.offset_top = dy
+	panel.offset_bottom = dy
 
 
 func build(_ui_layer: CanvasLayer, theme, zoom_steps: Array, on_changed: Callable) -> void:
@@ -175,12 +198,31 @@ func build(_ui_layer: CanvasLayer, theme, zoom_steps: Array, on_changed: Callabl
 	outer_v.add_theme_constant_override("separation", 8)
 	panel.add_child(outer_v)
 
-	# Pinned header so Done/Close is ALWAYS reachable at 200% UI scale
+	# Pinned header so Done/Close is ALWAYS reachable at 200% UI scale & window is draggable
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 8)
+	hdr.mouse_filter = Control.MOUSE_FILTER_STOP
+	hdr.mouse_default_cursor_shape = Control.CURSOR_MOVE
+	hdr.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			_dragging = ev.pressed
+			get_viewport().set_input_as_handled()
+		elif ev is InputEventMouseMotion and _dragging:
+			_drag_offset += ev.relative
+			_apply_drag_offset(get_viewport_rect().size)
+			get_viewport().set_input_as_handled()
+		elif ev is InputEventScreenTouch and ev.index == 0:
+			_dragging = ev.pressed
+			get_viewport().set_input_as_handled()
+		elif ev is InputEventScreenDrag and _dragging and ev.index == 0:
+			_drag_offset += ev.relative
+			_apply_drag_offset(get_viewport_rect().size)
+			get_viewport().set_input_as_handled()
+	)
 	outer_v.add_child(hdr)
 	title_lbl = theme.make_label(20)
-	title_lbl.text = "Settings (Saved Automatically)"
+	title_lbl.text = "⠿ Settings (Saved Automatically)"
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title_lbl)
 	header_close_btn = theme.make_button("✕", 14, true)

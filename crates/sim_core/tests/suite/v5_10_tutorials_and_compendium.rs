@@ -3,7 +3,7 @@
 
 use sim_core::ascension_paths::AscensionPathAction;
 use sim_core::components::{
-    Cultivation, DisplayName, HarvestableNode, Health, Inventory, ItemKind, PlacedFurniture, StableId,
+    DisplayName, HarvestableNode, Health, Inventory, ItemKind, PlacedFurniture, StableId,
 };
 use sim_core::crafts::sorted_recipes;
 use sim_core::dongfu::{FengShuiGrade, evaluate_feng_shui};
@@ -89,14 +89,21 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
     assert!(!ch1.tutorial_state().safe_practice);
 
     // Chapter 2: Qi Cultivation, Meridians & Bottleneck Breakthrough (Side-by-side Spirit Vein vs Barren room).
+    // Must advance strictly step-by-step: Step 1 -> Step 2 -> Step 3 -> Step 4 (never jumping 1 -> 3).
     let mut ch2 = academy_sim(2, true);
     let p2 = ch2.player().unwrap();
+    assert_eq!(ch2.tutorial_ui_snapshot().step_index, 0);
     let elder2 = find_entity_by_name(&mut ch2, "Qingxuan");
     let e2pos = *ch2.world().get::<GridPos>(elder2).unwrap();
     teleport_adjacent_to(&mut ch2, e2pos);
     ch2.submit(Action::Talk(elder2));
     ch2.advance();
     assert_eq!(ch2.tutorial_state().completed_mask & 1, 1);
+    assert_eq!(
+        ch2.tutorial_ui_snapshot().step_index,
+        1,
+        "Ch.2 must stop at Step 2/4 (Mend Meridian / Study Sutra) after talking to Elder, never jump to Step 3!"
+    );
 
     let sutra = ch2
         .inventory(p2)
@@ -109,8 +116,9 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
     ch2.submit(Action::Use(sutra));
     ch2.advance();
     assert_ne!(ch2.tutorial_state().completed_mask & (1 << 1), 0);
+    assert_eq!(ch2.tutorial_ui_snapshot().step_index, 2);
 
-    // Stand on Left Chamber Spirit Vein [7,8] and reach bottleneck.
+    // Stand on Left Chamber Spirit Vein [7,8] and naturally meditate to bottleneck & full Qi (no manual progress override).
     *ch2.world_mut().get_mut::<GridPos>(p2).unwrap() = GridPos::new(7, 8);
     for _ in 0..8 {
         ch2.submit(Action::Meditate);
@@ -120,21 +128,44 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
         }
     }
     assert_ne!(ch2.tutorial_state().completed_mask & (1 << 2), 0);
-    let last_stage = {
-        let cult = ch2.world().get::<Cultivation>(p2).unwrap();
-        ch2.content().realms[&cult.realm].last_stage()
-    };
-    if let Some(mut c) = ch2.world_mut().get_mut::<Cultivation>(p2) {
-        c.stage = last_stage;
-        c.progress = 200;
-    }
-    if let Some(mut q) = ch2.world_mut().get_mut::<sim_core::components::Qi>(p2) {
-        q.current = q.max;
-    }
+    assert_eq!(ch2.tutorial_ui_snapshot().step_index, 3);
     ch2.submit(Action::Breakthrough);
     ch2.advance();
     assert_ne!(ch2.tutorial_state().milestone_flags & MS_BREAKTHROUGH_ATTEMPTED, 0);
     assert!(ch2.tutorial_state().completed, "Chapter 2 should complete cleanly: {:?}", ch2.tutorial_state());
+
+    // Chapter 2 alternative path: taking Meridian-Mending Pill (instead of Sutra) also steps 1 -> 2 -> 3 -> 4 cleanly.
+    let mut ch2_pill = academy_sim(2, true);
+    let p2p = ch2_pill.player().unwrap();
+    let e2p = find_entity_by_name(&mut ch2_pill, "Qingxuan");
+    let e2p_pos = *ch2_pill.world().get::<GridPos>(e2p).unwrap();
+    teleport_adjacent_to(&mut ch2_pill, e2p_pos);
+    ch2_pill.submit(Action::Talk(e2p));
+    ch2_pill.advance();
+    assert_eq!(ch2_pill.tutorial_ui_snapshot().step_index, 1);
+    let mend_pill = ch2_pill
+        .inventory(p2p)
+        .unwrap()
+        .carried
+        .into_iter()
+        .find(|i| ch2_pill.world().get::<ItemKind>(i.entity).is_some_and(|k| k.0 == "meridian_mending_pill"))
+        .expect("meridian_mending_pill in ch2 pack")
+        .entity;
+    ch2_pill.submit(Action::Use(mend_pill));
+    ch2_pill.advance();
+    assert_eq!(ch2_pill.tutorial_ui_snapshot().step_index, 2);
+    *ch2_pill.world_mut().get_mut::<GridPos>(p2p).unwrap() = GridPos::new(7, 8);
+    for _ in 0..8 {
+        ch2_pill.submit(Action::Meditate);
+        ch2_pill.advance();
+        if (ch2_pill.tutorial_state().completed_mask & (1 << 2)) != 0 {
+            break;
+        }
+    }
+    assert_eq!(ch2_pill.tutorial_ui_snapshot().step_index, 3);
+    ch2_pill.submit(Action::Breakthrough);
+    ch2_pill.advance();
+    assert!(ch2_pill.tutorial_state().completed);
 
     // Chapter 3: Harvest -> Stage 1 Plank -> Stage 2 Kit -> Cauldron Brew.
     let mut ch3 = academy_sim(3, true);
@@ -189,9 +220,11 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
     teleport_adjacent_to(&mut ch4, e4pos);
     ch4.submit(Action::Talk(elder4));
     ch4.advance();
+    assert_eq!(ch4.tutorial_ui_snapshot().step_index, 1);
     ch4.tutorial_ui_milestone("feng_shui_overlay");
+    assert_eq!(ch4.tutorial_ui_snapshot().step_index, 2);
 
-    // Dismantle clashing furnace at [22,7] -> clears clash!
+    // Dismantle clashing furnace at [22,7] -> immediately clears clash & advances step 3 without needing extra turns!
     let furn_sid = ch4
         .world_mut()
         .query::<(&StableId, &GridPos, &PlacedFurniture)>()
@@ -201,7 +234,7 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
         .expect("ch4 smelting_furnace at 22,7");
     teleport_adjacent_to(&mut ch4, GridPos::new(22, 7));
     ch4.furniture_action(furn_sid, FurnitureAction::StealOrSmash).unwrap();
-    sim_core::tutorial::tick_tutorial(ch4.world_mut());
+    assert_eq!(ch4.tutorial_ui_snapshot().step_index, 3);
 
     // Lay wood floor via Architect tool -> completes step 4!
     let p4 = ch4.player().unwrap();
@@ -222,23 +255,39 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
     teleport_adjacent_to(&mut ch5, wpos);
     ch5.submit(Action::Probe(wanderer));
     ch5.advance();
+    assert_eq!(ch5.tutorial_ui_snapshot().step_index, 1);
     ch5.tutorial_ui_milestone("social_panel");
+    assert_eq!(ch5.tutorial_ui_snapshot().step_index, 2);
     ch5.enter_overworld().unwrap();
-    sim_core::tutorial::tick_tutorial(ch5.world_mut());
+    assert_eq!(ch5.tutorial_ui_snapshot().step_index, 3);
     ch5.tutorial_ui_milestone("world_atlas");
     assert!(ch5.tutorial_state().completed, "Chapter 5 should complete cleanly: {:?}", ch5.tutorial_state());
 
-    // Chapter 6: Ti Xiu, Blood Bath & Pure Soul Sovereign Art.
+    // Chapter 6: Ti Xiu, Blood Bath & Pure Soul Sovereign Art ([7] RefineSoulSense must also advance step 4).
     let mut ch6 = academy_sim(6, true);
     let elder6 = find_entity_by_name(&mut ch6, "Sovereign Wuhen");
     let e6pos = *ch6.world().get::<GridPos>(elder6).unwrap();
     teleport_adjacent_to(&mut ch6, e6pos);
     ch6.submit(Action::Talk(elder6));
     ch6.advance();
+    assert_eq!(ch6.tutorial_ui_snapshot().step_index, 1);
     ch6.ascension_path_action(AscensionPathAction::FeastBeastMeat).unwrap();
+    assert_eq!(ch6.tutorial_ui_snapshot().step_index, 2);
     ch6.ascension_path_action(AscensionPathAction::BoilingYaoBloodBath).unwrap();
-    ch6.ascension_path_action(AscensionPathAction::FormTelekineticBladeArray).unwrap();
+    assert_eq!(ch6.tutorial_ui_snapshot().step_index, 3);
+    ch6.ascension_path_action(AscensionPathAction::RefineSoulSense).unwrap();
     assert!(ch6.tutorial_state().completed, "Chapter 6 should complete cleanly: {:?}", ch6.tutorial_state());
+
+    // Mobile / Touch platform-adaptive tutorial strings never ask the user to Right-click.
+    let mobile_chapters = sim_core::tutorial::tutorial_chapters_for(true);
+    assert_eq!(mobile_chapters.len(), 6);
+    for mc in &mobile_chapters {
+        for s in mc.steps {
+            assert!(!s.contains("Right-click"), "mobile step should use tap/D-Pad wording: {s}");
+        }
+    }
+    let mob_snap = academy_sim(2, true).tutorial_ui_snapshot_for(true);
+    assert!(mob_snap.objective.contains("D-Pad") || mob_snap.objective.contains("Talk"));
 }
 
 #[test]

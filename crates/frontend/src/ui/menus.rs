@@ -1608,6 +1608,9 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             Err(e) => ui.info = vec![e],
         },
         MenuCommand::OpenSectOverview => {
+            if game.sim.tutorial_state().active {
+                game.sim.tutorial_ui_milestone("social_panel");
+            }
             ui.mode = InputMode::Modal(PanelKind::SectOverview);
             ui.menu = None;
         }

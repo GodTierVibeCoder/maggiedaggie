@@ -107,6 +107,7 @@ var tut_comp_btn: Button
 var tut_start_btn: Button
 var tut_chap_btns: Array[Button] = []
 var tut_chapters_cache: Array = []
+var _tut_cache_mobile := false
 var selected_tutorial_chapter := 1
 
 var char_options_data: Dictionary = {}
@@ -1713,10 +1714,12 @@ func open_tutorial_academy(select_ch := 1) -> void:
 func _refresh_tutorial_academy() -> void:
 	if sim == null or tutorial_panel == null:
 		return
-	if tut_chapters_cache.is_empty():
-		var parsed: Variant = JSON.parse_string(sim.tutorial_chapters_json())
+	var is_mobile := bool(_callbacks.is_touch_active.call()) if _callbacks.has("is_touch_active") else false
+	if tut_chapters_cache.is_empty() or _tut_cache_mobile != is_mobile:
+		var parsed: Variant = JSON.parse_string(sim.tutorial_chapters_json_for(is_mobile))
 		if parsed is Array:
 			tut_chapters_cache = parsed
+			_tut_cache_mobile = is_mobile
 	for i in mini(tut_chap_btns.size(), tut_chapters_cache.size()):
 		var c: Dictionary = tut_chapters_cache[i]
 		var ch := int(c.get("chapter", i + 1))

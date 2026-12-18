@@ -1163,7 +1163,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
 
     if dealt_damage {
         if world.get::<DirectPlayerControl>(attacker).is_some() {
-            crate::tutorial::mark_step(world, crate::tutorial::BIT_COMBAT_TECH);
+            crate::tutorial::mark_ch1_step(world, crate::tutorial::BIT_COMBAT_TECH);
         }
         if let Some(sk) = weapon_skill {
             crate::skills::practice(world, attacker, sk, 1);

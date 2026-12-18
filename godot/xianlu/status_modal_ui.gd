@@ -63,11 +63,17 @@ var _is_compact_vp := false
 var _camera_panned := false
 
 var menu_panel: PanelContainer
+var menu_drag_bar: PanelContainer
+var menu_drag_lbl: Label
+var menu_drag_close_btn: Button
 var menu_box: VBoxContainer
 var menu_rows: Array[Dictionary] = []
 var menu_footer_lbl: Label
 
 var inv_panel: PanelContainer
+var inv_drag_bar: PanelContainer
+var inv_drag_lbl: Label
+var inv_drag_close_btn: Button
 var inv_box: VBoxContainer
 
 var profile_panel: PanelContainer
@@ -124,13 +130,19 @@ var _world_atlas_h := 140
 var _world_atlas_btns_list: Array[Button] = []
 
 var tutorial_banner_panel: PanelContainer
+var tut_drag_hdr: HBoxContainer
 var tut_hdr_lbl: Label
+var tut_collapse_btn: Button
 var tut_obj_lbl: Label
 var tut_tip_lbl: Label
+var tut_brow: HBoxContainer
 var tut_safe_btn: Button
 var tut_comp_btn: Button
 var tut_continue_btn: Button
 var tut_academy_btn: Button
+var tut_banner_minimized := false
+var _panel_offsets := {}
+var _active_drag_count := 0
 var _last_tut_target := {}
 var _last_pending_tap := {}
 var _pulsed_hud_action := ""
@@ -196,9 +208,13 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	hud_name_lbl = theme.make_label(14)
 	hud_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud_name_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	hud_name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head_row.add_child(hud_name_lbl)
 	hud_realm_lbl = theme.make_label(12)
+	hud_realm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud_realm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud_realm_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	hud_realm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head_row.add_child(hud_realm_lbl)
 
 	var hp_r := HBoxContainer.new()
@@ -518,10 +534,40 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	)
 	touch_actions_grid.add_child(touch_btn_log)
 
-	# Pooled floating context menu
+	# Tutorial banner built BEFORE floating menus & inventory so Crafting / Context Menus always draw & click ON TOP
+	_build_tutorial_banner(theme)
+
+	# Inventory panel + draggable header grip bar
+	inv_drag_bar = _make_drag_bar(theme, "⠿ Inventory", func() -> void:
+		_callbacks.toolbar_action.call("inventory")
+	)
+	inv_drag_lbl = inv_drag_bar.get_meta("drag_lbl") as Label
+	inv_drag_close_btn = inv_drag_bar.get_meta("close_btn") as Button
+	add_child(inv_drag_bar)
+
+	inv_panel = theme.make_panel(10, true)
+	inv_panel.visible = false
+	inv_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	inv_panel.gui_input.connect(_on_floating_rust_panel_input)
+	add_child(inv_panel)
+	inv_box = VBoxContainer.new()
+	inv_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inv_box.add_theme_constant_override("separation", 0)
+	inv_panel.add_child(inv_box)
+	_bind_rust_window_drag(inv_drag_bar, inv_panel, "inventory")
+
+	# Pooled floating context / crafting / cultivation / architect menu + draggable grip bar (above Inventory)
+	menu_drag_bar = _make_drag_bar(theme, "⠿ Window", func() -> void:
+		_callbacks.toolbar_action.call("cancel")
+	)
+	menu_drag_lbl = menu_drag_bar.get_meta("drag_lbl") as Label
+	menu_drag_close_btn = menu_drag_bar.get_meta("close_btn") as Button
+	add_child(menu_drag_bar)
+
 	menu_panel = theme.make_panel(6, true)
 	menu_panel.visible = false
-	menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	menu_panel.gui_input.connect(_on_floating_rust_panel_input)
 	add_child(menu_panel)
 	menu_box = VBoxContainer.new()
 	menu_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -531,16 +577,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	menu_footer_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_footer_lbl.visible = false
 	menu_box.add_child(menu_footer_lbl)
-
-	# Inventory panel
-	inv_panel = theme.make_panel(10, true)
-	inv_panel.visible = false
-	inv_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(inv_panel)
-	inv_box = VBoxContainer.new()
-	inv_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inv_box.add_theme_constant_override("separation", 0)
-	inv_panel.add_child(inv_box)
+	_bind_rust_window_drag(menu_drag_bar, menu_panel, "menu")
 
 	# Profile / Status window (6-tab Elin style with 192x192 2x crisp portrait)
 	profile_panel = theme.make_panel(12, true)
@@ -577,6 +614,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 
 	var phead := HBoxContainer.new()
 	phead.add_theme_constant_override("separation", 8)
+	_bind_panel_drag(phead, profile_panel, "profile")
 	pvbox.add_child(phead)
 	profile_title = theme.make_label(20)
 	profile_title.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -673,6 +711,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	modal_panel.add_child(mvbox)
 
 	var mhead := HBoxContainer.new()
+	_bind_panel_drag(mhead, modal_panel, "modal")
 	mvbox.add_child(mhead)
 	modal_title = theme.make_label(22)
 	modal_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -711,7 +750,6 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	mvbox.add_child(modal_footer)
 
 	_build_world_atlas_modal(theme)
-	_build_tutorial_banner(theme)
 	_build_compendium_modal(theme)
 
 
@@ -762,29 +800,32 @@ func apply_layout(vp: Vector2) -> void:
 	_is_compact_vp = vp.y < 520.0 or vp.x < 960.0
 
 	# Top-Left Player Plaque
-	var plaque_w := 284.0 if _is_compact_vp else 396.0
+	var plaque_w := 246.0 if vp.x < 760.0 else (284.0 if _is_compact_vp else 396.0)
 	top_panel.offset_left = sl
 	top_panel.offset_top = st
 	top_panel.offset_right = sl + plaque_w
 	if _is_compact_vp:
-		hud_portrait_frame.custom_minimum_size = Vector2(58, 58)
-		hud_portrait_rect.custom_minimum_size = Vector2(50, 50)
+		hud_portrait_frame.custom_minimum_size = Vector2(54, 54)
+		hud_portrait_rect.custom_minimum_size = Vector2(46, 46)
 	else:
 		hud_portrait_frame.custom_minimum_size = Vector2(92, 92)
 		hud_portrait_rect.custom_minimum_size = Vector2(84, 84)
 
 	# Top-Right Mini-Atlas
-	var atlas_w := 142.0 if _is_compact_vp else 216.0
+	var atlas_w := 128.0 if vp.x < 760.0 else (142.0 if _is_compact_vp else 216.0)
 	atlas_panel.offset_right = -sr
 	atlas_panel.offset_left = -sr - atlas_w
 	atlas_panel.offset_top = st
-	atlas_rect.custom_minimum_size = Vector2(122, 62) if _is_compact_vp else Vector2(198, 108)
+	atlas_rect.custom_minimum_size = Vector2(110, 54) if vp.x < 760.0 else (Vector2(122, 62) if _is_compact_vp else Vector2(198, 108))
 
 	# Tutorial Banner
 	if tutorial_banner_panel != null:
-		tutorial_banner_panel.offset_left = sl + plaque_w + 10.0
-		tutorial_banner_panel.offset_right = -sr - atlas_w - 10.0
+		tutorial_banner_panel.anchor_left = 0.0
+		tutorial_banner_panel.anchor_right = 1.0
+		tutorial_banner_panel.offset_left = sl + plaque_w + 8.0
+		tutorial_banner_panel.offset_right = -sr - atlas_w - 8.0
 		tutorial_banner_panel.offset_top = st
+		_apply_panel_drag_offset(tutorial_banner_panel, "tutorial", vp, false)
 
 	# Touch HUD (8-Way D-Pad + Context Quick-Action Pills)
 	if touch_hud_container != null:
@@ -865,6 +906,8 @@ func apply_layout(vp: Vector2) -> void:
 		profile_panel.anchor_right = 0.97 if _is_compact_vp else 0.94
 		profile_panel.anchor_top = m_top
 		profile_panel.anchor_bottom = m_bot
+		_reset_anchor_offsets(profile_panel)
+		_apply_panel_drag_offset(profile_panel, "profile", vp, true)
 		profile_frame.custom_minimum_size = Vector2(118, 118) if _is_compact_vp else Vector2(204, 204)
 		profile_portrait.custom_minimum_size = Vector2(108, 108) if _is_compact_vp else Vector2(192, 192)
 	if modal_panel != null:
@@ -872,11 +915,22 @@ func apply_layout(vp: Vector2) -> void:
 		modal_panel.anchor_right = 0.96 if _is_compact_vp else 0.88
 		modal_panel.anchor_top = m_top
 		modal_panel.anchor_bottom = m_bot
+		_reset_anchor_offsets(modal_panel)
+		_apply_panel_drag_offset(modal_panel, "modal", vp, true)
+	if world_atlas_panel != null:
+		world_atlas_panel.anchor_left = 0.04
+		world_atlas_panel.anchor_right = 0.96
+		world_atlas_panel.anchor_top = 0.06
+		world_atlas_panel.anchor_bottom = 0.94
+		_reset_anchor_offsets(world_atlas_panel)
+		_apply_panel_drag_offset(world_atlas_panel, "world_atlas", vp, true)
 	if compendium_panel != null:
 		compendium_panel.anchor_left = 0.03 if _is_compact_vp else 0.05
 		compendium_panel.anchor_right = 0.97 if _is_compact_vp else 0.95
 		compendium_panel.anchor_top = m_top
 		compendium_panel.anchor_bottom = m_bot
+		_reset_anchor_offsets(compendium_panel)
+		_apply_panel_drag_offset(compendium_panel, "compendium", vp, true)
 
 
 func set_gameplay_visible(vis: bool) -> void:
@@ -888,7 +942,11 @@ func set_gameplay_visible(vis: bool) -> void:
 		touch_hud_container.visible = vis and touch_hud_active
 	if not vis:
 		menu_panel.visible = false
+		if menu_drag_bar != null:
+			menu_drag_bar.visible = false
 		inv_panel.visible = false
+		if inv_drag_bar != null:
+			inv_drag_bar.visible = false
 		profile_panel.visible = false
 		end_panel.visible = false
 		if tutorial_banner_panel != null:
@@ -932,9 +990,10 @@ func open_title_modal(kind: String) -> void:
 				{"text": "  • Overall UI Scale Slider (100%-200%, Auto 155% on phones) + Extra Large text option", "slot": 0},
 				{"text": "  • Toggle to hide keyboard shortcut tags like (i)/(F6)/(Esc) on buttons", "slot": 0},
 				{"text": "  • Collapsible bottom-right Menus drawer keeping 70%+ of the viewport clear", "slot": 0},
-				{"text": "External .toml Modding & Tutorial Academy:", "slot": 1},
+				{"text": "External .toml Modding, Movable Windows & Tutorial Academy:", "slot": 1},
 				{"text": "  • Install custom .toml mods from Settings (Import File / Paste Clipboard) into user://mods", "slot": 0},
-				{"text": "  • Playable 6-Chapter Tutorial Academy, Live Example Chambers & Searchable Dao Compendium", "slot": 0},
+				{"text": "  • Draggable grip bars on Crafting, Context Menus, Inventory, Tutorial Banner & Modals", "slot": 0},
+				{"text": "  • Playable 6-Chapter Tutorial Academy (PC + Mobile Touch wording) & Searchable Dao Compendium", "slot": 0},
 			],
 		})
 		return
@@ -988,6 +1047,16 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 	if touch_dpad_panel != null:
 		_theme.set_panel_bg(touch_dpad_panel, panel_col, hi_col)
 		_theme.set_panel_bg(touch_actions_panel, panel_col, dim_col)
+	if menu_drag_bar != null:
+		_theme.set_panel_bg(menu_drag_bar, panel_col, hi_col)
+		menu_drag_lbl.add_theme_color_override("font_color", hi_col)
+		_theme.restyle_button(menu_drag_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
+	if inv_drag_bar != null:
+		_theme.set_panel_bg(inv_drag_bar, panel_col, hi_col)
+		inv_drag_lbl.add_theme_color_override("font_color", hi_col)
+		_theme.restyle_button(inv_drag_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
+	if tut_collapse_btn != null:
+		_theme.restyle_button(tut_collapse_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
 	var close_lbl: String = _theme.strip_keybind("Close (Esc)")
 	modal_close_btn.text = close_lbl
 	profile_close_btn.text = close_lbl
@@ -1143,7 +1212,12 @@ func refresh_gameplay(vp: Vector2) -> void:
 			tag_col = "#f2c85b"
 		bb_lines.append("[color=%s]%s[/color]" % [tag_col, s])
 	if bb_lines.is_empty():
-		bb_lines.append("[color=#7f93a6]Your journey begins — move, talk to villagers, or right-click any tile.[/color]")
+		var start_tip := (
+			"Your journey begins — use the D-Pad, tap Talk/Get, or long-press any tile."
+			if touch_hud_active
+			else "Your journey begins — move, talk to villagers, or right-click any tile."
+		)
+		bb_lines.append("[color=#7f93a6]%s[/color]" % start_tip)
 	log_rich.text = "\n".join(bb_lines)
 
 	_refresh_menu(bg_col, panel_col, text_col, dim_col)
@@ -1175,12 +1249,23 @@ func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Co
 	var m: Dictionary = _parse_json_dict(sim.menu_json())
 	if not bool(m.get("active", false)):
 		menu_panel.visible = false
+		if menu_drag_bar != null:
+			menu_drag_bar.visible = false
 		return
 	var rows: Array = m.get("rows", [])
 	menu_panel.visible = true
 	menu_panel.position = Vector2(float(m.x), float(m.y))
 	menu_panel.custom_minimum_size = Vector2(float(m.width), 0)
-	_theme.set_panel_bg(menu_panel, bg_col, _theme.role("ui_highlight"))
+	var hi_col_menu: Color = _theme.role("ui_highlight")
+	_theme.set_panel_bg(menu_panel, bg_col, hi_col_menu)
+	if menu_drag_bar != null:
+		menu_drag_bar.visible = true
+		menu_drag_bar.position = Vector2(float(m.x), maxf(2.0, float(m.y) - 24.0))
+		menu_drag_bar.custom_minimum_size = Vector2(float(m.width), 24.0)
+		menu_drag_bar.size = Vector2(float(m.width), 24.0)
+		_theme.set_panel_bg(menu_drag_bar, panel_col, hi_col_menu)
+		menu_drag_lbl.add_theme_color_override("font_color", hi_col_menu)
+		_theme.restyle_button(menu_drag_close_btn, bg_col, panel_col, hi_col_menu, text_col, dim_col, false, 11)
 
 	var need := rows.size()
 	while menu_rows.size() < need:
@@ -1242,6 +1327,8 @@ func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
 	var inv: Dictionary = _parse_json_dict(sim.inventory_panel_json(vp.x, vp.y))
 	if not bool(inv.get("active", false)):
 		inv_panel.visible = false
+		if inv_drag_bar != null:
+			inv_drag_bar.visible = false
 		return
 	var rows: Array = inv.get("rows", [])
 	inv_panel.visible = true
@@ -1252,6 +1339,14 @@ func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
 	inv_panel.position = Vector2(float(inv.x), float(inv.y))
 	inv_panel.custom_minimum_size = Vector2(w, h)
 	_theme.set_panel_bg(inv_panel, bg_col, hi_col)
+	if inv_drag_bar != null:
+		inv_drag_bar.visible = true
+		inv_drag_bar.position = Vector2(float(inv.x), maxf(2.0, float(inv.y) - 24.0))
+		inv_drag_bar.custom_minimum_size = Vector2(w, 24.0)
+		inv_drag_bar.size = Vector2(w, 24.0)
+		_theme.set_panel_bg(inv_drag_bar, _theme.role("ui_panel"), hi_col)
+		inv_drag_lbl.add_theme_color_override("font_color", hi_col)
+		_theme.restyle_button(inv_drag_close_btn, bg_col, _theme.role("ui_panel"), hi_col, _theme.role("ui_text"), _theme.role("ui_text_dim"), false, 11)
 	_theme.ensure_label_pool(inv_box, rows.size(), 15)
 	for i in rows.size():
 		var r: Dictionary = rows[i]
@@ -1483,6 +1578,7 @@ func _build_world_atlas_modal(theme) -> void:
 
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 6)
+	_bind_panel_drag(hdr, world_atlas_panel, "world_atlas")
 	vbox.add_child(hdr)
 	world_atlas_title = theme.make_label(20)
 	world_atlas_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1653,12 +1749,25 @@ func _process(delta: float) -> void:
 	_pulse_time += delta
 	var w := 0.5 + 0.5 * sin(_pulse_time * 6.5)
 	var pulse_col := Color(1.0, 0.85, 0.35).lerp(Color(1.0, 1.0, 0.88), w)
+	var found_visible_btn := false
 	for item in toolbar_buttons:
 		var b: Button = item.btn
 		if str(item.get("action", "")) == _pulsed_hud_action:
 			b.modulate = pulse_col
+			if drawer_expanded and _show_toolbar_pref:
+				found_visible_btn = true
 		else:
 			b.modulate = Color.WHITE
+	for qd in pinned_quick_btns:
+		var qb := qd.btn as Button
+		if qb.visible and str(qd.get("action", "")) == _pulsed_hud_action:
+			qb.modulate = pulse_col
+			found_visible_btn = true
+		else:
+			qb.modulate = Color.WHITE
+	if drawer_toggle_btn != null:
+		var pulse_drawer := (not found_visible_btn) and (_pulsed_hud_action != "hotbar_1") and (not drawer_expanded) and _show_toolbar_pref
+		drawer_toggle_btn.modulate = pulse_col if pulse_drawer else Color.WHITE
 	if hotbar_btns.size() > 0:
 		hotbar_btns[0].modulate = pulse_col if _pulsed_hud_action == "hotbar_1" else Color.WHITE
 
@@ -1674,6 +1783,7 @@ func get_pending_tap() -> Dictionary:
 func _build_tutorial_banner(theme) -> void:
 	tutorial_banner_panel = theme.make_panel(8, true)
 	tutorial_banner_panel.visible = false
+	tutorial_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tutorial_banner_panel.offset_left = 420
 	tutorial_banner_panel.anchor_right = 1.0
 	tutorial_banner_panel.offset_right = -236
@@ -1681,21 +1791,40 @@ func _build_tutorial_banner(theme) -> void:
 	add_child(tutorial_banner_panel)
 
 	var vbox := VBoxContainer.new()
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_theme_constant_override("separation", 4)
 	tutorial_banner_panel.add_child(vbox)
 
+	tut_drag_hdr = HBoxContainer.new()
+	tut_drag_hdr.add_theme_constant_override("separation", 6)
+	_bind_panel_drag(tut_drag_hdr, tutorial_banner_panel, "tutorial", false)
+	vbox.add_child(tut_drag_hdr)
 	tut_hdr_lbl = theme.make_label(13)
-	vbox.add_child(tut_hdr_lbl)
+	tut_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tut_hdr_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+	tut_drag_hdr.add_child(tut_hdr_lbl)
+	tut_collapse_btn = theme.make_button("▾", 11, false)
+	tut_collapse_btn.custom_minimum_size = Vector2(26, 22)
+	tut_collapse_btn.focus_mode = Control.FOCUS_NONE
+	tut_collapse_btn.pressed.connect(func() -> void:
+		tut_banner_minimized = not tut_banner_minimized
+		_sync_tutorial_minimized_state()
+	)
+	tut_drag_hdr.add_child(tut_collapse_btn)
+
 	tut_obj_lbl = theme.make_label(14)
+	tut_obj_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tut_obj_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(tut_obj_lbl)
 	tut_tip_lbl = theme.make_label(12)
+	tut_tip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tut_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(tut_tip_lbl)
 
-	var brow := HBoxContainer.new()
-	brow.add_theme_constant_override("separation", 6)
-	vbox.add_child(brow)
+	tut_brow = HBoxContainer.new()
+	tut_brow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tut_brow.add_theme_constant_override("separation", 6)
+	vbox.add_child(tut_brow)
 	tut_safe_btn = theme.make_button("Safe Practice: ON", 11, false)
 	tut_safe_btn.focus_mode = Control.FOCUS_NONE
 	tut_safe_btn.pressed.connect(func() -> void:
@@ -1703,7 +1832,7 @@ func _build_tutorial_banner(theme) -> void:
 			var cur := _parse_json_dict(sim.tutorial_ui_json())
 			sim.set_tutorial_safe_practice(not bool(cur.get("safe_practice", true)))
 	)
-	brow.add_child(tut_safe_btn)
+	tut_brow.add_child(tut_safe_btn)
 
 	tut_comp_btn = theme.make_button("Compendium (?)", 11, false)
 	tut_comp_btn.focus_mode = Control.FOCUS_NONE
@@ -1713,7 +1842,7 @@ func _build_tutorial_banner(theme) -> void:
 			ch = int(_parse_json_dict(sim.tutorial_ui_json()).get("chapter", 0))
 		open_compendium(ch, "")
 	)
-	brow.add_child(tut_comp_btn)
+	tut_brow.add_child(tut_comp_btn)
 
 	tut_continue_btn = theme.make_button("Continue in Full World", 11, true)
 	tut_continue_btn.focus_mode = Control.FOCUS_NONE
@@ -1722,7 +1851,7 @@ func _build_tutorial_banner(theme) -> void:
 		if sim != null:
 			sim.continue_tutorial_in_sandbox()
 	)
-	brow.add_child(tut_continue_btn)
+	tut_brow.add_child(tut_continue_btn)
 
 	tut_academy_btn = theme.make_button("Academy", 11, false)
 	tut_academy_btn.focus_mode = Control.FOCUS_NONE
@@ -1733,7 +1862,20 @@ func _build_tutorial_banner(theme) -> void:
 		if _callbacks.has("open_tutorials"):
 			_callbacks.open_tutorials.call(ch)
 	)
-	brow.add_child(tut_academy_btn)
+	tut_brow.add_child(tut_academy_btn)
+
+
+func _sync_tutorial_minimized_state() -> void:
+	if tut_collapse_btn != null:
+		tut_collapse_btn.text = "▸" if tut_banner_minimized else "▾"
+	if tut_obj_lbl != null:
+		tut_obj_lbl.visible = not tut_banner_minimized
+	if tut_tip_lbl != null:
+		tut_tip_lbl.visible = not tut_banner_minimized
+	if tut_brow != null:
+		tut_brow.visible = not tut_banner_minimized
+	if tutorial_banner_panel != null:
+		tutorial_banner_panel.reset_size()
 
 
 func _refresh_tutorial_banner(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, dim_col: Color) -> void:
@@ -1748,6 +1890,10 @@ func _refresh_tutorial_banner(bg_col: Color, panel_col: Color, hi_col: Color, te
 			_pulsed_hud_action = ""
 			for item in toolbar_buttons:
 				(item.btn as Button).modulate = Color.WHITE
+			for qd in pinned_quick_btns:
+				(qd.btn as Button).modulate = Color.WHITE
+			if drawer_toggle_btn != null:
+				drawer_toggle_btn.modulate = Color.WHITE
 			if hotbar_btns.size() > 0:
 				hotbar_btns[0].modulate = Color.WHITE
 		return
@@ -1758,7 +1904,7 @@ func _refresh_tutorial_banner(bg_col: Color, panel_col: Color, hi_col: Color, te
 		_callbacks.mark_tutorial_completed.call(ch)
 
 	_theme.set_panel_bg(tutorial_banner_panel, panel_col, hi_col)
-	tut_hdr_lbl.text = "%s · %s" % [str(t.get("chapter_title", "Tutorial")), str(t.get("step_title", ""))]
+	tut_hdr_lbl.text = "⠿ %s · %s" % [str(t.get("chapter_title", "Tutorial")), str(t.get("step_title", ""))]
 	tut_hdr_lbl.add_theme_color_override("font_color", dim_col)
 	tut_obj_lbl.text = "Objective: %s" % str(t.get("objective", ""))
 	tut_obj_lbl.add_theme_color_override("font_color", hi_col)
@@ -1772,6 +1918,9 @@ func _refresh_tutorial_banner(bg_col: Color, panel_col: Color, hi_col: Color, te
 	tut_continue_btn.visible = completed and bool(t.get("can_continue_sandbox", false))
 	_theme.restyle_button(tut_continue_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 11)
 	_theme.restyle_button(tut_academy_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
+	if tut_collapse_btn != null:
+		_theme.restyle_button(tut_collapse_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
+	_sync_tutorial_minimized_state()
 
 	var has_tile := bool(t.get("has_target_tile", false)) and not completed
 	_last_tut_target = {
@@ -1785,6 +1934,10 @@ func _refresh_tutorial_banner(bg_col: Color, panel_col: Color, hi_col: Color, te
 		_pulsed_hud_action = hud_act
 		for item in toolbar_buttons:
 			(item.btn as Button).modulate = Color.WHITE
+		for qd in pinned_quick_btns:
+			(qd.btn as Button).modulate = Color.WHITE
+		if drawer_toggle_btn != null:
+			drawer_toggle_btn.modulate = Color.WHITE
 		if hotbar_btns.size() > 0:
 			hotbar_btns[0].modulate = Color.WHITE
 
@@ -1805,6 +1958,7 @@ func _build_compendium_modal(theme) -> void:
 
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 8)
+	_bind_panel_drag(hdr, compendium_panel, "compendium")
 	vbox.add_child(hdr)
 	compendium_title_lbl = theme.make_label(20)
 	compendium_title_lbl.text = "Dao Compendium & Controls Encyclopedia (? / F1)"
@@ -1930,3 +2084,125 @@ func _refresh_compendium() -> void:
 	compendium_rich.text = "\n".join(blocks)
 	compendium_rich.add_theme_font_size_override("normal_font_size", _theme.scaled_font(14))
 	compendium_rich.scroll_to_line(0)
+
+
+func is_dragging_window() -> bool:
+	return _active_drag_count > 0
+
+
+func _make_drag_bar(theme, title_text: String, on_close: Callable) -> PanelContainer:
+	var bar: PanelContainer = theme.make_panel(2, true)
+	bar.visible = false
+	bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	bar.mouse_default_cursor_shape = Control.CURSOR_MOVE
+	var hb := HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_theme_constant_override("separation", 6)
+	bar.add_child(hb)
+	var lbl: Label = theme.make_label(11)
+	lbl.text = title_text
+	lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(lbl)
+	var xbtn: Button = theme.make_button("✕", 11, false)
+	xbtn.custom_minimum_size = Vector2(24, 18)
+	xbtn.focus_mode = Control.FOCUS_NONE
+	xbtn.pressed.connect(on_close)
+	hb.add_child(xbtn)
+	bar.set_meta("drag_lbl", lbl)
+	bar.set_meta("close_btn", xbtn)
+	return bar
+
+
+func _on_floating_rust_panel_input(ev: InputEvent) -> void:
+	if sim == null or int(ev.device) == InputEvent.DEVICE_ID_EMULATION:
+		return
+	var gp := get_viewport().get_mouse_position()
+	var vp := get_viewport_rect().size
+	if ev is InputEventMouseMotion:
+		sim.mouse_move(gp.x, gp.y, 0, 0)
+		get_viewport().set_input_as_handled()
+	elif ev is InputEventMouseButton and ev.pressed:
+		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
+			sim.mouse_wheel(1.0, gp.x, gp.y)
+			get_viewport().set_input_as_handled()
+		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			sim.mouse_wheel(-1.0, gp.x, gp.y)
+			get_viewport().set_input_as_handled()
+		elif ev.button_index == MOUSE_BUTTON_LEFT or ev.button_index == MOUSE_BUTTON_RIGHT:
+			sim.mouse_click(ev.button_index == MOUSE_BUTTON_LEFT, gp.x, gp.y, 0, 0, vp.x, vp.y)
+			get_viewport().set_input_as_handled()
+
+
+func _bind_rust_window_drag(handle: Control, panel: PanelContainer, win_kind: String) -> void:
+	var st := {"dragging": false}
+	handle.mouse_default_cursor_shape = Control.CURSOR_MOVE
+	handle.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed and not bool(st.dragging):
+				_active_drag_count += 1
+			elif not ev.pressed and bool(st.dragging):
+				_active_drag_count = maxi(0, _active_drag_count - 1)
+			st.dragging = ev.pressed
+			get_viewport().set_input_as_handled()
+		elif ev is InputEventMouseMotion and bool(st.dragging):
+			var vp := get_viewport_rect().size
+			var mm := ev as InputEventMouseMotion
+			var next_pos: Vector2 = panel.position + mm.relative
+			next_pos.x = clampf(next_pos.x, 4.0, maxf(4.0, vp.x - panel.size.x - 4.0))
+			next_pos.y = clampf(next_pos.y, 26.0, maxf(26.0, vp.y - panel.size.y - 4.0))
+			panel.position = next_pos
+			handle.position = Vector2(next_pos.x, maxf(2.0, next_pos.y - 24.0))
+			if sim != null:
+				sim.set_window_position(win_kind, next_pos.x, next_pos.y, vp.x, vp.y)
+			get_viewport().set_input_as_handled()
+	)
+
+
+func _reset_anchor_offsets(panel: Control) -> void:
+	panel.offset_left = 0.0
+	panel.offset_right = 0.0
+	panel.offset_top = 0.0
+	panel.offset_bottom = 0.0
+
+
+func _apply_panel_drag_offset(panel: Control, key: String, vp: Vector2, adjust_bottom: bool) -> void:
+	if panel == null:
+		return
+	var off: Vector2 = _panel_offsets.get(key, Vector2.ZERO)
+	if off == Vector2.ZERO:
+		return
+	var w := maxf(160.0, (panel.anchor_right - panel.anchor_left) * vp.x + panel.offset_right - panel.offset_left)
+	var h := maxf(64.0, (panel.anchor_bottom - panel.anchor_top) * vp.y + panel.offset_bottom - panel.offset_top) if adjust_bottom else maxf(48.0, panel.size.y)
+	var base_l := panel.anchor_left * vp.x + panel.offset_left
+	var base_t := panel.anchor_top * vp.y + panel.offset_top
+	var clamped_x := clampf(base_l + off.x, 4.0, maxf(4.0, vp.x - w - 4.0)) - base_l
+	var clamped_y := clampf(base_t + off.y, 4.0, maxf(4.0, vp.y - h - 4.0)) - base_t
+	_panel_offsets[key] = Vector2(clamped_x, clamped_y)
+	panel.offset_left += clamped_x
+	panel.offset_right += clamped_x
+	panel.offset_top += clamped_y
+	if adjust_bottom:
+		panel.offset_bottom += clamped_y
+
+
+func _bind_panel_drag(handle: Control, _panel: Control, key: String, _adjust_bottom := true) -> void:
+	var st := {"dragging": false}
+	handle.mouse_filter = Control.MOUSE_FILTER_STOP
+	handle.mouse_default_cursor_shape = Control.CURSOR_MOVE
+	handle.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed and not bool(st.dragging):
+				_active_drag_count += 1
+			elif not ev.pressed and bool(st.dragging):
+				_active_drag_count = maxi(0, _active_drag_count - 1)
+			st.dragging = ev.pressed
+			get_viewport().set_input_as_handled()
+		elif ev is InputEventMouseMotion and bool(st.dragging):
+			var prev: Vector2 = _panel_offsets.get(key, Vector2.ZERO)
+			var mm := ev as InputEventMouseMotion
+			_panel_offsets[key] = prev + mm.relative
+			apply_layout(get_viewport_rect().size)
+			get_viewport().set_input_as_handled()
+	)

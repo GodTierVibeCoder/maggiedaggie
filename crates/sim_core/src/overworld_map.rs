@@ -778,6 +778,7 @@ impl Simulation {
         if record {
             self.push_replay(crate::save::ReplayCommand::EnterOverworld);
         }
+        crate::tutorial::tick_tutorial(self.world_mut());
         let (ow_w, ow_h) = self.world_state().ow_dims();
         let tname = self.world_state().grid.get(target_x, target_y).label();
         let msg = format!("You survey the {ow_w}x{ow_h} Jianghu Overworld at [{target_x},{target_y}] ({tname}).");

@@ -1946,7 +1946,7 @@ pub fn handle_technique(world: &mut World, actor: Entity, slot: u8, target: Grid
     };
     record_technique_practice(world, actor, &tech.id, tech.dao.as_deref(), base_t_xp, base_d_xp);
     if is_player {
-        crate::tutorial::mark_step(world, crate::tutorial::BIT_COMBAT_TECH);
+        crate::tutorial::mark_ch1_step(world, crate::tutorial::BIT_COMBAT_TECH);
     }
 }
 

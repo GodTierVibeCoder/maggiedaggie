@@ -1024,6 +1024,7 @@ impl Simulation {
             self.push_replay(ReplayCommand::FurnitureAct { target: target_sid, act });
         }
         push_log(self.world_mut(), msg.clone());
+        crate::tutorial::tick_tutorial(self.world_mut());
         Ok(msg)
     }
 

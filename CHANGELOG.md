@@ -22,7 +22,12 @@
 - **Android Mod Folder & In-Game Importer**: Android builds initialize `user://mods` and sync from `/storage/emulated/0/Android/data/com.nubyll.xianlu/files/mods` on startup (with `README_MODS.txt`), layering custom user `.toml` mods seamlessly over the built-in `core` mod.
 - Added **`Import .toml File`**, **`Paste Mod TOML`**, and **`Reload Mods`** buttons inside **Settings** with automatic syntax/schema validation and safe rollback on errors.
 
-### Tutorials & Dao Compendium
+### Tutorials, Movable Windows & Dao Compendium
+- **Movable Gameplay Windows & Clear Tutorial Layout**: Crafting, Cultivation, Architect, Context Menus, Inventory, Status Profile, World Atlas, Settings, Dao Compendium, Modals, and the Tutorial Banner can now be dragged anywhere by their top grip bar (mouse or touch). Opening Crafting/Menus during tutorials now automatically places them cleanly **below** and **above** the Tutorial Help banner (never hidden behind it), and the Tutorial Banner can also be minimized (`▾`).
+- **Step-by-Step Tutorial Fixes (Ch. 1–6) & Mobile Prompts**:
+  - Fixed Chapter 2 skipping straight from Step 1 to Step 3 (players now genuinely start with a blocked meridian to mend or Sutra to study at Step 2, meditate on the Spirit Vein `[7,8]` to reach peak Qi-Condensation bottleneck at Step 3, and Break Through at Step 4).
+  - Fixed Chapter 3–6 immediate step progression (harvesting, Overworld transitions, dismantling Chapter 4's clashing furnace, and Chapter 6 `[7]` Pure Soul Arts now advance steps immediately; Chapter 4 chambers align symmetrically) and added smart adjacent prop taps (`Harvest` / `Furniture`) in Touch HUD mode.
+  - Added platform-adaptive **Mobile / Touch Tutorial prompts** in both the Tutorial Academy and live HUD banner so phone players see **D-Pad**, **`Talk` / `Use` / `Get`**, **`☰ Menus`**, and tap instructions instead of desktop hotkeys.
 - **6-Chapter Tutorial Academy**: Accessible from the Title Screen (playable in any order with `[OK]` completion badges, **Safe Practice** lethal-mishap protection, animated map tile/HUD button pulses, and Chapter 1 continuation into the live sandbox world), including live side-by-side comparison chambers.
 - **Searchable Dao Compendium (`?` / `F1`)**: 7-tab encyclopedia with keyword filtering, worked examples, and keyboard/touch controls reference.
 

@@ -719,11 +719,14 @@ impl Simulation {
 
         if matches!(
             act,
-            AscensionPathAction::FormTelekineticBladeArray
+            AscensionPathAction::RefineSoulSense
+                | AscensionPathAction::FormTelekineticBladeArray
                 | AscensionPathAction::AstralNightProjection
                 | AscensionPathAction::CastIllusionDomain
         ) {
             crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_SOUL_ART_USED);
+        } else {
+            crate::tutorial::tick_tutorial(self.world_mut());
         }
         if record {
             self.push_replay(ReplayCommand::AscensionPath(act));

@@ -62,7 +62,8 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
             };
             let hint_line = game
                 .sim
-                .tutorial_hint()
+                .tutorial_state()
+                .hud_banner_for(ui.touch_mode)
                 .map_or_else(String::new, |h| format!("\n{h}"));
             format!(
                 "{}{sect_tag}{species_tag}   HP {hp}/{max}{gear}   Day {} ({}{weather_tag})   Turn {}   {biome}   seed {}",
@@ -225,7 +226,7 @@ pub fn refresh_inventory_cache(game: &mut Game, ui: &mut UiState, window: (f32, 
 
     let inv_width = inventory_width_for_window(window);
     let inv_row_h = inventory_row_height(ui);
-    let (x, y) = inventory_origin_for_rows_with(window, rows.len(), inv_width, inv_row_h);
+    let (x, y) = inventory_origin_for_ui(ui, window, rows.len(), inv_width, inv_row_h);
     let snapshot_rows = rows
         .into_iter()
         .map(|(label, item, is_header, name_slot)| {
