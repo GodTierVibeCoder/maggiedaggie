@@ -1,6 +1,7 @@
 # Playing Xianlu
 
-Double-click **xianlu.exe**, or the **Play Xianlu** shortcut in the project folder.
+Double-click **xianlu.exe** (Windows), **`./xianlu.x86_64`** (Linux / Steam Deck), **`Xianlu.app`** (macOS Desktop — Apple Silicon & Intel), or install **`xianlu-android-arm64-v0511.apk`** on Android.
+*(Note: `xianlu-macos-universal-*.zip` / `Xianlu.app` is strictly for **macOS Desktop computers**, not iPhone/iPad iOS — iOS blocks direct `.app` files in the Files app. Mobile play is currently on Android `.apk`.)*
 The window title shows the build (commit + date). Saves now live in persistent cross-version `user://saves/` storage across all platforms (older desktop `saves/*.json` files import automatically, and Android APKs upgrade in-place without wiping saves).
 
 ## Title Screen, Save Manager, Character Creation & Settings

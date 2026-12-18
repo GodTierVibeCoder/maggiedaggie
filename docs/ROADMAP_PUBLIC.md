@@ -28,6 +28,7 @@ Welcome! This roadmap shows what is **playable right now (`v0.5.11`)** alongside
   - **Configurable Continental Overworld & Interactive World Atlas (`Tab` / `Shift+M`)**: Choose `80×50`, `220×140`, or `300×180` across 6 climate macro-provinces; walk seamlessly off map borders; ride Mounts/Spirit-Skiffs or warp via Ancient Teleport Arrays; switch overlays & click to travel.
   - ***Dwarf Fortress*-Style World-History Weaver (`F7`) & `ItemHistory` Provenance**: Watch 150–1,000 years of dynamic eras, sect destructions, sword-scar canyons, and legendary artifact lineages unfold live before embarking, then visit those causal ruins on the map.
   - **Expanded Character & Family Designer**: Customize 18 portrait layers (including Left/Right Heterochromia), species, origins, Spirit Roots, Physiques, scenarios, and starting spouses/relatives/rivals/ancestral tablets in **Family & Clan**.
+- **Cross-Platform Builds (Windows, Linux/Steam Deck, macOS Desktop, Android)**: Native desktop builds + signed ARM64 Android APK. *(Note: `xianlu-macos-universal-*.zip` / `Xianlu.app` is for **macOS Desktop computers** only — iPhone/iPad iOS cannot run `.app` downloads directly from Files; mobile support is currently Android `.apk`.)*
 - **Deep Sect Politics, Imperial Court, Tianji Scrolls, Alternate Dao Paths & Social Simulation**:
   - 7-Tier Sect Career & 6 Peaks (`F6`), Mortal Emperor / Heavenly Court (`Shift+I` / `]`), Four Immortal Planes & Ten-Hall *Diyu*, *Tianji* Leaderboards (`Shift+L`) & Faction Sieges (`Shift+W`), 6 Non-Human/Unorthodox Playable Paths (`Shift+B` including *Ti Xiu*, Pure Soul & Parasitic *Xinmo*), `48×48` Pixel Art, Aimed Limbs & Prosthetics, Custom Dao Arts, Emergent Alchemy, *Benming Fabao*, Organ Grafting, Black-Market Auctions, 33 NPC Personalities with Obsession stalking, Nemesis hierarchies (`F8`), and open `.toml` modding (`MODDING.md`).
 
@@ -52,9 +53,30 @@ Welcome! This roadmap shows what is **playable right now (`v0.5.11`)** alongside
 - **Upgraded Character, Spirit Beast, Monster & Item Sprites**: Higher-detail shaded sprites across cultivators, bosses, Yao beasts, furniture, and relics, plus richer Overworld continent landmarks and province-unique wall/roof/water/terrain tilesets.
 - **Expanded Paperdoll, Mutation & Environmental VFX**: Additional robe, cloak, mask, severed/prosthetic limb, and bizarre Qi-mutation sprite layers alongside animated weather, Spirit-Qi swirls, and elemental tile surfaces.
 
-### In-Depth Pre-Embark World & History Creation
-- **Interactive *World Forge* Setup Screen**: Tune Spiritual-Qi abundance vs. Mage-Bane drought eras, catastrophe & demonic tide frequency, sect & mortal empire density, starting faction rivalries, and realm lethality before generating a continent.
-- **Province, Sect & History Rerolling**: Inspect and selectively reroll province layouts, climate biomes, sect peak placement, legendary artifact distribution, and historical eras while watching your starting family's lineage weave directly into recorded history.
+### Multi-Stage Character Creation Wizard, Strict Destiny Points & Karmic Flaws
+- **6-Screen Guided Character & World Creation Wizard**: Replace the single crowded creation menu with a clean, step-by-step flow across all screen sizes:
+  1. *Screen 1: Origin, Starting Scenario & Playable Species*
+  2. *Screen 2: Spirit Roots, Martial/Craft Aptitudes & Innate Physique*
+  3. *Screen 3: Destiny Boons, Karmic Flaws & Dice-Roll Initial Destinies*
+  4. *Screen 4: Paperdoll & `48×48` Portrait Studio*
+  5. *Screen 5: Family, Clan & Lineage Designer*
+  6. *Screen 6: Pre-Embark World Forge, Custom Sects & History Weaver*
+- **Strict Destiny Point Cap by Default + Opt-In Cheat Mode**: Move `Unbound Sandbox` into an explicit opt-in Cheat toggle (**OFF by default**) so you can no longer stack every top-tier gift for free—balancing peerless roots and physiques demands hard choices.
+- **Karmic Flaws & Dice-Reroll Initial Destinies**: Compensate for extra Destiny Points by taking real playable burdens (*Meridian Frost-Sickness*, *Shortened Lifespan*, *Missing Limb*, *Sworn Blood-Feud Nemesis*, *Heart-Demon Magnet*, *Yin-Poisoned Blood*, *Crippling Sect Debt*), paired with optional dice-rerolled Destiny cards inspired by classic cultivation sandboxes.
+- **Categorized Live Derived-Stat Readout**: Inspect live starting aptitudes organized clearly into **General & PersonaStats**, **Combat & Defense**, **Martial & Weapon Styles**, **Five-Element & Mutant Spirit Roots**, and **Jianghu Craft Specializations** before embarking.
+
+### In-Depth Pre-Embark World & History Creation (*World Forge*)
+- **Custom Sects at Year 0 or Scheduled Historical Intervals**: Design your own custom sects (name, Righteous/Demonic/Neutral alignment, home Climate Province, Peak specialty, founder patriarch, and signature manual/heirloom) and plant them at **Year 0** OR schedule them to rise at specific historical years/intervals (e.g., Year 150 or Year 300), watching the History Weaver elevate, split, corrupt, or topple them.
+- **Optional `'Survives Until Embark'` Fate & Year-0 Rivalries**: Toggle whether a custom sect is protected until Turn 1 or allowed to fall in simulated history—turning fallen creations into multi-floor **Causal Ruins** holding your founder's spirit tablet and lost heirloom art—plus link Year-0 blood-feuds, vassalage, and marriage alliances between custom and canon sects.
+- **Bigger Continents & Granular World-Density Sliders**: Scale up continent presets and independently tune **NPC Population & Street Crowd Density**, **Town/City & Sect Frequency**, **Ancient Ruin & Secret-Realm Frequency**, and **Wilderness Flora/Mineral Harvest Density**, plus selectively reroll provinces and history eras while weaving in your starting clan lineage.
+
+### Stateful Conversational Dialogue Revamp, Beggars' Sect (*Gaibang*) & Street Eavesdropping
+- **Branching Conversational Dialogue Window**: Overhaul one-line interactions into multi-turn NPC conversations (ask about local troubles/contracts, Jianghu rumors, sect politics, Dao insights, personal history, trade/bribes, courtship) where answers and hidden secrets shift dynamically with **Mood, Sanity, 33 Personality Traits, Favor, *Tianji* Fame/Infamy, Beauty/Mask Disguise, Time of Day, and hidden Yandere Obsession**.
+- **The Beggars' Sect (*Gaibang*) & 1–9 Knot Hemp Pouch Career**: Start as a street urchin or join the realm-spanning Beggars' Sect—climbing from 1-Knot to 9-Knot Pouch rank with **Street Begging** (alms, turf intelligence, karmic tests from disguised Old Monsters vs. arrogant young masters), **Filthy-Rags Overlook Stealth** (proud elders ignore you as beneath notice), **Dog-Beating Staff (*Dagou Bangfa*)**, and **Drunken Dragon Palm** arts.
+- **Active Street Eavesdropping & Bustling Crowd Intelligence**: Dedicated **Eavesdrop** option in crowded teahouses, markets, brothels, docks, and sect gates—turning denser NPC populations into a living rumor engine for secret realms, sect coups, blackmail dirt, and caravan ambush routes.
+
+### Expanded Handcrafted & Procedural Xianxia Lore & Terminology
+- **Deeper Ancient World Cosmology & Authentic Daoist/Wuxia Lexicon**: Expand handcrafted myths (the Sundered Heaven War, Primordial Eras, Fallen Immortals, regional folk tales, founding sutras) alongside richer procedural naming and chronicle prose (poetic manual/relic/era titles, realm bottleneck idioms, and regional storytelling) woven directly into the **Dao Compendium** and **Legends Encyclopedia**.
 
 ### Wacky Cultivation Chaos & Emergent Shenanigans
 - **Sentient Creations Gone Wild**: High-tier Sovereign Alchemy Pills that sprout tiny legs and bolt out of an unwatched cauldron across the map until netted; gossiping, jealous, or traitorous *Benming* Sword Spirits; and spatial Spirit Gourds & Painted Landscape Scrolls for sealing defeated rivals inside pocket dimensions.

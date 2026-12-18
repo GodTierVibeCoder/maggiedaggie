@@ -304,8 +304,8 @@ func _ready() -> void:
 			title_char_ui.open_family_demo()
 		elif screen_arg == "settings":
 			_open_settings()
-		elif screen_arg == "controls":
-			if compendium_tab_arg >= 0 or compendium_query_arg != "":
+		elif screen_arg == "controls" or screen_arg == "compendium":
+			if compendium_tab_arg >= 0 or compendium_query_arg != "" or screen_arg == "compendium":
 				status_ui.open_compendium(maxi(0, compendium_tab_arg), compendium_query_arg)
 			else:
 				status_ui.open_title_modal("controls")
@@ -313,7 +313,7 @@ func _ready() -> void:
 			_open_tutorial_academy(maxi(1, tut_chapter_arg))
 		elif screen_arg == "saves":
 			_open_save_manager()
-		elif screen_arg == "changelog":
+		elif screen_arg == "changelog" or screen_arg == "patchnotes":
 			status_ui.open_title_modal("changelog")
 
 
@@ -693,6 +693,17 @@ func _migrate_legacy_portable_saves(target_saves_dir: String) -> void:
 		OS.get_executable_path().get_base_dir().path_join("saves"),
 		mods_dir.get_base_dir().path_join("saves"),
 	]
+	var app_userdata_root: String = target_saves_dir.get_base_dir().get_base_dir()
+	if app_userdata_root != "" and DirAccess.dir_exists_absolute(app_userdata_root):
+		var root_dir := DirAccess.open(app_userdata_root)
+		if root_dir != null:
+			root_dir.list_dir_begin()
+			var sub_name: String = root_dir.get_next()
+			while sub_name != "":
+				if root_dir.current_is_dir() and sub_name.begins_with("Xianlu - build "):
+					candidates.append(app_userdata_root.path_join(sub_name).path_join("saves"))
+				sub_name = root_dir.get_next()
+			root_dir.list_dir_end()
 	for src_dir: String in candidates:
 		if src_dir == "" or src_dir.simplify_path() == target_saves_dir.simplify_path():
 			continue

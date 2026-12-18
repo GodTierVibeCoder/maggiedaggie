@@ -24,5 +24,6 @@ After every code change in `sim_core`, run:
 All tests must use fixed `ChaCha8Rng` seeds for 100% deterministic reproduction.
 
 ## Key Reference Docs
+- Codebase Rapid Lookup Index: @docs/CODEBASE_INDEX.md
 - Design Specification: @docs/DESIGN_SPEC.md
 - Milestone Roadmap: @docs/ACTION_ITEMS.md

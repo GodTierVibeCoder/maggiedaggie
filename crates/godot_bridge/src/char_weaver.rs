@@ -1,0 +1,807 @@
+use crate::{HistoryWeaverPreview, XianluSim, dict_bool, dict_i64, dict_str};
+use frontend::Frontend;
+use godot::prelude::*;
+use sim_core::components::Sex;
+use sim_core::content::{PhysiqueKind, PortraitSlot, REFERENCE_PALETTE};
+use sim_core::portrait::PortraitOverride;
+use sim_core::rng::SimRng;
+use sim_core::species::PlayableSpecies;
+use sim_core::{CharacterSpec, GridPos, Tile, WorldConfig, character_backgrounds};
+
+fn portrait_slot_label(slot: PortraitSlot) -> &'static str {
+    match slot {
+        PortraitSlot::Aura => "Qi Aura Backdrop",
+        PortraitSlot::Body => "Body & Shoulders",
+        PortraitSlot::Neck => "Collar & Robes",
+        PortraitSlot::HairBack => "Back Hair",
+        PortraitSlot::Ears => "Ears & Audio",
+        PortraitSlot::Face => "Face Contour",
+        PortraitSlot::FaceShade => "Cheekbone Shading",
+        PortraitSlot::Blush => "Blush & Freckles",
+        PortraitSlot::Mouth => "Mouth",
+        PortraitSlot::Nose => "Nose",
+        PortraitSlot::Sclera => "Sclera & Catchlight",
+        PortraitSlot::Eyes => "Irises (L/R)",
+        PortraitSlot::Lashes => "Eyelashes",
+        PortraitSlot::Brows => "Eyebrows",
+        PortraitSlot::Beard => "Facial Hair",
+        PortraitSlot::Mark => "Marks & Scars",
+        PortraitSlot::HairFront => "Front Hair",
+        PortraitSlot::Headwear => "Headwear & Veils",
+        PortraitSlot::Overlay => "Overlay",
+    }
+}
+
+fn spec_from_dict(spec: &Dictionary) -> CharacterSpec {
+    let name_s = dict_str(spec, "name");
+    let sex_s = dict_str(spec, "sex");
+    let sex = if sex_s.eq_ignore_ascii_case("female") {
+        Some(Sex::Female)
+    } else if sex_s.eq_ignore_ascii_case("male") {
+        Some(Sex::Male)
+    } else {
+        None
+    };
+    let age_val = dict_i64(spec, "age", 0);
+    let age = (age_val > 0).then_some(age_val as u32);
+    let root_s = dict_str(spec, "spirit_root");
+    let spirit_root = (!root_s.is_empty() && root_s != "random").then_some(root_s);
+    let traits_csv = dict_str(spec, "traits");
+    let traits: Vec<String> = traits_csv
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    let phys_s = dict_str(spec, "physique");
+    let physique = if phys_s.is_empty() || phys_s == "random" {
+        None
+    } else {
+        Some(phys_s)
+    };
+    let portrait_seed_val = dict_i64(spec, "portrait_seed", -1);
+    let portrait_seed = (portrait_seed_val >= 0).then_some(portrait_seed_val as u64);
+    let bg_s = dict_str(spec, "background");
+    let background = (!bg_s.is_empty()).then_some(bg_s);
+    let sp_s = dict_str(spec, "species");
+    let species = (!sp_s.is_empty()).then_some(PlayableSpecies::from_id(&sp_s));
+    let sc_s = dict_str(spec, "scenario");
+    let scenario = (!sc_s.is_empty()).then_some(sc_s);
+    let unbound_sandbox = dict_bool(spec, "unbound_sandbox", false);
+    let tutorial = spec.get("tutorial").and_then(|v| v.try_to::<bool>().ok());
+
+    let parts_csv = dict_str(spec, "portrait_parts");
+    let slot_parts: Vec<String> = if parts_csv.trim().is_empty() {
+        Vec::new()
+    } else {
+        parts_csv.split(',').map(|s| s.trim().to_string()).collect()
+    };
+    let color_opt = |key: &str| -> Option<u8> {
+        let v = dict_i64(spec, key, -1);
+        (v >= 0).then_some(v as u8)
+    };
+    let skin = color_opt("portrait_skin");
+    let hair = color_opt("portrait_hair");
+    let eyes = color_opt("portrait_eyes");
+    let eyes_right = color_opt("portrait_eyes_right");
+    let cloth = color_opt("portrait_cloth");
+    let portrait_override = if slot_parts.iter().all(|s| s.is_empty())
+        && skin.is_none()
+        && hair.is_none()
+        && eyes.is_none()
+        && eyes_right.is_none()
+        && cloth.is_none()
+    {
+        None
+    } else {
+        Some(PortraitOverride { slot_parts, skin, hair, eyes, eyes_right, cloth })
+    };
+
+    let clan_s = dict_str(spec, "clan_name");
+    let clan_name = (!clan_s.trim().is_empty()).then(|| clan_s.trim().to_string());
+    let mut custom_family = Vec::new();
+    if let Some(arr) = spec.get("custom_family").and_then(|v| v.try_to::<Array<Dictionary>>().ok()) {
+        for item in arr.iter_shared() {
+            let sex_m = if dict_str(&item, "sex").eq_ignore_ascii_case("male") {
+                sim_core::components::Sex::Male
+            } else {
+                sim_core::components::Sex::Female
+            };
+            let sr = dict_str(&item, "spirit_root");
+            let spirit_root_m = (!sr.trim().is_empty() && sr != "random").then(|| sr.trim().to_string());
+            custom_family.push(sim_core::CustomFamilyMemberSpec {
+                name: dict_str(&item, "name"),
+                sex: sex_m,
+                age: dict_i64(&item, "age", 20).clamp(12, 120) as u32,
+                relation: sim_core::CustomFamilyRelation::from_id(&dict_str(&item, "relation")),
+                spirit_root: spirit_root_m,
+                obsessive: dict_bool(&item, "obsessive", false),
+                placement: sim_core::FamilyStartPlacement::from_id(&dict_str(&item, "placement")),
+            });
+        }
+    }
+
+    let tut_ch = dict_i64(spec, "tutorial_chapter", 0);
+    let tutorial_chapter = (1..=6).contains(&tut_ch).then_some(tut_ch as u8);
+    let tutorial_safe_practice = spec.get("tutorial_safe_practice").and_then(|v| v.try_to::<bool>().ok());
+    CharacterSpec {
+        name: (!name_s.trim().is_empty()).then(|| name_s.trim().to_string()),
+        sex,
+        age,
+        spirit_root,
+        traits,
+        physique,
+        portrait_seed,
+        background,
+        species,
+        scenario,
+        portrait_override,
+        persona_override: None,
+        unbound_sandbox,
+        tutorial,
+        tutorial_chapter,
+        tutorial_safe_practice,
+        clan_name,
+        custom_family,
+    }
+}
+
+impl XianluSim {
+    pub(crate) fn character_options_impl(&self) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(pre) = self.preloaded.as_ref() else { return d };
+        let reg = &pre.content;
+
+        let mut bgs = Array::new();
+        for bg in character_backgrounds() {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(bg.id));
+            item.set("name", GString::from(bg.name));
+            item.set("description", GString::from(bg.description));
+            bgs.push(&item);
+        }
+        d.set("backgrounds", bgs);
+
+        let mut roots: Vec<_> = reg.spirit_roots.values().filter(|r| r.progress_percent > 0).collect();
+        roots.sort_by_key(|r| (r.progress_percent, r.id.as_str()));
+        let mut root_arr = Array::new();
+        for r in roots {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(r.id.as_str()));
+            item.set("name", GString::from(r.name.as_str()));
+            item.set("description", GString::from(r.description.as_str()));
+            item.set("progress_percent", r.progress_percent as i64);
+            let elems: Vec<&str> = r.elements.iter().map(|e| e.label()).collect();
+            item.set("elements", GString::from(elems.join(", ").as_str()));
+            root_arr.push(&item);
+        }
+        d.set("spirit_roots", root_arr);
+
+        let mut trait_arr = Array::new();
+        for t in reg.traits.values() {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(t.id.as_str()));
+            item.set("name", GString::from(t.name.as_str()));
+            item.set("description", GString::from(t.description.as_str()));
+            item.set("excludes", GString::from(t.excludes.join(",")));
+            trait_arr.push(&item);
+        }
+        d.set("traits", trait_arr);
+
+        let mut phys_arr = Array::new();
+        for p in reg.physiques.values() {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(p.id.as_str()));
+            item.set("name", GString::from(p.name.as_str()));
+            let kind_str = match p.kind {
+                PhysiqueKind::Physique => "physique",
+                PhysiqueKind::Bloodline => "bloodline",
+            };
+            item.set("kind", GString::from(kind_str));
+            item.set("badge", GString::from(p.badge.as_str()));
+            item.set("description", GString::from(p.description.as_str()));
+            phys_arr.push(&item);
+        }
+        d.set("physiques", phys_arr);
+
+        let mut scen_arr = Array::new();
+        for sc in sim_core::scenarios::sorted_scenarios(reg) {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(sc.id.as_str()));
+            item.set("name", GString::from(sc.name.as_str()));
+            item.set("difficulty", GString::from(sc.difficulty.as_str()));
+            item.set("description", GString::from(sc.description.as_str()));
+            item.set("destiny_points", sc.destiny_points as i64);
+            item.set("species", GString::from(sc.species.as_str()));
+            item.set(
+                "locked_species",
+                GString::from(if sc.locked_species { sc.species.as_str() } else { "" }),
+            );
+            item.set("tutorial", sc.tutorial_default);
+            scen_arr.push(&item);
+        }
+        d.set("scenarios", scen_arr);
+
+        let mut sp_arr = Array::new();
+        for sp in PlayableSpecies::ALL {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(sp.id()));
+            item.set("name", GString::from(sp.label()));
+            item.set("description", GString::from(sp.description()));
+            sp_arr.push(&item);
+        }
+        d.set("species", sp_arr);
+
+        let mut slots_arr = Array::new();
+        for slot in PortraitSlot::GENERATED {
+            let mut sdict = Dictionary::new();
+            sdict.set("slot", GString::from(portrait_slot_label(slot)));
+            let mut parts: Vec<_> = reg.portrait_parts.values().filter(|p| p.slot == slot).collect();
+            parts.sort_by_key(|p| p.id.as_str());
+            let mut parr = Array::new();
+            let mut auto_p = Dictionary::new();
+            auto_p.set("id", GString::from(""));
+            auto_p.set("name", GString::from("(Auto)"));
+            parr.push(&auto_p);
+            for p in parts {
+                let mut pd = Dictionary::new();
+                pd.set("id", GString::from(p.id.as_str()));
+                pd.set("name", GString::from(p.id.as_str()));
+                parr.push(&pd);
+            }
+            sdict.set("parts", parr);
+            slots_arr.push(&sdict);
+        }
+        d.set("portrait_slots", slots_arr);
+
+        let mut cc = Dictionary::new();
+        let mut swatches = Dictionary::new();
+        if let Some(style) = reg.portrait_style.as_ref() {
+            cc.set("skin", style.skin_tones.len() as i64);
+            cc.set("hair", style.hair_colors.len() as i64);
+            cc.set("eyes", style.eye_colors.len() as i64);
+            cc.set("cloth", style.cloth_colors.len() as i64);
+            let slot_col = |idx: u8| {
+                let c = style.palette.get(idx as usize).copied().unwrap_or(sim_core::content::Rgb8 { r: 200, g: 200, b: 200 });
+                Color::from_rgba8(c.r, c.g, c.b, 255)
+            };
+            let skin_sw: Vec<Color> = style.skin_tones.iter().map(|r| slot_col(r[0])).collect();
+            let hair_sw: Vec<Color> = style.hair_colors.iter().map(|r| slot_col(r[0])).collect();
+            let eye_sw: Vec<Color> = style.eye_colors.iter().map(|&idx| slot_col(idx)).collect();
+            let cloth_sw: Vec<Color> = style.cloth_colors.iter().map(|r| slot_col(r[0])).collect();
+            swatches.set("skin", PackedColorArray::from(skin_sw.as_slice()));
+            swatches.set("hair", PackedColorArray::from(hair_sw.as_slice()));
+            swatches.set("eyes", PackedColorArray::from(eye_sw.as_slice()));
+            swatches.set("cloth", PackedColorArray::from(cloth_sw.as_slice()));
+        }
+        d.set("color_counts", cc);
+        d.set("color_swatches", swatches);
+        let mut sizes_arr = Array::new();
+        for cs in [
+            sim_core::worldgen::ContinentSize::Compact,
+            sim_core::worldgen::ContinentSize::Continental,
+            sim_core::worldgen::ContinentSize::Grand,
+        ] {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(cs.id()));
+            item.set("label", GString::from(cs.label()));
+            let (sw, sh) = cs.dimensions();
+            item.set("width", sw as i64);
+            item.set("height", sh as i64);
+            sizes_arr.push(&item);
+        }
+        d.set("continent_sizes", sizes_arr);
+        d
+    }
+
+    pub(crate) fn evaluate_character_spec_impl(&self, spec: Dictionary) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(pre) = self.preloaded.as_ref() else { return d };
+        let reg = &pre.content;
+        let cspec = spec_from_dict(&spec);
+        let (spent, budget, breakdown) = sim_core::scenarios::compute_destiny_points(reg, &cspec);
+        let over_budget = !cspec.unbound_sandbox && spent > budget;
+        let (resolved_species, _) = sim_core::scenarios::resolve_species_and_template(reg, Some(&cspec));
+
+        d.set("spent", spent as i64);
+        d.set("budget", budget as i64);
+        d.set("remaining", (budget - spent) as i64);
+        d.set("over_budget", over_budget);
+        d.set("species", GString::from(resolved_species.id()));
+        let bd_str: Vec<String> = breakdown
+            .iter()
+            .map(|(k, v)| if *v >= 0 { format!("{k} +{v}") } else { format!("{k} {v}") })
+            .collect();
+        d.set("breakdown", GString::from(bd_str.join(", ").as_str()));
+
+        let world_seed = dict_i64(&spec, "seed", 1).max(1) as u64;
+        let portrait_seed = cspec.portrait_seed.unwrap_or(1);
+        let sex = cspec.sex.unwrap_or(Sex::Male);
+        let age = cspec.age.unwrap_or(19);
+        if let Some((size, rgba)) = sim_core::portrait::preview_custom_rgba(
+            reg,
+            world_seed,
+            portrait_seed,
+            sex,
+            age,
+            cspec.physique.as_deref(),
+            resolved_species,
+            cspec.portrait_override.as_ref(),
+        ) {
+            d.set("size", size as i64);
+            d.set("rgba", PackedByteArray::from(rgba.as_slice()));
+        }
+        let base_stats = sim_core::persona_stats::generate_persona_stats(
+            world_seed,
+            sim_core::components::StableId(1),
+            &cspec.traits,
+            cspec.physique.as_deref(),
+            resolved_species,
+        );
+        let pstats = sim_core::persona_stats::apply_character_override(
+            base_stats,
+            cspec.persona_override.as_ref(),
+            cspec.unbound_sandbox,
+        );
+        let beauty_lock = if cspec.unbound_sandbox { "Sandbox" } else { "Locked Early" };
+        let pline = format!(
+            "Beauty {:+} ({}) · Pres {} · Wit {} · Con {} · Will {} · Fort {} · San {}",
+            pstats.beauty, beauty_lock, pstats.presence, pstats.wit,
+            pstats.constitution, pstats.willpower, pstats.fortune, pstats.sanity
+        );
+        d.set("persona_line", GString::from(pline.as_str()));
+        d
+    }
+
+    pub(crate) fn preview_character_actor_impl(&self, spec: Dictionary) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(pre) = self.preloaded.as_ref() else { return d };
+        let reg = &pre.content;
+        let cspec = spec_from_dict(&spec);
+        let world_seed = dict_i64(&spec, "seed", 1).max(1) as u64;
+        let portrait_seed = cspec.portrait_seed.unwrap_or(1);
+        let sex = cspec.sex.unwrap_or(Sex::Male);
+        let age = cspec.age.unwrap_or(19);
+        let (resolved_species, template) = sim_core::scenarios::resolve_species_and_template(reg, Some(&cspec));
+        let sprite_key = reg
+            .creatures
+            .get(template)
+            .and_then(|c| c.sprite.as_deref())
+            .unwrap_or(match resolved_species {
+                PlayableSpecies::Human => "wanderer",
+                PlayableSpecies::SpiritBeast => "player_yao_beast",
+                PlayableSpecies::SwordSpirit => "player_sword_spirit",
+                PlayableSpecies::YinGhost => "player_jiangshi",
+                PlayableSpecies::PlantSpirit => "player_plant_spirit",
+                PlayableSpecies::BronzeAutomaton => "player_automaton",
+                PlayableSpecies::HeartDemon => "player_heart_demon",
+            });
+        let persona = sim_core::components::Persona { sex, age: age.max(1) };
+        let portrait = sim_core::portrait::build_custom_portrait(
+            reg,
+            world_seed,
+            portrait_seed,
+            persona,
+            resolved_species,
+            cspec.portrait_override.as_ref(),
+        );
+        let mut tags = Vec::new();
+        if let Some(p) = portrait {
+            tags.push(format!("cloth_ramp_{}", p.cloth % 7));
+            if resolved_species == PlayableSpecies::Human {
+                tags.push(format!("skin_ramp_{}", p.skin % 7));
+            }
+        }
+        if matches!(cspec.background.as_deref(), Some("fallen_clan" | "imperial_guard" | "wanderer" | "river_wanderer"))
+            || resolved_species == PlayableSpecies::Human
+        {
+            tags.push("wep_sword".to_string());
+        }
+        let Some((w, h, idx_rgba)) = pre.sprites.index_rgba(sprite_key, &tags) else {
+            return d;
+        };
+        let Some(ref_pal) = reg.palettes.get(REFERENCE_PALETTE) else {
+            return d;
+        };
+        let mut out_rgba = vec![0u8; (w * h * 4) as usize];
+        for (i, ch) in idx_rgba.as_chunks::<4>().0.iter().enumerate() {
+            if ch[3] == 0 {
+                continue;
+            }
+            let slot = (ch[0] as usize).min(ref_pal.colors.len().saturating_sub(1));
+            let c = ref_pal.colors[slot];
+            let k = i * 4;
+            out_rgba[k] = c.r;
+            out_rgba[k + 1] = c.g;
+            out_rgba[k + 2] = c.b;
+            out_rgba[k + 3] = 255;
+        }
+        d.set("width", w as i64);
+        d.set("height", h as i64);
+        d.set("rgba", PackedByteArray::from(out_rgba.as_slice()));
+        d
+    }
+
+    pub(crate) fn player_portrait_rgba_impl(&mut self) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(fe) = self.fe.as_mut() else { return d };
+        let Some(p) = fe.game.sim.player() else { return d };
+        let Some(img) = fe.game.sim.portrait_image(p) else { return d };
+        let Some(style) = fe.game.sim.content().portrait_style.as_ref() else { return d };
+        let rgba = img.to_rgba(&style.palette);
+        d.set("size", img.size as i64);
+        d.set("rgba", PackedByteArray::from(rgba.as_slice()));
+        d
+    }
+
+    pub(crate) fn minimap_rgba_impl(&mut self) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(fe) = self.fe.as_mut() else { return d };
+        let views = fe.game.sim.entity_views();
+        let sim = &fe.game.sim;
+        let map = sim.tile_map();
+        let (w, h) = (map.width(), map.height());
+        let in_ow = sim.in_overworld_map();
+        let ow_grid = in_ow.then(|| &sim.world_state().grid);
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let pos = GridPos::new(x, y);
+                let idx = ((y * w + x) * 4) as usize;
+                let c: [u8; 4] = if !sim.is_explored(pos) {
+                    [10, 13, 20, 220]
+                } else if let Some(grid) = ow_grid {
+                    match grid.get(x, y).tile_code() {
+                        13 | 14 => [40, 108, 128, 255],
+                        16 | 17 => [110, 120, 138, 255],
+                        19 => [156, 128, 84, 255],
+                        _ => [46, 86, 64, 255],
+                    }
+                } else {
+                    match map.get(pos) {
+                        Tile::Wall => [72, 82, 98, 255],
+                        Tile::Window => [138, 178, 198, 255],
+                        Tile::StairsDown => [212, 168, 72, 255],
+                        Tile::StairsUp => [116, 212, 192, 255],
+                        Tile::PavedRoad => [64, 68, 76, 255],
+                        Tile::WoodFloor => [88, 62, 42, 255],
+                        Tile::JadeFloor => [52, 108, 92, 255],
+                        Tile::Bridge => [148, 114, 72, 255],
+                        Tile::CanalWater => [44, 112, 134, 255],
+                        Tile::SwiftRiver => [54, 146, 182, 255],
+                        Tile::HotSpring => [112, 198, 192, 255],
+                        Tile::Floor => [28, 36, 48, 255],
+                    }
+                };
+                rgba[idx..idx + 4].copy_from_slice(&c);
+            }
+        }
+        for v in &views {
+            if v.dead || (!v.visible && !v.is_player) {
+                continue;
+            }
+            if v.pos.x < 0 || v.pos.x >= w || v.pos.y < 0 || v.pos.y >= h {
+                continue;
+            }
+            let color: Option<[u8; 4]> = if v.is_player {
+                Some([127, 232, 240, 255])
+            } else if v.is_creature && v.hostile {
+                Some([224, 92, 84, 255])
+            } else if v.is_creature {
+                Some([238, 198, 92, 255])
+            } else {
+                None
+            };
+            if let Some(col) = color {
+                let rad = if v.is_player { 1 } else { 0 };
+                for dy in -rad..=rad {
+                    for dx in -rad..=rad {
+                        let px = v.pos.x + dx;
+                        let py = v.pos.y + dy;
+                        if px >= 0 && px < w && py >= 0 && py < h {
+                            let idx = ((py * w + px) * 4) as usize;
+                            rgba[idx..idx + 4].copy_from_slice(&col);
+                        }
+                    }
+                }
+            }
+        }
+        d.set("width", w as i64);
+        d.set("height", h as i64);
+        d.set("rgba", PackedByteArray::from(rgba.as_slice()));
+        d
+    }
+
+    pub(crate) fn roll_random_name_impl(&self, seed: i64) -> GString {
+        let Some(pre) = self.preloaded.as_ref() else { return GString::from("Lin Wei") };
+        let Some(pool) = pre.content.name_pools.get("jianghu_person") else {
+            return GString::from("Lin Wei");
+        };
+        let mut rng = SimRng::derive(seed as u64, 0x4E41_4D45);
+        GString::from(sim_core::names::generate(pool, &mut rng).as_str())
+    }
+
+    pub(crate) fn preview_character_portrait_impl(&self, world_seed: i64, portrait_seed: i64, sex: GString, age: i32, physique: GString) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(pre) = self.preloaded.as_ref() else { return d };
+        let sex_val = if sex.to_string().eq_ignore_ascii_case("female") { Sex::Female } else { Sex::Male };
+        let phys_s = physique.to_string();
+        let phys_opt = (!phys_s.is_empty() && phys_s != "none").then_some(phys_s.as_str());
+        if let Some((size, rgba)) = sim_core::portrait::preview_rgba(
+            &pre.content,
+            world_seed as u64,
+            portrait_seed as u64,
+            sex_val,
+            age.max(1) as u32,
+            phys_opt,
+        ) {
+            d.set("size", size as i64);
+            d.set("rgba", PackedByteArray::from(rgba.as_slice()));
+        }
+        d
+    }
+
+    pub(crate) fn start_custom_game_impl(&mut self, mods_dir: GString, spec: Dictionary) -> GString {
+        let mods_str = mods_dir.to_string();
+        if let Err(e) = self.ensure_preloaded(&mods_str) {
+            return GString::from(e.as_str());
+        }
+        let pre = self.preloaded.as_ref().expect("preloaded");
+
+        let seed = dict_i64(&spec, "seed", 1) as u64;
+        let biome_s = dict_str(&spec, "biome");
+        let biome = (!biome_s.is_empty()).then_some(biome_s);
+        let permadeath = dict_bool(&spec, "permadeath", false);
+        let sect_mode = dict_bool(&spec, "sect_mode", false);
+        let load_quicksave = dict_bool(&spec, "load_quicksave", false);
+        let continent_size = sim_core::worldgen::ContinentSize::from_id(&dict_str(&spec, "continent_size"));
+        let history_years = dict_i64(&spec, "history_years", 400).clamp(0, 1000) as u32;
+
+        let custom_char = if load_quicksave {
+            None
+        } else {
+            let cspec = spec_from_dict(&spec);
+            if !cspec.unbound_sandbox {
+                let (spent, budget, _) = sim_core::scenarios::compute_destiny_points(&pre.content, &cspec);
+                if spent > budget {
+                    let msg = format!(
+                        "Destiny points exceeded ({spent}/{budget}). Lower perks or enable Unbound Sandbox."
+                    );
+                    return GString::from(msg.as_str());
+                }
+            }
+            Some(cspec)
+        };
+
+        let config = WorldConfig {
+            seed,
+            biome,
+            protagonist: "wanderer".to_string(),
+            sect_mode,
+            character: custom_char,
+            continent_size,
+            history_years,
+        };
+        let save_path = self.resolved_save_path(&mods_str);
+        match Frontend::from_preloaded(
+            pre.content.clone(),
+            pre.mod_report.clone(),
+            pre.sprites.clone(),
+            save_path,
+            config,
+            permadeath,
+            load_quicksave,
+            false,
+        ) {
+            Ok(mut fe) => {
+                fe.ui.vi_keys = self.vi_keys_override;
+                fe.set_touch_options(self.touch_mode_override, self.touch_tap_mode_override);
+                fe.set_explore_stop_prefs(self.stop_explore_harvest_override, self.stop_explore_npc_override);
+                fe.game.autosave_enabled = true;
+                self.fe = Some(fe);
+                GString::new()
+            }
+            Err(e) => GString::from(e.as_str()),
+        }
+    }
+
+    /// Configure and start a session. Returns "" on success, or an error string.
+    pub(crate) fn configure_impl(
+        &mut self,
+        mods_dir: GString,
+        seed: i64,
+        biome: GString,
+        permadeath: bool,
+        load_quicksave: bool,
+        open_profile: bool,
+    ) -> GString {
+        let mods_str = mods_dir.to_string();
+        if let Err(e) = self.ensure_preloaded(&mods_str) {
+            return GString::from(e.as_str());
+        }
+        let pre = self.preloaded.as_ref().expect("preloaded");
+        let biome_str = biome.to_string();
+        let biome_override = (!biome_str.is_empty()).then_some(biome_str);
+        let config = WorldConfig { seed: seed as u64, biome: biome_override, ..Default::default() };
+        let save_path = self.resolved_save_path(&mods_str);
+        match Frontend::from_preloaded(
+            pre.content.clone(),
+            pre.mod_report.clone(),
+            pre.sprites.clone(),
+            save_path,
+            config,
+            permadeath,
+            load_quicksave,
+            open_profile,
+        ) {
+            Ok(mut fe) => {
+                fe.ui.vi_keys = self.vi_keys_override;
+                fe.set_touch_options(self.touch_mode_override, self.touch_tap_mode_override);
+                fe.set_explore_stop_prefs(self.stop_explore_harvest_override, self.stop_explore_npc_override);
+                fe.game.autosave_enabled = true;
+                self.fe = Some(fe);
+                GString::new()
+            }
+            Err(e) => GString::from(e.as_str()),
+        }
+    }
+    pub(crate) fn weaver_reset_impl(&mut self, seed: i64, continent_size: GString, target_years: i32) -> Dictionary {
+        let Some(pre) = self.preloaded.as_ref() else { return Dictionary::new() };
+        let wseed = seed.max(1) as u64;
+        let csize = sim_core::worldgen::ContinentSize::from_id(&continent_size.to_string());
+        let tgt = target_years.clamp(50, 1000) as u32;
+        let (grid, sites) = sim_core::worldgen::generate_world_map_sized(
+            wseed,
+            "Willow Ford",
+            sim_core::world_sim::SiteKind::Village,
+            "willow_ford",
+            "river_village",
+            Some("misty_bamboo_forest".to_string()),
+            &pre.content,
+            csize,
+        );
+        let ledger = sim_core::world_history::WorldHistoryLedger::new(wseed, tgt);
+        self.weaver = Some(HistoryWeaverPreview { seed: wseed, grid, sites, ledger });
+        self.weaver_snapshot_dict()
+    }
+
+    pub(crate) fn weaver_step_impl(&mut self, delta_years: i32) -> Dictionary {
+        let Some(pre) = self.preloaded.as_ref() else { return Dictionary::new() };
+        if self.weaver.is_none() {
+            return self.weaver_reset_impl(42, GString::from("continental"), 400);
+        }
+        if let Some(wv) = self.weaver.as_mut() {
+            let rem = wv.ledger.target_years.saturating_sub(wv.ledger.current_year);
+            let step = (delta_years.max(0) as u32).min(rem);
+            if step > 0 {
+                wv.ledger.step_years(&pre.content, &mut wv.grid, &mut wv.sites, step);
+            }
+        }
+        self.weaver_snapshot_dict()
+    }
+
+    pub(crate) fn weaver_encyclopedia_impl(&self, category: i32) -> PackedStringArray {
+        let mut out = PackedStringArray::new();
+        let Some(wv) = self.weaver.as_ref() else { return out };
+        if category == 5 {
+            out.push(&format!(
+                "Geography, Climate Provinces & Generated Settlements ({}x{} Continent, {} Sites):",
+                wv.grid.width(),
+                wv.grid.height(),
+                wv.sites.len()
+            ));
+            for prov in sim_core::worldgen::ClimateProvince::ALL {
+                let cnt = wv
+                    .sites
+                    .iter()
+                    .filter(|s| wv.grid.province_at(s.x, s.y) == prov)
+                    .count();
+                out.push(&format!("  {} — {} site(s) · {}", prov.name(), cnt, prov.weather_hazard_note()));
+            }
+            out.push("");
+            out.push("Discovered Settlements, Sects & Ruins:");
+            let mut sorted_sites: Vec<&sim_core::world_sim::OverworldSite> = wv.sites.iter().collect();
+            sorted_sites.sort_by_key(|s| (s.id, s.x, s.y));
+            for s in sorted_sites.into_iter().take(24) {
+                let prov = wv.grid.province_at(s.x, s.y);
+                out.push(&format!(
+                    "  [{},{}] {} — {:?} ({} · Faction: {})",
+                    s.x,
+                    s.y,
+                    s.name,
+                    s.kind,
+                    prov.name(),
+                    s.faction
+                ));
+            }
+            return out;
+        }
+        for (line, _) in wv.ledger.encyclopedia_lines(category.max(0) as usize) {
+            out.push(&line);
+        }
+        out
+    }
+
+    pub(crate) fn weaver_snapshot_dict(&self) -> Dictionary {
+        use sim_core::worldgen::OverworldTerrain;
+        use sim_core::world_sim::SiteKind;
+        let mut d = Dictionary::new();
+        let Some(wv) = self.weaver.as_ref() else { return d };
+        let (w, h) = (wv.grid.width(), wv.grid.height());
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let t = wv.grid.get(x, y);
+                let pcol = wv.grid.province_at(x, y).atlas_rgba();
+                let col = match t {
+                    OverworldTerrain::DeepWater => [24u8, 68, 114],
+                    OverworldTerrain::River => [52, 124, 178],
+                    OverworldTerrain::Road => [198, 168, 108],
+                    OverworldTerrain::SpiritValley => [78, 218, 192],
+                    OverworldTerrain::SnowPeaks => [226, 236, 246],
+                    OverworldTerrain::HighPeaks => [146, 152, 162],
+                    OverworldTerrain::Hills => [((pcol[0] as u16 + 116) / 2) as u8, ((pcol[1] as u16 + 112) / 2) as u8, ((pcol[2] as u16 + 96) / 2) as u8],
+                    OverworldTerrain::BambooForest => [(pcol[0] as f32 * 0.65) as u8, ((pcol[1] as u16 + 128) / 2) as u8, (pcol[2] as f32 * 0.72) as u8],
+                    OverworldTerrain::SpiritMarsh => [(pcol[0] as f32 * 0.72) as u8, ((pcol[1] as u16 + 98) / 2) as u8, ((pcol[2] as u16 + 124) / 2) as u8],
+                    OverworldTerrain::Plains => [pcol[0], pcol[1], pcol[2]],
+                };
+                let k = ((y * w + x) * 4) as usize;
+                rgba[k] = col[0];
+                rgba[k + 1] = col[1];
+                rgba[k + 2] = col[2];
+                rgba[k + 3] = 255;
+            }
+        }
+        let mut paint_sq = |mx: i32, my: i32, rad: i32, c: [u8; 3]| {
+            for dy in -rad..=rad {
+                for dx in -rad..=rad {
+                    let (nx, ny) = (mx + dx, my + dy);
+                    if (0..w).contains(&nx) && (0..h).contains(&ny) {
+                        let k = ((ny * w + nx) * 4) as usize;
+                        rgba[k] = c[0];
+                        rgba[k + 1] = c[1];
+                        rgba[k + 2] = c[2];
+                        rgba[k + 3] = 255;
+                    }
+                }
+            }
+        };
+        for s in &wv.sites {
+            let tag = s.procedural_tag.as_deref().unwrap_or("");
+            let c = if tag.starts_with("causal_ruin:") {
+                [238, 68, 76]
+            } else if tag.starts_with("sword_scar_canyon:") || tag.starts_with("thunder_crater:") {
+                [216, 134, 255]
+            } else if tag == "provincial_teleport_array" {
+                [255, 224, 96]
+            } else {
+                match s.kind {
+                    SiteKind::Village | SiteKind::MarketTown => [244, 208, 120],
+                    SiteKind::Sect => [116, 204, 248],
+                    _ => [164, 224, 152],
+                }
+            };
+            paint_sq(s.x, s.y, if tag.starts_with("causal_ruin:") || tag.starts_with("sword_scar") { 2 } else { 1 }, c);
+        }
+
+        let mut events = PackedStringArray::new();
+        for (yr, ev) in wv.ledger.timeline.iter().rev().take(12) {
+            events.push(&format!("[Yr {yr}] {ev}"));
+        }
+        d.set("seed", wv.seed as i64);
+        d.set("current_year", wv.ledger.current_year as i64);
+        d.set("target_years", wv.ledger.target_years as i64);
+        d.set("era_name", GString::from(wv.ledger.active_era_name()));
+        d.set("era_theme", GString::from(wv.ledger.active_era_theme()));
+        d.set("width", w as i64);
+        d.set("height", h as i64);
+        d.set("rgba", PackedByteArray::from(rgba.as_slice()));
+        d.set("recent_events", events);
+        d.set("figures_count", wv.ledger.figures.len() as i64);
+        d.set("conflicts_count", wv.ledger.conflicts.len() as i64);
+        d.set("fallen_count", wv.ledger.fallen_sects.len() as i64);
+        d.set("relics_count", wv.ledger.relics.len() as i64);
+        d.set("finished", wv.ledger.current_year >= wv.ledger.target_years);
+        d
+    }
+}

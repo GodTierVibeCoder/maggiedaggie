@@ -7,7 +7,12 @@ roguelike inspired by Caves of Qud, Dwarf Fortress, and Elin.
 QUICKSTART
 ----------
 1. Launch `xianlu.exe` (Windows), `./xianlu.x86_64` (Linux / Steam Deck),
-   `Xianlu.app` (macOS), or install the Android APK.
+   `Xianlu.app` (macOS Desktop — MacBook / iMac / Mac mini), or install
+   the Android `.apk` (Android phones & tablets).
+   Note: `xianlu-macos-universal-*.zip` (`Xianlu.app`) is for macOS Desktop
+   computers only — iPhone/iPad (iOS) blocks direct `.app` installs from
+   the Files app (appearing as a white grid icon). Mobile play is currently
+   supported on Android (`.apk`).
 2. Choose "Tutorials — 6-Chapter Academy" for guided hands-on lessons,
    "New Journey — Character Creation" for a solo run, or "Found a Sect"
    for Colony Focus Mode.

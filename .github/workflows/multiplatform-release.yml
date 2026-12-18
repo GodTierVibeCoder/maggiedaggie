@@ -184,10 +184,11 @@ jobs:
           curl -fsSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
           unzip -q -j templates.tpz "templates/*" -d "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/release.keystore
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > /tmp/release.keystore
             SIGN_KS="/tmp/release.keystore"
             SIGN_USER="${ANDROID_KEYSTORE_USER:-xianlukey}"
             SIGN_PASS="${ANDROID_KEYSTORE_PASS:-android}"
+            keytool -list -keystore "$SIGN_KS" -storepass "$SIGN_PASS" -alias "$SIGN_USER" >/dev/null
             echo "Using permanent release signing keystore ($SIGN_USER) so Android updates preserve user://saves."
           else
             keytool -genkey -v -keystore /tmp/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"

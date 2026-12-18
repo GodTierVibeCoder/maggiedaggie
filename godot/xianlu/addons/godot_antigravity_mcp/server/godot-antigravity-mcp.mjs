@@ -539,7 +539,7 @@ function httpFallbackRequest(httpMethod, route, body = null, timeoutMs = BRIDGE_
 }
 
 async function bridgeCall(rpcMethod, params = {}, legacyHttp = null, timeoutMs = BRIDGE_TIMEOUT_MS) {
-  const wsReady = await bridgeClient.ensureConnected(400);
+  const wsReady = await bridgeClient.ensureConnected(2000);
   if (wsReady) {
     const res = await bridgeClient.rpc(rpcMethod, params, timeoutMs);
     if (res.reachable) return res;

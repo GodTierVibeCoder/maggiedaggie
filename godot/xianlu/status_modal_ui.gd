@@ -1,7 +1,12 @@
 extends Control
 ## Sleek Floating Jade-Lacquer Gameplay HUD, pooled context menu, inventory, 6-tab Elin Status Window, end screen & modals.
 
+const SaveManagerUi = preload("res://save_manager_ui.gd")
+const AtlasCompendiumUi = preload("res://atlas_compendium_ui.gd")
+
 var sim: XianluSim
+var save_mgr_ctrl
+var atlas_comp_ctrl
 
 var top_panel: PanelContainer
 var hud_portrait_frame: PanelContainer
@@ -127,22 +132,6 @@ var last_modal_title := ""
 var title_modal_kind := ""
 
 var world_atlas_panel: PanelContainer
-var world_atlas_title: Label
-var world_atlas_close_btn: Button
-var world_atlas_tab_btns: Array[Button] = []
-var world_atlas_zoom_btns: Array[Button] = []
-var world_atlas_scroll: ScrollContainer
-var world_atlas_tex: TextureRect
-var _world_atlas_cache := []
-var world_atlas_info_lbl: Label
-var world_atlas_footer_lbl: Label
-var world_atlas_arrays_box: VBoxContainer
-var world_atlas_overlay_mode := 0
-var world_atlas_zoom := 1
-var _world_atlas_w := 220
-var _world_atlas_h := 140
-var _world_atlas_btns_list: Array[Button] = []
-
 var tutorial_banner_panel: PanelContainer
 var tut_drag_hdr: HBoxContainer
 var tut_hdr_lbl: Label
@@ -163,32 +152,11 @@ var _pulsed_hud_action := ""
 var _pulse_time := 0.0
 
 var compendium_panel: PanelContainer
-var compendium_title_lbl: Label
 var compendium_search: LineEdit
-var compendium_clear_btn: Button
-var compendium_close_btn: Button
-var compendium_tab_btns: Array[Button] = []
-var compendium_rich: RichTextLabel
-var compendium_footer_lbl: Label
-var compendium_category := 0
-
 var save_mgr_panel: PanelContainer
-var save_mgr_title_lbl: Label
-var save_mgr_close_btn: Button
-var save_mgr_dir_lbl: Label
-var save_mgr_status_lbl: Label
-var save_mgr_label_row: HBoxContainer
-var save_mgr_label_edit: LineEdit
-var save_mgr_quicksave_btn: Button
-var save_mgr_new_locked_btn: Button
-var save_mgr_new_slot_btn: Button
-var save_mgr_import_btn: Button
-var save_mgr_list_vbox: VBoxContainer
-var save_mgr_card_panels: Array[PanelContainer] = []
-var save_mgr_card_btns: Array[Dictionary] = []
-var save_mgr_card_lbls: Array[Dictionary] = []
-var save_mgr_mods_dir := ""
-var save_mgr_is_playing := false
+var _last_menu_key := ""
+var _last_inv_key := ""
+var _last_modal_key := ""
 
 var _theme
 var _callbacks := {}
@@ -832,9 +800,12 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	modal_footer = theme.make_label(13)
 	mvbox.add_child(modal_footer)
 
-	_build_world_atlas_modal(theme)
-	_build_compendium_modal(theme)
-	_build_save_manager_modal(theme)
+	atlas_comp_ctrl = AtlasCompendiumUi.new()
+	world_atlas_panel = atlas_comp_ctrl.build_world_atlas(self, theme)
+	compendium_panel = atlas_comp_ctrl.build_compendium(self, theme)
+	compendium_search = atlas_comp_ctrl.compendium_search
+	save_mgr_ctrl = SaveManagerUi.new()
+	save_mgr_panel = save_mgr_ctrl.build(self, theme)
 
 
 func _safe_margins(vp: Vector2) -> Dictionary:
@@ -854,6 +825,9 @@ func _safe_margins(vp: Vector2) -> Dictionary:
 
 
 func configure_mobile_ui(p_touch_hud: bool, p_hide_keys: bool, p_collapsed_pref: bool, p_show_toolbar: bool, expand_now := false) -> void:
+	_last_menu_key = ""
+	_last_inv_key = ""
+	_last_modal_key = ""
 	var prev_touch := touch_hud_active
 	var prev_coll_pref := _drawer_collapsed_pref
 	touch_hud_active = p_touch_hud
@@ -868,6 +842,9 @@ func configure_mobile_ui(p_touch_hud: bool, p_hide_keys: bool, p_collapsed_pref:
 
 
 func configure_hud_prefs(p_dpad_scale: float, p_dpad_opacity: float, p_dpad_side: int, p_hud_opacity: float, p_show_minimap: bool, p_log_height_mode: int, p_hotbar_scale := 1.0) -> void:
+	_last_menu_key = ""
+	_last_inv_key = ""
+	_last_modal_key = ""
 	touch_dpad_scale = clampf(p_dpad_scale, 0.60, 1.60)
 	touch_dpad_opacity = clampf(p_dpad_opacity, 0.35, 1.0)
 	touch_dpad_side = clampi(p_dpad_side, 0, 1)
@@ -1240,6 +1217,9 @@ func close_modal(screen_playing: bool) -> void:
 
 
 func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, dim_col: Color) -> void:
+	_last_menu_key = ""
+	_last_inv_key = ""
+	_last_modal_key = ""
 	hud_name_lbl.add_theme_font_size_override("font_size", _theme.scaled_font(14))
 	hud_realm_lbl.add_theme_font_size_override("font_size", _theme.scaled_font(12))
 	help_label.add_theme_font_size_override("font_size", _theme.scaled_font(11))
@@ -1453,7 +1433,11 @@ func refresh_gameplay(vp: Vector2) -> void:
 	_refresh_inventory(vp, bg_col, hi_col)
 	_refresh_profile(bg_col, panel_col, text_col, hi_col, dim_col)
 	_refresh_end_screen(bg_col, text_col, dim_col)
-	display_modal_dict(_parse_json_dict(sim.modal_panel_json()))
+	var modal_raw: String = sim.modal_panel_json()
+	var m_key := "%s|%s|%s" % [modal_raw, str(bg_col), str(hi_col)]
+	if m_key != _last_modal_key:
+		_last_modal_key = m_key
+		display_modal_dict(_parse_json_dict(modal_raw))
 	_refresh_tutorial_banner(bg_col, panel_col, hi_col, text_col, dim_col)
 
 	_last_pending_tap = {
@@ -1478,7 +1462,13 @@ func refresh_gameplay(vp: Vector2) -> void:
 
 
 func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Color) -> void:
-	var m: Dictionary = _parse_json_dict(sim.menu_json())
+	var menu_raw: String = sim.menu_json()
+	var hi_col_menu: Color = _theme.role("ui_highlight")
+	var cache_key := "%s|%s|%s|%s" % [menu_raw, str(bg_col), str(panel_col), str(hi_col_menu)]
+	if cache_key == _last_menu_key:
+		return
+	_last_menu_key = cache_key
+	var m: Dictionary = _parse_json_dict(menu_raw)
 	if not bool(m.get("active", false)):
 		menu_panel.visible = false
 		if menu_drag_bar != null:
@@ -1491,7 +1481,6 @@ func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Co
 	menu_panel.visible = true
 	menu_panel.position = Vector2(float(m.x), float(m.y))
 	menu_panel.custom_minimum_size = Vector2(float(m.width), 0)
-	var hi_col_menu: Color = _theme.role("ui_highlight")
 	_theme.set_panel_bg(menu_panel, bg_col, hi_col_menu)
 	if menu_drag_bar != null:
 		menu_drag_bar.visible = true
@@ -1560,7 +1549,12 @@ func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Co
 
 
 func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
-	var inv: Dictionary = _parse_json_dict(sim.inventory_panel_json(vp.x, vp.y))
+	var inv_raw: String = sim.inventory_panel_json(vp.x, vp.y)
+	var cache_key := "%s|%s|%s" % [inv_raw, str(bg_col), str(hi_col)]
+	if cache_key == _last_inv_key:
+		return
+	_last_inv_key = cache_key
+	var inv: Dictionary = _parse_json_dict(inv_raw)
 	if not bool(inv.get("active", false)):
 		inv_panel.visible = false
 		if inv_drag_bar != null:
@@ -1799,185 +1793,9 @@ func display_modal_dict(m: Dictionary) -> void:
 	modal_footer.add_theme_color_override("font_color", dim_col)
 
 
-func _build_world_atlas_modal(theme) -> void:
-	world_atlas_panel = theme.make_panel(12, true)
-	world_atlas_panel.visible = false
-	world_atlas_panel.anchor_left = 0.04
-	world_atlas_panel.anchor_right = 0.96
-	world_atlas_panel.anchor_top = 0.06
-	world_atlas_panel.anchor_bottom = 0.94
-	add_child(world_atlas_panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 6)
-	world_atlas_panel.add_child(vbox)
-
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 6)
-	_bind_panel_drag(hdr, world_atlas_panel, "world_atlas")
-	vbox.add_child(hdr)
-	world_atlas_title = theme.make_label(20)
-	world_atlas_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(world_atlas_title)
-
-	var tabs := ["Terrain & Provinces", "Faction Territory", "Spirit-Vein Density", "Landmarks & Fog"]
-	for i in tabs.size():
-		var tidx := i
-		var b: Button = theme.make_button(tabs[i], 12, i == 0)
-		b.focus_mode = Control.FOCUS_NONE
-		b.pressed.connect(func() -> void:
-			world_atlas_overlay_mode = tidx
-			_refresh_world_atlas_modal(world_atlas_title.text)
-		)
-		hdr.add_child(b)
-		world_atlas_tab_btns.append(b)
-
-	for zi in [1, 2, 3]:
-		var zval: int = zi
-		var zb: Button = theme.make_button("%dx" % zval, 12, zval == 1)
-		zb.focus_mode = Control.FOCUS_NONE
-		zb.pressed.connect(func() -> void:
-			world_atlas_zoom = zval
-			_refresh_world_atlas_modal(world_atlas_title.text)
-		)
-		hdr.add_child(zb)
-		world_atlas_zoom_btns.append(zb)
-
-	world_atlas_close_btn = theme.make_button("Close (Esc)", 12, false)
-	world_atlas_close_btn.focus_mode = Control.FOCUS_NONE
-	world_atlas_close_btn.pressed.connect(func() -> void:
-		if sim != null:
-			sim.trigger_ui_action("world_atlas")
-	)
-	hdr.add_child(world_atlas_close_btn)
-
-	var body := HBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 10)
-	vbox.add_child(body)
-
-	world_atlas_scroll = ScrollContainer.new()
-	world_atlas_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	world_atlas_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(world_atlas_scroll)
-
-	world_atlas_tex = TextureRect.new()
-	world_atlas_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	world_atlas_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
-	world_atlas_tex.mouse_filter = Control.MOUSE_FILTER_STOP
-	world_atlas_tex.gui_input.connect(_on_world_atlas_input)
-	world_atlas_scroll.add_child(world_atlas_tex)
-
-	var side := VBoxContainer.new()
-	side.custom_minimum_size = Vector2(270, 0)
-	side.add_theme_constant_override("separation", 6)
-	body.add_child(side)
-
-	world_atlas_info_lbl = theme.make_label(13)
-	side.add_child(world_atlas_info_lbl)
-
-	var arr_hdr: Label = theme.make_label(13)
-	arr_hdr.text = "Provincial Teleport Arrays & Major Sites:"
-	side.add_child(arr_hdr)
-
-	var arr_scroll := ScrollContainer.new()
-	arr_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	side.add_child(arr_scroll)
-	world_atlas_arrays_box = VBoxContainer.new()
-	world_atlas_arrays_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	world_atlas_arrays_box.add_theme_constant_override("separation", 4)
-	arr_scroll.add_child(world_atlas_arrays_box)
-
-	world_atlas_footer_lbl = theme.make_label(13)
-	vbox.add_child(world_atlas_footer_lbl)
-
-
-func _atlas_coords_from_pos(pos: Vector2) -> Vector2i:
-	var sz := world_atlas_tex.size
-	if sz.x <= 0.0 or sz.y <= 0.0:
-		return Vector2i(-1, -1)
-	var tx := clampi(int(floor(pos.x * float(_world_atlas_w) / sz.x)), 0, _world_atlas_w - 1)
-	var ty := clampi(int(floor(pos.y * float(_world_atlas_h) / sz.y)), 0, _world_atlas_h - 1)
-	return Vector2i(tx, ty)
-
-
-func _on_world_atlas_input(ev: InputEvent) -> void:
-	if sim == null:
-		return
-	if ev is InputEventMouseMotion:
-		var tc := _atlas_coords_from_pos(ev.position)
-		if tc.x >= 0:
-			world_atlas_footer_lbl.text = sim.atlas_tile_info(tc.x, tc.y) + "   |   Left-click map to travel here"
-	elif ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-		var tc := _atlas_coords_from_pos(ev.position)
-		if tc.x >= 0:
-			world_atlas_footer_lbl.text = sim.atlas_travel_to(tc.x, tc.y)
-
-
 func _refresh_world_atlas_modal(title_s: String) -> void:
-	if sim == null:
-		return
-	world_atlas_panel.visible = true
-	var hi_col: Color = _theme.role("ui_highlight")
-	var text_col: Color = _theme.role("ui_text")
-	var dim_col: Color = _theme.role("ui_text_dim")
-	var bg_col: Color = _theme.role("ui_background")
-	bg_col.a = 0.96
-	var panel_col: Color = _theme.role("ui_panel")
-	_theme.set_panel_bg(world_atlas_panel, bg_col, hi_col)
-	world_atlas_title.text = "⠿ %s" % title_s
-	world_atlas_title.add_theme_color_override("font_color", hi_col)
-	_theme.restyle_button(world_atlas_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
-	for i in world_atlas_tab_btns.size():
-		_theme.restyle_button(world_atlas_tab_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, i == world_atlas_overlay_mode, 12)
-	for i in world_atlas_zoom_btns.size():
-		_theme.restyle_button(world_atlas_zoom_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, (i + 1) == world_atlas_zoom, 12)
-
-	var d: Dictionary = sim.world_atlas_data(world_atlas_overlay_mode)
-	if not d.has("width"):
-		return
-	_world_atlas_w = int(d.width)
-	_world_atlas_h = int(d.height)
-	_theme.update_rgba_texture(world_atlas_tex, _world_atlas_cache, _world_atlas_w, _world_atlas_h, d.rgba)
-	world_atlas_tex.custom_minimum_size = Vector2(_world_atlas_w * 3 * world_atlas_zoom, _world_atlas_h * 3 * world_atlas_zoom)
-
-	world_atlas_info_lbl.text = (
-		"Pos: [%d,%d] · %dx%d\nProvince: %s\nTerrain: %s\nSkiff: %s | Mount: %s\nSword-Flight: %s" % [
-			int(d.player_x), int(d.player_y), _world_atlas_w, _world_atlas_h,
-			str(d.province), str(d.terrain),
-			"Ready" if bool(d.has_skiff) else "None",
-			"Ready (-45%)" if bool(d.has_mount) else "None",
-			"Active" if bool(d.sword_flight) else "Off",
-		]
-	)
-	world_atlas_info_lbl.add_theme_color_override("font_color", text_col)
-	world_atlas_footer_lbl.add_theme_color_override("font_color", hi_col)
-	if world_atlas_footer_lbl.text == "":
-		world_atlas_footer_lbl.text = "Hover over the map to inspect climate provinces, or click anywhere to chart overland travel."
-
-	for c in world_atlas_arrays_box.get_children():
-		c.queue_free()
-	var sites: Array = d.get("sites", [])
-	var shown := 0
-	for s in sites:
-		var is_array := str(s.get("tag", "")) == "provincial_teleport_array"
-		if is_array or shown < 10:
-			var prefix := "[ARRAY] " if is_array else ""
-			var btn: Button = _theme.make_button("%s%s [%d,%d]" % [prefix, str(s.name), int(s.x), int(s.y)], 11, is_array)
-			btn.focus_mode = Control.FOCUS_NONE
-			var sid := int(s.id)
-			var sx := int(s.x)
-			var sy := int(s.y)
-			btn.pressed.connect(func() -> void:
-				if is_array:
-					world_atlas_footer_lbl.text = sim.atlas_teleport_array(sid)
-				else:
-					world_atlas_footer_lbl.text = sim.atlas_travel_to(sx, sy)
-			)
-			_theme.restyle_button(btn, bg_col, panel_col, hi_col, text_col, dim_col, is_array, 11)
-			world_atlas_arrays_box.add_child(btn)
-			shown += 1
+	if atlas_comp_ctrl != null:
+		atlas_comp_ctrl.refresh_world_atlas(title_s)
 
 
 func _process(delta: float) -> void:
@@ -2179,447 +1997,29 @@ func _refresh_tutorial_banner(bg_col: Color, panel_col: Color, hi_col: Color, te
 			hotbar_btns[0].modulate = Color.WHITE
 
 
-func _build_compendium_modal(theme) -> void:
-	compendium_panel = theme.make_panel(14, true)
-	compendium_panel.visible = false
-	compendium_panel.anchor_left = 0.05
-	compendium_panel.anchor_right = 0.95
-	compendium_panel.anchor_top = 0.06
-	compendium_panel.anchor_bottom = 0.94
-	add_child(compendium_panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 8)
-	compendium_panel.add_child(vbox)
-
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 8)
-	_bind_panel_drag(hdr, compendium_panel, "compendium")
-	vbox.add_child(hdr)
-	compendium_title_lbl = theme.make_label(20)
-	compendium_title_lbl.text = "⠿ Dao Compendium & Controls Encyclopedia (? / F1)"
-	compendium_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(compendium_title_lbl)
-
-	compendium_search = LineEdit.new()
-	compendium_search.placeholder_text = "Search mechanics, hotkeys, Feng Shui, alchemy, Ti Xiu..."
-	compendium_search.custom_minimum_size = Vector2(320, 0)
-	compendium_search.text_changed.connect(func(_new_t: String) -> void: _refresh_compendium())
-	compendium_search.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE:
-			compendium_search.release_focus()
-			_callbacks.close_modal.call()
-			compendium_panel.visible = false
-			get_viewport().set_input_as_handled()
-	)
-	hdr.add_child(compendium_search)
-
-	compendium_clear_btn = theme.make_button("Clear", 12, false)
-	compendium_clear_btn.focus_mode = Control.FOCUS_NONE
-	compendium_clear_btn.pressed.connect(func() -> void:
-		compendium_search.text = ""
-		_refresh_compendium()
-	)
-	hdr.add_child(compendium_clear_btn)
-
-	compendium_close_btn = theme.make_button("Close (Esc)", 13, false)
-	compendium_close_btn.focus_mode = Control.FOCUS_NONE
-	compendium_close_btn.pressed.connect(func() -> void:
-		compendium_search.release_focus()
-		compendium_panel.visible = false
-		_callbacks.close_modal.call()
-	)
-	hdr.add_child(compendium_close_btn)
-
-	var tabs_row := HFlowContainer.new()
-	tabs_row.add_theme_constant_override("h_separation", 6)
-	tabs_row.add_theme_constant_override("v_separation", 4)
-	vbox.add_child(tabs_row)
-	var cat_names := [
-		"All & Controls", "1. Survival", "2. Cultivation",
-		"3. Craft & Alchemy", "4. Feng Shui", "5. Jianghu & Atlas", "6. Alt Paths"
-	]
-	for ci in cat_names.size():
-		var cid := ci
-		var tb: Button = theme.make_button(cat_names[ci], 12, ci == 0)
-		tb.focus_mode = Control.FOCUS_NONE
-		tb.pressed.connect(func() -> void:
-			compendium_category = cid
-			_refresh_compendium()
-		)
-		tabs_row.add_child(tb)
-		compendium_tab_btns.append(tb)
-
-	compendium_rich = RichTextLabel.new()
-	compendium_rich.bbcode_enabled = true
-	compendium_rich.scroll_following = false
-	compendium_rich.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	compendium_rich.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	compendium_rich.add_theme_font_size_override("normal_font_size", theme.scaled_font(14))
-	vbox.add_child(compendium_rich)
-
-	compendium_footer_lbl = theme.make_label(12)
-	compendium_footer_lbl.text = "Filter by Tutorial Chapter tab or search any keyword   |   Esc to close"
-	vbox.add_child(compendium_footer_lbl)
-
-
-func _build_save_manager_modal(theme) -> void:
-	save_mgr_panel = theme.make_panel(14, true)
-	save_mgr_panel.visible = false
-	save_mgr_panel.anchor_left = 0.11
-	save_mgr_panel.anchor_right = 0.89
-	save_mgr_panel.anchor_top = 0.07
-	save_mgr_panel.anchor_bottom = 0.92
-	add_child(save_mgr_panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 8)
-	save_mgr_panel.add_child(vbox)
-
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 8)
-	_bind_panel_drag(hdr, save_mgr_panel, "save_mgr")
-	vbox.add_child(hdr)
-	save_mgr_title_lbl = theme.make_label(20)
-	save_mgr_title_lbl.text = "⠿ Save Manager — Cross-Version Saves & Protected Copies"
-	save_mgr_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(save_mgr_title_lbl)
-
-	save_mgr_close_btn = theme.make_button("Close (Esc)", 13, false)
-	save_mgr_close_btn.focus_mode = Control.FOCUS_NONE
-	save_mgr_close_btn.pressed.connect(close_save_manager)
-	hdr.add_child(save_mgr_close_btn)
-
-	save_mgr_label_row = HBoxContainer.new()
-	save_mgr_label_row.add_theme_constant_override("separation", 6)
-	vbox.add_child(save_mgr_label_row)
-	save_mgr_label_edit = LineEdit.new()
-	save_mgr_label_edit.placeholder_text = "Optional slot label (e.g. Before Foundation Tribulation)"
-	save_mgr_label_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	save_mgr_label_row.add_child(save_mgr_label_edit)
-
-	var actions_flow := HFlowContainer.new()
-	actions_flow.add_theme_constant_override("h_separation", 8)
-	actions_flow.add_theme_constant_override("v_separation", 6)
-	vbox.add_child(actions_flow)
-
-	save_mgr_quicksave_btn = theme.make_button("Quicksave (F2)", 13, false)
-	save_mgr_quicksave_btn.focus_mode = Control.FOCUS_NONE
-	save_mgr_quicksave_btn.pressed.connect(func() -> void:
-		if sim == null:
-			return
-		var res: Dictionary = sim.save_to_slot(save_mgr_mods_dir, "quicksave", "Quicksave", false, true)
-		save_mgr_status_lbl.text = str(res.get("message", "Quicksave complete."))
-		_refresh_save_manager()
-	)
-	actions_flow.add_child(save_mgr_quicksave_btn)
-
-	save_mgr_new_locked_btn = theme.make_button("+ Save Protected Copy [LOCKED]", 13, true)
-	save_mgr_new_locked_btn.focus_mode = Control.FOCUS_NONE
-	save_mgr_new_locked_btn.pressed.connect(func() -> void:
-		if sim == null:
-			return
-		var lbl := save_mgr_label_edit.text.strip_edges() if save_mgr_label_edit != null else ""
-		var res: Dictionary = sim.save_to_slot(save_mgr_mods_dir, "new_copy", lbl, true, false)
-		save_mgr_status_lbl.text = str(res.get("message", "Protected copy saved."))
-		if bool(res.get("ok", false)) and save_mgr_label_edit != null:
-			save_mgr_label_edit.text = ""
-		_refresh_save_manager()
-	)
-	actions_flow.add_child(save_mgr_new_locked_btn)
-
-	save_mgr_new_slot_btn = theme.make_button("+ Save Unlocked Slot", 13, false)
-	save_mgr_new_slot_btn.focus_mode = Control.FOCUS_NONE
-	save_mgr_new_slot_btn.pressed.connect(func() -> void:
-		if sim == null:
-			return
-		var lbl := save_mgr_label_edit.text.strip_edges() if save_mgr_label_edit != null else ""
-		var res: Dictionary = sim.save_to_slot(save_mgr_mods_dir, "new_copy", lbl, false, false)
-		save_mgr_status_lbl.text = str(res.get("message", "Save slot written."))
-		if bool(res.get("ok", false)) and save_mgr_label_edit != null:
-			save_mgr_label_edit.text = ""
-		_refresh_save_manager()
-	)
-	actions_flow.add_child(save_mgr_new_slot_btn)
-
-	save_mgr_import_btn = theme.make_button("Import Save from Clipboard", 13, false)
-	save_mgr_import_btn.focus_mode = Control.FOCUS_NONE
-	save_mgr_import_btn.pressed.connect(func() -> void:
-		if _callbacks.has("import_save_clip"):
-			save_mgr_status_lbl.text = str(_callbacks.import_save_clip.call())
-		_refresh_save_manager()
-	)
-	actions_flow.add_child(save_mgr_import_btn)
-
-	save_mgr_status_lbl = theme.make_label(12)
-	save_mgr_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	save_mgr_status_lbl.text = "Protected [LOCKED] copies are never overwritten by Quicksave (F2) or Region-Travel Autosave."
-	vbox.add_child(save_mgr_status_lbl)
-
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vbox.add_child(scroll)
-
-	save_mgr_list_vbox = VBoxContainer.new()
-	save_mgr_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	save_mgr_list_vbox.add_theme_constant_override("separation", 8)
-	scroll.add_child(save_mgr_list_vbox)
-
-	save_mgr_dir_lbl = theme.make_label(11)
-	save_mgr_dir_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vbox.add_child(save_mgr_dir_lbl)
-
-
 func open_save_manager(p_mods_dir: String, is_playing: bool) -> void:
-	if save_mgr_panel == null:
-		return
-	save_mgr_mods_dir = p_mods_dir
-	save_mgr_is_playing = is_playing
-	save_mgr_panel.visible = true
-	save_mgr_panel.move_to_front()
-	apply_layout(get_viewport_rect().size)
-	_refresh_save_manager()
+	if save_mgr_ctrl != null:
+		save_mgr_ctrl.open_modal(p_mods_dir, is_playing)
 
 
 func close_save_manager() -> void:
-	if save_mgr_label_edit != null:
-		save_mgr_label_edit.release_focus()
-	if save_mgr_panel != null:
-		save_mgr_panel.visible = false
-	if _callbacks.has("refresh_title_if_idle"):
-		_callbacks.refresh_title_if_idle.call()
+	if save_mgr_ctrl != null:
+		save_mgr_ctrl.close_modal()
 
 
 func _refresh_save_manager() -> void:
-	if sim == null or save_mgr_panel == null:
-		return
-	var hi_col: Color = _theme.role("ui_highlight")
-	var text_col: Color = _theme.role("ui_text")
-	var dim_col: Color = _theme.role("ui_text_dim")
-	var danger_col: Color = _theme.role("ui_danger")
-	var bg_col: Color = _theme.role("ui_background")
-	bg_col.a = 0.97
-	var panel_col: Color = _theme.role("ui_panel")
-	_theme.set_panel_bg(save_mgr_panel, bg_col, hi_col)
-	save_mgr_title_lbl.add_theme_color_override("font_color", hi_col)
-	save_mgr_status_lbl.add_theme_color_override("font_color", hi_col)
-	save_mgr_dir_lbl.add_theme_color_override("font_color", dim_col)
-	save_mgr_close_btn.text = _theme.strip_keybind("Close (Esc)")
-	_theme.restyle_button(save_mgr_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
-
-	var can_save_live := save_mgr_is_playing
-	save_mgr_label_row.visible = can_save_live
-	save_mgr_quicksave_btn.visible = can_save_live
-	save_mgr_new_locked_btn.visible = can_save_live
-	save_mgr_new_slot_btn.visible = can_save_live
-	_theme.restyle_button(save_mgr_quicksave_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
-	_theme.restyle_button(save_mgr_new_locked_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 13)
-	_theme.restyle_button(save_mgr_new_slot_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
-	_theme.restyle_button(save_mgr_import_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
-
-	var sdir := sim.saves_directory_path(save_mgr_mods_dir) if sim.has_method("saves_directory_path") else "user://saves"
-	save_mgr_dir_lbl.text = "Cross-Version Save Folder: %s  (older saves auto-migrate across updates; Android APKs upgrade in-place)" % sdir
-
-	for ch in save_mgr_list_vbox.get_children():
-		save_mgr_list_vbox.remove_child(ch)
-		ch.queue_free()
-
-	var slots: Array = sim.list_saves(save_mgr_mods_dir) if sim.has_method("list_saves") else []
-	if slots.is_empty():
-		var empty_lbl: Label = _theme.make_label(14)
-		empty_lbl.text = "No saves found yet. Start a New Journey or click 'Import Save from Clipboard'."
-		empty_lbl.add_theme_color_override("font_color", dim_col)
-		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		save_mgr_list_vbox.add_child(empty_lbl)
-		return
-
-	for sdict in slots:
-		var slot_id := str(sdict.get("slot_id", ""))
-		var kind := str(sdict.get("kind", "copy"))
-		var is_locked := bool(sdict.get("locked", false))
-		var is_legacy := bool(sdict.get("is_legacy", false))
-		var ver_str := str(sdict.get("game_version", "v0.5.11"))
-		var kind_badge := "[QUICKSAVE]" if kind == "quicksave" else ("[AUTOSAVE · TRAVEL]" if kind == "autosave" else ("[LOCKED COPY]" if is_locked else "[SAVED SLOT]"))
-		var ver_badge := "[%s · Legacy Migrated]" % ver_str if is_legacy else "[%s]" % ver_str
-
-		var card: PanelContainer = _theme.make_panel(10, is_locked)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_theme.set_panel_bg(card, panel_col, hi_col if is_locked else dim_col)
-		save_mgr_list_vbox.add_child(card)
-
-		var cv := VBoxContainer.new()
-		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cv.add_theme_constant_override("separation", 4)
-		card.add_child(cv)
-
-		var top_line := HBoxContainer.new()
-		top_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top_line.add_theme_constant_override("separation", 8)
-		cv.add_child(top_line)
-		var name_lbl: Label = _theme.make_label(15)
-		name_lbl.text = str(sdict.get("label", slot_id))
-		name_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_lbl.add_theme_color_override("font_color", hi_col if is_locked else text_col)
-		top_line.add_child(name_lbl)
-
-		var badges_lbl: Label = _theme.make_label(12)
-		badges_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		badges_lbl.text = "%s  %s" % [kind_badge, ver_badge]
-		badges_lbl.add_theme_color_override("font_color", hi_col if (is_locked or is_legacy) else dim_col)
-		top_line.add_child(badges_lbl)
-
-		var detail_lbl: Label = _theme.make_label(13)
-		detail_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		detail_lbl.text = "%s   |   Seed %s   |   %s" % [
-			str(sdict.get("summary_line", "")),
-			str(sdict.get("seed", 1)),
-			str(sdict.get("formatted_time", "")),
-		]
-		detail_lbl.add_theme_color_override("font_color", dim_col)
-		cv.add_child(detail_lbl)
-
-		var brow := HFlowContainer.new()
-		brow.add_theme_constant_override("h_separation", 6)
-		brow.add_theme_constant_override("v_separation", 4)
-		cv.add_child(brow)
-
-		var sid := slot_id
-		var load_btn: Button = _theme.make_button("Load Save", 12, true)
-		load_btn.focus_mode = Control.FOCUS_NONE
-		load_btn.pressed.connect(func() -> void:
-			if _callbacks.has("load_save_slot"):
-				var lres: Dictionary = _callbacks.load_save_slot.call(sid)
-				if not bool(lres.get("ok", false)):
-					save_mgr_status_lbl.text = str(lres.get("message", "Load failed."))
-		)
-		_theme.restyle_button(load_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 12)
-		brow.add_child(load_btn)
-
-		if save_mgr_is_playing and kind != "autosave" and not is_locked:
-			var cur_lbl := str(sdict.get("label", sid))
-			var ov_btn: Button = _theme.make_button("Overwrite Here", 12, false)
-			ov_btn.focus_mode = Control.FOCUS_NONE
-			ov_btn.pressed.connect(func() -> void:
-				var res: Dictionary = sim.save_to_slot(save_mgr_mods_dir, sid, cur_lbl, false, false)
-				save_mgr_status_lbl.text = str(res.get("message", "Saved."))
-				_refresh_save_manager()
-			)
-			_theme.restyle_button(ov_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
-			brow.add_child(ov_btn)
-
-		var cp_btn: Button = _theme.make_button("Copy & Lock", 12, false)
-		cp_btn.focus_mode = Control.FOCUS_NONE
-		cp_btn.pressed.connect(func() -> void:
-			var note := save_mgr_label_edit.text.strip_edges() if (save_mgr_label_edit != null and save_mgr_is_playing) else ""
-			var res: Dictionary = sim.duplicate_save_slot(save_mgr_mods_dir, sid, note, true)
-			save_mgr_status_lbl.text = str(res.get("message", "Protected copy created."))
-			_refresh_save_manager()
-		)
-		_theme.restyle_button(cp_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
-		brow.add_child(cp_btn)
-
-		if kind == "copy":
-			var lock_btn: Button = _theme.make_button("Unlock" if is_locked else "Lock Copy", 12, false)
-			lock_btn.focus_mode = Control.FOCUS_NONE
-			lock_btn.pressed.connect(func() -> void:
-				var res: Dictionary = sim.set_save_slot_locked(save_mgr_mods_dir, sid, not is_locked)
-				save_mgr_status_lbl.text = str(res.get("message", "Updated lock."))
-				_refresh_save_manager()
-			)
-			_theme.restyle_button(lock_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
-			brow.add_child(lock_btn)
-
-		var exp_btn: Button = _theme.make_button("Copy JSON", 12, false)
-		exp_btn.focus_mode = Control.FOCUS_NONE
-		exp_btn.pressed.connect(func() -> void:
-			var js := sim.export_save_slot_json(save_mgr_mods_dir, sid)
-			if js != "":
-				DisplayServer.clipboard_set(js)
-				save_mgr_status_lbl.text = "Copied JSON for '%s' to clipboard." % sid
-			else:
-				save_mgr_status_lbl.text = "Could not export save JSON."
-		)
-		_theme.restyle_button(exp_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
-		brow.add_child(exp_btn)
-
-		var del_btn: Button = _theme.make_button("Locked (Safe)" if is_locked else "Delete", 12, false)
-		del_btn.focus_mode = Control.FOCUS_NONE
-		del_btn.disabled = is_locked
-		if is_locked:
-			del_btn.tooltip_text = "Unlock this protected copy first to allow deleting."
-		del_btn.pressed.connect(func() -> void:
-			var res: Dictionary = sim.delete_save_slot(save_mgr_mods_dir, sid)
-			save_mgr_status_lbl.text = str(res.get("message", "Deleted."))
-			_refresh_save_manager()
-		)
-		_theme.restyle_button(del_btn, bg_col, panel_col, hi_col, text_col if not is_locked else danger_col, dim_col, false, 12)
-		brow.add_child(del_btn)
+	if save_mgr_ctrl != null:
+		save_mgr_ctrl.refresh()
 
 
 func open_compendium(cat := 0, query := "") -> void:
-	if compendium_panel == null:
-		return
-	compendium_category = clampi(cat, 0, 6)
-	if query != "":
-		compendium_search.text = query
-	title_modal_kind = "controls_direct"
-	modal_panel.visible = false
-	compendium_panel.visible = true
-	_refresh_compendium()
+	if atlas_comp_ctrl != null:
+		atlas_comp_ctrl.open_compendium(cat, query)
 
 
 func _refresh_compendium() -> void:
-	if sim == null or compendium_panel == null:
-		return
-	var hi_col: Color = _theme.role("ui_highlight")
-	var text_col: Color = _theme.role("ui_text")
-	var dim_col: Color = _theme.role("ui_text_dim")
-	var bg_col: Color = _theme.role("ui_background")
-	bg_col.a = 0.97
-	var panel_col: Color = _theme.role("ui_panel")
-	_theme.set_panel_bg(compendium_panel, bg_col, hi_col)
-	compendium_title_lbl.add_theme_color_override("font_color", hi_col)
-	compendium_footer_lbl.add_theme_color_override("font_color", dim_col)
-	compendium_close_btn.text = _theme.strip_keybind("Close (Esc)")
-	_theme.restyle_button(compendium_clear_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
-	_theme.restyle_button(compendium_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
-	for i in compendium_tab_btns.size():
-		_theme.restyle_button(compendium_tab_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, i == compendium_category, 12)
-
-	var d: Dictionary = _parse_json_dict(sim.dao_compendium_json(compendium_category, compendium_search.text))
-	var entries: Array = d.get("entries", [])
-	var controls: Array = d.get("controls", [])
-	var hi_hex := "#" + hi_col.to_html(false)
-	var txt_hex := "#" + text_col.to_html(false)
-	var dim_hex := "#" + dim_col.to_html(false)
-	var blocks: PackedStringArray = PackedStringArray()
-	for e in entries:
-		var t_s := str(e.get("title", "")).replace("[", "[lb]")
-		var k_s := str(e.get("hotkeys", "")).replace("[", "[lb]")
-		var s_s := str(e.get("summary", "")).replace("[", "[lb]")
-		var ex_s := str(e.get("worked_example", "")).replace("[", "[lb]")
-		blocks.append("[color=%s][b]%s[/b][/color]  [color=%s][lb]%s[rb][/color]\n[color=%s]%s[/color]\n[color=#8fd49e]Worked Example: %s[/color]\n" % [
-			hi_hex, t_s, dim_hex, k_s, txt_hex, s_s, ex_s
-		])
-	if not controls.is_empty():
-		blocks.append("[color=%s][b]─── Keyboard & Mouse Controls Reference ───[/b][/color]" % hi_hex)
-		for cl in controls:
-			var ct := str(cl.get("text", "")).replace("[", "[lb]")
-			var ccol: Color = _theme.slot_color(int(cl.get("slot", int(_theme.roles.get("ui_text", 31)))))
-			var chex: String = "#" + ccol.to_html(false)
-			blocks.append("[color=%s]%s[/color]" % [chex, ct])
-	if blocks.is_empty():
-		blocks.append("[color=%s]No entries match '%s'. Clear the filter or switch chapter tabs.[/color]" % [dim_hex, compendium_search.text.replace("[", "[lb]")])
-	compendium_rich.text = "\n".join(blocks)
-	compendium_rich.add_theme_font_size_override("normal_font_size", _theme.scaled_font(14))
-	compendium_rich.scroll_to_line(0)
+	if atlas_comp_ctrl != null:
+		atlas_comp_ctrl.refresh_compendium()
 
 
 func is_dragging_window() -> bool:

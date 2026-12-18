@@ -2,7 +2,7 @@
 **/*.rs.bk
 .godot/
 .codegraph/
-/saves
+saves/
 /dist
 *.lnk
 *.keystore
