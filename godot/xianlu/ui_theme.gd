@@ -28,6 +28,18 @@ func strip_keybind(caption: String) -> String:
 	return out
 
 
+func strip_drag_grip(raw_title: String) -> String:
+	var clean := raw_title.strip_edges()
+	while clean.begins_with("⠿"):
+		clean = clean.trim_prefix("⠿").strip_edges()
+	return clean
+
+
+func with_drag_grip(raw_title: String) -> String:
+	var clean := strip_drag_grip(raw_title)
+	return "⠿ %s" % clean if clean != "" else "⠿"
+
+
 func slot_color(slot: int) -> Color:
 	if palette.is_empty():
 		return Color.MAGENTA

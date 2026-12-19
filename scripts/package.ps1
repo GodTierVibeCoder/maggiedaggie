@@ -12,7 +12,7 @@ param(
     [switch]$PruneTarget,
     [switch]$NoShortcut,
     [switch]$Itch,
-    [string]$FileSuffix = "v0511"
+    [string]$FileSuffix = "v0512"
 )
 
 $ErrorActionPreference = 'Stop'

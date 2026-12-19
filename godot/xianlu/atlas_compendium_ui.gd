@@ -19,6 +19,7 @@ var world_atlas_overlay_mode := 0
 var world_atlas_zoom := 1
 var _world_atlas_w := 220
 var _world_atlas_h := 140
+var _world_atlas_base_title := "Continental World Atlas"
 var _atlas_press_pos := Vector2.ZERO
 var _atlas_has_press := false
 var _atlas_pending_tile := Vector2i(-1, -1)
@@ -65,7 +66,7 @@ func build_world_atlas(host, theme) -> PanelContainer:
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func() -> void:
 			world_atlas_overlay_mode = tidx
-			refresh_world_atlas(world_atlas_title.text)
+			refresh_world_atlas(_world_atlas_base_title)
 		)
 		hdr.add_child(b)
 		world_atlas_tab_btns.append(b)
@@ -76,7 +77,7 @@ func build_world_atlas(host, theme) -> PanelContainer:
 		zb.focus_mode = Control.FOCUS_NONE
 		zb.pressed.connect(func() -> void:
 			world_atlas_zoom = zval
-			refresh_world_atlas(world_atlas_title.text)
+			refresh_world_atlas(_world_atlas_base_title)
 		)
 		hdr.add_child(zb)
 		world_atlas_zoom_btns.append(zb)
@@ -101,7 +102,10 @@ func build_world_atlas(host, theme) -> PanelContainer:
 
 	world_atlas_tex = TextureRect.new()
 	world_atlas_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	world_atlas_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	world_atlas_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	world_atlas_tex.stretch_mode = TextureRect.STRETCH_SCALE
+	world_atlas_tex.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	world_atlas_tex.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	world_atlas_tex.mouse_filter = Control.MOUSE_FILTER_PASS
 	world_atlas_tex.gui_input.connect(_on_world_atlas_input)
 	world_atlas_scroll.add_child(world_atlas_tex)
@@ -208,7 +212,10 @@ func refresh_world_atlas(title_s: String) -> void:
 	bg_col.a = 0.96
 	var panel_col: Color = theme.role("ui_panel")
 	theme.set_panel_bg(world_atlas_panel, bg_col, hi_col)
-	world_atlas_title.text = "⠿ %s" % title_s
+	var clean_title: String = theme.strip_drag_grip(title_s)
+	if clean_title != "":
+		_world_atlas_base_title = clean_title
+	world_atlas_title.text = theme.with_drag_grip(_world_atlas_base_title)
 	world_atlas_title.add_theme_color_override("font_color", hi_col)
 	theme.restyle_button(world_atlas_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
 	for i in world_atlas_tab_btns.size():
@@ -222,7 +229,11 @@ func refresh_world_atlas(title_s: String) -> void:
 	_world_atlas_w = int(d.width)
 	_world_atlas_h = int(d.height)
 	theme.update_rgba_texture(world_atlas_tex, _world_atlas_cache, _world_atlas_w, _world_atlas_h, d.rgba)
-	world_atlas_tex.custom_minimum_size = Vector2(_world_atlas_w * 3 * world_atlas_zoom, _world_atlas_h * 3 * world_atlas_zoom)
+	var vp_fallback: Vector2 = _host.get_viewport_rect().size
+	var avail_w := world_atlas_scroll.size.x - 16.0 if world_atlas_scroll.size.x >= 120.0 else maxf(360.0, vp_fallback.x * 0.62)
+	var avail_h := world_atlas_scroll.size.y - 16.0 if world_atlas_scroll.size.y >= 120.0 else maxf(240.0, vp_fallback.y * 0.68)
+	var fit_px := maxf(3.0, floor(minf(avail_w / float(maxi(1, _world_atlas_w)), avail_h / float(maxi(1, _world_atlas_h)))))
+	world_atlas_tex.custom_minimum_size = Vector2(_world_atlas_w, _world_atlas_h) * fit_px * float(world_atlas_zoom)
 
 	world_atlas_info_lbl.text = (
 		"Pos: [%d,%d] · %dx%d\nProvince: %s\nTerrain: %s\nSkiff: %s | Mount: %s\nSword-Flight: %s" % [
@@ -239,6 +250,7 @@ func refresh_world_atlas(title_s: String) -> void:
 		world_atlas_footer_lbl.text = "Hover over the map to inspect climate provinces, or click anywhere to chart overland travel."
 
 	for c in world_atlas_arrays_box.get_children():
+		world_atlas_arrays_box.remove_child(c)
 		c.queue_free()
 	var sites: Array = d.get("sites", [])
 	var shown := 0
@@ -307,7 +319,7 @@ func build_compendium(host, theme) -> PanelContainer:
 	host._bind_panel_drag(hdr, compendium_panel, "compendium")
 	vbox.add_child(hdr)
 	compendium_title_lbl = theme.make_label(20)
-	compendium_title_lbl.text = "⠿ Dao Compendium & Controls Encyclopedia (? / F1)"
+	compendium_title_lbl.text = theme.with_drag_grip("Dao Compendium & Controls Encyclopedia (? / F1)")
 	compendium_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(compendium_title_lbl)
 

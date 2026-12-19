@@ -1,7 +1,7 @@
 extends Control
 ## Title Screen and Character Creation UI.
 
-const XIANLU_VERSION := "v0.5.11"
+const XIANLU_VERSION := "v0.5.12"
 
 var sim: XianluSim
 var mods_dir := ""
@@ -814,10 +814,11 @@ func _rebuild_family_rows() -> void:
 	if char_family_rows_vbox == null:
 		return
 	for c in char_family_rows_vbox.get_children():
+		char_family_rows_vbox.remove_child(c)
 		c.queue_free()
-	char_all_labels = char_all_labels.filter(func(x) -> bool: return is_instance_valid(x))
-	char_all_buttons = char_all_buttons.filter(func(x) -> bool: return is_instance_valid(x))
-	char_all_checks = char_all_checks.filter(func(x) -> bool: return is_instance_valid(x))
+	char_all_labels = char_all_labels.filter(func(x) -> bool: return is_instance_valid(x) and not x.is_queued_for_deletion())
+	char_all_buttons = char_all_buttons.filter(func(x) -> bool: return is_instance_valid(x) and not x.is_queued_for_deletion())
+	char_all_checks = char_all_checks.filter(func(x) -> bool: return is_instance_valid(x) and not x.is_queued_for_deletion())
 
 	if char_family_entries.is_empty():
 		var empty_lbl: Label = _theme.make_label(12)
@@ -1021,9 +1022,10 @@ func open_weaver_preview(step_yrs: int = 300) -> void:
 
 func _rebuild_portrait_studio() -> void:
 	for c in char_portrait_vbox.get_children():
+		char_portrait_vbox.remove_child(c)
 		c.queue_free()
-	char_all_labels = char_all_labels.filter(func(x) -> bool: return is_instance_valid(x))
-	char_all_buttons = char_all_buttons.filter(func(x) -> bool: return is_instance_valid(x))
+	char_all_labels = char_all_labels.filter(func(x) -> bool: return is_instance_valid(x) and not x.is_queued_for_deletion())
+	char_all_buttons = char_all_buttons.filter(func(x) -> bool: return is_instance_valid(x) and not x.is_queued_for_deletion())
 	char_portrait_part_idx.clear()
 	char_portrait_slot_lbls.clear()
 	char_color_lbls.clear()

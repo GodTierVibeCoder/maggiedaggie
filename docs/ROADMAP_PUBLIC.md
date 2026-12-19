@@ -1,13 +1,13 @@
 # Xianlu (仙路) — Public Development Roadmap
 
-Welcome! This roadmap shows what is **playable right now (`v0.5.11`)** alongside **freeform upcoming guidelines** that may be reordered, expanded, or reshaped as player feedback comes in. Follow progress or share ideas and bug reports in the **itch.io comments**!
+Welcome! This roadmap shows what is **playable right now (`v0.5.12`)** alongside **freeform upcoming guidelines** that may be reordered, expanded, or reshaped as player feedback comes in. Follow progress or share ideas and bug reports in the **itch.io comments**!
 
 ---
 
-## Playable Right Now (`v0.5.11`)
+## Playable Right Now (`v0.5.12`)
 
 - **Multi-Slot Save Manager, Cross-Version Compatibility & Protected Copies**:
-  - **Load Any Save on All Platforms**: Open **Load & Manage Saves** right from the Main Menu (or **`Saves`** in-game) to browse Quicksaves, separate Region-Travel **Autosaves**, and **`[LOCKED]` Protected Copies**—each labeled with Character, Realm, Location, Day/Turn, Timestamp, and **Game Version (`[v0.5.11]` or `[Legacy <=v0.5.10]`)**.
+  - **Load Any Save on All Platforms**: Open **Load & Manage Saves** right from the Main Menu (or **`Saves`** in-game) to browse Quicksaves, separate Region-Travel **Autosaves**, and **`[LOCKED]` Protected Copies**—each labeled with Character, Realm, Location, Day/Turn, Timestamp, and **Game Version (`[v0.5.12]` / `[v0.5.11]` or `[Legacy <=v0.5.10]`)**.
   - **Protect Important Runs**: Lock any save copy so `F2` Quicksave, Autosave, or accidental Delete can never overwrite it unless you explicitly unlock it.
   - **Cross-Version Migration & Android Update Persistence**: Backward-compatible save deserialization gracefully preserves older runs across updates (even if mods change), unified `user://saves/` storage auto-imports older PC saves, and permanent APK signing keeps mobile saves intact across Android updates.
 - **Universal Draggable Windows, Scalable Technique Bar, Tutorial Fix & 5-Tab Settings**:

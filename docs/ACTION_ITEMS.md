@@ -347,6 +347,10 @@ Done *before* save/load so the save format is built around them from day one.
 
 ---
 
+## Completed — `v0.5.12` (PC Zoom Window Mode Fix, Idempotent Draggable Header Icons & World Atlas `1x` Fit)
+- [x] **PC Map Zoom / Window Mode Sync (`main.gd`, `settings_ui.gd`, `project.godot`)**: Decoupled `DisplayServer.window_set_mode` from `_apply_settings`, synced live OS Maximize/Fullscreen state (ignoring minimized), embedded `OptionButton` subwindows, preserved `window_mode` across *Reset All Settings*, and added `F11` / `Alt+Enter` fullscreen toggle on desktop.
+- [x] **Idempotent `⠿` Drag Headers & World Atlas `1x` Scaling (`ui_theme.gd`, `atlas_compendium_ui.gd`, `status_modal_ui.gd`, `save_manager_ui.gd`, `settings_ui.gd`, `title_char_ui.gd`)**: Added `strip_drag_grip()` / `with_drag_grip()` helpers and switched World Atlas tab/zoom refreshes to `_world_atlas_base_title` so clicking buttons never stacks extra `⠿` icons; scaled `world_atlas_tex` cleanly at `1x` on both `80x50` and `220x140` worlds; removed children immediately before `queue_free()` in dynamic rebuild loops; and bumped Android `version/code` to `512` + all release suffixes to `v0512`.
+
 ## Completed — `v0.5.11` (Save Manager, Cross-Version Saves, Draggable Windows, Tutorial Fix, Scalable Technique Bar & 5-Tab Settings)
 
 - [x] **Multi-Slot Save Manager, Cross-Version Save Compatibility & Permanent Android Update Signing**:

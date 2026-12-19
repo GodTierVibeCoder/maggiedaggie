@@ -351,7 +351,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	_bind_panel_drag(log_drag_hdr, bottom_panel, "hud_log", true)
 	bvbox.add_child(log_drag_hdr)
 	log_drag_lbl = theme.make_label(11)
-	log_drag_lbl.text = "⠿ Chronicle"
+	log_drag_lbl.text = theme.with_drag_grip("Chronicle")
 	log_drag_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
 	log_drag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	log_drag_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -674,7 +674,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	_build_tutorial_banner(theme)
 
 	# Inventory panel + draggable header grip bar
-	inv_drag_bar = _make_drag_bar(theme, "⠿ Inventory", func() -> void:
+	inv_drag_bar = _make_drag_bar(theme, "Inventory", func() -> void:
 		_callbacks.toolbar_action.call("inventory")
 	)
 	inv_drag_bar.z_index = 25
@@ -700,7 +700,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	_bind_rust_window_drag(inv_drag_bar, inv_panel, "inventory")
 
 	# Pooled floating context / crafting / cultivation / architect menu + draggable grip bar (above Inventory)
-	menu_drag_bar = _make_drag_bar(theme, "⠿ Window", func() -> void:
+	menu_drag_bar = _make_drag_bar(theme, "Window", func() -> void:
 		if Time.get_ticks_msec() < _menu_guard_until_ms:
 			return
 		_menu_guard_until_ms = Time.get_ticks_msec() + 180
@@ -1313,10 +1313,15 @@ func open_title_modal(kind: String) -> void:
 		var txt_slot := int(_theme.roles.get("ui_text", 31))
 		display_modal_dict({
 			"active": true,
-			"title": "Xianlu Patch Notes — v0.5.11",
+			"title": "Xianlu Patch Notes — v0.5.12",
 			"footer": "See CHANGELOG.md & ROADMAP.md inside the release folder for full details.",
 			"lines": [
-				{"text": "Multi-Slot Save Manager, Cross-Version Compatibility & Protected Copies:", "slot": hi_slot},
+				{"text": "v0.5.12 Desktop & UI Hotfix:", "slot": hi_slot},
+				{"text": "  • Fixed PC Map Zoom & Display settings un-maximizing or exiting Fullscreen windows (added F11 / Alt+Enter fullscreen toggle & live OS Maximize sync)", "slot": txt_slot},
+				{"text": "  • Fixed repeating ⠿ drag-grip icons stacking on window titles when clicking tabs or zoom buttons in World Atlas & hardened every draggable header", "slot": txt_slot},
+				{"text": "  • Scaled 1x World Atlas cleanly to fill the map pane across both compact & full continents", "slot": txt_slot},
+				{"text": "", "slot": txt_slot},
+				{"text": "v0.5.11 — Save Manager, Touch HUD & Layout Updates:", "slot": hi_slot},
 				{"text": "  • Main Menu 'Load & Manage Saves' + In-Game 'Saves' modal lets me manage runs across Desktop & Mobile", "slot": txt_slot},
 				{"text": "  • Save [LOCKED] Protected Copies that Quicksave (F2) & Travel Autosave never overwrite unless unlocked", "slot": txt_slot},
 				{"text": "  • Cross-version save migration & persistent user://saves transfer cleanly across versions with [v0.5.11] badges", "slot": txt_slot},
@@ -1673,7 +1678,7 @@ func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Co
 		menu_drag_bar.custom_minimum_size = Vector2(menu_w, bar_h)
 		menu_drag_bar.size = Vector2(menu_w, bar_h)
 		_theme.set_panel_bg(menu_drag_bar, panel_col, hi_col_menu)
-		menu_drag_lbl.text = "⠿ %s" % menu_title
+		menu_drag_lbl.text = _theme.with_drag_grip(menu_title)
 		menu_drag_lbl.add_theme_color_override("font_color", hi_col_menu)
 		_theme.restyle_button(menu_drag_close_btn, bg_col, panel_col, hi_col_menu, text_col, dim_col, false, 11)
 		menu_drag_bar.move_to_front()
@@ -1845,7 +1850,7 @@ func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: 
 		last_profile_title = title_s
 		last_profile_tab = active_tab
 		profile_scroll.scroll_vertical = 0
-	profile_title.text = "⠿ %s" % title_s
+	profile_title.text = _theme.with_drag_grip(title_s)
 	profile_title.add_theme_font_size_override("font_size", _theme.scaled_font(20))
 	profile_title.add_theme_color_override("font_color", hi_col)
 
@@ -2003,7 +2008,7 @@ func display_modal_dict(m: Dictionary) -> void:
 	if title_s != last_modal_title:
 		last_modal_title = title_s
 		modal_scroll.scroll_vertical = 0
-	modal_title.text = "⠿ %s" % title_s
+	modal_title.text = _theme.with_drag_grip(title_s)
 	modal_title.add_theme_font_size_override("font_size", _theme.scaled_font(22))
 	modal_title.add_theme_color_override("font_color", hi_col)
 	var lines: Array = m.get("lines", [])
@@ -2210,7 +2215,7 @@ func _refresh_tutorial_banner(bg_col: Color, panel_col: Color, hi_col: Color, te
 		_callbacks.mark_tutorial_completed.call(ch)
 
 	_theme.set_panel_bg(tutorial_banner_panel, panel_col, hi_col)
-	tut_hdr_lbl.text = "⠿ %s · %s" % [str(t.get("chapter_title", "Tutorial")), str(t.get("step_title", ""))]
+	tut_hdr_lbl.text = _theme.with_drag_grip("%s · %s" % [str(t.get("chapter_title", "Tutorial")), str(t.get("step_title", ""))])
 	tut_hdr_lbl.add_theme_color_override("font_color", dim_col)
 	tut_obj_lbl.text = "Objective: %s" % str(t.get("objective", ""))
 	tut_obj_lbl.add_theme_color_override("font_color", hi_col)
@@ -2287,7 +2292,7 @@ func _make_drag_bar(theme, title_text: String, on_close: Callable) -> PanelConta
 	hb.add_theme_constant_override("separation", 6)
 	bar.add_child(hb)
 	var lbl: Label = theme.make_label(11)
-	lbl.text = title_text
+	lbl.text = theme.with_drag_grip(title_text)
 	lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE

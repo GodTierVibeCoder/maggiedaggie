@@ -369,7 +369,7 @@ func build(_ui_layer: CanvasLayer, theme, zoom_steps: Array, on_changed: Callabl
 	)
 	outer_v.add_child(hdr)
 	title_lbl = theme.make_label(20)
-	title_lbl.text = "⠿ Settings (Saved Automatically)"
+	title_lbl.text = theme.with_drag_grip("Settings (Saved Automatically)")
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title_lbl)

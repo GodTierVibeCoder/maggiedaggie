@@ -28,7 +28,7 @@ pub const SAVE_VERSION: u32 = 11;
 /// Lowest save format version that can still be loaded & migrated forward cleanly.
 pub const MIN_COMPATIBLE_SAVE_VERSION: u32 = 1;
 /// Current game release version embedded in every newly written save file.
-pub const GAME_VERSION_STR: &str = "v0.5.11";
+pub const GAME_VERSION_STR: &str = "v0.5.12";
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

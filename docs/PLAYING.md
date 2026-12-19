@@ -1,6 +1,6 @@
 # Playing Xianlu
 
-Double-click **xianlu.exe** (Windows), **`./xianlu.x86_64`** (Linux / Steam Deck), **`Xianlu.app`** (macOS Desktop — Apple Silicon & Intel), or install **`xianlu-android-arm64-v0511.apk`** on Android.
+Double-click **xianlu.exe** (Windows), **`./xianlu.x86_64`** (Linux / Steam Deck), **`Xianlu.app`** (macOS Desktop — Apple Silicon & Intel), or install **`xianlu-android-arm64-v0512.apk`** on Android.
 *(Note: `xianlu-macos-universal-*.zip` / `Xianlu.app` is strictly for **macOS Desktop computers**, not iPhone/iPad iOS — iOS blocks direct `.app` files in the Files app. Mobile play is currently on Android `.apk`.)*
 The window title shows the build (commit + date). Saves now live in persistent cross-version `user://saves/` storage across all platforms (older desktop `saves/*.json` files import automatically, and Android APKs upgrade in-place without wiping saves).
 
@@ -8,7 +8,7 @@ The window title shows the build (commit + date). Saves now live in persistent c
 
 From the **Title Screen** (`仙 路 · XIANLU`) you can:
 - **Continue Journey** from your newest quicksave or saved slot (showing Character, Realm, Turn, Location & Game Version).
-- **Load & Manage Saves**: open the multi-slot **Save Manager** to load any Quicksave, Region-Travel Autosave, or **`[LOCKED]` Protected Copy**, inspect `[v0.5.11]` / `[Legacy <=v0.5.10]` version tags, duplicate saves into protected backups, or Export/Import JSON.
+- **Load & Manage Saves**: open the multi-slot **Save Manager** to load any Quicksave, Region-Travel Autosave, or **`[LOCKED]` Protected Copy**, inspect `[v0.5.12]` / `[v0.5.11]` / `[Legacy <=v0.5.10]` version tags, duplicate saves into protected backups, or Export/Import JSON.
 - **New Journey — Character Creation**: customize your Name, Sex, Age, 96×96 pixel-art portrait, Starting Origin, Spirit Root, compatible Personality Traits, optional Innate Physique / Bloodline, Family & Clan ties, World & History Weaver, Starting Mode (*Wanderer* or *Sect Founder*), Death Mode (*Checkpoint & Lineage* vs *Permadeath*), and World Seed.
 - **Found a Sect — Colony Mode**: start immediately in colony-focus management.
 - **Tutorials — 6-Chapter Academy**: guided hands-on lessons playable in any order with Safe Practice protection.

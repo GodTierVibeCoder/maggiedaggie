@@ -40,7 +40,7 @@ func build(host, theme) -> PanelContainer:
 	host._bind_panel_drag(hdr, panel, "save_mgr")
 	vbox.add_child(hdr)
 	title_lbl = theme.make_label(20)
-	title_lbl.text = "⠿ Save Manager — Cross-Version Saves & Protected Copies"
+	title_lbl.text = theme.with_drag_grip("Save Manager — Cross-Version Saves & Protected Copies")
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title_lbl)
 
@@ -204,7 +204,7 @@ func refresh() -> void:
 		var kind := str(sdict.get("kind", "copy"))
 		var is_locked := bool(sdict.get("locked", false))
 		var is_legacy := bool(sdict.get("is_legacy", false))
-		var ver_str := str(sdict.get("game_version", "v0.5.11"))
+		var ver_str := str(sdict.get("game_version", "v0.5.12"))
 		var kind_badge := "[QUICKSAVE]" if kind == "quicksave" else ("[AUTOSAVE · TRAVEL]" if kind == "autosave" else ("[LOCKED COPY]" if is_locked else "[SAVED SLOT]"))
 		var ver_badge := "[%s · Legacy Migrated]" % ver_str if is_legacy else "[%s]" % ver_str
 

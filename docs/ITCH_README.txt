@@ -1,4 +1,4 @@
-XIANLU (仙路) — EARLY ALPHA (v0.5.11)
+XIANLU (仙路) — EARLY ALPHA (v0.5.12)
 =====================================
 
 Thank you for trying Xianlu — a systemic 2D cultivation & martial-world
@@ -45,7 +45,7 @@ please leave a comment on itch.io or join the Discord server
 (https://discord.gg/2wW9WBNRtT) — player feedback directly guides updates!
 
 Included docs:
-  * `CHANGELOG.md` — Recent update notes (`v0.5.11`)
+  * `CHANGELOG.md` — Recent update notes (`v0.5.12`)
   * `ROADMAP.md`   — Current features & freeform upcoming guidelines
   * `PLAYING.md`   — Controls, launch options & CLI tools
   * `MODDING.md`   — How to author `.toml` mods and sprites
