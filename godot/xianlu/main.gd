@@ -62,6 +62,8 @@ var _saves_dir_arg := ""
 var _open_inv_arg := false
 var _open_craft_arg := false
 var _open_cult_arg := false
+var _cult_tab_arg := ""
+var _demo_bt_arg := ""
 
 var held_dpad_cmd := ""
 var dpad_hold_timer := 0.0
@@ -170,6 +172,10 @@ func _ready() -> void:
 			_open_craft_arg = true
 		elif arg == "--open-cult":
 			_open_cult_arg = true
+		elif arg.begins_with("--cult-tab="):
+			_cult_tab_arg = arg.trim_prefix("--cult-tab=")
+		elif arg.begins_with("--demo-breakthrough="):
+			_demo_bt_arg = arg.trim_prefix("--demo-breakthrough=")
 		elif arg.begins_with("--ui-scale="):
 			ui_scale_arg = clampi(int(arg.trim_prefix("--ui-scale=")), 100, 200)
 		elif arg.begins_with("--dpad-scale="):
@@ -304,8 +310,10 @@ func _ready() -> void:
 			inventory_bar_ui.open_panel()
 		if _open_craft_arg and crafting_studio_ui != null:
 			crafting_studio_ui.open_panel()
-		if _open_cult_arg and cultivation_studio_ui != null:
-			cultivation_studio_ui.open_panel()
+		if (_open_cult_arg or _cult_tab_arg != "") and cultivation_studio_ui != null:
+			cultivation_studio_ui.open_tab(_cult_tab_arg if _cult_tab_arg != "" else "qi")
+		if _demo_bt_arg != "" and cultivation_studio_ui != null:
+			_show_demo_breakthrough(_demo_bt_arg)
 	elif direct_to_game:
 		var err := sim.configure(mods_dir, seed, biome, permadeath or bool(settings_ui.settings.default_permadeath), load_save, open_profile)
 		if err != "":
@@ -324,8 +332,10 @@ func _ready() -> void:
 			inventory_bar_ui.open_panel()
 		if _open_craft_arg and crafting_studio_ui != null:
 			crafting_studio_ui.open_panel()
-		if _open_cult_arg and cultivation_studio_ui != null:
-			cultivation_studio_ui.open_panel()
+		if (_open_cult_arg or _cult_tab_arg != "") and cultivation_studio_ui != null:
+			cultivation_studio_ui.open_tab(_cult_tab_arg if _cult_tab_arg != "" else "qi")
+		if _demo_bt_arg != "" and cultivation_studio_ui != null:
+			_show_demo_breakthrough(_demo_bt_arg)
 	else:
 		_show_title_screen()
 		if screen_arg == "charcreate":
@@ -862,12 +872,32 @@ func _on_toolbar_action(action: String) -> void:
 		inventory_bar_ui.toggle_open()
 		_refresh()
 		return
+	if action == "inventory_open" and inventory_bar_ui != null:
+		inventory_bar_ui.open_panel()
+		_refresh()
+		return
 	if action == "crafting" and crafting_studio_ui != null:
 		crafting_studio_ui.toggle_open()
 		_refresh()
 		return
+	if action == "crafting_open" and crafting_studio_ui != null:
+		crafting_studio_ui.open_panel()
+		_refresh()
+		return
 	if action == "cultivation" and cultivation_studio_ui != null:
 		cultivation_studio_ui.toggle_open()
+		_refresh()
+		return
+	if action == "cultivation_open" and cultivation_studio_ui != null:
+		cultivation_studio_ui.open_panel()
+		_refresh()
+		return
+	if (action == "body_soul" or action == "cultivation_body") and cultivation_studio_ui != null:
+		cultivation_studio_ui.open_tab("body")
+		_refresh()
+		return
+	if action == "cultivation_soul" and cultivation_studio_ui != null:
+		cultivation_studio_ui.open_tab("soul")
 		_refresh()
 		return
 	if action.begins_with("item_quickbar:") and sim != null:
@@ -1222,6 +1252,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				_refresh()
 				get_viewport().set_input_as_handled()
 				return
+			if key == KEY_B and event.shift_pressed and cultivation_studio_ui != null and not status_ui.has_open_floating_menu():
+				if not cultivation_studio_ui.panel.visible:
+					cultivation_studio_ui.open_tab("body")
+				elif cultivation_studio_ui.active_tab == "body":
+					cultivation_studio_ui.open_tab("soul")
+				else:
+					cultivation_studio_ui.panel.visible = false
+					if not cultivation_studio_ui.scene_panel.visible:
+						cultivation_studio_ui.visible = false
+				_refresh()
+				get_viewport().set_input_as_handled()
+				return
 		if key == KEY_MINUS or key == KEY_KP_SUBTRACT:
 			map_renderer.step_zoom(-1)
 			return
@@ -1233,6 +1275,54 @@ func _unhandled_input(event: InputEvent) -> void:
 			hold_timer = 0.0
 			repeat_timer = 0.0
 		sim.key_input(key, event.shift_pressed)
+
+
+func _show_demo_breakthrough(path_kind: String) -> void:
+	if path_kind == "body":
+		cultivation_studio_ui.show_scene_popup({
+			"kind": "breakthrough",
+			"icon": "body",
+			"title": "Body Forged: 1. Sinew & Skin",
+			"subtitle": "Ti Xiu Tier 1 · Marrow-Fire Survived",
+			"flavor": "Bone snaps and reforms with thunderous crackle as molten vitality scours away mortal weakness.",
+			"lines": [
+				"Max HP: 24 -> 40 (+16)",
+				"Melee Power: 2 -> 5 (+3)",
+				"Defense / Armor: 0 -> 2 (+2)",
+				"Marrow-Fire Trial: -9 HP survived (70% safe)",
+			],
+			"badges": ["Ti Xiu", "Body Tier 1"],
+		})
+	elif path_kind == "soul":
+		cultivation_studio_ui.show_scene_popup({
+			"kind": "breakthrough",
+			"icon": "soul",
+			"title": "Pure Soul Sovereign Tier 1/6",
+			"subtitle": "Divine Sense Ascends",
+			"flavor": "Your sea of consciousness stills like mirror-jade, expanding outward past flesh and stone.",
+			"lines": [
+				"Soul-Force: 30 -> 48 (+18)",
+				"Orbiting Blades: 1 -> 2 Spirit-Blades",
+				"Divine Sense: Tier 1/6",
+				"Sanity Stabilized: 71 -> 82 (+11)",
+			],
+			"badges": ["Pure Soul", "Tier 1/6"],
+		})
+	else:
+		cultivation_studio_ui.show_scene_popup({
+			"kind": "breakthrough",
+			"icon": "qi",
+			"title": "Breakthrough: Body Tempering",
+			"subtitle": "Heaven & Earth Qi Resonate",
+			"flavor": "Old bottlenecks shatter like winter ice as spiritual qi pours through every opened meridian.",
+			"lines": [
+				"Max HP: 24 -> 32 (+8)",
+				"Max Qi: 10 -> 25 (+15)",
+				"Attack Power: 2 -> 4 (+2)",
+				"Lifespan Ceiling: ~100 years",
+			],
+			"badges": ["Qi Path", "Body Tempering"],
+		})
 
 
 func _is_dir_keycode(key: int) -> bool:

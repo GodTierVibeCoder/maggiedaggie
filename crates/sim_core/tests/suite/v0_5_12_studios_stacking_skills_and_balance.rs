@@ -176,3 +176,56 @@ fn v0_5_12_harder_tixiu_and_chunked_meditation() {
     let msg = sim.meditate_chunk(5).unwrap();
     assert!(msg.contains("Meditated"), "Expected meditation summary, got: {msg}");
 }
+
+#[test]
+fn v0_5_12_post_breakthrough_meditation_and_three_paths_chunk_cultivation() {
+    let mut sim = Simulation::new(content(), WorldConfig { seed: 51209, ..Default::default() }).unwrap();
+    sim.advance_until_input();
+    let p = sim.player().unwrap();
+
+    // 1. Regression: after breaking from Mortal -> Body Tempering (1st Layer, 0/36),
+    //    chunked meditation must NOT halt at 0t with a false bottleneck error!
+    if let Some(mut cult) = sim.world_mut().get_mut::<Cultivation>(p) {
+        cult.realm = "body_tempering".to_string();
+        cult.stage = 0;
+        cult.progress = 0;
+        cult.method = Some("rustic_breathing".to_string());
+    }
+    let m_msg = sim.meditate_chunk(96).unwrap();
+    let cult_after = sim.world().get::<Cultivation>(p).unwrap();
+    assert!(
+        (cult_after.stage > 0 || cult_after.progress > 0) && !m_msg.contains("Meditated 0t"),
+        "Chunked meditation should advance stage/progress after entering Body Tempering, got: {m_msg} (stage={}, prog={})",
+        cult_after.stage,
+        cult_after.progress
+    );
+
+    // 2. Body (Ti Xiu) active chunk cultivation advances Crucible & scales with 500 kg shackles.
+    let cp0 = sim.ascension_paths().tixiu.crucible_progress;
+    let b_msg = sim.cultivate_body_chunk(24).unwrap();
+    let cp1 = sim.ascension_paths().tixiu.crucible_progress;
+    assert!(cp1 > cp0, "Body stance chunk cultivation must raise Crucible: {b_msg}");
+    sim.ascension_path_action(AscensionPathAction::ToggleWeightedShackles).unwrap();
+    let b_msg2 = sim.cultivate_body_chunk(24).unwrap();
+    let cp2 = sim.ascension_paths().tixiu.crucible_progress;
+    assert!((cp2 - cp1) > (cp1 - cp0), "Shackles should boost Body stance Crucible gain: {b_msg2}");
+
+    // 3. Soul & Mind-Sea active chunk cultivation advances Soul EXP and enables Soul Breakthrough.
+    let se0 = sim.ascension_paths().soul.soul_exp;
+    let s_msg = sim.cultivate_soul_chunk(2500).unwrap();
+    let se1 = sim.ascension_paths().soul.soul_exp;
+    assert!(se1 > se0, "Soul contemplation must raise Soul EXP: {s_msg}");
+    let req0 = sim_core::ascension_paths::soul_tier_required_exp(0);
+    assert!(se1 >= req0, "Soul contemplation should reach Tier 1 bottleneck ({se1}/{req0}): {s_msg}");
+    sim.ascension_path_action(AscensionPathAction::BreakthroughSoulTier).unwrap();
+    assert_eq!(sim.ascension_paths().soul.soul_tier, 1);
+    let (scene, _, _) = sim.world_mut().resource_mut::<ScenePopupQueue>().drain_all();
+    assert!(scene.is_some_and(|s| s.icon == "soul"), "Soul breakthrough popup should tag icon='soul'");
+
+    // 4. SaveGame <-> ReplayLog determinism across new chunk commands.
+    let saved = sim.save();
+    let replayed = Simulation::replay(content(), saved.replay.as_ref().unwrap()).unwrap();
+    assert_eq!(replayed.ascension_paths().tixiu.crucible_progress, sim.ascension_paths().tixiu.crucible_progress);
+    assert_eq!(replayed.ascension_paths().soul.soul_tier, sim.ascension_paths().soul.soul_tier);
+    assert_eq!(replayed.ascension_paths().soul.soul_exp, sim.ascension_paths().soul.soul_exp);
+}

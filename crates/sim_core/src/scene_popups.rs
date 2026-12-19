@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScenePopupData {
     pub kind: String,
+    #[serde(default)]
+    pub icon: String,
     pub title: String,
     pub subtitle: String,
     pub flavor: String,

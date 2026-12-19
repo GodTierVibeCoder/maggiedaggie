@@ -13,6 +13,7 @@ var sim: XianluSim
 var panel: PanelContainer
 var title_lbl: Label
 var station_row: HFlowContainer
+var feedback_panel: PanelContainer
 var feedback_lbl: Label
 var tab_row: HFlowContainer
 var recipe_scroll: ScrollContainer
@@ -77,12 +78,14 @@ func _build_ui() -> void:
 	station_row.add_theme_constant_override("v_separation", 3)
 	root.add_child(station_row)
 
-	# Persistent feedback banner
+	# Persistent physical inline status/error alert bar
+	feedback_panel = ui_theme.make_panel(6, true)
+	root.add_child(feedback_panel)
 	feedback_lbl = ui_theme.make_label(11)
 	feedback_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	feedback_lbl.text = "Select a recipe or gear item to inspect requirements, materials, and batch craft."
 	feedback_lbl.add_theme_color_override("font_color", ui_theme.role("ui_text_dim"))
-	root.add_child(feedback_lbl)
+	feedback_panel.add_child(feedback_lbl)
 
 	# Category tabs
 	tab_row = HFlowContainer.new()
@@ -220,8 +223,15 @@ func _do_craft(act: String, target: String, batch: int, mat_id: String) -> void:
 	var parsed = JSON.parse_string(raw)
 	if parsed is Dictionary:
 		var ok := bool(parsed.get("ok", false))
-		feedback_lbl.text = str(parsed.get("message", ""))
-		feedback_lbl.add_theme_color_override("font_color", Color(0.55, 0.92, 0.62) if ok else Color(0.95, 0.55, 0.45))
+		var msg := str(parsed.get("message", ""))
+		if feedback_panel != null:
+			ui_theme.set_panel_bg(
+				feedback_panel,
+				Color.html("#0e201f") if ok else Color.html("#2b1514"),
+				Color.html("#2b6359") if ok else Color.html("#eb5e3c")
+			)
+		feedback_lbl.text = ("✓ " if ok else "⚠ ") + msg
+		feedback_lbl.add_theme_color_override("font_color", Color.html("#8ee8c8") if ok else Color.html("#ffb4a1"))
 		action_performed.emit(parsed)
 	refresh()
 
@@ -243,6 +253,8 @@ func refresh() -> void:
 	if title_lbl != null:
 		title_lbl.add_theme_color_override("font_color", hi_col)
 	if feedback_lbl != null and feedback_lbl.text.begins_with("Select a recipe"):
+		if feedback_panel != null:
+			ui_theme.set_panel_bg(feedback_panel, Color.html("#0c181e"), Color.html("#24404a"))
 		feedback_lbl.add_theme_color_override("font_color", ui_theme.role("ui_text_dim"))
 	_update_tabs()
 	var st_lbl: Label = ui_theme.make_label(10)

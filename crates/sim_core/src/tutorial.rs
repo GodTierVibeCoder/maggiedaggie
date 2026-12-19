@@ -81,57 +81,57 @@ pub struct TutorialChapterInfo {
 
 const CH1_STEPS: [&str; 6] = [
     "Right-click the glowing Mentor Elder and choose Talk.",
-    "Press 'm' (or click Med) to Meditate and gather Qi.",
+    "Press 'm' (or open Cult 'v') to Meditate and gather Qi.",
     "Step onto '>' stairs and press '>' (Shift+.) to enter Floor 2 Cavern.",
     "Attack a cave beast or press '1' to cast your Technique.",
-    "Press 'g' to pick up loot, then 'i' to use or equip an item.",
+    "Press 'g' ('★ Pick Up All' for piles) and open Keep-Open Inventory ('i') to equip/pin Q1..Q4.",
     "Climb back up '<' to the surface and press Tab to enter the Overworld.",
 ];
 
 const CH1_STEPS_MOBILE: [&str; 6] = [
     "Use the D-Pad to walk beside Mentor Elder and tap 'Talk' (or tap them).",
-    "Tap '☰ Menus -> Med' to Meditate and gather Qi.",
+    "Tap '☰ Menus -> Med' (or 'Cult') to Meditate and gather Qi.",
     "Step onto '>' stairs with the D-Pad and tap 'Descend' to enter Floor 2 Cavern.",
     "Bump a cave beast with the D-Pad or tap hotbar slot [1] to cast your Technique.",
-    "Step over loot and tap 'Get', then tap 'Inv' to use or equip an item.",
+    "Step over loot, tap 'Get' ('★ Pick Up All' on piles), then tap 'Inv' to equip or pin Q1..Q4.",
     "Stand on '<' and tap 'Ascend', then tap '☰ Menus -> Map' to enter the Overworld.",
 ];
 
 const CH2_STEPS: [&str; 4] = [
     "Right-click Mentor Elder Qingxuan and choose Talk.",
-    "Press 'i' and take your Meridian-Mending Pill or study Azure Cloud Sutra.",
-    "Stand on the Left Chamber's glowing Spirit Vein [7,8] and Meditate ('m') to bottleneck.",
-    "Open Cultivation ('v') and Attempt Breakthrough into Foundation Establishment.",
+    "Open Keep-Open Inventory ('i') or Cult ('v') -> Scriptures & Arts to mend meridians or study Azure Cloud Sutra.",
+    "Stand on the Left Chamber's Spirit Vein [7,8] and run Chunked Meditation ('m' or Cult 'v' -> 1 Day / Until Bottleneck).",
+    "Open Three-Paths Cultivation ('v'), inspect the 14-Meridian Pixel Scroll, and click ★ Attempt Realm Breakthrough.",
 ];
 
 const CH2_STEPS_MOBILE: [&str; 4] = [
     "Walk beside Mentor Elder Qingxuan with the D-Pad and tap 'Talk'.",
-    "Tap 'Inv' and take your Meridian-Mending Pill or study Azure Cloud Sutra.",
-    "Stand on the Left Chamber's glowing Spirit Vein [7,8] and tap '☰ Menus -> Med' to bottleneck.",
-    "Tap '☰ Menus -> Cult' and Attempt Breakthrough into Foundation Establishment.",
+    "Tap 'Inv' (or 'Cult' -> Scriptures & Arts) to mend meridians or study Azure Cloud Sutra.",
+    "Stand on the Left Chamber's Spirit Vein [7,8] and tap 'Cult' -> '1 Day' / 'Until Bottleneck'.",
+    "Inside 'Cult', inspect the 14-Meridian Pixel Scroll and tap ★ Attempt Realm Breakthrough.",
 ];
 
 const CH3_STEPS: [&str; 5] = [
     "Right-click Mentor Master Lu and choose Talk.",
-    "Harvest Ironwood Timber Logs from the glowing tree [5,6] (Right-click -> Harvest).",
-    "Stand beside the Sawhorse [9,6] and press 'r' to refine Timber Planks (Stage 1).",
-    "Stand beside the Joiner Workbench [9,8] and press 'r' to craft a Furniture Kit (Stage 2).",
-    "Approach the Steady Pill Cauldron [21,7] and brew a pill ('r' or 'Shift+N').",
+    "Harvest Ironwood Timber Logs from tree [5,6] (Right-click -> Harvest, trains Logging up to Lv.999).",
+    "Stand beside Sawhorse [9,6] and open Split-Pane Crafting Studio ('r') to refine Timber Planks (Stage 1).",
+    "Stand beside Joiner Workbench [9,8] and use Crafting Studio ('r') to pick materials & craft a Furniture Kit (Stage 2).",
+    "Approach Steady Pill Cauldron [21,7] and brew a pill in Crafting Studio ('r' or 'Shift+N').",
 ];
 
 const CH3_STEPS_MOBILE: [&str; 5] = [
     "Walk beside Mentor Master Lu with the D-Pad and tap 'Talk'.",
-    "Stand beside the glowing Ironwood tree [5,6] and tap 'Use' (or tap the tree) to Harvest.",
-    "Stand beside the Sawhorse [9,6] and tap 'Craft' to refine Timber Planks (Stage 1).",
-    "Stand beside the Joiner Workbench [9,8] and tap 'Craft' for a Furniture Kit (Stage 2).",
-    "Approach the Steady Pill Cauldron [21,7] and tap 'Craft' (or '☰ Menus -> Fabao') to brew a pill.",
+    "Stand beside Ironwood tree [5,6] and tap 'Use' (or tap the tree) to Harvest & train Logging (cap 999).",
+    "Stand beside Sawhorse [9,6] and tap 'Craft' (watch green Workstation pills!) to refine Planks (Stage 1).",
+    "Stand beside Joiner Workbench [9,8] and tap 'Craft' to pick materials & batch-craft a Furniture Kit (Stage 2).",
+    "Approach Steady Pill Cauldron [21,7] and tap 'Craft' (or '☰ Menus -> Fabao') to brew a pill.",
 ];
 
 const CH4_STEPS: [&str; 4] = [
     "Right-click Mentor Geomancer Lin and choose Talk.",
     "Toggle the Live Feng Shui Overlay ('Shift+F') to compare Left Supreme vs Right Baleful.",
     "Enter the Right Chamber & dismantle the clashing Smelting Furnace [22,7] (Right-click -> Furniture).",
-    "Build a floor/window via 'F9' (Arch) OR open 'i' and Assemble your Tea Table Kit.",
+    "Build a floor/window via 'F9' (Arch) OR open Keep-Open Inventory ('i') and Assemble your Tea Table Kit.",
 ];
 
 const CH4_STEPS_MOBILE: [&str; 4] = [
@@ -143,30 +143,30 @@ const CH4_STEPS_MOBILE: [&str; 4] = [
 
 const CH5_STEPS: [&str; 4] = [
     "Probe or inspect Veiled Sword-Wanderer [17,9] (Right-click -> Status, then 'p').",
-    "Converse with Mentor Envoy Su or open Quests ('j') / Sect Hall ('F6').",
+    "Converse with Mentor Envoy Su, open Quests ('j'), or attempt a Gate Entrance Trial at Sect Hall ('F6').",
     "Step out onto the Continental Overworld map by pressing Tab.",
     "Open the Zoomable World Atlas ('Shift+M' or Atlas) to inspect provinces.",
 ];
 
 const CH5_STEPS_MOBILE: [&str; 4] = [
     "Walk near Veiled Sword-Wanderer [17,9], tap them -> Status, then tap 'Probe Aura'.",
-    "Tap 'Talk' beside Mentor Envoy Su or tap 'Quests' / '☰ Menus -> Sect'.",
+    "Tap 'Talk' beside Mentor Envoy Su, tap 'Quests', or visit '☰ Menus -> Sect' for Gate Entrance Trials.",
     "Tap '☰ Menus -> Map' to step out onto the Continental Overworld map.",
     "Tap the top-right Mini-Map (or '☰ Menus -> Atlas') to inspect provinces.",
 ];
 
 const CH6_STEPS: [&str; 4] = [
     "Right-click Mentor Sovereign Wuhen and choose Talk.",
-    "Open Alternate Paths ('Shift+B' / Paths) and Feast Beast Meat [1] or lock Shackles [3].",
-    "Temper flesh in the Boiling Yao-Blood Bath ('Shift+B' -> [2]) or advance Body Realm [5].",
-    "Channel Pure Soul power ('Shift+B' -> [7] Refine Pure Soul & Telekinetic Array).",
+    "Open Three-Paths Cultivation ('v' / 'Shift+B') -> 'Body (Ti Xiu)' tab, train Body Stance ('1 Day'), Feast Beast Meat, or lock 500kg Shackles.",
+    "Inside 'Body (Ti Xiu)', run Boiling Blood Bath (or cultivate past 30 Crucible / ★ Body Realm Breakthrough).",
+    "Switch to 'Soul & Mind-Sea' inside 'Cult' ('v'), contemplate ('1 Turn' / '1 Day'), or Refine Soul Sense.",
 ];
 
 const CH6_STEPS_MOBILE: [&str; 4] = [
     "Walk beside Mentor Sovereign Wuhen with the D-Pad and tap 'Talk'.",
-    "Tap '☰ Menus -> Paths', then tap [1] Beast-Meat Feast or [3] Lock Shackles.",
-    "Inside Paths, tap [2] Boiling Yao-Blood Bath or [5] Body-Tempering Breakthrough.",
-    "Inside Paths, tap [7] Refine Pure Soul & Telekinetic Array.",
+    "Tap 'Cult' -> 'Body (Ti Xiu)' tab, train Body Stance ('1 Day'), Feast Beast Meat, or lock 500kg Shackles.",
+    "Inside 'Body (Ti Xiu)', tap 'Boiling Blood Bath' or cultivate past 30 Crucible / Body Breakthrough.",
+    "Switch to 'Soul & Mind-Sea' inside 'Cult', tap '1 Turn' / '1 Day', or tap 'Refine Soul Sense'.",
 ];
 
 const CHAPTERS: [TutorialChapterInfo; 6] = [
@@ -181,18 +181,18 @@ const CHAPTERS: [TutorialChapterInfo; 6] = [
     },
     TutorialChapterInfo {
         chapter: 2,
-        title: "Ch. 2 — Qi Cultivation, Meridians & Tribulations",
+        title: "Ch. 2 — Qi Cultivation, Meridians & Breakthroughs",
         difficulty: "Core Systems",
-        summary: "Experience why manuals, spirit roots, injured internal meridians, and physical Spirit Veins dramatically alter cultivation pace before risky realm breakthroughs.",
+        summary: "Use the Three-Paths Cultivation Studio ('v') with its 14-Meridian Pixel Scroll, Chunked Meditation (1t / 1d / 7d / Until Bottleneck), and the Split-Seal Breakthrough Ceremony while seeing how Spirit Veins accelerate Qi.",
         live_example: "Side-by-side Chambers: Left Spirit-Vein Jade Sanctuary (+Qi/Progress surge) vs. Right Barren Stone Room.",
         can_continue_sandbox: false,
         steps: &CH2_STEPS,
     },
     TutorialChapterInfo {
         chapter: 3,
-        title: "Ch. 3 — Foraging, Tools, Two-Stage Crafting & Alchemy",
+        title: "Ch. 3 — Foraging, Tools, Split-Pane Crafting & Alchemy",
         difficulty: "Economy & Craft",
-        summary: "Follow the full harvest -> Stage 1 refinement -> Stage 2 material-inheriting craft chain, and see safe Steady Flame pill brewing next to an overheated Cauldron blast.",
+        summary: "Train Gathering skills (cap Lv.999) and use the Split-Pane Crafting Studio ('r') with live green Workstation badges, wrapped recipes, Five-Element material choices, batch crafting, and Steady Flame alchemy.",
         live_example: "Side-by-side Workshop & Dual Cauldrons: Steady Tripod vs. Ash-scorched Overdrive Explosion Demo.",
         can_continue_sandbox: false,
         steps: &CH3_STEPS,
@@ -217,10 +217,10 @@ const CHAPTERS: [TutorialChapterInfo; 6] = [
     },
     TutorialChapterInfo {
         chapter: 6,
-        title: "Ch. 6 — Alternate Dao Paths: Ti Xiu, Pure Soul & Xinmo",
+        title: "Ch. 6 — Three-Paths Studio: Ti Xiu, Pure Soul & Xinmo",
         difficulty: "Advanced / Wacky",
-        summary: "Explore rootless Ti Xiu Body-Tempering feasts, Boiling Yao-Blood baths, 500 kg Black-Iron Shackles, Pure Soul Telekinetic Blade Arrays, and Heart-Demon Mind-Sea arts.",
-        live_example: "Three-Path Sovereign Hall with dedicated Ti Xiu crucible hearth, Soul sword rack, and Xinmo ancestral altar.",
+        summary: "Master Body Tempering (Ti Xiu) & Pure Soul / Mind-Sea inside the unified Three-Paths Cultivation Studio ('v' / 'Shift+B') — complete with dedicated pixel-art scrolls, chunked training, 500 kg Shackles, Telekinetic Blades, and Xinmo arts.",
+        live_example: "Three-Path Sovereign Hall with Ti Xiu crucible hearth, Soul sword rack, and Xinmo ancestral altar.",
         can_continue_sandbox: false,
         steps: &CH6_STEPS,
     },
@@ -437,17 +437,17 @@ const COMPENDIUM_ENTRIES: [CompendiumEntry; 24] = [
     CompendiumEntry {
         category: 6,
         title: "Rootless Body-Tempering Ascension (Ti Xiu)",
-        hotkeys: "Shift+B ([1]–[6])",
-        summary: "Cultivators with 0 Spirit Root—or shattered Dantians—forge 9 Ti Xiu Body Realms from Sinew & Skin to Shatter-Void Body God via Beast-Meat Feasts, Yao-Blood Baths, and Heavy Shackles.",
-        worked_example: "Wear 500 kg Shackles in combat to build Crucible progress, then unlatch them for a 12-turn kinetic Speed/Damage burst.",
+        hotkeys: "Cult ('v' -> Body tab) · Shift+B",
+        summary: "Cultivators with 0 Spirit Root—or shattered Dantians—forge 9 Ti Xiu Body Realms via the Three-Paths Cultivation Studio's Body (Ti Xiu) scroll: Chunked Body Stance training, Beast-Meat Feasts, Yao-Blood Baths, and 500 kg Shackles.",
+        worked_example: "Wear 500 kg Shackles in combat or stance drills for bonus Crucible progress, then unlatch them for a 12-turn kinetic burst.",
         keywords: "ti xiu body tempering shackles yao blood meat feast crucible",
     },
     CompendiumEntry {
         category: 6,
         title: "Pure Soul Sovereign & Telekinetic Blade Arrays",
-        hotkeys: "Shift+B ([7]–[9])",
-        summary: "Develop Soul-Force independently to unfurl Mind-Maze Illusion Domains, project an Astral Yin-Soul to read nearby minds cleanly, or summon a Telekinetic Flying-Blade Array.",
-        worked_example: "Ch. 6 Stage 4: Press Shift+B and invoke Astral Night Projection or Telekinetic Blade Array to bypass physical armor.",
+        hotkeys: "Cult ('v' -> Soul tab) · Shift+B",
+        summary: "Develop Soul-Force independently inside the Three-Paths Cultivation Studio's Soul & Mind-Sea scroll: Chunked Soul Contemplation, Mind-Maze Illusion Domains, Astral Yin-Soul projection, and orbiting Telekinetic Spirit-Blades.",
+        worked_example: "Ch. 6 Stage 4: Open 'Cult' -> Soul & Mind-Sea tab and cultivate or invoke Refine Soul Sense & Telekinetic Blades.",
         keywords: "pure soul telekinetic sword array astral projection illusion domain",
     },
     CompendiumEntry {
@@ -1046,9 +1046,9 @@ fn resolve_pulse_target(world: &mut World, ch: u8, step: Option<usize>) -> (Opti
         (5, Some(2)) => (None, String::new(), "overworld".to_string()),
         (5, Some(3)) => (None, String::new(), "world_atlas".to_string()),
         (6, Some(0)) => (Some((15, 9)), "Mentor Wuhen".to_string(), String::new()),
-        (6, Some(1)) => (None, String::new(), "body_soul".to_string()),
-        (6, Some(2)) => (Some((6, 8)), "Blood Bath".to_string(), "body_soul".to_string()),
-        (6, Some(3)) => (None, String::new(), "body_soul".to_string()),
+        (6, Some(1)) => (None, String::new(), "cultivation".to_string()),
+        (6, Some(2)) => (Some((6, 8)), "Blood Bath".to_string(), "cultivation".to_string()),
+        (6, Some(3)) => (None, String::new(), "cultivation".to_string()),
         _ => (None, String::new(), String::new()),
     }
 }
@@ -1483,7 +1483,7 @@ pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: 
             let _ = crate::furniture::spawn_furniture(sim.world_mut(), "ancestral_altar", Some("ironwood"), GridPos::new(24, 7), None, false, None);
             let _ = crate::furniture::spawn_furniture(sim.world_mut(), "dao_bookshelf", Some("ironwood"), GridPos::new(24, 9), None, false, None);
             spawn_tutorial_mentor(sim, "village_elder", "Mentor Sovereign Wuhen", "village_elder", GridPos::new(15, 9), "willow_ford");
-            for item_id in ["meat_bun", "meat_bun", "yao_blood_tub_essence", "yao_blood_tub_essence", "soul_cleansing_incense"] {
+            for item_id in ["meat_bun", "meat_bun", "yao_blood_tub_essence", "yao_blood_tub_essence", "soul_cleansing_incense", "beast_core", "spirit_stone"] {
                 give_player_item(sim, player, item_id, None, None);
             }
         }

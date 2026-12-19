@@ -359,6 +359,8 @@ pub enum ReplayCommand {
     AppraiseItem(u64),
     FishAtWater(GridPos),
     MeditateChunk(u32),
+    CultivateBodyChunk(u32),
+    CultivateSoulChunk(u32),
     SectEntranceTrial {
         faction: String,
         peak: crate::sect_politics::SectPeak,
@@ -1423,6 +1425,12 @@ impl Simulation {
                 }
                 ReplayCommand::MeditateChunk(steps) => {
                     let _ = sim.meditate_chunk_inner(*steps, false);
+                }
+                ReplayCommand::CultivateBodyChunk(steps) => {
+                    let _ = sim.cultivate_body_chunk_inner(*steps, false);
+                }
+                ReplayCommand::CultivateSoulChunk(steps) => {
+                    let _ = sim.cultivate_soul_chunk_inner(*steps, false);
                 }
                 ReplayCommand::SectEntranceTrial {
                     faction,

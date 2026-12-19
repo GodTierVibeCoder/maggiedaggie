@@ -421,6 +421,7 @@ impl Simulation {
             .resource_mut::<crate::scene_popups::ScenePopupQueue>()
             .push_scene(crate::scene_popups::ScenePopupData {
                 kind: "sect_induction".to_string(),
+                icon: "sect".to_string(),
                 title: format!("Inducted into {sname}"),
                 subtitle: format!("{} · {}", rank.label(), peak.label()),
                 flavor: "Incense curls beneath the mountain gate bell as your name is brushed into the outer ledger."
@@ -794,6 +795,7 @@ impl Simulation {
                     .resource_mut::<crate::scene_popups::ScenePopupQueue>()
                     .push_scene(crate::scene_popups::ScenePopupData {
                         kind: "sect_induction".to_string(),
+                        icon: "sect".to_string(),
                         title: "Rogue Lineage Founded!".to_string(),
                         subtitle: "Breakaway Independent Sect · Patriarch".to_string(),
                         flavor: "You snap your jade sect token in half before stunned disciples and raise a defiant banner over unclaimed ground."

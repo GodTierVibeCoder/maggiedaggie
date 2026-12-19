@@ -123,6 +123,7 @@ pub enum AscensionPathAction {
     BreakthroughBodyRealm,
     PunchAscensionThunder,
     RefineSoulSense,
+    BreakthroughSoulTier,
     AstralNightProjection,
     CastIllusionDomain,
     FormTelekineticBladeArray,
@@ -509,6 +510,7 @@ impl Simulation {
                     .resource_mut::<crate::scene_popups::ScenePopupQueue>()
                     .push_scene(crate::scene_popups::ScenePopupData {
                         kind: "breakthrough".to_string(),
+                        icon: "body".to_string(),
                         title: format!("Body Forged: {}", next_realm.label()),
                         subtitle: format!("Ti Xiu Tier {} · Marrow-Fire Survived", next_realm.tier()),
                         flavor: "Bone snaps and reforms with thunderous crackle as molten vitality scours away mortal weakness."
@@ -612,6 +614,7 @@ impl Simulation {
                         .resource_mut::<crate::scene_popups::ScenePopupQueue>()
                         .push_scene(crate::scene_popups::ScenePopupData {
                             kind: "breakthrough".to_string(),
+                            icon: "soul".to_string(),
                             title: format!("Pure Soul Sovereign Tier {tier}/6"),
                             subtitle: "Divine Sense Ascends".to_string(),
                             flavor: "Your sea of consciousness stills like mirror-jade, expanding outward past flesh and stone."
@@ -626,6 +629,52 @@ impl Simulation {
                 } else {
                     format!("Refined Divine Sense ({source_note}, +{exp_gain} Soul EXP -> {soul_exp}/{req} toward Tier {}/6).", cur_tier + 1)
                 }
+            }
+            AscensionPathAction::BreakthroughSoulTier => {
+                let (cur_tier, cur_exp) = {
+                    let ap = self.world().resource::<AscensionPathsState>();
+                    (ap.soul.soul_tier, ap.soul.soul_exp)
+                };
+                if cur_tier >= 6 {
+                    return Err("Your Pure Soul Sovereign already stands at peak Tier 6/6!".to_string());
+                }
+                let req = soul_tier_required_exp(cur_tier);
+                if cur_exp < req {
+                    return Err(format!(
+                        "Soul EXP incomplete ({cur_exp}/{req}) for Pure Soul Sovereign Tier {}/6.",
+                        cur_tier + 1
+                    ));
+                }
+                let (tier, sf, max_sf) = {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.soul.soul_exp -= req;
+                    ap.soul.soul_tier += 1;
+                    ap.soul.max_soul_force += 18;
+                    ap.soul.soul_force = ap.soul.max_soul_force;
+                    (ap.soul.soul_tier, ap.soul.soul_force, ap.soul.max_soul_force)
+                };
+                if let Some(mut tp) = self.world_mut().get_mut::<ThreePaths>(player) {
+                    tp.soul_stage = tp.soul_stage.max(tier);
+                }
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_SOUL_ART_USED);
+                self.world_mut()
+                    .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+                    .push_scene(crate::scene_popups::ScenePopupData {
+                        kind: "breakthrough".to_string(),
+                        icon: "soul".to_string(),
+                        title: format!("Pure Soul Sovereign Tier {tier}/6"),
+                        subtitle: "Divine Sense Ascends".to_string(),
+                        flavor: "Your sea of consciousness stills like mirror-jade, expanding outward past flesh and stone."
+                            .to_string(),
+                        lines: vec![
+                            format!("Soul-Force: {sf}/{max_sf} (+18 Max)"),
+                            format!("Orbiting Blade Limit: {} Spirit-Blades", (1 + tier).min(6)),
+                            format!("Divine Sense Stage: Tier {tier}/6"),
+                        ],
+                        badges: vec!["Pure Soul".to_string(), format!("Tier {tier}/6")],
+                    });
+                format!("Pure Soul Sovereign ascended to Tier {tier}/6 (Soul-Force {sf}/{max_sf})!")
             }
             AscensionPathAction::AstralNightProjection => {
                 {
@@ -915,6 +964,7 @@ impl Simulation {
         if matches!(
             act,
             AscensionPathAction::RefineSoulSense
+                | AscensionPathAction::BreakthroughSoulTier
                 | AscensionPathAction::FormTelekineticBladeArray
                 | AscensionPathAction::AstralNightProjection
                 | AscensionPathAction::CastIllusionDomain
@@ -926,6 +976,305 @@ impl Simulation {
         if record {
             self.push_replay(ReplayCommand::AscensionPath(act));
         }
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Active chunked Body-Tempering (*Ti Xiu*) stance cultivation (`1`, `1 Day`, `7 Days`, or `Until Bottleneck`).
+    /// Advances real world turns inside a single `ReplayCommand::CultivateBodyChunk`.
+    pub fn cultivate_body_chunk(&mut self, max_turns: u32) -> Result<String, String> {
+        self.cultivate_body_chunk_inner(max_turns, true)
+    }
+
+    pub(crate) fn cultivate_body_chunk_inner(&mut self, max_turns: u32, record_replay: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        if let Some(enemy) = crate::cultivation::hostile_in_view(self.world_mut(), player) {
+            return Err(format!("Cannot train body stance with {enemy} in sight!"));
+        }
+        let (realm, cp_start, req, bv_start, shackles) = {
+            let ap = self.world().resource::<AscensionPathsState>();
+            (
+                ap.tixiu.realm,
+                ap.tixiu.crucible_progress,
+                ap.tixiu.realm.required_crucible(),
+                ap.tixiu.blood_vitality,
+                ap.tixiu.shackles_worn,
+            )
+        };
+        if realm == BodyTemperingRealm::ShatterVoidBodyGod {
+            return Err("You already stand at the summit of Shatter-Void Body God!".to_string());
+        }
+        if cp_start >= req {
+            return Err(format!(
+                "Crucible bottleneck reached ({cp_start}/{req}) — click ★ Body Realm Breakthrough!"
+            ));
+        }
+
+        let player_pos = self.player_pos().unwrap_or(GridPos::new(0, 0));
+        let on_fire = self
+            .world()
+            .resource::<SurfaceMap>()
+            .get(player_pos)
+            .is_some_and(|c| c.kind == crate::surfaces::SurfaceKind::Fire);
+        let near_forge = {
+            let mut found = on_fire;
+            if !found {
+                let mut q = self.world_mut().query::<(&GridPos, &PlacedFurniture)>();
+                for (gp, pf) in q.iter(self.world()) {
+                    if gp.chebyshev(player_pos) <= 1
+                        && matches!(
+                            pf.def_id.as_str(),
+                            "cooking_hearth" | "medicinal_bath_tub" | "smelting_furnace" | "smithing_anvil"
+                        )
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            found
+        };
+        let shackles_bonus = if shackles { 1 } else { 0 };
+        let forge_bonus = if near_forge { 1 } else { 0 };
+        let per_tick_cp = 1 + shackles_bonus + forge_bonus;
+
+        let ticks_start = self.world().resource::<GameTime>().ticks;
+        let saved_replay = self.take_replay_log();
+        let steps = max_turns.clamp(1, 2500);
+        let mut ran = 0u32;
+        let mut stop_reason = "completed";
+
+        for i in 0..steps {
+            let Some(p) = self.player() else {
+                stop_reason = "lost protagonist";
+                break;
+            };
+            if self.world().get::<Dead>(p).is_some() {
+                stop_reason = "fallen";
+                break;
+            }
+            if steps > 1 && crate::cultivation::hostile_in_view(self.world_mut(), p).is_some() {
+                stop_reason = "hostile spotted!";
+                break;
+            }
+            let cur_cp = self.world().resource::<AscensionPathsState>().tixiu.crucible_progress;
+            if steps > 1 && cur_cp >= req {
+                stop_reason = "crucible bottleneck reached — ready for Body Breakthrough!";
+                break;
+            }
+            let hp_low = self
+                .world()
+                .get::<Health>(p)
+                .is_some_and(|h| h.current * 100 / h.max.max(1) <= 30);
+            if steps > 1 && hp_low {
+                stop_reason = "flesh exhausted (<=30% HP) — rest or feast";
+                break;
+            }
+
+            self.submit(crate::Action::Wait);
+            let _ = self.advance_until_input();
+            ran += 1;
+            let turn_n = i + 1;
+
+            if turn_n % 12 == 0 || (steps == 1 && i == 0) {
+                let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                ap.tixiu.crucible_progress += per_tick_cp;
+            }
+            if turn_n % 16 == 0 {
+                {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + 1).min(ap.tixiu.max_blood_vitality);
+                }
+                if let Some(p_now) = self.player() {
+                    crate::skills::practice(self.world_mut(), p_now, crate::skills::SkillId::ScarBody, 1);
+                }
+            }
+            if turn_n % 24 == 0
+                && let Some(p_now) = self.player()
+                && let Some(mut h) = self.world_mut().get_mut::<Health>(p_now)
+            {
+                let floor_hp = (h.max * 30 / 100).max(4).min(h.max.max(1));
+                h.current = (h.current - 1).max(floor_hp);
+            }
+        }
+        self.restore_replay_log(saved_replay);
+
+        let (cp_end, bv_end) = {
+            let ap = self.world().resource::<AscensionPathsState>();
+            (ap.tixiu.crucible_progress, ap.tixiu.blood_vitality)
+        };
+        let cp_gain = cp_end - cp_start;
+        let bv_gain = bv_end - bv_start;
+        let ticks_elapsed = self.world().resource::<GameTime>().ticks.saturating_sub(ticks_start);
+        let days = ticks_elapsed / TICKS_PER_DAY;
+        crate::tutorial::tick_tutorial(self.world_mut());
+        if record_replay {
+            self.push_replay(ReplayCommand::CultivateBodyChunk(max_turns));
+        }
+        if cp_gain > 0 {
+            let ppos = self.player_pos().unwrap_or(player_pos);
+            self.world_mut()
+                .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+                .push_floating(ppos, format!("Crucible +{cp_gain}"), "body");
+        }
+        let mut bonuses = Vec::new();
+        if shackles {
+            bonuses.push("Shackles +1");
+        }
+        if near_forge {
+            bonuses.push("Forge/Bath +1");
+        }
+        let bonus_note = if bonuses.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", bonuses.join(", "))
+        };
+        let msg = if days > 0 {
+            format!("Trained Body Stance {days}d ({ran}t): Crucible +{cp_gain} ({cp_end}/{req}), Vitality {bv_gain:+}{bonus_note} [{stop_reason}]")
+        } else {
+            format!("Trained Body Stance {ran}t: Crucible +{cp_gain} ({cp_end}/{req}), Vitality {bv_gain:+}{bonus_note} [{stop_reason}]")
+        };
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Active chunked Pure Soul & Mind-Sea contemplation (`1`, `1 Day`, `7 Days`, or `Until Bottleneck`).
+    /// Advances real world turns inside a single `ReplayCommand::CultivateSoulChunk`.
+    pub fn cultivate_soul_chunk(&mut self, max_turns: u32) -> Result<String, String> {
+        self.cultivate_soul_chunk_inner(max_turns, true)
+    }
+
+    pub(crate) fn cultivate_soul_chunk_inner(&mut self, max_turns: u32, record_replay: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        if let Some(enemy) = crate::cultivation::hostile_in_view(self.world_mut(), player) {
+            return Err(format!("Cannot contemplate the Mind-Sea with {enemy} in sight!"));
+        }
+        let (tier, exp_start, sf_start) = {
+            let ap = self.world().resource::<AscensionPathsState>();
+            (ap.soul.soul_tier, ap.soul.soul_exp, ap.soul.soul_force)
+        };
+        if tier >= 6 {
+            return Err("Your Pure Soul Sovereign already stands at peak Tier 6/6!".to_string());
+        }
+        let req = soul_tier_required_exp(tier);
+        if exp_start >= req {
+            return Err(format!(
+                "Soul Tier bottleneck reached ({exp_start}/{req}) — click ★ Soul Sovereign Breakthrough!"
+            ));
+        }
+
+        let is_xinmo = species_of(self.world(), player) == PlayableSpecies::HeartDemon;
+        let player_pos = self.player_pos().unwrap_or(GridPos::new(0, 0));
+        let on_vein = self
+            .world()
+            .resource::<SurfaceMap>()
+            .get(player_pos)
+            .is_some_and(|c| c.kind == crate::surfaces::SurfaceKind::SpiritVein);
+        let near_sanctum = {
+            let mut found = on_vein;
+            if !found {
+                let mut q = self.world_mut().query::<(&GridPos, &PlacedFurniture)>();
+                for (gp, pf) in q.iter(self.world()) {
+                    if gp.chebyshev(player_pos) <= 1
+                        && matches!(pf.def_id.as_str(), "ancestral_altar" | "dao_bookshelf" | "jade_meditation_bed")
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            found
+        };
+        let sanctum_bonus = if near_sanctum { 1 } else { 0 };
+        let per_tick_exp = 1 + sanctum_bonus;
+
+        let ticks_start = self.world().resource::<GameTime>().ticks;
+        let saved_replay = self.take_replay_log();
+        let steps = max_turns.clamp(1, 2500);
+        let mut ran = 0u32;
+        let mut stop_reason = "completed";
+
+        for i in 0..steps {
+            let Some(p) = self.player() else {
+                stop_reason = "lost protagonist";
+                break;
+            };
+            if self.world().get::<Dead>(p).is_some() {
+                stop_reason = "fallen";
+                break;
+            }
+            if steps > 1 && crate::cultivation::hostile_in_view(self.world_mut(), p).is_some() {
+                stop_reason = "hostile spotted!";
+                break;
+            }
+            let cur_exp = self.world().resource::<AscensionPathsState>().soul.soul_exp;
+            if steps > 1 && cur_exp >= req {
+                stop_reason = "Soul bottleneck reached — ready for Soul Sovereign Breakthrough!";
+                break;
+            }
+            let low_san = self
+                .world()
+                .get::<crate::persona_stats::PersonaStats>(p)
+                .is_some_and(|ps| ps.sanity <= 30);
+            if steps > 1 && low_san {
+                stop_reason = "Mind-Sea fatigued (<=30% Sanity)";
+                break;
+            }
+
+            self.submit(crate::Action::Wait);
+            let _ = self.advance_until_input();
+            ran += 1;
+            let turn_n = i + 1;
+
+            if turn_n % 14 == 0 || (steps == 1 && i == 0) {
+                let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                ap.soul.soul_exp += per_tick_exp;
+            }
+            if turn_n % 10 == 0 {
+                let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                ap.soul.soul_force = (ap.soul.soul_force + 1).min(ap.soul.max_soul_force);
+            }
+            if turn_n % 48 == 0 {
+                if let Some(p_now) = self.player() {
+                    if let Some(mut ps) = self.world_mut().get_mut::<crate::persona_stats::PersonaStats>(p_now) {
+                        ps.sanity = ps.sanity.saturating_sub(1).max(30);
+                    }
+                    crate::skills::practice(self.world_mut(), p_now, crate::skills::SkillId::HeartCalm, 1);
+                }
+                if is_xinmo {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.xinmo.erosion = (ap.xinmo.erosion + 1).min(100);
+                }
+            }
+        }
+        self.restore_replay_log(saved_replay);
+
+        let (exp_end, sf_end) = {
+            let ap = self.world().resource::<AscensionPathsState>();
+            (ap.soul.soul_exp, ap.soul.soul_force)
+        };
+        let exp_gain = exp_end - exp_start;
+        let sf_gain = sf_end - sf_start;
+        let ticks_elapsed = self.world().resource::<GameTime>().ticks.saturating_sub(ticks_start);
+        let days = ticks_elapsed / TICKS_PER_DAY;
+        if ran > 0 {
+            crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_SOUL_ART_USED);
+        }
+        if record_replay {
+            self.push_replay(ReplayCommand::CultivateSoulChunk(max_turns));
+        }
+        if exp_gain > 0 {
+            let ppos = self.player_pos().unwrap_or(player_pos);
+            self.world_mut()
+                .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+                .push_floating(ppos, format!("Soul +{exp_gain}"), "soul");
+        }
+        let bonus_note = if near_sanctum { " (Sanctum +1)" } else { "" };
+        let msg = if days > 0 {
+            format!("Contemplated Mind-Sea {days}d ({ran}t): Soul EXP +{exp_gain} ({exp_end}/{req}), Force {sf_gain:+}{bonus_note} [{stop_reason}]")
+        } else {
+            format!("Contemplated Mind-Sea {ran}t: Soul EXP +{exp_gain} ({exp_end}/{req}), Force {sf_gain:+}{bonus_note} [{stop_reason}]")
+        };
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

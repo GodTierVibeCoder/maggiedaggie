@@ -1201,6 +1201,7 @@ fn complete_realm_promotion(world: &mut World, actor: Entity, next_id: &str) {
         if let Some(mut queue) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>() {
             queue.push_scene(crate::scene_popups::ScenePopupData {
                 kind: "breakthrough".to_string(),
+                icon: "qi".to_string(),
                 title: format!("Breakthrough: {next_name}"),
                 subtitle: "Heaven & Earth Qi Resonate".to_string(),
                 flavor: "Old bottlenecks shatter like winter ice as spiritual qi pours through every opened meridian."
@@ -1244,7 +1245,7 @@ impl crate::sim::Simulation {
                 stop_reason = "fallen";
                 break;
             }
-            if steps > 1 && breakthrough_chance(self.world(), p).is_some() {
+            if steps > 1 && validate_breakthrough(self.world_mut(), p).is_ok() {
                 stop_reason = "bottleneck reached — ready for Breakthrough!";
                 break;
             }
@@ -1261,14 +1262,19 @@ impl crate::sim::Simulation {
                 stop_reason = "low HP (<20%)";
                 break;
             }
-            if validate_meditate(self.world_mut(), p).is_err() {
+            if let Err(why) = validate_meditate(self.world_mut(), p) {
+                if ran == 0 {
+                    self.restore_replay_log(saved_replay);
+                    return Err(why);
+                }
                 stop_reason = "interrupted";
                 break;
             }
             self.submit(crate::Action::Meditate);
-            let _ = self.advance_until_input();
+            let _ = self.advance_interactive_cycle();
             ran += 1;
         }
+        self.replay_cancel_auto();
         self.restore_replay_log(saved_replay);
 
         let Some(p_after) = self.player() else {

@@ -19,14 +19,6 @@ use sim_core::storage_stacking::{item_locked, spatial_ring_bonus};
 use sim_core::{Action, Entity};
 use std::collections::BTreeSet;
 
-fn push_toast(fe: &mut Frontend, text: impl Into<String>, kind: &str) {
-    fe.game
-        .sim
-        .world_mut()
-        .resource_mut::<ScenePopupQueue>()
-        .push_toast(text, kind);
-}
-
 fn find_entity_by_sid(fe: &Frontend, sid: u64) -> Option<Entity> {
     if sid == 0 {
         return None;
@@ -520,16 +512,8 @@ impl Frontend {
         })();
         self.ui.revision = self.ui.revision.saturating_add(1);
         match result {
-            Ok(msg) => {
-                if !msg.is_empty() {
-                    push_toast(self, msg.clone(), "info");
-                }
-                json!({ "ok": true, "message": msg }).to_string()
-            }
-            Err(err) => {
-                push_toast(self, err.clone(), "warn");
-                json!({ "ok": false, "message": err }).to_string()
-            }
+            Ok(msg) => json!({ "ok": true, "message": msg }).to_string(),
+            Err(err) => json!({ "ok": false, "message": err }).to_string(),
         }
     }
 
@@ -840,14 +824,8 @@ impl Frontend {
         })();
         self.ui.revision = self.ui.revision.saturating_add(1);
         match res {
-            Ok(msg) => {
-                push_toast(self, msg.clone(), "info");
-                json!({ "ok": true, "message": msg }).to_string()
-            }
-            Err(err) => {
-                push_toast(self, err.clone(), "warn");
-                json!({ "ok": false, "message": err }).to_string()
-            }
+            Ok(msg) => json!({ "ok": true, "message": msg }).to_string(),
+            Err(err) => json!({ "ok": false, "message": err }).to_string(),
         }
     }
 
@@ -910,6 +888,16 @@ impl Frontend {
         let ap = self.game.sim.ascension_paths();
         let temper_cd = ap.tixiu.last_temper_tick.saturating_add(80).saturating_sub(now_tick);
         let refine_cd = ap.soul.last_refine_tick.saturating_add(120).saturating_sub(now_tick);
+        let sanity = self
+            .game
+            .sim
+            .world()
+            .get::<sim_core::persona_stats::PersonaStats>(player)
+            .map_or(100, |p| p.sanity);
+        let is_xinmo = self.game.sim.player_species() == sim_core::species::PlayableSpecies::HeartDemon;
+        let body_req = ap.tixiu.realm.required_crucible();
+        let body_can_bt = ap.tixiu.realm.tier() < 9 && ap.tixiu.crucible_progress >= body_req;
+        let body_can_punch = ap.tixiu.realm.tier() >= 8;
         let beast_food = ["beast_core", "ginseng_beast_broth", "braised_spirit_carp", "blood_tempering_pill", "spirit_carp", "lingzhi", "meat_bun"]
             .iter()
             .map(|id| count_inventory_item(self.game.sim.world(), player, id))
@@ -923,6 +911,7 @@ impl Frontend {
             .map(|id| count_inventory_item(self.game.sim.world(), player, id))
             .sum::<u32>();
         let soul_req = soul_tier_required_exp(ap.soul.soul_tier);
+        let soul_can_bt = ap.soul.soul_tier < 6 && ap.soul.soul_exp >= soul_req;
 
         let techniques: Vec<Value> = cv
             .as_ref()
@@ -955,7 +944,12 @@ impl Frontend {
             "method": cv.as_ref().and_then(|c| c.method.clone()).unwrap_or_else(|| "None".to_string()),
             "element": cv.as_ref().and_then(|c| c.element.clone()).unwrap_or_default(),
             "breakthrough_chance": cv.as_ref().and_then(|c| c.breakthrough_chance).unwrap_or(0),
+            "breakthrough_blocked": cv.as_ref().and_then(|c| c.breakthrough_blocked.clone()).unwrap_or_default(),
             "can_breakthrough": cv.as_ref().is_some_and(|c| c.breakthrough_chance.is_some()),
+            "heart_demon": cv.as_ref().map_or(0, |c| c.heart_demon),
+            "karma": cv.as_ref().map_or(0, |c| c.karma),
+            "sanity": sanity,
+            "is_xinmo": is_xinmo,
             "spirit_root": prof.as_ref().and_then(|p| p.spirit_root.as_ref().map(|(n, pct)| format!("{n} ({pct}%)"))).unwrap_or_else(|| "Unknown".to_string()),
             "golden_core": prof.as_ref().and_then(|p| p.golden_core.clone()).unwrap_or_default(),
             "physiques": prof.as_ref().map(|p| p.physiques.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>()).unwrap_or_default(),
@@ -968,10 +962,13 @@ impl Frontend {
                 "realm": ap.tixiu.realm.label(),
                 "tier": ap.tixiu.realm.tier(),
                 "crucible": ap.tixiu.crucible_progress,
-                "required": ap.tixiu.realm.required_crucible(),
+                "required": body_req,
                 "vitality": ap.tixiu.blood_vitality,
                 "max_vitality": ap.tixiu.max_blood_vitality,
                 "shackles": ap.tixiu.shackles_worn,
+                "burst_turns": ap.tixiu.unlatched_burst_turns,
+                "can_breakthrough": body_can_bt,
+                "can_punch_thunder": body_can_punch,
                 "temper_cd": if ap.tixiu.last_temper_tick > 0 { temper_cd } else { 0 },
                 "food_count": beast_food,
                 "bath_count": bath_cats,
@@ -982,8 +979,22 @@ impl Frontend {
                 "required": soul_req,
                 "force": ap.soul.soul_force,
                 "max_force": ap.soul.max_soul_force,
+                "blades": ap.soul.telekinetic_blades,
+                "astral_turns": ap.soul.astral_projection_turns,
+                "illusion_turns": ap.soul.illusion_domain_turns,
+                "can_breakthrough": soul_can_bt,
                 "refine_cd": if ap.soul.last_refine_tick > 0 { refine_cd } else { 0 },
                 "catalyst_count": soul_cats,
+            },
+            "xinmo": {
+                "host_name": ap.xinmo.host_name,
+                "host_realm": ap.xinmo.host_realm,
+                "obsession": ap.xinmo.host_obsession,
+                "erosion": ap.xinmo.erosion,
+                "seized_body": ap.xinmo.seized_body,
+                "masquerade": ap.xinmo.masquerade,
+                "demon_seeds": ap.xinmo.demon_seeds,
+                "in_mind_sea": ap.xinmo.in_mind_sea,
             },
             "hp": hp_cur,
             "max_hp": hp_max,
@@ -998,6 +1009,18 @@ impl Frontend {
                 "meditate_chunk" => {
                     let turns = arg_i.clamp(1, 2500) as u32;
                     let msg = self.game.sim.meditate_chunk(turns)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "cultivate_body_chunk" => {
+                    let turns = arg_i.clamp(1, 2500) as u32;
+                    let msg = self.game.sim.cultivate_body_chunk(turns)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "cultivate_soul_chunk" => {
+                    let turns = arg_i.clamp(1, 2500) as u32;
+                    let msg = self.game.sim.cultivate_soul_chunk(turns)?;
                     self.game.revision += 1;
                     Ok(msg)
                 }
@@ -1031,7 +1054,17 @@ impl Frontend {
                         "BreakthroughBodyRealm" => AscensionPathAction::BreakthroughBodyRealm,
                         "PunchAscensionThunder" => AscensionPathAction::PunchAscensionThunder,
                         "RefineSoulSense" => AscensionPathAction::RefineSoulSense,
+                        "BreakthroughSoulTier" => AscensionPathAction::BreakthroughSoulTier,
                         "AstralNightProjection" => AscensionPathAction::AstralNightProjection,
+                        "CastIllusionDomain" => AscensionPathAction::CastIllusionDomain,
+                        "FormTelekineticBladeArray" => AscensionPathAction::FormTelekineticBladeArray,
+                        "WhisperHostFlaw" => AscensionPathAction::WhisperHostFlaw,
+                        "EnterMindSea" => AscensionPathAction::EnterMindSea,
+                        "ConquerOrExitMindSea" => AscensionPathAction::ConquerOrExitMindSea,
+                        "MaintainMasquerade" => AscensionPathAction::MaintainMasquerade,
+                        "PlantDemonSeed" => AscensionPathAction::PlantDemonSeed,
+                        "BodyHopDemonSeed" => AscensionPathAction::BodyHopDemonSeed,
+                        "ContinueAsHeartDemon" => AscensionPathAction::ContinueAsHeartDemon,
                         _ => return Err(format!("Unknown ascension action '{arg_str}'.")),
                     };
                     let msg = self.game.sim.ascension_path_action(mapped)?;
@@ -1048,16 +1081,8 @@ impl Frontend {
         })();
         self.ui.revision = self.ui.revision.saturating_add(1);
         match res {
-            Ok(msg) => {
-                if !msg.is_empty() {
-                    push_toast(self, msg.clone(), "info");
-                }
-                json!({ "ok": true, "message": msg }).to_string()
-            }
-            Err(err) => {
-                push_toast(self, err.clone(), "warn");
-                json!({ "ok": false, "message": err }).to_string()
-            }
+            Ok(msg) => json!({ "ok": true, "message": msg }).to_string(),
+            Err(err) => json!({ "ok": false, "message": err }).to_string(),
         }
     }
 

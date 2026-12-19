@@ -474,6 +474,8 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	toast_panel.anchor_top = 0.0
 	toast_panel.anchor_bottom = 0.0
 	toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	toast_panel.offset_left = -160
+	toast_panel.offset_right = 160
 	toast_panel.offset_top = 12
 	toast_panel.offset_bottom = 44
 	toast_panel.visible = false
@@ -481,6 +483,8 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	toast_lbl = theme.make_label(12)
 	toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	toast_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toast_panel.add_child(toast_lbl)
 
 	hotbar_scale_box = HBoxContainer.new()
@@ -564,7 +568,6 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		["Quests (j)", "Quests", "quests", false, 0],
 		["Map (Tab)", "Map", "overworld", false, 0],
 		["Clan (t)", "Clan", "family", false, 1],
-		["Paths (B)", "Paths", "body_soul", false, 1],
 		["Fabao (N)", "Fabao", "natal", false, 1],
 		["Arts (P)", "Arts", "physician", false, 1],
 		["FengShui (Shift+F)", "FengShui", "feng_shui_overlay", true, 1],
@@ -1045,13 +1048,24 @@ func configure_hud_prefs(p_dpad_scale: float, p_dpad_opacity: float, p_dpad_side
 func show_toast(msg: String, kind := "info") -> void:
 	if toast_panel == null or toast_lbl == null or msg.strip_edges().is_empty():
 		return
+	var vp := get_viewport_rect().size
+	var max_w := minf(560.0, maxf(260.0, vp.x - 24.0))
+	var tw := clampf(float(msg.length()) * 7.8 + 40.0, 260.0, max_w)
+	var bg_col: Color = _theme.role("ui_background") if _theme != null else Color.html("#0a151b")
+	var col := Color.html("#8ee8c8") if kind == "info" else Color.html("#ffb4a1")
+	var border_col := Color.html("#2b6359") if kind == "info" else Color.html("#eb5e3c")
+	toast_panel.offset_left = -tw * 0.5
+	toast_panel.offset_right = tw * 0.5
+	toast_panel.offset_top = 12.0
+	toast_panel.custom_minimum_size = Vector2(tw, 32.0)
+	toast_lbl.custom_minimum_size = Vector2(maxf(200.0, tw - 24.0), 0.0)
 	toast_lbl.text = msg
-	var col := Color(0.55, 0.94, 0.68) if kind == "info" else Color(0.98, 0.64, 0.42)
 	toast_lbl.add_theme_color_override("font_color", col)
+	if _theme != null:
+		_theme.set_panel_bg(toast_panel, Color(bg_col.r, bg_col.g, bg_col.b, 0.96), border_col)
 	toast_panel.visible = true
-	toast_panel.reset_size()
 	toast_panel.move_to_front()
-	_toast_hide_at_ms = Time.get_ticks_msec() + 2600
+	_toast_hide_at_ms = Time.get_ticks_msec() + 2800
 
 
 func tick_toast() -> void:
@@ -1423,7 +1437,8 @@ func open_title_modal(kind: String) -> void:
 				{"text": "  • Keep-Open Inventory Drawer (i): stays docked on the right while moving/fighting, with Slim/Wide toggle, All/Gear/Pills/Mats/Bags tabs, stacking (×N), Item Lock, gear comparison deltas, & zero page truncation", "slot": txt_slot},
 				{"text": "  • Spatial Storage Rings & Specialty Sub-Containers: Cosmos Storage Ring, Herb Satchel, Jade Pill Gourd, Spirit-Beast Bag, Sword Box, Auto-Bag sorting & lootable Elder rings on Realm Guardians", "slot": txt_slot},
 				{"text": "  • Split-Pane Crafting & Refinement Studio (r): live workstation strip, wrapped requirements, Five-Element material selector, batch craft (×1/×5/Max), & persistent feedback", "slot": txt_slot},
-				{"text": "  • Split-Pane Cultivation & 14-Meridian Studio (v): custom 14-meridian silhouette chart, Tribulation readiness gauge, chunked meditation (1t / 1d / 7d / Until Bottleneck), & Breakthrough / Sect Induction popups", "slot": txt_slot},
+				{"text": "  • Unified Three-Paths Cultivation Studio (v / Shift+B): Qi & 14 Meridians, Body (Ti Xiu), Soul & Mind-Sea & Scriptures tabs with dynamic 88×104 pixel-art scrolls, chunked training on all 3 paths, inline alerts, & Split-Seal Breakthrough Ceremony", "slot": txt_slot},
+				{"text": "  • Retired duplicate Paths (B) button & old text popup windows; fixed post-breakthrough +0 meditation halt, narrow vertical toast strips, & revamped all 6 Tutorial Academy chapters", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
 				{"text": "Separate Bars, Mobile Controls & QoL:", "slot": hi_slot},
 				{"text": "  • Separate Item Quickbar (Q1..Q4, Alt+1..4), Technique Bar, & fixed Action Strip so techniques never push buttons off-screen", "slot": txt_slot},
@@ -1740,6 +1755,25 @@ func _refresh_menu(bg_col: Color, panel_col: Color, text_col: Color, dim_col: Co
 		rows = m.get("rows", [])
 	_active_menu_win_kind = str(m.get("kind", "menu"))
 	var menu_title := str(m.get("title", "Window"))
+	# Redirect legacy Cultivation & Crafting menus straight into the new split-pane studios
+	if menu_title == "Cultivation & Arts":
+		menu_panel.visible = false
+		_was_menu_visible = false
+		if menu_drag_bar != null:
+			menu_drag_bar.visible = false
+		sim.trigger_ui_action("cancel")
+		if _callbacks.has("toolbar_action"):
+			_callbacks.toolbar_action.call("cultivation_open")
+		return
+	if menu_title == "Crafting & Refinement":
+		menu_panel.visible = false
+		_was_menu_visible = false
+		if menu_drag_bar != null:
+			menu_drag_bar.visible = false
+		sim.trigger_ui_action("cancel")
+		if _callbacks.has("toolbar_action"):
+			_callbacks.toolbar_action.call("crafting_open")
+		return
 	var sig := "%s|%s|%d" % [_active_menu_win_kind, menu_title, rows.size()]
 	if not _was_menu_visible or sig != _last_menu_signature:
 		_menu_guard_until_ms = Time.get_ticks_msec() + 220
@@ -1837,83 +1871,21 @@ func _on_menu_row_activated(idx: int) -> void:
 		_callbacks.refresh_now.call()
 
 
-func _refresh_inventory(vp: Vector2, bg_col: Color, hi_col: Color) -> void:
-	var inv_raw: String = sim.inventory_panel_json(vp.x, vp.y)
-	var panel_col: Color = _theme.role("ui_panel")
-	var text_col: Color = _theme.role("ui_text")
-	var dim_col: Color = _theme.role("ui_text_dim")
-	var cache_key := "%s|%s|%s|%s|%s" % [inv_raw, str(bg_col), str(panel_col), str(hi_col), str(int(vp.y))]
-	if cache_key == _last_inv_key:
-		return
-	_last_inv_key = cache_key
-	var inv: Dictionary = _parse_json_dict(inv_raw)
-	if not bool(inv.get("active", false)):
+func _refresh_inventory(vp: Vector2, _bg_col: Color, _hi_col: Color) -> void:
+	# Legacy floating text inventory window retired — always redirect into the Keep-Open Inventory Drawer.
+	if inv_panel != null:
 		inv_panel.visible = false
-		if inv_drag_bar != null:
-			inv_drag_bar.visible = false
-		return
-	var was_vis := inv_panel.visible
-	var rows: Array = inv.get("rows", [])
-	inv_panel.visible = true
-	if not was_vis:
-		_menu_guard_until_ms = Time.get_ticks_msec() + 200
-		if inv_scroll != null:
-			inv_scroll.scroll_vertical = 0
-	var pad: float = float(inv.padding)
-	var rh: float = float(inv.row_height)
-	var w: float = float(inv.width)
-	var max_scroll_h := maxf(140.0, vp.y - float(inv.y) - pad * 2.0 - 18.0)
-	var content_h: float = float(rows.size()) * (rh + 2.0) + 4.0
-	var scroll_h := clampf(content_h, minf(60.0, max_scroll_h), max_scroll_h)
-	var h: float = pad * 2.0 + scroll_h
-	inv_panel.position = Vector2(float(inv.x), float(inv.y))
-	inv_panel.custom_minimum_size = Vector2(w, h)
-	inv_panel.size = Vector2.ZERO
-	_theme.set_panel_bg(inv_panel, bg_col, hi_col)
-	if inv_scroll != null:
-		inv_scroll.custom_minimum_size = Vector2(maxf(120.0, w - pad * 2.0), scroll_h)
 	if inv_drag_bar != null:
-		var ibar_h := 30.0 if touch_hud_active else 25.0
-		inv_drag_bar.visible = true
-		inv_drag_bar.position = Vector2(float(inv.x), maxf(2.0, float(inv.y) - ibar_h))
-		inv_drag_bar.custom_minimum_size = Vector2(w, ibar_h)
-		inv_drag_bar.size = Vector2(w, ibar_h)
-		_theme.set_panel_bg(inv_drag_bar, panel_col, hi_col)
-		inv_drag_lbl.add_theme_color_override("font_color", hi_col)
-		_theme.restyle_button(inv_drag_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
-		inv_drag_bar.move_to_front()
-	inv_panel.move_to_front()
-	if menu_panel != null and menu_panel.visible:
-		if menu_drag_bar != null:
-			menu_drag_bar.move_to_front()
-		menu_panel.move_to_front()
-	while inv_rows.size() < rows.size():
-		var idx := inv_rows.size()
-		var btn: Button = _theme.make_button("", 14, false)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.mouse_filter = Control.MOUSE_FILTER_PASS
-		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.pressed.connect(func() -> void:
-			_on_inv_row_activated(idx)
-		)
-		inv_box.add_child(btn)
-		inv_rows.append(btn)
-	var row_w := maxf(100.0, w - pad * 2.0 - 14.0)
-	for i in inv_rows.size():
-		var btn := inv_rows[i]
-		btn.visible = i < rows.size()
-		if not btn.visible:
-			continue
-		var r: Dictionary = rows[i]
-		var slot_col: Color = _theme.slot_color(int(r.get("slot", int(_theme.roles.get("ui_text", 31)))))
-		btn.custom_minimum_size = Vector2(row_w, rh)
-		btn.text = str(r.get("label", ""))
-		_theme.restyle_button(btn, bg_col, panel_col, hi_col, slot_col, dim_col, false, 14)
-		btn.mouse_filter = Control.MOUSE_FILTER_PASS
-	if inv_scroll != null:
-		_theme.configure_touch_scroll(inv_scroll)
+		inv_drag_bar.visible = false
+	var inv_raw: String = sim.inventory_panel_json(vp.x, vp.y)
+	if inv_raw == _last_inv_key:
+		return
+	_last_inv_key = inv_raw
+	var inv: Dictionary = _parse_json_dict(inv_raw)
+	if bool(inv.get("active", false)):
+		sim.trigger_ui_action("cancel")
+		if _callbacks.has("toolbar_action"):
+			_callbacks.toolbar_action.call("inventory_open")
 
 
 func _on_inv_row_activated(row_idx: int) -> void:
@@ -2069,6 +2041,13 @@ func display_modal_dict(m: Dictionary) -> void:
 		last_modal_title = ""
 		return
 	var title_s := str(m.get("title", ""))
+	if title_s.begins_with("Rootless Ti Xiu"):
+		modal_panel.visible = false
+		if sim != null:
+			sim.trigger_ui_action("cancel")
+		if _callbacks.has("toolbar_action"):
+			_callbacks.toolbar_action.call("cultivation_body")
+		return
 	if title_s.begins_with("Continental World Atlas") and world_atlas_panel != null:
 		modal_panel.visible = false
 		if compendium_panel != null:
@@ -2142,10 +2121,11 @@ func _process(delta: float) -> void:
 	_pulse_time += delta
 	var w := 0.5 + 0.5 * sin(_pulse_time * 6.5)
 	var pulse_col := Color(1.0, 0.85, 0.35).lerp(Color(1.0, 1.0, 0.88), w)
+	var target_pulse := "cultivation" if _pulsed_hud_action == "body_soul" else _pulsed_hud_action
 	var found_visible_btn := false
 	for item in toolbar_buttons:
 		var b: Button = item.btn
-		if str(item.get("action", "")) == _pulsed_hud_action:
+		if str(item.get("action", "")) == target_pulse:
 			if drawer_expanded and drawer_cat_idx != 4 and int(item.get("cat", 0)) != drawer_cat_idx:
 				drawer_cat_idx = int(item.get("cat", 0))
 				apply_layout(get_viewport().get_visible_rect().size)
@@ -2156,16 +2136,16 @@ func _process(delta: float) -> void:
 			b.modulate = Color.WHITE
 	for qd in pinned_quick_btns:
 		var qb := qd.btn as Button
-		if qb.visible and str(qd.get("action", "")) == _pulsed_hud_action:
+		if qb.visible and str(qd.get("action", "")) == target_pulse:
 			qb.modulate = pulse_col
 			found_visible_btn = true
 		else:
 			qb.modulate = Color.WHITE
 	if drawer_toggle_btn != null:
-		var pulse_drawer := (not found_visible_btn) and (_pulsed_hud_action != "hotbar_1") and (not drawer_expanded)
+		var pulse_drawer := (not found_visible_btn) and (target_pulse != "hotbar_1") and (not drawer_expanded)
 		drawer_toggle_btn.modulate = pulse_col if pulse_drawer else Color.WHITE
 	if hotbar_btns.size() > 0:
-		hotbar_btns[0].modulate = pulse_col if _pulsed_hud_action == "hotbar_1" else Color.WHITE
+		hotbar_btns[0].modulate = pulse_col if target_pulse == "hotbar_1" else Color.WHITE
 
 
 func get_tutorial_target() -> Dictionary:
@@ -2406,7 +2386,7 @@ func is_atlas_two_tap_confirm() -> bool:
 
 
 func has_open_floating_menu() -> bool:
-	return (menu_panel != null and menu_panel.visible) or (inv_panel != null and inv_panel.visible)
+	return menu_panel != null and menu_panel.visible
 
 
 func _on_hud_portrait_input(ev: InputEvent) -> void:

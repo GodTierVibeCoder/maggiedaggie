@@ -1509,7 +1509,7 @@ impl Simulation {
         }
     }
 
-    fn advance_interactive_cycle(&mut self) -> AdvanceOutcome {
+    pub(crate) fn advance_interactive_cycle(&mut self) -> AdvanceOutcome {
         let mut taken_step = false;
         for _ in 0..100 {
             let outcome = self.advance_internal(true, &mut taken_step);
