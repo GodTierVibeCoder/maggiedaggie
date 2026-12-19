@@ -79,8 +79,16 @@ impl BodyTemperingRealm {
 
     pub const fn required_crucible(self) -> i32 {
         match self {
+            Self::Untempered => 60,
+            Self::SinewAndSkin => 135,
+            Self::BronzeBones => 260,
+            Self::IronViscera => 480,
+            Self::VisceralBloodFurnace => 820,
+            Self::GoldenJadeMarrow => 1350,
+            Self::DiamondVajraSovereign => 2150,
+            Self::DragonElephantSaint => 3300,
+            Self::UndyingMartialSaint => 5000,
             Self::ShatterVoidBodyGod => 0,
-            _ => 25 + self.tier() as i32 * 14,
         }
     }
 }
@@ -136,6 +144,8 @@ pub struct TiXiuTrack {
     pub crucible_progress: i32,
     pub shackles_worn: bool,
     pub unlatched_burst_turns: u16,
+    #[serde(default)]
+    pub last_temper_tick: u64,
 }
 
 impl Default for TiXiuTrack {
@@ -147,6 +157,7 @@ impl Default for TiXiuTrack {
             crucible_progress: 0,
             shackles_worn: false,
             unlatched_burst_turns: 0,
+            last_temper_tick: 0,
         }
     }
 }
@@ -160,6 +171,10 @@ pub struct SoulSovereignTrack {
     pub astral_projection_turns: u16,
     pub illusion_domain_turns: u16,
     pub telekinetic_blades: u8,
+    #[serde(default)]
+    pub soul_exp: i32,
+    #[serde(default)]
+    pub last_refine_tick: u64,
 }
 
 impl Default for SoulSovereignTrack {
@@ -171,7 +186,21 @@ impl Default for SoulSovereignTrack {
             astral_projection_turns: 0,
             illusion_domain_turns: 0,
             telekinetic_blades: 0,
+            soul_exp: 0,
+            last_refine_tick: 0,
         }
+    }
+}
+
+pub const fn soul_tier_required_exp(tier: u8) -> i32 {
+    match tier {
+        0 => 70,
+        1 => 160,
+        2 => 320,
+        3 => 600,
+        4 => 1050,
+        5 => 1750,
+        _ => 0,
     }
 }
 
@@ -283,6 +312,9 @@ pub fn tick_ascension_paths(world: &mut World) {
 fn consume_one_inventory_item(world: &mut World, actor: Entity, ids: &[&str]) -> Option<String> {
     let inv = world.get::<Inventory>(actor)?.items.clone();
     for item_e in inv {
+        if crate::storage_stacking::item_locked(world, item_e) {
+            continue;
+        }
         if let Some(kind) = world.get::<ItemKind>(item_e).map(|k| k.0.clone())
             && ids.contains(&kind.as_str())
         {
@@ -312,38 +344,57 @@ impl Simulation {
 
         let msg = match act {
             AscensionPathAction::FeastBeastMeat => {
-                let consumed = consume_one_inventory_item(self.world_mut(), player, &["meat_bun", "beast_core", "lingzhi"]);
-                let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
-                let bonus = if consumed.is_some() { 26 } else { 14 };
-                ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + bonus).min(ap.tixiu.max_blood_vitality);
-                ap.tixiu.crucible_progress += if consumed.is_some() { 20 } else { 12 };
-                let (bv, max_bv, cp) = (ap.tixiu.blood_vitality, ap.tixiu.max_blood_vitality, ap.tixiu.crucible_progress);
-                if let Some(it) = consumed {
-                    format!("Devoured [{it}] in a raging flesh-feast (Blood-Vitality {bv}/{max_bv}, Crucible {cp}).")
-                } else {
-                    format!("Circulated breath over coarse rations (Blood-Vitality {bv}/{max_bv}, Crucible {cp}).")
-                }
+                let consumed = consume_one_inventory_item(
+                    self.world_mut(),
+                    player,
+                    &[
+                        "beast_core",
+                        "ginseng_beast_broth",
+                        "braised_spirit_carp",
+                        "blood_tempering_pill",
+                        "spirit_carp",
+                        "lingzhi",
+                        "meat_bun",
+                    ],
+                )
+                .ok_or("Need unlocked beast meat, Spirit Carp, Lingzhi, Meat Bun, Broth, or Beast Core to fuel a flesh-feast.")?;
+                let high_grade = matches!(
+                    consumed.as_str(),
+                    "beast_core" | "ginseng_beast_broth" | "blood_tempering_pill"
+                );
+                let (vit_gain, cp_gain) = if high_grade { (32, 38) } else { (20, 22) };
+                self.world_mut().resource_mut::<GameTime>().ticks += 120;
+                let (bv, max_bv, cp) = {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + vit_gain).min(ap.tixiu.max_blood_vitality);
+                    ap.tixiu.crucible_progress += cp_gain;
+                    (ap.tixiu.blood_vitality, ap.tixiu.max_blood_vitality, ap.tixiu.crucible_progress)
+                };
+                format!("Devoured [{consumed}] in a raging flesh-feast (+{cp_gain} Crucible -> {cp}, Blood-Vitality {bv}/{max_bv}).")
             }
             AscensionPathAction::BoilingYaoBloodBath => {
-                let essence = consume_one_inventory_item(self.world_mut(), player, &["yao_blood_tub_essence"]);
-                let vitality = self.world().resource::<AscensionPathsState>().tixiu.blood_vitality;
-                if essence.is_none() && vitality < 15 {
-                    return Err("Need Boiling Yao-Blood Essence or 15 Blood-Vitality to endure a flesh-crucible bath.".to_string());
+                let essence = consume_one_inventory_item(
+                    self.world_mut(),
+                    player,
+                    &["yao_blood_tub_essence", "blood_tempering_pill", "beast_core"],
+                )
+                .ok_or("Need unlocked Yao-Blood Essence, Blood-Tempering Pill, or Beast Core for a boiling blood bath.")?;
+                let cp_gain = if essence == "yao_blood_tub_essence" { 75 } else { 55 };
+                let strain = self
+                    .world()
+                    .get::<Health>(player)
+                    .map_or(1, |h| (h.max * 15 / 100).max(1));
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                    h.current = (h.current - strain).max(1);
                 }
+                self.world_mut().resource_mut::<GameTime>().ticks += 240;
                 let cp = {
                     let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
-                    if essence.is_none() {
-                        ap.tixiu.blood_vitality -= 15;
-                    } else {
-                        ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + 10).min(ap.tixiu.max_blood_vitality);
-                    }
-                    ap.tixiu.crucible_progress += 36;
+                    ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + 15).min(ap.tixiu.max_blood_vitality);
+                    ap.tixiu.crucible_progress += cp_gain;
                     ap.tixiu.crucible_progress
                 };
-                if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
-                    h.current = (h.current - 2).max(1);
-                }
-                format!("Submerged in boiling Yao-blood! Sinew and marrow roar (+36 Crucible -> {cp}).")
+                format!("Submerged in boiling [{essence}] bath (-{strain} HP strain, +{cp_gain} Crucible -> {cp}).")
             }
             AscensionPathAction::ToggleWeightedShackles => {
                 let worn = {
@@ -362,17 +413,40 @@ impl Simulation {
                 }
             }
             AscensionPathAction::TemperInHazard(hazard) => {
-                let bv = self.world().resource::<AscensionPathsState>().tixiu.blood_vitality;
-                if bv < 10 {
-                    return Err("Need at least 10 Blood-Vitality to temper inside a primordial hazard.".to_string());
+                let now_tick = self.world().resource::<GameTime>().ticks;
+                let (bv, last_tick) = {
+                    let ap = self.world().resource::<AscensionPathsState>();
+                    (ap.tixiu.blood_vitality, ap.tixiu.last_temper_tick)
+                };
+                if last_tick > 0 && now_tick < last_tick.saturating_add(80) {
+                    let wait = last_tick.saturating_add(80) - now_tick;
+                    return Err(format!("Sinews still smolder from crucible tempering — recover for {wait} more ticks first."));
+                }
+                let (hp_cur, hp_max) = self
+                    .world()
+                    .get::<Health>(player)
+                    .map_or((10, 10), |h| (h.current, h.max.max(1)));
+                if hp_cur * 100 / hp_max <= 35 {
+                    return Err("Need >35% HP to endure a primordial crucible hazard.".to_string());
+                }
+                if bv < 15 {
+                    return Err("Need at least 15 Blood-Vitality to temper inside a primordial hazard.".to_string());
+                }
+                let strain = (hp_max * 20 / 100).max(1);
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                    h.current = (h.current - strain).max(1);
                 }
                 let cp = {
                     let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
-                    ap.tixiu.blood_vitality -= 10;
-                    ap.tixiu.crucible_progress += 34;
+                    ap.tixiu.blood_vitality -= 15;
+                    ap.tixiu.crucible_progress += 48;
+                    ap.tixiu.last_temper_tick = now_tick.max(1);
                     ap.tixiu.crucible_progress
                 };
-                format!("Tempered bone and viscera inside {} (+34 Crucible -> {cp}).", hazard.label())
+                format!(
+                    "Tempered bone and viscera inside {} (-{strain} HP, +48 Crucible -> {cp}).",
+                    hazard.label()
+                )
             }
             AscensionPathAction::BreakthroughBodyRealm => {
                 let (next, req, cp) = {
@@ -384,16 +458,71 @@ impl Simulation {
                 if cp < req {
                     return Err(format!("Crucible tempering incomplete ({cp}/{req}) for {}.", next_realm.label()));
                 }
+                let (hp_cur, hp_max_before) = self
+                    .world()
+                    .get::<Health>(player)
+                    .map_or((10, 10), |h| (h.current, h.max.max(1)));
+                if hp_cur * 100 / hp_max_before < 75 {
+                    return Err("Recover past 75% HP before enduring the Marrow-Fire Body Breakthrough Trial.".to_string());
+                }
+                let cat_used = if next_realm.tier() >= 4 {
+                    Some(
+                        consume_one_inventory_item(
+                            self.world_mut(),
+                            player,
+                            &["beast_core", "blood_tempering_pill", "marrow_pill", "yao_blood_tub_essence"],
+                        )
+                        .ok_or_else(|| {
+                            format!(
+                                "{} (Tier {}) requires an unlocked Beast Core, Blood-Tempering Pill, Marrow Pill, or Yao-Blood Essence.",
+                                next_realm.label(),
+                                next_realm.tier()
+                            )
+                        })?,
+                    )
+                } else {
+                    None
+                };
+                let atk_before = self.world().get::<Combat>(player).map_or(0, |c| c.damage.max);
+                let trial_dmg = (hp_max_before * 30 / 100).max(1);
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                    h.current = (h.current - trial_dmg).max(1);
+                }
+                self.world_mut().resource_mut::<GameTime>().ticks += TICKS_PER_DAY;
                 {
                     let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
                     ap.tixiu.crucible_progress -= req;
                     ap.tixiu.realm = next_realm;
-                    ap.tixiu.max_blood_vitality += 20;
+                    ap.tixiu.max_blood_vitality += 25;
                     ap.tixiu.blood_vitality = ap.tixiu.max_blood_vitality;
                 }
                 crate::cultivation::recompute_stats(self.world_mut(), player);
+                let hp_max_after = self.world().get::<Health>(player).map_or(hp_max_before, |h| h.max);
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                    h.current = (h.max * 70 / 100).max(h.current);
+                }
+                let atk_after = self.world().get::<Combat>(player).map_or(atk_before, |c| c.damage.max);
+                let cat_line = cat_used
+                    .map(|c| format!("Catalyst refined: [{c}]"))
+                    .unwrap_or_else(|| "Catalyst: pure iron will".to_string());
+                self.world_mut()
+                    .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+                    .push_scene(crate::scene_popups::ScenePopupData {
+                        kind: "breakthrough".to_string(),
+                        title: format!("Body Forged: {}", next_realm.label()),
+                        subtitle: format!("Ti Xiu Tier {} · Marrow-Fire Survived", next_realm.tier()),
+                        flavor: "Bone snaps and reforms with thunderous crackle as molten vitality scours away mortal weakness."
+                            .to_string(),
+                        lines: vec![
+                            format!("Max HP: {hp_max_before} -> {hp_max_after} (+{})", hp_max_after - hp_max_before),
+                            format!("Melee Power: {atk_before} -> {atk_after} (+{})", atk_after - atk_before),
+                            format!("Marrow-Fire Trial: -{trial_dmg} HP survived (stabilized at 70% HP)"),
+                            cat_line,
+                        ],
+                        badges: vec!["Ti Xiu".to_string(), format!("Tier {}", next_realm.tier())],
+                    });
                 format!(
-                    "Body-Tempering Breakthrough! Forged [{}] (Works with 0 Spirit Root; Blood-Vitality refilled).",
+                    "Body-Tempering Breakthrough! Forged [{}] (survived -{trial_dmg} HP Marrow-Fire Trial; Max HP {hp_max_before}->{hp_max_after}).",
                     next_realm.label()
                 )
             }
@@ -420,20 +549,83 @@ impl Simulation {
                 "With a thunderous fist that cracks the sky, you shatter Ascension Thunder unshielded (Ti Xiu Immortal Ascension unlocked)!".to_string()
             }
             AscensionPathAction::RefineSoulSense => {
-                let (tier, sf, max_sf) = {
-                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
-                    if ap.soul.soul_tier < 6 {
-                        ap.soul.soul_tier += 1;
-                    }
-                    ap.soul.max_soul_force += 15;
-                    ap.soul.soul_force = ap.soul.max_soul_force;
-                    (ap.soul.soul_tier, ap.soul.soul_force, ap.soul.max_soul_force)
+                let now_tick = self.world().resource::<GameTime>().ticks;
+                let (cur_tier, last_tick) = {
+                    let ap = self.world().resource::<AscensionPathsState>();
+                    (ap.soul.soul_tier, ap.soul.last_refine_tick)
                 };
-                if let Some(mut tp) = self.world_mut().get_mut::<ThreePaths>(player) {
-                    tp.soul_stage = tp.soul_stage.max(tier);
+                if cur_tier >= 6 {
+                    return Err("Your Pure Soul Sovereign already stands at peak Tier 6/6!".to_string());
                 }
-                crate::cultivation::recompute_stats(self.world_mut(), player);
-                format!("Pure Soul Sovereign refined to Tier {tier}/6 (Soul-Force {sf}/{max_sf})!")
+                if last_tick > 0 && now_tick < last_tick.saturating_add(120) {
+                    let wait = last_tick.saturating_add(120) - now_tick;
+                    return Err(format!("Divine Sense still trembles — rest {wait} more ticks before refining again."));
+                }
+                let cat = consume_one_inventory_item(
+                    self.world_mut(),
+                    player,
+                    &["soul_cleansing_incense", "spirit_stone"],
+                );
+                let (exp_gain, source_note) = if let Some(cid) = cat {
+                    (45, format!("burned [{cid}]"))
+                } else {
+                    let cur_san = self
+                        .world()
+                        .get::<crate::persona_stats::PersonaStats>(player)
+                        .map_or(100, |p| p.sanity);
+                    if cur_san < 65 {
+                        return Err("Need unlocked Soul-Cleansing Incense / Spirit Stone, or Sanity >= 65% to hone your soul bare.".to_string());
+                    }
+                    if let Some(mut ps) = self.world_mut().get_mut::<crate::persona_stats::PersonaStats>(player) {
+                        ps.sanity = ps.sanity.saturating_sub(10);
+                    }
+                    (30, "endured bare mental scouring (-10 Sanity)".to_string())
+                };
+                self.world_mut().resource_mut::<GameTime>().ticks += 60;
+                let req = soul_tier_required_exp(cur_tier);
+                let (promoted, tier, soul_exp, sf, max_sf) = {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.soul.soul_exp += exp_gain;
+                    ap.soul.last_refine_tick = now_tick.saturating_add(60).max(1);
+                    let mut promoted = false;
+                    if ap.soul.soul_exp >= req && ap.soul.soul_tier < 6 {
+                        ap.soul.soul_exp -= req;
+                        ap.soul.soul_tier += 1;
+                        ap.soul.max_soul_force += 18;
+                        ap.soul.soul_force = ap.soul.max_soul_force;
+                        promoted = true;
+                    }
+                    (
+                        promoted,
+                        ap.soul.soul_tier,
+                        ap.soul.soul_exp,
+                        ap.soul.soul_force,
+                        ap.soul.max_soul_force,
+                    )
+                };
+                if promoted {
+                    if let Some(mut tp) = self.world_mut().get_mut::<ThreePaths>(player) {
+                        tp.soul_stage = tp.soul_stage.max(tier);
+                    }
+                    crate::cultivation::recompute_stats(self.world_mut(), player);
+                    self.world_mut()
+                        .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+                        .push_scene(crate::scene_popups::ScenePopupData {
+                            kind: "breakthrough".to_string(),
+                            title: format!("Pure Soul Sovereign Tier {tier}/6"),
+                            subtitle: "Divine Sense Ascends".to_string(),
+                            flavor: "Your sea of consciousness stills like mirror-jade, expanding outward past flesh and stone."
+                                .to_string(),
+                            lines: vec![
+                                format!("Soul-Force expanded to {sf}/{max_sf} (+18 Max)"),
+                                format!("Refined via: {source_note}"),
+                            ],
+                            badges: vec!["Pure Soul".to_string(), format!("Tier {tier}/6")],
+                        });
+                    format!("Pure Soul Sovereign ascended to Tier {tier}/6 ({source_note}, Soul-Force {sf}/{max_sf})!")
+                } else {
+                    format!("Refined Divine Sense ({source_note}, +{exp_gain} Soul EXP -> {soul_exp}/{req} toward Tier {}/6).", cur_tier + 1)
+                }
             }
             AscensionPathAction::AstralNightProjection => {
                 {
@@ -557,6 +749,9 @@ impl Simulation {
                         biomes: vec!["mind_sea_arena".to_string()],
                         zone_names: vec!["Inner Mind-Sea Consciousness".to_string()],
                         seed_offset: 0x511D_5EA1,
+                        cleared_at_tick: None,
+                        last_surface_tick: None,
+                        refresh_cycle: 0,
                     });
                     w.insert_resource(layout.map.clone());
                 }

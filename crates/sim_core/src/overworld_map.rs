@@ -628,6 +628,9 @@ pub fn drop_into_skirmish(sim: &mut Simulation, party: &RovingParty) -> Result<(
             biomes: vec![biome.id.clone()],
             zone_names: vec![format!("Skirmish: {}", terrain.label())],
             seed_offset: party.id,
+            cleared_at_tick: None,
+            last_surface_tick: None,
+            refresh_cycle: 0,
         });
         w.insert_resource(layout.map.clone());
     }
@@ -866,6 +869,9 @@ impl Simulation {
                         biomes,
                         zone_names,
                         seed_offset: site_offset,
+                        cleared_at_tick: None,
+                        last_surface_tick: None,
+                        refresh_cycle: 0,
                     });
                     w.insert_resource(layout.map.clone());
                     self.populate_floor(&biome, &layout, 0, total).map_err(|e| format!("{e}"))?;
@@ -972,13 +978,16 @@ pub(crate) fn spawn_wilderness_chunk(sim: &mut Simulation, cur_world: &str, ox: 
         biomes: vec![surface_biome.id.clone(), cavern_id.to_string()],
         zone_names: vec![zone_name, cavern_name],
         seed_offset: cell_offset,
+        cleared_at_tick: None,
+        last_surface_tick: None,
+        refresh_cycle: 0,
     });
     w.insert_resource(layout.map.clone());
     sim.populate_floor(&surface_biome, &layout, 0, 2).map_err(|e| format!("{e}"))?;
     crate::furniture::populate_resource_nodes(
         sim,
         prov,
-        14,
+        32,
         &mut SimRng::derive(cell_seed, crate::rng::streams::SPAWNING + 920),
     );
     let center = GridPos::new(layout.map.width() / 2, layout.map.height() / 2);

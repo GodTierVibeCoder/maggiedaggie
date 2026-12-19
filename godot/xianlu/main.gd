@@ -7,6 +7,9 @@ extends Node2D
 ## `--profile`, `--profile-tab=<n>`.
 
 const UiThemeScript = preload("res://ui_theme.gd")
+const InventoryBarScript = preload("res://inventory_bar_ui.gd")
+const CraftingStudioScript = preload("res://crafting_studio_ui.gd")
+const CultivationStudioScript = preload("res://cultivation_studio_ui.gd")
 const REPEAT_DELAY := 0.24
 const BASE_DIR_KEYCODES := [
 	KEY_W, KEY_UP, KEY_KP_8,
@@ -34,6 +37,9 @@ var map_renderer: Node2D
 var settings_ui: Control
 var title_char_ui: Control
 var status_ui: Control
+var inventory_bar_ui: Control
+var crafting_studio_ui: Control
+var cultivation_studio_ui: Control
 var sfx: Node
 var ui_layer: CanvasLayer
 
@@ -53,6 +59,9 @@ var _settings_tab_arg := -1
 var _dpad_scale_arg := 0
 var _hotbar_scale_arg := 0
 var _saves_dir_arg := ""
+var _open_inv_arg := false
+var _open_craft_arg := false
+var _open_cult_arg := false
 
 var held_dpad_cmd := ""
 var dpad_hold_timer := 0.0
@@ -155,6 +164,12 @@ func _ready() -> void:
 			touch_hud_arg = true
 		elif arg == "--expand-drawer":
 			_expand_drawer_arg = true
+		elif arg == "--open-inv":
+			_open_inv_arg = true
+		elif arg == "--open-craft":
+			_open_craft_arg = true
+		elif arg == "--open-cult":
+			_open_cult_arg = true
 		elif arg.begins_with("--ui-scale="):
 			ui_scale_arg = clampi(int(arg.trim_prefix("--ui-scale=")), 100, 200)
 		elif arg.begins_with("--dpad-scale="):
@@ -228,6 +243,12 @@ func _ready() -> void:
 	title_char_ui.sim = sim
 	title_char_ui.mods_dir = mods_dir
 	status_ui.sim = sim
+	if inventory_bar_ui != null:
+		inventory_bar_ui.sim = sim
+	if crafting_studio_ui != null:
+		crafting_studio_ui.sim = sim
+	if cultivation_studio_ui != null:
+		cultivation_studio_ui.sim = sim
 
 	var preload_err := sim.preload_mods(mods_dir)
 	if preload_err != "":
@@ -279,6 +300,12 @@ func _ready() -> void:
 		if action_arg != "":
 			sim.trigger_ui_action(action_arg)
 			_refresh()
+		if _open_inv_arg and inventory_bar_ui != null:
+			inventory_bar_ui.open_panel()
+		if _open_craft_arg and crafting_studio_ui != null:
+			crafting_studio_ui.open_panel()
+		if _open_cult_arg and cultivation_studio_ui != null:
+			cultivation_studio_ui.open_panel()
 	elif direct_to_game:
 		var err := sim.configure(mods_dir, seed, biome, permadeath or bool(settings_ui.settings.default_permadeath), load_save, open_profile)
 		if err != "":
@@ -293,6 +320,12 @@ func _ready() -> void:
 		if action_arg != "":
 			sim.trigger_ui_action(action_arg)
 			_refresh()
+		if _open_inv_arg and inventory_bar_ui != null:
+			inventory_bar_ui.open_panel()
+		if _open_craft_arg and crafting_studio_ui != null:
+			crafting_studio_ui.open_panel()
+		if _open_cult_arg and cultivation_studio_ui != null:
+			cultivation_studio_ui.open_panel()
 	else:
 		_show_title_screen()
 		if screen_arg == "charcreate":
@@ -363,6 +396,22 @@ func _build_scene_modules() -> void:
 	})
 
 	title_char_ui = $UiLayer/TitleCharScreen
+	inventory_bar_ui = InventoryBarScript.new()
+	ui_layer.add_child(inventory_bar_ui)
+	inventory_bar_ui.setup(theme, sim)
+	inventory_bar_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
+	inventory_bar_ui.open_item_context_requested.connect(func() -> void: _refresh())
+
+	crafting_studio_ui = CraftingStudioScript.new()
+	ui_layer.add_child(crafting_studio_ui)
+	crafting_studio_ui.setup(theme, sim)
+	crafting_studio_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
+
+	cultivation_studio_ui = CultivationStudioScript.new()
+	ui_layer.add_child(cultivation_studio_ui)
+	cultivation_studio_ui.setup(theme, sim)
+	cultivation_studio_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
+	cultivation_studio_ui.custom_arts_requested.connect(func() -> void: _refresh())
 	title_char_ui.build(ui_layer, theme, {
 		"open_char_create": _open_char_create,
 		"open_save_manager": _open_save_manager,
@@ -438,6 +487,12 @@ func _on_viewport_resized() -> void:
 		title_char_ui.apply_layout(vp)
 	if status_ui != null:
 		status_ui.apply_layout(vp)
+	if inventory_bar_ui != null and inventory_bar_ui.visible:
+		inventory_bar_ui.apply_layout()
+	if crafting_studio_ui != null and crafting_studio_ui.visible:
+		crafting_studio_ui.apply_layout()
+	if cultivation_studio_ui != null and cultivation_studio_ui.visible:
+		cultivation_studio_ui.apply_layout()
 
 
 func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
@@ -470,7 +525,8 @@ func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
 			float(clampi(int(s.get("hud_opacity_pct", 92)), 60, 100)) / 100.0,
 			bool(s.get("show_minimap", true)),
 			clampi(int(s.get("log_height_mode", 1)), 0, 3),
-			settings_ui.effective_hotbar_scale()
+			settings_ui.effective_hotbar_scale(),
+			settings_ui.effective_context_pill_scale()
 		)
 		_expand_drawer_arg = false
 		if not bool(s.get("show_hover_tooltip", true)):
@@ -513,6 +569,12 @@ func _show_title_screen() -> void:
 		status_ui.compendium_panel.visible = false
 	if status_ui.save_mgr_panel != null:
 		status_ui.save_mgr_panel.visible = false
+	if inventory_bar_ui != null:
+		inventory_bar_ui.visible = false
+	if crafting_studio_ui != null:
+		crafting_studio_ui.visible = false
+	if cultivation_studio_ui != null:
+		cultivation_studio_ui.visible = false
 	var info: Dictionary = title_char_ui.show_title()
 	if info.has("palette"):
 		theme.palette = info.palette
@@ -530,6 +592,12 @@ func _open_char_create(sect_mode: bool) -> void:
 		status_ui.compendium_panel.visible = false
 	if status_ui.save_mgr_panel != null:
 		status_ui.save_mgr_panel.visible = false
+	if inventory_bar_ui != null:
+		inventory_bar_ui.visible = false
+	if crafting_studio_ui != null:
+		crafting_studio_ui.visible = false
+	if cultivation_studio_ui != null:
+		cultivation_studio_ui.visible = false
 	title_char_ui.open_char_create(sect_mode, bool(settings_ui.settings.default_permadeath))
 	_retheme_static_panels()
 
@@ -557,6 +625,12 @@ func _enter_playing() -> void:
 	status_ui.modal_panel.visible = false
 	if status_ui.save_mgr_panel != null:
 		status_ui.save_mgr_panel.visible = false
+	if inventory_bar_ui != null:
+		inventory_bar_ui.visible = false
+	if crafting_studio_ui != null:
+		crafting_studio_ui.visible = false
+	if cultivation_studio_ui != null:
+		cultivation_studio_ui.visible = false
 	status_ui.title_modal_kind = ""
 	map_renderer.set_playing(true)
 	status_ui.set_gameplay_visible(true)
@@ -784,6 +858,23 @@ func _on_toolbar_action(action: String) -> void:
 	if action == "title":
 		_show_title_screen()
 		return
+	if action == "inventory" and inventory_bar_ui != null:
+		inventory_bar_ui.toggle_open()
+		_refresh()
+		return
+	if action == "crafting" and crafting_studio_ui != null:
+		crafting_studio_ui.toggle_open()
+		_refresh()
+		return
+	if action == "cultivation" and cultivation_studio_ui != null:
+		cultivation_studio_ui.toggle_open()
+		_refresh()
+		return
+	if action.begins_with("item_quickbar:") and sim != null:
+		var qidx := action.trim_prefix("item_quickbar:")
+		sim.inventory_studio_action("use_quickbar", 0, qidx)
+		_refresh()
+		return
 	if sim != null:
 		sim.trigger_ui_action(action)
 		_refresh()
@@ -816,9 +907,42 @@ func _refresh() -> void:
 	map_renderer.pending_tap_tile = status_ui.get_pending_tap()
 	status_ui.set_camera_panned(map_renderer.camera_pan_offset.length() > 24.0)
 	map_renderer.update_cursor_and_redraw(sim_changed)
+	_drain_notifications()
+	if inventory_bar_ui != null and inventory_bar_ui.visible:
+		inventory_bar_ui.refresh()
+	if sim != null:
+		var qb_raw: String = sim.inventory_studio_json("all", "category")
+		var qb_parsed = JSON.parse_string(qb_raw)
+		if qb_parsed is Dictionary and qb_parsed.get("ok", false):
+			status_ui.refresh_item_quickbar(qb_parsed.get("quickbar", []))
+
+
+func _drain_notifications() -> void:
+	if sim == null:
+		return
+	var raw: String = sim.drain_ui_notifications_json()
+	var parsed = JSON.parse_string(raw)
+	if !(parsed is Dictionary):
+		return
+	var sc = parsed.get("scene", null)
+	if sc is Dictionary and cultivation_studio_ui != null:
+		cultivation_studio_ui.show_scene_popup(sc)
+	for t in parsed.get("toasts", []):
+		if t is Dictionary and status_ui != null:
+			status_ui.show_toast(str(t.get("text", "")), str(t.get("kind", "info")))
+	for ft in parsed.get("floating", []):
+		if ft is Dictionary and map_renderer != null:
+			map_renderer.push_floating_text(
+				int(ft.get("x", 0)),
+				int(ft.get("y", 0)),
+				str(ft.get("text", "")),
+				str(ft.get("kind", "loot"))
+			)
 
 
 func _process(delta: float) -> void:
+	if status_ui != null:
+		status_ui.tick_toast()
 	if screen_mode == ScreenMode.PLAYING and sim != null:
 		var interval: float = settings_ui.repeat_interval()
 		if held_dir_key != -1 and not settings_ui.panel.visible and not sim.blocks_movement_repeat():
@@ -1063,6 +1187,41 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.echo:
 			return
 		var key: int = event.keycode
+		if event.alt_pressed and key >= KEY_1 and key <= KEY_4:
+			_on_toolbar_action("item_quickbar:%d" % (key - KEY_1))
+			get_viewport().set_input_as_handled()
+			return
+		if key == KEY_ESCAPE:
+			if crafting_studio_ui != null and crafting_studio_ui.visible:
+				crafting_studio_ui.visible = false
+				get_viewport().set_input_as_handled()
+				return
+			if cultivation_studio_ui != null and cultivation_studio_ui.panel.visible:
+				cultivation_studio_ui.panel.visible = false
+				if not cultivation_studio_ui.scene_panel.visible:
+					cultivation_studio_ui.visible = false
+				get_viewport().set_input_as_handled()
+				return
+			if inventory_bar_ui != null and inventory_bar_ui.visible and not status_ui.has_open_floating_menu():
+				inventory_bar_ui.visible = false
+				get_viewport().set_input_as_handled()
+				return
+		if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+			if key == KEY_I and inventory_bar_ui != null and not status_ui.has_open_floating_menu():
+				inventory_bar_ui.toggle_open()
+				_refresh()
+				get_viewport().set_input_as_handled()
+				return
+			if key == KEY_R and crafting_studio_ui != null and not status_ui.has_open_floating_menu():
+				crafting_studio_ui.toggle_open()
+				_refresh()
+				get_viewport().set_input_as_handled()
+				return
+			if key == KEY_V and cultivation_studio_ui != null and not status_ui.has_open_floating_menu():
+				cultivation_studio_ui.toggle_open()
+				_refresh()
+				get_viewport().set_input_as_handled()
+				return
 		if key == KEY_MINUS or key == KEY_KP_SUBTRACT:
 			map_renderer.step_zoom(-1)
 			return

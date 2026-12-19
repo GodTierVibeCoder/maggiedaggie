@@ -81,6 +81,15 @@ pub struct ItemInstance {
     /// When `furniture_kit`, names the `[[furniture]]` definition it unpacks into.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub furniture_def: Option<String>,
+    /// Locked items cannot be dropped, sold, thrown, or consumed by crafting recipes.
+    #[serde(default)]
+    pub locked: bool,
+    /// StableId of the carried/equipped Storage Ring or Sub-Container holding this item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_sid: Option<u64>,
+    /// Mystery item awaiting Appraisal to reveal full quality/value.
+    #[serde(default)]
+    pub unappraised: bool,
 }
 
 pub const HARVEST_ROOT: u8 = 1 << 0;

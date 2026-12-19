@@ -710,4 +710,45 @@ impl XianluSim {
     fn weaver_encyclopedia(&self, category: i32) -> PackedStringArray {
         self.weaver_encyclopedia_impl(category)
     }
+
+    #[func]
+    fn inventory_studio_json(&mut self, tab: GString, sort: GString) -> GString {
+        self.inventory_studio_json_impl(tab, sort)
+    }
+
+    #[func]
+    fn inventory_studio_action(&mut self, act: GString, sid: i64, arg: GString) -> GString {
+        self.inventory_studio_action_impl(act, sid, arg)
+    }
+
+    #[func]
+    fn crafting_studio_json(&mut self) -> GString {
+        self.crafting_studio_json_impl()
+    }
+
+    #[func]
+    fn crafting_studio_action(
+        &mut self,
+        act: GString,
+        target: GString,
+        batch: i32,
+        material_id: GString,
+    ) -> GString {
+        self.crafting_studio_action_impl(act, target, batch, material_id)
+    }
+
+    #[func]
+    fn cultivation_studio_json(&mut self) -> GString {
+        self.cultivation_studio_json_impl()
+    }
+
+    #[func]
+    fn cultivation_studio_action(&mut self, act: GString, arg_str: GString, arg_i: i32) -> GString {
+        self.cultivation_studio_action_impl(act, arg_str, arg_i)
+    }
+
+    #[func]
+    fn drain_ui_notifications_json(&mut self) -> GString {
+        self.drain_ui_notifications_json_impl()
+    }
 }

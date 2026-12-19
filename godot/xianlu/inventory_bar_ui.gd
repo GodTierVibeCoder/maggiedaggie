@@ -1,0 +1,442 @@
+extends Control
+class_name InventoryBarUI
+## Non-blocking Keep-Open Inventory Drawer (`v0.5.12`).
+## Stays docked cleanly on the right edge (Slim/Wide toggle + draggable header) so movement
+## (WASD / Virtual D-Pad / map taps) keeps working freely while browsing, locking, sorting,
+## storing into Spatial Rings/sub-containers, or pinning items to Quickbar Q1..Q4.
+
+signal action_performed(res: Dictionary)
+signal open_item_context_requested()
+signal closed()
+
+var ui_theme
+var sim: XianluSim
+var panel: PanelContainer
+var title_lbl: Label
+var weight_lbl: Label
+var container_lbl: Label
+var qbar_row: HBoxContainer
+var tab_row: HBoxContainer
+var list_scroll: ScrollContainer
+var list_vbox: VBoxContainer
+var wide_mode := false
+var active_tab := "all"
+var active_sort := "category"
+var selected_sid := 0
+var _dragging := false
+var _drag_offset := Vector2.ZERO
+var _custom_pos := Vector2(-1, -1)
+var _last_json_data: Dictionary = {}
+var _tab_buttons: Dictionary = {}
+var sort_btn: Button
+var wide_btn: Button
+var _q_buttons: Array[Button] = []
+
+
+func setup(p_theme, p_sim: XianluSim) -> void:
+	ui_theme = p_theme
+	sim = p_sim
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	z_index = 26
+	visible = false
+	_build_ui()
+
+
+func _build_ui() -> void:
+	panel = ui_theme.make_panel(8, true)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.clip_contents = true
+	panel.z_index = 26
+	add_child(panel)
+
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 5)
+	panel.add_child(root)
+
+	# Draggable Header
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 4)
+	hdr.mouse_filter = Control.MOUSE_FILTER_STOP
+	hdr.gui_input.connect(_on_hdr_input)
+	root.add_child(hdr)
+
+	title_lbl = ui_theme.make_label(13)
+	title_lbl.text = ui_theme.with_drag_grip("Inventory")
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hdr.add_child(title_lbl)
+
+	var autobag_btn: Button = ui_theme.make_button("Auto-Bag", 10, false)
+	autobag_btn.tooltip_text = "Auto-sort herbs, pills, beast cores & swords into owned specialty bags/rings"
+	autobag_btn.pressed.connect(func() -> void: _do_action("auto_bag", 0, ""))
+	hdr.add_child(autobag_btn)
+
+	wide_btn = ui_theme.make_button("Wide", 10, false)
+	wide_btn.pressed.connect(func() -> void:
+		wide_mode = !wide_mode
+		wide_btn.text = "Slim" if wide_mode else "Wide"
+		apply_layout()
+	)
+	hdr.add_child(wide_btn)
+
+	var close_btn: Button = ui_theme.make_button("✕", 11, false)
+	close_btn.pressed.connect(func() -> void:
+		visible = false
+		closed.emit()
+	)
+	hdr.add_child(close_btn)
+
+	# Weight / Spatial Ring Bonus bar
+	var meta_row := HBoxContainer.new()
+	meta_row.add_theme_constant_override("separation", 6)
+	root.add_child(meta_row)
+
+	weight_lbl = ui_theme.make_label(11)
+	weight_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	weight_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	meta_row.add_child(weight_lbl)
+
+	sort_btn = ui_theme.make_button("Sort: Cat", 10, false)
+	sort_btn.pressed.connect(func() -> void:
+		match active_sort:
+			"category": active_sort = "quality"
+			"quality": active_sort = "weight"
+			"weight": active_sort = "name"
+			_: active_sort = "category"
+		sort_btn.text = "Sort: " + active_sort.left(4).capitalize()
+		refresh()
+	)
+	meta_row.add_child(sort_btn)
+
+	container_lbl = ui_theme.make_label(10)
+	container_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	container_lbl.visible = false
+	root.add_child(container_lbl)
+
+	# Pinned Quickbar preview Q1..Q4
+	qbar_row = HBoxContainer.new()
+	qbar_row.add_theme_constant_override("separation", 3)
+	root.add_child(qbar_row)
+	_q_buttons.clear()
+	for i in range(4):
+		var qb: Button = ui_theme.make_button("Q%d: -" % (i + 1), 9, false)
+		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		qb.clip_text = true
+		var idx := i
+		qb.pressed.connect(func() -> void: _do_action("use_quickbar", 0, str(idx)))
+		qbar_row.add_child(qb)
+		_q_buttons.append(qb)
+
+	# Category filter tabs
+	tab_row = HBoxContainer.new()
+	tab_row.add_theme_constant_override("separation", 3)
+	root.add_child(tab_row)
+	var tabs := [["all", "All"], ["gear", "Gear"], ["pills", "Pills"], ["mats", "Mats"], ["bags", "Bags"]]
+	for t in tabs:
+		var tid: String = t[0]
+		var tlabel: String = t[1]
+		var tb: Button = ui_theme.make_button(tlabel, 10, tid == active_tab)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.pressed.connect(func() -> void:
+			active_tab = tid
+			_update_tab_styles()
+			refresh()
+		)
+		tab_row.add_child(tb)
+		_tab_buttons[tid] = tb
+
+	# Scrollable list of equipped + stacked carried items
+	list_scroll = ScrollContainer.new()
+	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	ui_theme.configure_touch_scroll(list_scroll)
+	root.add_child(list_scroll)
+
+	list_vbox = VBoxContainer.new()
+	list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_vbox.add_theme_constant_override("separation", 3)
+	list_scroll.add_child(list_vbox)
+
+	apply_layout()
+
+
+func _update_tab_styles() -> void:
+	for tid in _tab_buttons.keys():
+		var b: Button = _tab_buttons[tid]
+		ui_theme.restyle_button(
+			b,
+			ui_theme.role("ui_background"),
+			ui_theme.role("ui_panel"),
+			ui_theme.role("ui_highlight"),
+			ui_theme.role("ui_text"),
+			ui_theme.role("ui_text_dim"),
+			tid == active_tab
+		)
+
+
+func _on_hdr_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.pressed:
+			_dragging = true
+			_drag_offset = ev.global_position - panel.position
+		else:
+			_dragging = false
+	elif ev is InputEventMouseMotion and _dragging:
+		_custom_pos = ev.global_position - _drag_offset
+		apply_layout()
+
+
+func toggle_open() -> void:
+	visible = !visible
+	if visible:
+		apply_layout()
+		refresh()
+	else:
+		closed.emit()
+
+
+func open_panel() -> void:
+	visible = true
+	apply_layout()
+	refresh()
+
+
+func apply_layout() -> void:
+	var vp := get_viewport_rect().size
+	if vp.x <= 10.0 or vp.y <= 10.0:
+		return
+	var compact := vp.y < 520.0 or vp.x < 920.0
+	var target_w := 372.0 if wide_mode else 284.0
+	if compact:
+		target_w = minf(vp.x * 0.48 if wide_mode else vp.x * 0.39, target_w)
+	target_w = clampf(target_w, 232.0, vp.x - 16.0)
+	var top_pad := 104.0 if compact else 156.0
+	var bot_pad := 58.0 if compact else 118.0
+	var target_h := clampf(vp.y - top_pad - bot_pad, 180.0, 560.0)
+	panel.custom_minimum_size = Vector2(target_w, target_h)
+	panel.size = Vector2(target_w, target_h)
+	if _custom_pos.x >= 0.0:
+		panel.position = Vector2(
+			clampf(_custom_pos.x, 4.0, vp.x - target_w - 4.0),
+			clampf(_custom_pos.y, 4.0, vp.y - target_h - 4.0)
+		)
+	else:
+		panel.position = Vector2(vp.x - target_w - 8.0, top_pad)
+
+
+func _do_action(act: String, sid: int, arg: String) -> void:
+	if sim == null:
+		return
+	var raw: String = sim.inventory_studio_action(act, sid, arg)
+	var parsed = JSON.parse_string(raw)
+	if parsed is Dictionary:
+		action_performed.emit(parsed)
+		if act == "open_item_menu" and parsed.get("ok", false):
+			open_item_context_requested.emit()
+	refresh()
+
+
+func refresh() -> void:
+	if sim == null or !visible:
+		return
+	var raw: String = sim.inventory_studio_json(active_tab, active_sort)
+	var parsed = JSON.parse_string(raw)
+	if !(parsed is Dictionary) or !parsed.get("ok", false):
+		return
+	_last_json_data = parsed
+
+	var bg_col: Color = ui_theme.role("ui_background")
+	var hi_col: Color = ui_theme.role("ui_highlight")
+	ui_theme.set_panel_bg(panel, Color(bg_col.r, bg_col.g, bg_col.b, 0.96), hi_col)
+	if title_lbl != null:
+		title_lbl.add_theme_color_override("font_color", hi_col)
+	_update_tab_styles()
+	var w := float(parsed.get("weight", 0.0))
+	var cap := float(parsed.get("capacity", 0.0))
+	var ring_b := float(parsed.get("spatial_ring_bonus", 0.0))
+	var pouch := str(parsed.get("pouch", "0c"))
+	var armor := int(parsed.get("armor", 0))
+	var ring_txt := (" (+%.0f Ring)" % ring_b) if ring_b > 0.0 else ""
+	weight_lbl.text = "%.1f/%.1f wt%s · ARM %d · %s" % [w, cap, ring_txt, armor, pouch]
+	weight_lbl.add_theme_color_override("font_color", ui_theme.role("ui_highlight") if w > cap * 0.9 else ui_theme.role("ui_text"))
+
+	var containers: Array = parsed.get("containers", [])
+	if containers.size() > 0:
+		var cparts: Array[String] = []
+		for c in containers:
+			if c is Dictionary:
+				cparts.append("%s (%d, -%.1f wt)" % [str(c.get("name", "Bag")), int(c.get("item_count", 0)), float(c.get("saved_weight", 0.0))])
+		container_lbl.text = "Containers: " + " | ".join(cparts)
+		container_lbl.visible = true
+		container_lbl.add_theme_color_override("font_color", ui_theme.role("ui_text_dim"))
+	else:
+		container_lbl.visible = false
+
+	var qb: Array = parsed.get("quickbar", [])
+	for i in range(mini(4, _q_buttons.size())):
+		var entry: Dictionary = qb[i] if i < qb.size() and qb[i] is Dictionary else {}
+		var nm := str(entry.get("name", ""))
+		var cnt := int(entry.get("count", 0))
+		if nm.is_empty():
+			_q_buttons[i].text = "Q%d: —" % (i + 1)
+			_q_buttons[i].tooltip_text = "Pin an item here for Alt+%d quick-use" % (i + 1)
+		else:
+			_q_buttons[i].text = "Q%d: %s ×%d" % [i + 1, nm.left(7), cnt]
+			_q_buttons[i].tooltip_text = "%s (×%d) — click or press Alt+%d" % [nm, cnt, i + 1]
+
+	for ch in list_vbox.get_children():
+		ch.queue_free()
+
+	var equipped: Array = parsed.get("equipped", [])
+	if active_tab == "all" or active_tab == "gear":
+		if equipped.size() > 0:
+			var eh: Label = ui_theme.make_label(10)
+			eh.text = "EQUIPPED (%d)" % equipped.size()
+			eh.add_theme_color_override("font_color", ui_theme.role("ui_highlight"))
+			list_vbox.add_child(eh)
+			for eq in equipped:
+				if eq is Dictionary:
+					_add_equipped_row(eq)
+
+	var items: Array = parsed.get("items", [])
+	var ih: Label = ui_theme.make_label(10)
+	ih.text = "CARRIED (%d stacks / %d total)" % [items.size(), int(parsed.get("total_entities", 0))]
+	ih.add_theme_color_override("font_color", ui_theme.role("ui_highlight"))
+	list_vbox.add_child(ih)
+
+	if items.is_empty():
+		var empty_l: Label = ui_theme.make_label(11)
+		empty_l.text = "(No items in this category.)"
+		empty_l.add_theme_color_override("font_color", ui_theme.role("ui_text_dim"))
+		list_vbox.add_child(empty_l)
+	else:
+		for it in items:
+			if it is Dictionary:
+				_add_item_row(it)
+	ui_theme.configure_touch_scroll(list_scroll)
+
+
+func _add_equipped_row(eq: Dictionary) -> void:
+	var sid := int(eq.get("sid", 0))
+	var locked := bool(eq.get("locked", false))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	var tag := "🔒 " if locked else ""
+	var b: Button = ui_theme.make_button("%s%s: %s" % [tag, str(eq.get("part_name", "")), str(eq.get("display_name", ""))], 10, sid == selected_sid)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	b.pressed.connect(func() -> void:
+		selected_sid = 0 if selected_sid == sid else sid
+		refresh()
+	)
+	row.add_child(b)
+	list_vbox.add_child(row)
+
+	if selected_sid == sid:
+		var acts := HBoxContainer.new()
+		acts.add_theme_constant_override("separation", 3)
+		var ubtn: Button = ui_theme.make_button("Unequip", 9, true)
+		ubtn.pressed.connect(func() -> void: _do_action("unequip", sid, ""))
+		acts.add_child(ubtn)
+		var lbtn: Button = ui_theme.make_button("Unlock" if locked else "Lock", 9, false)
+		lbtn.pressed.connect(func() -> void: _do_action("toggle_lock", sid, ""))
+		acts.add_child(lbtn)
+		var mbtn: Button = ui_theme.make_button("More ▸", 9, false)
+		mbtn.pressed.connect(func() -> void: _do_action("open_item_menu", sid, ""))
+		acts.add_child(mbtn)
+		list_vbox.add_child(acts)
+
+
+func _add_item_row(it: Dictionary) -> void:
+	var sid := int(it.get("rep_sid", 0))
+	var cnt := int(it.get("count", 1))
+	var locked := bool(it.get("locked", false))
+	var unapp := bool(it.get("unappraised", false))
+	var cname := str(it.get("container_name", ""))
+	var wt := float(it.get("total_weight", 0.0))
+	var pin := int(it.get("pinned_slot", -1))
+
+	var prefixes := ""
+	if locked:
+		prefixes += "🔒"
+	if unapp:
+		prefixes += "?"
+	if pin >= 0:
+		prefixes += "[Q%d]" % (pin + 1)
+	if !prefixes.is_empty():
+		prefixes += " "
+
+	var count_s := (" ×%d" % cnt) if cnt > 1 else ""
+	var bag_s := (" [%s]" % cname.left(6)) if !cname.is_empty() else ""
+	var delta_s := ""
+	var gd = it.get("gear_delta", null)
+	if gd is Dictionary:
+		var da := int(gd.get("atk", 0))
+		var dd := int(gd.get("def", 0))
+		if da != 0 or dd != 0:
+			delta_s = " [%+dA/%+dD]" % [da, dd]
+
+	var label_txt := "%s%s%s%s%s (%.1f)" % [prefixes, str(it.get("display_name", "Item")), count_s, bag_s, delta_s, wt]
+	var b: Button = ui_theme.make_button(label_txt, 10, sid == selected_sid)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	b.tooltip_text = label_txt
+	b.pressed.connect(func() -> void:
+		selected_sid = 0 if selected_sid == sid else sid
+		refresh()
+	)
+	list_vbox.add_child(b)
+
+	if selected_sid == sid:
+		var acts := HFlowContainer.new()
+		acts.add_theme_constant_override("h_separation", 3)
+		acts.add_theme_constant_override("v_separation", 2)
+
+		var can_use := bool(it.get("can_use", false))
+		var can_eq := bool(it.get("can_equip", false))
+		if can_use or can_eq:
+			var primary_lbl := str(it.get("use_verb", "Use")).capitalize() if can_use else "Equip"
+			var pbtn: Button = ui_theme.make_button(primary_lbl, 9, true)
+			pbtn.pressed.connect(func() -> void: _do_action("use_or_equip", sid, ""))
+			acts.add_child(pbtn)
+
+			var pin_btn: Button = ui_theme.make_button("Unpin" if pin >= 0 else "Pin Q", 9, false)
+			pin_btn.pressed.connect(func() -> void:
+				if pin >= 0:
+					_do_action("unpin_quickbar", sid, str(pin))
+				else:
+					_do_action("pin_quickbar", sid, "auto")
+			)
+			acts.add_child(pin_btn)
+
+		var lbtn: Button = ui_theme.make_button("Unlock" if locked else "Lock", 9, false)
+		lbtn.pressed.connect(func() -> void: _do_action("toggle_lock", sid, ""))
+		acts.add_child(lbtn)
+
+		if !bool(it.get("is_container", false)):
+			var bag_btn: Button = ui_theme.make_button("Unbag" if !cname.is_empty() else "Bag", 9, false)
+			bag_btn.pressed.connect(func() -> void: _do_action("toggle_container", sid, ""))
+			acts.add_child(bag_btn)
+
+		if unapp:
+			var abtn: Button = ui_theme.make_button("Appraise", 9, true)
+			abtn.pressed.connect(func() -> void: _do_action("appraise", sid, ""))
+			acts.add_child(abtn)
+
+		var mbtn: Button = ui_theme.make_button("More ▸", 9, false)
+		mbtn.pressed.connect(func() -> void: _do_action("open_item_menu", sid, ""))
+		acts.add_child(mbtn)
+
+		if !locked:
+			var d1: Button = ui_theme.make_button("Drop 1", 9, false)
+			d1.pressed.connect(func() -> void: _do_action("drop_one", sid, ""))
+			acts.add_child(d1)
+			if cnt > 1:
+				var da_btn: Button = ui_theme.make_button("Drop ×%d" % cnt, 9, false)
+				da_btn.pressed.connect(func() -> void: _do_action("drop_stack", sid, ""))
+				acts.add_child(da_btn)
+		list_vbox.add_child(acts)

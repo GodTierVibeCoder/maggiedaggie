@@ -3,6 +3,7 @@
 //! 7-Year Recruitment Trials, Patriarch Succession Coups, and Defection / Breakaways.
 
 use crate::components::*;
+use crate::grid::GridPos;
 use crate::save::ReplayCommand;
 use crate::sect::{SectRank, SectState};
 use crate::sim::Simulation;
@@ -257,6 +258,190 @@ impl Simulation {
             });
         }
         let msg = format!("Enrolled in {sname} ({}, {}).", rank.label(), peak.label());
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Earned Sect Entrance Trial (or Sweeper Tribute) — requires standing at the sect's site
+    /// or beside an NPC of that faction. Grants starter robes/token and queues a Sect Induction popup.
+    pub fn attempt_sect_entrance_trial(
+        &mut self,
+        faction_id: &str,
+        peak: SectPeak,
+        sweeper_tribute: bool,
+    ) -> Result<String, String> {
+        self.attempt_sect_entrance_trial_inner(faction_id, peak, sweeper_tribute, true)
+    }
+
+    pub(crate) fn attempt_sect_entrance_trial_inner(
+        &mut self,
+        faction_id: &str,
+        peak: SectPeak,
+        sweeper_tribute: bool,
+        record_replay: bool,
+    ) -> Result<String, String> {
+        if self.in_overworld_map() {
+            return Err("Enter the sect's mountain gate parcel first to take the Entrance Trial.".to_string());
+        }
+        let player = self.player().ok_or("No active cultivator.")?;
+        let ppos = self.player_pos().ok_or("No position.")?;
+        let sname = self
+            .content()
+            .factions
+            .get(faction_id)
+            .map(|f| f.name.clone())
+            .ok_or_else(|| format!("Unknown sect faction '{faction_id}'."))?;
+        if self.world().resource::<SectPoliticsState>().expelled_from.contains(faction_id) {
+            return Err(format!("The Law-Enforcement Hall bars you from re-entering {sname}!"));
+        }
+        if self.world().resource::<SectPoliticsState>().enrolled_faction.is_some() {
+            return Err("You already belong to a sect. Leave or defect before swearing a new gate oath.".to_string());
+        }
+        let ws = self.world_state();
+        let at_sect_site = ws
+            .sites
+            .get(ws.current_site as usize)
+            .is_some_and(|s| s.faction == faction_id);
+        let near_faction_npc = {
+            let w = self.world();
+            w.iter_entities().any(|e| {
+                e.id() != player
+                    && e.get::<Dead>().is_none()
+                    && e.get::<Faction>().is_some_and(|f| f.0 == faction_id)
+                    && e.get::<GridPos>().is_some_and(|gp| gp.chebyshev(ppos) <= 6)
+            })
+        };
+        if !at_sect_site && !near_faction_npc {
+            return Err(format!(
+                "Travel to {sname}'s mountain gate or speak with one of their elders/recruiters in person to take the Entrance Trial."
+            ));
+        }
+
+        let (rank, trial_note) = if sweeper_tribute {
+            let paid = self
+                .world_mut()
+                .get_mut::<Wallet>(player)
+                .is_some_and(|mut w| w.pay_copper_value(35));
+            if !paid {
+                return Err("Need 35c tribute to enter as a Sweeper servant disciple.".to_string());
+            }
+            self.world_mut().resource_mut::<GameTime>().ticks += TICKS_PER_DAY / 2;
+            (
+                SectRank::Sweeper,
+                "Paid 35c gate tribute and swore to sweep the outer stone steps until promoted.".to_string(),
+            )
+        } else {
+            let is_orthodox = !faction_id.contains("bandit")
+                && !faction_id.contains("crimson")
+                && !faction_id.contains("blood")
+                && !faction_id.contains("demonic");
+            let karma = self.world().get::<Cultivation>(player).map_or(0, |c| c.karma);
+            let veiled = self
+                .world()
+                .resource::<crate::tianji_scrolls::TianjiState>()
+                .mask_active;
+            if is_orthodox && karma < -15 && !veiled {
+                return Err(format!(
+                    "The gate steward recoils from your dark aura (Karma {karma} < -15). Wear a disguise veil or seek a demonic stronghold."
+                ));
+            }
+            let (hp_cur, hp_max) = self
+                .world()
+                .get::<Health>(player)
+                .map_or((10, 10), |h| (h.current, h.max.max(1)));
+            if hp_cur * 100 / hp_max < 50 {
+                return Err("Recover past 50% HP before stepping into the gate Entrance Trial ring.".to_string());
+            }
+            let spar_cost = (hp_max * 25 / 100).max(1);
+            if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                h.current = (h.current - spar_cost).max(1);
+            }
+            self.world_mut().resource_mut::<GameTime>().ticks += TICKS_PER_DAY;
+            (
+                SectRank::OuterDisciple,
+                format!("Endured 3 fierce exchanges against the gate proctor (-{spar_cost} HP, 1 day passed)."),
+            )
+        };
+
+        {
+            let mut pol = self.world_mut().resource_mut::<SectPoliticsState>();
+            pol.enrolled_faction = Some(faction_id.to_string());
+            pol.enrolled_name = sname.clone();
+            pol.rank = rank;
+            pol.peak = peak;
+            if !sweeper_tribute {
+                pol.trial_passed = true;
+                pol.merit += 15;
+            }
+            if let Some(ps) = pol.peaks.iter_mut().find(|p| p.peak == peak) {
+                ps.player_favor += if sweeper_tribute { 6 } else { 15 };
+            }
+            pol.politics_log.push(format!(
+                "Inducted into {sname} as {} under {}. {trial_note}",
+                rank.label(),
+                peak.label()
+            ));
+        }
+        add_reputation(self.world_mut(), faction_id, if sweeper_tribute { 8 } else { 15 });
+
+        // Grant starter robe & identity jade slip if not already owned.
+        let mut starter_gifts = Vec::new();
+        let has_item = |sim: &Simulation, item_id: &str| {
+            sim.world()
+                .get::<Inventory>(player)
+                .is_some_and(|inv| {
+                    inv.items
+                        .iter()
+                        .any(|e| sim.world().get::<ItemKind>(*e).is_some_and(|k| k.0 == item_id))
+                })
+        };
+        for gift_id in ["padded_robe", "blank_jade_slip"] {
+            if !has_item(self, gift_id)
+                && self.content().items.contains_key(gift_id)
+                && let Ok(item_e) = self.spawn_item(gift_id, ppos)
+            {
+                self.world_mut().entity_mut(item_e).remove::<GridPos>();
+                if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                    inv.items.push(item_e);
+                }
+                let gname = self
+                    .content()
+                    .items
+                    .get(gift_id)
+                    .map_or_else(|| gift_id.to_string(), |d| d.name.clone());
+                starter_gifts.push(gname);
+            }
+        }
+        let gift_line = if starter_gifts.is_empty() {
+            "Starter vestments already held in pack.".to_string()
+        } else {
+            format!("Granted: {}", starter_gifts.join(", "))
+        };
+        self.world_mut()
+            .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+            .push_scene(crate::scene_popups::ScenePopupData {
+                kind: "sect_induction".to_string(),
+                title: format!("Inducted into {sname}"),
+                subtitle: format!("{} · {}", rank.label(), peak.label()),
+                flavor: "Incense curls beneath the mountain gate bell as your name is brushed into the outer ledger."
+                    .to_string(),
+                lines: vec![
+                    trial_note.clone(),
+                    format!("Assigned Peak: {} ({} focus)", peak.label(), peak.dao_focus()),
+                    "Rule I: Obey Law-Enforcement Hall summons and uphold peak standing.".to_string(),
+                    "Rule II: Earn Merit through trials, commissions, and Scripture Pavilion study.".to_string(),
+                    gift_line,
+                ],
+                badges: vec![rank.label().to_string(), peak.label().to_string()],
+            });
+        if record_replay {
+            self.push_replay(ReplayCommand::SectEntranceTrial {
+                faction: faction_id.to_string(),
+                peak,
+                sweeper_tribute,
+            });
+        }
+        let msg = format!("Inducted into {sname} as {} under {}! ({trial_note})", rank.label(), peak.label());
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }
@@ -549,18 +734,78 @@ impl Simulation {
                 format!("Blood & jade decree! You overthrew {old_patriarch} and ascended as Patriarch of {sname}!")
             }
             SectPoliticsAction::DefectBreakaway => {
-                let prev_fac = {
+                // Enforce the same (and traitor-stricter) progression gates BEFORE mutating state.
+                if self.in_overworld_map() {
+                    return Err("Step onto an unclaimed local parcel before breaking away to erect a rogue sect.".to_string());
+                }
+                let realm_order = self
+                    .world()
+                    .get::<Cultivation>(player)
+                    .and_then(|c| self.content().realms.get(&c.realm))
+                    .map_or(0, |r| r.order);
+                let paths = self.ascension_paths();
+                if realm_order < 3 && paths.tixiu.realm.tier() < 2 && paths.soul.soul_tier < 2 {
+                    return Err("Defecting to found a Breakaway Sect requires Foundation Establishment (or Body/Soul Tier 2+).".to_string());
+                }
+                let (cur_fac, cur_rank, cur_merit) = {
+                    let pol = self.world().resource::<SectPoliticsState>();
+                    let fac = pol.enrolled_faction.clone().ok_or("Not currently in a sect.")?;
+                    (fac, pol.rank, pol.merit)
+                };
+                if cur_rank < SectRank::InnerDisciple && cur_merit < 45 {
+                    return Err(format!(
+                        "Need Inner Disciple rank or 45+ Merit to rally defectors (currently {}, {} Merit).",
+                        cur_rank.label(),
+                        cur_merit
+                    ));
+                }
+                let (ox, oy) = self.world_state().player_overworld_pos();
+                let in_major_hq = self.world_state().sites.iter().any(|s| {
+                    s.x == ox
+                        && s.y == oy
+                        && matches!(
+                            s.kind,
+                            crate::world_sim::SiteKind::Sect | crate::world_sim::SiteKind::ImperialCapital
+                        )
+                });
+                if in_major_hq {
+                    return Err("Cannot raise a Breakaway Sect banner inside an existing Sect HQ or Imperial Capital.".to_string());
+                }
+                let paid = self
+                    .world_mut()
+                    .get_mut::<Wallet>(player)
+                    .is_some_and(|mut w| w.pay_copper_value(150));
+                if !paid {
+                    return Err("Need 150c silver treasury to bribe defectors and erect a Breakaway Sect.".to_string());
+                }
+                {
                     let mut pol = self.world_mut().resource_mut::<SectPoliticsState>();
-                    let prev = pol.enrolled_faction.take().ok_or("Not currently in a sect.")?;
-                    pol.expelled_from.insert(prev.clone());
+                    pol.enrolled_faction = None;
+                    pol.expelled_from.insert(cur_fac.clone());
                     pol.enrolled_name = "Breakaway Independent Sect".to_string();
                     pol.rank = SectRank::Patriarch;
                     pol.covert_handler_faction = None;
-                    prev
-                };
-                add_reputation(self.world_mut(), &prev_fac, -45);
-                let _ = self.found_sect(None);
-                format!("Tore your sect token in half and broke away from {prev_fac} to establish a rogue lineage!")
+                }
+                add_reputation(self.world_mut(), &cur_fac, -65);
+                if !self.sect_founded() {
+                    let _ = self.found_sect(Some("Breakaway Independent Sect".to_string()));
+                }
+                self.world_mut()
+                    .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+                    .push_scene(crate::scene_popups::ScenePopupData {
+                        kind: "sect_induction".to_string(),
+                        title: "Rogue Lineage Founded!".to_string(),
+                        subtitle: "Breakaway Independent Sect · Patriarch".to_string(),
+                        flavor: "You snap your jade sect token in half before stunned disciples and raise a defiant banner over unclaimed ground."
+                            .to_string(),
+                        lines: vec![
+                            format!("Expelled & hunted by {cur_fac} (-65 Reputation)."),
+                            "Treasury committed: 150c spent to secure mountain-gate wards.".to_string(),
+                            "You now stand as Patriarch — guard your gate against righteous retribution.".to_string(),
+                        ],
+                        badges: vec!["Patriarch".to_string(), "Rogue Lineage".to_string()],
+                    });
+                format!("Tore your sect token in half and broke away from {cur_fac} (-65 Rep, -150c) to establish a rogue lineage!")
             }
             SectPoliticsAction::StudyScriptureFloor(floor) => {
                 let f = floor.clamp(1, 5);

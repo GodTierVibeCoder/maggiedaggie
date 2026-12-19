@@ -843,6 +843,9 @@ impl Simulation {
                         biomes,
                         zone_names,
                         seed_offset: world_seed ^ base_seed,
+                        cleared_at_tick: None,
+                        last_surface_tick: None,
+                        refresh_cycle: 0,
                     });
                     w.insert_resource(layout.map.clone());
                 }

@@ -55,7 +55,7 @@ pub struct ProfileView {
     pub golden_core: Option<String>,
     pub pending_tribulation: Option<String>,
     /// Awakened skills: `(name, level, xp, xp_next, description)`.
-    pub skills: Vec<(String, u8, u32, u32, String)>,
+    pub skills: Vec<(String, u16, u32, u32, String)>,
     pub unawakened_skills: usize,
     /// Spirit root name and its cultivation speed percent.
     pub spirit_root: Option<(String, u32)>,

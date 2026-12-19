@@ -204,4 +204,35 @@ mod tests {
         assert!(summary.contains("Imported"));
         assert_eq!(fe.game.sim.state_hash(), before_hash);
     }
+
+    #[test]
+    fn v0_5_12_studios_and_full_inventory_snapshot() {
+        let mut fe = Frontend::load(&mods_dir(), 51299, None, false, false, false).unwrap();
+        let p = fe.game.sim.player().unwrap();
+        let pos = fe.game.sim.player_pos().unwrap();
+        for _ in 0..32 {
+            let e = fe.game.sim.spawn_item("lingzhi", pos).unwrap();
+            fe.game.sim.world_mut().entity_mut(e).remove::<sim_core::GridPos>();
+            fe.game.sim.world_mut().get_mut::<sim_core::components::Inventory>(p).unwrap().items.push(e);
+        }
+        // Classic inventory snapshot must NOT truncate past page 1 on compact screens!
+        fe.handle_key(Key::I, false);
+        let snap = fe.inventory_snapshot((800.0, 360.0)).expect("inv snapshot");
+        assert!(snap.rows.len() > 30, "Expected >30 rows without truncation, got {}", snap.rows.len());
+        fe.handle_key(Key::Escape, false);
+
+        // Split-pane studio JSON snapshots parse cleanly.
+        let inv_v: serde_json::Value = serde_json::from_str(&fe.inventory_studio_json("all", "category")).unwrap();
+        assert_eq!(inv_v["ok"], true);
+        assert!(inv_v["total_entities"].as_u64().unwrap() >= 32);
+
+        let craft_v: serde_json::Value = serde_json::from_str(&fe.crafting_studio_json()).unwrap();
+        assert_eq!(craft_v["ok"], true);
+        assert!(craft_v["workstations"].as_array().unwrap().len() >= 5);
+        assert!(!craft_v["recipes"].as_array().unwrap().is_empty());
+
+        let cult_v: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_json()).unwrap();
+        assert_eq!(cult_v["ok"], true);
+        assert!(!cult_v["meridians"].as_array().unwrap().is_empty());
+    }
 }

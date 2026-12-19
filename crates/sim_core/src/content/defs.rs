@@ -629,6 +629,12 @@ pub struct ItemDef {
     /// Extra carry weight capacity while carried or equipped (storage pouches/rings).
     #[serde(default)]
     pub carry_bonus: f32,
+    /// Sub-container role (`"storage_ring"`, `"herb_satchel"`, `"pill_gourd"`, `"beast_bag"`, `"sword_box"`).
+    #[serde(default)]
+    pub container_kind: Option<String>,
+    /// Weight multiplier applied to items stored inside this container (`0.0` = weightless spatial ring).
+    #[serde(default)]
+    pub container_weight_mult: Option<f32>,
     /// Pill toxicity added when swallowed (too much toxicity dulls pills).
     #[serde(default)]
     pub pill_toxicity: u32,

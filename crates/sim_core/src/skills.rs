@@ -13,7 +13,17 @@ use bevy_ecs::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const MAX_SKILL_LEVEL: u8 = 10;
+pub const MAX_SKILL_LEVEL: u16 = 999;
+
+/// Soft-capped combat/craft potency scaling derived from `0..=999` skill level.
+/// Levels `0..=10` stay 1:1 with legacy formulas; `11..=999` scale gradually up to ~88.
+pub fn effective_skill_power(level: u16) -> i32 {
+    if level <= 10 {
+        level as i32
+    } else {
+        10 + (((level - 10) as f64).sqrt() * 2.5).round() as i32
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -65,10 +75,16 @@ pub enum SkillId {
     SpiritForging,
     TalismanInscription,
     BeastWhispering,
+    Herbalism,
+    Mining,
+    Logging,
+    Fishing,
+    Cooking,
+    Appraisal,
 }
 
 impl SkillId {
-    pub const ALL: [SkillId; 26] = [
+    pub const ALL: [SkillId; 32] = [
         SkillId::Swordplay,
         SkillId::SabreCleaving,
         SkillId::SpearReach,
@@ -95,6 +111,12 @@ impl SkillId {
         SkillId::SilverTongue,
         SkillId::OrganButchery,
         SkillId::BeastWhispering,
+        SkillId::Herbalism,
+        SkillId::Mining,
+        SkillId::Logging,
+        SkillId::Fishing,
+        SkillId::Cooking,
+        SkillId::Appraisal,
     ];
 
     pub fn category(self) -> SkillCategory {
@@ -124,7 +146,13 @@ impl SkillId {
             | Self::OrganButchery
             | Self::SpiritForging
             | Self::TalismanInscription
-            | Self::BeastWhispering => SkillCategory::Crafts,
+            | Self::BeastWhispering
+            | Self::Herbalism
+            | Self::Mining
+            | Self::Logging
+            | Self::Fishing
+            | Self::Cooking
+            | Self::Appraisal => SkillCategory::Crafts,
         }
     }
 
@@ -156,6 +184,12 @@ impl SkillId {
             Self::SpiritForging => "Spirit-Iron Forging",
             Self::TalismanInscription => "Cinnabar Seal Inscription",
             Self::BeastWhispering => "Spirit-Beast Attunement",
+            Self::Herbalism => "Spirit-Herb Foraging",
+            Self::Mining => "Spirit-Vein Mining",
+            Self::Logging => "Timber & Bamboo Felling",
+            Self::Fishing => "Spirit-River Angling",
+            Self::Cooking => "Wok & Medicinal Cuisine",
+            Self::Appraisal => "Relic & Elixir Appraisal",
         }
     }
 
@@ -187,6 +221,12 @@ impl SkillId {
             Self::SpiritForging => "Improves gear refinement, inscription stability, and weapon forging quality.",
             Self::TalismanInscription => "Improves talismans, Sealing Array banners, and Jade-Slip transcription.",
             Self::BeastWhispering => "Raises wild beast taming odds and loyal companion resonance.",
+            Self::Herbalism => "Yields extra medicinal herbs, ginseng, and rare seeds when foraging patches.",
+            Self::Mining => "Extracts bonus ore chunks, jade nodules, and spirit stones from outcrops and veins.",
+            Self::Logging => "Fells timber and bamboo cleaner with higher bonus yield.",
+            Self::Fishing => "Improves spirit carp catches, golden dragonets, and sunken river curios.",
+            Self::Cooking => "Raises hearth dish quality, extra servings, and feast recovery.",
+            Self::Appraisal => "Reveals mystery relic quality, provenance, and true trade value.",
         }
     }
 
@@ -200,11 +240,12 @@ impl SkillId {
             Self::DrunkenSway | Self::QinggongLightness | Self::SevenStarEvasion | Self::BreathStealth => "void",
             Self::ThunderMarrow => "thunder",
             Self::DivineVigilance | Self::HeartCalm => "soul",
-            Self::QiControl | Self::MeridianTempering | Self::PoisonStomach | Self::BeastWhispering => "life",
+            Self::QiControl | Self::MeridianTempering | Self::PoisonStomach | Self::BeastWhispering | Self::Herbalism | Self::Cooking => "life",
             Self::ArrayComprehension | Self::TalismanInscription => "seal",
             Self::FurnaceTamer => "flame",
-            Self::SilverTongue => "water",
+            Self::SilverTongue | Self::Fishing | Self::Appraisal => "water",
             Self::OrganButchery => "blood",
+            Self::Mining | Self::Logging => "earth",
         }
     }
 
@@ -221,22 +262,28 @@ impl SkillId {
             Self::MeridianTempering => 65,
             Self::ArrayComprehension => 75,
             Self::BreathStealth => 90,
+            Self::Herbalism | Self::Mining | Self::Logging | Self::Fishing | Self::Cooking | Self::Appraisal => 12,
         }
     }
 
-    /// XP required to advance from `level` (`1..10`) to `level + 1`.
-    pub fn xp_for_next(self, level: u8) -> u32 {
+    /// XP required to advance from `level` (`0..998`) to `level + 1`.
+    /// Levels `1..=10` stay quadratic; `11..=999` ramp exponentially so `999` is a true endurance ceiling.
+    pub fn xp_for_next(self, level: u16) -> u32 {
         if level == 0 {
             self.awaken_threshold()
-        } else {
+        } else if level <= 10 {
             18 * (level as u32) * (level as u32)
+        } else {
+            let over = (level - 10) as f64;
+            let raw = (18.0 * (level as f64).powi(2)) * 1.085_f64.powf(over.min(110.0)) + over.powi(3) * 45.0;
+            raw.min((u32::MAX - 1000) as f64) as u32
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillProgress {
-    pub level: u8,
+    pub level: u16,
     pub xp: u32,
     #[serde(default)]
     pub hinted: bool,
@@ -417,7 +464,7 @@ impl LearnedSkills {
         self.core.is_empty() && self.unique.is_empty()
     }
 
-    pub fn level(&self, id: SkillId) -> u8 {
+    pub fn level(&self, id: SkillId) -> u16 {
         self.core.get(&id).map_or(0, |p| p.level)
     }
 
@@ -425,7 +472,7 @@ impl LearnedSkills {
         self.core.get(&id).copied().unwrap_or_default()
     }
 
-    pub fn unique_level(&self, id: u32) -> u8 {
+    pub fn unique_level(&self, id: u32) -> u16 {
         self.unique.get(&id).map_or(0, |p| p.level)
     }
 }
@@ -442,8 +489,8 @@ pub struct TeachableSkillView {
     pub skill_ref: SkillRef,
     pub name: String,
     pub category: String,
-    pub teacher_level: u8,
-    pub your_level: u8,
+    pub teacher_level: u16,
+    pub your_level: u16,
     pub cost_copper: u64,
     pub access_note: String,
     pub is_unique: bool,
@@ -463,16 +510,16 @@ pub fn ensure_skill_registry(world: &mut World) {
     }
 }
 
-pub fn skill_level(world: &World, actor: Entity, id: SkillId) -> u8 {
+pub fn skill_level(world: &World, actor: Entity, id: SkillId) -> u16 {
     world.get::<LearnedSkills>(actor).map_or(0, |s| s.level(id))
 }
 
-pub fn unique_skill_level(world: &World, actor: Entity, id: u32) -> u8 {
+pub fn unique_skill_level(world: &World, actor: Entity, id: u32) -> u16 {
     world.get::<LearnedSkills>(actor).map_or(0, |s| s.unique_level(id))
 }
 
 /// Highest level among known unique procedural skills carrying `rider` on `actor`.
-pub fn max_rider_level(world: &World, actor: Entity, rider: SkillRider) -> u8 {
+pub fn max_rider_level(world: &World, actor: Entity, rider: SkillRider) -> u16 {
     let Some(reg) = world.get_resource::<SkillRegistry>() else { return 0 };
     let Some(learned) = world.get::<LearnedSkills>(actor) else { return 0 };
     learned
@@ -495,7 +542,7 @@ fn add_dao_points_for_skill(world: &mut World, actor: Entity, dao: &str, pts: u3
 
 /// Record practice for `id` on `actor`. Logs a one-time midpoint comprehension hint (`Lv 0`)
 /// and awakens (`Lv 1`) or levels up to `Lv 10` cleanly.
-pub fn practice(world: &mut World, actor: Entity, id: SkillId, amount: u32) -> Option<u8> {
+pub fn practice(world: &mut World, actor: Entity, id: SkillId, amount: u32) -> Option<u16> {
     if amount == 0 || world.get::<StableId>(actor).is_none() {
         return None;
     }
@@ -556,7 +603,7 @@ pub fn practice(world: &mut World, actor: Entity, id: SkillId, amount: u32) -> O
 }
 
 /// Immediately awaken (`Lv 1`) or advance a core/unique skill up to `cap_level`.
-pub fn awaken_or_boost(world: &mut World, actor: Entity, skill: SkillRef, target_min_level: u8) -> u8 {
+pub fn awaken_or_boost(world: &mut World, actor: Entity, skill: SkillRef, target_min_level: u16) -> u16 {
     ensure_skill_registry(world);
     if world.get::<LearnedSkills>(actor).is_none() {
         world.entity_mut(actor).insert(LearnedSkills::default());
@@ -605,7 +652,7 @@ pub fn seed_npc_skills_and_signature(world: &mut World, entity: Entity, creature
     let name = world.get::<DisplayName>(entity).map_or_else(|| "Elder".to_string(), |n| n.0.clone());
     let mut rng = SimRng::derive(seed ^ sid.wrapping_mul(0x9E37_79B9_7F4A_7C15), streams::SKILLS);
 
-    let grant_core = |world: &mut World, sid_skill: SkillId, lv: u8| {
+    let grant_core = |world: &mut World, sid_skill: SkillId, lv: u16| {
         if let Some(mut ls) = world.get_mut::<LearnedSkills>(entity) {
             let e = ls.core.entry(sid_skill).or_default();
             if e.level < lv {
@@ -622,20 +669,20 @@ pub fn seed_npc_skills_and_signature(world: &mut World, entity: Entity, creature
 
     match creature_id {
         "sect_elder" | "heavenly_enforcer" | "sealed_ancient_cultivator" => {
-            grant_core(world, SkillId::Swordplay, 2 + rng.below(3) as u8);
-            grant_core(world, SkillId::QiControl, 2 + rng.below(3) as u8);
-            grant_core(world, SkillId::HeartCalm, 2 + rng.below(2) as u8);
-            grant_core(world, SkillId::ArrayComprehension, 1 + rng.below(3) as u8);
-            grant_core(world, SkillId::SevenStarEvasion, 1 + rng.below(2) as u8);
+            grant_core(world, SkillId::Swordplay, 2 + rng.below(3) as u16);
+            grant_core(world, SkillId::QiControl, 2 + rng.below(3) as u16);
+            grant_core(world, SkillId::HeartCalm, 2 + rng.below(2) as u16);
+            grant_core(world, SkillId::ArrayComprehension, 1 + rng.below(3) as u16);
+            grant_core(world, SkillId::SevenStarEvasion, 1 + rng.below(2) as u16);
         }
         "sect_disciple" => {
-            grant_core(world, SkillId::Swordplay, 1 + rng.below(2) as u8);
+            grant_core(world, SkillId::Swordplay, 1 + rng.below(2) as u16);
             grant_core(world, SkillId::QinggongLightness, 1);
             grant_core(world, SkillId::QiControl, 1);
         }
         "bandit_chief" | "masked_cutthroat" => {
-            grant_core(world, SkillId::SabreCleaving, 2 + rng.below(2) as u8);
-            grant_core(world, SkillId::ScarBody, 1 + rng.below(2) as u8);
+            grant_core(world, SkillId::SabreCleaving, 2 + rng.below(2) as u16);
+            grant_core(world, SkillId::ScarBody, 1 + rng.below(2) as u16);
             grant_core(world, SkillId::SevenStarEvasion, 1);
         }
         "shadow_broker" => {
@@ -669,7 +716,7 @@ pub fn seed_npc_skills_and_signature(world: &mut World, entity: Entity, creature
             _ => None,
         };
         let uid = world.resource_mut::<SkillRegistry>().insert_generated(seed ^ sid, name, dao_hint);
-        let lv = 1 + rng.below(3) as u8;
+        let lv = 1 + rng.below(3) as u16;
         if let Some(mut ls) = world.get_mut::<LearnedSkills>(entity) {
             ls.unique.insert(uid, SkillProgress { level: lv, xp: 0, hinted: true });
         }

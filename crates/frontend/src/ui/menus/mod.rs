@@ -50,6 +50,7 @@ pub fn finalize_open_menu(game: &Game, ui: &mut UiState) {
         WindowSlot::Crafting => ui.crafting_menu_origin,
         WindowSlot::ActionMenu => ui.floating_menu_origin,
         WindowSlot::ContextPopup => ui.popup_menu_origin,
+        WindowSlot::Sect => ui.floating_menu_origin,
     });
     if let Some(menu) = ui.menu.as_mut() {
         menu.apply_layout_with(ui.last_window, ui.touch_mode, tut_active, override_pos);
@@ -468,6 +469,14 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                     MenuCommand::OpenTileSubmenu(tile, TileSubcategory::TileTechniques(tile)),
                 ));
             }
+            if player.pos.chebyshev(tile) <= 1
+                && matches!(
+                    game.sim.tile_map().get(tile),
+                    sim_core::Tile::CanalWater | sim_core::Tile::SwiftRiver | sim_core::Tile::HotSpring
+                )
+            {
+                items.push(MenuItem::new("Cast Fishing Line", MenuCommand::FishAt(tile)));
+            }
             if player.pos.chebyshev(tile) <= 1 {
                 items.push(MenuItem::new(
                     "Dongfu Build & Dig ▸",
@@ -577,10 +586,17 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             }
         }
         TileSubcategory::GroundItems(pos) => {
-            for item in game.sim.items_at(pos).into_iter().take(9) {
+            let ground = game.sim.items_at(pos);
+            if ground.len() > 1 {
+                items.push(MenuItem::new(
+                    format!("★ Pick Up All ({} items)", ground.len()),
+                    MenuCommand::PickUpAllAt(pos),
+                ));
+            }
+            for item in ground {
                 items.push(MenuItem::new(
                     format!("Pick up the {}", item.display_name),
-                    MenuCommand::Act(Action::PickUp(item.entity)),
+                    MenuCommand::PickUpOneKeepOpen(pos, item.entity),
                 ));
             }
         }
@@ -1087,11 +1103,17 @@ pub fn pick_up_here(game: &mut Game, ui: &mut UiState) {
         }
         1 => execute(game, ui, MenuCommand::Act(Action::PickUp(items[0].entity))),
         _ => {
-            let mut entries: Vec<MenuItem> = items
-                .iter()
-                .take(8)
-                .map(|i| MenuItem::new(format!("Pick up the {}", i.display_name), MenuCommand::Act(Action::PickUp(i.entity))))
-                .collect();
+            let mut entries = Vec::with_capacity(items.len() + 2);
+            entries.push(MenuItem::new(
+                format!("★ Pick Up All ({} items)", items.len()),
+                MenuCommand::PickUpAllAt(pos),
+            ));
+            for i in &items {
+                entries.push(MenuItem::new(
+                    format!("Pick up the {}", i.display_name),
+                    MenuCommand::PickUpOneKeepOpen(pos, i.entity),
+                ));
+            }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(
                 ContextMenu::new(Some(pos), None, entries)

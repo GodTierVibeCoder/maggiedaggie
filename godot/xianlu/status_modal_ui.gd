@@ -82,12 +82,19 @@ var compact_log_expanded := false
 var _is_compact_vp := false
 var _camera_panned := false
 var touch_dpad_scale := 1.0
+var context_pill_scale := 1.0
 var touch_dpad_opacity := 0.90
 var touch_dpad_side := 0  # 0 = Bottom-Left, 1 = Bottom-Right
 var hotbar_scale := 1.0
 var hud_opacity := 0.90
 var show_minimap_pref := true
 var log_height_mode := 1  # 0 = Compact, 1 = Standard, 2 = Tall, 3 = Hidden
+var log_width_preset := 1  # 0 = Compact, 1 = Wide, 2 = Extra-Wide
+var item_qbar_row: HBoxContainer
+var item_qbar_btns: Array[Button] = []
+var toast_panel: PanelContainer
+var toast_lbl: Label
+var _toast_hide_at_ms := 0
 var _active_menu_win_kind := "menu"
 
 var menu_panel: PanelContainer
@@ -356,6 +363,20 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	log_drag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	log_drag_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	log_drag_hdr.add_child(log_drag_lbl)
+	var log_w_btn: Button = theme.make_button("↔", 10, false)
+	log_w_btn.tooltip_text = "Cycle Chronicle width (Compact / Wide / Extra-Wide)"
+	log_w_btn.pressed.connect(func() -> void:
+		log_width_preset = (log_width_preset + 1) % 3
+		apply_layout(get_viewport_rect().size)
+	)
+	log_drag_hdr.add_child(log_w_btn)
+	var log_h_btn: Button = theme.make_button("↕", 10, false)
+	log_h_btn.tooltip_text = "Cycle Chronicle height (Compact / Standard / Tall)"
+	log_h_btn.pressed.connect(func() -> void:
+		log_height_mode = (log_height_mode + 1) % 3
+		apply_layout(get_viewport_rect().size)
+	)
+	log_drag_hdr.add_child(log_h_btn)
 	log_rich = RichTextLabel.new()
 	log_rich.bbcode_enabled = true
 	log_rich.scroll_following = true
@@ -365,9 +386,9 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	log_rich.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bvbox.add_child(log_rich)
 
-	# 4. Bottom-Right Technique Hotbar + Compact Menu Pills
+	# 4. Bottom-Right Split Bars: Item Quickbar + Wrapping Technique Bar + Fixed Action Strip
 	hotbar_panel = theme.make_panel(6)
-	hotbar_panel.z_index = 0
+	hotbar_panel.z_index = 5
 	hotbar_panel.anchor_left = 1.0
 	hotbar_panel.anchor_top = 1.0
 	hotbar_panel.anchor_right = 1.0
@@ -380,22 +401,38 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	add_child(hotbar_panel)
 	var hvbox := VBoxContainer.new()
 	hvbox_ref = hvbox
-	hvbox.add_theme_constant_override("separation", 4)
+	hvbox.add_theme_constant_override("separation", 3)
 	hotbar_panel.add_child(hvbox)
 
-	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 4)
-	hvbox.add_child(top_row)
+	# Row 1: Pinned Item Quickbar (Q1..Q4, Alt+1..4) — shown when any item pinned
+	item_qbar_row = HBoxContainer.new()
+	item_qbar_row.add_theme_constant_override("separation", 3)
+	item_qbar_row.visible = false
+	hvbox.add_child(item_qbar_row)
+	item_qbar_btns.clear()
+	for qi in range(4):
+		var q_slot := qi
+		var iqb: Button = theme.make_button("Q%d" % (qi + 1), 10, false)
+		iqb.focus_mode = Control.FOCUS_NONE
+		iqb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		iqb.clip_text = true
+		iqb.pressed.connect(func() -> void:
+			_callbacks.toolbar_action.call("item_quickbar:%d" % q_slot)
+		)
+		item_qbar_row.add_child(iqb)
+		item_qbar_btns.append(iqb)
 
+	# Row 2: Separate Technique Bar (never pushes action buttons off-screen)
 	hotbar_box = HBoxContainer.new()
 	hotbar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hotbar_box.add_theme_constant_override("separation", 4)
-	top_row.add_child(hotbar_box)
+	hotbar_box.add_theme_constant_override("separation", 3)
+	hvbox.add_child(hotbar_box)
 	for slot_i in 8:
 		var kidx := slot_i
-		var hb: Button = theme.make_button("[%d] --" % (slot_i + 1), 11, slot_i == 0)
+		var hb: Button = theme.make_button("[%d] --" % (slot_i + 1), 10, slot_i == 0)
 		hb.focus_mode = Control.FOCUS_NONE
 		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.clip_text = true
 		hb.pressed.connect(func() -> void:
 			if sim != null:
 				sim.key_input(KEY_1 + kidx, false)
@@ -403,17 +440,23 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		hotbar_box.add_child(hb)
 		hotbar_btns.append(hb)
 
+	# Row 3: Fixed Core Action Strip (always visible regardless of technique count)
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 3)
+	hvbox.add_child(top_row)
+
 	var quick_defs := [
 		["Inv (i)", "Inv", "inventory"],
-		["Status (f)", "Status", "profile"],
+		["Cult (v)", "Cult", "cultivation"],
 		["Craft (r)", "Craft", "crafting"],
+		["Status (f)", "Status", "profile"],
 		["Quests (j)", "Quests", "quests"],
 	]
 	for qd in quick_defs:
 		var qfull := str(qd[0])
 		var qshort := str(qd[1])
 		var qact := str(qd[2])
-		var qb: Button = theme.make_button(qfull, 11, false)
+		var qb: Button = theme.make_button(qfull, 10, false)
 		qb.focus_mode = Control.FOCUS_NONE
 		qb.visible = false
 		qb.pressed.connect(func() -> void:
@@ -421,6 +464,24 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		)
 		top_row.add_child(qb)
 		pinned_quick_btns.append({"btn": qb, "full": qfull, "short": qshort, "action": qact})
+
+	# Non-blocking top-center Toast Banner (`z_index = 50`)
+	toast_panel = theme.make_panel(8, true)
+	toast_panel.z_index = 50
+	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_panel.anchor_left = 0.5
+	toast_panel.anchor_right = 0.5
+	toast_panel.anchor_top = 0.0
+	toast_panel.anchor_bottom = 0.0
+	toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	toast_panel.offset_top = 12
+	toast_panel.offset_bottom = 44
+	toast_panel.visible = false
+	add_child(toast_panel)
+	toast_lbl = theme.make_label(12)
+	toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_panel.add_child(toast_lbl)
 
 	hotbar_scale_box = HBoxContainer.new()
 	hotbar_scale_box.add_theme_constant_override("separation", 2)
@@ -966,11 +1027,12 @@ func configure_mobile_ui(p_touch_hud: bool, p_hide_keys: bool, p_collapsed_pref:
 	apply_layout(get_viewport_rect().size)
 
 
-func configure_hud_prefs(p_dpad_scale: float, p_dpad_opacity: float, p_dpad_side: int, p_hud_opacity: float, p_show_minimap: bool, p_log_height_mode: int, p_hotbar_scale := 1.0) -> void:
+func configure_hud_prefs(p_dpad_scale: float, p_dpad_opacity: float, p_dpad_side: int, p_hud_opacity: float, p_show_minimap: bool, p_log_height_mode: int, p_hotbar_scale := 1.0, p_ctx_pill_scale := 1.0) -> void:
 	_last_menu_key = ""
 	_last_inv_key = ""
 	_last_modal_key = ""
 	touch_dpad_scale = clampf(p_dpad_scale, 0.60, 1.60)
+	context_pill_scale = clampf(p_ctx_pill_scale, 0.70, 1.40)
 	touch_dpad_opacity = clampf(p_dpad_opacity, 0.35, 1.0)
 	touch_dpad_side = clampi(p_dpad_side, 0, 1)
 	hotbar_scale = clampf(p_hotbar_scale, 0.70, 1.60)
@@ -978,6 +1040,41 @@ func configure_hud_prefs(p_dpad_scale: float, p_dpad_opacity: float, p_dpad_side
 	show_minimap_pref = p_show_minimap
 	log_height_mode = clampi(p_log_height_mode, 0, 3)
 	apply_layout(get_viewport_rect().size)
+
+
+func show_toast(msg: String, kind := "info") -> void:
+	if toast_panel == null or toast_lbl == null or msg.strip_edges().is_empty():
+		return
+	toast_lbl.text = msg
+	var col := Color(0.55, 0.94, 0.68) if kind == "info" else Color(0.98, 0.64, 0.42)
+	toast_lbl.add_theme_color_override("font_color", col)
+	toast_panel.visible = true
+	toast_panel.reset_size()
+	toast_panel.move_to_front()
+	_toast_hide_at_ms = Time.get_ticks_msec() + 2600
+
+
+func tick_toast() -> void:
+	if toast_panel != null and toast_panel.visible and Time.get_ticks_msec() >= _toast_hide_at_ms:
+		toast_panel.visible = false
+
+
+func refresh_item_quickbar(qb: Array) -> void:
+	if item_qbar_row == null or item_qbar_btns.is_empty():
+		return
+	var any_pinned := false
+	for i in range(mini(4, item_qbar_btns.size())):
+		var entry: Dictionary = qb[i] if i < qb.size() and qb[i] is Dictionary else {}
+		var nm := str(entry.get("name", ""))
+		var cnt := int(entry.get("count", 0))
+		if nm.is_empty():
+			item_qbar_btns[i].visible = false
+		else:
+			any_pinned = true
+			item_qbar_btns[i].visible = true
+			item_qbar_btns[i].text = "Q%d %s ×%d" % [i + 1, nm.left(8), cnt]
+			item_qbar_btns[i].tooltip_text = "%s (×%d) — Alt+%d" % [nm, cnt, i + 1]
+	item_qbar_row.visible = any_pinned
 
 
 func get_all_window_offsets() -> Dictionary:
@@ -1095,7 +1192,7 @@ func apply_layout(vp: Vector2) -> void:
 		for db in touch_dpad_btns:
 			db.custom_minimum_size = dbtn_sz
 			db.add_theme_font_size_override("font_size", _theme.scaled_font(dpad_font))
-		var act_scale := clampf(touch_dpad_scale, 0.76, 1.38)
+		var act_scale := clampf(context_pill_scale, 0.70, 1.40)
 		var abtn_w := (72.0 if _is_compact_vp else 80.0) * act_scale
 		var abtn_h := (32.0 if _is_compact_vp else 38.0) * act_scale
 		var af_sz := clampi(int(round(12.0 * act_scale)), 10, 17)
@@ -1119,22 +1216,28 @@ func apply_layout(vp: Vector2) -> void:
 	if touch_hud_active:
 		bottom_panel.anchor_top = 1.0
 		bottom_panel.anchor_bottom = 1.0
+		var m_log_w := clampf(vp.x * 0.44, 290.0, 460.0) if _is_compact_vp else 360.0
+		if log_width_preset == 0:
+			m_log_w = minf(m_log_w, 236.0)
+		elif log_width_preset == 2:
+			m_log_w = clampf(vp.x * 0.62, 340.0, 560.0)
 		if swap_drawer_left:
 			bottom_panel.anchor_left = 1.0
 			bottom_panel.anchor_right = 1.0
 			bottom_panel.offset_right = -sr
-			bottom_panel.offset_left = -sr - (plaque_w if _is_compact_vp else 330.0)
+			bottom_panel.offset_left = -sr - m_log_w
 		else:
 			bottom_panel.anchor_left = 0.0
 			bottom_panel.anchor_right = 0.0
 			bottom_panel.offset_left = sl
-			bottom_panel.offset_right = sl + (plaque_w if _is_compact_vp else 330.0)
+			bottom_panel.offset_right = sl + m_log_w
 		var stack_pad := dgrid_h + 10.0
-		var log_h_m := (124.0 if compact_log_expanded else 70.0) if _is_compact_vp else maxf(68.0, std_log_h - 40.0)
+		var log_h_m := (124.0 if compact_log_expanded else 76.0) if _is_compact_vp else maxf(72.0, std_log_h - 36.0)
 		bottom_panel.offset_bottom = -sb - stack_pad
 		bottom_panel.offset_top = -sb - stack_pad - log_h_m
 	else:
-		var desk_log_w := minf(498.0, maxf(300.0, vp.x - sl - sr - drawer_w - 14.0))
+		var base_dw := 360.0 if log_width_preset == 0 else (640.0 if log_width_preset == 2 else 498.0)
+		var desk_log_w := minf(base_dw, maxf(300.0, vp.x - sl - sr - drawer_w - 14.0))
 		bottom_panel.anchor_left = 0.0
 		bottom_panel.anchor_right = 0.0
 		bottom_panel.anchor_top = 1.0
@@ -1313,33 +1416,24 @@ func open_title_modal(kind: String) -> void:
 		var txt_slot := int(_theme.roles.get("ui_text", 31))
 		display_modal_dict({
 			"active": true,
-			"title": "Xianlu Patch Notes — v0.5.12",
-			"footer": "See CHANGELOG.md & ROADMAP.md inside the release folder for full details.",
+			"title": "Xianlu Patch Notes — v0.5.12 (Latest)",
+			"footer": "See CHANGELOG.md & ROADMAP.md in the release folder for full history & upcoming plans.",
 			"lines": [
-				{"text": "v0.5.12 Desktop & UI Hotfix:", "slot": hi_slot},
-				{"text": "  • Fixed PC Map Zoom & Display settings un-maximizing or exiting Fullscreen windows (added F11 / Alt+Enter fullscreen toggle & live OS Maximize sync)", "slot": txt_slot},
-				{"text": "  • Fixed repeating ⠿ drag-grip icons stacking on window titles when clicking tabs or zoom buttons in World Atlas & hardened every draggable header", "slot": txt_slot},
-				{"text": "  • Scaled 1x World Atlas cleanly to fill the map pane across both compact & full continents", "slot": txt_slot},
+				{"text": "Split-Pane Studios & Non-Blocking Inventory (v0.5.12):", "slot": hi_slot},
+				{"text": "  • Keep-Open Inventory Drawer (i): stays docked on the right while moving/fighting, with Slim/Wide toggle, All/Gear/Pills/Mats/Bags tabs, stacking (×N), Item Lock, gear comparison deltas, & zero page truncation", "slot": txt_slot},
+				{"text": "  • Spatial Storage Rings & Specialty Sub-Containers: Cosmos Storage Ring, Herb Satchel, Jade Pill Gourd, Spirit-Beast Bag, Sword Box, Auto-Bag sorting & lootable Elder rings on Realm Guardians", "slot": txt_slot},
+				{"text": "  • Split-Pane Crafting & Refinement Studio (r): live workstation strip, wrapped requirements, Five-Element material selector, batch craft (×1/×5/Max), & persistent feedback", "slot": txt_slot},
+				{"text": "  • Split-Pane Cultivation & 14-Meridian Studio (v): custom 14-meridian silhouette chart, Tribulation readiness gauge, chunked meditation (1t / 1d / 7d / Until Bottleneck), & Breakthrough / Sect Induction popups", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
-				{"text": "v0.5.11 — Save Manager, Touch HUD & Layout Updates:", "slot": hi_slot},
-				{"text": "  • Main Menu 'Load & Manage Saves' + In-Game 'Saves' modal lets me manage runs across Desktop & Mobile", "slot": txt_slot},
-				{"text": "  • Save [LOCKED] Protected Copies that Quicksave (F2) & Travel Autosave never overwrite unless unlocked", "slot": txt_slot},
-				{"text": "  • Cross-version save migration & persistent user://saves transfer cleanly across versions with [v0.5.11] badges", "slot": txt_slot},
+				{"text": "Separate Bars, Mobile Controls & QoL:", "slot": hi_slot},
+				{"text": "  • Separate Item Quickbar (Q1..Q4, Alt+1..4), Technique Bar, & fixed Action Strip so techniques never push buttons off-screen", "slot": txt_slot},
+				{"text": "  • Pick Up All & Persistent Loot Window on stacked ground piles, independent Context Pills Size slider, wider resizable Chronicle (↔/↕), Toast banner, & floating map text", "slot": txt_slot},
+				{"text": "  • Fixed PC zoom/fullscreen minimization, repeating ⠿ drag-grip icons, & 1× World Atlas scaling", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
-				{"text": "Touch HUD, Scrollable Context Menus & UI Layout Fixes:", "slot": hi_slot},
-				{"text": "  • Fixed single-tap instant walk bug with Safe 2-Tap enabled & added contextual '✓ Proceed' confirm pill", "slot": txt_slot},
-				{"text": "  • Organized the ☰ Menus drawer into Core / Dao & Build / Jianghu / System / All tabs anchored flush to bottom-right", "slot": txt_slot},
-				{"text": "  • Fixed overlapping PC/Laptop Context Panels behind the Menu Bar, clipped Overworld Minimap, & Tutorial Academy right-edge clipping", "slot": txt_slot},
-				{"text": "  • Native touch-drag ScrollContainers on Settings, Saves, Inventories & Context/Sub-Menus + 220ms anti-bounce guard & duplicate Root fix", "slot": txt_slot},
-				{"text": "  • Dedicated 'Look 🔍' Touch Cursor pill, floating '☰' Menu fallback when hidden, & tap HUD Portrait for Status Profile", "slot": txt_slot},
-				{"text": "", "slot": txt_slot},
-				{"text": "Scalable HUD, Character Creation & Progression Balance:", "slot": hi_slot},
-				{"text": "  • Technique & Action Bar Scale (70%-160%), Virtual D-Pad Size (60%-160%), Title 'Join Discord' & Fixed Tutorial Academy", "slot": txt_slot},
-				{"text": "  • World History Weaver 'Reset History' button, Reroll World no longer scrambles customized portraits", "slot": txt_slot},
-				{"text": "  • Enforced Foundation/Body/Soul/Rep/Deed requirements for Founding Sects & material/tile checks for Architect structures", "slot": txt_slot},
-				{"text": "", "slot": txt_slot},
-				{"text": "What's Next (Preview):", "slot": hi_slot},
-				{"text": "  • Join my Discord (Title Screen button) for feedback! Next major updates: Dedicated System Windows, Storage Rings & Pixel Art upgrades.", "slot": txt_slot},
+				{"text": "Skills, Dungeons & Balance Gates:", "slot": hi_slot},
+				{"text": "  • Skill cap raised to 999 (exponential curve past Lv.10) + 6 soft-launched skills: Herbalism, Mining, Logging, Fishing, Cooking, & Appraisal", "slot": txt_slot},
+				{"text": "  • Denser harvestables, Realm dungeon resource nodes, & automatic dungeon refresh (3 days after boss clear / 7 days stale)", "slot": txt_slot},
+				{"text": "  • Earned Sect Entrance Trials + gated Defect & Found Breakaway Sect + harder catalyst/strain/cooldown Ti Xiu & Pure Soul pacing", "slot": txt_slot},
 			],
 		})
 		return

@@ -1029,7 +1029,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     let mad_dodge = crate::persona_stats::mad_daoist_evasion_bonus(world, target);
     let evasion_lv = crate::skills::skill_level(world, target, crate::skills::SkillId::SevenStarEvasion)
         + crate::skills::max_rider_level(world, target, crate::skills::SkillRider::RiposteOnDodge)
-        + mad_dodge as u8;
+        + mad_dodge as u16;
     let weapon_skill = weapons.first().and_then(|(we, wname, _)| {
         let kind = world.get::<ItemKind>(*we).map(|k| k.0.as_str()).unwrap_or("");
         let lower = wname.to_lowercase();

@@ -590,6 +590,7 @@ impl Simulation {
         world.insert_resource(crate::skills::SkillRegistry::default());
         world.insert_resource(crate::dao_creation::CustomArtsRegistry::default());
         world.insert_resource(crate::tutorial::TutorialState::default());
+        world.insert_resource(crate::scene_popups::ScenePopupQueue::default());
         let rules = world.resource::<ContentRegistry>().auto_collect.clone().unwrap_or_default();
         world.insert_resource(rules);
 
@@ -1312,6 +1313,9 @@ impl Simulation {
             history: None,
             material_id: None,
             furniture_def: None,
+            locked: false,
+            container_sid: None,
+            unappraised: false,
         })
     }
 
@@ -1332,6 +1336,14 @@ impl Simulation {
         if let Some(log) = self.replay.as_mut() {
             log.commands.push(cmd);
         }
+    }
+
+    pub(crate) fn take_replay_log(&mut self) -> Option<crate::save::ReplayLog> {
+        self.replay.take()
+    }
+
+    pub(crate) fn restore_replay_log(&mut self, log: Option<crate::save::ReplayLog>) {
+        self.replay = log;
     }
 
     pub fn content(&self) -> &ContentRegistry {

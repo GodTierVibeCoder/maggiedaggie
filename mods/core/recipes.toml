@@ -445,3 +445,49 @@ inputs = [{ item = "polished_jade_slab", count = 1 }, { item = "spirit_stone", c
 output = "blank_jade_slip"
 station = "inscription_desk"
 inherit_material = true
+
+# --- V0.5.12 Fishing Gear, Sub-Containers & Medicinal Cuisine ------------------
+
+[[recipe]]
+id = "craft_fishing_rod"
+name = "Craft Spirit-Silk Fishing Rod"
+discipline = "carpentry"
+description = "Bind emerald bamboo culms with raw spirit-silk thread for angling spirit fish."
+inputs = [{ item = "raw_bamboo_culm", count = 2 }, { item = "raw_spirit_silk", count = 1 }]
+output = "bamboo_fishing_rod"
+
+[[recipe]]
+id = "tailor_herb_satchel"
+name = "Sew Hundred-Herb Satchel"
+discipline = "tailoring"
+description = "Stitch woven cloth with spirit herbs to lighten carried plants and roots by 80%."
+inputs = [{ item = "cloth_bolt", count = 2 }, { item = "dried_spirit_herb", count = 1 }]
+output = "herb_satchel"
+station = "spirit_loom"
+
+[[recipe]]
+id = "craft_sword_box"
+name = "Join Seven-Star Sword Box"
+discipline = "carpentry"
+description = "Carpent an ironwood back-case fitted with spirit-iron clasps to haul spare blades."
+inputs = [{ item = "timber_plank", count = 2 }, { item = "spirit_iron_ore", count = 1 }]
+output = "sword_box"
+station = "carpentry_bench"
+
+[[recipe]]
+id = "cook_braised_spirit_carp"
+name = "Braise Spirit Carp"
+discipline = "cooking"
+description = "Wok-braise silver-scale spirit carp with cured herbs for strong HP and Qi recovery."
+inputs = [{ item = "spirit_carp", count = 1 }, { item = "dried_spirit_herb", count = 1 }]
+output = "braised_spirit_carp"
+station = "cooking_hearth"
+
+[[recipe]]
+id = "cook_ginseng_beast_broth"
+name = "Simmer Yao-Marrow Broth"
+discipline = "cooking"
+description = "Slow-boil golden dragonet meat with blood ginseng to temper blood-vitality and sinew."
+inputs = [{ item = "golden_whisker_catfish", count = 1 }, { item = "blood_ginseng", count = 1 }]
+output = "ginseng_beast_broth"
+station = "cooking_hearth"

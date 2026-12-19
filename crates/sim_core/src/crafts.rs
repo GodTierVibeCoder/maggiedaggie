@@ -30,13 +30,16 @@ fn alloc_stable_id(world: &mut World) -> StableId {
     StableId(n.0)
 }
 
-pub(crate) fn count_inventory_item(world: &World, actor: Entity, item_id: &str) -> u32 {
+pub fn count_inventory_item(world: &World, actor: Entity, item_id: &str) -> u32 {
     let bag = world
         .get::<Inventory>(actor)
         .map(|inv| {
             inv.items
                 .iter()
-                .filter(|e| world.get::<ItemKind>(**e).is_some_and(|k| k.0 == item_id))
+                .filter(|e| {
+                    world.get::<ItemKind>(**e).is_some_and(|k| k.0 == item_id)
+                        && !crate::storage_stacking::item_locked(world, **e)
+                })
                 .count() as u32
         })
         .unwrap_or(0);
@@ -53,7 +56,10 @@ pub(crate) fn consume_inventory_items(world: &mut World, actor: Entity, item_id:
             inv.items
                 .iter()
                 .copied()
-                .filter(|e| world.get::<ItemKind>(*e).is_some_and(|k| k.0 == item_id))
+                .filter(|e| {
+                    world.get::<ItemKind>(*e).is_some_and(|k| k.0 == item_id)
+                        && !crate::storage_stacking::item_locked(world, *e)
+                })
                 .take(count as usize)
                 .collect()
         })
@@ -159,6 +165,9 @@ pub(crate) fn spawn_crafted_item_opts(
                 history,
                 material_id: material_id.map(str::to_string),
                 furniture_def: furniture_def.map(str::to_string),
+                locked: false,
+                container_sid: None,
+                unappraised: false,
             }
         })
     };
@@ -358,7 +367,14 @@ fn craft_recipe(world: &mut World, actor: Entity, idx: u16) -> Result<(), String
         }
         CraftDiscipline::Cooking => {
             crate::cultivation::gain_soul_exp(world, actor, 4);
+            crate::skills::practice(world, actor, crate::skills::SkillId::Cooking, 3);
             crate::skills::practice(world, actor, crate::skills::SkillId::FurnaceTamer, 1);
+            let cook_lv = crate::skills::skill_level(world, actor, crate::skills::SkillId::Cooking);
+            let cook_pwr = crate::skills::effective_skill_power(cook_lv);
+            if world.resource_mut::<crate::rng::SimRng>().chance((cook_pwr * 2).min(40) as u32) {
+                let _ = spawn_crafted_item(world, actor, &recipe.output, bonus + cook_pwr);
+                push_log_seen(world, &[actor], "A deft flick of the wok yields an extra serving!".to_string());
+            }
         }
     }
     let (who, is_player) = label(world, actor);
@@ -367,7 +383,7 @@ fn craft_recipe(world: &mut World, actor: Entity, idx: u16) -> Result<(), String
     Ok(())
 }
 
-fn find_crafting_station(world: &mut World, actor: Entity, st: &str) -> (bool, i32, u64, String) {
+pub fn find_crafting_station(world: &mut World, actor: Entity, st: &str) -> (bool, i32, u64, String) {
     let reg = world.resource::<ContentRegistry>().clone();
     let def_label = reg
         .items

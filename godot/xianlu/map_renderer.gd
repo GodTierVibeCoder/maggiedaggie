@@ -44,6 +44,7 @@ var _player_tile_pos := Vector2i(-999, -999)
 
 var prev_hp := {}
 var combat_vfx: Array[Dictionary] = []
+var floating_texts: Array[Dictionary] = []
 var _idle_accum := 0.0
 var _pulse_accum := 0.0
 
@@ -98,7 +99,7 @@ func _process(delta: float) -> void:
 	if not playing:
 		return
 	var now := Time.get_ticks_msec()
-	if not combat_vfx.is_empty():
+	if not combat_vfx.is_empty() or not floating_texts.is_empty():
 		var kept: Array[Dictionary] = []
 		for v in combat_vfx:
 			if now - int(v.start_ms) <= 320:
@@ -636,3 +637,38 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 		var ly := float(int(long_press_preview.get("y", 0)) * TILE) + float(TILE) * 0.5
 		var prog := clampf(float(long_press_preview.get("progress", 0.0)), 0.05, 1.0)
 		canvas.draw_arc(Vector2(lx, ly), float(TILE) * 0.46, -PI * 0.5, -PI * 0.5 + TAU * prog, 24, Color(1.0, 0.88, 0.40, 0.95), 3.0)
+
+	# V0.5.12 rising fade-out floating combat/heal/loot/XP labels
+	var alive_ft: Array[Dictionary] = []
+	for ft in floating_texts:
+		var born := int(ft.get("born_ms", now_ms))
+		var age := float(now_ms - born)
+		if age > 1100.0:
+			continue
+		var frac := clampf(age / 1100.0, 0.0, 1.0)
+		var fx := float(int(ft.get("x", 0)) * TILE) + float(TILE) * 0.2
+		var fy := float(int(ft.get("y", 0)) * TILE) - 6.0 - frac * 34.0
+		var kind := str(ft.get("kind", "loot"))
+		var col := Color(0.98, 0.86, 0.42)
+		if kind == "dmg":
+			col = Color(0.98, 0.42, 0.36)
+		elif kind == "heal":
+			col = Color(0.45, 0.96, 0.58)
+		elif kind == "qi":
+			col = Color(0.40, 0.88, 0.98)
+		col.a = 1.0 - frac * frac
+		canvas.draw_string(font, Vector2(fx, fy), str(ft.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+		alive_ft.append(ft)
+	floating_texts = alive_ft
+
+
+func push_floating_text(tx: int, ty: int, text: String, kind: String) -> void:
+	floating_texts.append({
+		"x": tx,
+		"y": ty,
+		"text": text,
+		"kind": kind,
+		"born_ms": Time.get_ticks_msec(),
+	})
+	if overlay_layer != null:
+		overlay_layer.queue_redraw()

@@ -924,4 +924,72 @@ impl XianluSim {
             Err(e) => GString::from(e.as_str()),
         }
     }
+
+    pub(crate) fn inventory_studio_json_impl(&mut self, tab: GString, sort: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.inventory_studio_json(&tab.to_string(), &sort.to_string()).as_str())
+    }
+
+    pub(crate) fn inventory_studio_action_impl(&mut self, act: GString, sid: i64, arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        let out = fe.inventory_studio_action(&act.to_string(), sid.max(0) as u64, &arg.to_string());
+        GString::from(out.as_str())
+    }
+
+    pub(crate) fn crafting_studio_json_impl(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.crafting_studio_json().as_str())
+    }
+
+    pub(crate) fn crafting_studio_action_impl(
+        &mut self,
+        act: GString,
+        target: GString,
+        batch: i32,
+        material_id: GString,
+    ) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        let out = fe.crafting_studio_action(
+            &act.to_string(),
+            &target.to_string(),
+            batch,
+            &material_id.to_string(),
+        );
+        GString::from(out.as_str())
+    }
+
+    pub(crate) fn cultivation_studio_json_impl(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.cultivation_studio_json().as_str())
+    }
+
+    pub(crate) fn cultivation_studio_action_impl(
+        &mut self,
+        act: GString,
+        arg_str: GString,
+        arg_i: i32,
+    ) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        let out = fe.cultivation_studio_action(&act.to_string(), &arg_str.to_string(), arg_i);
+        GString::from(out.as_str())
+    }
+
+    pub(crate) fn drain_ui_notifications_json_impl(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.drain_ui_notifications_json().as_str())
+    }
 }

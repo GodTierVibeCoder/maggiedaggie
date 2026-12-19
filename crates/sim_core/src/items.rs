@@ -46,6 +46,9 @@ pub(crate) fn build_standard_instance(reg: &ContentRegistry, def: &ItemDef) -> O
         history: None,
         material_id: None,
         furniture_def: None,
+        locked: false,
+        container_sid: None,
+        unappraised: false,
     })
 }
 
@@ -261,11 +264,9 @@ pub fn wear_and_report(world: &mut World, owner: Entity, item: Entity) {
     }
 }
 
-/// Total weight of everything `actor` carries or wears.
+/// Total weight of everything `actor` carries or wears (respecting Spatial Rings & Sub-Containers).
 pub fn carried_weight(world: &World, actor: Entity) -> f32 {
-    let carried = world.get::<Inventory>(actor).map(|i| i.items.clone()).unwrap_or_default();
-    let worn: Vec<Entity> = world.get::<Body>(actor).map(|b| b.equipped().collect()).unwrap_or_default();
-    carried.into_iter().chain(worn).filter_map(|e| item_def(world, e)).map(|d| d.weight).sum()
+    crate::storage_stacking::effective_carried_weight(world, actor)
 }
 
 /// First equipped working item with `damage`, in body-part order: `(weapon entity, name, damage)`.
@@ -284,13 +285,13 @@ pub fn wielded_weapons(world: &World, actor: Entity) -> Vec<(Entity, String, Int
         .collect()
 }
 
-/// Total carry capacity including spatial storage pouches and jade rings.
+/// Total carry capacity including spatial storage pouches, sub-containers, and realm-scaling jade rings.
 pub fn effective_capacity(world: &World, actor: Entity) -> f32 {
     let base = world.get::<Inventory>(actor).map_or(0.0, |i| i.capacity);
     let carried = world.get::<Inventory>(actor).map(|i| i.items.clone()).unwrap_or_default();
     let worn: Vec<Entity> = world.get::<Body>(actor).map(|b| b.equipped().collect()).unwrap_or_default();
     let bonus: f32 = carried.into_iter().chain(worn).filter_map(|e| item_def(world, e)).map(|d| d.carry_bonus).sum();
-    base + bonus
+    base + bonus + crate::storage_stacking::spatial_ring_bonus(world, actor)
 }
 
 /// Natural armor + Body Tempering + Defensive Ward formation + armor of every equipped item.
@@ -357,7 +358,11 @@ pub fn resolve_item_intent(world: &mut World) {
         Action::PickUp(item) => validate_pickup(world, actor, item).map(|_| SimEvent::ItemPickedUp { actor, item }),
         Action::Drop(item) => {
             if owns_in_inventory(world, actor, item) || equipped_on(world, actor, item).is_some() {
-                Ok(SimEvent::ItemDropped { actor, item })
+                if crate::storage_stacking::item_locked(world, item) {
+                    Err("That item is [LOCKED]. Unlock it before dropping.".to_string())
+                } else {
+                    Ok(SimEvent::ItemDropped { actor, item })
+                }
             } else {
                 Err("You don't have that.".to_string())
             }
@@ -715,6 +720,9 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
     let name = item_name(world, item);
     if !holds(world, actor, item) {
         return Err("You don't have that.".to_string());
+    }
+    if crate::storage_stacking::item_locked(world, item) {
+        return Err("That item is [LOCKED]. Unlock it before throwing.".to_string());
     }
     if use_verb(world, item).is_none() {
         return Err(format!("You can't use the {name}."));
@@ -1121,6 +1129,9 @@ fn validate_throw(world: &World, actor: Entity, item: Entity, target: GridPos) -
     let name = item_name(world, item);
     if !holds(world, actor, item) {
         return Err("You don't have that.".to_string());
+    }
+    if crate::storage_stacking::item_locked(world, item) {
+        return Err("That item is [LOCKED]. Unlock it before throwing.".to_string());
     }
     let Some(from) = world.get::<GridPos>(actor).copied() else { return Err("You can't throw from here.".to_string()) };
     if target == from {

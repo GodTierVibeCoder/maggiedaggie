@@ -1,9 +1,25 @@
 # Xianlu (仙路) — Changelog
 
-## v0.5.12 (2026-12-18) — PC Zoom Window Fix & Draggable Header Icon Fix
-- **Fixed PC Zoom Un-Maximizing / Exiting Fullscreen**: Decoupled Display settings updates (`Default Map Zoom`, `UI Scale`, etc.) from `DisplayServer.window_set_mode`, synced OS titlebar Maximize / Fullscreen transitions into `Window Mode`, embedded `OptionButton` popups cleanly inside the viewport, preserved `window_mode` across *Reset All Settings*, and added `F11` / `Alt+Enter` fullscreen toggle on desktop.
-- **Fixed Repeating `⠿` Draggable Header Icons & Hardened All Windows**: Fixed clicking World Atlas overlay tabs or zoom buttons (`1x`/`2x`/`3x`) stacking extra `⠿` icons onto the window title; routed all draggable headers through idempotent `strip_drag_grip()` / `with_drag_grip()` helpers in `ui_theme.gd`; and cleared stale queued nodes immediately inside `world_atlas_arrays_box`, Family rows, and Portrait Studio rebuilds.
-- **World Atlas `1x` Map Scaling**: Configured `world_atlas_tex` to fit the Atlas viewport pane cleanly at `1x` on both compact (`80x50`) and full (`220x140`) continents while preserving accurate tile hit-testing.
+## v0.5.12 (2026-12-18) — Split-Pane Studios, Keep-Open Inventory, Storage Rings, Skill 999, Balance & Fixes
+
+### Split-Pane Studios, Keep-Open Inventory & Spatial Storage Rings
+- **Keep-Open Non-Blocking Inventory Drawer (`i`)**: Docked draggable right-side drawer that stays open while moving, fighting, or using the Virtual D-Pad, with **Slim / Wide** toggle, `All / Gear / Pills / Mats / Bags` tabs, Sort cycle (`Cat / Qual / Wt / Name`), gear comparison badges (`[+A/+D]`), exact-variant **Stacking (`×N`)** (keeping differing quality/grade/locks separated), **Item Lock (`🔒`)** blocking drop/throw/sell/craft/catalyst use, and **zero page truncation** in both the drawer and classic inventory snapshot.
+- **Spatial Storage Rings & Specialty Auto-Sorting Sub-Containers**: Added `Cosmos Storage Ring`, `Herb Satchel`, `Jade Pill Gourd`, `Spirit-Beast Bag`, and `Sword Box` alongside `storage_pouch` & `jade_storage_ring`; weight capacity scales with Cultivation Realm & Divine Sense; **Auto-Bag** sorts herbs, pills, beast cores, and blades automatically; and slain **Realm Guardians** now drop lootable Storage Rings.
+- **Split-Pane Crafting & Refinement Studio (`r`)**: Live nearby workstation status strip (*Anvil, Carpentry, Furnace, Loom, Cauldron, Hearth, Desk*), category tabs (`All / Tools / Gear / Alchemy / Cooking / Bags & Kits / Upgrade +1..+9`), wrapped unclipped ingredient checklists, Stage-2 Five-Element material selector, batch crafting (`×1 / ×5 / Max`), and persistent status/error feedback without auto-closing.
+- **Split-Pane Cultivation & 14-Meridian Studio (`v`)**: Custom `_draw()` **14-Meridian & Lower Dantian silhouette chart**, **Tribulation Readiness Gauge**, **Chunked Meditation** (`1 Turn / 1 Day / 7 Days / Until Bottleneck` auto-stopping on hostile/bottleneck/low HP), carried scripture slotting, dedicated **Ti Xiu / Pure Soul** tab with live catalyst & cooldown tracking, and centered **Breakthrough & Sect Induction Ceremony Popups**.
+
+### Separate Quickbars, Touch Controls, Loot & QoL
+- **3-Row Split Bottom-Right Bars**: Dedicated **Item Quickbar (`Q1..Q4`, `Alt+1..4`)**, separate **Technique Bar (`[1]..[8]`)**, and fixed **Core Action Strip (`Inv | Cult | Craft | Status | Quests | ☰ Menus`)** so having more techniques never pushes buttons off-screen.
+- **`Pick Up All` & Persistent Loot Window**: Stacked ground piles (`Get (N)`) show all items with no 8/9-item cap, prepend **`★ Pick Up All (N items)`**, and stay open after picking up individual items until empty or dismissed.
+- **Decoupled Context Pills Scale & Resizable Chronicle**: Added independent **Context Pills Size (`70%–140%`)** slider in *Settings -> Touch & D-Pad* so enlarging the D-Pad doesn't oversize adjacent pills; widened mobile Chronicle default with `↔` width and `↕` height preset cycle buttons.
+- **On-Screen Toast Banner & Floating Map Popups**: Non-blocking top-center Toast pill (`z_index = 50`) and rising fade-out combat/heal/loot/Qi floating labels over map tiles.
+- **PC Zoom Window Fix, Repeating `⠿` Fix & World Atlas `1×` Fit**: Fixed Display/Zoom settings un-maximizing or exiting Fullscreen (added `F11` / `Alt+Enter`), routed all draggable headers through idempotent `strip_drag_grip()` / `with_drag_grip()` helpers, and scaled `1×` World Atlas cleanly to fill the pane (`z_index = 45`).
+
+### `999` Skill Cap, Soft-Launched Skills, Dungeons & Progression Balance
+- **Skill Cap Raised to `999` + 6 Soft-Launched Skills**: Raised `MAX_SKILL_LEVEL` to `999` with an exponential XP curve past Lv.10 across all 32 skills, and soft-launched **`Herbalism`, `Mining`, `Logging`, `Fishing`, `Cooking`, & `Appraisal`** (with `Cast Fishing Line` on adjacent water tiles, `bamboo_fishing_rod`, `spirit_carp`, `golden_whisker_catfish`, `braised_spirit_carp`, and `ginseng_beast_broth`).
+- **Denser Harvestables & Dungeon Refresh**: Increased local/wilderness harvest nodes, added harvestable nodes inside `Realm` dungeon floors, and implemented automatic dungeon depth refresh (**3 days** after boss clear or **7 days** stale timer).
+- **Earned Sect Entrance Trials & Gated Breakaway Sects**: Replaced 1-click remote sect auto-join with **in-person Gate Entrance Trials** (or `35c` Sweeper tribute) granting starter vestments and an Induction Ceremony popup; gated **`Defect & Found Breakaway Sect`** behind Foundation+ (or Body/Soul Tier 2+), Inner Disciple rank / `45+` Merit, `150c`, and non-HQ ground.
+- **Harder *Ti Xiu* & *Pure Soul* Pacing**: Exponential Crucible/Soul-EXP thresholds, real unlocked catalyst requirements, HP/Sanity strain, and recovery cooldowns on tempering/soul refinement.
 
 ## v0.5.11 (2026-12-18) — Save Manager, Touch & Menu Fixes, Balance Gates & Community Links
 

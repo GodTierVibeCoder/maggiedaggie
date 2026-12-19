@@ -153,46 +153,38 @@ pub fn refresh_inventory_cache(game: &mut Game, ui: &mut UiState, window: (f32, 
         .filter(|s| s.item.is_none())
         .map(|s| s.part_name.as_str())
         .collect();
-    let empty_overhead = if compact_inv {
-        usize::from(!empty_slot_names.is_empty())
-    } else {
-        empty_slot_names.len()
-    };
-    let overhead_rows = empty_overhead + usize::from(!compact_inv) + 3 + usize::from(inv.carried.is_empty());
-    let per_page = inventory_page_capacity(window, ui.touch_mode, overhead_rows);
-    let total = inv.equipped.iter().filter(|s| s.item.is_some()).count() + inv.carried.len();
-    let pages = total.div_ceil(per_page).max(1);
-    let page = ui.inventory_page.min(pages - 1);
-    ui.inventory_page = page;
-    ui.inventory_pages = pages;
-    let on_page = |index: usize| index / per_page == page;
+    // V0.5.12: Emit ALL equipped and carried items without page truncation so mobile/desktop
+    // ScrollContainers never hide items past the first slice.
+    ui.inventory_page = 0;
+    ui.inventory_pages = 1;
     let mut rows: Vec<(String, Option<Entity>, bool, Option<u8>)> = Vec::new();
     let mut letters: Vec<Entity> = Vec::new();
     let mut index = 0usize;
-    let mut next_letter = |item: Entity| -> Option<char> {
+    let mut next_letter = |item: Entity| -> char {
         let i = index;
         index += 1;
-        on_page(i).then(|| {
-            let page_slot = i % per_page;
-            letters.push(item);
-            (b'a' + (page_slot % 26) as u8) as char
-        })
+        letters.push(item);
+        if i < 26 {
+            (b'a' + i as u8) as char
+        } else if i < 52 {
+            (b'A' + (i - 26) as u8) as char
+        } else {
+            '•'
+        }
     };
-    let page_note = if pages > 1 { format!("   page {}/{} (PgUp/PgDn)", page + 1, pages) } else { String::new() };
-    rows.push((format!("EQUIPMENT   armor {}{page_note}", inv.armor), None, true, None));
+    rows.push((format!("EQUIPMENT   armor {}", inv.armor), None, true, None));
     for slot in &inv.equipped {
         match &slot.item {
             Some(item) => {
-                if let Some(letter) = next_letter(item.entity) {
-                    rows.push((
-                        format!("{letter}) {}: {}{}", slot.part_name, item.display_name, stat_suffix(item)),
-                        Some(item.entity),
-                        false,
-                        item.name_palette,
-                    ));
-                }
+                let letter = next_letter(item.entity);
+                rows.push((
+                    format!("{letter}) {}: {}{}", slot.part_name, item.display_name, stat_suffix(item)),
+                    Some(item.entity),
+                    false,
+                    item.name_palette,
+                ));
             }
-            None if page == 0 && !compact_inv => rows.push((format!("   {}: -", slot.part_name), None, false, None)),
+            None if !compact_inv => rows.push((format!("   {}: -", slot.part_name), None, false, None)),
             None => {}
         }
     }
@@ -212,14 +204,18 @@ pub fn refresh_inventory_cache(game: &mut Game, ui: &mut UiState, window: (f32, 
         rows.push(("   (nothing)".to_string(), None, false, None));
     }
     for item in &inv.carried {
-        if let Some(letter) = next_letter(item.entity) {
-            rows.push((
-                format!("{letter}) {}{}  ({:.1})", item.display_name, stat_suffix(item), item.weight),
-                Some(item.entity),
-                false,
-                item.name_palette,
-            ));
-        }
+        let letter = next_letter(item.entity);
+        let lock_tag = if sim_core::storage_stacking::item_locked(game.sim.world(), item.entity) {
+            " [LOCK]"
+        } else {
+            ""
+        };
+        rows.push((
+            format!("{letter}) {}{}{}  ({:.1})", item.display_name, lock_tag, stat_suffix(item), item.weight),
+            Some(item.entity),
+            false,
+            item.name_palette,
+        ));
     }
     ui.inventory_letters = letters;
     ui.inventory_rows = rows.iter().map(|(_, item, _, _)| *item).collect();

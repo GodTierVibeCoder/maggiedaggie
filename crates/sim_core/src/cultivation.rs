@@ -1147,6 +1147,10 @@ fn complete_realm_promotion(world: &mut World, actor: Entity, next_id: &str) {
             push_log_seen(world, &[actor], format!("Your foundation awakens the {}! [{}]", picked.name, picked.badge));
         }
     }
+    let hp_before = world.get::<Health>(actor).map_or(0, |h| h.max);
+    let qi_before = world.get::<Qi>(actor).map_or(0, |q| q.max);
+    let atk_before = world.get::<Combat>(actor).map_or(0, |c| c.damage.max);
+    let arm_before = world.get::<Combat>(actor).map_or(0, |c| c.armor);
     recompute_stats(world, actor);
     if let Some(mut h) = world.get_mut::<Health>(actor) {
         h.current = h.max;
@@ -1154,6 +1158,15 @@ fn complete_realm_promotion(world: &mut World, actor: Entity, next_id: &str) {
     if let Some(mut q) = world.get_mut::<Qi>(actor) {
         q.current = q.max;
     }
+    let hp_after = world.get::<Health>(actor).map_or(hp_before, |h| h.max);
+    let qi_after = world.get::<Qi>(actor).map_or(qi_before, |q| q.max);
+    let atk_after = world.get::<Combat>(actor).map_or(atk_before, |c| c.damage.max);
+    let arm_after = world.get::<Combat>(actor).map_or(arm_before, |c| c.armor);
+    let lifespan_yrs = world
+        .resource::<ContentRegistry>()
+        .realms
+        .get(next_id)
+        .map_or(0, |r| r.lifespan);
     if next_id == "true_immortal" && is_player {
         let karma = world.get::<Cultivation>(actor).map_or(0, |c| c.karma);
         let karma_merit = (karma.max(0) / 2).min(50);
@@ -1171,6 +1184,129 @@ fn complete_realm_promotion(world: &mut World, actor: Entity, next_id: &str) {
     push_log_seen(world, &[actor], text);
     if is_player {
         crate::duels::record_deed(world, &format!("broke through to {next_name}"));
+        let mut lines = vec![
+            format!("Max HP: {hp_before} -> {hp_after} (+{})", hp_after - hp_before),
+            format!("Max Qi: {qi_before} -> {qi_after} (+{})", qi_after - qi_before),
+            format!("Attack Power: {atk_before} -> {atk_after} (+{})", atk_after - atk_before),
+            format!("Defense / Armor: {arm_before} -> {arm_after} (+{})", arm_after - arm_before),
+        ];
+        if lifespan_yrs > 0 {
+            lines.push(format!("Lifespan Ceiling: ~{lifespan_yrs} years"));
+        }
+        let mut badges = vec![next_name.clone()];
+        if let Some(grade) = core_grade {
+            lines.push(format!("Golden Core Formed: {}", golden_core_label(grade)));
+            badges.push(golden_core_label(grade).to_string());
+        }
+        if let Some(mut queue) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>() {
+            queue.push_scene(crate::scene_popups::ScenePopupData {
+                kind: "breakthrough".to_string(),
+                title: format!("Breakthrough: {next_name}"),
+                subtitle: "Heaven & Earth Qi Resonate".to_string(),
+                flavor: "Old bottlenecks shatter like winter ice as spiritual qi pours through every opened meridian."
+                    .to_string(),
+                lines,
+                badges,
+            });
+        }
+    }
+}
+
+impl crate::sim::Simulation {
+    /// Run chunked meditation (`1`, `1 Day`, `7 Days`, or `Until Bottleneck`), stopping
+    /// immediately on hostile sighting, low HP (<20%), enlightenment, or bottleneck.
+    /// Records a single compact `ReplayCommand::MeditateChunk` for deterministic replay.
+    pub fn meditate_chunk(&mut self, max_turns: u32) -> Result<String, String> {
+        self.meditate_chunk_inner(max_turns, true)
+    }
+
+    pub(crate) fn meditate_chunk_inner(&mut self, max_turns: u32, record_replay: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active cultivator.")?;
+        if let Some(enemy) = hostile_in_view(self.world_mut(), player) {
+            return Err(format!("Cannot meditate with {enemy} in sight!"));
+        }
+        let steps = max_turns.clamp(1, 2500);
+        let qi_start = self.world().get::<Qi>(player).map_or(0, |q| q.current);
+        let prog_start = self.world().get::<Cultivation>(player).map_or(0, |c| c.progress);
+        let stage_start = self.world().get::<Cultivation>(player).map_or(0, |c| c.stage);
+        let realm_start = self.world().get::<Cultivation>(player).map_or_else(String::new, |c| c.realm.clone());
+        let ticks_start = self.world().resource::<crate::systems::GameTime>().ticks;
+
+        let saved_replay = self.take_replay_log();
+        let mut ran = 0u32;
+        let mut stop_reason = "completed";
+        for _ in 0..steps {
+            let Some(p) = self.player() else {
+                stop_reason = "lost protagonist";
+                break;
+            };
+            if self.world().get::<Dead>(p).is_some() {
+                stop_reason = "fallen";
+                break;
+            }
+            if steps > 1 && breakthrough_chance(self.world(), p).is_some() {
+                stop_reason = "bottleneck reached — ready for Breakthrough!";
+                break;
+            }
+            if steps > 1 && hostile_in_view(self.world_mut(), p).is_some() {
+                stop_reason = "hostile spotted!";
+                break;
+            }
+            if steps > 1
+                && self
+                    .world()
+                    .get::<Health>(p)
+                    .is_some_and(|h| h.current * 5 < h.max.max(1))
+            {
+                stop_reason = "low HP (<20%)";
+                break;
+            }
+            if validate_meditate(self.world_mut(), p).is_err() {
+                stop_reason = "interrupted";
+                break;
+            }
+            self.submit(crate::Action::Meditate);
+            let _ = self.advance_until_input();
+            ran += 1;
+        }
+        self.restore_replay_log(saved_replay);
+
+        let Some(p_after) = self.player() else {
+            return Ok("Meditation ended.".to_string());
+        };
+        let qi_end = self.world().get::<Qi>(p_after).map_or(qi_start, |q| q.current);
+        let prog_end = self.world().get::<Cultivation>(p_after).map_or(prog_start, |c| c.progress);
+        let stage_end = self.world().get::<Cultivation>(p_after).map_or(stage_start, |c| c.stage);
+        let realm_end = self.world().get::<Cultivation>(p_after).map_or_else(String::new, |c| c.realm.clone());
+        let ticks_elapsed = self
+            .world()
+            .resource::<crate::systems::GameTime>()
+            .ticks
+            .saturating_sub(ticks_start);
+        let days = ticks_elapsed / crate::systems::TICKS_PER_DAY;
+        let qi_delta = qi_end - qi_start;
+        let prog_delta = prog_end as i64 - prog_start as i64;
+        let stage_note = if realm_end != realm_start || stage_end != stage_start {
+            " · Realm/Stage advanced!"
+        } else {
+            ""
+        };
+        let msg = if days > 0 {
+            format!("Meditated {days}d ({ran}t): Qi {qi_delta:+}, Progress {prog_delta:+}{stage_note} [{stop_reason}]")
+        } else {
+            format!("Meditated {ran}t: Qi {qi_delta:+}, Progress {prog_delta:+}{stage_note} [{stop_reason}]")
+        };
+        if record_replay {
+            self.push_replay(crate::save::ReplayCommand::MeditateChunk(max_turns));
+        }
+        if ran > 0 {
+            let ppos = self.player_pos().unwrap_or(GridPos::new(0, 0));
+            self.world_mut()
+                .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+                .push_floating(ppos, format!("Qi {qi_delta:+}"), "qi");
+        }
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
     }
 }
 

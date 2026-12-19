@@ -6,6 +6,12 @@ Welcome! This roadmap shows what is **playable right now (`v0.5.12`)** alongside
 
 ## Playable Right Now (`v0.5.12`)
 
+- **Split-Pane Studios, Keep-Open Inventory & Spatial Storage Rings (`v0.5.12`)**:
+  - **Keep-Open Non-Blocking Inventory Drawer (`i`)**: Stays docked on the right while moving, fighting, or using the D-Pad (`Slim/Wide` toggle, category tabs, sort, exact-variant **Stacking (`×N`)**, **Item Lock (`🔒`)**, gear comparison deltas, zero page truncation).
+  - **Spatial Storage Rings & Specialty Sub-Containers**: `Cosmos Storage Ring`, `Herb Satchel`, `Jade Pill Gourd`, `Spirit-Beast Bag`, and `Sword Box` with Realm/Divine-Sense capacity scaling, **Auto-Bag** sorting, and lootable Elder rings on Realm Guardians.
+  - **Split-Pane Crafting (`r`) & Cultivation / 14-Meridian (`v`) Studios**: Live workstation strip, wrapped ingredient checklists, Five-Element material choices, batch crafting (`×1/×5/Max`), custom 14-meridian silhouette chart, Tribulation readiness bar, chunked meditation (`1t / 1d / 7d / Until Bottleneck`), and centered **Breakthrough & Sect Induction** scene popups.
+  - **Separate Quickbars, `Pick Up All`, Resizable Chronicle & `999` Skill Cap**: 3-row split bottom-right bars (`Item Quickbar Q1..Q4`, `Technique Bar`, fixed `Action Strip`), persistent stacked loot window, independent **Context Pills Size (`70%–140%`)**, wider resizable Chronicle (`↔/↕`), Toast banner & floating map labels, **`999` exponential skill cap** + 6 soft-launched skills (*Herbalism, Mining, Logging, Fishing, Cooking, Appraisal*), denser harvestables, dungeon refresh (`3d` clear / `7d` stale), **Earned Sect Entrance Trials**, gated Breakaway Sects, harder *Ti Xiu* / *Pure Soul* pacing, PC Zoom/Fullscreen fix, and `⠿` drag-grip fix.
+
 - **Multi-Slot Save Manager, Cross-Version Compatibility & Protected Copies**:
   - **Load Any Save on All Platforms**: Open **Load & Manage Saves** right from the Main Menu (or **`Saves`** in-game) to browse Quicksaves, separate Region-Travel **Autosaves**, and **`[LOCKED]` Protected Copies**—each labeled with Character, Realm, Location, Day/Turn, Timestamp, and **Game Version (`[v0.5.12]` / `[v0.5.11]` or `[Legacy <=v0.5.10]`)**.
   - **Protect Important Runs**: Lock any save copy so `F2` Quicksave, Autosave, or accidental Delete can never overwrite it unless you explicitly unlock it.
@@ -42,16 +48,22 @@ Welcome! This roadmap shows what is **playable right now (`v0.5.12`)** alongside
 
 > *Note: This roadmap is a freeform set of design guidelines rather than rigid version numbers or locked release milestones — features may be reordered, combined, or reshaped anytime based on player feedback!*
 
-### Next Major Focus — Dedicated Graphical System & Workstation Windows
-- **Dedicated Crafting & Refinement Studio (`r`)**: Replace the selectable popup list with a split-pane graphical window featuring category tabs (*Tools & Gear*, *Two-Stage Materials*, *Furniture & Dongfu*, *Talismans & Inscription*, *Cooking & Brewing*), live **Nearby Workstation indicators** (*Anvil, Carpentry Bench, Kiln, Loom, Stove, Cauldron*), material Five-Element stat inheritance previews, and `[Craft x1]` / `[Craft Batch]` controls.
-- **Dedicated Cultivation, Meridians & Manuals Window (`v`)**: Graphical scripture & technique slot manager, interactive Meridian acupoint diagram, Custom Dao Art synthesis pane, seclusion controls, and Breakthrough/Tribulation readiness gauge.
-- **Dedicated Alchemy Cauldron (`Shift+N`), Trade Ledger, Visual Bulletin Boards & Dongfu Architect Palette (`F9`)**: Multi-slot Five-Element reagent cauldron with flame stability gauge & recipe notebook; dual-pane Player Bag vs. Shop Stock commerce screen; visual parchment Town/Tavern Bulletin Boards; and a movable Architect & Feng Shui brush palette.
+### Next Major Focus — Remaining Dedicated Studios & Expanded Life Skills
+- **Split-Pane Alchemy Cauldron (`Shift+N`), Trade Ledger, Visual Bulletin Boards & Dongfu Architect Palette (`F9`)**: Multi-slot Five-Element reagent cauldron with flame stability gauge & recipe notebook; dual-pane Player Bag vs. Shop Stock commerce screen; visual parchment Town/Tavern Bulletin Boards; and a movable Architect & Feng Shui brush palette.
+- **Remaining *Elin*-Style Everyday, Utility & Wacky Life Skills**: Building on the `v0.5.12` `999` skill cap and 6 soft-launched skills (*Herbalism, Mining, Logging, Fishing, Cooking, Appraisal*)—adding **Farming & Herb Gardening**, **Music / *Guqin* Performance**, **Pickpocketing**, **Weightlifting / Carry Capacity**, **Faith / Shrine Offerings**, and **Sleep / Dream-Cultivation**.
 
-### Inventory Revamp, Spatial Storage Rings & *Elin*-Style Life Skills
-- **Graphical Inventory Revamp & Filtering**: Overhauled tabbed inventory with category pills (*Weapons, Armor, Pills, Manuals, Materials, Artifacts, Oddities*), weight/value sorting, quick-equip & item lock protection, and clear stat comparison cards.
-- **Spatial Storage Rings (*Chuwu Jie*) & Cosmos Pouches (*Qiankun Dai*)**: Weightless extradimensional storage tiered by **Cultivation Realm & Divine Sense**, searchable sub-inventories, and **lootable enemy Storage Rings** dropped by slain elders, sect rivals, and secret-realm prodigies.
-- **Specialized Auto-Sorting Sub-Containers**: Dedicated **Herb Satchels**, **Alchemy Pill Gourds**, **Spirit-Beast Bags**, and **Sword Boxes** that automatically route harvested herbs, brewed pills, beast cores, and flying swords out of your main pack.
-- **Expanded *Elin*-Style Everyday, Utility & Wacky Life Skills**: Deep organic learn-by-living skills you train simply by living in the Jianghu—**Cooking & Spirit-Cuisine**, **Fishing**, **Farming & Herb Gardening**, **Music / *Guqin* Performance**, **Pickpocketing**, **Relic Appraisal**, **Weightlifting / Carry Capacity**, **Faith / Shrine Offerings**, and **Sleep / Dream-Cultivation**.
+### Multi-Tile Overworld Sects, Proportional Capitals & Mega-World Preset
+- **Dynamic Multi-Tile Sects & Facilities**: As a sect grows in strength and disciples, expand its footprint across multiple neighboring overworld tiles with dedicated Outer & Inner Disciple quarters, Elder Halls, Grand Medicine Halls, and specialty peaks matching the sect's values (or just a single modest building for small sects).
+- **Proportional Imperial Capital & Mega-World Generation**: Keep the Imperial Capital genuinely humongous on large worlds while proportionally scaling sect and capital footprints down on smaller world sizes—paired with a new **Mega-World** continent generation preset for massive empires and sprawling realms.
+
+### Monastic / Monk (*Fomen*) Tradition & Precepts
+- **Joinable Monastic Orders & Temple Paths**: Add Buddhist/monastic temples with distinct Precept vows, karma/mercy tension, ring-scar ordination, Vajra body-tempering arts, monastic staff & palm scriptures, and temple politics separate from standard Daoist sects and demonic strongholds.
+
+### Tiered `1★–9★` Dungeons & Endgame Forbidden Grounds
+- **Wide Dungeon Difficulty Spectrum**: Expand beyond refreshed village/local dungeons with clear `1★–9★` threat tiers—from starter beast lairs up to brutal multi-floor **Endgame Forbidden Grounds** and ancient calamity vaults packed with high-grade relics and lootable Elder Storage Rings.
+
+### Additional QoL & Polish
+- **Batch Alchemy/Disassembly Presets, Auto-Loot Filters & Companion Tactics**: Quick presets for salvaging junk loot, smarter companion aggression/retreat rules, deeper environmental crucible interactions, and expanded audio/visual cues.
 
 ### Updated Pixel Art & Visual Polish
 - **Upgraded Character, Spirit Beast, Monster & Item Sprites**: Higher-detail shaded sprites across cultivators, bosses, Yao beasts, furniture, and relics, plus richer Overworld continent landmarks and province-unique wall/roof/water/terrain tilesets.

@@ -151,6 +151,8 @@ pub fn spawn_harvest_node(
         "stone_outcrop" => ("node_rock", 'O', format!("{mat_name} outcrop")),
         "ore_vein" => ("node_ore", '*', format!("{mat_name} vein")),
         "jade_seam" => ("node_jade", ';', format!("{mat_name} crystal seam")),
+        "herb_patch" => ("lingzhi", '"', format!("{mat_name} herb patch")),
+        "fishing_spot" => ("node_bamboo", '~', format!("{mat_name} angling bank")),
         _ => ("node_tree", 'T', format!("{mat_name} tree")),
     };
     let sid = {
@@ -354,8 +356,9 @@ pub fn populate_floor_architecture(
         }
     }
 
-    // 3. Spawn regional harvestable resource nodes along settlement outskirts.
-    populate_resource_nodes(sim, province, 12, &mut rng);
+    // 3. Spawn denser regional harvestable resource nodes along settlement outskirts.
+    let node_count = ((layout.map.width() * layout.map.height()) / 210).clamp(24, 48) as usize;
+    populate_resource_nodes(sim, province, node_count, &mut rng);
     // 4. Bind settlement NPCs to Dawn/Day work stations, Dusk gathering spots, Bed tiles & night watch.
     assign_settlement_schedules(sim);
 }
@@ -450,35 +453,43 @@ pub fn populate_resource_nodes(sim: &mut Simulation, province: ClimateProvince, 
             ("bamboo_grove", "bamboo", "raw_bamboo_culm"),
             ("stone_outcrop", "limestone", "raw_stone_chunk"),
             ("ore_vein", "iron", "spirit_iron_ore"),
+            ("herb_patch", "spirit_fungus", "lingzhi"),
+            ("herb_patch", "spirit_fungus", "blood_ginseng"),
         ],
         ClimateProvince::WesternSaltDesert => &[
             ("stone_outcrop", "sandstone", "raw_stone_chunk"),
             ("jade_seam", "spirit_jade", "raw_jade_boulder"),
             ("ore_vein", "copper", "spirit_iron_ore"),
             ("tree", "ironwood", "raw_timber_log"),
+            ("herb_patch", "spirit_fungus", "dried_spirit_herb"),
         ],
         ClimateProvince::NorthernFrozenPeaks => &[
             ("tree", "pine_wood", "raw_timber_log"),
             ("jade_seam", "frost_jade", "raw_jade_boulder"),
             ("stone_outcrop", "stone", "raw_stone_chunk"),
             ("ore_vein", "iron", "spirit_iron_ore"),
+            ("herb_patch", "spirit_jade", "frost_lotus"),
         ],
         ClimateProvince::SouthernMiasmaRainforest => &[
             ("bamboo_grove", "bamboo", "raw_bamboo_culm"),
             ("tree", "ironwood", "raw_timber_log"),
             ("stone_outcrop", "limestone", "raw_stone_chunk"),
+            ("herb_patch", "spirit_fungus", "blood_ginseng"),
+            ("herb_patch", "spirit_fungus", "lingzhi"),
         ],
         ClimateProvince::SunderedHeavenfallBadlands => &[
             ("stone_outcrop", "basalt", "raw_stone_chunk"),
             ("ore_vein", "star_iron", "spirit_iron_ore"),
             ("ore_vein", "iron", "spirit_iron_ore"),
             ("jade_seam", "spirit_jade", "raw_jade_boulder"),
+            ("herb_patch", "spirit_fungus", "dried_spirit_herb"),
         ],
         ClimateProvince::EasternDragonSea => &[
             ("bamboo_grove", "bamboo", "raw_bamboo_culm"),
             ("tree", "wood", "raw_timber_log"),
             ("stone_outcrop", "limestone", "raw_stone_chunk"),
             ("jade_seam", "spirit_jade", "raw_jade_boulder"),
+            ("herb_patch", "spirit_jade", "frost_lotus"),
         ],
     };
 
@@ -723,28 +734,63 @@ impl Simulation {
             .map(|(e, _, pos, h)| (e, *pos, h.clone()))
             .ok_or_else(|| "Stand next to the tree, rock, or ore vein to harvest it.".to_string())?;
 
-        let item_base_name = self.content().items[&data.yield_item].name.clone();
+        let g_skill = match data.node_kind.as_str() {
+            "herb_patch" => SkillId::Herbalism,
+            "ore_vein" | "jade_seam" | "stone_outcrop" => SkillId::Mining,
+            "fishing_spot" => SkillId::Fishing,
+            _ => SkillId::Logging,
+        };
+        let g_pwr = crate::skills::effective_skill_power(skill_level(self.world(), player, g_skill));
+        let bonus_yield = self.world_mut().resource_mut::<SimRng>().chance((12 + g_pwr * 3).clamp(10, 85) as u32);
+        let qty = if bonus_yield { 2 } else { 1 };
+        let use_mat = data.node_kind != "herb_patch";
+        let spawn_id = if self.content().items.contains_key(&data.yield_item) {
+            data.yield_item.as_str()
+        } else {
+            "lingzhi"
+        };
+        let item_base_name = self.content().items[spawn_id].name.clone();
         let mat_name = self
             .content()
             .materials
             .get(&data.material)
             .map_or(data.material.as_str(), |m| m.name.as_str())
             .to_string();
-        if let Ok(item_e) = self.spawn_item(&data.yield_item, ppos) {
-            if let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(item_e) {
-                inst.material_id = Some(data.material.clone());
+        for _ in 0..qty {
+            if let Ok(item_e) = self.spawn_item(spawn_id, ppos) {
+                if use_mat {
+                    if let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(item_e) {
+                        inst.material_id = Some(data.material.clone());
+                    }
+                    if let Some(mut dn) = self.world_mut().get_mut::<DisplayName>(item_e) {
+                        dn.0 = format!("{mat_name} {item_base_name}");
+                    }
+                }
+                if let Ok(mut e) = self.world_mut().get_entity_mut(item_e) {
+                    e.remove::<GridPos>();
+                }
+                if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                    inv.items.push(item_e);
+                }
             }
-            if let Some(mut dn) = self.world_mut().get_mut::<DisplayName>(item_e) {
-                dn.0 = format!("{mat_name} {item_base_name}");
-            }
-            if let Ok(mut e) = self.world_mut().get_entity_mut(item_e) {
+        }
+        // Small chance for Miners to uncover a raw spirit stone inside ore/jade seams.
+        let mut extra_note = String::new();
+        if matches!(data.node_kind.as_str(), "ore_vein" | "jade_seam")
+            && self.world_mut().resource_mut::<SimRng>().chance((8 + g_pwr).min(35) as u32)
+            && self.content().items.contains_key("spirit_stone")
+            && let Ok(st_e) = self.spawn_item("spirit_stone", ppos)
+        {
+            if let Ok(mut e) = self.world_mut().get_entity_mut(st_e) {
                 e.remove::<GridPos>();
             }
             if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
-                inv.items.push(item_e);
+                inv.items.push(st_e);
             }
+            extra_note = " + 1 bonus spirit stone!".to_string();
         }
 
+        practice(self.world_mut(), player, g_skill, 2);
         practice(self.world_mut(), player, SkillId::HeavyImpact, 1);
         crate::cultivation::gain_body_exp(self.world_mut(), player, 2);
         crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_HARVESTED_NODE);
@@ -760,9 +806,83 @@ impl Simulation {
         if record {
             self.push_replay(ReplayCommand::HarvestNode(target_sid));
         }
-        let item_label = self.content().items.get(&data.yield_item).map_or(data.yield_item.as_str(), |i| i.name.as_str());
+        let item_label = self
+            .content()
+            .items
+            .get(spawn_id)
+            .map_or_else(|| spawn_id.to_string(), |i| i.name.clone());
         let suffix = if exhausted { " (exhausted)" } else { "" };
-        let msg = format!("Harvested {mat_name} {item_label} at [{},{}]{suffix}.", node_pos.x, node_pos.y);
+        let disp_name = if use_mat {
+            format!("{mat_name} {item_label}")
+        } else {
+            item_label.clone()
+        };
+        let qty_str = if qty > 1 { format!("{qty}× ") } else { String::new() };
+        let msg = format!("Harvested {qty_str}{disp_name} at [{},{}]{extra_note}{suffix}.", node_pos.x, node_pos.y);
+        self.world_mut()
+            .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+            .push_floating(node_pos, format!("+{qty} {item_label}"), "loot");
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Fish at an adjacent water tile (`CanalWater` / `SwiftRiver` / `HotSpring`) using a fishing rod or bare hands.
+    pub fn fish_at_water(&mut self, water_pos: GridPos) -> Result<String, String> {
+        self.fish_at_water_inner(water_pos, true)
+    }
+
+    pub(crate) fn fish_at_water_inner(&mut self, water_pos: GridPos, record: bool) -> Result<String, String> {
+        if self.in_overworld_map() {
+            return Err("Enter a local river or canal parcel first.".to_string());
+        }
+        let player = self.player().ok_or("No active protagonist.")?;
+        let ppos = self.player_pos().ok_or("Nowhere to stand.")?;
+        if ppos.chebyshev(water_pos) > 1 {
+            return Err("Stand beside the water bank to cast your line.".to_string());
+        }
+        let tile = self.tile_map().get(water_pos);
+        if !matches!(tile, Tile::CanalWater | Tile::SwiftRiver | Tile::HotSpring) {
+            return Err("That tile is not fishable water.".to_string());
+        }
+        let has_rod = self.world().get::<Inventory>(player).is_some_and(|inv| {
+            inv.items.iter().any(|e| self.world().get::<ItemKind>(*e).is_some_and(|k| k.0 == "bamboo_fishing_rod"))
+        }) || self.world().get::<Body>(player).is_some_and(|b| {
+            b.equipped().any(|e| self.world().get::<ItemKind>(e).is_some_and(|k| k.0 == "bamboo_fishing_rod"))
+        });
+        let fish_lv = skill_level(self.world(), player, SkillId::Fishing);
+        let pwr = crate::skills::effective_skill_power(fish_lv);
+        let catch_chance = (if has_rod { 58 } else { 32 } + pwr * 2).min(95) as u32;
+        self.world_mut().resource_mut::<crate::systems::GameTime>().ticks += 15;
+        practice(self.world_mut(), player, SkillId::Fishing, if has_rod { 4 } else { 2 });
+
+        let roll = self.world_mut().resource_mut::<SimRng>().range_inclusive(1, 100) as u32;
+        let msg = if roll <= catch_chance {
+            let rare_roll = self.world_mut().resource_mut::<SimRng>().range_inclusive(1, 100) as u32;
+            let caught_id = if rare_roll <= (6 + pwr).min(30) as u32 && self.content().items.contains_key("golden_whisker_catfish") {
+                "golden_whisker_catfish"
+            } else if rare_roll <= 12 && self.content().items.contains_key("storage_pouch") {
+                "storage_pouch"
+            } else if self.content().items.contains_key("spirit_carp") {
+                "spirit_carp"
+            } else {
+                "meat_bun"
+            };
+            let cname = self.content().items.get(caught_id).map_or(caught_id, |d| d.name.as_str()).to_string();
+            if let Some(ie) = crate::items::spawn_standard_item(self.world_mut(), caught_id)
+                && let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player)
+            {
+                inv.items.push(ie);
+            }
+            self.world_mut().resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(ppos, format!("+{cname}"), "loot");
+            let method = if has_rod { "Your bamboo rod bends —" } else { "Lunging bare-handed into the ripples —" };
+            format!("{method} you land a {cname}!")
+        } else {
+            let hint = if has_rod { "" } else { " (Craft a fishing rod to improve odds.)" };
+            format!("The water ripples quietly; nothing bites this cast.{hint}")
+        };
+        if record {
+            self.push_replay(ReplayCommand::FishAtWater(water_pos));
+        }
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

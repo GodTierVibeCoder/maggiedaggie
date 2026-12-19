@@ -268,7 +268,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(
                 ContextMenu::new(None, None, entries)
-                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+                    .with_slot_and_title(WindowSlot::Crafting, "Succession & Heirs"),
             );
         }
         MenuCommand::SucceedAs(heir_id) => match game.sim.succeed_as(heir_id) {
@@ -408,7 +408,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(
                 ContextMenu::new(None, None, entries)
-                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+                    .with_slot_and_title(WindowSlot::Crafting, "Travel & World"),
             );
         }
         MenuCommand::OpenWorldAtlas => {
@@ -496,7 +496,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(
                 ContextMenu::new(None, None, entries)
-                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+                    .with_slot_and_title(WindowSlot::Sect, "Sect Command & Colony"),
             );
         }
         MenuCommand::OpenSectPolitics => {
@@ -504,8 +504,22 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             let pol = game.sim.sect_politics().clone();
             let mut entries = Vec::new();
             if pol.enrolled_faction.is_none() {
-                entries.push(MenuItem::new("Join Azure Cloud Sect (Outer Disciple)", MenuCommand::EnrollSect("azure_cloud_sect")));
-                entries.push(MenuItem::new("Join Black Wind Stronghold (Initiate)", MenuCommand::EnrollSect("black_wind_bandits")));
+                entries.push(MenuItem::new(
+                    "Azure Cloud Sect — Take Gate Entrance Trial (Sword Peak)",
+                    MenuCommand::SectEntranceTrial("azure_cloud_sect", false),
+                ));
+                entries.push(MenuItem::new(
+                    "Azure Cloud Sect — Sweeper Tribute (35c)",
+                    MenuCommand::SectEntranceTrial("azure_cloud_sect", true),
+                ));
+                entries.push(MenuItem::new(
+                    "Black Wind Stronghold — Take Gate Trial (Sword Peak)",
+                    MenuCommand::SectEntranceTrial("black_wind_bandits", false),
+                ));
+                entries.push(MenuItem::new(
+                    "Black Wind Stronghold — Initiate Tribute (35c)",
+                    MenuCommand::SectEntranceTrial("black_wind_bandits", true),
+                ));
             } else {
                 entries.push(MenuItem::new("Take 7-Year Recruitment Trial (+20 Merit)", MenuCommand::SectPoliticsAct(SectPoliticsAction::TakeRecruitmentTrial)));
                 entries.push(MenuItem::new("Claim Next Rank Promotion", MenuCommand::SectPoliticsAct(SectPoliticsAction::PromoteRank)));
@@ -528,12 +542,95 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
-        MenuCommand::EnrollSect(fac) => match game.sim.enroll_in_sect(fac, sim_core::sect::SectRank::OuterDisciple, sim_core::sect_politics::SectPeak::SwordPeak) {
+        MenuCommand::EnrollSect(fac) => match game.sim.attempt_sect_entrance_trial(
+            fac,
+            sim_core::sect_politics::SectPeak::SwordPeak,
+            false,
+        ) {
             Ok(msg) => {
                 game.revision += 1;
                 ui.reset_with_info(vec![msg]);
             }
             Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::SectEntranceTrial(fac, sweeper) => match game.sim.attempt_sect_entrance_trial(
+            fac,
+            sim_core::sect_politics::SectPeak::SwordPeak,
+            sweeper,
+        ) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::PickUpAllAt(pos) => {
+            let items = game.sim.items_at(pos);
+            let mut picked = 0usize;
+            for item in items {
+                game.sim.submit(Action::PickUp(item.entity));
+                game.sim.advance_until_input();
+                picked += 1;
+                if game.sim.player_pos() != Some(pos) {
+                    break;
+                }
+            }
+            game.revision += 1;
+            let msg = if picked > 0 {
+                format!("Picked up {picked} item(s).")
+            } else {
+                "Nothing left to pick up.".to_string()
+            };
+            game.sim
+                .world_mut()
+                .resource_mut::<sim_core::scene_popups::ScenePopupQueue>()
+                .push_toast(msg.clone(), "info");
+            ui.reset_with_info(vec![msg]);
+        }
+        MenuCommand::PickUpOneKeepOpen(pos, ent) => {
+            game.sim.submit(Action::PickUp(ent));
+            game.sim.advance_until_input();
+            game.revision += 1;
+            let remain = game.sim.items_at(pos);
+            if !remain.is_empty() && game.sim.player_pos() == Some(pos) {
+                let mut entries = Vec::new();
+                if remain.len() > 1 {
+                    entries.push(MenuItem::new(
+                        format!("★ Pick Up All ({} items)", remain.len()),
+                        MenuCommand::PickUpAllAt(pos),
+                    ));
+                }
+                for it in remain {
+                    entries.push(MenuItem::new(
+                        format!("Pick up the {}", it.display_name),
+                        MenuCommand::PickUpOneKeepOpen(pos, it.entity),
+                    ));
+                }
+                entries.push(MenuItem::new("Cancel", MenuCommand::Close));
+                ui.menu = Some(
+                    ContextMenu::new(Some(pos), None, entries)
+                        .with_slot_and_title(WindowSlot::ContextPopup, "Ground Loot"),
+                );
+            } else {
+                ui.reset_with_info(vec!["Loot cleared.".to_string()]);
+            }
+        }
+        MenuCommand::FishAt(pos) => match game.sim.fish_at_water(pos) {
+            Ok(msg) => {
+                game.revision += 1;
+                game.sim
+                    .world_mut()
+                    .resource_mut::<sim_core::scene_popups::ScenePopupQueue>()
+                    .push_toast(msg.clone(), "info");
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => {
+                game.sim
+                    .world_mut()
+                    .resource_mut::<sim_core::scene_popups::ScenePopupQueue>()
+                    .push_toast(e.clone(), "warn");
+                ui.info = vec![e];
+            }
         },
         MenuCommand::SectPoliticsAct(act) => match game.sim.sect_politics_act(act) {
             Ok(msg) => {
@@ -765,7 +862,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(
                 ContextMenu::new(None, None, entries)
-                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+                    .with_slot_and_title(WindowSlot::Crafting, "Heavenly Court"),
             );
         }
         MenuCommand::OpenCourtWorldsMenu => {

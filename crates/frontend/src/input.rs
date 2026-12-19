@@ -928,6 +928,7 @@ impl Frontend {
             crate::ui::WindowSlot::Crafting => self.ui.crafting_menu_origin,
             crate::ui::WindowSlot::ActionMenu => self.ui.floating_menu_origin,
             crate::ui::WindowSlot::ContextPopup => self.ui.popup_menu_origin,
+            crate::ui::WindowSlot::Sect => self.ui.floating_menu_origin,
         });
         if let Some(menu) = self.ui.menu.as_mut() {
             menu.apply_layout_with(window, touch, tut_active, slot_override);
@@ -963,6 +964,7 @@ impl Frontend {
                         crate::ui::WindowSlot::Crafting => self.ui.crafting_menu_origin = Some((x, y)),
                         crate::ui::WindowSlot::ActionMenu => self.ui.floating_menu_origin = Some((x, y)),
                         crate::ui::WindowSlot::ContextPopup => self.ui.popup_menu_origin = Some((x, y)),
+                        crate::ui::WindowSlot::Sect => self.ui.floating_menu_origin = Some((x, y)),
                     }
                 } else {
                     self.ui.floating_menu_origin = Some((x, y));
@@ -996,6 +998,7 @@ impl Frontend {
             crate::ui::WindowSlot::Crafting => self.ui.crafting_menu_origin,
             crate::ui::WindowSlot::ActionMenu => self.ui.floating_menu_origin,
             crate::ui::WindowSlot::ContextPopup => self.ui.popup_menu_origin,
+            crate::ui::WindowSlot::Sect => self.ui.floating_menu_origin,
         };
         menu.apply_layout_with(self.ui.last_window, self.ui.touch_mode, tut_active, slot_override);
         self.ui.last_menu_anchor = Some((menu.tile, menu.origin));

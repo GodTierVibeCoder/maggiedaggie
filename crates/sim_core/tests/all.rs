@@ -100,6 +100,8 @@ mod v4_4_char_family_origins_schedules;
 mod v4_5_playtest_and_progression;
 #[path = "suite/v5_10_tutorials_and_compendium.rs"]
 mod v5_10_tutorials_and_compendium;
+#[path = "suite/v0_5_12_studios_stacking_skills_and_balance.rs"]
+mod v0_5_12_studios_stacking_skills_and_balance;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

@@ -223,7 +223,11 @@ pub enum MenuCommand {
     ClaimQuestReward(u32),
     OpenSectPolitics,
     EnrollSect(&'static str),
+    SectEntranceTrial(&'static str, bool),
     SectPoliticsAct(sim_core::sect_politics::SectPoliticsAction),
+    PickUpAllAt(GridPos),
+    PickUpOneKeepOpen(GridPos, Entity),
+    FishAt(GridPos),
     ContestPeakBudget(sim_core::sect_politics::SectPeak),
     CouncilVote(sim_core::sect_politics::CouncilMotion, u32),
     OpenImperialCourt,
@@ -271,6 +275,7 @@ pub enum WindowSlot {
     ActionMenu,
     Crafting,
     ContextPopup,
+    Sect,
 }
 
 impl WindowSlot {
@@ -279,6 +284,7 @@ impl WindowSlot {
             Self::ActionMenu => "menu",
             Self::Crafting => "crafting",
             Self::ContextPopup => "popup",
+            Self::Sect => "sect",
         }
     }
 }
@@ -428,7 +434,7 @@ impl ContextMenu {
                             (x, y)
                         }
                     }
-                    WindowSlot::ActionMenu | WindowSlot::ContextPopup => {
+                    WindowSlot::ActionMenu | WindowSlot::ContextPopup | WindowSlot::Sect => {
                         let default_y: f32 = if tutorial_banner_active {
                             if wy >= 600.0 { 224.0 } else { 196.0 }
                         } else {
@@ -601,6 +607,7 @@ pub struct UiState {
     pub revision: u64,
     pub last_window: (f32, f32),
     pub last_menu_anchor: Option<(Option<GridPos>, (f32, f32))>,
+    pub item_quickbar: [Option<String>; 4],
 }
 
 impl Default for UiState {
@@ -632,6 +639,7 @@ impl Default for UiState {
             revision: 0,
             last_window: (1280.0, 720.0),
             last_menu_anchor: None,
+            item_quickbar: [None, None, None, None],
         }
     }
 }
@@ -652,6 +660,7 @@ impl UiState {
         let inventory_origin_override = self.inventory_origin_override;
         let stop_explore_on_harvest = self.stop_explore_on_harvest;
         let stop_explore_on_npc = self.stop_explore_on_npc;
+        let item_quickbar = self.item_quickbar.clone();
         *self = Self {
             info,
             revision: next_rev,
@@ -667,6 +676,7 @@ impl UiState {
             inventory_origin_override,
             stop_explore_on_harvest,
             stop_explore_on_npc,
+            item_quickbar,
             ..Default::default()
         };
     }
@@ -766,6 +776,7 @@ pub const HELP_MODAL: &str = "PANEL  Esc or click: close";
 mod menus;
 mod modals;
 mod status;
+pub mod studios;
 #[cfg(test)]
 mod tests;
 

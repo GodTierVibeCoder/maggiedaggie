@@ -884,6 +884,9 @@ fn sell_item(world: &mut World, actor: Entity, merchant: Entity, item: Entity) -
     if !world.get::<Inventory>(actor).is_some_and(|inv| inv.items.contains(&item)) {
         return Err("You can only sell unequipped carried items.".to_string());
     }
+    if crate::storage_stacking::item_locked(world, item) {
+        return Err("That item is [LOCKED]. Unlock it before selling.".to_string());
+    }
     let def = item_def(world, item).cloned().ok_or("That cannot be sold.")?;
     let price = sell_price_copper(world, actor, merchant, item).ok_or("They have no interest in buying that.")?;
     let m_have = world.get::<Wallet>(merchant).map_or(0, |w| w.total_copper_value());

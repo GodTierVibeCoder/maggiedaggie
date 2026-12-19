@@ -17,6 +17,9 @@ var settings := {
 	"touch_hud_mode": 0,  # 0 = Auto (Mobile), 1 = Always On, 2 = Off
 	"touch_tap_mode": -1,  # -1 = Auto (2-Tap when Touch HUD active), 0..3 explicit
 	"dpad_scale_pct": 100,  # 60..160
+	"context_pill_scale_pct": 100,  # 70..140 (decoupled from D-Pad size)
+	"log_width_px": 0,  # 0 = responsive auto width
+	"log_height_px": 0,  # 0 = responsive auto height
 	"dpad_opacity_pct": 90,  # 35..100
 	"dpad_side": 0,  # 0 = Bottom-Left, 1 = Bottom-Right (Left-Handed)
 	"long_press_ms": 350,  # 200..600
@@ -70,6 +73,8 @@ var touch_hud_opt: OptionButton
 var dpad_scale_slider: HSlider
 var dpad_scale_val_lbl: Label
 var dpad_scale_preset_btns: Array[Button] = []
+var ctx_pill_slider: HSlider
+var ctx_pill_val_lbl: Label
 var dpad_opacity_slider: HSlider
 var dpad_opacity_val_lbl: Label
 var dpad_side_opt: OptionButton
@@ -145,6 +150,9 @@ func _default_settings_copy() -> Dictionary:
 		"touch_hud_mode": 0,
 		"touch_tap_mode": -1,
 		"dpad_scale_pct": 100,
+		"context_pill_scale_pct": 100,
+		"log_width_px": 0,
+		"log_height_px": 0,
 		"dpad_opacity_pct": 90,
 		"dpad_side": 0,
 		"long_press_ms": 350,
@@ -199,6 +207,10 @@ func effective_ui_scale_pct() -> int:
 
 func effective_dpad_scale() -> float:
 	return float(clampi(int(settings.get("dpad_scale_pct", 100)), 60, 160)) / 100.0
+
+
+func effective_context_pill_scale() -> float:
+	return float(clampi(int(settings.get("context_pill_scale_pct", 100)), 70, 140)) / 100.0
 
 
 func effective_hotbar_scale() -> float:
@@ -637,6 +649,33 @@ func _build_tab_touch_dpad(parent: VBoxContainer, theme) -> void:
 		)
 		dpresets.add_child(dpbtn)
 		dpad_scale_preset_btns.append(dpbtn)
+
+	# Context Action Pills Scale (70% - 140%, independent of D-Pad)
+	var r_cp := _make_row(parent, theme, "Context Pills Size:")
+	var cp_row := HBoxContainer.new()
+	cp_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cp_row.add_theme_constant_override("separation", 6)
+	r_cp.add_child(cp_row)
+	ctx_pill_slider = HSlider.new()
+	ctx_pill_slider.min_value = 70
+	ctx_pill_slider.max_value = 140
+	ctx_pill_slider.step = 5
+	ctx_pill_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ctx_pill_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ctx_pill_slider.value_changed.connect(func(v: float) -> void:
+		if ctx_pill_val_lbl != null:
+			ctx_pill_val_lbl.text = "%d%%" % int(round(v))
+	)
+	ctx_pill_slider.drag_ended.connect(func(_changed: bool) -> void:
+		settings.context_pill_scale_pct = clampi(int(round(ctx_pill_slider.value)), 70, 140)
+		save_to_disk()
+		_on_changed.call(false)
+	)
+	cp_row.add_child(ctx_pill_slider)
+	ctx_pill_val_lbl = theme.make_label(13)
+	ctx_pill_val_lbl.custom_minimum_size = Vector2(54, 0)
+	cp_row.add_child(ctx_pill_val_lbl)
+	labels.append(ctx_pill_val_lbl)
 
 	# D-Pad Opacity (35% - 100%)
 	var r_dop := _make_row(parent, theme, "D-Pad Opacity:")
@@ -1181,6 +1220,11 @@ func sync_controls() -> void:
 		dpad_scale_slider.set_value_no_signal(dp_pct)
 	if dpad_scale_val_lbl != null:
 		dpad_scale_val_lbl.text = "%d%%" % dp_pct
+	var cp_pct := clampi(int(settings.get("context_pill_scale_pct", 100)), 70, 140)
+	if ctx_pill_slider != null:
+		ctx_pill_slider.set_value_no_signal(cp_pct)
+	if ctx_pill_val_lbl != null:
+		ctx_pill_val_lbl.text = "%d%%" % cp_pct
 	var dp_op := clampi(int(settings.get("dpad_opacity_pct", 90)), 35, 100)
 	if dpad_opacity_slider != null:
 		dpad_opacity_slider.set_value_no_signal(dp_op)

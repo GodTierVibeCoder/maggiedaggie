@@ -52,6 +52,15 @@ pub struct Dungeon {
     /// Per-site seed offset so distinct overworld realms get unique deeper floors.
     #[serde(default)]
     pub seed_offset: u64,
+    /// Game tick when the realm guardian was last slain (triggers refresh after cooldown).
+    #[serde(default)]
+    pub cleared_at_tick: Option<u64>,
+    /// Last tick when the player was on surface floor 0 (for periodic respawn refresh).
+    #[serde(default)]
+    pub last_surface_tick: Option<u64>,
+    /// Incremented each time a cleared/stale dungeon refreshes its deeper floors.
+    #[serde(default)]
+    pub refresh_cycle: u32,
 }
 
 impl Default for Dungeon {
@@ -64,6 +73,9 @@ impl Default for Dungeon {
             biomes: Vec::new(),
             zone_names: Vec::new(),
             seed_offset: 0,
+            cleared_at_tick: None,
+            last_surface_tick: None,
+            refresh_cycle: 0,
         }
     }
 }
@@ -143,9 +155,14 @@ pub fn on_creature_death(world: &mut World, victim: Entity, killer: Option<Entit
     crate::immortal::on_immortal_enemy_slain(world, victim, killer);
     let is_guardian = world.get::<RealmGuardian>(victim).is_some();
     if is_guardian && !world.resource::<Dungeon>().cleared {
-        world.resource_mut::<Dungeon>().cleared = true;
+        let now_ticks = world.resource::<crate::systems::GameTime>().ticks;
+        {
+            let mut d = world.resource_mut::<Dungeon>();
+            d.cleared = true;
+            d.cleared_at_tick = Some(now_ticks);
+        }
         let (name, _) = label(world, victim);
-        push_log(world, format!("{} falls. The heart of the secret realm is yours!", crate::systems::capitalize(&name)));
+        push_log(world, format!("{} falls. The heart of the secret realm is yours! (Depths will replenish in 3 days.)", crate::systems::capitalize(&name)));
         crate::world_sim::record_realm_conquest(world, &name);
     }
 }
@@ -214,6 +231,7 @@ impl Simulation {
             let pos = self.nearest_free_cell(room.center()).unwrap_or(room.center());
             let guardian = self.spawn_creature_with_rng(guardian, pos, false, Some(&mut rng))?;
             self.world_mut().entity_mut(guardian).insert(RealmGuardian);
+            crate::storage_stacking::seed_elder_storage_ring(self.world_mut(), guardian, (depth.min(2) as u8) + 1, &mut rng);
         }
         if floor == 0 && biome.kind == crate::content::BiomeKind::Settlement {
             let (prov, fac) = {
@@ -228,6 +246,17 @@ impl Simulation {
             crate::furniture::populate_floor_architecture(self, layout, floor, prov, fac.as_deref());
         }
         crate::surfaces::seed_floor_surfaces(self.world_mut(), biome, layout, seed, floor);
+        if biome.kind == crate::content::BiomeKind::Realm {
+            let prov = {
+                let ws = self.world().resource::<crate::world_sim::WorldState>();
+                ws.sites
+                    .get(ws.current_site as usize)
+                    .map(|s| ws.grid.province_at(s.x, s.y))
+                    .unwrap_or(crate::worldgen::ClimateProvince::CentralJadePlains)
+            };
+            let realm_nodes = (8 + depth as usize * 2).min(15);
+            crate::furniture::populate_resource_nodes(self, prov, realm_nodes, &mut rng);
+        }
         if biome.kind == crate::content::BiomeKind::Realm && depth >= 1 && layout.rooms.len() >= 2 {
             let mid = &layout.rooms[layout.rooms.len() / 2];
             if rng.chance(24) && self.content().items.contains_key("sword_scar_stele") {
@@ -331,6 +360,36 @@ impl Simulation {
             return;
         }
         let target = target as u8;
+
+        let now_ticks = self.time().ticks;
+        let refreshed_depths = {
+            let mut dungeon = self.world_mut().resource_mut::<Dungeon>();
+            if floor == 0 && target >= 1 {
+                let cleared_ready = dungeon.cleared
+                    && now_ticks.saturating_sub(dungeon.cleared_at_tick.unwrap_or(now_ticks)) >= 3 * crate::systems::TICKS_PER_DAY;
+                let stale_ready = !dungeon.cleared
+                    && !dungeon.stored.is_empty()
+                    && dungeon.last_surface_tick.is_some_and(|t| now_ticks.saturating_sub(t) >= 7 * crate::systems::TICKS_PER_DAY);
+                if cleared_ready || stale_ready {
+                    dungeon.refresh_cycle = dungeon.refresh_cycle.saturating_add(1);
+                    dungeon.seed_offset = dungeon.seed_offset.wrapping_add(0x9E37_79B9_u64.wrapping_mul(dungeon.refresh_cycle as u64));
+                    dungeon.cleared = false;
+                    dungeon.cleared_at_tick = None;
+                    dungeon.stored.retain(|s| s.floor == 0);
+                    true
+                } else {
+                    false
+                }
+            } else {
+                if target == 0 {
+                    dungeon.last_surface_tick = Some(now_ticks);
+                }
+                false
+            }
+        };
+        if refreshed_depths {
+            push_log(self.world_mut(), "New spirit beasts and freshly crystallized ore veins have reclaimed the depths below!".to_string());
+        }
 
         // 1. Freeze the current floor (everything except the travellers: the traveller, their
         //    living companions, and everything any of them carries). Nemeses slip away instead.

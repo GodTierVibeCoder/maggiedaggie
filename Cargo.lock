@@ -409,6 +409,8 @@ name = "frontend"
 version = "0.5.12"
 dependencies = [
  "image",
+ "serde",
+ "serde_json",
  "sim_core",
 ]
 

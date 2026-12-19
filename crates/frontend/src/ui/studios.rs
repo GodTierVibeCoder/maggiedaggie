@@ -1,0 +1,1079 @@
+//! V0.5.12 Split-Pane Graphical Studio JSON snapshots & actions for:
+//! - Keep-Open Inventory Drawer (stacked items, Spatial Rings, Auto-Bag, Lock, Gear Deltas, Quickbar Q1..Q4)
+//! - Split-Pane Crafting & Refinement Studio (live workstations, wrapped recipes, Stage-2 material picker, batch)
+//! - Split-Pane Cultivation & 14-Meridian Studio (meridian diagram, tribulation gauge, chunked meditation, Ti Xiu / Pure Soul)
+//! - Drained UI notifications (Breakthrough / Sect Induction Scene Popups, Toasts, Floating Map Text)
+
+use crate::input::Frontend;
+use crate::ui::menus::{execute, finalize_open_menu};
+use crate::ui::MenuCommand;
+use serde_json::{Value, json};
+use sim_core::ascension_paths::{AscensionPathAction, CrucibleHazard, soul_tier_required_exp};
+use sim_core::components::{
+    Body, Cultivation, Health, Inventory, ItemInstance, ItemKind, PartCondition, StableId,
+};
+use sim_core::content::{CraftDiscipline, ItemCategory};
+use sim_core::crafts::{count_inventory_item, find_crafting_station, sorted_recipes};
+use sim_core::scene_popups::ScenePopupQueue;
+use sim_core::storage_stacking::{item_locked, spatial_ring_bonus};
+use sim_core::{Action, Entity};
+use std::collections::BTreeSet;
+
+fn push_toast(fe: &mut Frontend, text: impl Into<String>, kind: &str) {
+    fe.game
+        .sim
+        .world_mut()
+        .resource_mut::<ScenePopupQueue>()
+        .push_toast(text, kind);
+}
+
+fn find_entity_by_sid(fe: &Frontend, sid: u64) -> Option<Entity> {
+    if sid == 0 {
+        return None;
+    }
+    fe.game
+        .sim
+        .world()
+        .iter_entities()
+        .find_map(|e| e.get::<StableId>().is_some_and(|s| s.0 == sid).then_some(e.id()))
+}
+
+fn item_def_id(fe: &Frontend, e: Entity) -> String {
+    fe.game
+        .sim
+        .world()
+        .get::<ItemKind>(e)
+        .map_or_else(String::new, |k| k.0.clone())
+}
+
+fn item_category_bucket(cat: ItemCategory, is_container: bool, def_id: &str) -> &'static str {
+    if is_container {
+        return "bags";
+    }
+    match cat {
+        ItemCategory::Weapon | ItemCategory::Armor | ItemCategory::Tool | ItemCategory::Trinket => "gear",
+        ItemCategory::Pill | ItemCategory::Food | ItemCategory::Manual => "pills",
+        ItemCategory::LiquidContainer
+            if def_id.contains("bag")
+                || def_id.contains("pouch")
+                || def_id.contains("ring")
+                || def_id.contains("gourd")
+                || def_id.contains("satchel")
+                || def_id.contains("box") =>
+        {
+            "bags"
+        }
+        _ => "mats",
+    }
+}
+
+fn recipe_category(d: CraftDiscipline, out_id: &str) -> &'static str {
+    if out_id.contains("bag")
+        || out_id.contains("satchel")
+        || out_id.contains("box")
+        || out_id.contains("gourd")
+        || out_id.contains("kit")
+        || out_id.contains("furniture")
+    {
+        return "bags_kits";
+    }
+    if out_id.contains("pickaxe")
+        || out_id.contains("axe")
+        || out_id.contains("sickle")
+        || out_id.contains("rod")
+        || out_id.contains("hammer")
+    {
+        return "tools";
+    }
+    match d {
+        CraftDiscipline::Alchemy => "alchemy",
+        CraftDiscipline::Cooking => "cooking",
+        CraftDiscipline::Forging | CraftDiscipline::Tailoring => "gear",
+        CraftDiscipline::Carpentry
+        | CraftDiscipline::Masonry
+        | CraftDiscipline::Talisman
+        | CraftDiscipline::Puppetry => "bags_kits",
+    }
+}
+
+fn quality_rank(q: Option<&str>) -> u8 {
+    match q.unwrap_or("") {
+        "Divine" | "Immortal" => 6,
+        "Peerless" | "Masterwork" => 5,
+        "Flawless" | "Superior" => 4,
+        "Fine" => 3,
+        "Standard" | "Common" => 2,
+        "Crude" | "Shoddy" => 1,
+        _ => 0,
+    }
+}
+
+/// Normalized `(x, y)` coordinates (`0..1` x `0..1`) for the 14 classic meridians + Lower Dantian silhouette.
+fn meridian_chart_coords(idx: usize, name: &str, kind: &str) -> (f32, f32) {
+    let low = name.to_lowercase();
+    if kind == "dantian" || low.contains("dantian") {
+        return (0.50, 0.56);
+    }
+    if low.contains("governing") || low.contains("du ") {
+        return (0.50, 0.16);
+    }
+    if low.contains("conception") || low.contains("ren ") {
+        return (0.50, 0.34);
+    }
+    if low.contains("belt") || low.contains("dai ") {
+        return (0.50, 0.49);
+    }
+    if low.contains("thrusting") || low.contains("chong") {
+        return (0.50, 0.42);
+    }
+    let presets: [(f32, f32); 14] = [
+        (0.32, 0.25),
+        (0.68, 0.25),
+        (0.24, 0.37),
+        (0.76, 0.37),
+        (0.20, 0.50),
+        (0.80, 0.50),
+        (0.36, 0.42),
+        (0.64, 0.42),
+        (0.38, 0.66),
+        (0.62, 0.66),
+        (0.34, 0.78),
+        (0.66, 0.78),
+        (0.39, 0.89),
+        (0.61, 0.89),
+    ];
+    presets[idx % presets.len()]
+}
+
+impl Frontend {
+    /// Rich JSON payload for the non-blocking Keep-Open Inventory Drawer (`godot/xianlu/inventory_bar_ui.gd`).
+    pub fn inventory_studio_json(&mut self, tab: &str, sort: &str) -> String {
+        let Some(player) = self.game.sim.controlled_creature() else {
+            return json!({ "ok": false, "items": [], "equipped": [], "quickbar": [] }).to_string();
+        };
+        let Some(inv) = self.game.sim.inventory(player) else {
+            return json!({ "ok": false, "items": [], "equipped": [], "quickbar": [] }).to_string();
+        };
+        let ring_bonus = spatial_ring_bonus(self.game.sim.world(), player);
+        let containers = self.game.sim.container_summaries(player);
+        let pouch = self
+            .game
+            .sim
+            .wallet(player)
+            .map_or_else(|| "0c".to_string(), |w| w.short_label());
+        let stacked = self.game.sim.stacked_carried_items(player);
+
+        // Quickbar Q1..Q4 snapshot resolving remaining unlocked counts.
+        let mut quickbar = Vec::with_capacity(4);
+        for (slot_idx, slot_def) in self.ui.item_quickbar.iter().enumerate() {
+            if let Some(def_id) = slot_def {
+                let name = self
+                    .game
+                    .sim
+                    .content()
+                    .items
+                    .get(def_id)
+                    .map_or_else(|| def_id.clone(), |d| d.name.clone());
+                let sprite = self
+                    .game
+                    .sim
+                    .content()
+                    .items
+                    .get(def_id)
+                    .and_then(|d| d.sprite.clone())
+                    .unwrap_or_default();
+                let count = self
+                    .game
+                    .sim
+                    .world()
+                    .get::<Inventory>(player)
+                    .map_or(0usize, |iv| {
+                        iv.items
+                            .iter()
+                            .filter(|e| {
+                                self.game.sim.world().get::<ItemKind>(**e).is_some_and(|k| &k.0 == def_id)
+                            })
+                            .count()
+                    });
+                quickbar.push(json!({
+                    "slot": slot_idx,
+                    "def_id": def_id,
+                    "name": name,
+                    "count": count,
+                    "sprite": sprite,
+                }));
+            } else {
+                quickbar.push(json!({
+                    "slot": slot_idx,
+                    "def_id": "",
+                    "name": "",
+                    "count": 0,
+                    "sprite": "",
+                }));
+            }
+        }
+
+        let equipped: Vec<Value> = inv
+            .equipped
+            .iter()
+            .filter_map(|s| {
+                let it = s.item.as_ref()?;
+                let def_id = item_def_id(self, it.entity);
+                let locked = item_locked(self.game.sim.world(), it.entity);
+                Some(json!({
+                    "part_name": s.part_name,
+                    "sid": it.id.0,
+                    "def_id": def_id,
+                    "display_name": it.display_name,
+                    "weight": it.weight,
+                    "armor": it.armor,
+                    "locked": locked,
+                    "palette_index": it.palette_index,
+                }))
+            })
+            .collect();
+
+        let tab_low = tab.to_lowercase();
+        let mut items: Vec<(u8, f32, String, Value)> = Vec::new();
+        for st in stacked {
+            let def_id = item_def_id(self, st.representative.entity);
+            let bucket = item_category_bucket(st.representative.category, st.is_container, &def_id);
+            if tab_low != "all" && !tab_low.is_empty() && tab_low != bucket {
+                continue;
+            }
+            let pinned_slot = self
+                .ui
+                .item_quickbar
+                .iter()
+                .position(|x| x.as_deref() == Some(def_id.as_str()))
+                .map(|i| i as i32)
+                .unwrap_or(-1);
+            let sprite = self
+                .game
+                .sim
+                .content()
+                .items
+                .get(&def_id)
+                .and_then(|d| d.sprite.clone())
+                .unwrap_or_default();
+            let gear_delta = st.gear_delta.as_ref().map(|gd| {
+                json!({
+                    "atk": gd.atk_delta,
+                    "def": gd.def_delta,
+                    "wt": gd.wt_delta,
+                })
+            });
+            let can_use = st.representative.use_verb.is_some();
+            let can_equip = st.representative.equip.is_some();
+            let q_rank = quality_rank(st.representative.quality.as_deref());
+            items.push((
+                q_rank,
+                st.total_weight,
+                st.representative.display_name.clone(),
+                json!({
+                    "rep_sid": st.representative.id.0,
+                    "def_id": def_id,
+                    "display_name": st.representative.display_name,
+                    "count": st.count,
+                    "total_weight": (st.total_weight * 10.0).round() / 10.0,
+                    "raw_weight": (st.raw_total_weight * 10.0).round() / 10.0,
+                    "category": bucket,
+                    "locked": st.locked,
+                    "unappraised": st.unappraised,
+                    "container_sid": st.container_sid.unwrap_or(0),
+                    "container_name": st.container_name.unwrap_or_default(),
+                    "is_container": st.is_container,
+                    "gear_delta": gear_delta,
+                    "pinned_slot": pinned_slot,
+                    "can_use": can_use,
+                    "can_equip": can_equip,
+                    "use_verb": st.representative.use_verb.unwrap_or_default(),
+                    "sprite": sprite,
+                    "palette_index": st.representative.palette_index,
+                    "armor": st.representative.armor,
+                    "quality": st.representative.quality.unwrap_or_default(),
+                }),
+            ));
+        }
+
+        match sort {
+            "quality" => items.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.2.cmp(&b.2))),
+            "weight" => items.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.2.cmp(&b.2))),
+            "name" => items.sort_by(|a, b| a.2.cmp(&b.2)),
+            _ => items.sort_by(|a, b| {
+                a.3["category"]
+                    .as_str()
+                    .cmp(&b.3["category"].as_str())
+                    .then_with(|| a.2.cmp(&b.2))
+            }),
+        }
+        let item_vals: Vec<Value> = items.into_iter().map(|(_, _, _, v)| v).collect();
+
+        let container_vals: Vec<Value> = containers
+            .into_iter()
+            .map(|c| {
+                json!({
+                    "sid": c.stable_id,
+                    "name": c.name,
+                    "kind": c.kind,
+                    "weight_mult": c.weight_mult,
+                    "item_count": c.item_count,
+                    "saved_weight": (c.saved_weight * 10.0).round() / 10.0,
+                })
+            })
+            .collect();
+
+        json!({
+            "ok": true,
+            "weight": (inv.weight * 10.0).round() / 10.0,
+            "capacity": (inv.capacity * 10.0).round() / 10.0,
+            "spatial_ring_bonus": (ring_bonus * 10.0).round() / 10.0,
+            "armor": inv.armor,
+            "pouch": pouch,
+            "containers": container_vals,
+            "quickbar": quickbar,
+            "equipped": equipped,
+            "items": item_vals,
+            "total_entities": inv.carried.len(),
+        })
+        .to_string()
+    }
+
+    /// Perform an action inside the non-blocking Inventory Drawer (`use_or_equip`, `toggle_lock`, `auto_bag`, `pin_quickbar`, etc.).
+    pub fn inventory_studio_action(&mut self, act: &str, sid: u64, arg: &str) -> String {
+        let result: Result<String, String> = (|| {
+            let player = self.game.sim.controlled_creature().ok_or("No active protagonist.")?;
+            match act {
+                "auto_bag" => {
+                    let msg = self.game.sim.auto_sort_containers()?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "unpin_quickbar" => {
+                    let idx: usize = arg.parse().map_err(|_| "Invalid quickbar slot.")?;
+                    if idx >= 4 {
+                        return Err("Quickbar slot out of range (0..3).".to_string());
+                    }
+                    self.ui.item_quickbar[idx] = None;
+                    Ok(format!("Cleared quickbar slot Q{}.", idx + 1))
+                }
+                "use_quickbar" => {
+                    let idx: usize = arg.parse().map_err(|_| "Invalid quickbar slot.")?;
+                    if idx >= 4 {
+                        return Err("Quickbar slot out of range (0..3).".to_string());
+                    }
+                    let def_id = self.ui.item_quickbar[idx]
+                        .clone()
+                        .ok_or_else(|| format!("Quickbar Q{} is empty.", idx + 1))?;
+                    let found = self
+                        .game
+                        .sim
+                        .world()
+                        .get::<Inventory>(player)
+                        .and_then(|iv| {
+                            iv.items.iter().copied().find(|e| {
+                                self.game.sim.world().get::<ItemKind>(*e).is_some_and(|k| k.0 == def_id)
+                            })
+                        })
+                        .ok_or_else(|| format!("No [{def_id}] remaining in inventory."))?;
+                    let iv = self.game.sim.item_view(found).ok_or("Item unavailable.")?;
+                    let action = if iv.use_verb.is_some() {
+                        Action::Use(found)
+                    } else if iv.equip.is_some() {
+                        Action::Equip(found)
+                    } else {
+                        return Err(format!("Cannot quick-use {}.", iv.display_name));
+                    };
+                    let dname = iv.display_name;
+                    self.game.sim.submit(action);
+                    self.game.outcome = self.game.sim.advance_until_input();
+                    self.game.revision += 1;
+                    Ok(format!("Used Q{}: {dname}.", idx + 1))
+                }
+                "toggle_lock" => {
+                    let msg = self.game.sim.toggle_item_lock(sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "appraise" => {
+                    let msg = self.game.sim.appraise_item(sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "toggle_container" => {
+                    let target_opt = if arg.is_empty() || arg == "0" {
+                        None
+                    } else {
+                        arg.parse::<u64>().ok()
+                    };
+                    let msg = self.game.sim.toggle_store_in_container(sid, target_opt)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "pin_quickbar" => {
+                    let e = find_entity_by_sid(self, sid).ok_or("Item not found.")?;
+                    let def_id = item_def_id(self, e);
+                    let dname = self
+                        .game
+                        .sim
+                        .item_view(e)
+                        .map_or_else(|| def_id.clone(), |v| v.display_name);
+                    let slot = if arg == "auto" || arg.is_empty() {
+                        self.ui
+                            .item_quickbar
+                            .iter()
+                            .position(|x| x.as_deref() == Some(def_id.as_str()))
+                            .or_else(|| self.ui.item_quickbar.iter().position(Option::is_none))
+                            .unwrap_or(0)
+                    } else {
+                        arg.parse::<usize>().map_err(|_| "Invalid slot.")?.min(3)
+                    };
+                    self.ui.item_quickbar[slot] = Some(def_id);
+                    Ok(format!("Pinned {dname} to Quickbar Q{}.", slot + 1))
+                }
+                "use_or_equip" => {
+                    let e = find_entity_by_sid(self, sid).ok_or("Item not found.")?;
+                    let iv = self.game.sim.item_view(e).ok_or("Item unavailable.")?;
+                    let dname = iv.display_name.clone();
+                    let is_equipped = self
+                        .game
+                        .sim
+                        .world()
+                        .get::<Body>(player)
+                        .is_some_and(|b| b.parts.iter().any(|p| p.equipped == Some(e)));
+                    let action = if is_equipped {
+                        Action::Unequip(e)
+                    } else if iv.use_verb.is_some() {
+                        Action::Use(e)
+                    } else if iv.equip.is_some() {
+                        Action::Equip(e)
+                    } else {
+                        return Err(format!("{dname} cannot be directly used or equipped."));
+                    };
+                    self.game.sim.submit(action);
+                    self.game.outcome = self.game.sim.advance_until_input();
+                    self.game.revision += 1;
+                    Ok(if is_equipped {
+                        format!("Unequipped {dname}.")
+                    } else if iv.use_verb.is_some() {
+                        format!("Used {dname}.")
+                    } else {
+                        format!("Equipped {dname}.")
+                    })
+                }
+                "unequip" => {
+                    let e = find_entity_by_sid(self, sid).ok_or("Item not found.")?;
+                    let dname = self
+                        .game
+                        .sim
+                        .item_view(e)
+                        .map_or_else(|| "item".to_string(), |v| v.display_name);
+                    self.game.sim.submit(Action::Unequip(e));
+                    self.game.outcome = self.game.sim.advance_until_input();
+                    self.game.revision += 1;
+                    Ok(format!("Unequipped {dname}."))
+                }
+                "drop_one" => {
+                    let e = find_entity_by_sid(self, sid).ok_or("Item not found.")?;
+                    if item_locked(self.game.sim.world(), e) {
+                        return Err("Item is locked! Unlock it before dropping.".to_string());
+                    }
+                    let dname = self
+                        .game
+                        .sim
+                        .item_view(e)
+                        .map_or_else(|| "item".to_string(), |v| v.display_name);
+                    self.game.sim.submit(Action::Drop(e));
+                    self.game.outcome = self.game.sim.advance_until_input();
+                    self.game.revision += 1;
+                    Ok(format!("Dropped {dname}."))
+                }
+                "drop_stack" => {
+                    let e = find_entity_by_sid(self, sid).ok_or("Item not found.")?;
+                    if item_locked(self.game.sim.world(), e) {
+                        return Err("Stack is locked! Unlock before dropping.".to_string());
+                    }
+                    let stacked = self.game.sim.stacked_carried_items(player);
+                    let Some(group) = stacked.into_iter().find(|g| g.entities.contains(&e)) else {
+                        return Err("Stack no longer in bag.".to_string());
+                    };
+                    let mut dropped = 0usize;
+                    for ent in group.entities {
+                        if item_locked(self.game.sim.world(), ent) {
+                            continue;
+                        }
+                        self.game.sim.submit(Action::Drop(ent));
+                        self.game.outcome = self.game.sim.advance_until_input();
+                        dropped += 1;
+                    }
+                    self.game.revision += 1;
+                    Ok(format!("Dropped {dropped}× {}.", group.representative.display_name))
+                }
+                "open_item_menu" => {
+                    let e = find_entity_by_sid(self, sid).ok_or("Item not found.")?;
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenItemMenu(e));
+                    finalize_open_menu(&self.game, &mut self.ui);
+                    Ok(String::new())
+                }
+                _ => Err(format!("Unknown inventory action '{act}'.")),
+            }
+        })();
+        self.ui.revision = self.ui.revision.saturating_add(1);
+        match result {
+            Ok(msg) => {
+                if !msg.is_empty() {
+                    push_toast(self, msg.clone(), "info");
+                }
+                json!({ "ok": true, "message": msg }).to_string()
+            }
+            Err(err) => {
+                push_toast(self, err.clone(), "warn");
+                json!({ "ok": false, "message": err }).to_string()
+            }
+        }
+    }
+
+    /// Rich JSON payload for the split-pane Crafting & Refinement Studio (`godot/xianlu/crafting_studio_ui.gd`).
+    pub fn crafting_studio_json(&mut self) -> String {
+        let Some(player) = self.game.sim.controlled_creature() else {
+            return json!({ "ok": false, "workstations": [], "recipes": [], "upgradable": [] }).to_string();
+        };
+        let reg = self.game.sim.content().clone();
+        let station_defs = [
+            ("smithing_anvil", "Anvil"),
+            ("carpentry_bench", "Carpentry"),
+            ("smelting_furnace", "Furnace"),
+            ("spirit_loom", "Loom"),
+            ("bronze_pill_furnace", "Cauldron"),
+            ("cooking_hearth", "Hearth"),
+            ("inscription_desk", "Desk"),
+        ];
+        let mut workstations = Vec::with_capacity(station_defs.len());
+        for (st_id, label) in station_defs {
+            let (present, bonus, fee, full_name) =
+                find_crafting_station(self.game.sim.world_mut(), player, st_id);
+            workstations.push(json!({
+                "id": st_id,
+                "label": label,
+                "full_name": full_name,
+                "present": present,
+                "bonus": bonus,
+                "fee": fee,
+            }));
+        }
+
+        let actor_ord = self
+            .game
+            .sim
+            .world()
+            .get::<Cultivation>(player)
+            .and_then(|c| reg.realms.get(&c.realm))
+            .map_or(0, |r| r.order);
+
+        let inv_items = self
+            .game
+            .sim
+            .world()
+            .get::<Inventory>(player)
+            .map(|iv| iv.items.clone())
+            .unwrap_or_default();
+
+        let mut recipes_json = Vec::new();
+        for (idx, r) in sorted_recipes(&reg).into_iter().enumerate() {
+            let realm_ok = r
+                .min_realm
+                .as_ref()
+                .and_then(|id| reg.realms.get(id))
+                .is_none_or(|need| actor_ord >= need.order);
+            let (station_ok, station_label, station_fee) = if let Some(st) = &r.station {
+                let (ok, _, fee, sname) = find_crafting_station(self.game.sim.world_mut(), player, st);
+                (ok, sname, fee)
+            } else {
+                (true, "By Hand".to_string(), 0)
+            };
+            let mut ing_vals = Vec::with_capacity(r.inputs.len());
+            let mut max_batch: u32 = 20;
+            let mut blocked_reason = String::new();
+            if !realm_ok {
+                let rname = r
+                    .min_realm
+                    .as_ref()
+                    .and_then(|id| reg.realms.get(id))
+                    .map_or("higher realm", |x| x.name.as_str());
+                blocked_reason = format!("Requires {rname}");
+                max_batch = 0;
+            }
+            if blocked_reason.is_empty() && !station_ok {
+                blocked_reason = format!("Needs {station_label}");
+                max_batch = 0;
+            }
+            for inp in &r.inputs {
+                let have = count_inventory_item(self.game.sim.world(), player, &inp.item);
+                let ok = have >= inp.count;
+                let iname = reg
+                    .items
+                    .get(&inp.item)
+                    .map_or_else(|| inp.item.clone(), |d| d.name.clone());
+                let possible = have.checked_div(inp.count).unwrap_or(20);
+                max_batch = max_batch.min(possible);
+                if blocked_reason.is_empty() && !ok {
+                    blocked_reason = format!("Missing {}× {iname} ({have}/{})", inp.count - have, inp.count);
+                }
+                ing_vals.push(json!({
+                    "item_id": inp.item,
+                    "name": iname,
+                    "have": have,
+                    "need": inp.count,
+                    "ok": ok,
+                }));
+            }
+            let ready = blocked_reason.is_empty() && max_batch >= 1;
+
+            // Gather distinct unlocked material choices for Stage-2 inheritance previews.
+            let mut mat_choices = Vec::new();
+            if r.inherit_material {
+                let mut seen = BTreeSet::new();
+                let input_ids: BTreeSet<&str> = r.inputs.iter().map(|i| i.item.as_str()).collect();
+                for ie in &inv_items {
+                    if item_locked(self.game.sim.world(), *ie) {
+                        continue;
+                    }
+                    let Some(k) = self.game.sim.world().get::<ItemKind>(*ie) else { continue };
+                    if !input_ids.contains(k.0.as_str()) {
+                        continue;
+                    }
+                    let Some(mat_id) = self
+                        .game
+                        .sim
+                        .world()
+                        .get::<ItemInstance>(*ie)
+                        .and_then(|inst| inst.material_id.clone())
+                    else {
+                        continue;
+                    };
+                    if seen.insert(mat_id.clone())
+                        && let Some(mdef) = reg.materials.get(&mat_id)
+                    {
+                        mat_choices.push(json!({
+                            "id": mdef.id,
+                            "name": mdef.name,
+                            "element": mdef.element.map_or("None".to_string(), |e| format!("{e:?}")),
+                            "hardness": mdef.hardness,
+                        }));
+                    }
+                }
+            }
+
+            recipes_json.push(json!({
+                "index": idx,
+                "id": r.id,
+                "name": r.name,
+                "discipline": r.discipline.label(),
+                "category": recipe_category(r.discipline, &r.output),
+                "description": r.description,
+                "station_label": station_label,
+                "station_ok": station_ok,
+                "station_fee": station_fee,
+                "realm_ok": realm_ok,
+                "ready": ready,
+                "blocked_reason": blocked_reason,
+                "max_batch": max_batch.min(20),
+                "output_count": r.output_count.unwrap_or(1),
+                "inherit_material": r.inherit_material,
+                "ingredients": ing_vals,
+                "material_choices": mat_choices,
+            }));
+        }
+
+        // Upgradable gear list (`RefineItem` +1..+9).
+        let mut upgradable = Vec::new();
+        if let Some(inv) = self.game.sim.inventory(player) {
+            for slot in &inv.equipped {
+                if let Some(it) = &slot.item
+                    && matches!(it.category, ItemCategory::Weapon | ItemCategory::Armor | ItemCategory::Trinket | ItemCategory::Tool)
+                    && it.refinement < 9
+                {
+                    upgradable.push(json!({
+                        "sid": it.id.0,
+                        "display_name": it.display_name,
+                        "equipped": true,
+                        "slot_name": slot.part_name,
+                        "refinement": it.refinement,
+                    }));
+                }
+            }
+            for it in &inv.carried {
+                if matches!(it.category, ItemCategory::Weapon | ItemCategory::Armor | ItemCategory::Trinket | ItemCategory::Tool)
+                    && it.refinement < 9
+                {
+                    upgradable.push(json!({
+                        "sid": it.id.0,
+                        "display_name": it.display_name,
+                        "equipped": false,
+                        "slot_name": "Bag",
+                        "refinement": it.refinement,
+                    }));
+                }
+            }
+        }
+
+        json!({
+            "ok": true,
+            "workstations": workstations,
+            "recipes": recipes_json,
+            "upgradable": upgradable,
+            "spirit_stones": count_inventory_item(self.game.sim.world(), player, "spirit_stone"),
+        })
+        .to_string()
+    }
+
+    /// Execute a crafting batch or gear refinement WITHOUT closing the studio window.
+    pub fn crafting_studio_action(&mut self, act: &str, target: &str, batch: i32, material_id: &str) -> String {
+        let res: Result<String, String> = (|| {
+            let player = self.game.sim.controlled_creature().ok_or("No active protagonist.")?;
+            match act {
+                "refine" => {
+                    let sid: u64 = target.parse().map_err(|_| "Invalid gear id.")?;
+                    let e = find_entity_by_sid(self, sid).ok_or("Item not found.")?;
+                    let name = self
+                        .game
+                        .sim
+                        .item_view(e)
+                        .map_or_else(|| "item".to_string(), |v| v.display_name);
+                    self.game.sim.submit(Action::RefineItem(e));
+                    self.game.outcome = self.game.sim.advance_until_input();
+                    self.game.revision += 1;
+                    Ok(format!("Attempted spirit refinement on {name}."))
+                }
+                "craft" => {
+                    let reg = self.game.sim.content().clone();
+                    let recipes = sorted_recipes(&reg);
+                    let (idx, recipe) = recipes
+                        .iter()
+                        .enumerate()
+                        .find(|(i, r)| r.id == target || i.to_string() == target)
+                        .map(|(i, r)| (i, (*r).clone()))
+                        .ok_or_else(|| format!("Unknown recipe '{target}'."))?;
+                    // Check readiness before crafting so missing mats return a crisp warning!
+                    if let Some(min_r) = &recipe.min_realm
+                        && let Some(need) = reg.realms.get(min_r)
+                    {
+                        let actor_ord = self
+                            .game
+                            .sim
+                            .world()
+                            .get::<Cultivation>(player)
+                            .and_then(|c| reg.realms.get(&c.realm))
+                            .map_or(0, |r| r.order);
+                        if actor_ord < need.order {
+                            return Err(format!("Requires {} realm.", need.name));
+                        }
+                    }
+                    if let Some(st) = &recipe.station {
+                        let (ok, _, _, sname) =
+                            find_crafting_station(self.game.sim.world_mut(), player, st);
+                        if !ok {
+                            return Err(format!("Needs nearby {sname}."));
+                        }
+                    }
+                    for inp in &recipe.inputs {
+                        let have = count_inventory_item(self.game.sim.world(), player, &inp.item);
+                        if have < inp.count {
+                            let iname = reg.items.get(&inp.item).map_or(inp.item.as_str(), |d| d.name.as_str());
+                            return Err(format!("Missing {}× {iname} ({have}/{}).", inp.count - have, inp.count));
+                        }
+                    }
+                    // Prioritize requested material_id at front of Inventory.items so crafts inherit it.
+                    if !material_id.is_empty() {
+                        let items_copy = self
+                            .game
+                            .sim
+                            .world()
+                            .get::<Inventory>(player)
+                            .map(|iv| iv.items.clone())
+                            .unwrap_or_default();
+                        let mut matching = Vec::new();
+                        let mut rest = Vec::new();
+                        for e in items_copy {
+                            let is_match = self
+                                .game
+                                .sim
+                                .world()
+                                .get::<ItemInstance>(e)
+                                .is_some_and(|inst| inst.material_id.as_deref() == Some(material_id))
+                                && !item_locked(self.game.sim.world(), e);
+                            if is_match {
+                                matching.push(e);
+                            } else {
+                                rest.push(e);
+                            }
+                        }
+                        if let Some(mut inv) = self.game.sim.world_mut().get_mut::<Inventory>(player) {
+                            inv.items = matching;
+                            inv.items.extend(rest);
+                        }
+                    }
+                    let want = batch.clamp(1, 20) as u32;
+                    let mut done = 0u32;
+                    for _ in 0..want {
+                        let still_ok = recipe.inputs.iter().all(|inp| {
+                            count_inventory_item(self.game.sim.world(), player, &inp.item) >= inp.count
+                        });
+                        if !still_ok {
+                            break;
+                        }
+                        self.game.sim.submit(Action::Craft(idx as u16));
+                        self.game.outcome = self.game.sim.advance_until_input();
+                        done += 1;
+                    }
+                    self.game.revision += 1;
+                    if done == 0 {
+                        Err(format!("Could not craft {}.", recipe.name))
+                    } else if done == 1 {
+                        Ok(format!("Crafted {}.", recipe.name))
+                    } else {
+                        Ok(format!("Crafted {done}× {}.", recipe.name))
+                    }
+                }
+                _ => Err(format!("Unknown crafting action '{act}'.")),
+            }
+        })();
+        self.ui.revision = self.ui.revision.saturating_add(1);
+        match res {
+            Ok(msg) => {
+                push_toast(self, msg.clone(), "info");
+                json!({ "ok": true, "message": msg }).to_string()
+            }
+            Err(err) => {
+                push_toast(self, err.clone(), "warn");
+                json!({ "ok": false, "message": err }).to_string()
+            }
+        }
+    }
+
+    /// Rich JSON payload for the split-pane Cultivation & 14-Meridian Studio (`godot/xianlu/cultivation_studio_ui.gd`).
+    pub fn cultivation_studio_json(&mut self) -> String {
+        let Some(player) = self.game.sim.controlled_creature() else {
+            return json!({ "ok": false }).to_string();
+        };
+        let cv = self.game.sim.cultivation(player);
+        let prof = self.game.sim.profile(player);
+        let qi_cap_pct = sim_core::meridians::qi_capacity_percent(self.game.sim.world(), player);
+        let mut meridians = Vec::new();
+        if let Some(body) = self.game.sim.world().get::<Body>(player) {
+            for (idx, p) in body.parts.iter().filter(|p| p.internal).enumerate() {
+                let (nx, ny) = meridian_chart_coords(idx, &p.name, &p.kind);
+                let cond = match p.condition {
+                    PartCondition::Healthy => "healthy",
+                    PartCondition::Blocked => "blocked",
+                    PartCondition::Damaged => "damaged",
+                    PartCondition::Severed => "severed",
+                };
+                meridians.push(json!({
+                    "id": p.id,
+                    "name": p.name,
+                    "kind": p.kind,
+                    "condition": cond,
+                    "x": nx,
+                    "y": ny,
+                }));
+            }
+        }
+        // Tribulation readiness heuristic.
+        let (hp_cur, hp_max) = self
+            .game
+            .sim
+            .world()
+            .get::<Health>(player)
+            .map_or((1, 1), |h| (h.current, h.max.max(1)));
+        let armor = self.game.sim.inventory(player).map_or(0, |i| i.armor);
+        let pills = count_inventory_item(self.game.sim.world(), player, "foundation_pill")
+            + count_inventory_item(self.game.sim.world(), player, "qi_gathering_pill");
+        let trib_ready = ((hp_cur * 55 / hp_max) + (qi_cap_pct as i32 * 30 / 100) + armor.min(10) + (pills as i32 * 5).min(15)).clamp(5, 100);
+
+        // Carried method manuals / scriptures.
+        let mut manuals = Vec::new();
+        if let Some(inv) = self.game.sim.inventory(player) {
+            for it in &inv.carried {
+                if it.category == ItemCategory::Manual {
+                    manuals.push(json!({
+                        "sid": it.id.0,
+                        "name": it.display_name,
+                        "def_id": item_def_id(self, it.entity),
+                    }));
+                }
+            }
+        }
+
+        // Ti Xiu & Pure Soul status + unlocked catalyst counts.
+        let now_tick = self.game.sim.world().resource::<sim_core::systems::GameTime>().ticks;
+        let ap = self.game.sim.ascension_paths();
+        let temper_cd = ap.tixiu.last_temper_tick.saturating_add(80).saturating_sub(now_tick);
+        let refine_cd = ap.soul.last_refine_tick.saturating_add(120).saturating_sub(now_tick);
+        let beast_food = ["beast_core", "ginseng_beast_broth", "braised_spirit_carp", "blood_tempering_pill", "spirit_carp", "lingzhi", "meat_bun"]
+            .iter()
+            .map(|id| count_inventory_item(self.game.sim.world(), player, id))
+            .sum::<u32>();
+        let bath_cats = ["yao_blood_tub_essence", "blood_tempering_pill", "beast_core"]
+            .iter()
+            .map(|id| count_inventory_item(self.game.sim.world(), player, id))
+            .sum::<u32>();
+        let soul_cats = ["soul_cleansing_incense", "spirit_stone"]
+            .iter()
+            .map(|id| count_inventory_item(self.game.sim.world(), player, id))
+            .sum::<u32>();
+        let soul_req = soul_tier_required_exp(ap.soul.soul_tier);
+
+        let techniques: Vec<Value> = cv
+            .as_ref()
+            .map(|c| {
+                c.techniques
+                    .iter()
+                    .map(|t| {
+                        json!({
+                            "slot": t.slot,
+                            "name": t.name,
+                            "qi_cost": t.qi_cost,
+                            "mastery": t.mastery_label,
+                            "exp": t.exp,
+                            "next_exp": t.next_exp,
+                            "description": t.description,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        json!({
+            "ok": true,
+            "stage_label": cv.as_ref().map_or("Mortal".to_string(), |c| c.stage_label.clone()),
+            "realm": cv.as_ref().map_or("mortal".to_string(), |c| c.realm.clone()),
+            "qi": cv.as_ref().map_or(0, |c| c.qi),
+            "max_qi": cv.as_ref().map_or(0, |c| c.max_qi),
+            "progress": cv.as_ref().map_or(0, |c| c.progress),
+            "progress_required": cv.as_ref().map_or(1, |c| c.progress_required.max(1)),
+            "method": cv.as_ref().and_then(|c| c.method.clone()).unwrap_or_else(|| "None".to_string()),
+            "element": cv.as_ref().and_then(|c| c.element.clone()).unwrap_or_default(),
+            "breakthrough_chance": cv.as_ref().and_then(|c| c.breakthrough_chance).unwrap_or(0),
+            "can_breakthrough": cv.as_ref().is_some_and(|c| c.breakthrough_chance.is_some()),
+            "spirit_root": prof.as_ref().and_then(|p| p.spirit_root.as_ref().map(|(n, pct)| format!("{n} ({pct}%)"))).unwrap_or_else(|| "Unknown".to_string()),
+            "golden_core": prof.as_ref().and_then(|p| p.golden_core.clone()).unwrap_or_default(),
+            "physiques": prof.as_ref().map(|p| p.physiques.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>()).unwrap_or_default(),
+            "qi_capacity_pct": qi_cap_pct,
+            "tribulation_readiness": trib_ready,
+            "meridians": meridians,
+            "manuals": manuals,
+            "techniques": techniques,
+            "tixiu": {
+                "realm": ap.tixiu.realm.label(),
+                "tier": ap.tixiu.realm.tier(),
+                "crucible": ap.tixiu.crucible_progress,
+                "required": ap.tixiu.realm.required_crucible(),
+                "vitality": ap.tixiu.blood_vitality,
+                "max_vitality": ap.tixiu.max_blood_vitality,
+                "shackles": ap.tixiu.shackles_worn,
+                "temper_cd": if ap.tixiu.last_temper_tick > 0 { temper_cd } else { 0 },
+                "food_count": beast_food,
+                "bath_count": bath_cats,
+            },
+            "soul": {
+                "tier": ap.soul.soul_tier,
+                "exp": ap.soul.soul_exp,
+                "required": soul_req,
+                "force": ap.soul.soul_force,
+                "max_force": ap.soul.max_soul_force,
+                "refine_cd": if ap.soul.last_refine_tick > 0 { refine_cd } else { 0 },
+                "catalyst_count": soul_cats,
+            },
+            "hp": hp_cur,
+            "max_hp": hp_max,
+        })
+        .to_string()
+    }
+
+    /// Execute an action from the Cultivation & 14-Meridian Studio.
+    pub fn cultivation_studio_action(&mut self, act: &str, arg_str: &str, arg_i: i32) -> String {
+        let res: Result<String, String> = (|| {
+            match act {
+                "meditate_chunk" => {
+                    let turns = arg_i.clamp(1, 2500) as u32;
+                    let msg = self.game.sim.meditate_chunk(turns)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "breakthrough" => {
+                    self.game.sim.submit(Action::Breakthrough);
+                    self.game.outcome = self.game.sim.advance_until_input();
+                    self.game.revision += 1;
+                    Ok("Attempted realm breakthrough!".to_string())
+                }
+                "use_manual" => {
+                    let sid: u64 = arg_str.parse().map_err(|_| "Invalid manual id.")?;
+                    let e = find_entity_by_sid(self, sid).ok_or("Manual not found.")?;
+                    let dname = self
+                        .game
+                        .sim
+                        .item_view(e)
+                        .map_or_else(|| "scripture".to_string(), |v| v.display_name);
+                    self.game.sim.submit(Action::Use(e));
+                    self.game.outcome = self.game.sim.advance_until_input();
+                    self.game.revision += 1;
+                    Ok(format!("Studied {dname}."))
+                }
+                "ascension_act" => {
+                    let mapped = match arg_str {
+                        "FeastBeastMeat" => AscensionPathAction::FeastBeastMeat,
+                        "BoilingYaoBloodBath" => AscensionPathAction::BoilingYaoBloodBath,
+                        "ToggleWeightedShackles" => AscensionPathAction::ToggleWeightedShackles,
+                        "LavaCrucible" => AscensionPathAction::TemperInHazard(CrucibleHazard::LavaCrucible),
+                        "GlacierAbyss" => AscensionPathAction::TemperInHazard(CrucibleHazard::GlacierAbyss),
+                        "TitanGravity" => AscensionPathAction::TemperInHazard(CrucibleHazard::TitanGravity),
+                        "BreakthroughBodyRealm" => AscensionPathAction::BreakthroughBodyRealm,
+                        "PunchAscensionThunder" => AscensionPathAction::PunchAscensionThunder,
+                        "RefineSoulSense" => AscensionPathAction::RefineSoulSense,
+                        "AstralNightProjection" => AscensionPathAction::AstralNightProjection,
+                        _ => return Err(format!("Unknown ascension action '{arg_str}'.")),
+                    };
+                    let msg = self.game.sim.ascension_path_action(mapped)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "open_custom_arts" => {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::OpenCustomArtMenu);
+                    finalize_open_menu(&self.game, &mut self.ui);
+                    Ok(String::new())
+                }
+                _ => Err(format!("Unknown cultivation action '{act}'.")),
+            }
+        })();
+        self.ui.revision = self.ui.revision.saturating_add(1);
+        match res {
+            Ok(msg) => {
+                if !msg.is_empty() {
+                    push_toast(self, msg.clone(), "info");
+                }
+                json!({ "ok": true, "message": msg }).to_string()
+            }
+            Err(err) => {
+                push_toast(self, err.clone(), "warn");
+                json!({ "ok": false, "message": err }).to_string()
+            }
+        }
+    }
+
+    /// Drain queued Breakthrough/Sect Induction scene popups, toast notices, and floating map labels.
+    pub fn drain_ui_notifications_json(&mut self) -> String {
+        let (scene, toasts, floating) = self
+            .game
+            .sim
+            .world_mut()
+            .resource_mut::<ScenePopupQueue>()
+            .drain_all();
+        json!({
+            "scene": scene,
+            "toasts": toasts,
+            "floating": floating,
+        })
+        .to_string()
+    }
+}

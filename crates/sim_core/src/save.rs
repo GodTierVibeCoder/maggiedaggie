@@ -350,6 +350,20 @@ pub enum ReplayCommand {
     SetTutorialSafePractice(bool),
     ContinueTutorialToSandbox,
     TutorialUiMilestone(String),
+    ToggleItemLock(u64),
+    StoreItemInContainer {
+        item: u64,
+        container: Option<u64>,
+    },
+    AutoSortContainers,
+    AppraiseItem(u64),
+    FishAtWater(GridPos),
+    MeditateChunk(u32),
+    SectEntranceTrial {
+        faction: String,
+        peak: crate::sect_politics::SectPeak,
+        sweeper_tribute: bool,
+    },
 }
 
 /// World seed + every command submitted since generation.
@@ -1391,6 +1405,31 @@ impl Simulation {
                 }
                 ReplayCommand::TutorialUiMilestone(tag) => {
                     sim.tutorial_ui_milestone_inner(tag, false);
+                }
+                ReplayCommand::ToggleItemLock(item_sid) => {
+                    let _ = sim.toggle_item_lock_inner(*item_sid, false);
+                }
+                ReplayCommand::StoreItemInContainer { item, container } => {
+                    let _ = sim.toggle_store_in_container_inner(*item, *container, false);
+                }
+                ReplayCommand::AutoSortContainers => {
+                    let _ = sim.auto_sort_containers_inner(false);
+                }
+                ReplayCommand::AppraiseItem(item_sid) => {
+                    let _ = sim.appraise_item_inner(*item_sid, false);
+                }
+                ReplayCommand::FishAtWater(pos) => {
+                    let _ = sim.fish_at_water_inner(*pos, false);
+                }
+                ReplayCommand::MeditateChunk(steps) => {
+                    let _ = sim.meditate_chunk_inner(*steps, false);
+                }
+                ReplayCommand::SectEntranceTrial {
+                    faction,
+                    peak,
+                    sweeper_tribute,
+                } => {
+                    let _ = sim.attempt_sect_entrance_trial_inner(faction, *peak, *sweeper_tribute, false);
                 }
             }
         }

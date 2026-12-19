@@ -131,6 +131,21 @@ fn v3_4_five_sect_scenarios_and_four_stream_quests_and_rep_tiers_work() {
     )
     .unwrap();
     assert_eq!(mole.sect_politics().covert_handler_faction.as_deref(), Some("black_wind_bandits"));
+    // V0.5.12: Mortal Outer Disciple cannot break away instantly on Turn 1.
+    assert!(mole.sect_politics_act(SectPoliticsAction::DefectBreakaway).is_err());
+    if let Some(mp) = mole.player() {
+        if let Some(mut c) = mole.world_mut().get_mut::<sim_core::components::Cultivation>(mp) {
+            c.realm = "foundation_establishment".to_string();
+        }
+        if let Some(mut w) = mole.world_mut().get_mut::<sim_core::components::Wallet>(mp) {
+            w.copper = w.copper.max(200);
+        }
+    }
+    mole.world_mut().resource_mut::<sim_core::sect_politics::SectPoliticsState>().rank = SectRank::InnerDisciple;
+    // Also cannot erect a Breakaway Sect inside an existing Sect HQ; step onto unclaimed ground first.
+    mole.world_mut().resource_mut::<sim_core::world_sim::WorldState>().overworld_pos = Some((0, 0));
+    mole.world_mut().resource_mut::<sim_core::world_sim::WorldState>().current_site = 0;
+    mole.world_mut().resource_mut::<sim_core::world_sim::WorldState>().sites.clear();
     mole.sect_politics_act(SectPoliticsAction::DefectBreakaway).unwrap();
     assert!(mole.sect_politics().expelled_from.contains("azure_cloud_sect"));
     assert_eq!(mole.sect_politics().rank, SectRank::Patriarch);

@@ -48,19 +48,53 @@ fn v3_6_rootless_body_tempering_all_9_realms_shackles_incineration_and_thunder_p
     assert!(!sim.ascension_paths().tixiu.shackles_worn);
     assert!(sim.ascension_paths().tixiu.unlatched_burst_turns > 0);
 
-    // Climb Realms 1 -> 8 via beast feasts, boiling Yao-blood baths, and Lava/Glacier/Gravity crucibles.
+    // V0.5.12: Raw Feast / Blood Bath without catalysts must be rejected!
+    if let Some(mut inv) = sim.world_mut().get_mut::<sim_core::components::Inventory>(p) {
+        inv.items.clear();
+    }
+    assert!(sim.ascension_path_action(AscensionPathAction::FeastBeastMeat).is_err());
+    assert!(sim.ascension_path_action(AscensionPathAction::BoilingYaoBloodBath).is_err());
+
+    // Climb Realms 1 -> 8 via real catalysts, rest/cooldowns, and Marrow-Fire trials.
     assert!(!tixiu_incinerates_poison_and_possession(sim.world(), p));
+    let give_item = |s: &mut Simulation, id: &str| {
+        let pos = s.player_pos().unwrap();
+        let e = s.spawn_item(id, pos).unwrap();
+        s.world_mut().entity_mut(e).remove::<sim_core::grid::GridPos>();
+        s.world_mut().get_mut::<sim_core::components::Inventory>(p).unwrap().items.push(e);
+    };
     for step in 0..8 {
-        sim.ascension_path_action(AscensionPathAction::FeastBeastMeat).unwrap();
-        sim.ascension_path_action(AscensionPathAction::BoilingYaoBloodBath).unwrap();
         let haz = match step % 3 {
             0 => CrucibleHazard::LavaCrucible,
             1 => CrucibleHazard::GlacierAbyss,
             _ => CrucibleHazard::TitanGravity,
         };
-        sim.ascension_path_action(AscensionPathAction::TemperInHazard(haz)).unwrap();
-        sim.ascension_path_action(AscensionPathAction::FeastBeastMeat).unwrap();
-        sim.ascension_path_action(AscensionPathAction::TemperInHazard(haz)).unwrap();
+        let mut guard = 0;
+        while sim.ascension_paths().tixiu.crucible_progress
+            < sim.ascension_paths().tixiu.realm.required_crucible()
+        {
+            guard += 1;
+            assert!(guard < 250, "too many tempering cycles at step {step}");
+            // Heal between intense crucible sessions & let cooldown elapse.
+            if let Some(mut h) = sim.world_mut().get_mut::<Health>(p) {
+                h.current = h.max;
+            }
+            sim.world_mut().resource_mut::<sim_core::systems::GameTime>().ticks += 100;
+            give_item(&mut sim, "beast_core");
+            sim.ascension_path_action(AscensionPathAction::FeastBeastMeat).unwrap();
+            give_item(&mut sim, "yao_blood_tub_essence");
+            sim.ascension_path_action(AscensionPathAction::BoilingYaoBloodBath).unwrap();
+            if let Some(mut h) = sim.world_mut().get_mut::<Health>(p) {
+                h.current = h.max;
+            }
+            sim.ascension_path_action(AscensionPathAction::TemperInHazard(haz)).unwrap();
+        }
+        if let Some(mut h) = sim.world_mut().get_mut::<Health>(p) {
+            h.current = h.max;
+        }
+        if sim.ascension_paths().tixiu.realm.tier() >= 3 {
+            give_item(&mut sim, "beast_core");
+        }
         sim.ascension_path_action(AscensionPathAction::BreakthroughBodyRealm).unwrap();
     }
     assert_eq!(sim.ascension_paths().tixiu.realm, BodyTemperingRealm::UndyingMartialSaint);
@@ -105,7 +139,20 @@ fn v3_6_pure_soul_sovereign_and_playable_xinmo_mind_sea_and_replay_determinism()
     assert_eq!(sim.player_species(), PlayableSpecies::HeartDemon);
     assert!(!sim.ascension_paths().xinmo.seized_body);
 
-    // 1. Pure Soul Sovereign: refine soul sense, astral project secrets, Illusion Domain, Telekinetic Blades.
+    // 1. Pure Soul Sovereign: refine soul sense (requires EXP + cooldown), astral project secrets, Illusion Domain, Telekinetic Blades.
+    let give_soul_item = |s: &mut Simulation, who: bevy_ecs::prelude::Entity| {
+        let pos = s.player_pos().unwrap();
+        let e = s.spawn_item("spirit_stone", pos).unwrap();
+        s.world_mut().entity_mut(e).remove::<sim_core::grid::GridPos>();
+        s.world_mut().get_mut::<sim_core::components::Inventory>(who).unwrap().items.push(e);
+    };
+    give_soul_item(&mut sim, p);
+    sim.ascension_path_action(AscensionPathAction::RefineSoulSense).unwrap();
+    assert_eq!(sim.ascension_paths().soul.soul_tier, 0, "Single refine should build soul_exp before tier promotion");
+    // Cooldown prevents instant double-refine spam!
+    assert!(sim.ascension_path_action(AscensionPathAction::RefineSoulSense).is_err());
+    sim.world_mut().resource_mut::<sim_core::systems::GameTime>().ticks += 150;
+    give_soul_item(&mut sim, p);
     sim.ascension_path_action(AscensionPathAction::RefineSoulSense).unwrap();
     sim.ascension_path_action(AscensionPathAction::AstralNightProjection).unwrap();
     sim.ascension_path_action(AscensionPathAction::CastIllusionDomain).unwrap();
