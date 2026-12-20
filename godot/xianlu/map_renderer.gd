@@ -10,7 +10,10 @@ var playing := false
 var show_health_bars := true
 var show_tile_grid := false
 var show_combat_flash := true
+var npc_role_label_mode := 1  # 0=Hover/Look only, 1=Nearby (<=7 tiles)+Alt, 2=Always
+var hovered_tile := Vector2i(-999, -999)
 var zoom_idx := 2
+var _role_badge_cache := {}
 
 var camera: Camera2D
 var shader_mat: ShaderMaterial
@@ -34,6 +37,7 @@ var entities: Array[Dictionary] = []
 var entity_textures: Array[Texture2D] = []
 var overlays: Array[Dictionary] = []
 var cursor_dict := {}
+var targeting_dict := {}
 var tutorial_target := {}
 var pending_tap_tile := {}
 var long_press_preview := {}
@@ -109,7 +113,7 @@ func _process(delta: float) -> void:
 		sprites_layer.queue_redraw()
 		return
 	_idle_accum += delta
-	if bool(tutorial_target.get("active", false)) or bool(pending_tap_tile.get("active", false)) or bool(long_press_preview.get("active", false)):
+	if bool(tutorial_target.get("active", false)) or bool(pending_tap_tile.get("active", false)) or bool(long_press_preview.get("active", false)) or bool(targeting_dict.get("active", false)):
 		_pulse_accum += delta
 		if _pulse_accum >= 0.05:
 			_pulse_accum = 0.0
@@ -201,6 +205,8 @@ func update_biome_textures(biome: String) -> void:
 		13: "ow_river", 14: "ow_deep_water", 15: "ow_hills",
 		16: "ow_high_peaks", 17: "ow_snow_peaks", 18: "ow_spirit_valley",
 		19: "ow_road",
+		28: "ow_desert_dunes", 29: "ow_frozen_tundra", 30: "ow_badlands_ash",
+		31: "ow_miasma_jungle", 32: "ow_coastal_sand",
 	}
 	for code in ow_keys:
 		ow_terrain_textures[code] = _load_index_sprite(ow_keys[code])
@@ -260,6 +266,7 @@ func update_world_data() -> void:
 
 func update_cursor_and_redraw(sim_changed: bool) -> void:
 	cursor_dict = sim.cursor()
+	targeting_dict = sim.targeting_overlay()
 	if sim_changed:
 		terrain_layer.queue_redraw()
 		sprites_layer.queue_redraw()
@@ -335,7 +342,7 @@ func _draw_terrain_fallback(canvas: CanvasItem) -> void:
 			var code := tiles[i]
 			if code == 0:
 				continue
-			if code >= 10 and code <= 19 and ow_terrain_textures.has(code) and ow_terrain_textures[code] != null:
+			if ((code >= 10 and code <= 19) or (code >= 28 and code <= 32)) and ow_terrain_textures.has(code) and ow_terrain_textures[code] != null:
 				continue
 			if code >= 20 and code <= 27 and arch_tile_textures.has(code) and arch_tile_textures[code] != null:
 				continue
@@ -389,7 +396,7 @@ func _draw_sprites(canvas: CanvasItem) -> void:
 			var seen := visible_cells[i] == 1
 			var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
 			var mod := Color.WHITE if seen else fog_mod
-			if code >= 10 and code <= 19:
+			if (code >= 10 and code <= 19) or (code >= 28 and code <= 32):
 				var otex: Texture2D = ow_terrain_textures.get(code)
 				if otex != null:
 					canvas.draw_texture_rect(otex, rect, false, mod)
@@ -582,6 +589,110 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 			var pcol := Color(1.0, 0.36, 0.34, alpha) if not bool(v.hostile) else Color(1.0, 0.88, 0.42, alpha)
 			canvas.draw_string(font, Vector2(vx + TILE * 0.3, vy + 10.0 - rise), "-%d" % dmg, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, pcol)
 
+	# Phase 1B: Overhead pixel-art NPC profession badges & readable role pills
+	if camera.zoom.x >= 0.58:
+		var alt_held := Input.is_key_pressed(KEY_ALT)
+		var tut_active := bool(tutorial_target.get("active", false))
+		var tut_pos := Vector2i(int(tutorial_target.get("x", -999)), int(tutorial_target.get("y", -999)))
+		var drawn_pills: Array[Rect2] = []
+		for e in entities:
+			var rbadge := str(e.get("role_badge", ""))
+			if rbadge == "" or bool(e.get("dead", false)):
+				continue
+			var rx_i := int(e.x)
+			var ry_i := int(e.y)
+			if rx_i < b.position.x or rx_i >= b.end.x or ry_i < b.position.y or ry_i >= b.end.y:
+				continue
+			var btex := _get_role_badge_tex(rbadge)
+			if btex != null:
+				canvas.draw_texture_rect(btex, Rect2(float(rx_i * TILE + TILE - 17), float(ry_i * TILE + 1), 16.0, 16.0), false)
+			var rtitle := str(e.get("role_title", ""))
+			if rtitle == "" or (tut_active and Vector2i(rx_i, ry_i) == tut_pos):
+				continue
+			var dist := maxi(absi(rx_i - _player_tile_pos.x), absi(ry_i - _player_tile_pos.y))
+			var is_hov := Vector2i(rx_i, ry_i) == hovered_tile
+			var is_cur := cursor_dict.has("x") and Vector2i(int(cursor_dict.x), int(cursor_dict.y)) == Vector2i(rx_i, ry_i)
+			var show_lbl := (
+				npc_role_label_mode == 2
+				or (npc_role_label_mode == 1 and dist <= 7 and rbadge != "stall")
+				or alt_held
+				or is_hov
+				or is_cur
+			)
+			if show_lbl and camera.zoom.x >= 0.65:
+				var show_full := is_hov or is_cur or alt_held
+				var disp_lbl := rtitle if show_full else rtitle.split("·")[0].strip_edges()
+				var border_c := _role_badge_color(rbadge)
+				var tsz := font.get_string_size(disp_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+				var bw := tsz.x + 10.0
+				var bx := float(rx_i * TILE) + float(TILE) * 0.5 - bw * 0.5
+				var by := float(ry_i * TILE) - 16.0
+				var pill_rect := Rect2(bx, by, bw, 15.0)
+				for _stagger in 2:
+					var collides := false
+					for prev_r in drawn_pills:
+						if pill_rect.intersects(prev_r.grow(1.0)):
+							collides = true
+							break
+					if not collides:
+						break
+					by -= 16.0
+					pill_rect.position.y = by
+				drawn_pills.append(pill_rect)
+				canvas.draw_rect(pill_rect, Color(0.04, 0.07, 0.11, 0.90), true)
+				canvas.draw_rect(pill_rect, Color(border_c.r, border_c.g, border_c.b, 0.88), false, 1.0)
+				canvas.draw_string(font, Vector2(bx + 5.0, by + 11.0), disp_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, border_c)
+
+	if bool(targeting_dict.get("active", false)):
+		var teff := str(targeting_dict.get("effect", "bolt"))
+		var trange := int(targeting_dict.get("range", 1))
+		var tlabel := str(targeting_dict.get("label", ""))
+		var base_c := Color(0.36, 0.86, 0.98, 1.0)
+		match teff:
+			"strike": base_c = Color(1.0, 0.72, 0.28, 1.0)
+			"leap": base_c = Color(0.38, 0.94, 0.68, 1.0)
+			"throw": base_c = Color(0.96, 0.78, 0.38, 1.0)
+		var pulse_t := 0.5 + 0.5 * sin(float(now_ms) * 0.008)
+		var tcells: PackedInt32Array = targeting_dict.get("cells", PackedInt32Array())
+		var cell_set := {}
+		var c_idx := 0
+		while c_idx + 1 < tcells.size():
+			var cx := int(tcells[c_idx])
+			var cy := int(tcells[c_idx + 1])
+			cell_set[Vector2i(cx, cy)] = true
+			c_idx += 2
+		var fill_c := Color(base_c.r, base_c.g, base_c.b, 0.14 + 0.08 * pulse_t)
+		var edge_c := Color(base_c.r, base_c.g, base_c.b, 0.78)
+		for cp in cell_set.keys():
+			var cr := Rect2(cp.x * TILE, cp.y * TILE, TILE, TILE)
+			canvas.draw_rect(cr, fill_c, true)
+			# Draw crisp outer perimeter border lines only on reachable ring edges
+			if not cell_set.has(Vector2i(cp.x, cp.y - 1)):
+				canvas.draw_line(cr.position, cr.position + Vector2(TILE, 0), edge_c, 2.0)
+			if not cell_set.has(Vector2i(cp.x, cp.y + 1)):
+				canvas.draw_line(cr.position + Vector2(0, TILE), cr.position + Vector2(TILE, TILE), edge_c, 2.0)
+			if not cell_set.has(Vector2i(cp.x - 1, cp.y)):
+				canvas.draw_line(cr.position, cr.position + Vector2(0, TILE), edge_c, 2.0)
+			if not cell_set.has(Vector2i(cp.x + 1, cp.y)):
+				canvas.draw_line(cr.position + Vector2(TILE, 0), cr.position + Vector2(TILE, TILE), edge_c, 2.0)
+		var tline: PackedInt32Array = targeting_dict.get("line", PackedInt32Array())
+		var l_idx := 0
+		var line_c := Color(base_c.r, base_c.g, base_c.b, 0.34)
+		while l_idx + 1 < tline.size():
+			var lx := int(tline[l_idx])
+			var ly := int(tline[l_idx + 1])
+			canvas.draw_rect(Rect2(lx * TILE + 6, ly * TILE + 6, TILE - 12, TILE - 12), line_c, true)
+			l_idx += 2
+		if cursor_dict.has("x") and tlabel != "":
+			var pill_txt := "%s · Range %d" % [tlabel, trange]
+			var tsz := font.get_string_size(pill_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			var bw := tsz.x + 12.0
+			var bx := (float(int(cursor_dict.x)) + 0.5) * TILE - bw * 0.5
+			var by := float(int(cursor_dict.y)) * TILE - 20.0
+			canvas.draw_rect(Rect2(bx, by, bw, 17.0), Color(0.05, 0.08, 0.12, 0.92), true)
+			canvas.draw_rect(Rect2(bx, by, bw, 17.0), edge_c, false, 1.5)
+			canvas.draw_string(font, Vector2(bx + 6.0, by + 13.0), pill_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, base_c)
+
 	if cursor_dict.has("x"):
 		var crect := Rect2(int(cursor_dict.x) * TILE, int(cursor_dict.y) * TILE, TILE, TILE)
 		var col: Color = theme.slot_color(int(cursor_dict.slot))
@@ -643,32 +754,174 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 	for ft in floating_texts:
 		var born := int(ft.get("born_ms", now_ms))
 		var age := float(now_ms - born)
-		if age > 1100.0:
-			continue
-		var frac := clampf(age / 1100.0, 0.0, 1.0)
-		var fx := float(int(ft.get("x", 0)) * TILE) + float(TILE) * 0.2
-		var fy := float(int(ft.get("y", 0)) * TILE) - 6.0 - frac * 34.0
 		var kind := str(ft.get("kind", "loot"))
+		var max_age := 1450.0 if kind == "persona" else 1150.0
+		if age > max_age:
+			continue
+		var frac := clampf(age / max_age, 0.0, 1.0)
+		var fx := float(int(ft.get("x", 0)) * TILE) + float(TILE) * 0.2
+		var fy := float(int(ft.get("y", 0)) * TILE) - float(int(ft.get("stack", 0)) * 15) - (8.0 + frac * 22.0 if kind == "persona" else 6.0 + frac * 34.0)
 		var col := Color(0.98, 0.86, 0.42)
+		var fsize := 13
 		if kind == "dmg":
 			col = Color(0.98, 0.42, 0.36)
 		elif kind == "heal":
 			col = Color(0.45, 0.96, 0.58)
 		elif kind == "qi":
 			col = Color(0.40, 0.88, 0.98)
-		col.a = 1.0 - frac * frac
-		canvas.draw_string(font, Vector2(fx, fy), str(ft.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+		elif kind == "persona":
+			col = Color(0.93, 0.87, 0.58)
+			fsize = 12
+		elif kind == "weiya":
+			col = Color(0.84, 0.68, 0.98)
+		elif kind == "pierce":
+			col = Color(1.0, 0.56, 0.32)
+			fsize = 14
+		var alpha := (1.0 - frac * frac) * (0.90 if kind == "persona" else 1.0)
+		col.a = alpha
+		var txt := str(ft.get("text", ""))
+		canvas.draw_string(font, Vector2(fx + 1.0, fy + 1.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.03, 0.04, 0.06, alpha * 0.85))
+		canvas.draw_string(font, Vector2(fx, fy), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, col)
 		alive_ft.append(ft)
 	floating_texts = alive_ft
 
 
 func push_floating_text(tx: int, ty: int, text: String, kind: String) -> void:
+	var now_t := Time.get_ticks_msec()
+	var stack := 0
+	for ft in floating_texts:
+		if int(ft.get("x", -999)) == tx and int(ft.get("y", -999)) == ty and (now_t - int(ft.get("born_ms", 0))) < 550:
+			stack += 1
 	floating_texts.append({
 		"x": tx,
 		"y": ty,
 		"text": text,
 		"kind": kind,
-		"born_ms": Time.get_ticks_msec(),
+		"stack": stack,
+		"born_ms": now_t,
 	})
 	if overlay_layer != null:
 		overlay_layer.queue_redraw()
+
+
+func _role_badge_color(role_key: String) -> Color:
+	match role_key:
+		"merchant": return Color.html("#f5cf64")
+		"herbalist": return Color.html("#6de09a")
+		"blacksmith": return Color.html("#e8a45c")
+		"broker": return Color.html("#c48cf7")
+		"monk": return Color.html("#f4c258")
+		"beggar": return Color.html("#8ec787")
+		"innkeeper": return Color.html("#eba267")
+		"physician": return Color.html("#6ee6d4")
+		"mentor": return Color.html("#f2da8c")
+		"recruiter": return Color.html("#58e6d2")
+		"imperial": return Color.html("#f5d784")
+		"nemesis": return Color.html("#ff5a6e")
+		"stall": return Color.html("#e0aa60")
+		_: return Color.html("#cbd8e0")
+
+
+func _get_role_badge_tex(role_key: String) -> Texture2D:
+	if _role_badge_cache.has(role_key):
+		return _role_badge_cache[role_key] as Texture2D
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var accent := _role_badge_color(role_key)
+	var bg := Color(0.05, 0.08, 0.12, 0.94)
+	for y in 16:
+		for x in 16:
+			var edge := (x == 0 or x == 15 or y == 0 or y == 15)
+			var corner := (x == 0 or x == 15) and (y == 0 or y == 15)
+			if corner:
+				continue
+			img.set_pixel(x, y, accent if edge else bg)
+	var set_px := func(px: int, py: int, col: Color) -> void:
+		if px >= 1 and px <= 14 and py >= 1 and py <= 14:
+			img.set_pixel(px, py, col)
+	var fill := func(x0: int, y0: int, x1: int, y1: int, col: Color) -> void:
+		for py in range(y0, y1 + 1):
+			for px in range(x0, x1 + 1):
+				set_px.call(px, py, col)
+	match role_key:
+		"merchant":
+			# Ancient square-hole coin
+			fill.call(4, 3, 11, 12, accent)
+			fill.call(3, 4, 12, 11, accent)
+			fill.call(6, 6, 9, 9, bg)
+			fill.call(5, 4, 10, 4, Color.html("#fff3b8"))
+		"herbalist":
+			# 3-leaf medicinal sprig
+			fill.call(7, 8, 8, 12, accent)
+			fill.call(6, 3, 9, 7, accent)
+			fill.call(3, 6, 6, 8, accent)
+			fill.call(9, 6, 12, 8, accent)
+			set_px.call(7, 4, Color.html("#d8ffe6"))
+		"blacksmith":
+			# Anvil silhouette
+			fill.call(3, 5, 12, 7, Color.html("#cfd9e0"))
+			fill.call(5, 8, 10, 10, accent)
+			fill.call(3, 11, 12, 12, Color.html("#8c9aa6"))
+		"broker":
+			# Veiled violet lantern
+			fill.call(6, 3, 9, 3, Color.html("#f2da8c"))
+			fill.call(4, 4, 11, 10, accent)
+			fill.call(6, 6, 9, 8, Color.html("#f4ddff"))
+			fill.call(6, 11, 9, 12, Color.html("#f2da8c"))
+		"monk":
+			# Golden prayer-bead ring / temple bell dot
+			fill.call(5, 3, 10, 4, accent)
+			fill.call(4, 5, 11, 10, accent)
+			fill.call(6, 6, 9, 9, bg)
+			fill.call(7, 7, 8, 8, Color.html("#fff0b5"))
+			fill.call(6, 11, 9, 12, Color.html("#e0645a"))
+		"beggar":
+			# Bamboo bowl & red wine gourd knot
+			fill.call(3, 8, 12, 11, accent)
+			fill.call(4, 12, 11, 12, Color.html("#578852"))
+			fill.call(6, 4, 9, 7, Color.html("#e0645a"))
+			fill.call(7, 3, 8, 3, Color.html("#f2c85b"))
+		"innkeeper":
+			# Clay wine jar with red seal
+			fill.call(5, 6, 10, 12, accent)
+			fill.call(6, 4, 9, 5, Color.html("#e0645a"))
+			fill.call(7, 8, 8, 10, Color.html("#fff3d4"))
+		"physician":
+			# Jade celadon cross / vial
+			fill.call(7, 3, 8, 12, accent)
+			fill.call(3, 7, 12, 8, accent)
+			set_px.call(7, 7, Color.html("#f2ffe8"))
+			set_px.call(8, 8, Color.html("#f2ffe8"))
+		"mentor":
+			# Golden exclamation scroll
+			fill.call(7, 3, 8, 8, accent)
+			fill.call(7, 10, 8, 12, accent)
+		"recruiter":
+			# Jade mountain gate crest
+			fill.call(3, 5, 12, 6, accent)
+			fill.call(5, 3, 10, 4, accent)
+			fill.call(4, 7, 5, 12, Color.html("#f2da8c"))
+			fill.call(10, 7, 11, 12, Color.html("#f2da8c"))
+		"imperial":
+			# Crown / dragon seal
+			fill.call(3, 10, 12, 12, accent)
+			fill.call(4, 6, 11, 9, accent)
+			fill.call(3, 4, 4, 6, Color.html("#fff3b8"))
+			fill.call(7, 3, 8, 6, Color.html("#fff3b8"))
+			fill.call(11, 4, 12, 6, Color.html("#fff3b8"))
+		"nemesis":
+			# Crimson skull
+			fill.call(4, 3, 11, 9, accent)
+			fill.call(5, 10, 10, 12, accent)
+			fill.call(5, 6, 6, 7, bg)
+			fill.call(9, 6, 10, 7, bg)
+		"stall":
+			# Striped market awning + counter
+			for x in range(3, 13):
+				fill.call(x, 3, x, 6, accent if (x % 2 == 0) else Color.html("#fff0cf"))
+			fill.call(4, 7, 4, 12, Color.html("#a67c52"))
+			fill.call(11, 7, 11, 12, Color.html("#a67c52"))
+			fill.call(3, 9, 12, 11, Color.html("#c49058"))
+	var tex := ImageTexture.create_from_image(img)
+	_role_badge_cache[role_key] = tex
+	return tex

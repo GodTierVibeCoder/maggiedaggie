@@ -61,6 +61,11 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
                 ui.info = vec!["They have nothing to buy or sell right now.".to_string()];
                 return;
             };
+            ui.pending_trade_open = game
+                .sim
+                .world()
+                .get::<sim_core::components::StableId>(merchant)
+                .map(|s| (s.0, "shop".to_string()));
             let mut entries = vec![
                 MenuItem::new(
                     format!(
@@ -247,6 +252,23 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
         MenuCommand::OpenAuction => match game.sim.open_auction() {
             Ok(banner) => {
                 game.revision += 1;
+                let broker_sid = game.sim.player_pos().and_then(|ppos| {
+                    game.sim
+                        .world()
+                        .iter_entities()
+                        .filter_map(|er| {
+                            let k = er.get::<sim_core::components::CreatureKind>()?;
+                            let pos = er.get::<sim_core::GridPos>()?;
+                            let sid = er.get::<sim_core::components::StableId>()?.0;
+                            (k.0 == "shadow_broker"
+                                && er.get::<sim_core::components::Dead>().is_none()
+                                && er.get::<sim_core::components::HostileAi>().is_none())
+                            .then_some((pos.chebyshev(ppos), sid))
+                        })
+                        .min_by_key(|(d, _)| *d)
+                        .map(|(_, sid)| sid)
+                }).unwrap_or(0);
+                ui.pending_trade_open = Some((broker_sid, "auction".to_string()));
                 show_auction_menu(game, ui, Some(banner));
             }
             Err(e) => ui.info = vec![e],
@@ -666,6 +688,13 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
             }
             Err(e) => ui.info = vec![e],
         },
+        MenuCommand::CycleAuraStance => {
+            if let Some(p) = game.sim.player() {
+                let next = sim_core::weiya::aura_stance_of(game.sim.world(), p).cycle_next();
+                sim_core::weiya::set_aura_stance(game.sim.world_mut(), p, next);
+                game.revision += 1;
+            }
+        }
         MenuCommand::UnmaskHorrify => match game.sim.unmask_horrify() {
             Ok(msg) => {
                 game.revision += 1;

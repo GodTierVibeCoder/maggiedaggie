@@ -205,6 +205,29 @@ impl Simulation {
                         "Overheated Cauldron overdrive blast",
                     );
                     adjust_sanity(self.world_mut(), player, -28, "cauldron explosion");
+                    // Environmental Cataclysm blast (pierces even 3+ realm Weiya!).
+                    let blast_victims: Vec<(bevy_ecs::entity::Entity, crate::grid::GridPos, i32)> = {
+                        let mut q = self
+                            .world_mut()
+                            .query_filtered::<(bevy_ecs::entity::Entity, &crate::grid::GridPos, &Health), bevy_ecs::query::Without<crate::components::Dead>>();
+                        q.iter(self.world())
+                            .filter(|(e, gp, _)| *e != player && gp.chebyshev(ppos) <= 3)
+                            .map(|(e, gp, h)| (e, *gp, h.max))
+                            .collect()
+                    };
+                    for (ve, vpos, vmax) in blast_victims {
+                        let b_dmg = (140 + vmax / 5).max(140);
+                        if let Some(mut q) = self.world_mut().get_resource_mut::<crate::scene_popups::ScenePopupQueue>() {
+                            q.push_floating(vpos, format!("-{b_dmg} (Cauldron Blast!)"), "pierce");
+                        }
+                        self.world_mut()
+                            .resource_mut::<crate::events::EventQueue>()
+                            .push(crate::events::SimEvent::Damage {
+                                target: ve,
+                                source: None,
+                                amount: b_dmg,
+                            });
+                    }
                     let slag = self.spawn_item("hallucinogenic_pill_slag", ppos).map_err(|e| format!("{e}"))?;
                     self.world_mut().entity_mut(slag).remove::<crate::grid::GridPos>();
                     if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {

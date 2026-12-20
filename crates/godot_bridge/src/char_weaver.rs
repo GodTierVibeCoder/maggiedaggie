@@ -117,12 +117,26 @@ fn spec_from_dict(spec: &Dictionary) -> CharacterSpec {
                 spirit_root: spirit_root_m,
                 obsessive: dict_bool(&item, "obsessive", false),
                 placement: sim_core::FamilyStartPlacement::from_id(&dict_str(&item, "placement")),
+                tier: sim_core::FamilyMemberTier::from_id(&dict_str(&item, "tier")),
             });
         }
     }
 
+    let boons: Vec<String> = dict_str(spec, "boons")
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    let flaws: Vec<String> = dict_str(spec, "flaws")
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+
     let tut_ch = dict_i64(spec, "tutorial_chapter", 0);
-    let tutorial_chapter = (1..=6).contains(&tut_ch).then_some(tut_ch as u8);
+    let tutorial_chapter = (1..=12).contains(&tut_ch).then_some(tut_ch as u8);
     let tutorial_safe_practice = spec.get("tutorial_safe_practice").and_then(|v| v.try_to::<bool>().ok());
     CharacterSpec {
         name: (!name_s.trim().is_empty()).then(|| name_s.trim().to_string()),
@@ -143,6 +157,43 @@ fn spec_from_dict(spec: &Dictionary) -> CharacterSpec {
         tutorial_safe_practice,
         clan_name,
         custom_family,
+        boons,
+        flaws,
+    }
+}
+
+fn parse_element(s: &str) -> sim_core::content::Element {
+    use sim_core::content::Element;
+    match s.trim().to_ascii_lowercase().as_str() {
+        "fire" => Element::Fire,
+        "earth" => Element::Earth,
+        "metal" => Element::Metal,
+        "water" => Element::Water,
+        _ => Element::Wood,
+    }
+}
+
+fn parse_custom_sects(spec: &Dictionary) -> Vec<sim_core::world_history::CustomSectSpec> {
+    let mut out = Vec::new();
+    if let Some(arr) = spec.get("custom_sects").and_then(|v| v.try_to::<Array<Dictionary>>().ok()) {
+        for item in arr.iter_shared().take(8) {
+            out.push(sim_core::world_history::CustomSectSpec {
+                name: dict_str(&item, "name"),
+                tradition: sim_core::world_history::CustomSectTradition::from_id(&dict_str(&item, "tradition")),
+                element: parse_element(&dict_str(&item, "element")),
+                emergence_year: dict_i64(&item, "emergence_year", 0).clamp(0, 1000) as u32,
+                fate_policy: sim_core::world_history::CustomSectFatePolicy::from_id(&dict_str(&item, "fate_policy")),
+            });
+        }
+    }
+    out
+}
+
+fn parse_world_density(spec: &Dictionary) -> sim_core::worldgen::WorldGenDensity {
+    sim_core::worldgen::WorldGenDensity {
+        settlement_pct: dict_i64(spec, "settlement_density", 100).clamp(60, 220) as u16,
+        liveliness_pct: dict_i64(spec, "liveliness_density", 100).clamp(60, 220) as u16,
+        realms_pct: dict_i64(spec, "realms_density", 100).clamp(60, 220) as u16,
     }
 }
 
@@ -162,7 +213,7 @@ impl XianluSim {
         }
         d.set("backgrounds", bgs);
 
-        let mut roots: Vec<_> = reg.spirit_roots.values().filter(|r| r.progress_percent > 0).collect();
+        let mut roots: Vec<_> = reg.spirit_roots.values().collect();
         roots.sort_by_key(|r| (r.progress_percent, r.id.as_str()));
         let mut seen_root_names = std::collections::BTreeSet::new();
         let mut root_arr = Array::new();
@@ -170,11 +221,27 @@ impl XianluSim {
             if !seen_root_names.insert(r.name.as_str()) {
                 continue;
             }
+            let r_cost = if r.progress_percent == 0 {
+                -4
+            } else if r.progress_percent <= 75 {
+                -2
+            } else if r.progress_percent <= 90 {
+                -1
+            } else if r.progress_percent <= 105 {
+                0
+            } else if r.progress_percent <= 135 {
+                3
+            } else if r.progress_percent <= 150 {
+                5
+            } else {
+                7
+            };
             let mut item = Dictionary::new();
             item.set("id", GString::from(r.id.as_str()));
             item.set("name", GString::from(r.name.as_str()));
             item.set("description", GString::from(r.description.as_str()));
             item.set("progress_percent", r.progress_percent as i64);
+            item.set("destiny_cost", r_cost as i64);
             let elems: Vec<&str> = r.elements.iter().map(|e| e.label()).collect();
             item.set("elements", GString::from(elems.join(", ").as_str()));
             root_arr.push(&item);
@@ -204,6 +271,7 @@ impl XianluSim {
             item.set("kind", GString::from(kind_str));
             item.set("badge", GString::from(p.badge.as_str()));
             item.set("description", GString::from(p.description.as_str()));
+            item.set("destiny_cost", sim_core::scenarios::physique_cost(&p.id) as i64);
             phys_arr.push(&item);
         }
         d.set("physiques", phys_arr);
@@ -221,10 +289,76 @@ impl XianluSim {
                 "locked_species",
                 GString::from(if sc.locked_species { sc.species.as_str() } else { "" }),
             );
+            item.set("locked_spirit_root", GString::from(sc.spirit_root.as_deref().unwrap_or("")));
+            let cat = if sc.species != "human" {
+                "weird"
+            } else if matches!(
+                sc.id.as_str(),
+                "sect_outer_disciple"
+                    | "bullied_sweeper_secret_ring"
+                    | "favored_peak_youngest_disciple"
+                    | "demonic_survival_pit_initiate"
+                    | "undercover_rival_sect_mole"
+                    | "jade_capital_censor_clerk"
+                    | "golden_bell_novice_monk"
+                    | "gaibang_street_urchin"
+                    | "newly_ascended_court_envoy"
+            ) {
+                "sect"
+            } else {
+                "mortal"
+            };
+            item.set("category", GString::from(cat));
             item.set("tutorial", sc.tutorial_default);
             scen_arr.push(&item);
         }
         d.set("scenarios", scen_arr);
+
+        let mut boon_arr = Array::new();
+        for b in sim_core::destiny::all_boons() {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(b.id));
+            item.set("name", GString::from(b.name));
+            item.set("cost", b.cost as i64);
+            item.set("category", GString::from(b.category));
+            item.set("description", GString::from(b.description));
+            item.set("excludes", GString::from(b.excludes.join(",")));
+            boon_arr.push(&item);
+        }
+        d.set("boons", boon_arr);
+
+        let mut flaw_arr = Array::new();
+        for f in sim_core::destiny::all_flaws() {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(f.id));
+            item.set("name", GString::from(f.name));
+            item.set("cost", f.cost as i64);
+            item.set("category", GString::from(f.category));
+            item.set("description", GString::from(f.description));
+            item.set("excludes", GString::from(f.excludes.join(",")));
+            flaw_arr.push(&item);
+        }
+        d.set("flaws", flaw_arr);
+
+        let mut tier_arr = Array::new();
+        for t in sim_core::FamilyMemberTier::ALL {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(t.id()));
+            item.set("label", GString::from(t.label()));
+            item.set("description", GString::from(t.description()));
+            item.set("destiny_cost", t.destiny_cost() as i64);
+            tier_arr.push(&item);
+        }
+        d.set("family_tiers", tier_arr);
+
+        let mut trad_arr = Array::new();
+        for tr in sim_core::world_history::CustomSectTradition::ALL {
+            let mut item = Dictionary::new();
+            item.set("id", GString::from(tr.id()));
+            item.set("label", GString::from(tr.label()));
+            trad_arr.push(&item);
+        }
+        d.set("sect_traditions", trad_arr);
 
         let mut sp_arr = Array::new();
         for sp in PlayableSpecies::ALL {
@@ -285,6 +419,7 @@ impl XianluSim {
             sim_core::worldgen::ContinentSize::Compact,
             sim_core::worldgen::ContinentSize::Continental,
             sim_core::worldgen::ContinentSize::Grand,
+            sim_core::worldgen::ContinentSize::Mythic,
         ] {
             let mut item = Dictionary::new();
             item.set("id", GString::from(cs.id()));
@@ -342,10 +477,16 @@ impl XianluSim {
             cspec.physique.as_deref(),
             resolved_species,
         );
-        let pstats = sim_core::persona_stats::apply_character_override(
+        let mut pstats = sim_core::persona_stats::apply_character_override(
             base_stats,
             cspec.persona_override.as_ref(),
             cspec.unbound_sandbox,
+        );
+        sim_core::destiny::preview_persona_modifiers(
+            &mut pstats,
+            cspec.spirit_root.as_deref(),
+            &cspec.boons,
+            &cspec.flaws,
         );
         let beauty_lock = if cspec.unbound_sandbox { "Sandbox" } else { "Locked Early" };
         let pline = format!(
@@ -354,6 +495,26 @@ impl XianluSim {
             pstats.constitution, pstats.willpower, pstats.fortune, pstats.sanity
         );
         d.set("persona_line", GString::from(pline.as_str()));
+        d.set("beauty", pstats.beauty as i64);
+        d.set("presence", pstats.presence as i64);
+        d.set("wit", pstats.wit as i64);
+        d.set("constitution", pstats.constitution as i64);
+        d.set("willpower", pstats.willpower as i64);
+        d.set("fortune", pstats.fortune as i64);
+        d.set("sanity", pstats.sanity as i64);
+        let phys_def = cspec.physique.as_deref().and_then(|id| reg.physiques.get(id));
+        let max_hp = 24 + phys_def.map_or(0, |p| p.modifiers.max_hp) + (pstats.constitution as i32 - 48) / 4;
+        let qi_pct = phys_def.map_or(100, |p| p.qi_percent);
+        let max_qi = (10 * qi_pct / 100).max(5);
+        let lifespan = 75 + phys_def.map_or(0, |p| p.lifespan_bonus as i32);
+        d.set("max_hp", max_hp.max(10) as i64);
+        d.set("max_qi", max_qi as i64);
+        d.set("lifespan", lifespan as i64);
+        d.set(
+            "rootless_unlock",
+            cspec.spirit_root.as_deref() == Some("no_root")
+                || cspec.flaws.iter().any(|f| f == "shattered_dantian_start"),
+        );
         d
     }
 
@@ -455,11 +616,14 @@ impl XianluSim {
                 let c: [u8; 4] = if !sim.is_explored(pos) {
                     [10, 13, 20, 220]
                 } else if let Some(grid) = ow_grid {
+                    let pcol = grid.province_at(x, y).atlas_rgba();
                     match grid.get(x, y).tile_code() {
-                        13 | 14 => [40, 108, 128, 255],
-                        16 | 17 => [110, 120, 138, 255],
-                        19 => [156, 128, 84, 255],
-                        _ => [46, 86, 64, 255],
+                        13 => [52, 128, 178, 255],
+                        14 => [26, 78, 126, 255],
+                        16 | 17 => [156, 170, 186, 255],
+                        18 => [88, 224, 198, 255],
+                        19 => [198, 168, 108, 255],
+                        _ => pcol,
                     }
                 } else {
                     match map.get(pos) {
@@ -481,23 +645,30 @@ impl XianluSim {
             }
         }
         for v in &views {
-            if v.dead || (!v.visible && !v.is_player) {
+            if v.dead || v.is_player || !v.visible {
                 continue;
             }
             if v.pos.x < 0 || v.pos.x >= w || v.pos.y < 0 || v.pos.y >= h {
                 continue;
             }
-            let color: Option<[u8; 4]> = if v.is_player {
-                Some([127, 232, 240, 255])
-            } else if v.is_creature && v.hostile {
-                Some([224, 92, 84, 255])
+            let marker: Option<([u8; 4], i32)> = if v.is_creature && v.hostile {
+                Some(([224, 92, 84, 255], 0))
+            } else if let Some(badge) = v.role_badge.as_deref() {
+                match badge {
+                    "merchant" | "herbalist" | "blacksmith" => Some(([255, 214, 64, 255], 1)),
+                    "stall" => Some(([228, 168, 68, 255], 0)),
+                    "broker" => Some(([204, 132, 255, 255], 1)),
+                    "recruiter" | "mentor" => Some(([92, 232, 212, 255], 1)),
+                    "nemesis" => Some(([255, 64, 96, 255], 1)),
+                    "imperial" => Some(([248, 224, 148, 255], 0)),
+                    _ => Some(([166, 162, 146, 255], 0)),
+                }
             } else if v.is_creature {
-                Some([238, 198, 92, 255])
+                Some(([166, 162, 146, 255], 0))
             } else {
                 None
             };
-            if let Some(col) = color {
-                let rad = if v.is_player { 1 } else { 0 };
+            if let Some((col, rad)) = marker {
                 for dy in -rad..=rad {
                     for dx in -rad..=rad {
                         let px = v.pos.x + dx;
@@ -506,6 +677,18 @@ impl XianluSim {
                             let idx = ((py * w + px) * 4) as usize;
                             rgba[idx..idx + 4].copy_from_slice(&col);
                         }
+                    }
+                }
+            }
+        }
+        if let Some(pv) = views.iter().find(|v| v.is_player && !v.dead) {
+            for dy in -1..=1 {
+                for dx in -1..=1 {
+                    let px = pv.pos.x + dx;
+                    let py = pv.pos.y + dy;
+                    if px >= 0 && px < w && py >= 0 && py < h {
+                        let idx = ((py * w + px) * 4) as usize;
+                        rgba[idx..idx + 4].copy_from_slice(&[127, 232, 240, 255]);
                     }
                 }
             }
@@ -560,6 +743,8 @@ impl XianluSim {
         let load_quicksave = dict_bool(&spec, "load_quicksave", false);
         let continent_size = sim_core::worldgen::ContinentSize::from_id(&dict_str(&spec, "continent_size"));
         let history_years = dict_i64(&spec, "history_years", 400).clamp(0, 1000) as u32;
+        let density = parse_world_density(&spec);
+        let custom_sects = parse_custom_sects(&spec);
 
         let custom_char = if load_quicksave {
             None
@@ -569,7 +754,7 @@ impl XianluSim {
                 let (spent, budget, _) = sim_core::scenarios::compute_destiny_points(&pre.content, &cspec);
                 if spent > budget {
                     let msg = format!(
-                        "Destiny points exceeded ({spent}/{budget}). Lower perks or enable Unbound Sandbox."
+                        "Destiny points exceeded ({spent}/{budget}). Balance with Karmic Flaws or enable Unbound Sandbox."
                     );
                     return GString::from(msg.as_str());
                 }
@@ -585,6 +770,8 @@ impl XianluSim {
             character: custom_char,
             continent_size,
             history_years,
+            density,
+            custom_sects,
         };
         let save_path = self.resolved_save_path(&mods_str);
         match Frontend::from_preloaded(
@@ -649,6 +836,81 @@ impl XianluSim {
             Err(e) => GString::from(e.as_str()),
         }
     }
+    pub(crate) fn roll_random_fate_spec_impl(&self, spec: Dictionary, seed: i64) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(pre) = self.preloaded.as_ref() else { return d };
+        let base = spec_from_dict(&spec);
+        let rolled = sim_core::destiny::roll_random_fate(&pre.content, seed.max(1) as u64, &base);
+        d.set("spirit_root", GString::from(rolled.spirit_root.as_deref().unwrap_or("")));
+        d.set("physique", GString::from(rolled.physique.as_deref().unwrap_or("none")));
+        d.set("boons", GString::from(rolled.boons.join(",")));
+        d.set("flaws", GString::from(rolled.flaws.join(",")));
+        d
+    }
+
+    pub(crate) fn roll_full_random_spec_impl(&self, _spec: Dictionary, seed: i64) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(pre) = self.preloaded.as_ref() else { return d };
+        let rolled = sim_core::destiny::roll_full_random_character(&pre.content, seed.max(1) as u64, false);
+        d.set("scenario", GString::from(rolled.scenario.as_deref().unwrap_or("")));
+        d.set("species", GString::from(rolled.species.unwrap_or(PlayableSpecies::Human).id()));
+        d.set("name", GString::from(rolled.name.as_deref().unwrap_or("")));
+        d.set("sex", GString::from(if rolled.sex == Some(Sex::Female) { "female" } else { "male" }));
+        d.set("age", rolled.age.unwrap_or(19) as i64);
+        d.set("background", GString::from(rolled.background.as_deref().unwrap_or("")));
+        d.set("spirit_root", GString::from(rolled.spirit_root.as_deref().unwrap_or("")));
+        d.set("physique", GString::from(rolled.physique.as_deref().unwrap_or("none")));
+        d.set("portrait_seed", rolled.portrait_seed.unwrap_or(1) as i64);
+        d.set("traits", GString::from(rolled.traits.join(",")));
+        d.set("boons", GString::from(rolled.boons.join(",")));
+        d.set("flaws", GString::from(rolled.flaws.join(",")));
+        d.set("tutorial", rolled.tutorial.unwrap_or(false));
+        d
+    }
+
+    pub(crate) fn roll_random_sect_name_impl(&self, seed: i64, tradition: GString) -> GString {
+        let mut rng = SimRng::derive(seed.max(1) as u64, 0x5EC7_9A4E);
+        let adj = [
+            "Jade-Lotus", "Silver-Frost", "Cloud-Crane", "Crimson-Lotus", "Nine-Bell",
+            "Silent-Bamboo", "Gilded-Peak", "Ashen-Tiger", "Mist-Willow", "Star-Shatter",
+        ];
+        let nouns = match sim_core::world_history::CustomSectTradition::from_id(&tradition.to_string()) {
+            sim_core::world_history::CustomSectTradition::Monastic => ["Monastery", "Temple", "Pagoda", "Cloister", "Vihara"],
+            sim_core::world_history::CustomSectTradition::Beggar => ["Alley-Union", "Bowl Society", "Wharf Band", "Knot Court", "Drifters"],
+            sim_core::world_history::CustomSectTradition::Demonic => ["Stronghold", "Blood Hall", "Abyss Sect", "Fang Palace", "Grotto"],
+            sim_core::world_history::CustomSectTradition::Orthodox => ["Sect", "Pavilion", "Sword Hall", "Peak", "Academy"],
+        };
+        let a = adj[rng.below(adj.len() as u32) as usize];
+        let n = nouns[rng.below(nouns.len() as u32) as usize];
+        GString::from(format!("{a} {n}").as_str())
+    }
+
+    pub(crate) fn weaver_configure_impl(&mut self, cfg: Dictionary) -> Dictionary {
+        let Some(pre) = self.preloaded.as_ref() else { return Dictionary::new() };
+        let wseed = dict_i64(&cfg, "seed", 42).max(1) as u64;
+        let csize = sim_core::worldgen::ContinentSize::from_id(&dict_str(&cfg, "continent_size"));
+        let tgt = dict_i64(&cfg, "target_years", 400).clamp(50, 1000) as u32;
+        let density = parse_world_density(&cfg);
+        let custom_sects = parse_custom_sects(&cfg);
+        let (mut grid, mut sites) = sim_core::worldgen::generate_world_map_configured(
+            wseed,
+            "Willow Ford",
+            sim_core::world_sim::SiteKind::Village,
+            "willow_ford",
+            "river_village",
+            Some("misty_bamboo_forest".to_string()),
+            &pre.content,
+            csize,
+            density,
+        );
+        let mut ledger = sim_core::world_history::WorldHistoryLedger::new(wseed, tgt);
+        if !custom_sects.is_empty() {
+            ledger.attach_custom_sects(&custom_sects, &pre.content, &mut grid, &mut sites, csize);
+        }
+        self.weaver = Some(HistoryWeaverPreview { seed: wseed, grid, sites, ledger });
+        self.weaver_snapshot_dict()
+    }
+
     pub(crate) fn weaver_reset_impl(&mut self, seed: i64, continent_size: GString, target_years: i32) -> Dictionary {
         let Some(pre) = self.preloaded.as_ref() else { return Dictionary::new() };
         let wseed = seed.max(1) as u64;
@@ -774,6 +1036,8 @@ impl XianluSim {
             let tag = s.procedural_tag.as_deref().unwrap_or("");
             let c = if tag.starts_with("causal_ruin:") {
                 [238, 68, 76]
+            } else if tag.starts_with("custom_sect:") {
+                [76, 238, 198]
             } else if tag.starts_with("sword_scar_canyon:") || tag.starts_with("thunder_crater:") {
                 [216, 134, 255]
             } else if tag == "provincial_teleport_array" {
@@ -781,11 +1045,29 @@ impl XianluSim {
             } else {
                 match s.kind {
                     SiteKind::Village | SiteKind::MarketTown => [244, 208, 120],
+                    SiteKind::ImperialCapital => [255, 215, 64],
                     SiteKind::Sect => [116, 204, 248],
                     _ => [164, 224, 152],
                 }
             };
-            paint_sq(s.x, s.y, if tag.starts_with("causal_ruin:") || tag.starts_with("sword_scar") { 2 } else { 1 }, c);
+            paint_sq(s.x, s.y, if tag.starts_with("causal_ruin:") || tag.starts_with("sword_scar") || tag.starts_with("custom_sect:") { 2 } else { 1 }, c);
+            for &(fx, fy) in &s.footprint {
+                paint_sq(fx, fy, 1, c);
+            }
+        }
+
+        let mut custom_status = Array::new();
+        for cs in &wv.ledger.custom_sects {
+            let mut sd = Dictionary::new();
+            sd.set("name", GString::from(cs.spec.name.as_str()));
+            sd.set("tradition", GString::from(cs.spec.tradition.label()));
+            sd.set("element", GString::from(cs.spec.element.label()));
+            sd.set("emergence_year", cs.spec.emergence_year as i64);
+            sd.set("fate_policy", GString::from(cs.spec.fate_policy.label()));
+            sd.set("status", GString::from(cs.status.as_str()));
+            sd.set("fallen_ruin", cs.fallen_ruin);
+            sd.set("tile_span", cs.tile_span as i64);
+            custom_status.push(&sd);
         }
 
         let mut events = PackedStringArray::new();
@@ -801,6 +1083,8 @@ impl XianluSim {
         d.set("height", h as i64);
         d.set("rgba", PackedByteArray::from(rgba.as_slice()));
         d.set("recent_events", events);
+        d.set("custom_sects_status", custom_status);
+        d.set("sites_count", wv.sites.len() as i64);
         d.set("figures_count", wv.ledger.figures.len() as i64);
         d.set("conflicts_count", wv.ledger.conflicts.len() as i64);
         d.set("fallen_count", wv.ledger.fallen_sects.len() as i64);

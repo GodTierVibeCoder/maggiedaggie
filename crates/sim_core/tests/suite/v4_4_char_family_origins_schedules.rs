@@ -27,7 +27,7 @@ fn expanded_roots_physiques_backgrounds_and_scenarios_validate_and_spawn() {
     assert_eq!(character_backgrounds().len(), 10, "expected 10 character backgrounds");
 
     let scenarios = sorted_scenarios(&reg);
-    assert_eq!(scenarios.len(), 25, "expected 25 curated scenarios");
+    assert_eq!(scenarios.len(), 27, "expected 27 curated scenarios");
 
     // Verify new roots, physiques, and a newly added scenario spawn cleanly together.
     let mut sim = Simulation::new(
@@ -66,6 +66,7 @@ fn custom_family_and_clan_designer_populates_bonds_obsessions_world_npcs_and_tab
                 spirit_root: Some("dual_wood_water".to_string()),
                 obsessive: true,
                 placement: FamilyStartPlacement::TravelCompanion,
+                ..Default::default()
             },
             CustomFamilyMemberSpec {
                 name: "Lin Qinghe".to_string(),
@@ -75,6 +76,7 @@ fn custom_family_and_clan_designer_populates_bonds_obsessions_world_npcs_and_tab
                 spirit_root: Some("ice_root".to_string()),
                 obsessive: false,
                 placement: FamilyStartPlacement::HomeSettlement,
+                ..Default::default()
             },
             CustomFamilyMemberSpec {
                 name: "Elder Mu Cang".to_string(),
@@ -84,6 +86,7 @@ fn custom_family_and_clan_designer_populates_bonds_obsessions_world_npcs_and_tab
                 spirit_root: None,
                 obsessive: false,
                 placement: FamilyStartPlacement::DistantSect,
+                ..Default::default()
             },
             CustomFamilyMemberSpec {
                 name: "Patriarch Shen Lie".to_string(),
@@ -93,6 +96,7 @@ fn custom_family_and_clan_designer_populates_bonds_obsessions_world_npcs_and_tab
                 spirit_root: None,
                 obsessive: false,
                 placement: FamilyStartPlacement::AncestralTablet,
+                ..Default::default()
             },
         ],
         ..Default::default()

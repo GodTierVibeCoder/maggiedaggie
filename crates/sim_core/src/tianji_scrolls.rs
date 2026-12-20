@@ -605,6 +605,7 @@ impl Simulation {
         if record {
             self.push_replay(crate::save::ReplayCommand::TianjiAction(act));
         }
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_TIANJI_MASK_OR_RUMOR);
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

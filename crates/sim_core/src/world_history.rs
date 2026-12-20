@@ -157,6 +157,151 @@ pub struct BloodFeudRecord {
     pub intensity: i32,
 }
 
+/// Guiding ethos / tradition for a player-authored Custom Sect in World Forge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CustomSectTradition {
+    #[default]
+    Orthodox,
+    Demonic,
+    Monastic,
+    Beggar,
+}
+
+impl CustomSectTradition {
+    pub const ALL: [Self; 4] = [Self::Orthodox, Self::Demonic, Self::Monastic, Self::Beggar];
+
+    pub fn from_id(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "demonic" | "unorthodox" | "blood" => Self::Demonic,
+            "monastic" | "monk" | "buddhist" | "fomen" => Self::Monastic,
+            "beggar" | "gaibang" | "vagrant" => Self::Beggar,
+            _ => Self::Orthodox,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Orthodox => "orthodox",
+            Self::Demonic => "demonic",
+            Self::Monastic => "monastic",
+            Self::Beggar => "beggar",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Orthodox => "Orthodox Sword/Dao",
+            Self::Demonic => "Unorthodox / Demonic",
+            Self::Monastic => "Monastic (Fomen)",
+            Self::Beggar => "Beggars' Sect (Gaibang)",
+        }
+    }
+
+    pub fn faction_prefix(self) -> &'static str {
+        match self {
+            Self::Orthodox => "custom_orthodox",
+            Self::Demonic => "custom_demonic",
+            Self::Monastic => "custom_monastery",
+            Self::Beggar => "custom_beggar",
+        }
+    }
+
+    pub fn biome_id(self) -> &'static str {
+        match self {
+            Self::Orthodox | Self::Monastic => "azure_cloud_sect",
+            Self::Demonic => "black_wind_stronghold",
+            Self::Beggar => "market_town",
+        }
+    }
+}
+
+/// Whether a custom sect is guaranteed to survive pre-game history or can fall into an explorable ruin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CustomSectFatePolicy {
+    ProtectedAnchor,
+    #[default]
+    OrganicHistory,
+}
+
+impl CustomSectFatePolicy {
+    pub fn from_id(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "protected" | "protected_anchor" | "anchor" | "survive" => Self::ProtectedAnchor,
+            _ => Self::OrganicHistory,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::ProtectedAnchor => "protected_anchor",
+            Self::OrganicHistory => "organic_history",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ProtectedAnchor => "Protected Anchor (Survives)",
+            Self::OrganicHistory => "Organic History (Grow or Ruin)",
+        }
+    }
+}
+
+/// Player-authored custom sect configuration from Stage 5 World Forge.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomSectSpec {
+    pub name: String,
+    pub tradition: CustomSectTradition,
+    pub element: crate::content::Element,
+    pub emergence_year: u32,
+    pub fate_policy: CustomSectFatePolicy,
+}
+
+impl Default for CustomSectSpec {
+    fn default() -> Self {
+        Self {
+            name: "Misty Bamboo Pavilion".to_string(),
+            tradition: CustomSectTradition::Orthodox,
+            element: crate::content::Element::Wood,
+            emergence_year: 0,
+            fate_policy: CustomSectFatePolicy::OrganicHistory,
+        }
+    }
+}
+
+/// Live evolved historical record for a custom sect inside [`WorldHistoryLedger`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomSectEntry {
+    pub id: u16,
+    pub faction_id: String,
+    pub spec: CustomSectSpec,
+    pub founded: bool,
+    pub fallen_ruin: bool,
+    pub site_id: Option<u16>,
+    pub power: i32,
+    pub tile_span: usize,
+    pub status: String,
+}
+
+impl Default for CustomSectEntry {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            faction_id: String::new(),
+            spec: CustomSectSpec::default(),
+            founded: false,
+            fallen_ruin: false,
+            site_id: None,
+            power: 65,
+            tile_span: 1,
+            status: "Awaiting Founding".to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHistoryLedger {
     pub seed: u64,
@@ -177,6 +322,8 @@ pub struct WorldHistoryLedger {
     pub blood_feuds: Vec<BloodFeudRecord>,
     #[serde(default)]
     pub timeline: Vec<(u32, String)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_sects: Vec<CustomSectEntry>,
 }
 
 impl Default for WorldHistoryLedger {
@@ -246,7 +393,153 @@ impl WorldHistoryLedger {
             relics: Vec::new(),
             blood_feuds: Vec::new(),
             timeline: vec![(0, format!("Dawn of the {}.", first.0))],
+            custom_sects: Vec::new(),
         }
+    }
+
+    /// Attach player-authored Custom Sects to this ledger, founding `emergence_year == 0` sects
+    /// immediately on an isolated RNG sub-stream so default history remains bit-identical.
+    pub fn attach_custom_sects(
+        &mut self,
+        specs: &[CustomSectSpec],
+        reg: &ContentRegistry,
+        grid: &mut OverworldGrid,
+        sites: &mut Vec<OverworldSite>,
+        size: crate::worldgen::ContinentSize,
+    ) {
+        self.custom_sects.clear();
+        for (idx, raw) in specs.iter().take(8).enumerate() {
+            let mut spec = raw.clone();
+            let trimmed = spec.name.trim();
+            spec.name = if trimmed.is_empty() {
+                format!("Custom Sect #{}", idx + 1)
+            } else {
+                trimmed.to_string()
+            };
+            spec.emergence_year = spec.emergence_year.min(self.target_years.max(1000));
+            let faction_id = format!("{}_{}", spec.tradition.faction_prefix(), idx + 1);
+            let mut entry = CustomSectEntry {
+                id: idx as u16,
+                faction_id,
+                spec,
+                founded: false,
+                fallen_ruin: false,
+                site_id: None,
+                power: 68,
+                tile_span: 1,
+                status: format!("Awaiting Yr {}", raw.emergence_year),
+            };
+            if entry.spec.emergence_year == 0 {
+                self.found_custom_sect_entry(&mut entry, reg, grid, sites, 0);
+            }
+            self.custom_sects.push(entry);
+        }
+        if !self.custom_sects.is_empty() {
+            let pwr_map = self.custom_sect_faction_map();
+            crate::worldgen::refresh_site_footprints(grid, sites, Some(&pwr_map), size, Some(reg));
+            self.sync_custom_sect_spans(sites);
+        }
+    }
+
+    fn custom_sect_faction_map(&self) -> std::collections::BTreeMap<String, crate::world_sim::FactionState> {
+        let mut m = std::collections::BTreeMap::new();
+        for cs in &self.custom_sects {
+            if cs.founded && !cs.fallen_ruin {
+                m.insert(
+                    cs.faction_id.clone(),
+                    crate::world_sim::FactionState {
+                        id: cs.faction_id.clone(),
+                        name: cs.spec.name.clone(),
+                        goal: crate::content::FactionGoal::SecludedDao,
+                        power: cs.power,
+                        wealth: 60 + cs.power / 2,
+                        grudges: std::collections::BTreeMap::new(),
+                        wars: BTreeSet::new(),
+                    },
+                );
+            }
+        }
+        m
+    }
+
+    fn sync_custom_sect_spans(&mut self, sites: &[OverworldSite]) {
+        for cs in &mut self.custom_sects {
+            if cs.fallen_ruin {
+                cs.tile_span = 1;
+                continue;
+            }
+            if let Some(sid) = cs.site_id
+                && let Some(site) = sites.iter().find(|s| s.id == sid)
+            {
+                cs.tile_span = site.tile_span();
+                if cs.power >= 145 {
+                    cs.status = format!("Ascendant Grand Sect ({}T)", cs.tile_span);
+                } else if cs.power >= 95 {
+                    cs.status = format!("Thriving ({}T)", cs.tile_span);
+                } else {
+                    cs.status = format!("Founding ({}T)", cs.tile_span);
+                }
+            }
+        }
+    }
+
+    fn found_custom_sect_entry(
+        &mut self,
+        entry: &mut CustomSectEntry,
+        reg: &ContentRegistry,
+        grid: &mut OverworldGrid,
+        sites: &mut Vec<OverworldSite>,
+        yr: u32,
+    ) {
+        if entry.founded || grid.is_empty() {
+            return;
+        }
+        let mut crng = SimRng::derive(
+            self.seed ^ ((entry.id as u64 + 1).wrapping_mul(0x51F7_A921)),
+            streams::WORLD_HISTORY + 901,
+        );
+        let spot = find_open_wild_spot(grid, sites, &mut crng);
+        let pref_biome = entry.spec.tradition.biome_id();
+        let biome_id = if reg.biomes.contains_key(pref_biome) {
+            pref_biome.to_string()
+        } else {
+            reg.biomes.keys().next().map_or_else(|| "azure_cloud_sect".to_string(), Clone::clone)
+        };
+        let sid = sites.len() as u16;
+        sites.push(OverworldSite {
+            id: sid,
+            name: entry.spec.name.clone(),
+            kind: SiteKind::Sect,
+            faction: entry.faction_id.clone(),
+            biome_id,
+            realm_biome: None,
+            x: spot.0,
+            y: spot.1,
+            danger: if entry.spec.tradition == CustomSectTradition::Demonic { 4 } else { 2 },
+            prosperity: 65,
+            cleared: false,
+            active_event: None,
+            snapshot: None,
+            discovered: true,
+            procedural_tag: Some(format!("custom_sect:{}", entry.id)),
+            gate_rung_cleared: 0,
+            footprint: Vec::new(),
+        });
+        entry.founded = true;
+        entry.site_id = Some(sid);
+        entry.power = 72;
+        entry.status = "Founding (1T)".to_string();
+        self.timeline.push((
+            yr,
+            format!(
+                "{} ({} · {}) raised its mountain gate at [{},{}]!",
+                entry.spec.name,
+                entry.spec.tradition.label(),
+                entry.spec.element.label(),
+                spot.0,
+                spot.1
+            ),
+        ));
     }
 
     pub fn active_era_name(&self) -> &str {
@@ -447,6 +740,7 @@ impl WorldHistoryLedger {
                     discovered: cid < 2,
                     procedural_tag: Some(tag),
                     gate_rung_cleared: 0,
+                    footprint: Vec::new(),
                 });
 
                 let era_name = self.active_era_name().to_string();
@@ -556,6 +850,7 @@ impl WorldHistoryLedger {
                     discovered: rec_id < 2,
                     procedural_tag: Some(format!("causal_ruin:{rec_id}")),
                     gate_rung_cleared: 0,
+                    footprint: Vec::new(),
                 });
 
                 self.fallen_sects.push(FallenSectRecord {
@@ -638,6 +933,146 @@ impl WorldHistoryLedger {
                     fig.deeds.push(format!("Year {yr}: Exhausted lifespan in quiet seclusion."));
                 }
             }
+            // Step player-authored Custom Sects on an isolated RNG sub-stream (zero drift when empty!).
+            if !self.custom_sects.is_empty() {
+                let mut founded_this_yr = Vec::new();
+                let mut evolve_this_yr = Vec::new();
+                for (i, cs) in self.custom_sects.iter().enumerate() {
+                    if !cs.founded && yr >= cs.spec.emergence_year {
+                        founded_this_yr.push(i);
+                    } else if cs.founded && !cs.fallen_ruin && yr > cs.spec.emergence_year && (yr - cs.spec.emergence_year).is_multiple_of(40) {
+                        evolve_this_yr.push(i);
+                    }
+                }
+                for i in founded_this_yr {
+                    let mut entry = self.custom_sects[i].clone();
+                    self.found_custom_sect_entry(&mut entry, reg, grid, sites, yr);
+                    self.custom_sects[i] = entry;
+                }
+                for i in evolve_this_yr {
+                    let mut crng = SimRng::derive(
+                        self.seed ^ ((i as u64 + 1).wrapping_mul(0x9E37_79B9)) ^ (yr as u64).wrapping_mul(0xBF58_476D),
+                        streams::WORLD_HISTORY + 977,
+                    );
+                    let policy = self.custom_sects[i].spec.fate_policy;
+                    let sname = self.custom_sects[i].spec.name.clone();
+                    let elem = self.custom_sects[i].spec.element.label().to_string();
+                    let sid_opt = self.custom_sects[i].site_id;
+                    let fac_id = self.custom_sects[i].faction_id.clone();
+                    let age_yrs = yr.saturating_sub(self.custom_sects[i].spec.emergence_year);
+                    let should_fall = policy == CustomSectFatePolicy::OrganicHistory
+                        && age_yrs >= 40
+                        && crng.chance(18);
+                    if should_fall && let Some(sid) = sid_opt {
+                        let rec_id = self.fallen_sects.len() as u16;
+                        let ruin_biome = if reg.biomes.contains_key("fallen_immortal_ruins") {
+                            "fallen_immortal_ruins"
+                        } else {
+                            reg.biomes.keys().next().map_or("misty_bamboo_forest", String::as_str)
+                        };
+                        let (sx, sy) = if let Some(s) = sites.iter_mut().find(|s| s.id == sid) {
+                            s.name = format!("Ruins of {sname}");
+                            s.kind = SiteKind::SecretRealm;
+                            s.faction = "undead".to_string();
+                            s.biome_id = ruin_biome.to_string();
+                            s.danger = 6;
+                            s.footprint.clear();
+                            s.procedural_tag = Some(format!("causal_ruin:{rec_id}"));
+                            (s.x, s.y)
+                        } else {
+                            (0, 0)
+                        };
+                        let pname = format!("{} Ancestor", CLANS[crng.below(CLANS.len() as u32) as usize]);
+                        let pid = self.figures.len() as u32 + 1;
+                        self.figures.push(HistoricalFigure {
+                            id: pid,
+                            name: pname.clone(),
+                            clan: pname.split_whitespace().next().unwrap_or("Shen").to_string(),
+                            faction: fac_id,
+                            dao: elem.to_ascii_lowercase(),
+                            peak_realm: "Core Formation".to_string(),
+                            birth_year: yr.saturating_sub(80),
+                            death_year: Some(yr),
+                            epithets: vec!["Slain Founder".to_string()],
+                            deeds: vec![format!("Year {yr}: Fell defending {sname}.")],
+                            nemesis_of: None,
+                            fate: FigureFate::SlainPatriarchInRuin { site_id: sid, sect_name: sname.clone() },
+                        });
+                        let lost_manual_name = format!("{sname} {elem} Scripture");
+                        let relic_name = format!("{sname} Founder's Blade");
+                        let founded_year = self.custom_sects[i].spec.emergence_year;
+                        let destroyer = faction_ids
+                            .get(crng.below(faction_ids.len().max(1) as u32) as usize)
+                            .unwrap_or(&fallback_fac)
+                            .1
+                            .clone();
+                        self.fallen_sects.push(FallenSectRecord {
+                            id: rec_id,
+                            sect_name: sname.clone(),
+                            patriarch_id: pid,
+                            patriarch_name: pname.clone(),
+                            dao: elem.to_ascii_lowercase(),
+                            lost_manual_name: lost_manual_name.clone(),
+                            relic_name: relic_name.clone(),
+                            founded_year,
+                            fall_year: yr,
+                            destroyer_faction: destroyer.clone(),
+                            x: sx,
+                            y: sy,
+                            site_id: sid,
+                        });
+                        let relic_id = self.relics.len() as u16;
+                        let era_name = self.active_era_name().to_string();
+                        self.relics.push(HistoricalRelic {
+                            id: relic_id,
+                            title: relic_name.clone(),
+                            base_item_id: "spirit_iron_jian".to_string(),
+                            grade: "earth".to_string(),
+                            creator_name: pname.clone(),
+                            forged_year: yr.saturating_sub(12),
+                            current_rumor: format!("Entombed in Ruins of {sname} [{sx},{sy}]."),
+                            site_id: Some(sid),
+                            history: ItemHistory {
+                                artifact_title: Some(relic_name),
+                                creator: pname,
+                                forged_year: yr.saturating_sub(12),
+                                era_name,
+                                past_owners: vec![sname.clone()],
+                                notable_kills: Vec::new(),
+                                provenance_events: vec![format!("Year {yr}: Lost when {destroyer} razed {sname}.")],
+                            },
+                        });
+                        self.custom_sects[i].fallen_ruin = true;
+                        self.custom_sects[i].tile_span = 1;
+                        self.custom_sects[i].status = "Fallen Ruin (Explorable)".to_string();
+                        self.timeline.push((
+                            yr,
+                            format!("{sname} fell to {destroyer}! Its ruins at [{sx},{sy}] now guard {lost_manual_name}."),
+                        ));
+                    } else {
+                        let growth = if policy == CustomSectFatePolicy::ProtectedAnchor { 28 } else { 32 };
+                        self.custom_sects[i].power = (self.custom_sects[i].power + growth).min(185);
+                        if crng.chance(50) {
+                            self.timeline.push((
+                                yr,
+                                format!("{sname} hosted a grand {elem}-Dao assembly (Power {}).", self.custom_sects[i].power),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        if !self.custom_sects.is_empty() && !grid.is_empty() {
+            let sz = match grid.width() {
+                0..=120 => crate::worldgen::ContinentSize::Compact,
+                121..=250 => crate::worldgen::ContinentSize::Continental,
+                251..=350 => crate::worldgen::ContinentSize::Grand,
+                _ => crate::worldgen::ContinentSize::Mythic,
+            };
+            let pwr_map = self.custom_sect_faction_map();
+            crate::worldgen::refresh_site_footprints(grid, sites, Some(&pwr_map), sz, Some(reg));
+            self.sync_custom_sect_spans(sites);
         }
 
         if let Some(last) = self.eras.last_mut()

@@ -33,6 +33,11 @@ fn dual_wielding_starts_penalized_awakens_by_doing_and_two_hander_checks_limbs()
     let mut sim = Simulation::with_map(content(), 19, "weeping_jade_caverns", map).unwrap();
     let player = sim.spawn_creature("wanderer", GridPos::new(2, 1), true).unwrap();
     let dummy = sim.spawn_creature("moss_jiangshi", GridPos::new(3, 1), false).unwrap();
+    if let Some(mut c) = sim.world_mut().get_mut::<sim_core::components::Cultivation>(dummy) {
+        c.realm = "mortal".to_string();
+    }
+    sim_core::cultivation::recompute_stats(sim.world_mut(), dummy);
+    sim.world_mut().get_mut::<sim_core::components::Combat>(dummy).unwrap().armor = 0;
     assert_eq!(sim.advance_until_input(), AdvanceOutcome::AwaitingInput);
 
     // Spawn a second one-handed sword and equip it into the free left hand.

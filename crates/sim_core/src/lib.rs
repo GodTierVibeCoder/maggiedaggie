@@ -18,6 +18,8 @@ pub mod content;
 pub mod crafts;
 pub mod cultivation;
 pub mod dao_creation;
+pub mod destiny;
+pub mod dev_sandbox;
 pub mod diyu_celestial;
 pub mod dongfu;
 pub mod duels;
@@ -69,6 +71,7 @@ pub mod swimming;
 pub mod systems;
 pub mod tianji_scrolls;
 pub mod tutorial;
+pub mod weiya;
 pub mod world_history;
 pub mod world_sim;
 pub mod worldgen;
@@ -79,7 +82,8 @@ pub use grid::{Direction, GridPos, Tile, TileMap};
 pub use inventory_view::{EquipSlotView, InventoryView, ItemView};
 pub use sim::{
     AdvanceOutcome, BackgroundPreset, CharacterSpec, CustomFamilyMemberSpec, CustomFamilyRelation,
-    EntityView, FamilyStartPlacement, SimError, Simulation, WorldConfig, character_backgrounds,
+    EntityView, FamilyMemberTier, FamilyStartPlacement, SimError, Simulation, WorldConfig,
+    character_backgrounds,
 };
 pub use save::{ReplayLog, SaveError, SaveGame};
 

@@ -1,6 +1,7 @@
 //! Configurable Continental Overworld generator (`80x50` Compact, `220x140` Continental default,
-//! `300x180` Grand Continent) with 6 Climate Macro-Provinces, bounded A* highway carving (`< 50 ms`),
-//! anchored settlements, 6 Provincial Teleport Arrays, and scaled procedural exploration sites.
+//! `300x180` Grand Continent, `420x260` Mythic Continent) with 6 Climate Macro-Provinces, bounded
+//! A* highway carving (`< 80 ms`), multi-tile Sects & Capitals, 6 Provincial Teleport Arrays, and
+//! `1★–9★` scaled procedural exploration sites.
 
 use crate::content::{ContentRegistry, SiteAnchorDef};
 use crate::fov::TileSet;
@@ -21,6 +22,7 @@ pub enum ContinentSize {
     #[default]
     Continental,
     Grand,
+    Mythic,
 }
 
 impl ContinentSize {
@@ -29,6 +31,7 @@ impl ContinentSize {
             Self::Compact => (80, 50),
             Self::Continental => (220, 140),
             Self::Grand => (300, 180),
+            Self::Mythic => (420, 260),
         }
     }
 
@@ -37,6 +40,7 @@ impl ContinentSize {
             Self::Compact => "compact",
             Self::Continental => "continental",
             Self::Grand => "grand",
+            Self::Mythic => "mythic",
         }
     }
 
@@ -44,6 +48,7 @@ impl ContinentSize {
         match s.trim().to_ascii_lowercase().as_str() {
             "compact" | "small" | "80x50" => Self::Compact,
             "grand" | "large" | "huge" | "300x180" => Self::Grand,
+            "mythic" | "vast" | "420x260" => Self::Mythic,
             _ => Self::Continental,
         }
     }
@@ -53,7 +58,41 @@ impl ContinentSize {
             Self::Compact => "Compact (80x50)",
             Self::Continental => "Continental (220x140)",
             Self::Grand => "Grand Continent (300x180)",
+            Self::Mythic => "Mythic Continent (420x260)",
         }
+    }
+}
+
+/// World-generation density sliders (`60..=220%`). All `100` preserves exact deterministic defaults.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorldGenDensity {
+    pub settlement_pct: u16,
+    pub liveliness_pct: u16,
+    pub realms_pct: u16,
+}
+
+impl Default for WorldGenDensity {
+    fn default() -> Self {
+        Self {
+            settlement_pct: 100,
+            liveliness_pct: 100,
+            realms_pct: 100,
+        }
+    }
+}
+
+impl WorldGenDensity {
+    pub fn clamped(self) -> Self {
+        Self {
+            settlement_pct: self.settlement_pct.clamp(60, 220),
+            liveliness_pct: self.liveliness_pct.clamp(60, 220),
+            realms_pct: self.realms_pct.clamp(60, 220),
+        }
+    }
+
+    pub fn is_default(self) -> bool {
+        self.settlement_pct == 100 && self.liveliness_pct == 100 && self.realms_pct == 100
     }
 }
 
@@ -114,12 +153,12 @@ impl ClimateProvince {
 
     pub fn atlas_rgba(self) -> [u8; 4] {
         match self {
-            Self::CentralJadePlains => [64, 138, 92, 255],
-            Self::WesternSaltDesert => [198, 168, 108, 255],
-            Self::NorthernFrozenPeaks => [186, 214, 232, 255],
-            Self::SouthernMiasmaRainforest => [48, 98, 76, 255],
-            Self::SunderedHeavenfallBadlands => [146, 72, 68, 255],
-            Self::EasternDragonSea => [44, 108, 146, 255],
+            Self::CentralJadePlains => [68, 152, 88, 255],
+            Self::WesternSaltDesert => [216, 178, 98, 255],
+            Self::NorthernFrozenPeaks => [184, 220, 242, 255],
+            Self::SouthernMiasmaRainforest => [46, 114, 104, 255],
+            Self::SunderedHeavenfallBadlands => [158, 72, 62, 255],
+            Self::EasternDragonSea => [38, 108, 156, 255],
         }
     }
 
@@ -384,12 +423,13 @@ impl OverworldGrid {
     pub fn to_tile_map_passable(&self, sites: &[OverworldSite], sword_flight: bool, has_skiff: bool) -> TileMap {
         let w = self.width();
         let h = self.height();
-        let mut discovered_xy: BTreeSet<(i32, i32)> = sites
-            .iter()
-            .filter(|s| s.discovered)
-            .map(|s| (s.x, s.y))
-            .collect();
-        let _ = &mut discovered_xy;
+        let mut discovered_xy: BTreeSet<(i32, i32)> = BTreeSet::new();
+        for s in sites.iter().filter(|s| s.discovered) {
+            discovered_xy.insert((s.x, s.y));
+            for &(fx, fy) in &s.footprint {
+                discovered_xy.insert((fx, fy));
+            }
+        }
         let mut ascii = Vec::with_capacity(h as usize);
         for y in 0..h {
             let mut row = String::with_capacity(w as usize);
@@ -544,6 +584,34 @@ pub fn generate_world_map_sized(
     reg: &ContentRegistry,
     size: ContinentSize,
 ) -> (OverworldGrid, Vec<OverworldSite>) {
+    generate_world_map_configured(
+        seed,
+        start_name,
+        start_kind,
+        start_faction,
+        start_biome,
+        start_realm_biome,
+        reg,
+        size,
+        WorldGenDensity::default(),
+    )
+}
+
+/// Density-aware Overworld generator. When `density.is_default()`, output & RNG draws are
+/// bit-identical to [`generate_world_map_sized`].
+#[allow(clippy::too_many_arguments)]
+pub fn generate_world_map_configured(
+    seed: u64,
+    start_name: &str,
+    start_kind: SiteKind,
+    start_faction: &str,
+    start_biome: &str,
+    start_realm_biome: Option<String>,
+    reg: &ContentRegistry,
+    size: ContinentSize,
+    raw_density: WorldGenDensity,
+) -> (OverworldGrid, Vec<OverworldSite>) {
+    let density = raw_density.clamped();
     let mut rng = SimRng::derive(seed, streams::WORLD_SIM + 77);
     let (w, h) = size.dimensions();
 
@@ -647,6 +715,7 @@ pub fn generate_world_map_sized(
         ContinentSize::Compact => 3,
         ContinentSize::Continental => 6,
         ContinentSize::Grand => 8,
+        ContinentSize::Mythic => 11,
     };
     for r in 0..river_count {
         let mut rx = (w * (r + 1) / (river_count + 1)) + rng.range_inclusive(-4, 4);
@@ -701,6 +770,7 @@ pub fn generate_world_map_sized(
         discovered: true,
         procedural_tag: None,
         gate_rung_cleared: 0,
+        footprint: Vec::new(),
     }];
 
     // 4. Solve constrained `[[site_anchor]]` placements in bounded search windows.
@@ -767,6 +837,7 @@ pub fn generate_world_map_sized(
             discovered: true,
             procedural_tag: None,
             gate_rung_cleared: 0,
+            footprint: Vec::new(),
         });
         if anc.connect_road {
             road_targets.push(pos);
@@ -794,6 +865,7 @@ pub fn generate_world_map_sized(
             discovered: true,
             procedural_tag: None,
             gate_rung_cleared: 0,
+            footprint: Vec::new(),
         });
         road_targets.push(pos);
     }
@@ -870,22 +942,33 @@ pub fn generate_world_map_sized(
             discovered: disc,
             procedural_tag: Some("provincial_teleport_array".to_string()),
             gate_rung_cleared: 0,
+            footprint: Vec::new(),
         });
     }
 
-    // 7. Scatter scaled procedural POIs (20 Compact / 48 Continental / 70 Grand).
-    let proc_target = match size {
+    // 7. Scatter scaled procedural POIs (20 Compact / 48 Continental / 70 Grand / 105 Mythic).
+    let base_proc_target = match size {
         ContinentSize::Compact => 20usize,
         ContinentSize::Continental => 48usize,
         ContinentSize::Grand => 70usize,
+        ContinentSize::Mythic => 105usize,
     };
-    let themes: [(&str, SiteKind, &str, &str, &str, u8); 6] = [
+    let proc_target = if density.realms_pct == 100 {
+        base_proc_target
+    } else {
+        ((base_proc_target * density.realms_pct as usize) / 100).clamp(8, 220)
+    };
+    let themes: [(&str, SiteKind, &str, &str, &str, u8); 10] = [
         ("Ancient Sword-Scar Bluff", SiteKind::Wilds, "jianghu", "jade_cloud_terrace", "qiyu_stele", 2),
         ("Emerald Herb Valley", SiteKind::Wilds, "beasts", "misty_bamboo_forest", "herb_valley", 2),
         ("Dormant Dragon Vein", SiteKind::Wilds, "beasts", "weeping_jade_caverns", "dragon_vein", 3),
         ("Mossy Cultivator Tomb", SiteKind::SecretRealm, "undead", "weeping_jade_caverns", "ancient_tomb", 4),
         ("Nine-Chain Sealed Vault", SiteKind::SecretRealm, "undead", "fallen_immortal_ruins", "sealed_ruin", 5),
         ("Cloud-Hidden Spirit Cave", SiteKind::Wilds, "beasts", "weeping_jade_caverns", "spirit_cave", 3),
+        ("Sundered Demon-General Pagoda", SiteKind::SecretRealm, "undead", "fallen_immortal_ruins", "demon_pagoda", 6),
+        ("Blood-Moon Asura Catacomb", SiteKind::SecretRealm, "undead", "fallen_immortal_ruins", "asura_catacomb", 7),
+        ("Void-Shattered Immortal Abyss", SiteKind::SecretRealm, "undead", "star_ruin_abyss", "void_abyss", 8),
+        ("Primordial Chaos Heaven-Tomb", SiteKind::SecretRealm, "undead", "star_ruin_abyss", "chaos_tomb", 9),
     ];
     let prefixes = ["Mist", "Jade", "Whispering", "Crimson", "Broken", "Star", "Bamboo", "Frost", "Dusk", "Lotus", "Brine", "Cinder"];
     let mut created_proc = 0usize;
@@ -901,7 +984,12 @@ pub fn generate_world_map_sized(
         {
             continue;
         }
-        let (title, kind, fac, default_biome, tag, danger) = themes[created_proc % themes.len()];
+        let theme_idx = if density.realms_pct >= 140 && created_proc.is_multiple_of(3) {
+            7 + (created_proc % 3)
+        } else {
+            created_proc % themes.len()
+        };
+        let (title, kind, fac, default_biome, tag, danger) = themes[theme_idx];
         let prov = grid.province_at(x, y);
         let biome_id = reg
             .biomes
@@ -930,12 +1018,156 @@ pub fn generate_world_map_sized(
             discovered,
             procedural_tag: Some(tag.to_string()),
             gate_rung_cleared: 0,
+            footprint: Vec::new(),
         });
         occupied_coords.insert((x, y));
         created_proc += 1;
     }
 
+    // 8. Optional World Density settlement adjustments on an isolated RNG sub-stream (zero drift when default).
+    if density.settlement_pct != 100 {
+        let mut drng = SimRng::derive(seed, streams::WORLD_SIM + 331);
+        if density.settlement_pct > 100 {
+            let extra_settlements = (((density.settlement_pct - 100) as usize) / 15).clamp(1, 8);
+            let templates: [(&str, SiteKind, &str, &str, i32); 4] = [
+                ("Willow-Cross Market", SiteKind::MarketTown, "emerald_market", "market_town", 68),
+                ("Golden Bell Branch Temple", SiteKind::Sect, "golden_bell_monastery", "azure_cloud_sect", 62),
+                ("Nine-Knot Beggar Camp", SiteKind::Sect, "beggars_sect", "market_town", 55),
+                ("Reed-Bank River Village", SiteKind::Village, "willow_ford", "river_village", 48),
+            ];
+            let prefixes = ["East", "West", "Mist", "Silver", "Red", "Pine", "Cloud", "Lotus"];
+            let mut added = 0usize;
+            let mut tries = 0usize;
+            while added < extra_settlements && tries < extra_settlements * 80 {
+                tries += 1;
+                let x = drng.range_inclusive(5, (w - 6).max(6));
+                let y = drng.range_inclusive(5, (h - 6).max(6));
+                if sites.iter().any(|s| (x - s.x).abs().max((y - s.y).abs()) < 6)
+                    || !grid.get(x, y).walkable_on_foot()
+                {
+                    continue;
+                }
+                let (base_nm, kind, fac, biome_id, prosp) = templates[added % templates.len()];
+                let pfx = prefixes[(added + drng.below(prefixes.len() as u32) as usize) % prefixes.len()];
+                let sid = sites.len() as u16;
+                let use_biome = if reg.biomes.contains_key(biome_id) {
+                    biome_id.to_string()
+                } else {
+                    start_biome.to_string()
+                };
+                sites.push(OverworldSite {
+                    id: sid,
+                    name: format!("{pfx} {base_nm}"),
+                    kind,
+                    faction: fac.to_string(),
+                    biome_id: use_biome,
+                    realm_biome: None,
+                    x,
+                    y,
+                    danger: 2,
+                    prosperity: prosp,
+                    cleared: false,
+                    active_event: None,
+                    snapshot: None,
+                    discovered: true,
+                    procedural_tag: Some("density_settlement".to_string()),
+                    gate_rung_cleared: 0,
+                    footprint: Vec::new(),
+                });
+                carve_overworld_road(&mut grid, start_pos, (x, y), &mut path_buf);
+                added += 1;
+            }
+        } else {
+            let mut trimmed = 0usize;
+            for s in sites.iter_mut() {
+                if s.id != 0
+                    && matches!(s.kind, SiteKind::MarketTown | SiteKind::Village)
+                    && trimmed < 2
+                {
+                    s.prosperity = (s.prosperity * density.settlement_pct as i32 / 100).max(20);
+                    trimmed += 1;
+                }
+            }
+        }
+    }
+
+    refresh_site_footprints(&mut grid, &mut sites, None, size, Some(reg));
     (grid, sites)
+}
+
+/// Assign and flatten proportional multi-tile overworld footprints for Imperial Capitals (`1` / `2x2` / `3x3`)
+/// and growing Sects (`1–4` tiles based on faction power or prosperity & continent size).
+pub fn refresh_site_footprints(
+    grid: &mut OverworldGrid,
+    sites: &mut [OverworldSite],
+    factions: Option<&std::collections::BTreeMap<String, crate::world_sim::FactionState>>,
+    size: ContinentSize,
+    reg: Option<&ContentRegistry>,
+) {
+    let (w, h) = (grid.width(), grid.height());
+    if w < 6 || h < 6 {
+        return;
+    }
+    let core_cells: BTreeSet<(i32, i32)> = sites.iter().map(|s| (s.x, s.y)).collect();
+    let mut claimed: BTreeSet<(i32, i32)> = core_cells.clone();
+
+    for s in sites.iter_mut() {
+        let mut extra = Vec::new();
+        let target_total = match s.kind {
+            SiteKind::ImperialCapital => match size {
+                ContinentSize::Compact => 1usize,
+                ContinentSize::Continental | ContinentSize::Grand => 4,
+                ContinentSize::Mythic => 9,
+            },
+            SiteKind::Sect | SiteKind::BanditFortress => {
+                let pwr = factions
+                    .and_then(|m| m.get(&s.faction))
+                    .map(|f| f.power)
+                    .or_else(|| reg.and_then(|r| r.factions.get(&s.faction)).map(|f| f.initial_power))
+                    .unwrap_or(s.prosperity);
+                match size {
+                    ContinentSize::Compact => if pwr >= 110 { 2 } else { 1 },
+                    ContinentSize::Continental => match pwr {
+                        150.. => 4,
+                        105..=149 => 3,
+                        65..=104 => 2,
+                        _ => 1,
+                    },
+                    ContinentSize::Grand | ContinentSize::Mythic => match pwr {
+                        110.. => 4,
+                        80..=109 => 3,
+                        55..=79 => 2,
+                        _ => 1,
+                    },
+                }
+            }
+            _ => 1,
+        };
+        if target_total > 1 {
+            grid.set(s.x, s.y, OverworldTerrain::Road);
+            let offsets: &[(i32, i32)] = if target_total >= 9 {
+                &[(1, 0), (0, 1), (1, 1), (-1, 0), (0, -1), (-1, -1), (1, -1), (-1, 1)]
+            } else {
+                &[(1, 0), (0, 1), (1, 1), (-1, 0), (0, -1)]
+            };
+            for &(dx, dy) in offsets {
+                if 1 + extra.len() >= target_total {
+                    break;
+                }
+                let (nx, ny) = (s.x + dx, s.y + dy);
+                if nx <= 1 || ny <= 1 || nx >= w - 2 || ny >= h - 2 {
+                    continue;
+                }
+                if claimed.contains(&(nx, ny)) {
+                    continue;
+                }
+                grid.set(nx, ny, OverworldTerrain::Road);
+                claimed.insert((nx, ny));
+                extra.push((nx, ny));
+            }
+        }
+        s.footprint = extra;
+    }
 }
 
 struct RoadPathScratch {

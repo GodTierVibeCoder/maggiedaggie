@@ -406,6 +406,10 @@ pub fn apply_graft_organ(world: &mut World, actor: Entity, item: Entity) -> bool
                 .spirit_roots
                 .get(&spec.payload)
                 .map_or_else(|| spec.payload.clone(), |r| r.name.clone());
+            let unbound_hybrid_backlash = world.get::<DirectPlayerControl>(actor).is_some()
+                && world
+                    .get_resource::<crate::ascension_paths::AscensionPathsState>()
+                    .is_some_and(|ap| ap.tixiu.unbound_flesh_tier >= 1);
             if replace_primary {
                 if let Some(mut sr) = world.get_mut::<SpiritRoot>(actor) {
                     sr.0 = spec.payload.clone();
@@ -417,7 +421,34 @@ pub fn apply_graft_organ(world: &mut World, actor: Entity, item: Entity) -> bool
                 set_chimera = Some(spec.payload.clone());
                 notes.push(format!("grafted chimera {root_name}"));
             }
-            crate::cultivation::add_heart_demon(world, actor, 18, -20);
+            if unbound_hybrid_backlash {
+                {
+                    let mut ap = world.resource_mut::<crate::ascension_paths::AscensionPathsState>();
+                    ap.tixiu.hybrid_graft_scar = true;
+                    ap.tixiu.max_blood_vitality = (ap.tixiu.max_blood_vitality * 80 / 100).max(20);
+                    ap.tixiu.blood_vitality = ap.tixiu.blood_vitality.min(ap.tixiu.max_blood_vitality);
+                }
+                if let Some(mut h) = world.get_mut::<Health>(actor) {
+                    let drop_hp = ((h.current as i64) * 40 / 100).max(1) as i32;
+                    h.current = (h.current - drop_hp).max(1);
+                }
+                for _ in 0..3 {
+                    let _ = crate::meridians::injure_random_meridian(world, actor);
+                }
+                if let Some(mut ps) = world.get_mut::<crate::persona_stats::PersonaStats>(actor) {
+                    ps.sanity = ps.sanity.saturating_sub(35).max(5);
+                }
+                crate::cultivation::add_heart_demon(world, actor, 45, -30);
+                notes.push("UNBOUND HYBRID BACKLASH: Titan marrow scarred (-50% Unbound bonuses, -20% Max Blood-Vitality, 3 meridians torn, -35 Sanity)".to_string());
+                if let Some(mut q) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>() {
+                    q.push_toast(
+                        "HYBRID BACKLASH! Unbound Flesh scarred (-50% bonus, -40% HP, 3 meridians torn, -35 Sanity, +45 Heart Demon).",
+                        "danger",
+                    );
+                }
+            } else {
+                crate::cultivation::add_heart_demon(world, actor, 18, -20);
+            }
             let butchery = skill_level(world, actor, SkillId::OrganButchery) as i32;
             let body_stage = world.get::<ThreePaths>(actor).map_or(0, |p| p.body_stage as i32);
             let risk = (55 - butchery * 4 - body_stage * 5).clamp(5, 75) as u32;
@@ -456,6 +487,32 @@ pub fn apply_graft_organ(world: &mut World, actor: Entity, item: Entity) -> bool
         }
         OrganKind::GoldenCore => {
             let spec_grade = spec.grade.clamp(1, 9);
+            let was_shattered = crate::meridians::is_dantian_shattered(world, actor);
+            if was_shattered {
+                crate::meridians::restore_shattered_dantian(world, actor);
+                if let Some(mut ps) = world.get_mut::<crate::persona_stats::PersonaStats>(actor) {
+                    ps.sanity = ps.sanity.saturating_sub(15).max(5);
+                }
+                notes.push("the plundered Golden Core roots into your ruined lower dantian, re-forging a blood-stained sea of qi!".to_string());
+                if is_player
+                    && let Some(mut q) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>()
+                {
+                    q.push_scene(crate::scene_popups::ScenePopupData {
+                        kind: "dantian_restored".to_string(),
+                        icon: "body".to_string(),
+                        title: "Forbidden Dantian Transplanted".to_string(),
+                        subtitle: format!("Plundered Core from {}", spec.donor_name),
+                        flavor: "You jam a stolen Golden Core into your ruptured abdomen. It beats like a foreign heart, roaring with borrowed fury.".to_string(),
+                        lines: vec![
+                            "Lower Dantian: Re-forged (Blood-Stained)".to_string(),
+                            format!("Core Grade Anchored: Grade {spec_grade}"),
+                            "Backlash: +35 Heart Demon · -40 Karma · -15 Sanity".to_string(),
+                            format!("Origin Grudge: {}'s kin will hunt this qi", spec.donor_name),
+                        ],
+                        badges: vec!["Dantian Reborn".to_string(), "Route 3: Stolen Core".to_string()],
+                    });
+                }
+            }
             if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
                 let next_grade = cult.golden_core_grade.map_or(spec_grade, |cur| cur.min(spec_grade));
                 cult.golden_core_grade = Some(next_grade);
@@ -463,7 +520,11 @@ pub fn apply_graft_organ(world: &mut World, actor: Entity, item: Entity) -> bool
                 notes.push(format!("core grade {next_grade}, +35 progress, +15% breakthrough"));
             }
             crate::cultivation::add_progress(world, actor, 35);
-            crate::cultivation::add_heart_demon(world, actor, 20, -25);
+            if was_shattered {
+                crate::cultivation::add_heart_demon(world, actor, 35, -40);
+            } else {
+                crate::cultivation::add_heart_demon(world, actor, 20, -25);
+            }
         }
         OrganKind::NascentSoul => {
             if world.get::<ThreePaths>(actor).is_none() {

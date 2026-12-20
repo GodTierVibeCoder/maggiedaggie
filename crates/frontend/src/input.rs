@@ -1118,7 +1118,10 @@ impl Frontend {
         if let Some(pos) = ppos {
             ground_item_count = self.game.sim.items_at(pos).len() as u32;
             if self.game.sim.in_overworld_map() {
-                stairs_label = "Enter Area".to_string();
+                stairs_label = match self.game.sim.world_state().site_at(pos.x, pos.y).filter(|s| s.discovered) {
+                    Some(s) => format!("Enter {}", s.name),
+                    None => "Enter Area".to_string(),
+                };
             } else {
                 match self.game.sim.tile_map().get(pos) {
                     sim_core::Tile::StairsDown => stairs_label = "Descend".to_string(),
@@ -1400,6 +1403,97 @@ impl Frontend {
             roles.ui_highlight.0
         };
         Some((tile.x, tile.y, slot))
+    }
+
+    /// Ground range halo and cursor trajectory cells when aiming a technique or thrown item.
+    pub fn targeting_overlay_snapshot(&mut self) -> Option<TargetingOverlaySnapshot> {
+        if self.ui.menu.is_some() {
+            return None;
+        }
+        let InputMode::Targeting(purpose) = self.ui.mode else {
+            return None;
+        };
+        let origin = self.game.sim.player_pos()?;
+        let player = self.game.sim.controlled_creature()?;
+        let (range, effect, label) = match purpose {
+            TargetPurpose::Technique(slot) => {
+                let tech = self
+                    .game
+                    .sim
+                    .cultivation(player)?
+                    .techniques
+                    .into_iter()
+                    .find(|t| t.slot == slot)?;
+                let eff = match tech.effect {
+                    sim_core::content::TechniqueEffect::Strike => "strike",
+                    sim_core::content::TechniqueEffect::Bolt => "bolt",
+                    sim_core::content::TechniqueEffect::Leap => "leap",
+                    sim_core::content::TechniqueEffect::Heal => "self",
+                };
+                let r = match tech.effect {
+                    sim_core::content::TechniqueEffect::Strike => 1,
+                    sim_core::content::TechniqueEffect::Heal => 0,
+                    _ => tech.range.max(1),
+                };
+                (r, eff, tech.name)
+            }
+            TargetPurpose::Throw(item) => {
+                let (r, nm) = self
+                    .game
+                    .sim
+                    .world()
+                    .get::<sim_core::components::ItemKind>(item)
+                    .and_then(|k| self.game.sim.content().items.get(&k.0))
+                    .map_or_else(|| (5, "Throw".to_string()), |d| (d.throw_range.max(1), d.name.clone()));
+                (r, "throw", nm)
+            }
+        };
+        let map = self.game.sim.tile_map().clone();
+        let mut cells = Vec::new();
+        if range > 0 {
+            for dy in -range..=range {
+                for dx in -range..=range {
+                    if dx == 0 && dy == 0 {
+                        continue;
+                    }
+                    let p = GridPos::new(origin.x + dx, origin.y + dy);
+                    if !map.in_bounds(p) {
+                        continue;
+                    }
+                    let ok = match effect {
+                        "strike" => {
+                            map.is_walkable(p)
+                                || self.game.sim.entity_views().iter().any(|v| v.pos == p && v.is_creature && !v.dead && v.visible)
+                        }
+                        "leap" => self.game.sim.is_visible(p) && map.is_walkable(p),
+                        _ => self.game.sim.is_visible(p) && !map.get(p).blocks_sight(),
+                    };
+                    if ok {
+                        cells.push((p.x, p.y));
+                    }
+                }
+            }
+        }
+        let mut line = Vec::new();
+        if range > 0 && self.ui.look_cursor != origin && origin.chebyshev(self.ui.look_cursor) <= range {
+            for c in sim_core::TileMap::line(origin, self.ui.look_cursor) {
+                if !map.in_bounds(c) {
+                    break;
+                }
+                if effect != "leap" && map.get(c).blocks_sight() {
+                    break;
+                }
+                line.push((c.x, c.y));
+            }
+        }
+        Some(TargetingOverlaySnapshot {
+            range,
+            origin: (origin.x, origin.y),
+            effect,
+            label,
+            cells,
+            line,
+        })
     }
 
     pub fn menu_snapshot(&self) -> Option<MenuSnapshot> {
@@ -1744,7 +1838,7 @@ impl Frontend {
                             let items = build_tile_menu(&mut self.game, apos);
                             self.open_menu_at(Some(apos), None, items);
                         } else {
-                            execute(&mut self.game, &mut self.ui, MenuCommand::Act(Action::Talk(ent)));
+                            execute(&mut self.game, &mut self.ui, MenuCommand::OpenDialogue(ent));
                         }
                     } else if let Some(ent) = harvest_ent {
                         execute(&mut self.game, &mut self.ui, MenuCommand::HarvestNode(ent));
@@ -1915,6 +2009,16 @@ impl Frontend {
         self.last_autosave_gen = self.game.generation;
         self.ui.revision += 1;
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct TargetingOverlaySnapshot {
+    pub range: i32,
+    pub origin: (i32, i32),
+    pub effect: &'static str,
+    pub label: String,
+    pub cells: Vec<(i32, i32)>,
+    pub line: Vec<(i32, i32)>,
 }
 
 #[derive(Debug, Clone, Default)]

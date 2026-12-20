@@ -692,11 +692,20 @@ fn harvest_crop(world: &mut World, actor: Entity, crop: Entity) -> Result<(), St
     if let Ok(ent) = world.get_entity_mut(crop) {
         ent.despawn();
     }
-    for _ in 0..2 {
-        let _ = spawn_crafted_item(world, actor, &sc.herb_id, 10);
+    let farm_lv = crate::skills::skill_level(world, actor, crate::skills::SkillId::Farming);
+    let farm_pwr = crate::skills::effective_skill_power(farm_lv);
+    let qty = 2 + (farm_pwr / 12).min(4) as usize;
+    for _ in 0..qty {
+        let _ = spawn_crafted_item(world, actor, &sc.herb_id, 10 + farm_pwr);
     }
+    let mut bonus_note = String::new();
+    if farm_lv >= 25 && world.resource::<crate::content::ContentRegistry>().items.contains_key("spirit_herb_seed") {
+        let _ = spawn_crafted_item(world, actor, "spirit_herb_seed", 0);
+        bonus_note = " + 1 bonus spirit seed".to_string();
+    }
+    crate::skills::practice(world, actor, crate::skills::SkillId::Farming, 4);
     let hname = world.resource::<ContentRegistry>().items.get(&sc.herb_id).map_or(sc.herb_id.as_str(), |d| d.name.as_str());
-    push_log_seen(world, &[actor], format!("You harvest 2 vibrant {hname}!"));
+    push_log_seen(world, &[actor], format!("You harvest {qty} vibrant {hname}{bonus_note}!"));
     Ok(())
 }
 
@@ -753,11 +762,23 @@ pub fn deploy_formation(world: &mut World, actor: Entity, def_id: &str) -> Resul
     } else {
         0
     };
-    let sprite = if def.kind == FormationKind::SealingArray {
-        "sealing_array_flag".to_string()
-    } else {
-        "formation_flag".to_string()
-    };
+    let sprite = match def.id.as_str() {
+        "spirit_gathering_array" => "spirit_array_flag",
+        "defensive_ward_array" => "ward_array_flag",
+        "lightning_trap_array" => "trap_array_flag",
+        "teleport_beacon_array" => "teleport_array_flag",
+        "lightning_rod_array" => "lightning_rod_flag",
+        "fire_gathering_array" => "fire_array_flag",
+        "water_gathering_array" => "water_array_flag",
+        "secluded_love_cage_array" => "sealing_cage_flag",
+        "nine_chain_suppression_seal" => "nine_chain_seal_banner",
+        "hermit_illusion_veil" => "illusion_banner",
+        "nine_palace_god_slaying_array" => "god_slaying_array_plate",
+        "four_pillar_sealing_array" => "sealing_array_flag",
+        _ if def.kind == FormationKind::SealingArray => "sealing_array_flag",
+        _ => "formation_flag",
+    }
+    .to_string();
     crate::skills::practice(world, actor, crate::skills::SkillId::ArrayComprehension, 2);
     world.spawn((
         sid,
@@ -773,6 +794,12 @@ pub fn deploy_formation(world: &mut World, actor: Entity, def_id: &str) -> Resul
             ancient_seal: false,
         },
     ));
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        crate::tutorial::mark_milestone(world, crate::tutorial::MS_FORMATION_OR_SIEGE);
+        if def.kind == FormationKind::SealingArray {
+            crate::tutorial::mark_milestone(world, crate::tutorial::MS_SEALING_FLAG);
+        }
+    }
     Ok(def.name)
 }
 
@@ -785,13 +812,19 @@ pub fn plant_crop(world: &mut World, actor: Entity, herb_id: &str) -> Result<Str
         .get(herb_id)
         .map_or_else(|| herb_id.to_string(), |d| d.name.clone());
     let sid = alloc_stable_id(world);
+    let grow_pwr = crate::skills::effective_skill_power(crate::skills::skill_level(world, actor, crate::skills::SkillId::Farming));
+    let start_growth = (grow_pwr / 4).min(6) as u8;
+    crate::skills::practice(world, actor, crate::skills::SkillId::Farming, 3);
     world.spawn((
         sid,
         pos,
         DisplayName(format!("young {hname}")),
-        Appearance { glyph: ',', palette_index: 20, sprite: Some("lingzhi".to_string()) },
-        SpiritCrop { herb_id: herb_id.to_string(), growth: 0 },
+        Appearance { glyph: ',', palette_index: 20, sprite: Some("spirit_crop_sprout".to_string()) },
+        SpiritCrop { herb_id: herb_id.to_string(), growth: start_growth },
     ));
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        crate::tutorial::mark_milestone(world, crate::tutorial::MS_FARM_PLOT);
+    }
     Ok(hname)
 }
 
@@ -1050,7 +1083,21 @@ pub fn tick_crafts(world: &mut World) {
         };
         if let Some(victim) = target {
             let (vname, _) = label(world, victim);
-            push_log_seen(world, &[victim], format!("A hidden thunder array detonates beneath {} for {power} damage!", vname));
+            let pierce_tag = if power >= 35 { " [Array Pierces Weiya!]" } else { "" };
+            push_log_seen(
+                world,
+                &[victim],
+                format!("A hidden thunder array detonates beneath {} for {power} damage!{pierce_tag}", vname),
+            );
+            if let Some(vpos) = world.get::<GridPos>(victim).copied()
+                && let Some(mut q) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>()
+            {
+                q.push_floating(
+                    vpos,
+                    format!("-{power}{}", if power >= 35 { " (Array!)" } else { "" }),
+                    if power >= 35 { "pierce" } else { "dmg" },
+                );
+            }
             world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: victim, source: None, amount: power });
             if let Ok(ent) = world.get_entity_mut(te) {
                 ent.despawn();

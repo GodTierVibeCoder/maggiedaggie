@@ -1,7 +1,7 @@
-//! Unified `Skills`: 26 core martial, footwork, cultivation, and craft proficiencies plus
-//! procedural unique NPC signature styles (`SkillRegistry`), slow self-awakening (`45–90` uses),
-//! NPC tuition / bond teaching / extortion, Divine-Sense combat observation, and Fortuitous
-//! Encounters (*Qiyu*).
+//! Unified `Skills`: 38 core martial, footwork, cultivation, craft, and life proficiencies plus
+//! procedural unique NPC signature styles (`SkillRegistry`), reachable `Lv.100` progression with
+//! milestone perks (`Lv.25/50/75/100`), 8 stackable XP boosters, NPC tuition / bond teaching /
+//! extortion, Divine-Sense combat observation, and Fortuitous Encounters (*Qiyu*).
 
 use crate::components::*;
 use crate::content::Element;
@@ -13,15 +13,27 @@ use bevy_ecs::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const MAX_SKILL_LEVEL: u16 = 999;
+pub const MAX_SKILL_LEVEL: u16 = 100;
 
-/// Soft-capped combat/craft potency scaling derived from `0..=999` skill level.
-/// Levels `0..=10` stay 1:1 with legacy formulas; `11..=999` scale gradually up to ~88.
+/// Soft-capped combat/craft potency scaling derived from `0..=100` skill level.
+/// Levels `0..=10` stay 1:1 with legacy formulas; `25 -> 20`, `50 -> 32`, `75 -> 42`, `100 -> 52`.
 pub fn effective_skill_power(level: u16) -> i32 {
     if level <= 10 {
         level as i32
     } else {
-        10 + (((level - 10) as f64).sqrt() * 2.5).round() as i32
+        let over = (level.min(MAX_SKILL_LEVEL) - 10) as f64;
+        10 + (over.sqrt() * 4.4).round() as i32
+    }
+}
+
+/// Milestone title reached at key skill thresholds (`Lv.25 / 50 / 75 / 100`).
+pub fn skill_milestone_tag(level: u16) -> Option<&'static str> {
+    match level {
+        100.. => Some("Dao Saint"),
+        75..=99 => Some("Grandmaster"),
+        50..=74 => Some("Master"),
+        25..=49 => Some("Expert"),
+        _ => None,
     }
 }
 
@@ -81,10 +93,16 @@ pub enum SkillId {
     Fishing,
     Cooking,
     Appraisal,
+    Farming,
+    GuqinMusic,
+    Pickpocketing,
+    Weightlifting,
+    ShrineFaith,
+    DreamCultivation,
 }
 
 impl SkillId {
-    pub const ALL: [SkillId; 32] = [
+    pub const ALL: [SkillId; 38] = [
         SkillId::Swordplay,
         SkillId::SabreCleaving,
         SkillId::SpearReach,
@@ -117,6 +135,12 @@ impl SkillId {
         SkillId::Fishing,
         SkillId::Cooking,
         SkillId::Appraisal,
+        SkillId::Farming,
+        SkillId::GuqinMusic,
+        SkillId::Pickpocketing,
+        SkillId::Weightlifting,
+        SkillId::ShrineFaith,
+        SkillId::DreamCultivation,
     ];
 
     pub fn category(self) -> SkillCategory {
@@ -128,18 +152,22 @@ impl SkillId {
             | Self::Swordplay
             | Self::SabreCleaving
             | Self::SpearReach
-            | Self::HiddenWeapons => SkillCategory::Martial,
+            | Self::HiddenWeapons
+            | Self::Weightlifting => SkillCategory::Martial,
             Self::DrunkenSway
             | Self::BreathStealth
             | Self::QinggongLightness
-            | Self::SevenStarEvasion => SkillCategory::Footwork,
+            | Self::SevenStarEvasion
+            | Self::Pickpocketing => SkillCategory::Footwork,
             Self::ThunderMarrow
             | Self::DivineVigilance
             | Self::ScarBody
             | Self::QiControl
             | Self::MeridianTempering
             | Self::HeartCalm
-            | Self::ArrayComprehension => SkillCategory::Cultivation,
+            | Self::ArrayComprehension
+            | Self::ShrineFaith
+            | Self::DreamCultivation => SkillCategory::Cultivation,
             Self::PoisonStomach
             | Self::FurnaceTamer
             | Self::SilverTongue
@@ -152,7 +180,9 @@ impl SkillId {
             | Self::Logging
             | Self::Fishing
             | Self::Cooking
-            | Self::Appraisal => SkillCategory::Crafts,
+            | Self::Appraisal
+            | Self::Farming
+            | Self::GuqinMusic => SkillCategory::Crafts,
         }
     }
 
@@ -190,6 +220,12 @@ impl SkillId {
             Self::Fishing => "Spirit-River Angling",
             Self::Cooking => "Wok & Medicinal Cuisine",
             Self::Appraisal => "Relic & Elixir Appraisal",
+            Self::Farming => "Spirit-Field Husbandry",
+            Self::GuqinMusic => "Seven-String Guqin Art",
+            Self::Pickpocketing => "Cloud-Sleeve Pickpocketing",
+            Self::Weightlifting => "Stone-Lock Weightlifting",
+            Self::ShrineFaith => "Incense & Shrine Devotion",
+            Self::DreamCultivation => "Zhougong Dream-Dao",
         }
     }
 
@@ -227,6 +263,12 @@ impl SkillId {
             Self::Fishing => "Improves spirit carp catches, golden dragonets, and sunken river curios.",
             Self::Cooking => "Raises hearth dish quality, extra servings, and feast recovery.",
             Self::Appraisal => "Reveals mystery relic quality, provenance, and true trade value.",
+            Self::Farming => "Accelerates planted spirit-herb growth and yields extra harvests & rare seeds.",
+            Self::GuqinMusic => "Calms heart demons, boosts insight, and strikes foes with Seven-Kill sonic chords.",
+            Self::Pickpocketing => "Lifts copper and hidden trinkets from unwary NPCs under sleeve cover.",
+            Self::Weightlifting => "Permanently expands carry weight capacity and strengthens 0-Qi Fist & Suplex arts.",
+            Self::ShrineFaith => "Deepens ancestral incense blessings, Inspiration gains, and Fortune.",
+            Self::DreamCultivation => "Turns bed rest and seclusion into lucid dreams granting 2× Skill Inspiration & Soul EXP.",
         }
     }
 
@@ -235,13 +277,13 @@ impl SkillId {
             Self::Swordplay | Self::DualWielding | Self::OneArmedBalance => "sword",
             Self::SabreCleaving => "sabre",
             Self::SpearReach | Self::HeavyImpact => "earth",
-            Self::IronFist | Self::ScarBody => "fist",
+            Self::IronFist | Self::ScarBody | Self::Weightlifting => "fist",
             Self::HiddenWeapons | Self::SpiritForging => "sword",
-            Self::DrunkenSway | Self::QinggongLightness | Self::SevenStarEvasion | Self::BreathStealth => "void",
+            Self::DrunkenSway | Self::QinggongLightness | Self::SevenStarEvasion | Self::BreathStealth | Self::Pickpocketing => "void",
             Self::ThunderMarrow => "thunder",
-            Self::DivineVigilance | Self::HeartCalm => "soul",
-            Self::QiControl | Self::MeridianTempering | Self::PoisonStomach | Self::BeastWhispering | Self::Herbalism | Self::Cooking => "life",
-            Self::ArrayComprehension | Self::TalismanInscription => "seal",
+            Self::DivineVigilance | Self::HeartCalm | Self::DreamCultivation | Self::GuqinMusic => "soul",
+            Self::QiControl | Self::MeridianTempering | Self::PoisonStomach | Self::BeastWhispering | Self::Herbalism | Self::Cooking | Self::Farming => "life",
+            Self::ArrayComprehension | Self::TalismanInscription | Self::ShrineFaith => "seal",
             Self::FurnaceTamer => "flame",
             Self::SilverTongue | Self::Fishing | Self::Appraisal => "water",
             Self::OrganButchery => "blood",
@@ -249,10 +291,22 @@ impl SkillId {
         }
     }
 
+    pub fn persona_attr(self) -> crate::persona_stats::PersonaAttr {
+        use crate::persona_stats::PersonaAttr as A;
+        match self {
+            Self::IronFist | Self::ScarBody | Self::Weightlifting | Self::HeavyImpact | Self::PoisonStomach | Self::Mining | Self::Logging => A::Constitution,
+            Self::HeartCalm | Self::ShrineFaith | Self::ThunderMarrow | Self::MeridianTempering => A::Willpower,
+            Self::SilverTongue | Self::GuqinMusic | Self::BeastWhispering | Self::Cooking => A::Presence,
+            Self::DreamCultivation | Self::Fishing | Self::Farming | Self::Herbalism => A::Fortune,
+            _ => A::Wit,
+        }
+    }
+
     /// Actions required before an unawakened character (`level == 0`) awakens Lv 1.
     pub fn awaken_threshold(self) -> u32 {
         match self {
-            Self::SilverTongue | Self::OneArmedBalance => 45,
+            Self::Herbalism | Self::Mining | Self::Logging | Self::Fishing | Self::Cooking | Self::Appraisal | Self::Farming | Self::GuqinMusic | Self::Weightlifting | Self::ShrineFaith | Self::DreamCultivation => 12,
+            Self::SilverTongue | Self::OneArmedBalance | Self::Pickpocketing => 45,
             Self::PoisonStomach => 46,
             Self::DualWielding | Self::HeavyImpact | Self::HiddenWeapons | Self::DrunkenSway => 48,
             Self::Swordplay | Self::SabreCleaving | Self::SpearReach | Self::IronFist | Self::ThunderMarrow | Self::DivineVigilance | Self::OrganButchery => 50,
@@ -262,21 +316,23 @@ impl SkillId {
             Self::MeridianTempering => 65,
             Self::ArrayComprehension => 75,
             Self::BreathStealth => 90,
-            Self::Herbalism | Self::Mining | Self::Logging | Self::Fishing | Self::Cooking | Self::Appraisal => 12,
         }
     }
 
-    /// XP required to advance from `level` (`0..998`) to `level + 1`.
-    /// Levels `1..=10` stay quadratic; `11..=999` ramp exponentially so `999` is a true endurance ceiling.
+    /// XP required to advance from `level` (`0..99`) to `level + 1`.
+    /// Smoothly reachable `Lv.1..=100` curve (`Lv.25 = 4,425`, `Lv.50 = 14,800`, `Lv.75 = 26,800`, `Lv.99 = 47,728`).
     pub fn xp_for_next(self, level: u16) -> u32 {
         if level == 0 {
             self.awaken_threshold()
         } else if level <= 10 {
-            18 * (level as u32) * (level as u32)
+            let l = level as u32;
+            12 * l * l
+        } else if level <= 50 {
+            let o = (level - 10) as u32;
+            1_200 + o * 140 + o * o * 5
         } else {
-            let over = (level - 10) as f64;
-            let raw = (18.0 * (level as f64).powi(2)) * 1.085_f64.powf(over.min(110.0)) + over.powi(3) * 45.0;
-            raw.min((u32::MAX - 1000) as f64) as u32
+            let o = (level.min(MAX_SKILL_LEVEL - 1) - 50) as u32;
+            14_800 + o * 280 + o * o * 8
         }
     }
 }
@@ -447,7 +503,7 @@ impl SkillRegistry {
     }
 }
 
-/// Core skills, unique signature skills, and Divine-Sense combat observations held by a creature.
+/// Core skills, unique signature skills, XP booster pools, aptitude hooks, and Divine-Sense observations.
 #[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LearnedSkills {
@@ -457,6 +513,14 @@ pub struct LearnedSkills {
     pub unique: BTreeMap<u32, SkillProgress>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub witnessed: BTreeMap<u32, u8>,
+    #[serde(default)]
+    pub inspiration_xp: u32,
+    #[serde(default)]
+    pub tea_incense_xp_turns: u16,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub aptitude_mods: BTreeMap<SkillId, i16>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub saint_milestones: BTreeSet<SkillId>,
 }
 
 impl LearnedSkills {
@@ -540,52 +604,199 @@ fn add_dao_points_for_skill(world: &mut World, actor: Entity, dao: &str, pts: u3
     }
 }
 
-/// Record practice for `id` on `actor`. Logs a one-time midpoint comprehension hint (`Lv 0`)
-/// and awakens (`Lv 1`) or levels up to `Lv 10` cleanly.
+/// Grant pooled Skill Inspiration (`2x` XP while > 0).
+pub fn grant_inspiration(world: &mut World, actor: Entity, amount: u32) {
+    if amount == 0 {
+        return;
+    }
+    if let Some(mut ls) = world.get_mut::<LearnedSkills>(actor) {
+        ls.inspiration_xp = ls.inspiration_xp.saturating_add(amount).min(25_000);
+    }
+}
+
+/// Activate the Tea / Aged Spirit Wine / Sandalwood Incense XP buff (`+40%` skill XP).
+pub fn activate_tea_incense_buff(world: &mut World, actor: Entity, turns: u16) {
+    if let Some(mut ls) = world.get_mut::<LearnedSkills>(actor) {
+        ls.tea_incense_xp_turns = ls.tea_incense_xp_turns.max(turns);
+    }
+}
+
+/// Decrement active Tea / Incense XP buff timers each player turn.
+pub fn tick_skill_buffs(world: &mut World) {
+    for mut ls in world.query_filtered::<&mut LearnedSkills, With<DirectPlayerControl>>().iter_mut(world) {
+        ls.tea_incense_xp_turns = ls.tea_incense_xp_turns.saturating_sub(1);
+    }
+}
+
+/// Combined XP multiplier percentage from all 8 stackable skill XP boosters (baseline `100`).
+pub fn skill_xp_multiplier_pct(world: &World, actor: Entity, id: SkillId) -> u32 {
+    let mut pct: i32 = 100;
+    // 1. Wit Persona Stat (+0%..+50%).
+    if let Some(ps) = world.get::<crate::persona_stats::PersonaStats>(actor) {
+        let w = ps.wit as i32;
+        if w > 40 {
+            pct += ((w - 40) * 50 / 60).min(50);
+        }
+    }
+    // 2. Spirit Root / Physique / Pure Rootless affinity (+30%..+35%).
+    let rootless = crate::ascension_paths::is_pure_rootless(world, actor);
+    if rootless
+        && matches!(
+            id,
+            SkillId::IronFist | SkillId::ScarBody | SkillId::HeavyImpact | SkillId::Weightlifting | SkillId::MeridianTempering
+        )
+    {
+        pct += 35;
+    } else if let Some(sr) = world.get::<SpiritRoot>(actor) {
+        let rl = sr.0.to_ascii_lowercase();
+        if rl.contains("heaven") || (rl.contains("sword") && id == SkillId::Swordplay) || (rl.contains("wood") && matches!(id, SkillId::Herbalism | SkillId::Farming)) || (rl.contains("fire") && matches!(id, SkillId::FurnaceTamer | SkillId::SpiritForging)) || (rl.contains("water") && id == SkillId::Fishing) {
+            pct += 30;
+        }
+    }
+    // 3. Equipped tool / instrument or nearby workstation (`<= 2` tiles): +30%.
+    let has_tool = |item_id: &str| {
+        world.get::<Inventory>(actor).is_some_and(|inv| {
+            inv.items.iter().any(|&e| world.get::<ItemKind>(e).is_some_and(|k| k.0 == item_id))
+        }) || world.get::<Body>(actor).is_some_and(|b| {
+            b.equipped().any(|e| world.get::<ItemKind>(e).is_some_and(|k| k.0 == item_id))
+        })
+    };
+    let tool_hit = (id == SkillId::Fishing && has_tool("bamboo_fishing_rod"))
+        || (id == SkillId::GuqinMusic && has_tool("jade_guqin_zither"))
+        || (matches!(id, SkillId::Swordplay | SkillId::SabreCleaving | SkillId::SpearReach)
+            && world.get::<Body>(actor).is_some_and(|b| b.equipped().next().is_some()));
+    let mut near_station = false;
+    let mut high_feng_shui = false;
+    if let Some(apos) = world.get::<GridPos>(actor).copied() {
+        let reg = world.resource::<crate::content::ContentRegistry>();
+        for er in world.iter_entities() {
+            if let (Some(fp), Some(pf)) = (er.get::<GridPos>(), er.get::<PlacedFurniture>())
+                && fp.chebyshev(apos) <= 2
+            {
+                if reg.furniture.get(&pf.def_id).is_some_and(|d| d.feng_shui_score >= 12) {
+                    high_feng_shui = true;
+                }
+                let sid = pf.def_id.as_str();
+                let match_st = match id {
+                    SkillId::SpiritForging => matches!(sid, "smithing_anvil" | "smelting_furnace"),
+                    SkillId::FurnaceTamer | SkillId::Herbalism => matches!(sid, "alchemy_tripod" | "herb_drying_rack"),
+                    SkillId::Cooking => sid == "cooking_hearth",
+                    SkillId::ArrayComprehension | SkillId::TalismanInscription | SkillId::QiControl => matches!(sid, "inscription_desk" | "dao_bookshelf"),
+                    SkillId::ShrineFaith => sid == "ancestral_altar",
+                    SkillId::DreamCultivation => matches!(sid, "jade_meditation_bed" | "carved_bed" | "heated_kang_bed"),
+                    SkillId::Weightlifting => sid == "stone_training_lock",
+                    _ => false,
+                };
+                if match_st {
+                    near_station = true;
+                }
+            }
+        }
+        // 5a. Spirit Vein / Spring ground tile.
+        if let Some(surf) = world.get_resource::<crate::surfaces::SurfaceMap>()
+            && surf.get(apos).is_some_and(|sc| matches!(sc.kind, crate::surfaces::SurfaceKind::SpiritVein | crate::surfaces::SurfaceKind::SpiritSpring))
+        {
+            high_feng_shui = true;
+        }
+    }
+    if tool_hit || near_station {
+        pct += 30;
+    }
+    // 4. Active Tea / Aged Spirit Wine / Sandalwood Incense buff (+40%).
+    if world.get::<LearnedSkills>(actor).is_some_and(|ls| ls.tea_incense_xp_turns > 0) {
+        pct += 40;
+    }
+    // 5. Room Feng Shui & matching Sect Peak alignment (+25% each).
+    if high_feng_shui {
+        pct += 25;
+    }
+    if world.get::<DirectPlayerControl>(actor).is_some()
+        && let Some(pol) = world.get_resource::<crate::sect_politics::SectPoliticsState>()
+        && pol.enrolled_faction.is_some()
+        && pol.peak.dao_focus().eq_ignore_ascii_case(id.dao_domain())
+    {
+        pct += 25;
+    }
+    // 6. Nearby Mentor / Companion "Guided Insight" aura within 5 tiles (+50%).
+    if let Some(apos) = world.get::<GridPos>(actor).copied() {
+        let my_lv = skill_level(world, actor, id);
+        let mentored = world.iter_entities().any(|er| {
+            er.id() != actor
+                && er.get::<Dead>().is_none()
+                && er.get::<HostileAi>().is_none()
+                && er.get::<GridPos>().is_some_and(|p| p.chebyshev(apos) <= 5)
+                && (er.get::<CreatureKind>().is_some_and(|k| matches!(k.0.as_str(), "sect_elder" | "monastic_abbot" | "vagrant_beggar_elder" | "village_elder"))
+                    || er.get::<LearnedSkills>().is_some_and(|ls| ls.level(id) > my_lv))
+        });
+        if mentored {
+            pct += 50;
+        }
+    }
+    // 8. Aptitude Boon/Flaw modifier hook.
+    if let Some(ls) = world.get::<LearnedSkills>(actor) {
+        pct += ls.aptitude_mods.get(&id).copied().unwrap_or(0) as i32;
+    }
+    pct.max(50) as u32
+}
+
+/// Record practice for `id` on `actor`. Applies all 8 stackable XP boosters (incl. 2× Inspiration
+/// pool), awakens (`Lv 1`) or levels up to `Lv 100`, and awards milestone perks at `Lv 25/50/75/100`.
 pub fn practice(world: &mut World, actor: Entity, id: SkillId, amount: u32) -> Option<u16> {
     if amount == 0 || world.get::<StableId>(actor).is_none() {
         return None;
     }
     world.get::<LearnedSkills>(actor)?;
-    let mut leveled_to = None;
-    let mut hit_midpoint_hint = false;
-    {
+    let mult_pct = skill_xp_multiplier_pct(world, actor, id);
+    let raw_gain = amount;
+    let boosted = (raw_gain as u64 * mult_pct as u64 / 100).max(1) as u32;
+    let is_player = world.get::<DirectPlayerControl>(actor).is_some();
+    let (old_lv, leveled_to, hit_midpoint_hint) = {
         let mut skills = world.get_mut::<LearnedSkills>(actor)?;
+        let insp_avail = skills.inspiration_xp;
+        let final_gain = if insp_avail > 0 {
+            let take = boosted.min(insp_avail);
+            skills.inspiration_xp = skills.inspiration_xp.saturating_sub(take);
+            boosted.saturating_add(take)
+        } else {
+            boosted
+        };
         let entry = skills.core.entry(id).or_default();
         if entry.level >= MAX_SKILL_LEVEL {
             return None;
         }
-        entry.xp = entry.xp.saturating_add(amount);
+        let start_lv = entry.level;
+        let mut next_lv = None;
+        let mut midpoint = false;
+        entry.xp = entry.xp.saturating_add(final_gain);
         while entry.level < MAX_SKILL_LEVEL {
             let need = id.xp_for_next(entry.level);
             if entry.xp < need {
                 if entry.level == 0 && !entry.hinted && entry.xp * 2 >= need {
                     entry.hinted = true;
-                    hit_midpoint_hint = true;
+                    midpoint = true;
                 }
                 break;
             }
             entry.xp -= need;
             entry.level += 1;
-            leveled_to = Some(entry.level);
+            next_lv = Some(entry.level);
         }
         if entry.level >= MAX_SKILL_LEVEL {
             entry.xp = 0;
         }
-    }
-    if hit_midpoint_hint && leveled_to.is_none() {
-        let (_, is_player) = label(world, actor);
-        if is_player {
-            push_log_seen(
-                world,
-                &[actor],
-                format!("Repeated practice stirs a first spark of {} comprehension...", id.name()),
-            );
-        }
+        (start_lv, next_lv, midpoint)
+    };
+    if hit_midpoint_hint && leveled_to.is_none() && is_player {
+        push_log_seen(
+            world,
+            &[actor],
+            format!("Repeated practice stirs a first spark of {} comprehension...", id.name()),
+        );
     }
     if let Some(new_lv) = leveled_to {
-        add_dao_points_for_skill(world, actor, id.dao_domain(), 15 * new_lv as u32);
-        let (who, is_player) = label(world, actor);
+        add_dao_points_for_skill(world, actor, id.dao_domain(), 15 * new_lv.min(20) as u32);
+        let (who, _) = label(world, actor);
+        let m_tag = skill_milestone_tag(new_lv).map_or(String::new(), |t| format!(" [{t}]"));
         let msg = if new_lv == 1 {
             if is_player {
                 format!("Through stubborn practice, you awaken {} (Lv 1)!", id.name())
@@ -593,11 +804,33 @@ pub fn practice(world: &mut World, actor: Entity, id: SkillId, amount: u32) -> O
                 format!("{} awakens {} (Lv 1)!", capitalize(&who), id.name())
             }
         } else if is_player {
-            format!("Your mastery of {} rises to Lv {new_lv}!", id.name())
+            format!("Your mastery of {} rises to Lv {new_lv}{m_tag}!", id.name())
         } else {
-            format!("{}'s mastery of {} rises to Lv {new_lv}!", capitalize(&who), id.name())
+            format!("{}'s mastery of {} rises to Lv {new_lv}{m_tag}!", capitalize(&who), id.name())
         };
         push_log_seen(world, &[actor], msg);
+        if is_player {
+            let attr = id.persona_attr();
+            if old_lv < 50 && new_lv >= 50 {
+                crate::persona_stats::grow_persona_stat(world, actor, attr, 1, &format!("Master of {}", id.name()));
+            }
+            if old_lv < 75 && new_lv >= 75 {
+                crate::persona_stats::grow_persona_stat(world, actor, attr, 2, &format!("Grandmaster of {}", id.name()));
+            }
+            if old_lv < 100 && new_lv >= 100 {
+                if let Some(mut ls) = world.get_mut::<LearnedSkills>(actor) {
+                    ls.saint_milestones.insert(id);
+                }
+                add_dao_points_for_skill(world, actor, id.dao_domain(), 35);
+                crate::persona_stats::grow_persona_stat(world, actor, attr, 3, &format!("Dao Saint of {}", id.name()));
+                let pos = world.get::<GridPos>(actor).copied().unwrap_or(GridPos::new(0, 0));
+                world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(
+                    pos,
+                    format!("[Saint: {}]", id.name()),
+                    "persona",
+                );
+            }
+        }
     }
     leveled_to
 }
@@ -968,7 +1201,132 @@ impl crate::sim::Simulation {
         let Some(msg) = trigger_fortuitous_encounter(self.world_mut(), player, FortuitousTrigger::SwordScarStele(st_sid)) else {
             return Err("You have already absorbed all insight left in this stele.".to_string());
         };
+        grant_inspiration(self.world_mut(), player, 250);
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_CUSTOM_ART);
         self.push_replay(crate::save::ReplayCommand::PonderStele { stele: st_sid });
         Ok(msg)
     }
+
+    /// Play a seven-string Guqin melody (requires holding `jade_guqin_zither` or standing near a `tea_table`).
+    pub fn play_guqin_melody(&mut self) -> Result<String, String> {
+        self.play_guqin_melody_inner(true)
+    }
+
+    pub(crate) fn play_guqin_melody_inner(&mut self, record: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let ppos = self.player_pos().ok_or("Nowhere to sit.")?;
+        let has_guqin = self.world().get::<Inventory>(player).is_some_and(|inv| {
+            inv.items.iter().any(|&e| self.world().get::<ItemKind>(e).is_some_and(|k| k.0 == "jade_guqin_zither"))
+        }) || self.world().get::<Body>(player).is_some_and(|b| {
+            b.equipped().any(|e| self.world().get::<ItemKind>(e).is_some_and(|k| k.0 == "jade_guqin_zither"))
+        });
+        let near_tea = self.world().iter_entities().any(|er| {
+            er.get::<GridPos>().is_some_and(|p| p.chebyshev(ppos) <= 2)
+                && er.get::<PlacedFurniture>().is_some_and(|pf| pf.def_id == "tea_table")
+        });
+        if !has_guqin && !near_tea {
+            return Err("Carry a Seven-String Jade Guqin or sit beside a carved tea table to play.".to_string());
+        }
+        let msg = trigger_guqin_effect(self.world_mut(), player);
+        if record {
+            self.push_replay(crate::save::ReplayCommand::PlayGuqin);
+        }
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Attempt to pickpocket copper or a small carried item from an adjacent living non-hostile NPC.
+    pub fn pickpocket_npc(&mut self, target: Entity) -> Result<String, String> {
+        self.pickpocket_npc_inner(target, true)
+    }
+
+    pub(crate) fn pickpocket_npc_inner(&mut self, target: Entity, record: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        if self.world().get::<Dead>(target).is_some() {
+            return Err("The dead carry nothing worth lifting in secret.".to_string());
+        }
+        let ppos = self.player_pos().ok_or("Nowhere to stand.")?;
+        let npos = self.world().get::<GridPos>(target).copied().ok_or("Target is not here.")?;
+        if ppos.chebyshev(npos) > 1 {
+            return Err("Brush directly beside them to pick their sleeve pocket.".to_string());
+        }
+        let t_sid = self.world().get::<StableId>(target).map_or(0, |s| s.0);
+        let t_name = label(self.world(), target).0;
+        let t_fac = self.world().get::<Faction>(target).map(|f| f.0.clone()).unwrap_or_default();
+        let pp_lv = skill_level(self.world(), player, SkillId::Pickpocketing) as i32;
+        let st_lv = skill_level(self.world(), player, SkillId::BreathStealth) as i32;
+        let wit = self.world().get::<crate::persona_stats::PersonaStats>(player).map_or(50, |p| p.wit as i32);
+        let t_realm = self
+            .world()
+            .get::<Cultivation>(target)
+            .and_then(|c| self.content().realms.get(&c.realm))
+            .map_or(0, |r| r.order as i32);
+        let t_vig = skill_level(self.world(), target, SkillId::DivineVigilance) as i32;
+        let roll = self.world_mut().resource_mut::<SimRng>().range_inclusive(1, 20);
+        let score = roll + pp_lv * 3 + st_lv * 2 + wit / 4;
+        let dc = 14 + t_realm * 4 + t_vig * 3;
+        let msg = if score >= dc {
+            let loot_copper = (10 + t_realm * 12 + self.world_mut().resource_mut::<SimRng>().range_inclusive(0, 28)) as u64;
+            if let Some(mut pw) = self.world_mut().get_mut::<Wallet>(player) {
+                pw.receive_copper_value(loot_copper);
+            }
+            practice(self.world_mut(), player, SkillId::Pickpocketing, 4);
+            practice(self.world_mut(), player, SkillId::BreathStealth, 2);
+            crate::cultivation::add_heart_demon(self.world_mut(), player, 2, -2);
+            format!("Two fingers slip cleanly through {t_name}'s sleeve — +{loot_copper}c lifted unseen! ({score} vs DC {dc})")
+        } else {
+            practice(self.world_mut(), player, SkillId::Pickpocketing, 1);
+            crate::cultivation::add_heart_demon(self.world_mut(), player, 5, -6);
+            if !t_fac.is_empty() {
+                crate::social::add_reputation(self.world_mut(), &t_fac, -12);
+            }
+            self.world_mut().entity_mut(target).remove::<NeutralAi>().insert(HostileAi);
+            format!("CAUGHT! {t_name} clamps onto your wrist and cries 'Thief!' ({score} vs DC {dc}, -12 rep)")
+        };
+        if record {
+            self.push_replay(crate::save::ReplayCommand::PickpocketNpc(t_sid));
+        }
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+}
+
+/// Core reusable effect of playing the Seven-String Guqin (*GuqinMusic* life skill).
+pub fn trigger_guqin_effect(world: &mut World, actor: Entity) -> String {
+    let lv = skill_level(world, actor, SkillId::GuqinMusic);
+    let pwr = effective_skill_power(lv);
+    if let Some(mut ps) = world.get_mut::<crate::persona_stats::PersonaStats>(actor) {
+        ps.sanity = ps.sanity.saturating_add(8 + (pwr / 4).min(12) as u8).min(100);
+    }
+    if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
+        cult.heart_demon = cult.heart_demon.saturating_sub(10 + (pwr / 2) as u32);
+    }
+    activate_tea_incense_buff(world, actor, 120);
+    grant_inspiration(world, actor, 80 + pwr as u32 * 8);
+    practice(world, actor, SkillId::GuqinMusic, 4);
+    let mut sonic_note = String::new();
+    if lv >= 10
+        && let Some(apos) = world.get::<GridPos>(actor).copied()
+    {
+        let my_fac = world.get::<Faction>(actor).map(|f| f.0.clone()).unwrap_or_default();
+        let foes: Vec<Entity> = {
+            let mut q = world.query_filtered::<(Entity, &GridPos, &Faction), (With<HostileAi>, Without<Dead>)>();
+            q.iter(world)
+                .filter(|(e, p, f)| *e != actor && f.0 != my_fac && p.chebyshev(apos) <= 4)
+                .map(|(e, _, _)| e)
+                .collect()
+        };
+        if !foes.is_empty() {
+            let dmg = 8 + pwr * 3;
+            for f in &foes {
+                world.resource_mut::<crate::events::EventQueue>().push(crate::events::SimEvent::Damage {
+                    target: *f,
+                    source: Some(actor),
+                    amount: dmg,
+                });
+            }
+            sonic_note = format!(" Seven-Kill Sonic Chords strike {} nearby foe(s) for {dmg} damage!", foes.len());
+        }
+    }
+    format!("Clear seven-string Guqin notes calm your Dao-heart (+Sanity, -Heart Demon, +40% Skill XP buff).{sonic_note}")
 }

@@ -55,7 +55,7 @@ fn log_text(sim: &Simulation) -> String {
 
 #[test]
 fn unified_skills_awakening_tuition_bonds_observation_and_fortuitous_encounters() {
-    assert_eq!(SkillId::ALL.len(), 32, "expected unified 32-skill catalog");
+    assert_eq!(SkillId::ALL.len(), 38, "expected unified 38-skill catalog");
 
     let mut sim = Simulation::with_map(content(), 106, "river_village", room()).unwrap();
     let player = sim.spawn_creature("wanderer", GridPos::new(4, 3), true).unwrap();

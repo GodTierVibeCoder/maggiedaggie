@@ -582,6 +582,11 @@ impl XianluSim {
     }
 
     #[func]
+    fn targeting_overlay(&mut self) -> Dictionary {
+        self.targeting_overlay_impl()
+    }
+
+    #[func]
     fn menu(&self) -> Dictionary {
         self.menu_impl()
     }
@@ -702,6 +707,26 @@ impl XianluSim {
     }
 
     #[func]
+    fn weaver_configure(&mut self, cfg: Dictionary) -> Dictionary {
+        self.weaver_configure_impl(cfg)
+    }
+
+    #[func]
+    fn roll_random_fate_spec(&self, spec: Dictionary, seed: i64) -> Dictionary {
+        self.roll_random_fate_spec_impl(spec, seed)
+    }
+
+    #[func]
+    fn roll_full_random_spec(&self, spec: Dictionary, seed: i64) -> Dictionary {
+        self.roll_full_random_spec_impl(spec, seed)
+    }
+
+    #[func]
+    fn roll_random_sect_name(&self, seed: i64, tradition: GString) -> GString {
+        self.roll_random_sect_name_impl(seed, tradition)
+    }
+
+    #[func]
     fn weaver_step(&mut self, delta_years: i32) -> Dictionary {
         self.weaver_step_impl(delta_years)
     }
@@ -709,6 +734,11 @@ impl XianluSim {
     #[func]
     fn weaver_encyclopedia(&self, category: i32) -> PackedStringArray {
         self.weaver_encyclopedia_impl(category)
+    }
+
+    #[func]
+    fn item_quickbar_json(&mut self) -> GString {
+        self.item_quickbar_json_impl()
     }
 
     #[func]
@@ -750,5 +780,57 @@ impl XianluSim {
     #[func]
     fn drain_ui_notifications_json(&mut self) -> GString {
         self.drain_ui_notifications_json_impl()
+    }
+
+    #[func]
+    fn entity_portrait_rgba(&mut self, sid: i64) -> PackedByteArray {
+        self.entity_portrait_rgba_impl(sid)
+    }
+
+    #[func]
+    fn trade_studio_json(&mut self, vendor_sid: i64) -> GString {
+        self.trade_studio_json_impl(vendor_sid)
+    }
+
+    #[func]
+    fn trade_studio_action(&mut self, vendor_sid: i64, act: GString, payload_json: GString) -> GString {
+        self.trade_studio_action_impl(vendor_sid, act, payload_json)
+    }
+
+    #[func]
+    fn dialogue_studio_json(&mut self, npc_sid: i64) -> GString {
+        self.dialogue_studio_json_impl(npc_sid)
+    }
+
+    #[func]
+    fn dialogue_studio_action(&mut self, npc_sid: i64, act: GString, arg: GString) -> GString {
+        self.dialogue_studio_action_impl(npc_sid, act, arg)
+    }
+
+    #[func]
+    fn hub_studio_json(&mut self, hub_id: GString, tab_id: GString) -> GString {
+        self.hub_studio_json_impl(hub_id, tab_id)
+    }
+
+    #[func]
+    fn hub_studio_action(&mut self, hub_id: GString, tab_id: GString, cmd: GString) -> GString {
+        self.hub_studio_action_impl(hub_id, tab_id, cmd)
+    }
+
+    #[func]
+    fn dev_sandbox_action(&mut self, cmd: GString, arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from(r#"{"ok":false,"message":"No active session."}"#);
+        };
+        let (ok, message) = match fe.game.sim.dev_sandbox_action(&cmd.to_string(), &arg.to_string()) {
+            Ok(msg) => {
+                fe.game.revision += 1;
+                fe.ui.revision += 1;
+                (true, msg)
+            }
+            Err(err) => (false, err),
+        };
+        let json = serde_json::json!({ "ok": ok, "message": message }).to_string();
+        GString::from(json.as_str())
     }
 }

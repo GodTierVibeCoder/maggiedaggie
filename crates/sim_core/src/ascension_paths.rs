@@ -121,6 +121,9 @@ pub enum AscensionPathAction {
     ToggleWeightedShackles,
     TemperInHazard(CrucibleHazard),
     BreakthroughBodyRealm,
+    ShatterRootlessCeiling,
+    EmbraceShatteredDantianTiXiu,
+    PatronMiracleDantianRestore,
     PunchAscensionThunder,
     RefineSoulSense,
     BreakthroughSoulTier,
@@ -136,6 +139,131 @@ pub enum AscensionPathAction {
     ContinueAsHeartDemon,
 }
 
+pub const UNBOUND_MAX_TIER: u8 = 4;
+
+pub const ZERO_QI_MARTIAL_ARTS: [&str; 6] = [
+    "eight_extremities_collapse",
+    "dragon_elephant_fist",
+    "vajra_meteor_step",
+    "blood_furnace_breath",
+    "star_plucking_suplex",
+    "indestructible_vajra_bell",
+];
+
+pub const fn unbound_tier_roman(tier: u8) -> &'static str {
+    match tier {
+        1 => "I",
+        2 => "II",
+        3 => "III",
+        4 => "IV",
+        _ => "",
+    }
+}
+
+pub const fn unbound_tier_label(tier: u8) -> &'static str {
+    match tier {
+        1 => "10. Shackles-Shattered Sovereign (Unbound I)",
+        2 => "11. Calamity-Blood Asura (Unbound II)",
+        3 => "12. Star-Crushing Flesh Saint (Unbound III)",
+        4 => "13. Eternal World-Breaker Titan (Unbound IV)",
+        _ => "None",
+    }
+}
+
+pub const fn unbound_required_crucible(cur_unbound_tier: u8) -> i32 {
+    match cur_unbound_tier {
+        0 => 7_500,
+        1 => 12_000,
+        2 => 19_000,
+        3 => 30_000,
+        _ => 0,
+    }
+}
+
+pub fn is_pure_rootless(world: &World, actor: Entity) -> bool {
+    world.get::<SpiritRoot>(actor).is_some_and(|r| r.0 == "no_root")
+        && world.get::<GraftedOrgans>(actor).is_none_or(|g| g.chimera_root.is_none())
+}
+
+pub fn unbound_flesh_tier_of(world: &World, actor: Entity) -> u8 {
+    if world.get::<DirectPlayerControl>(actor).is_none() {
+        return 0;
+    }
+    world
+        .get_resource::<AscensionPathsState>()
+        .map_or(0, |ap| ap.tixiu.unbound_flesh_tier.min(UNBOUND_MAX_TIER))
+}
+
+pub fn has_hybrid_graft_scar(world: &World, actor: Entity) -> bool {
+    world.get::<DirectPlayerControl>(actor).is_some()
+        && world
+            .get_resource::<AscensionPathsState>()
+            .is_some_and(|ap| ap.tixiu.hybrid_graft_scar)
+}
+
+pub fn unbound_anti_qi_reduction_pct(world: &World, defender: Entity) -> i32 {
+    let tier = unbound_flesh_tier_of(world, defender);
+    if tier == 0 {
+        return 0;
+    }
+    let raw = 30 + (tier as i32) * 10;
+    if has_hybrid_graft_scar(world, defender) { raw / 2 } else { raw }
+}
+
+pub fn body_path_lifespan_floor(world: &World, actor: Entity) -> u32 {
+    if world.get::<DirectPlayerControl>(actor).is_none() {
+        return 0;
+    }
+    let Some(ap) = world.get_resource::<AscensionPathsState>() else { return 0 };
+    if ap.tixiu.unbound_flesh_tier >= 1 {
+        return match ap.tixiu.unbound_flesh_tier {
+            1 => 2_500,
+            2 => 8_000,
+            3 => 25_000,
+            _ => 99_999,
+        };
+    }
+    match ap.tixiu.realm.tier() {
+        6 => 300,
+        7 => 600,
+        8 => 1_200,
+        9 => 1_800,
+        _ => 0,
+    }
+}
+
+fn shattered_dantian_vow_multiplier(world: &World, actor: Entity, base_gain: i32) -> i32 {
+    let boosted = world
+        .get_resource::<AscensionPathsState>()
+        .is_some_and(|ap| ap.tixiu.shattered_dantian_vow)
+        && crate::meridians::is_dantian_shattered(world, actor);
+    if boosted { (base_gain * 5 / 4).max(base_gain + 1) } else { base_gain }
+}
+
+fn learn_zero_qi_arts(world: &mut World, actor: Entity) -> usize {
+    if world.get::<Techniques>(actor).is_none() {
+        world.entity_mut(actor).insert(Techniques(Vec::new()));
+    }
+    let reg_ids: Vec<String> = {
+        let reg = world.resource::<crate::content::ContentRegistry>();
+        ZERO_QI_MARTIAL_ARTS
+            .iter()
+            .filter(|id| reg.techniques.contains_key(**id))
+            .map(|id| (*id).to_string())
+            .collect()
+    };
+    let mut learned = 0usize;
+    if let Some(mut tech) = world.get_mut::<Techniques>(actor) {
+        for id in reg_ids {
+            if !tech.0.contains(&id) && tech.0.len() < 8 {
+                tech.0.push(id);
+                learned += 1;
+            }
+        }
+    }
+    learned
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TiXiuTrack {
@@ -147,6 +275,14 @@ pub struct TiXiuTrack {
     pub unlatched_burst_turns: u16,
     #[serde(default)]
     pub last_temper_tick: u64,
+    #[serde(default)]
+    pub unbound_flesh_tier: u8,
+    #[serde(default)]
+    pub hybrid_graft_scar: bool,
+    #[serde(default)]
+    pub shattered_dantian_vow: bool,
+    #[serde(default)]
+    pub vajra_bell_turns: u16,
 }
 
 impl Default for TiXiuTrack {
@@ -159,8 +295,22 @@ impl Default for TiXiuTrack {
             shackles_worn: false,
             unlatched_burst_turns: 0,
             last_temper_tick: 0,
+            unbound_flesh_tier: 0,
+            hybrid_graft_scar: false,
+            shattered_dantian_vow: false,
+            vajra_bell_turns: 0,
         }
     }
+}
+
+/// Active turns remaining on the Zero-Qi *Iron-Bell / Indestructible Vajra Bell* defensive counter stance.
+pub fn active_vajra_bell_turns(world: &World, entity: Entity) -> u16 {
+    if world.get::<DirectPlayerControl>(entity).is_none() {
+        return 0;
+    }
+    world
+        .get_resource::<AscensionPathsState>()
+        .map_or(0, |ap| ap.tixiu.vajra_bell_turns)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -253,18 +403,40 @@ pub fn tixiu_and_soul_bonuses(world: &World, actor: Entity) -> (i32, i32, i32, i
     let Some(ap) = world.get_resource::<AscensionPathsState>() else {
         return (0, 0, 0, 0);
     };
-    let tier = ap.tixiu.realm.tier() as i32;
-    let burst = if ap.tixiu.unlatched_burst_turns > 0 { 1 } else { 0 };
-    let hp_bonus = tier * 16;
-    let dmg_bonus = tier * 3 + burst * 4 + (ap.soul.telekinetic_blades as i32) * 2;
-    let armor_bonus = tier * 2;
+    let tier = (ap.tixiu.realm.tier() as usize).min(9);
+    let soul_tier = (ap.soul.soul_tier as usize).min(6);
+    const TIXIU_HP: [i32; 10] = [0, 24, 70, 180, 480, 1300, 3500, 9500, 25000, 65000];
+    const TIXIU_DMG: [i32; 10] = [0, 4, 10, 24, 56, 135, 320, 780, 1900, 4600];
+    const TIXIU_ARM: [i32; 10] = [0, 2, 6, 14, 34, 82, 195, 480, 1180, 2900];
+    const UNBOUND_ADD_HP: [i32; 5] = [0, 145_000, 560_000, 2_050_000, 6_750_000];
+    const UNBOUND_ADD_DMG: [i32; 5] = [0, 9_500, 34_000, 112_000, 340_000];
+    const UNBOUND_ADD_ARM: [i32; 5] = [0, 5_600, 21_500, 70_000, 202_000];
+    const UNBOUND_ADD_SPD: [i32; 5] = [0, 15, 25, 35, 50];
+    const SOUL_BLADE_DMG: [i32; 7] = [2, 4, 10, 28, 80, 240, 700];
+    let ut = (ap.tixiu.unbound_flesh_tier as usize).min(UNBOUND_MAX_TIER as usize);
+    let scar_pct: i64 = if ap.tixiu.hybrid_graft_scar { 50 } else { 100 };
+    let add_hp = ((UNBOUND_ADD_HP[ut] as i64) * scar_pct / 100) as i32;
+    let add_dmg = ((UNBOUND_ADD_DMG[ut] as i64) * scar_pct / 100) as i32;
+    let add_arm = ((UNBOUND_ADD_ARM[ut] as i64) * scar_pct / 100) as i32;
+    let add_spd = ((UNBOUND_ADD_SPD[ut] as i64) * scar_pct / 100) as i32;
+    let burst = if ap.tixiu.unlatched_burst_turns > 0 {
+        ((TIXIU_DMG[tier] + add_dmg) / 3).max(4)
+    } else {
+        0
+    };
+    let hp_bonus = TIXIU_HP[tier].saturating_add(add_hp);
+    let dmg_bonus = TIXIU_DMG[tier]
+        .saturating_add(add_dmg)
+        .saturating_add(burst)
+        .saturating_add((ap.soul.telekinetic_blades as i32) * SOUL_BLADE_DMG[soul_tier]);
+    let armor_bonus = TIXIU_ARM[tier].saturating_add(add_arm);
     let speed_delta = if ap.tixiu.shackles_worn {
         -20
     } else if burst > 0 {
         25
     } else {
         0
-    } + (ap.soul.soul_tier as i32) * 2;
+    } + add_spd + (ap.soul.soul_tier as i32) * 2;
     (hp_bonus, dmg_bonus, armor_bonus, speed_delta)
 }
 
@@ -283,10 +455,24 @@ pub fn on_shackled_exertion(world: &mut World, attacker: Entity) {
     if world.get::<DirectPlayerControl>(attacker).is_none() {
         return;
     }
-    let Some(mut ap) = world.get_resource_mut::<AscensionPathsState>() else { return };
-    if ap.tixiu.shackles_worn {
-        ap.tixiu.crucible_progress += 3;
-        ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + 1).min(ap.tixiu.max_blood_vitality);
+    let carried = crate::items::carried_weight(world, attacker);
+    let cap = crate::items::effective_capacity(world, attacker).max(1.0);
+    if carried > cap * 0.75 {
+        crate::skills::practice(world, attacker, crate::skills::SkillId::Weightlifting, 1);
+    }
+    let gain = shattered_dantian_vow_multiplier(world, attacker, 3);
+    let worn = {
+        let Some(mut ap) = world.get_resource_mut::<AscensionPathsState>() else { return };
+        if ap.tixiu.shackles_worn {
+            ap.tixiu.crucible_progress += gain;
+            ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + 1).min(ap.tixiu.max_blood_vitality);
+            true
+        } else {
+            false
+        }
+    };
+    if worn {
+        crate::skills::practice(world, attacker, crate::skills::SkillId::Weightlifting, 2);
     }
 }
 
@@ -304,10 +490,14 @@ pub fn apply_xinmo_counter_exposure(world: &mut World, target: Entity, is_thunde
 
 /// Per-turn duration countdown for shackles burst, astral projection, and illusion domain.
 pub fn tick_ascension_paths(world: &mut World) {
-    let Some(mut ap) = world.get_resource_mut::<AscensionPathsState>() else { return };
-    ap.tixiu.unlatched_burst_turns = ap.tixiu.unlatched_burst_turns.saturating_sub(1);
-    ap.soul.astral_projection_turns = ap.soul.astral_projection_turns.saturating_sub(1);
-    ap.soul.illusion_domain_turns = ap.soul.illusion_domain_turns.saturating_sub(1);
+    {
+        let Some(mut ap) = world.get_resource_mut::<AscensionPathsState>() else { return };
+        ap.tixiu.unlatched_burst_turns = ap.tixiu.unlatched_burst_turns.saturating_sub(1);
+        ap.tixiu.vajra_bell_turns = ap.tixiu.vajra_bell_turns.saturating_sub(1);
+        ap.soul.astral_projection_turns = ap.soul.astral_projection_turns.saturating_sub(1);
+        ap.soul.illusion_domain_turns = ap.soul.illusion_domain_turns.saturating_sub(1);
+    }
+    crate::skills::tick_skill_buffs(world);
 }
 
 fn consume_one_inventory_item(world: &mut World, actor: Entity, ids: &[&str]) -> Option<String> {
@@ -359,11 +549,22 @@ impl Simulation {
                     ],
                 )
                 .ok_or("Need unlocked beast meat, Spirit Carp, Lingzhi, Meat Bun, Broth, or Beast Core to fuel a flesh-feast.")?;
+                if matches!(
+                    consumed.as_str(),
+                    "ginseng_beast_broth" | "braised_spirit_carp" | "spirit_carp" | "meat_bun" | "beast_core"
+                ) {
+                    crate::sect_politics::record_monastic_precept_breach(
+                        self.world_mut(),
+                        player,
+                        "feasting on beast meat",
+                    );
+                }
                 let high_grade = matches!(
                     consumed.as_str(),
                     "beast_core" | "ginseng_beast_broth" | "blood_tempering_pill"
                 );
-                let (vit_gain, cp_gain) = if high_grade { (32, 38) } else { (20, 22) };
+                let (vit_gain, raw_cp_gain) = if high_grade { (32, 38) } else { (20, 22) };
+                let cp_gain = shattered_dantian_vow_multiplier(self.world(), player, raw_cp_gain);
                 self.world_mut().resource_mut::<GameTime>().ticks += 120;
                 let (bv, max_bv, cp) = {
                     let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
@@ -371,6 +572,13 @@ impl Simulation {
                     ap.tixiu.crucible_progress += cp_gain;
                     (ap.tixiu.blood_vitality, ap.tixiu.max_blood_vitality, ap.tixiu.crucible_progress)
                 };
+                crate::persona_stats::grow_persona_stat(
+                    self.world_mut(),
+                    player,
+                    crate::persona_stats::PersonaAttr::Constitution,
+                    1,
+                    "feasting on beast marrow",
+                );
                 format!("Devoured [{consumed}] in a raging flesh-feast (+{cp_gain} Crucible -> {cp}, Blood-Vitality {bv}/{max_bv}).")
             }
             AscensionPathAction::BoilingYaoBloodBath => {
@@ -380,7 +588,8 @@ impl Simulation {
                     &["yao_blood_tub_essence", "blood_tempering_pill", "beast_core"],
                 )
                 .ok_or("Need unlocked Yao-Blood Essence, Blood-Tempering Pill, or Beast Core for a boiling blood bath.")?;
-                let cp_gain = if essence == "yao_blood_tub_essence" { 75 } else { 55 };
+                let raw_cp_gain = if essence == "yao_blood_tub_essence" { 75 } else { 55 };
+                let cp_gain = shattered_dantian_vow_multiplier(self.world(), player, raw_cp_gain);
                 let strain = self
                     .world()
                     .get::<Health>(player)
@@ -395,6 +604,13 @@ impl Simulation {
                     ap.tixiu.crucible_progress += cp_gain;
                     ap.tixiu.crucible_progress
                 };
+                crate::persona_stats::grow_persona_stat(
+                    self.world_mut(),
+                    player,
+                    crate::persona_stats::PersonaAttr::Willpower,
+                    1,
+                    "enduring a boiling Yao-blood bath",
+                );
                 format!("Submerged in boiling [{essence}] bath (-{strain} HP strain, +{cp_gain} Crucible -> {cp}).")
             }
             AscensionPathAction::ToggleWeightedShackles => {
@@ -437,15 +653,23 @@ impl Simulation {
                 if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
                     h.current = (h.current - strain).max(1);
                 }
+                let cp_gain = shattered_dantian_vow_multiplier(self.world(), player, 48);
                 let cp = {
                     let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
                     ap.tixiu.blood_vitality -= 15;
-                    ap.tixiu.crucible_progress += 48;
+                    ap.tixiu.crucible_progress += cp_gain;
                     ap.tixiu.last_temper_tick = now_tick.max(1);
                     ap.tixiu.crucible_progress
                 };
+                crate::persona_stats::grow_persona_stat(
+                    self.world_mut(),
+                    player,
+                    crate::persona_stats::PersonaAttr::Willpower,
+                    1,
+                    &format!("tempering inside {}", hazard.label()),
+                );
                 format!(
-                    "Tempered bone and viscera inside {} (-{strain} HP, +48 Crucible -> {cp}).",
+                    "Tempered bone and viscera inside {} (-{strain} HP, +{cp_gain} Crucible -> {cp}).",
                     hazard.label()
                 )
             }
@@ -484,8 +708,10 @@ impl Simulation {
                 } else {
                     None
                 };
-                let atk_before = self.world().get::<Combat>(player).map_or(0, |c| c.damage.max);
-                let trial_dmg = (hp_max_before * 30 / 100).max(1);
+                let atk_before = self.world().get::<Combat>(player).map_or(0, |c| c.damage.max)
+                    .saturating_add(tixiu_and_soul_bonuses(self.world(), player).1);
+                let arm_before = crate::items::total_armor(self.world(), player);
+                let trial_dmg = ((hp_max_before as i64) * 30 / 100).max(1) as i32;
                 if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
                     h.current = (h.current - trial_dmg).max(1);
                 }
@@ -500,9 +726,11 @@ impl Simulation {
                 crate::cultivation::recompute_stats(self.world_mut(), player);
                 let hp_max_after = self.world().get::<Health>(player).map_or(hp_max_before, |h| h.max);
                 if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
-                    h.current = (h.max * 70 / 100).max(h.current);
+                    h.current = (((h.max as i64) * 70 / 100) as i32).max(h.current);
                 }
-                let atk_after = self.world().get::<Combat>(player).map_or(atk_before, |c| c.damage.max);
+                let atk_after = self.world().get::<Combat>(player).map_or(atk_before, |c| c.damage.max)
+                    .saturating_add(tixiu_and_soul_bonuses(self.world(), player).1);
+                let arm_after = crate::items::total_armor(self.world(), player);
                 let cat_line = cat_used
                     .map(|c| format!("Catalyst refined: [{c}]"))
                     .unwrap_or_else(|| "Catalyst: pure iron will".to_string());
@@ -517,7 +745,8 @@ impl Simulation {
                             .to_string(),
                         lines: vec![
                             format!("Max HP: {hp_max_before} -> {hp_max_after} (+{})", hp_max_after - hp_max_before),
-                            format!("Melee Power: {atk_before} -> {atk_after} (+{})", atk_after - atk_before),
+                            format!("Attack Power: {atk_before} -> {atk_after} (+{})", atk_after - atk_before),
+                            format!("Defense / Armor: {arm_before} -> {arm_after} (+{})", arm_after - arm_before),
                             format!("Marrow-Fire Trial: -{trial_dmg} HP survived (stabilized at 70% HP)"),
                             cat_line,
                         ],
@@ -527,6 +756,206 @@ impl Simulation {
                     "Body-Tempering Breakthrough! Forged [{}] (survived -{trial_dmg} HP Marrow-Fire Trial; Max HP {hp_max_before}->{hp_max_after}).",
                     next_realm.label()
                 )
+            }
+            AscensionPathAction::ShatterRootlessCeiling => {
+                let (realm, cur_ut, cp) = {
+                    let ap = self.world().resource::<AscensionPathsState>();
+                    (ap.tixiu.realm, ap.tixiu.unbound_flesh_tier, ap.tixiu.crucible_progress)
+                };
+                if realm != BodyTemperingRealm::ShatterVoidBodyGod {
+                    return Err("Reach 9. Shatter-Void Body God before shattering the mortal limit-break ceiling.".to_string());
+                }
+                if !is_pure_rootless(self.world(), player) {
+                    return Err("Spiritual roots bind flesh to Heaven's Qi framework — only a pure Rootless mortal without spiritual roots can shatter past the 9th Body-God ceiling!".to_string());
+                }
+                if cur_ut >= UNBOUND_MAX_TIER {
+                    return Err("You have already shattered all four shackles of the Eternal World-Breaker Titan!".to_string());
+                }
+                let req = unbound_required_crucible(cur_ut);
+                if cp < req {
+                    return Err(format!("Crucible tempering incomplete ({cp}/{req}) for {}.", unbound_tier_label(cur_ut + 1)));
+                }
+                let (hp_cur, hp_max_before) = self
+                    .world()
+                    .get::<Health>(player)
+                    .map_or((10, 10), |h| (h.current, h.max.max(1)));
+                if (hp_cur as i64) * 100 / (hp_max_before as i64) < 75 {
+                    return Err("Recover past 75% HP before enduring the Heaven-Defying Limit-Break Tribulation.".to_string());
+                }
+                let cat = consume_one_inventory_item(
+                    self.world_mut(),
+                    player,
+                    &["beast_core", "yao_blood_tub_essence", "blood_tempering_pill", "marrow_pill"],
+                )
+                .ok_or("Limit-Break requires an unlocked Beast Core, Yao-Blood Essence, Blood-Tempering Pill, or Marrow Pill.")?;
+                let atk_before = self.world().get::<Combat>(player).map_or(0, |c| c.damage.max)
+                    .saturating_add(tixiu_and_soul_bonuses(self.world(), player).1);
+                let arm_before = crate::items::total_armor(self.world(), player);
+                let trial_dmg = ((hp_max_before as i64) * 35 / 100).max(1) as i32;
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                    h.current = (h.current - trial_dmg).max(1);
+                }
+                let new_tier = cur_ut + 1;
+                self.world_mut().resource_mut::<GameTime>().ticks += TICKS_PER_DAY * 3;
+                {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.tixiu.crucible_progress -= req;
+                    ap.tixiu.unbound_flesh_tier = new_tier;
+                    ap.tixiu.max_blood_vitality += 60;
+                    ap.tixiu.blood_vitality = ap.tixiu.max_blood_vitality;
+                }
+                {
+                    let mut imm = self.world_mut().resource_mut::<crate::immortal::ImmortalState>();
+                    imm.ascended = true;
+                }
+                let newly_learned = learn_zero_qi_arts(self.world_mut(), player);
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                let hp_max_after = self.world().get::<Health>(player).map_or(hp_max_before, |h| h.max);
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                    h.current = (((h.max as i64) * 75 / 100) as i32).max(h.current);
+                }
+                let atk_after = self.world().get::<Combat>(player).map_or(atk_before, |c| c.damage.max)
+                    .saturating_add(tixiu_and_soul_bonuses(self.world(), player).1);
+                let arm_after = crate::items::total_armor(self.world(), player);
+                let anti_qi = unbound_anti_qi_reduction_pct(self.world(), player);
+                crate::persona_stats::grow_persona_stat(
+                    self.world_mut(),
+                    player,
+                    crate::persona_stats::PersonaAttr::Constitution,
+                    2,
+                    "shattering the Body-God ceiling",
+                );
+                crate::persona_stats::grow_persona_stat(
+                    self.world_mut(),
+                    player,
+                    crate::persona_stats::PersonaAttr::Willpower,
+                    2,
+                    "defying Heaven without a spirit root",
+                );
+                let new_lbl = unbound_tier_label(new_tier);
+                let roman = unbound_tier_roman(new_tier);
+                self.world_mut().resource_mut::<WorldState>().push_chronicle(
+                    day,
+                    "Unbound Limit-Break",
+                    format!("A Rootless Body-God shattered the mortal ceiling into {new_lbl}!"),
+                );
+                let art_note = if newly_learned > 0 {
+                    format!("Unlocked {newly_learned} Zero-Qi Martial Arts & transcended all Fist arts to World-Breaker forms!")
+                } else {
+                    "Zero-Qi Martial Arts transcended into World-Breaker forms (+2 reach, armor pierce, wall-slam)!".to_string()
+                };
+                self.world_mut()
+                    .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+                    .push_scene(crate::scene_popups::ScenePopupData {
+                        kind: "limit_break".to_string(),
+                        icon: "limit_break".to_string(),
+                        title: format!("MORTAL LIMIT SHATTERED: {new_lbl}"),
+                        subtitle: format!("Rootless Unbound Flesh · Tier {new_tier}/{UNBOUND_MAX_TIER}"),
+                        flavor: "With zero spiritual roots to leash you to Heaven's decree, your mortal sinews snap the shackles of creation itself!".to_string(),
+                        lines: vec![
+                            format!("Max HP: {hp_max_before} -> {hp_max_after} (+{})", hp_max_after - hp_max_before),
+                            format!("Attack Power: {atk_before} -> {atk_after} (+{})", atk_after - atk_before),
+                            format!("Defense / Armor: {arm_before} -> {arm_after} (+{})", arm_after - arm_before),
+                            format!("Passive Perk: -{anti_qi}% Qi-Spell Damage & World-Shaking Knockback"),
+                            format!("Catalyst & Trial: [{cat}] consumed · -{trial_dmg} HP survived · {art_note}"),
+                        ],
+                        badges: vec!["Rootless Limit-Break".to_string(), format!("Unbound Flesh {roman}")],
+                    });
+                crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_BODY_LIMIT_BREAK);
+                format!("MORTAL LIMIT SHATTERED! Ascended to {new_lbl} (Max HP {hp_max_before}->{hp_max_after}, -{anti_qi}% Qi-Spell Damage)!")
+            }
+            AscensionPathAction::EmbraceShatteredDantianTiXiu => {
+                if !crate::meridians::is_dantian_shattered(self.world(), player) {
+                    return Err("Your lower dantian is intact — this vow is reserved for shattered-dantian cultivators.".to_string());
+                }
+                {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.tixiu.shattered_dantian_vow = true;
+                    ap.tixiu.max_blood_vitality += 15;
+                    ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + 30).min(ap.tixiu.max_blood_vitality);
+                    ap.tixiu.crucible_progress += 25;
+                }
+                let mut learned_note = String::new();
+                if let Some(has_art) = self.world().get::<Techniques>(player).map(|t| t.0.contains(&"eight_extremities_collapse".to_string()))
+                    && !has_art
+                    && self.world().resource::<crate::content::ContentRegistry>().techniques.contains_key("eight_extremities_collapse")
+                    && let Some(mut tech) = self.world_mut().get_mut::<Techniques>(player)
+                    && tech.0.len() < 8
+                {
+                    tech.0.push("eight_extremities_collapse".to_string());
+                    learned_note = " Learned [Eight-Extremities Mountain Collapse] (0 Qi)!".to_string();
+                } else if self.world().get::<Techniques>(player).is_none()
+                    && self.world().resource::<crate::content::ContentRegistry>().techniques.contains_key("eight_extremities_collapse")
+                {
+                    self.world_mut().entity_mut(player).insert(Techniques(vec!["eight_extremities_collapse".to_string()]));
+                    learned_note = " Learned [Eight-Extremities Mountain Collapse] (0 Qi)!".to_string();
+                }
+                crate::persona_stats::grow_persona_stat(
+                    self.world_mut(),
+                    player,
+                    crate::persona_stats::PersonaAttr::Willpower,
+                    2,
+                    "forging resolve from a shattered dantian",
+                );
+                format!("Swore the Shattered-Dantian Flesh Vow! (+25% Crucible progress on all Body-Tempering rituals, +25 Crucible, +30 Vitality.{learned_note})")
+            }
+            AscensionPathAction::PatronMiracleDantianRestore => {
+                if !crate::meridians::is_dantian_shattered(self.world(), player) {
+                    return Err("Your lower dantian is not shattered.".to_string());
+                }
+                let silver = self.world().get::<Wallet>(player).map_or(0, |w| w.total_copper_value());
+                if silver < 150 {
+                    return Err(format!("Patron Miracle reconstruction requires 150c tribute ({silver}/150c)."));
+                }
+                let use_sect = {
+                    let pol = self.world().resource::<crate::sect_politics::SectPoliticsState>();
+                    let founded = self.world().resource::<crate::sect::SectState>().founded;
+                    (founded || pol.enrolled_faction.is_some()) && (pol.merit >= 80 || pol.rank >= crate::sect::SectRank::CoreDisciple)
+                };
+                let use_imperial = {
+                    let emp = self.world().resource::<crate::mortal_empire::MortalEmpireState>();
+                    emp.imperial_merit >= 60 || emp.is_state_preceptor || emp.player_is_emperor
+                };
+                let patron_label = if use_sect {
+                    let mut pol = self.world_mut().resource_mut::<crate::sect_politics::SectPoliticsState>();
+                    pol.merit = pol.merit.saturating_sub(80);
+                    "Orthodox Sect Grand Elder".to_string()
+                } else if use_imperial {
+                    let mut emp = self.world_mut().resource_mut::<crate::mortal_empire::MortalEmpireState>();
+                    emp.imperial_merit = emp.imperial_merit.saturating_sub(60);
+                    "Imperial Palace Head Physician".to_string()
+                } else {
+                    return Err("Requires 80 Sect Merit (or Core Disciple+ in a sect) OR 60 Imperial Merit (or State Preceptor/Emperor), plus 150c.".to_string());
+                };
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    let _ = w.pay_copper_value(150);
+                }
+                crate::meridians::restore_shattered_dantian(self.world_mut(), player);
+                let _ = crate::meridians::mend(self.world_mut(), player, 14);
+                crate::persona_stats::grow_persona_stat(
+                    self.world_mut(),
+                    player,
+                    crate::persona_stats::PersonaAttr::Fortune,
+                    1,
+                    "receiving a patron dantian miracle",
+                );
+                self.world_mut()
+                    .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+                    .push_scene(crate::scene_popups::ScenePopupData {
+                        kind: "dantian_restored".to_string(),
+                        icon: "sect".to_string(),
+                        title: "Grand Patron Dantian Reconstruction".to_string(),
+                        subtitle: format!("Miracle Ritual by {patron_label}"),
+                        flavor: "Three days of golden acupuncture needles and ancient medicinal steam stitch your ruined sea of qi back into pristine harmony.".to_string(),
+                        lines: vec![
+                            "Lower Dantian: Restored to 100% Healthy".to_string(),
+                            "Meridians: All damaged channels mended".to_string(),
+                            "Karma Penalty: None (0 Heart Demon)".to_string(),
+                            format!("Tribute Paid: 150c & patronage standing ({patron_label})"),
+                        ],
+                        badges: vec!["Dantian Reborn".to_string(), "Route 1: Miracle".to_string()],
+                    });
+                format!("Your {patron_label} re-knit your shattered dantian and mended your meridians cleanly!")
             }
             AscensionPathAction::PunchAscensionThunder => {
                 let cur = self.world().resource::<AscensionPathsState>().tixiu.realm;
@@ -993,20 +1422,33 @@ impl Simulation {
         }
         let (realm, cp_start, req, bv_start, shackles) = {
             let ap = self.world().resource::<AscensionPathsState>();
+            let (r, rq) = if ap.tixiu.realm == BodyTemperingRealm::ShatterVoidBodyGod {
+                (ap.tixiu.realm, unbound_required_crucible(ap.tixiu.unbound_flesh_tier))
+            } else {
+                (ap.tixiu.realm, ap.tixiu.realm.required_crucible())
+            };
             (
-                ap.tixiu.realm,
+                r,
                 ap.tixiu.crucible_progress,
-                ap.tixiu.realm.required_crucible(),
+                rq,
                 ap.tixiu.blood_vitality,
                 ap.tixiu.shackles_worn,
             )
         };
-        if realm == BodyTemperingRealm::ShatterVoidBodyGod {
-            return Err("You already stand at the summit of Shatter-Void Body God!".to_string());
+        let in_unbound_stage = realm == BodyTemperingRealm::ShatterVoidBodyGod;
+        if in_unbound_stage {
+            let ap = self.world().resource::<AscensionPathsState>();
+            if !is_pure_rootless(self.world(), player) {
+                return Err("You already stand at the summit of Shatter-Void Body God! Only a pure Rootless mortal can push further.".to_string());
+            }
+            if ap.tixiu.unbound_flesh_tier >= UNBOUND_MAX_TIER {
+                return Err("You already stand at the eternal apex of Unbound Flesh IV!".to_string());
+            }
         }
-        if cp_start >= req {
+        if req > 0 && cp_start >= req {
             return Err(format!(
-                "Crucible bottleneck reached ({cp_start}/{req}) — click ★ Body Realm Breakthrough!"
+                "Crucible bottleneck reached ({cp_start}/{req}) — click {}!",
+                if in_unbound_stage { "🔥 Shatter Mortal Body-God Ceiling" } else { "★ Body Realm Breakthrough" }
             ));
         }
 
@@ -1036,7 +1478,7 @@ impl Simulation {
         };
         let shackles_bonus = if shackles { 1 } else { 0 };
         let forge_bonus = if near_forge { 1 } else { 0 };
-        let per_tick_cp = 1 + shackles_bonus + forge_bonus;
+        let per_tick_cp = shattered_dantian_vow_multiplier(self.world(), player, 1 + shackles_bonus + forge_bonus);
 
         let ticks_start = self.world().resource::<GameTime>().ticks;
         let saved_replay = self.take_replay_log();

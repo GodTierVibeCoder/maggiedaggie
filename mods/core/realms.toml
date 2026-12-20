@@ -37,11 +37,11 @@ max_qi = 25
 qi_per_meditation = 2
 progress_per_meditation = 4
 progress_per_stage = 36
-stage_bonus = { max_hp = 1 }
+stage_bonus = { max_hp = 2 }
 breakthrough_chance = 55
 deviation_chance = 35
 deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "swift_wind_meridians", "cracked_meridians", "withered_flesh", "qi_leak", "tremoring_hands"]
-bonuses = { max_hp = 8, accuracy = 5 }
+bonuses = { max_hp = 16, attack = 2, defense = 1, accuracy = 5 }
 
 [[realm]]
 id = "qi_condensation"
@@ -51,15 +51,15 @@ order = 2
 lifespan = 150
 description = "Your dantian holds a dense pool of qi. Techniques flow; the world feels thinner."
 stages = ["1st Layer", "2nd Layer", "3rd Layer", "4th Layer", "5th Layer", "6th Layer", "7th Layer", "8th Layer", "9th Layer"]
-max_qi = 50
+max_qi = 60
 qi_per_meditation = 3
 progress_per_meditation = 4
 progress_per_stage = 90
-stage_bonus = { max_hp = 2 }
+stage_bonus = { max_hp = 5, attack = 1 }
 breakthrough_chance = 45
 deviation_chance = 40
 deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "swift_wind_meridians", "heaven_glimpse"]
-bonuses = { max_hp = 16, accuracy = 10, speed = 10 }
+bonuses = { max_hp = 66, attack = 7, defense = 3, accuracy = 10, speed = 10 }
 
 [[realm]]
 id = "foundation_establishment"
@@ -69,16 +69,16 @@ order = 3
 lifespan = 250
 description = "A true cultivator. Mortals bow; sects send invitations; enemies send assassins."
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 100
+max_qi = 150
 qi_per_meditation = 5
 progress_per_meditation = 5
 progress_per_stage = 360
-stage_bonus = { max_hp = 4, accuracy = 1 }
+stage_bonus = { max_hp = 25, attack = 3, defense = 2, accuracy = 1 }
 breakthrough_chance = 35
 tribulation_waves = 1
 deviation_chance = 45
 deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "swift_wind_meridians", "heaven_glimpse"]
-bonuses = { max_hp = 30, accuracy = 15, speed = 20, sight_radius = 1 }
+bonuses = { max_hp = 206, attack = 20, defense = 10, accuracy = 15, speed = 20, sight_radius = 1 }
 
 [[realm]]
 id = "core_formation"
@@ -88,16 +88,16 @@ order = 4
 lifespan = 500
 description = "Your qi crystallises into a golden core. Your lifespan stretches into centuries."
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 200
+max_qi = 360
 qi_per_meditation = 8
 progress_per_meditation = 6
 progress_per_stage = 900
-stage_bonus = { max_hp = 8, accuracy = 1 }
+stage_bonus = { max_hp = 70, attack = 7, defense = 4, accuracy = 1 }
 breakthrough_chance = 30
 tribulation_waves = 2
 deviation_chance = 50
 deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "heaven_glimpse"]
-bonuses = { max_hp = 60, accuracy = 20, speed = 30, sight_radius = 2 }
+bonuses = { max_hp = 596, attack = 54, defense = 28, accuracy = 20, speed = 30, sight_radius = 2 }
 
 [[realm]]
 id = "nascent_soul"
@@ -107,16 +107,16 @@ order = 5
 lifespan = 1000
 description = "A tiny second self sits in your dantian. Even if your body dies, it may flee."
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 400
+max_qi = 900
 qi_per_meditation = 12
 progress_per_meditation = 7
 progress_per_stage = 1800
-stage_bonus = { max_hp = 15, accuracy = 1 }
+stage_bonus = { max_hp = 200, attack = 18, defense = 9, accuracy = 1 }
 breakthrough_chance = 25
 tribulation_waves = 3
 deviation_chance = 55
 deviation_mutations = ["extra_arm", "bronze_skin", "ghost_sight", "heaven_glimpse"]
-bonuses = { max_hp = 110, accuracy = 25, speed = 40, sight_radius = 3 }
+bonuses = { max_hp = 1726, attack = 145, defense = 78, accuracy = 25, speed = 40, sight_radius = 3 }
 
 [[realm]]
 id = "soul_transformation"
@@ -126,15 +126,15 @@ order = 6
 lifespan = 2000
 description = "Your soul reshapes itself to the Dao you walk. You begin to touch the laws of the world."
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 800
+max_qi = 2200
 qi_per_meditation = 18
 progress_per_meditation = 8
 progress_per_stage = 3200
-stage_bonus = { max_hp = 25 }
+stage_bonus = { max_hp = 500, attack = 45, defense = 24 }
 breakthrough_chance = 20
 tribulation_waves = 3
 deviation_chance = 60
-bonuses = { max_hp = 200, accuracy = 30, speed = 50, sight_radius = 3 }
+bonuses = { max_hp = 4776, attack = 370, defense = 200, accuracy = 30, speed = 50, sight_radius = 3 }
 
 [[realm]]
 id = "void_refinement"
@@ -144,15 +144,15 @@ order = 7
 lifespan = 4000
 description = "You step between space and nothing. Distance becomes a suggestion."
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 1500
+max_qi = 5000
 qi_per_meditation = 25
 progress_per_meditation = 9
 progress_per_stage = 5200
-stage_bonus = { max_hp = 40 }
+stage_bonus = { max_hp = 1200, attack = 100, defense = 55 }
 breakthrough_chance = 18
 tribulation_waves = 4
 deviation_chance = 60
-bonuses = { max_hp = 350, accuracy = 35, speed = 60, sight_radius = 4 }
+bonuses = { max_hp = 11476, attack = 860, defense = 470, accuracy = 35, speed = 60, sight_radius = 4 }
 
 [[realm]]
 id = "body_integration"
@@ -162,15 +162,15 @@ order = 8
 lifespan = 8000
 description = "Body, soul and Dao fuse. Mountains notice when you walk past."
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 2500
+max_qi = 11000
 qi_per_meditation = 35
 progress_per_meditation = 10
 progress_per_stage = 8000
-stage_bonus = { max_hp = 60 }
+stage_bonus = { max_hp = 2600, attack = 210, defense = 115 }
 breakthrough_chance = 15
 tribulation_waves = 4
 deviation_chance = 65
-bonuses = { max_hp = 550, accuracy = 40, speed = 70, sight_radius = 4 }
+bonuses = { max_hp = 25976, attack = 1900, defense = 1050, accuracy = 40, speed = 70, sight_radius = 4 }
 
 [[realm]]
 id = "mahayana"
@@ -180,15 +180,15 @@ order = 9
 lifespan = 15000
 description = "The great vehicle. Few in any age reach it; sects are founded around those who do."
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 4000
+max_qi = 24000
 qi_per_meditation = 50
 progress_per_meditation = 11
 progress_per_stage = 12000
-stage_bonus = { max_hp = 90 }
+stage_bonus = { max_hp = 5500, attack = 440, defense = 240 }
 breakthrough_chance = 12
 tribulation_waves = 5
 deviation_chance = 70
-bonuses = { max_hp = 850, accuracy = 45, speed = 80, sight_radius = 5 }
+bonuses = { max_hp = 57976, attack = 4100, defense = 2300, accuracy = 45, speed = 80, sight_radius = 5 }
 
 [[realm]]
 id = "tribulation_transcendence"
@@ -198,15 +198,15 @@ order = 10
 lifespan = 25000
 description = "The heavens test you with lightning. Survive, and the gate to the Immortal Realm opens."
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 6000
+max_qi = 50000
 qi_per_meditation = 70
 progress_per_meditation = 12
 progress_per_stage = 18000
-stage_bonus = { max_hp = 120 }
+stage_bonus = { max_hp = 12000, attack = 920, defense = 520 }
 breakthrough_chance = 10
 tribulation_waves = 5
 deviation_chance = 75
-bonuses = { max_hp = 1300, accuracy = 50, speed = 90, sight_radius = 5 }
+bonuses = { max_hp = 124976, attack = 8800, defense = 5000, accuracy = 50, speed = 90, sight_radius = 5 }
 
 # --- Immortal tier (the Immortal Realm; ascension arrives in milestone M8) ------------
 
@@ -219,15 +219,15 @@ lifespan = 50000
 tier = "immortal"
 description = "You have ascended. Your body is immortal qi; down below, your name becomes legend."
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 10000
+max_qi = 110000
 qi_per_meditation = 100
 progress_per_meditation = 13
 progress_per_stage = 24000
-stage_bonus = { max_hp = 200 }
+stage_bonus = { max_hp = 25000, attack = 1900, defense = 1100 }
 breakthrough_chance = 20
 tribulation_waves = 2
 deviation_chance = 50
-bonuses = { max_hp = 2000, accuracy = 55, speed = 100, sight_radius = 6 }
+bonuses = { max_hp = 279976, attack = 19000, defense = 11000, accuracy = 55, speed = 100, sight_radius = 6 }
 
 [[realm]]
 id = "earth_immortal"
@@ -236,15 +236,15 @@ name = "Earth Immortal"
 order = 12
 tier = "immortal"
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 16000
+max_qi = 220000
 qi_per_meditation = 140
 progress_per_meditation = 14
 progress_per_stage = 36000
-stage_bonus = { max_hp = 300 }
+stage_bonus = { max_hp = 40000, attack = 3000, defense = 1700 }
 breakthrough_chance = 18
 tribulation_waves = 2
 deviation_chance = 50
-bonuses = { max_hp = 3000, accuracy = 60, speed = 110, sight_radius = 6 }
+bonuses = { max_hp = 479976, attack = 31000, defense = 18000, accuracy = 60, speed = 110, sight_radius = 6 }
 
 [[realm]]
 id = "heaven_immortal"
@@ -253,15 +253,15 @@ name = "Heaven Immortal"
 order = 13
 tier = "immortal"
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 25000
+max_qi = 420000
 qi_per_meditation = 200
 progress_per_meditation = 15
 progress_per_stage = 52000
-stage_bonus = { max_hp = 450 }
+stage_bonus = { max_hp = 60000, attack = 4500, defense = 2600 }
 breakthrough_chance = 16
 tribulation_waves = 2
 deviation_chance = 50
-bonuses = { max_hp = 4500, accuracy = 65, speed = 120, sight_radius = 7 }
+bonuses = { max_hp = 779976, attack = 48000, defense = 28000, accuracy = 65, speed = 120, sight_radius = 7 }
 
 [[realm]]
 id = "mystic_immortal"
@@ -270,15 +270,15 @@ name = "Mystic Immortal"
 order = 14
 tier = "immortal"
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 40000
+max_qi = 800000
 qi_per_meditation = 280
 progress_per_meditation = 16
 progress_per_stage = 75000
-stage_bonus = { max_hp = 650 }
+stage_bonus = { max_hp = 90000, attack = 6500, defense = 3800 }
 breakthrough_chance = 14
 tribulation_waves = 2
 deviation_chance = 50
-bonuses = { max_hp = 6500, accuracy = 70, speed = 130, sight_radius = 7 }
+bonuses = { max_hp = 1219976, attack = 72000, defense = 42000, accuracy = 70, speed = 130, sight_radius = 7 }
 
 [[realm]]
 id = "golden_immortal"
@@ -287,15 +287,15 @@ name = "Golden Immortal"
 order = 15
 tier = "immortal"
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 60000
+max_qi = 1500000
 qi_per_meditation = 400
 progress_per_meditation = 17
 progress_per_stage = 110000
-stage_bonus = { max_hp = 900 }
+stage_bonus = { max_hp = 130000, attack = 9500, defense = 5500 }
 breakthrough_chance = 12
 tribulation_waves = 2
 deviation_chance = 50
-bonuses = { max_hp = 9000, accuracy = 75, speed = 140, sight_radius = 8 }
+bonuses = { max_hp = 1879976, attack = 106000, defense = 62000, accuracy = 75, speed = 140, sight_radius = 8 }
 
 [[realm]]
 id = "taiyi_golden_immortal"
@@ -304,15 +304,15 @@ name = "Taiyi Golden Immortal"
 order = 16
 tier = "immortal"
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 90000
+max_qi = 2800000
 qi_per_meditation = 550
 progress_per_meditation = 18
 progress_per_stage = 155000
-stage_bonus = { max_hp = 1300 }
+stage_bonus = { max_hp = 190000, attack = 13500, defense = 8000 }
 breakthrough_chance = 10
 tribulation_waves = 2
 deviation_chance = 50
-bonuses = { max_hp = 13000, accuracy = 80, speed = 150, sight_radius = 8 }
+bonuses = { max_hp = 2849976, attack = 155000, defense = 91000, accuracy = 80, speed = 150, sight_radius = 8 }
 
 [[realm]]
 id = "daluo_golden_immortal"
@@ -321,15 +321,15 @@ name = "Daluo Golden Immortal"
 order = 17
 tier = "immortal"
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 140000
+max_qi = 5200000
 qi_per_meditation = 800
 progress_per_meditation = 19
 progress_per_stage = 210000
-stage_bonus = { max_hp = 1900 }
+stage_bonus = { max_hp = 280000, attack = 19500, defense = 11500 }
 breakthrough_chance = 8
 tribulation_waves = 2
 deviation_chance = 50
-bonuses = { max_hp = 19000, accuracy = 85, speed = 160, sight_radius = 9 }
+bonuses = { max_hp = 4299976, attack = 225000, defense = 132000, accuracy = 85, speed = 160, sight_radius = 9 }
 
 [[realm]]
 id = "immortal_monarch"
@@ -340,10 +340,10 @@ lifespan = 999999
 tier = "immortal"
 description = "Rulers of whole worlds. The Heavenly Court's highest seats are filled from their ranks."
 stages = ["Early", "Middle", "Late", "Peak"]
-max_qi = 220000
+max_qi = 10000000
 qi_per_meditation = 1200
 progress_per_meditation = 20
 progress_per_stage = 300000
-stage_bonus = { max_hp = 2800 }
+stage_bonus = { max_hp = 420000, attack = 28000, defense = 16500 }
 breakthrough_chance = 0
-bonuses = { max_hp = 28000, accuracy = 90, speed = 170, sight_radius = 10 }
+bonuses = { max_hp = 6499976, attack = 330000, defense = 195000, accuracy = 90, speed = 170, sight_radius = 10 }

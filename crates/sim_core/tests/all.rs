@@ -102,6 +102,8 @@ mod v4_5_playtest_and_progression;
 mod v5_10_tutorials_and_compendium;
 #[path = "suite/v0_5_12_studios_stacking_skills_and_balance.rs"]
 mod v0_5_12_studios_stacking_skills_and_balance;
+#[path = "suite/v0_5_20_phase7_char_wizard_and_world_forge.rs"]
+mod v0_5_20_phase7_char_wizard_and_world_forge;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

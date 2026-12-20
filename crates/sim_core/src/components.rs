@@ -1297,3 +1297,59 @@ pub struct FengShuiExposure {
     pub baleful_ticks: u32,
     pub auspicious_ticks: u32,
 }
+
+/// How a cultivator projects their *Weiya* (realm pressure) aura toward weaker beings.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuraStance {
+    /// Projects full realm suppression: weaker foes cower/flee; intimidates mortals & rivals.
+    Unleashed,
+    /// Keeps aura politely leashed so townsfolk & wild creatures aren't terrified by your presence.
+    #[default]
+    Restrained,
+    /// Actively masks realm aura like a disguised wanderer/old monster; resists passive probes.
+    Concealed,
+}
+
+impl AuraStance {
+    pub fn key(self) -> &'static str {
+        match self {
+            AuraStance::Unleashed => "unleashed",
+            AuraStance::Restrained => "restrained",
+            AuraStance::Concealed => "concealed",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AuraStance::Unleashed => "Unleashed",
+            AuraStance::Restrained => "Restrained (Peaceful)",
+            AuraStance::Concealed => "Concealed (Incognito)",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            AuraStance::Unleashed => "Projects full Weiya pressure — weaker hostiles hesitate or flee on sight.",
+            AuraStance::Restrained => "Politely leashes your pressure — peaceful coexistence without intimidating creatures.",
+            AuraStance::Concealed => "Hides your cultivation behind a mortal veil — resists passive probes & intimidation.",
+        }
+    }
+
+    pub fn cycle_next(self) -> Self {
+        match self {
+            AuraStance::Unleashed => AuraStance::Restrained,
+            AuraStance::Restrained => AuraStance::Concealed,
+            AuraStance::Concealed => AuraStance::Unleashed,
+        }
+    }
+
+    pub fn from_key(s: &str) -> Option<Self> {
+        match s {
+            "unleashed" => Some(AuraStance::Unleashed),
+            "restrained" | "peaceful" => Some(AuraStance::Restrained),
+            "concealed" | "incognito" => Some(AuraStance::Concealed),
+            _ => None,
+        }
+    }
+}

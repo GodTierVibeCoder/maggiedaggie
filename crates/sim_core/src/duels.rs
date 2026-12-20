@@ -141,6 +141,13 @@ pub fn try_resolve_honor_duel_yield(world: &mut World, target: Entity, _source: 
         intent.0 = None;
     }
     crate::social::remember(world, target, player, "fought an honorable 1v1 duel", 15, true);
+    crate::persona_stats::grow_persona_stat(
+        world,
+        player,
+        crate::persona_stats::PersonaAttr::Presence,
+        1,
+        "winning an honorable 1v1 duel",
+    );
 
     if let Some(round) = duelist_info.as_ref().and_then(|d| d.tournament_round) {
         // Tournament bracket progression (`1 -> 2 -> 3`).
@@ -496,6 +503,8 @@ impl crate::sim::Simulation {
         if !paid {
             return Err("Need 5c for a pot of spirit tea at the teahouse.".to_string());
         }
+        crate::skills::activate_tea_incense_buff(self.world_mut(), player, 120);
+        crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::SilverTongue, 2);
 
         // Reveal one hidden Overworld site on every teahouse visit if any remain!
         let lead = {

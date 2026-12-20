@@ -505,6 +505,15 @@ pub fn on_overworld_player_turn(sim: &mut Simulation, prev_pos: GridPos, spent: 
                 );
             }
         }
+        // Prompt clearly when stepping onto a discovered landmark or multi-tile district.
+        if let Some(s) = sim.world_state().site_at(now_pos.x, now_pos.y).filter(|s| s.discovered).cloned()
+            && !s.occupies(prev_pos.x, prev_pos.y)
+        {
+            push_log(
+                sim.world_mut(),
+                format!("You arrive at {} ({}) — press > (or click yourself -> Enter) to step inside!", s.name, s.kind.label()),
+            );
+        }
     }
 
     // 2. Discover hidden sites within sight / Divine Sense radius & pause AutoTravel!
@@ -739,8 +748,12 @@ impl Simulation {
             let mut ws = self.world_mut().resource_mut::<WorldState>();
             let (cx, cy) = ws.player_overworld_pos();
             let (ow_w, ow_h) = ws.ow_dims();
-            let cand_x = (cx + dx).clamp(1, (ow_w - 2).max(1));
-            let cand_y = (cy + dy).clamp(1, (ow_h - 2).max(1));
+            let (cand_x, cand_y) = if dx != 0 || dy != 0 {
+                let (sx, sy) = ws.step_past_current_site(dx, dy);
+                (sx.clamp(1, (ow_w - 2).max(1)), sy.clamp(1, (ow_h - 2).max(1)))
+            } else {
+                (cx.clamp(1, (ow_w - 2).max(1)), cy.clamp(1, (ow_h - 2).max(1)))
+            };
             let flight = ws.sword_flight;
             let (tx, ty) = if ws.grid.get(cand_x, cand_y).walkable_with(flight, has_skiff) {
                 (cand_x, cand_y)
@@ -796,6 +809,25 @@ impl Simulation {
         }
         let player = self.player().ok_or("No active protagonist.")?;
         let (ox, oy) = self.world_state().player_overworld_pos();
+        // Multi-tile Imperial Capitals can only be entered through their North/South Gates
+        // unless the player holds Sword-Flight, a cleared Gate Pass, or Court Rank protection.
+        if let Some(cap) = self.world_state().sites.iter().find(|s| s.occupies(ox, oy))
+            && cap.kind == crate::world_sim::SiteKind::ImperialCapital
+            && cap.tile_span() >= 4
+        {
+            let is_gate_tile = ox == cap.x && (oy == cap.y + 1 || oy == cap.y - 1);
+            let privileged = self.sword_flight_active()
+                || self.mortal_empire().city_gate_cleared
+                || self.mortal_empire().is_court_protected();
+            if !is_gate_tile && !privileged {
+                let msg = format!(
+                    "Towering Vermilion City Ramparts bar entry at [{ox},{oy}]! Approach {} via the Vermilion South Gate [{},{}] (or hold an Imperial Gate Pass / Court Rank).",
+                    cap.name, cap.x, cap.y + 1
+                );
+                push_log(self.world_mut(), msg.clone());
+                return Err(msg);
+            }
+        }
         despawn_roving_markers(self.world_mut());
 
         // Save explored Overworld fog-of-war before leaving.
@@ -807,7 +839,7 @@ impl Simulation {
             ws.in_overworld_map = false;
         }
 
-        let site_idx = self.world_state().sites.iter().position(|s| s.x == ox && s.y == oy);
+        let site_idx = self.world_state().sites.iter().position(|s| s.occupies(ox, oy));
         let msg = if let Some(sidx) = site_idx {
             let (sid, sname, biome_id, realm_biome, restored, first_visit) = {
                 let mut ws = self.world_mut().resource_mut::<WorldState>();
@@ -854,7 +886,8 @@ impl Simulation {
                     let total = biomes.len().min(u8::MAX as usize) as u8;
                     let site_offset = (sid as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
                     let prov = self.world_state().grid.province_at(ox, oy);
-                    let mut layout = crate::furniture::floor_layout_for_province(&biome, self.seed() ^ site_offset, 0, total, prov);
+                    let site_span = self.world_state().sites.get(sidx).map_or(2, |s| s.tile_span().max(1));
+                    let mut layout = crate::furniture::floor_layout_for_site(&biome, self.seed() ^ site_offset, 0, total, prov, site_span);
                     if biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
                         crate::mapgen::carve_surface_edge_trails(&mut layout.map);
                     }
@@ -877,13 +910,28 @@ impl Simulation {
                     self.populate_floor(&biome, &layout, 0, total).map_err(|e| format!("{e}"))?;
                     if first_visit {
                         seed_procedural_site_bonuses(self, sidx);
+                        let site_fac = self.world_state().sites.get(sidx).map(|s| s.faction.clone()).unwrap_or_default();
+                        let center = GridPos::new(layout.map.width() / 2, layout.map.height() / 2);
+                        let spot = self.nearest_free_cell_except(center, &[]).unwrap_or(center);
+                        if site_fac == "golden_bell_monastery" && self.content().creatures.contains_key("monastic_abbot") {
+                            let _ = self.spawn_creature("monastic_abbot", spot, false);
+                        } else if site_fac == "beggars_sect" && self.content().creatures.contains_key("vagrant_beggar_elder") {
+                            let _ = self.spawn_creature("vagrant_beggar_elder", spot, false);
+                        }
                     }
                     let explored = TileSet::for_map(&layout.map);
                     let center = layout.rooms.first().map(|r| r.center());
                     (layout.map, explored, center)
                 }
             };
-            let target = map.find(Tile::StairsUp).or(entry).unwrap_or(GridPos::new(map.width() / 2, map.height() / 2));
+            let gate_override = (self.world().resource::<ActiveBiome>().0 == "jade_imperial_capital"
+                && !self.mortal_empire().city_gate_cleared
+                && !self.mortal_empire().is_court_protected())
+            .then(|| GridPos::new(map.width() / 2, map.height() - 3));
+            let target = gate_override
+                .or_else(|| map.find(Tile::StairsUp))
+                .or(entry)
+                .unwrap_or(GridPos::new(map.width() / 2, map.height() / 2));
             let landing = self.nearest_free_cell_except(target, &[player]).unwrap_or(target);
             self.world_mut().entity_mut(player).insert((landing, AutoTravel(None), Intent(None)));
             let _ = restore_parked_companions(self, player, landing);

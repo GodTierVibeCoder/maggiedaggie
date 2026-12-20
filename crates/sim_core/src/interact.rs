@@ -35,7 +35,7 @@ pub fn traits_of(world: &World, e: Entity) -> Vec<TraitDef> {
     world.get::<PersonalityTraits>(e).map(|t| t.0.iter().filter_map(|id| reg.traits.get(id).cloned()).collect()).unwrap_or_default()
 }
 
-pub(crate) fn opinion(world: &World, holder: Entity, about: Entity) -> i32 {
+pub fn opinion(world: &World, holder: Entity, about: Entity) -> i32 {
     let (Some(s), Some(l)) = (world.get::<StableId>(holder), world.get::<StableId>(about)) else { return 0 };
     let now = world.resource::<crate::systems::GameTime>().ticks;
     let fade = world.resource::<ContentRegistry>().rules.memory_fade_ticks;
@@ -755,6 +755,30 @@ fn trade_item_base_value(world: &World, item: Entity) -> Option<u64> {
     Some(val.max(2))
 }
 
+/// Whether `actor` can trade with `merchant` — either standing directly adjacent (`<= 1`)
+/// or standing beside a `market_stall_counter` / `shop_signboard` serving that vendor (`<= 7`).
+pub fn in_trade_reach(world: &World, actor: Entity, merchant: Entity) -> bool {
+    if adjacent(world, actor, merchant) {
+        return true;
+    }
+    let (Some(pa), Some(pm)) = (world.get::<GridPos>(actor).copied(), world.get::<GridPos>(merchant).copied()) else {
+        return false;
+    };
+    if actor == merchant || pa.chebyshev(pm) > 8 {
+        return false;
+    }
+    world.iter_entities().any(|er| {
+        if let (Some(fp), Some(pf)) = (er.get::<GridPos>(), er.get::<PlacedFurniture>()) {
+            !pf.concealed
+                && matches!(pf.def_id.as_str(), "market_stall_counter" | "shop_signboard")
+                && pa.chebyshev(*fp) <= 1
+                && pm.chebyshev(*fp) <= 7
+        } else {
+            false
+        }
+    })
+}
+
 pub fn buy_price_copper(world: &World, buyer: Entity, merchant: Entity, item: Entity) -> Option<u64> {
     let base = trade_item_base_value(world, item)?;
     if let (Some(bid), Some(mid)) = (world.get::<StableId>(buyer).map(|s| s.0), world.get::<StableId>(merchant).map(|s| s.0))
@@ -770,7 +794,12 @@ pub fn buy_price_copper(world: &World, buyer: Entity, merchant: Entity, item: En
     let op = opinion(world, merchant, buyer).clamp(-30, 40) as i64;
     let visage_adj = crate::persona_stats::price_markup_delta(world, buyer, merchant);
     let markup = (130 - silver * 3 - op / 2 + visage_adj).clamp(88, 220) as u64;
-    Some((base * markup).div_ceil(100).max(2))
+    let mut price = (base * markup).div_ceil(100).max(2);
+    let h = crate::commerce::active_haggle_discount(world, merchant);
+    if h != 0 {
+        price = ((price as i64 * (100 - h as i64) + 99) / 100).max(2) as u64;
+    }
+    Some(price)
 }
 
 pub fn sell_price_copper(world: &World, seller: Entity, merchant: Entity, item: Entity) -> Option<u64> {
@@ -787,7 +816,14 @@ pub fn sell_price_copper(world: &World, seller: Entity, merchant: Entity, item: 
         .map_or(0, |s| s.level(crate::skills::SkillId::SilverTongue)) as i64;
     let op = opinion(world, merchant, seller).clamp(-30, 40) as i64;
     let offer = (55 + silver * 3 + op / 3).clamp(35, 90) as u64;
-    Some(((base * offer) / 100).max(1).min(base))
+    let mut offer_price = ((base * offer) / 100).max(1).min(base);
+    let h = crate::commerce::active_haggle_discount(world, merchant);
+    if h > 0 {
+        offer_price = ((offer_price * (100 + (h as u64) / 2)) / 100).max(1).min(base);
+    } else if h < 0 {
+        offer_price = ((offer_price * 90) / 100).max(1);
+    }
+    Some(offer_price)
 }
 
 pub fn trade_view_for(world: &World, buyer: Entity, merchant: Entity) -> Option<TradeView> {
@@ -837,8 +873,23 @@ pub fn trade_view_for(world: &World, buyer: Entity, merchant: Entity) -> Option<
     })
 }
 
+fn trade_person_in_reach(world: &World, actor: Entity, merchant: Entity) -> Result<(), String> {
+    if !alive(world, merchant) || !in_trade_reach(world, actor, merchant) {
+        return Err("Step closer to the merchant or their market stall counter.".to_string());
+    }
+    if world.get::<HostileAi>(merchant).is_some() {
+        let (name, _) = label(world, merchant);
+        return Err(format!("{} is hostile and refuses to trade.", capitalize(&name)));
+    }
+    if world.get::<Persona>(merchant).is_none() {
+        let (name, _) = label(world, merchant);
+        return Err(format!("{} cannot trade.", capitalize(&name)));
+    }
+    Ok(())
+}
+
 fn buy_item(world: &mut World, actor: Entity, merchant: Entity, item: Entity) -> Result<(), String> {
-    non_hostile_person(world, actor, merchant)?;
+    trade_person_in_reach(world, actor, merchant)?;
     let (mname, _) = label(world, merchant);
     if !can_trade_entities(world, actor, merchant) {
         return Err(format!("{} only trades with unaffiliated visitors.", capitalize(&mname)));
@@ -876,7 +927,7 @@ fn buy_item(world: &mut World, actor: Entity, merchant: Entity, item: Entity) ->
 }
 
 fn sell_item(world: &mut World, actor: Entity, merchant: Entity, item: Entity) -> Result<(), String> {
-    non_hostile_person(world, actor, merchant)?;
+    trade_person_in_reach(world, actor, merchant)?;
     let (mname, _) = label(world, merchant);
     if !can_trade_entities(world, actor, merchant) {
         return Err(format!("{} only trades with unaffiliated visitors.", capitalize(&mname)));
@@ -914,4 +965,284 @@ fn sell_item(world: &mut World, actor: Entity, merchant: Entity, item: Entity) -
     let item_name = crate::items::display_name(world, item);
     push_log_seen(world, &[actor, merchant], format!("You sell the {item_name} to {mname} for {price}c."));
     Ok(())
+}
+
+/// One mood-reactive conversation topic presented inside the Dialogue Studio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DialogueTopicEntry {
+    pub id: String,
+    pub label: String,
+    pub tag: String,
+}
+
+impl crate::sim::Simulation {
+    /// Context- and role-aware conversation topics available with `npc`.
+    pub fn dialogue_topics_for(&mut self, npc: Entity) -> Vec<DialogueTopicEntry> {
+        let Some(player) = self.controlled_creature() else {
+            return Vec::new();
+        };
+        let world = self.world();
+        let kind = world.get::<CreatureKind>(npc).map(|k| k.0.as_str()).unwrap_or("");
+        let dname = world.get::<DisplayName>(npc).map(|d| d.0.as_str()).unwrap_or("");
+        let op = opinion(world, npc, player);
+        let is_warden = dname == "Vermilion Gate Warden" || dname == "Forbidden Palace Warden";
+        let is_vendor = matches!(kind, "merchant" | "herbalist" | "blacksmith" | "shadow_broker");
+        let is_broker = kind == "shadow_broker";
+        let is_elder = matches!(kind, "sect_elder" | "village_elder" | "sect_disciple")
+            || dname.contains("Monk")
+            || dname.contains("Elder");
+        let is_beggar = kind.contains("beggar") || dname.contains("Beggar") || dname.contains("Nine-Knots");
+
+        let mut out = vec![
+            DialogueTopicEntry { id: "greet".into(), label: "Polite Greeting & Exchange".into(), tag: "Social".into() },
+            DialogueTopicEntry { id: "rumors".into(), label: "Ask about Local Rumors & Sites".into(), tag: "Lore".into() },
+            DialogueTopicEntry { id: "dao_insight".into(), label: "Discuss Cultivation & the Dao".into(), tag: "Dao".into() },
+            DialogueTopicEntry { id: "flatter".into(), label: "Compliment Bearing & Craft".into(), tag: "Mood".into() },
+        ];
+        if is_warden {
+            out.push(DialogueTopicEntry {
+                id: "ask_palace".into(),
+                label: "Ask about the Forbidden Palace & Bridges".into(),
+                tag: "Gate".into(),
+            });
+        }
+        if is_vendor {
+            out.push(DialogueTopicEntry {
+                id: "stall_wares".into(),
+                label: "Ask about Specialty Stock & Restock".into(),
+                tag: "Trade".into(),
+            });
+        }
+        if is_broker {
+            out.push(DialogueTopicEntry {
+                id: "auction_whisper".into(),
+                label: "Whisper about Today's Black-Market Lots".into(),
+                tag: "Auction".into(),
+            });
+        }
+        if is_elder {
+            out.push(DialogueTopicEntry {
+                id: "sect_ethos".into(),
+                label: "Ask about Sect Trials & Doctrine".into(),
+                tag: "Sect".into(),
+            });
+        }
+        if is_beggar {
+            out.push(DialogueTopicEntry {
+                id: "buy_gossip".into(),
+                label: "Buy Underground Province Secret (10c)".into(),
+                tag: "Secret".into(),
+            });
+        }
+        if op >= 10 && world.get::<NeutralAi>(npc).is_some() {
+            out.push(DialogueTopicEntry {
+                id: "court_warmly".into(),
+                label: "Offer Warm Courtship Remark".into(),
+                tag: "Romance".into(),
+            });
+        }
+        out
+    }
+
+    /// Execute one conversational topic with `npc_sid`, returning `(player_line, npc_reply)`.
+    pub fn converse_npc_topic(&mut self, npc_sid: u64, topic_id: &str) -> Result<(String, String), String> {
+        let player = self.controlled_creature().ok_or("No active protagonist.")?;
+        let npc = self
+            .world()
+            .iter_entities()
+            .find_map(|er| er.get::<StableId>().is_some_and(|s| s.0 == npc_sid).then_some(er.id()))
+            .ok_or("That person is no longer here.")?;
+        if !alive(self.world(), npc) {
+            return Err("They can no longer answer you.".to_string());
+        }
+        let kind = self.world().get::<CreatureKind>(npc).map(|k| k.0.clone()).unwrap_or_default();
+        let dname = self
+            .world()
+            .get::<DisplayName>(npc)
+            .map_or_else(|| "Traveler".to_string(), |d| d.0.clone());
+        let mood = mood_toward(self.world(), npc, player);
+        let silver = self
+            .world()
+            .get::<crate::skills::LearnedSkills>(player)
+            .map_or(0, |s| s.level(crate::skills::SkillId::SilverTongue));
+        let cur_day = self.world().resource::<crate::systems::GameTime>().day() as u32;
+
+        let (player_line, reply) = match topic_id {
+            "greet" => {
+                if adjacent(self.world(), player, npc) {
+                    let _ = talk(self.world_mut(), player, npc);
+                }
+                let line = pick_line(self.world_mut(), npc, player, "chat").unwrap_or_else(|| match mood {
+                    Mood::Warm => "Ah, welcome friend! The road treats you well today?".to_string(),
+                    Mood::Cold => "Speak quickly and move along.".to_string(),
+                    Mood::Neutral => "Greetings, fellow wayfarer.".to_string(),
+                });
+                ("I greet you politely with cupped hands.".to_string(), line)
+            }
+            "rumors" => {
+                if mood == Mood::Cold && silver < 10 {
+                    (
+                        "Heard any strange rumors around the province lately?".to_string(),
+                        format!("{dname} scoffs coldly: \"Why would I share news with the likes of you?\""),
+                    )
+                } else {
+                    let rumor = self
+                        .world()
+                        .resource::<crate::world_sim::WorldState>()
+                        .rumors
+                        .last()
+                        .map(|r| r.rendered.clone())
+                        .or_else(|| {
+                            self.world()
+                                .resource::<crate::world_sim::WorldState>()
+                                .sites
+                                .iter()
+                                .find(|s| s.discovered && matches!(s.kind, crate::world_sim::SiteKind::SecretRealm | crate::world_sim::SiteKind::BanditFortress))
+                                .map(|s| format!("Travelers speak of {} [{},{}] — danger and relics wait inside.", s.name, s.x, s.y))
+                        })
+                        .unwrap_or_else(|| "Old lanterns whisper of beast tides gathering near the Salt Desert.".to_string());
+                    if crate::social::has_memory(self.world(), npc) {
+                        crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::SilverTongue, 1);
+                    }
+                    ("Have any rumors reached your ears of late?".to_string(), rumor)
+                }
+            }
+            "dao_insight" => {
+                let realm_id = self
+                    .world()
+                    .get::<Cultivation>(npc)
+                    .map(|c| c.realm.clone())
+                    .unwrap_or_else(|| "mortal".to_string());
+                let realm_name = self
+                    .content()
+                    .realms
+                    .get(&realm_id)
+                    .map_or_else(|| realm_id.clone(), |r| r.name.clone());
+                let root_name = self
+                    .world()
+                    .get::<SpiritRoot>(npc)
+                    .and_then(|r| self.content().spirit_roots.get(&r.0).map(|d| d.name.clone()))
+                    .unwrap_or_else(|| "quiet mortal vessel".to_string());
+                let line = match mood {
+                    Mood::Warm => {
+                        crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::SilverTongue, 2);
+                        format!(
+                            "\"My path rests at {realm_name}, attuned to {root_name}. Temper patience before rushing a bottleneck, and remember: Feng Shui and quiet breath double every turn of cultivation.\""
+                        )
+                    }
+                    Mood::Cold => {
+                        "\"The Dao is not lectured to strangers who wear cold intent.\"".to_string()
+                    }
+                    Mood::Neutral => {
+                        format!("\"I walk {realm_name} with a {root_name}. Even three breaths of steady Qi outweigh reckless force.\"")
+                    }
+                };
+                ("Care to exchange insights on cultivation and the Dao?".to_string(), line)
+            }
+            "flatter" => {
+                let presence = self
+                    .world()
+                    .get::<crate::persona_stats::PersonaStats>(player)
+                    .map_or(50, |ps| ps.presence);
+                let ok = silver >= 5 || presence >= 50 || mood != Mood::Cold;
+                let line = if ok {
+                    if crate::social::has_memory(self.world(), npc) {
+                        crate::social::remember(self.world_mut(), npc, player, "paid me a gracious compliment", 4, true);
+                    }
+                    crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::SilverTongue, 1);
+                    if let Some(mut cs) = self.world_mut().get_resource_mut::<crate::commerce::CommerceState>()
+                        && let Some(h) = cs.haggles.get_mut(&npc_sid)
+                        && h.day == cur_day
+                    {
+                        h.patience = (h.patience + 10).min(100);
+                    }
+                    format!("{dname}'s expression softens noticeably (+4 opinion): \"Sharp eyes and courteous words — you speak well!\"")
+                } else {
+                    format!("{dname} arches a brow: \"Honeyed words won't buy favor here.\"")
+                };
+                ("Your craft and bearing command respect across the prefecture.".to_string(), line)
+            }
+            "ask_palace" => (
+                "What lies past the inner moat toward the Forbidden Palace?".to_string(),
+                "\"Beyond the Vermilion avenue wait the Golden Moat and three White-Jade Bridges. Inner Palace admission demands +35 Imperial Court Rep, +60 Fame, Court Rank, or a 60c audience tribute — and beware the Dragon Mirror if your karma runs dark.\"".to_string(),
+            ),
+            "stall_wares" => {
+                let days = self.restock_days_remaining(npc_sid);
+                let count = self.world().get::<Inventory>(npc).map_or(0, |iv| iv.items.len());
+                let role_note = match kind.as_str() {
+                    "herbalist" => "healing salves, blood ginseng, spirit seeds, and meridian pills",
+                    "blacksmith" => "spirit-iron blades, whetstones, prosthetics, and sealing chains",
+                    "shadow_broker" => "contraband talismans, sealing flags, and evening auction lots",
+                    _ => "rations, spirit stones, pouches, and rustic breathing manuals",
+                };
+                (
+                    "What wares do you keep stocked, and when do fresh shipments arrive?".to_string(),
+                    format!("\"Today I carry {count} stocked lot(s) — mostly {role_note}. Next caravan restock arrives in {days} day(s).\""),
+                )
+            }
+            "auction_whisper" => {
+                let active_lots = self
+                    .world()
+                    .get_resource::<crate::commerce::CommerceState>()
+                    .and_then(|cs| cs.auction.as_ref())
+                    .map_or(0, |a| a.lots.len());
+                (
+                    "Any prized lots slipping behind the velvet curtain today?".to_string(),
+                    if active_lots > 0 {
+                        format!("\"Today's slate holds {active_lots} rare lot(s). Bring deep coin or terrifying Weiya if you want rivals to fold.\"")
+                    } else {
+                        "\"Tap the Auction chip to pull back the curtain — fresh sealed lots await!\"".to_string()
+                    },
+                )
+            }
+            "sect_ethos" => (
+                "How do the sects test outsiders seeking initiation?".to_string(),
+                "\"Orthodox Azure Cloud tests the Dao-Heart before the Jasper Mirror across 3 Gates. Black Wind throws applicants into a blood-pit. Golden Bell Monastery binds Ring-Scar Precepts, while Beggars' Sect tries your humor with a Broken Bowl.\"".to_string(),
+            ),
+            "buy_gossip" => {
+                let paid = self
+                    .world_mut()
+                    .get_mut::<Wallet>(player)
+                    .is_some_and(|mut w| w.pay_copper_value(10));
+                if !paid {
+                    (
+                        "Here's ten copper — spill a real secret.".to_string(),
+                        "\"Ten copper first, friend! Even a ragged bowl doesn't ring on air.\"".to_string(),
+                    )
+                } else {
+                    if let Some(mut nw) = self.world_mut().get_mut::<Wallet>(npc) {
+                        nw.receive_copper_value(10);
+                    }
+                    let secret = self
+                        .world()
+                        .resource::<crate::world_sim::WorldState>()
+                        .npcs
+                        .iter()
+                        .find(|n| n.alive)
+                        .map(|n| format!("\"{} of {} quietly travels near site #{} — watch their moods carefully.\"", n.name, n.faction, n.site_id))
+                        .unwrap_or_else(|| "\"A hidden cellar trapdoor sits beneath the wealthiest manor in this town!\"".to_string());
+                    ("Here's ten copper — spill a real secret.".to_string(), secret)
+                }
+            }
+            "court_warmly" => {
+                if adjacent(self.world(), player, npc) {
+                    self.submit(Action::Court(npc));
+                    let _ = self.advance_until_input();
+                }
+                let latest = self
+                    .log()
+                    .entries()
+                    .last()
+                    .map_or_else(|| "They flush slightly and look away.".to_string(), |e| e.text.clone());
+                ("Perhaps we might walk beneath the lanterns once duties quiet.".to_string(), latest)
+            }
+            _ => return Err(format!("Unknown dialogue topic '{topic_id}'.")),
+        };
+
+        if matches!(topic_id, "rumors" | "buy_gossip") {
+            crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_TIANJI_MASK_OR_RUMOR);
+        }
+        push_log(self.world_mut(), format!("{dname}: {reply}"));
+        Ok((player_line, reply))
+    }
 }

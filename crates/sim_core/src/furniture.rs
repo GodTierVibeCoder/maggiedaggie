@@ -33,6 +33,8 @@ pub enum FurnitureAction {
     ExitBasement,
     ClaimWithTicket,
     StealOrSmash,
+    TrainStoneLock,
+    PrayAtAltar,
 }
 
 fn mat_ramp_tag(reg: &ContentRegistry, mat_id: &str) -> Vec<String> {
@@ -151,8 +153,8 @@ pub fn spawn_harvest_node(
         "stone_outcrop" => ("node_rock", 'O', format!("{mat_name} outcrop")),
         "ore_vein" => ("node_ore", '*', format!("{mat_name} vein")),
         "jade_seam" => ("node_jade", ';', format!("{mat_name} crystal seam")),
-        "herb_patch" => ("lingzhi", '"', format!("{mat_name} herb patch")),
-        "fishing_spot" => ("node_bamboo", '~', format!("{mat_name} angling bank")),
+        "herb_patch" => ("node_herb_patch", '"', format!("{mat_name} herb patch")),
+        "fishing_spot" => ("node_fishing_spot", '~', format!("{mat_name} angling bank")),
         _ => ("node_tree", 'T', format!("{mat_name} tree")),
     };
     let sid = {
@@ -353,6 +355,175 @@ pub fn populate_floor_architecture(
                 }
             }
             BuildingRole::Square | BuildingRole::CaveMouth => {}
+        }
+
+        // Place carved guild signboards right outside key trade/workshop entrances for clear visual discovery.
+        let sign_label = match role {
+            BuildingRole::Smithy => Some("Smithy Sign [ Blades & Forge ]"),
+            BuildingRole::Apothecary => Some("Apothecary Sign [ Herbs & Pills ]"),
+            BuildingRole::Teahouse => Some("Teahouse Sign [ Broth & Rumors ]"),
+            BuildingRole::MerchantManor => Some("Merchant Manor Sign [ Trade ]"),
+            BuildingRole::Bathhouse => Some("Bathhouse Sign [ Soak & Rest ]"),
+            _ => None,
+        };
+        if let Some(lbl) = sign_label {
+            let candidates = [
+                GridPos::new(room.x + room.w / 2, room.y + room.h + 1),
+                GridPos::new(room.x + room.w / 2, room.y - 2),
+                GridPos::new(room.x - 2, room.y + room.h / 2),
+                GridPos::new(room.x + room.w + 1, room.y + room.h / 2),
+            ];
+            for sp in candidates {
+                if sim.tile_map().in_bounds(sp)
+                    && sim.tile_map().is_walkable(sp)
+                    && is_tile_free_for_furn(sim.world(), sp)
+                {
+                    if let Some(se) = spawn_furniture(sim.world_mut(), "shop_signboard", Some(mat_wood), sp, owner_faction, false, None)
+                        && let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(se)
+                    {
+                        dn.0 = lbl.to_string();
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    // 2b. Furnish open-front Bazaar Market Stalls & ensure visible staffed vendors in market avenues.
+    if !layout.stalls.is_empty() {
+        let vendor_cycle = ["merchant", "herbalist", "blacksmith"];
+        for (s_idx, stall) in layout.stalls.iter().enumerate() {
+            let sc = stall.center();
+            if is_tile_free_for_furn(sim.world(), sc) {
+                let stall_title = match s_idx % 3 {
+                    0 => "Merchant Bazaar Stall",
+                    1 => "Herb & Pill Stall",
+                    _ => "Smithy & Relic Stall",
+                };
+                if let Some(se) = spawn_furniture(sim.world_mut(), "market_stall_counter", Some("ironwood"), sc, owner_faction, false, None)
+                    && let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(se)
+                {
+                    dn.0 = stall_title.to_string();
+                }
+            }
+            if s_idx < 3 {
+                let target_kind = vendor_cycle[s_idx];
+                let has_nearby = sim.world().iter_entities().any(|e| {
+                    e.get::<Dead>().is_none()
+                        && e.get::<HostileAi>().is_none()
+                        && e.get::<CreatureKind>().is_some_and(|k| k.0 == target_kind)
+                        && e.get::<GridPos>().is_some_and(|p| p.chebyshev(sc) <= 4)
+                });
+                if !has_nearby && sim.content().creatures.contains_key(target_kind) {
+                    let adj_candidates = [
+                        GridPos::new(sc.x + 1, sc.y),
+                        GridPos::new(sc.x - 1, sc.y),
+                        GridPos::new(sc.x, sc.y + 1),
+                        GridPos::new(sc.x, sc.y - 1),
+                    ];
+                    if let Some(vp) = adj_candidates.into_iter().find(|&p| {
+                        sim.tile_map().in_bounds(p)
+                            && sim.tile_map().is_walkable(p)
+                            && !sim.world().iter_entities().any(|e| e.get::<GridPos>() == Some(&p) && e.contains::<BlocksMovement>())
+                    }) {
+                        let _ = sim.spawn_creature(target_kind, vp, false);
+                    }
+                }
+            }
+        }
+    }
+
+    // 2c. Monumental Forbidden Dragon-Throne Hall, Locked City/Palace Gates & Wardens inside Jade Imperial Capital.
+    if sim.world().resource::<ActiveBiome>().0 == "jade_imperial_capital" {
+        let (w, h) = (layout.map.width(), layout.map.height());
+        let mid_x = w / 2;
+        let mid_y = h / 2;
+        let (outer_open, palace_open) = {
+            let emp = sim.mortal_empire();
+            (
+                emp.city_gate_cleared || emp.is_court_protected(),
+                emp.palace_gate_cleared || emp.is_court_protected(),
+            )
+        };
+        // Outer Vermilion City Gate doors (locked until Toll/Reputation/Bribe).
+        let mut outer_gate_cells: Vec<GridPos> = Vec::new();
+        for x in (mid_x - 2)..=(mid_x + 2) {
+            outer_gate_cells.push(GridPos::new(x, h - 5));
+            outer_gate_cells.push(GridPos::new(x, 5));
+        }
+        for y in (mid_y - 1)..=(mid_y + 1) {
+            outer_gate_cells.push(GridPos::new(6, y));
+            outer_gate_cells.push(GridPos::new(w - 7, y));
+        }
+        for gp in outer_gate_cells {
+            if sim.tile_map().in_bounds(gp)
+                && let Some(de) = spawn_furniture(sim.world_mut(), "lattice_door", Some("ironwood"), gp, owner_faction, !outer_open, None)
+            {
+                if let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(de) {
+                    dn.0 = "Vermilion Imperial City Gate".to_string();
+                }
+                if let Some(mut pf) = sim.world_mut().get_mut::<PlacedFurniture>(de) {
+                    pf.locked = !outer_open;
+                }
+            }
+        }
+        // Inner Forbidden Palace Dragon Gate doors along the 3 White-Jade bridgeheads (y = 30).
+        let mut palace_gate_cells: Vec<GridPos> = Vec::new();
+        for x in (mid_x - 2)..=(mid_x + 2) {
+            palace_gate_cells.push(GridPos::new(x, 30));
+        }
+        for x in (mid_x - 20)..=(mid_x - 18) {
+            palace_gate_cells.push(GridPos::new(x, 30));
+        }
+        for x in (mid_x + 18)..=(mid_x + 20) {
+            palace_gate_cells.push(GridPos::new(x, 30));
+        }
+        for gp in palace_gate_cells {
+            if sim.tile_map().in_bounds(gp)
+                && let Some(de) = spawn_furniture(sim.world_mut(), "lattice_door", Some("spirit_jade"), gp, owner_faction, !palace_open, None)
+            {
+                if let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(de) {
+                    dn.0 = "Forbidden Palace Dragon Gate".to_string();
+                }
+                if let Some(mut pf) = sim.world_mut().get_mut::<PlacedFurniture>(de) {
+                    pf.locked = !palace_open;
+                }
+            }
+        }
+        for throne_pos in [GridPos::new(mid_x, 11), GridPos::new(mid_x, 10), GridPos::new(mid_x, 12)] {
+            if is_tile_free_for_furn(sim.world(), throne_pos) {
+                if let Some(te) = spawn_furniture(sim.world_mut(), "ancestral_altar", Some("spirit_jade"), throne_pos, owner_faction, false, None)
+                    && let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(te)
+                {
+                    dn.0 = "Golden Dragon Throne of Heaven's Mandate".to_string();
+                }
+                break;
+            }
+        }
+        for lion_pos in [GridPos::new(mid_x - 3, 16), GridPos::new(mid_x + 3, 16)] {
+            if is_tile_free_for_furn(sim.world(), lion_pos) {
+                let _ = spawn_furniture(sim.world_mut(), "stone_guardian_lion", Some("spirit_jade"), lion_pos, owner_faction, false, None);
+            }
+        }
+        if sim.content().creatures.contains_key("imperial_guard") {
+            for gp in [GridPos::new(mid_x - 3, 35), GridPos::new(mid_x + 3, 35)] {
+                if sim.tile_map().in_bounds(gp)
+                    && sim.tile_map().is_walkable(gp)
+                    && !sim.world().iter_entities().any(|e| e.get::<GridPos>() == Some(&gp) && e.contains::<BlocksMovement>())
+                    && let Ok(ge) = sim.spawn_creature("imperial_guard", gp, false)
+                {
+                    sim.world_mut().entity_mut(ge).insert((DisplayName("Forbidden Palace Warden".to_string()), Home(gp)));
+                }
+            }
+            for gp in [GridPos::new(mid_x - 2, h - 4), GridPos::new(mid_x + 2, h - 4)] {
+                if sim.tile_map().in_bounds(gp)
+                    && sim.tile_map().is_walkable(gp)
+                    && !sim.world().iter_entities().any(|e| e.get::<GridPos>() == Some(&gp) && e.contains::<BlocksMovement>())
+                    && let Ok(ge) = sim.spawn_creature("imperial_guard", gp, false)
+                {
+                    sim.world_mut().entity_mut(ge).insert((DisplayName("Vermilion Gate Warden".to_string()), Home(gp)));
+                }
+            }
         }
     }
 
@@ -1056,7 +1227,21 @@ impl Simulation {
                 if let Some(mut ps) = self.world_mut().get_mut::<PersonaStats>(player) {
                     ps.sanity = ps.sanity.saturating_add(4).min(100);
                 }
-                format!("You rest cleanly upon the {} (+{heal} HP, +{qi_add} Qi, +Sanity).", def.name)
+                let d_lv = skill_level(self.world(), player, SkillId::DreamCultivation);
+                let d_pwr = crate::skills::effective_skill_power(d_lv);
+                practice(self.world_mut(), player, SkillId::DreamCultivation, 4);
+                crate::skills::grant_inspiration(self.world_mut(), player, 150 + d_pwr as u32 * 15);
+                if let Some(mut ap) = self.world_mut().get_resource_mut::<crate::ascension_paths::AscensionPathsState>() {
+                    ap.soul.soul_exp = ap.soul.soul_exp.saturating_add(10 + d_pwr * 2);
+                }
+                if d_lv >= 25 {
+                    let _ = crate::skills::trigger_fortuitous_encounter(
+                        self.world_mut(),
+                        player,
+                        crate::skills::FortuitousTrigger::TabletDream,
+                    );
+                }
+                format!("You rest cleanly upon the {} (+{heal} HP, +{qi_add} Qi, Lucid Dream Inspiration!).", def.name)
             }
             FurnitureAction::SoakBath => {
                 if def.category != FurnitureCategory::Bath {
@@ -1136,6 +1321,63 @@ impl Simulation {
                         format!("Packed your {} ({}) into your inventory.", def.name, pf.material)
                     }
                 }
+            }
+            FurnitureAction::TrainStoneLock => {
+                if def.id != "stone_training_lock" {
+                    return Err("That fixture is not a carved stone training lock.".to_string());
+                }
+                practice(self.world_mut(), player, SkillId::Weightlifting, 4);
+                practice(self.world_mut(), player, SkillId::IronFist, 2);
+                crate::cultivation::gain_body_exp(self.world_mut(), player, 4);
+                if let Some(mut ap) = self.world_mut().get_resource_mut::<crate::ascension_paths::AscensionPathsState>() {
+                    ap.tixiu.crucible_progress += 12;
+                }
+                if self.world_mut().resource_mut::<SimRng>().chance(20) {
+                    crate::persona_stats::grow_persona_stat(
+                        self.world_mut(),
+                        player,
+                        crate::persona_stats::PersonaAttr::Constitution,
+                        1,
+                        "hoisting carved stone training locks",
+                    );
+                }
+                self.world_mut().resource_mut::<crate::systems::GameTime>().ticks += 20;
+                format!("You hoist and swing the {} in thunderous arcs (+Weightlifting, +Body Crucible!).", def.name)
+            }
+            FurnitureAction::PrayAtAltar => {
+                if def.id != "ancestral_altar" {
+                    return Err("That fixture is not an ancestral incense altar.".to_string());
+                }
+                let incense = self.world().get::<Inventory>(player).and_then(|inv| {
+                    inv.items.iter().copied().find(|&ie| self.world().get::<ItemKind>(ie).is_some_and(|k| k.0 == "soul_cleansing_incense"))
+                });
+                if let Some(ie) = incense {
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.retain(|&x| x != ie);
+                    }
+                    let _ = self.world_mut().despawn(ie);
+                } else {
+                    let paid = self.world_mut().get_mut::<Wallet>(player).is_some_and(|mut w| w.pay_copper_value(5));
+                    if !paid {
+                        return Err("Offer 5 copper or 1 sandalwood incense at the shrine altar.".to_string());
+                    }
+                }
+                practice(self.world_mut(), player, SkillId::ShrineFaith, 4);
+                crate::skills::grant_inspiration(self.world_mut(), player, 120);
+                crate::skills::activate_tea_incense_buff(self.world_mut(), player, 120);
+                if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
+                    cult.heart_demon = cult.heart_demon.saturating_sub(10);
+                }
+                if self.world_mut().resource_mut::<SimRng>().chance(22) {
+                    crate::persona_stats::grow_persona_stat(
+                        self.world_mut(),
+                        player,
+                        crate::persona_stats::PersonaAttr::Fortune,
+                        1,
+                        "devout shrine offerings",
+                    );
+                }
+                format!("Blue incense curls above the {} — serene clarity fills your mind (+Shrine Faith, +120 Inspiration, +40% XP buff!).", def.name)
             }
             FurnitureAction::ExitBasement => unreachable!("handled above"),
         };
@@ -1293,13 +1535,29 @@ pub fn floor_layout_for_province(
     total: u8,
     province: ClimateProvince,
 ) -> GeneratedMap {
+    floor_layout_for_site(biome, seed, floor, total, province, 2)
+}
+
+pub fn floor_layout_for_site(
+    biome: &crate::content::BiomeDef,
+    seed: u64,
+    floor: u8,
+    total: u8,
+    province: ClimateProvince,
+    site_span: usize,
+) -> GeneratedMap {
     let _ = floor_layout;
     let mut rng = SimRng::derive(seed, streams::MAPGEN + 100 * (floor as u64 + 1));
-    let mut layout = match biome.map.style {
-        crate::content::MapStyle::RoomsAndCorridors => crate::mapgen::rooms_and_corridors(&biome.map, &mut rng),
-        crate::content::MapStyle::Village => crate::mapgen::settlement_for_province(&biome.map, province, crate::content::MapStyle::Village, &mut rng),
-        crate::content::MapStyle::Market => crate::mapgen::settlement_for_province(&biome.map, province, crate::content::MapStyle::Market, &mut rng),
-        crate::content::MapStyle::Sect => crate::mapgen::sect_courtyard(&biome.map, &mut rng),
+    let mut layout = if biome.id == "jade_imperial_capital" {
+        crate::mapgen::imperial_capital_metropolis(&biome.map, &mut rng)
+    } else {
+        match biome.map.style {
+            crate::content::MapStyle::RoomsAndCorridors => crate::mapgen::rooms_and_corridors(&biome.map, &mut rng),
+            crate::content::MapStyle::Village => crate::mapgen::settlement_for_province(&biome.map, province, crate::content::MapStyle::Village, &mut rng),
+            crate::content::MapStyle::Market => crate::mapgen::settlement_for_province(&biome.map, province, crate::content::MapStyle::Market, &mut rng),
+            crate::content::MapStyle::Sect if floor == 0 => crate::mapgen::sect_peaks_for_tier(&biome.map, site_span, &mut rng),
+            crate::content::MapStyle::Sect => crate::mapgen::sect_courtyard(&biome.map, &mut rng),
+        }
     };
     let last = layout.rooms.len().saturating_sub(1);
     if floor + 1 < total && last > 0 {

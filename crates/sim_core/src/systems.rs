@@ -267,33 +267,146 @@ pub fn decide_auto_travel(
     }
 }
 
-/// Hostile AI: attack adjacent enemies, chase visible ones, otherwise wander.
+/// Hostile AI: attack adjacent enemies, chase visible ones, cower/flee from unleashed *Weiya*,
+/// otherwise wander.
+#[allow(clippy::too_many_arguments)]
 pub fn decide_ai_action(
     current: Res<CurrentActor>,
     map: Res<TileMap>,
     content: Res<ContentRegistry>,
+    time: Res<GameTime>,
+    social: Res<crate::social::SocialGraph>,
+    ascension: Option<Res<crate::ascension_paths::AscensionPathsState>>,
     mut rng: ResMut<SimRng>,
-    mut ai: Query<(&GridPos, &Faction, &Viewshed, &mut Intent), (With<HostileAi>, Without<Dead>)>,
-    others: Query<(Entity, &StableId, &GridPos, &Faction), (With<BlocksMovement>, Without<Dead>)>,
+    mut weiya_cd: Local<std::collections::BTreeMap<(u64, u64), u64>>,
+    mut log: ResMut<MessageLog>,
+    mut popups: ResMut<crate::scene_popups::ScenePopupQueue>,
+    mut ai: Query<
+        (
+            &StableId,
+            &DisplayName,
+            &GridPos,
+            &Faction,
+            &Viewshed,
+            Option<&Cultivation>,
+            Option<&CorpsePuppet>,
+            Option<&HonorDuelist>,
+            Option<&crate::dungeon::RealmGuardian>,
+            Option<&CreatureKind>,
+            &mut Intent,
+        ),
+        (With<HostileAi>, Without<Dead>),
+    >,
+    others: Query<
+        (
+            Entity,
+            &StableId,
+            &DisplayName,
+            &GridPos,
+            &Faction,
+            Option<&Cultivation>,
+            Option<&AuraStance>,
+            Option<&crate::persona_stats::PersonaStats>,
+            Has<DirectPlayerControl>,
+        ),
+        (With<BlocksMovement>, Without<Dead>),
+    >,
 ) {
     let Some(actor) = current.0 else { return };
-    let Ok((pos, faction, viewshed, mut intent)) = ai.get_mut(actor) else { return };
+    let Ok((a_sid, a_name, pos, faction, viewshed, a_cult, a_puppet, a_duelist, a_boss, a_kind, mut intent)) =
+        ai.get_mut(actor)
+    else {
+        return;
+    };
     if intent.0.is_some() {
         return;
     }
     let pos = *pos;
+    let my_tier = a_cult
+        .and_then(|c| content.realms.get(&c.realm))
+        .map_or(0, |r| r.order);
+    let immune_fear = a_puppet.is_some()
+        || a_duelist.is_some()
+        || a_boss.is_some()
+        || a_kind.is_some_and(|k| k.0 == "bronze_puppet");
 
     let target = others
         .iter()
-        .filter(|(e, _, p, f)| *e != actor && f.0 != faction.0 && viewshed.visible.contains(**p))
-        .min_by_key(|(_, id, p, _)| (pos.chebyshev(**p), **id))
-        .map(|(e, _, p, _)| (e, *p));
-    let occupied: BTreeSet<GridPos> = others.iter().filter(|(e, ..)| *e != actor).map(|(_, _, p, _)| *p).collect();
+        .filter(|(e, o_sid, _, p, f, ..)| {
+            *e != actor
+                && viewshed.visible.contains(**p)
+                && (f.0 != faction.0
+                    || social.get(*a_sid, **o_sid).is_some_and(|r| {
+                        r.bonds.contains(&crate::social::Bond::Enemy)
+                            || r.bonds.contains(&crate::social::Bond::Nemesis)
+                    }))
+        })
+        .min_by_key(|(_, id, _, p, ..)| (pos.chebyshev(**p), **id))
+        .map(|(e, o_sid, o_name, p, _, o_cult, o_stance, o_pstats, o_player)| {
+            let mut o_tier = o_cult
+                .and_then(|c| content.realms.get(&c.realm))
+                .map_or(0, |r| r.order);
+            if o_player
+                && let Some(ap) = ascension.as_deref()
+            {
+                let body_equiv: u32 = match ap.tixiu.realm.tier() {
+                    0 => 0,
+                    1 => 1,
+                    2 => 2,
+                    3 => 3,
+                    4 => 4,
+                    5 => 5,
+                    6 => 7,
+                    7 => 9,
+                    8 => 10,
+                    _ => 11,
+                };
+                let soul_equiv: u32 = match ap.soul.soul_tier {
+                    0 => 0,
+                    1 => 2,
+                    2 => 4,
+                    3 => 6,
+                    4 => 8,
+                    5 => 10,
+                    _ => 11,
+                };
+                o_tier = o_tier.max(body_equiv).max(soul_equiv);
+            }
+            let stance = o_stance.copied().unwrap_or(AuraStance::Restrained);
+            let pres = o_pstats.map_or(50, |s| s.presence);
+            let max_rad = if pres >= 85 { 7 } else { 6 };
+            let frightened = !immune_fear
+                && stance == AuraStance::Unleashed
+                && o_tier >= my_tier + 2
+                && pos.chebyshev(*p) <= max_rad;
+            (e, o_sid.0, o_name.0.clone(), *p, frightened, o_player)
+        });
+    let occupied: BTreeSet<GridPos> = others.iter().filter(|(e, ..)| *e != actor).map(|(_, _, _, p, ..)| *p).collect();
     let free = |p: GridPos| map.is_walkable(p) && !occupied.contains(&p);
 
     let action = match target {
-        Some((target, tpos)) if pos.chebyshev(tpos) <= 1 => Action::Attack(target),
-        Some((_, tpos)) => best_step_toward(pos, tpos, free).map_or(Action::Wait, Action::Move),
+        Some((_, o_sid, o_name, tpos, true, o_player)) => {
+            let cd = weiya_cd.get(&(a_sid.0, o_sid)).copied().unwrap_or(0);
+            if time.ticks >= cd {
+                weiya_cd.insert((a_sid.0, o_sid), time.ticks + 30);
+                let whose = if o_player {
+                    "your".to_string()
+                } else {
+                    format!("{o_name}'s")
+                };
+                log.push(
+                    time.ticks,
+                    format!(
+                        "{} trembles before {whose} unleashed Realm Pressure and backs away!",
+                        capitalize(&a_name.0)
+                    ),
+                );
+                popups.push_floating(pos, "Cowers! (Weiya)", "weiya");
+            }
+            best_step_away(pos, tpos, free).map_or(Action::Wait, Action::Move)
+        }
+        Some((target, _, _, tpos, false, _)) if pos.chebyshev(tpos) <= 1 => Action::Attack(target),
+        Some((_, _, _, tpos, false, _)) => best_step_toward(pos, tpos, free).map_or(Action::Wait, Action::Move),
         None => {
             if rng.chance(content.rules.ai_idle_wait_percent) {
                 Action::Wait
@@ -304,6 +417,19 @@ pub fn decide_ai_action(
         }
     };
     intent.0 = Some(action);
+}
+
+/// Greedy single step that strictly increases distance from `threat`.
+fn best_step_away(from: GridPos, threat: GridPos, free: impl Fn(GridPos) -> bool) -> Option<Direction> {
+    let current = (from.chebyshev(threat), from.distance_sq(threat));
+    Direction::ALL
+        .into_iter()
+        .map(|d| (d, from.step(d)))
+        .filter(|(_, p)| free(*p))
+        .map(|(d, p)| (d, (p.chebyshev(threat), p.distance_sq(threat))))
+        .filter(|(_, score)| *score > current)
+        .max_by_key(|(_, score)| *score)
+        .map(|(d, _)| d)
 }
 
 /// Greedy single step that strictly reduces distance to `target`.
@@ -814,6 +940,7 @@ pub fn process_events(world: &mut World) {
                 }
                 items::absorb_ground_currency(world, entity, to);
                 crate::mishaps::trigger_leaky_sword_qi(world, entity, None);
+                crate::weiya::check_player_overlord_pressure(world, entity);
                 if matches!(world.resource::<GameTime>().time_of_day(), TimeOfDay::Dusk | TimeOfDay::Night)
                     && world.get::<crate::skills::LearnedSkills>(entity).is_some()
                 {
@@ -919,36 +1046,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     }
 
     // People remember who attacked them; peaceful folk fight back; betrayal & harm spread.
-    let was_bonded = if let (Some(aid), Some(tid)) = (world.get::<StableId>(attacker).copied(), world.get::<StableId>(target).copied()) {
-        world.resource::<crate::social::SocialGraph>().get(tid, aid).is_some_and(|r| {
-            r.bonds.iter().any(|b| !matches!(b, crate::social::Bond::Enemy | crate::social::Bond::Nemesis | crate::social::Bond::Rival))
-        })
-    } else {
-        false
-    };
-    let target_neutral = world.get::<NeutralAi>(target).is_some();
-    if crate::social::has_memory(world, target) {
-        crate::social::remember(world, target, attacker, "attacked me", -15, true);
-        if was_bonded && let (Some(aid), Some(tid)) = (world.get::<StableId>(attacker).copied(), world.get::<StableId>(target).copied()) {
-            let mut graph = world.resource_mut::<crate::social::SocialGraph>();
-            graph.break_bond(tid, aid, crate::social::Bond::Friend);
-            graph.break_bond(tid, aid, crate::social::Bond::SwornSibling);
-            graph.bond(tid, aid, crate::social::Bond::Enemy);
-        }
-    }
-    if target_neutral || was_bonded {
-        crate::social::propagate_harm(world, attacker, target, false);
-        cultivation::add_heart_demon(world, attacker, 15, -15);
-        if target_neutral && world.get::<DirectPlayerControl>(attacker).is_some() && world.get::<HonorDuelist>(target).is_none() {
-            crate::duels::breach_honor_duel(world, "striking an outsider during an honor duel");
-        }
-    }
-    if world.get::<NeutralAi>(target).is_some() {
-        world.entity_mut(target).remove::<NeutralAi>().insert(HostileAi);
-        let (t_name, _) = label(world, target);
-        let (a_name, _) = label(world, attacker);
-        push_log_seen(world, &[target], format!("{} turns on {a_name}!", capitalize(&t_name)));
-    }
+    provoke_on_attack(world, attacker, target);
     if world.get::<DirectPlayerControl>(attacker).is_some() {
         crate::knowledge::reveal_to_player(world, target, crate::knowledge::KNOW_REALM_HP | crate::knowledge::KNOW_GEAR_WALLET);
     }
@@ -1051,7 +1149,12 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     let (fabao_dmg, _) = crate::natal_alchemy::natal_fabao_combat_bonus(world, attacker);
     let (_, _, _, _, target_species_armor) = crate::species::stat_modifiers_for(world, target);
     let armor = armor + target_species_armor;
-    let demonic_pct = cultivation::demonic_power_bonus_pct(world, attacker);
+    let demonic_pct = cultivation::demonic_power_bonus_pct(world, attacker)
+        + if world.get::<DirectPlayerControl>(attacker).is_some() && crate::sect_politics::is_mad_monk_asura(world) {
+            35
+        } else {
+            0
+        };
     let ride_or_die = world
         .get::<Companion>(attacker)
         .and_then(|c| world.resource::<crate::social::StableIndex>().get(StableId(c.leader)).map(|e| (c, e)))
@@ -1072,20 +1175,46 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     let aim_penalty = aim.map_or(0, AimTarget::acc_penalty);
     let mut dealt_damage = false;
 
+    let innate_atk = if weapons.is_empty() {
+        0
+    } else {
+        cultivation::innate_attack_bonus(world, attacker) as i64
+    };
     for (w_entity, w_name, damage, acc_mod, dmg_pct) in strikes {
         if !is_alive(world, target) {
             break;
         }
+        let pierce = w_entity.and_then(|we| crate::weiya::weapon_or_item_pierces_weiya(world, we));
         let effective_acc = (combat.accuracy as i32 + acc_mod + aim_penalty + fervor_acc - evasion_lv as i32 * 2).clamp(5, 100) as u32;
-        let (hit, amount, heavy_trauma) = {
+        let (hit, pre_armor, post_armor, heavy_trauma) = {
             let mut rng = world.resource_mut::<SimRng>();
             let hit = rng.chance(effective_acc);
-            let roll = rng.range_inclusive(damage.min, damage.max) + body_strike + weapon_skill_lv / 2 + species_dmg + war_dmg + path_dmg + fabao_dmg;
-            let eff_dmg_pct = dmg_pct as i32 + demonic_pct + fervor_dmg_pct;
+            let roll = rng.range_inclusive(damage.min, damage.max) as i64
+                + innate_atk
+                + body_strike as i64
+                + (weapon_skill_lv / 2) as i64
+                + species_dmg as i64
+                + war_dmg as i64
+                + path_dmg as i64
+                + fabao_dmg as i64;
+            let eff_dmg_pct = (dmg_pct as i32 + demonic_pct + fervor_dmg_pct) as i64;
             let scaled = if eff_dmg_pct == 100 { roll } else { (roll * eff_dmg_pct + 50) / 100 };
-            let amount = (scaled - armor).max(0);
-            let heavy = hit && amount >= (target_max_hp * 35 / 100).max(6) && rng.chance(25);
-            (hit, amount, heavy)
+            let amount = (scaled - armor as i64).clamp(0, i32::MAX as i64) as i32;
+            let heavy = hit && (amount as i64) >= ((target_max_hp as i64) * 35 / 100).max(6) && rng.chance(25);
+            (hit, scaled.clamp(0, i32::MAX as i64) as i32, amount, heavy)
+        };
+        let amount = if hit && (post_armor > 0 || pre_armor > 0) {
+            crate::weiya::resolve_combat_weiya(world, attacker, target, post_armor, pre_armor, pierce).0
+        } else {
+            post_armor
+        };
+        let target_bell_turns = crate::ascension_paths::active_vajra_bell_turns(world, target);
+        let amount = if hit && amount > 0 && target_bell_turns > 0 {
+            let t_unbound = crate::ascension_paths::unbound_flesh_tier_of(world, target);
+            let red = if t_unbound >= 1 { 50 + (t_unbound as i32 * 5).min(20) } else { 35 };
+            ((amount as i64) * (100 - red as i64) / 100).max(1) as i32
+        } else {
+            amount
         };
 
         let with = match &w_name {
@@ -1139,6 +1268,27 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
                 }
             }
             world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount });
+            if target_bell_turns > 0 && is_alive(world, attacker) {
+                let t_unbound = crate::ascension_paths::unbound_flesh_tier_of(world, target);
+                let refl_pct: i64 = if t_unbound >= 1 { 85 + t_unbound as i64 * 10 } else { 45 };
+                let refl_base = ((pre_armor.max(amount) as i64) * refl_pct / 100)
+                    + (cultivation::innate_attack_bonus(world, target) as i64 / 2);
+                let refl_dmg = refl_base.clamp(1, i32::MAX as i64) as i32;
+                world.resource_mut::<EventQueue>().push(SimEvent::Damage {
+                    target: attacker,
+                    source: Some(target),
+                    amount: refl_dmg,
+                });
+                let bell_name = if t_unbound >= 1 { "Indestructible Vajra Bell" } else { "Iron-Bell Counter" };
+                push_log_seen(
+                    world,
+                    &[attacker, target],
+                    format!("GONG! {bell_name} rebounds {refl_dmg} shockwave damage back into {attacker_text}!"),
+                );
+                if t_unbound >= 1 {
+                    knockback_entity(world, target, attacker, refl_dmg, true);
+                }
+            }
 
             if let Some(aim_part) = aim {
                 resolve_aimed_effect(world, attacker, target, aim_part, amount);
@@ -1152,8 +1302,15 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
                     let suffix = if ext && cond == PartCondition::Damaged { "crippled" } else { cond.label() };
                     push_log_seen(world, &[attacker, target], format!("{whose} {part} is {suffix}!"));
                 }
-                let do_kb = (amount >= (target_max_hp * 45 / 100).max(10) && body_strike >= 2)
-                    || (heavy_lv >= 1 && world.resource_mut::<SimRng>().chance(heavy_lv as u32 * 4));
+                let att_unbound = crate::ascension_paths::unbound_flesh_tier_of(world, attacker);
+                if att_unbound >= 1
+                    && let Some(mut ap) = world.get_resource_mut::<crate::ascension_paths::AscensionPathsState>()
+                {
+                    ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + 2).min(ap.tixiu.max_blood_vitality);
+                }
+                let do_kb = ((amount as i64) >= ((target_max_hp as i64) * 45 / 100).max(10) && body_strike >= 2)
+                    || (heavy_lv >= 1 && world.resource_mut::<SimRng>().chance(heavy_lv as u32 * 4))
+                    || (att_unbound >= 1 && world.resource_mut::<SimRng>().chance(50));
                 if do_kb {
                     knockback_entity(world, attacker, target, amount + body_strike + heavy_lv as i32, false);
                 }
@@ -1282,7 +1439,7 @@ fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amou
     let hp_before = health.current;
     health.current -= amount.max(0);
     let (hp_after, hp_max) = (health.current, health.max);
-    let low_hp = health.current > 0 && health.current * 100 <= health.max * 35;
+    let low_hp = health.current > 0 && (health.current as i64) * 100 <= (health.max as i64) * 35;
     let dead = health.current <= 0;
     if low_hp && amount > 0 {
         crate::skills::practice(world, target, crate::skills::SkillId::ScarBody, 1);
@@ -1292,6 +1449,13 @@ fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amou
             world,
             target,
             crate::skills::FortuitousTrigger::NearDeathSurvival,
+        );
+        crate::persona_stats::grow_persona_stat(
+            world,
+            target,
+            crate::persona_stats::PersonaAttr::Fortune,
+            1,
+            "surviving the brink of death",
         );
     }
     if amount > 0
@@ -1331,6 +1495,9 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
         crate::commerce::award_kill_merit(world, killer, entity);
         if world.get::<DirectPlayerControl>(killer).is_some() {
             crate::quests::on_kill_quest_progress(world);
+            if world.get::<HostileAi>(entity).is_none() {
+                crate::sect_politics::record_monastic_precept_breach(world, killer, "slaying the innocent");
+            }
             let demon_slayer = world.get::<Faction>(entity).is_some_and(|f| f.0 == "willow_ford" || f.0 == "mortal_imperial_court");
             crate::tianji_scrolls::on_witnessed_feat(world, 5, demon_slayer);
         }
@@ -1367,6 +1534,17 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
         if is_beast_or_guardian {
             crate::skills::practice(world, killer, crate::skills::SkillId::OrganButchery, 1);
         }
+        if world.get::<crate::dungeon::RealmGuardian>(entity).is_some()
+            || world.get::<crate::nemesis::NemesisMark>(entity).is_some()
+        {
+            crate::persona_stats::grow_persona_stat(
+                world,
+                killer,
+                crate::persona_stats::PersonaAttr::Presence,
+                1,
+                "slaying a renowned foe",
+            );
+        }
         if world.get::<Faction>(entity).is_some_and(|f| matches!(f.0.as_str(), "bandits" | "blood_saber_cult" | "heart_demons")) {
             cultivation::add_heart_demon(world, killer, 0, 2);
         }
@@ -1378,6 +1556,13 @@ fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
             if before > cult.heart_demon {
                 push_log_seen(world, &[killer], "Shattering your Heart-Demon Shadow clears your Dao heart (-20 heart demon)!");
             }
+            crate::persona_stats::grow_persona_stat(
+                world,
+                killer,
+                crate::persona_stats::PersonaAttr::Willpower,
+                1,
+                "shattering your Heart-Demon Shadow",
+            );
         }
     }
     crate::oaths::record_fallen_elder_ancestor(world, entity);
@@ -1483,6 +1668,86 @@ pub(crate) fn tick_settlement_gossip(world: &mut World) {
     for (a, b) in pairs {
         crate::social::gossip_between(world, a, b, player);
         crate::social::gossip_between(world, b, a, player);
+    }
+}
+
+/// Shared provocation hook for melee attacks, martial/qi techniques, and thrown weapons.
+/// Turns neutral victims hostile, inscribes `Bond::Enemy`, and rallies nearby same-faction guards/witnesses.
+pub(crate) fn provoke_on_attack(world: &mut World, attacker: Entity, target: Entity) {
+    if attacker == target || !is_alive(world, target) {
+        return;
+    }
+    let (Some(aid), Some(tid)) = (world.get::<StableId>(attacker).copied(), world.get::<StableId>(target).copied()) else {
+        return;
+    };
+    let was_bonded = world.resource::<crate::social::SocialGraph>().get(tid, aid).is_some_and(|r| {
+        r.bonds.iter().any(|b| !matches!(b, crate::social::Bond::Enemy | crate::social::Bond::Nemesis | crate::social::Bond::Rival))
+    });
+    let target_neutral = world.get::<NeutralAi>(target).is_some();
+    let target_faction = world.get::<Faction>(target).map(|f| f.0.clone());
+    let target_pos = world.get::<GridPos>(target).copied();
+    if crate::social::has_memory(world, target) {
+        crate::social::remember(world, target, attacker, "attacked me", -25, true);
+        let mut graph = world.resource_mut::<crate::social::SocialGraph>();
+        if was_bonded {
+            graph.break_bond(tid, aid, crate::social::Bond::Friend);
+            graph.break_bond(tid, aid, crate::social::Bond::SwornSibling);
+        }
+        graph.bond(tid, aid, crate::social::Bond::Enemy);
+    }
+    if target_neutral || was_bonded {
+        crate::social::propagate_harm(world, attacker, target, false);
+        cultivation::add_heart_demon(world, attacker, 15, -15);
+        if target_neutral && world.get::<DirectPlayerControl>(attacker).is_some() && world.get::<HonorDuelist>(target).is_none() {
+            crate::duels::breach_honor_duel(world, "striking an outsider during an honor duel");
+        }
+    }
+    if world.get::<NeutralAi>(target).is_some() {
+        world
+            .entity_mut(target)
+            .remove::<NeutralAi>()
+            .insert((HostileAi, AuraStance::Unleashed));
+        let (t_name, _) = label(world, target);
+        let (a_name, _) = label(world, attacker);
+        push_log_seen(world, &[target], format!("{} turns on {a_name}!", capitalize(&t_name)));
+    }
+    // Alert nearby same-faction guards, elders, disciples, and deeply outraged witnesses!
+    if target_neutral
+        && let (Some(tfac), Some(tpos)) = (target_faction, target_pos)
+    {
+        let now = world.resource::<GameTime>().ticks;
+        let fade = world.resource::<ContentRegistry>().rules.memory_fade_ticks;
+        let helpers: Vec<Entity> = world
+            .iter_entities()
+            .filter(|e| {
+                e.id() != attacker
+                    && e.id() != target
+                    && e.contains::<NeutralAi>()
+                    && !e.contains::<Dead>()
+                    && e.get::<Faction>().is_some_and(|f| f.0 == tfac)
+                    && e.get::<GridPos>().is_some_and(|p| p.chebyshev(tpos) <= 7)
+            })
+            .filter(|e| {
+                let kind_defends = e.get::<CreatureKind>().is_some_and(|k| {
+                    let s = k.0.as_str();
+                    s.contains("guard") || s.contains("inquisitor") || s.contains("elder") || s.contains("disciple") || s.contains("chief")
+                });
+                let outraged = e.get::<StableId>().copied().is_some_and(|wsid| {
+                    world.resource::<crate::social::SocialGraph>().get(wsid, aid).is_some_and(|r| r.opinion(now, fade) <= -15)
+                });
+                kind_defends || outraged
+            })
+            .map(|e| e.id())
+            .collect();
+        for he in helpers {
+            if let Some(hsid) = world.get::<StableId>(he).copied() {
+                world.resource_mut::<crate::social::SocialGraph>().bond(hsid, aid, crate::social::Bond::Enemy);
+            }
+            world
+                .entity_mut(he)
+                .remove::<NeutralAi>()
+                .insert((HostileAi, AuraStance::Unleashed));
+        }
     }
 }
 

@@ -420,6 +420,7 @@ fn build_world_state_for_plane(seed: u64, world_id: &str, reg: &ContentRegistry)
                 discovered: true,
                 procedural_tag: None,
                 gate_rung_cleared: 0,
+                footprint: Vec::new(),
             });
         }
     }

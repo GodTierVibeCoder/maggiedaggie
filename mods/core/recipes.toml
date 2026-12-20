@@ -491,3 +491,34 @@ description = "Slow-boil golden dragonet meat with blood ginseng to temper blood
 inputs = [{ item = "golden_whisker_catfish", count = 1 }, { item = "blood_ginseng", count = 1 }]
 output = "ginseng_beast_broth"
 station = "cooking_hearth"
+
+# --- Phase 3: Shattered-Dantian Reconstruction Elixirs -------------------------
+
+[[recipe]]
+id = "refine_nine_turn_nirvana_pill"
+name = "Refine Nine-Turn Nirvana Elixir"
+discipline = "alchemy"
+description = "Heaven-grade alchemy elixir that weaves a ruined lower dantian cleanly from nirvana lotus flame."
+inputs = [{ item = "frost_lotus", count = 2 }, { item = "blood_ginseng", count = 2 }, { item = "beast_core", count = 1 }, { item = "earth_fire_essence", count = 1 }]
+output = "nine_turn_nirvana_pill"
+station = "alchemy_tripod"
+
+[[recipe]]
+id = "refine_crimson_dantian_usurper_pill"
+name = "Boil Crimson Dantian-Usurper Pill"
+discipline = "alchemy"
+description = "Forbidden demonic elixir that hollows a blood-forged lower dantian at severe karma and heart-demon cost."
+inputs = [{ item = "yao_blood_tub_essence", count = 1 }, { item = "blood_ginseng", count = 2 }, { item = "beast_core", count = 1 }]
+output = "crimson_dantian_usurper_pill"
+station = "alchemy_tripod"
+
+# --- Phase 4: Life-Skill Instruments -------------------------------------------
+
+[[recipe]]
+id = "craft_jade_guqin"
+name = "Carve Seven-String Jade Guqin"
+discipline = "carpentry"
+description = "Carve a seasoned paulownia soundboard strung with spirit-silk for Guqin music and sonic Dao arts."
+inputs = [{ item = "timber_plank", count = 2 }, { item = "raw_spirit_silk", count = 1 }]
+output = "jade_guqin_zither"
+station = "carpentry_bench"

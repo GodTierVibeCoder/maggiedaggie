@@ -329,6 +329,11 @@ impl Simulation {
         if record {
             self.push_replay(crate::save::ReplayCommand::MartialMedicine(act));
         }
+        if matches!(act, MartialMedicineAction::DianxueStrike(_) | MartialMedicineAction::PhysicianAcupuncture(_)) {
+            crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_DIANXUE_OR_MEDICINE);
+        } else if matches!(act, MartialMedicineAction::TriggerTileChemistry(_)) {
+            crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_ELEMENTAL_OR_STEAM);
+        }
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

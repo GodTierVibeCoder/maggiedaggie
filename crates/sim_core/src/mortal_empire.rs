@@ -161,6 +161,14 @@ impl MilitaryRank {
 /// Interactive Imperial Palace & Dynastic Intrigue actions (Copy for MenuCommand).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum CapitalGateChoice {
+    PayToll,
+    ShowReputation,
+    BribeWarden,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ImperialAction {
     TakeImperialExam,
     EnlistOrPromoteMilitary,
@@ -171,6 +179,7 @@ pub enum ImperialAction {
     BecomeStatePreceptor,
     SuppressRebellion,
     UsurpDragonThrone,
+    ClearCapitalGate { inner_palace: bool, choice: CapitalGateChoice },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,6 +209,10 @@ pub struct MortalEmpireState {
     pub consort_influence: i32,
     pub rebellion_unrest: i32,
     pub edicts_log: Vec<String>,
+    #[serde(default)]
+    pub city_gate_cleared: bool,
+    #[serde(default)]
+    pub palace_gate_cleared: bool,
 }
 
 impl Default for MortalEmpireState {
@@ -243,6 +256,8 @@ impl Default for MortalEmpireState {
             edicts_log: vec![
                 "Imperial Jade Seal rests atop the Golden Luan Hall; Great Qian Dragon-Qi stands firm.".to_string(),
             ],
+            city_gate_cleared: false,
+            palace_gate_cleared: false,
         }
     }
 }
@@ -679,6 +694,95 @@ impl Simulation {
                 ws.push_chronicle(day, "New Dynasty", format!("{player_name} proclaimed the {dynasty} ({dq}% Dragon-Qi)!"));
                 format!("You ascend the Mortal Dragon Throne and proclaim the {dynasty} (Dragon-Qi {dq}%)!")
             }
+            ImperialAction::ClearCapitalGate { inner_palace, choice } => {
+                if !is_imperial_site(self.world()) {
+                    return Err("There is no Imperial Gate Warden here.".to_string());
+                }
+                let (hd, karma) = self
+                    .world()
+                    .get::<Cultivation>(player)
+                    .map_or((0, 0), |c| (c.heart_demon, c.karma));
+                let masked = crate::persona_stats::is_face_veiled(self.world(), player);
+                let concealed = self
+                    .world()
+                    .get::<crate::components::AuraStance>(player)
+                    .copied()
+                    == Some(crate::components::AuraStance::Concealed);
+                let is_protected = self.mortal_empire().is_court_protected();
+                if matches!(choice, CapitalGateChoice::PayToll)
+                    && !is_protected
+                    && !masked
+                    && !concealed
+                    && (hd >= 60 || karma <= -60)
+                {
+                    return Err("Halt! The Warden's Dragon-Mirror flares crimson at your baleful karma — wear a mask/conceal your aura, prove high Court Rank, or slip a discreet bribe!".to_string());
+                }
+                if inner_palace {
+                    match choice {
+                        CapitalGateChoice::ShowReputation => {
+                            let rep = self.world().resource::<Reputation>().get("mortal_imperial_court");
+                            let fame = self.world().resource::<crate::tianji_scrolls::TianjiState>().street_fame;
+                            if !is_protected && rep < 35 && fame < 60 {
+                                return Err("The Palace Warden bars your halberd: 'Inner Palace passage requires Imperial Court Rank, +35 Imperial Reputation, or +60 Jianghu Fame — or offer 60c Audience Tribute.'".to_string());
+                            }
+                            self.world_mut().resource_mut::<MortalEmpireState>().palace_gate_cleared = true;
+                            unlock_capital_gates(self.world_mut(), "Forbidden Palace Dragon Gate");
+                            "Golden-Scale Sentries bow before your seal and unbar the Forbidden Palace Dragon Gates across the White-Jade Bridges!".to_string()
+                        }
+                        CapitalGateChoice::PayToll => {
+                            let paid = self.world_mut().get_mut::<Wallet>(player).is_some_and(|mut w| w.pay_copper_value(60));
+                            if !paid {
+                                return Err("Audience Tribute costs 60c (3 Spirit Stones).".to_string());
+                            }
+                            self.world_mut().resource_mut::<MortalEmpireState>().palace_gate_cleared = true;
+                            unlock_capital_gates(self.world_mut(), "Forbidden Palace Dragon Gate");
+                            "You offer 60c in Audience Tribute; the Palace Wardens record your name and open the Forbidden Palace Dragon Gates!".to_string()
+                        }
+                        CapitalGateChoice::BribeWarden => {
+                            let paid = self.world_mut().get_mut::<Wallet>(player).is_some_and(|mut w| w.pay_copper_value(120));
+                            if !paid {
+                                return Err("Slipping past the Inner Palace Dragon-Mirror requires a 120c bribe.".to_string());
+                            }
+                            self.world_mut().resource_mut::<MortalEmpireState>().palace_gate_cleared = true;
+                            unlock_capital_gates(self.world_mut(), "Forbidden Palace Dragon Gate");
+                            "You press 120c into the Palace Captain's gauntlet; the Dragon-Mirror dims and the Forbidden Palace Gates swing open.".to_string()
+                        }
+                    }
+                } else {
+                    match choice {
+                        CapitalGateChoice::ShowReputation => {
+                            let rep = self.world().resource::<Reputation>().get("mortal_imperial_court");
+                            let fame = self.world().resource::<crate::tianji_scrolls::TianjiState>().street_fame;
+                            let sect_rank = self.world().resource::<crate::sect_politics::SectPoliticsState>().rank;
+                            let orthodox_inner = sect_rank >= crate::sect::SectRank::InnerDisciple;
+                            if !is_protected && rep < 10 && fame < 20 && !orthodox_inner {
+                                return Err("The Gate Warden shakes his head: 'Free passage requires Imperial Court Rank, +10 Imperial Reputation, +20 Jianghu Fame, or an Inner Sect Token — otherwise pay the 15c entry toll.'".to_string());
+                            }
+                            self.world_mut().resource_mut::<MortalEmpireState>().city_gate_cleared = true;
+                            unlock_capital_gates(self.world_mut(), "Vermilion Imperial City Gate");
+                            "'Welcome to Jade Imperial Capital, esteemed guest!' The Gate Warden salutes your standing and opens the Vermilion Gates for free.".to_string()
+                        }
+                        CapitalGateChoice::PayToll => {
+                            let paid = self.world_mut().get_mut::<Wallet>(player).is_some_and(|mut w| w.pay_copper_value(15));
+                            if !paid {
+                                return Err("The Imperial Entry Toll is 15c.".to_string());
+                            }
+                            self.world_mut().resource_mut::<MortalEmpireState>().city_gate_cleared = true;
+                            unlock_capital_gates(self.world_mut(), "Vermilion Imperial City Gate");
+                            "You pay the 15c Imperial Entry Toll. The Vermilion Gate Warden stamps your wooden pass and swings open the towering City Gates!".to_string()
+                        }
+                        CapitalGateChoice::BribeWarden => {
+                            let paid = self.world_mut().get_mut::<Wallet>(player).is_some_and(|mut w| w.pay_copper_value(40));
+                            if !paid {
+                                return Err("A discreet bribe at the Vermilion Gate costs 40c.".to_string());
+                            }
+                            self.world_mut().resource_mut::<MortalEmpireState>().city_gate_cleared = true;
+                            unlock_capital_gates(self.world_mut(), "Vermilion Imperial City Gate");
+                            "You discreetly palm 40c into the Warden's sleeve; he coughs, turns off the Dragon-Mirror, and waves you through the Vermilion Gates.".to_string()
+                        }
+                    }
+                }
+            }
         };
 
         if record {
@@ -686,5 +790,26 @@ impl Simulation {
         }
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
+    }
+}
+
+pub(crate) fn unlock_capital_gates(world: &mut World, match_name: &str) {
+    let matches: Vec<Entity> = world
+        .iter_entities()
+        .filter(|e| {
+            e.get::<crate::components::PlacedFurniture>().is_some()
+                && e.get::<DisplayName>().is_some_and(|dn| dn.0 == match_name)
+        })
+        .map(|e| e.id())
+        .collect();
+    for ge in matches {
+        if let Some(mut pf) = world.get_mut::<crate::components::PlacedFurniture>(ge) {
+            pf.locked = false;
+            pf.closed = false;
+        }
+        if let Some(mut ap) = world.get_mut::<crate::components::Appearance>(ge) {
+            ap.sprite = Some("furn_door_open".to_string());
+        }
+        world.entity_mut(ge).remove::<crate::components::BlocksMovement>();
     }
 }

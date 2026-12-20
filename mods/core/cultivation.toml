@@ -185,3 +185,105 @@ evolutions = [
   { id = "glacier_lance", name = "Glacier-Sealing Ice Lance", description = "+30% power, +2 range, freezes foe energy & wets ground.", power_bonus_pct = 30, range_bonus = 2, special = "freeze" },
   { id = "silent_icicle", name = "Heart-Piercing Frost Needle", description = "-2 qi cost, +15 accuracy, halves enemy armor.", qi_discount = 2, accuracy_bonus = 15, special = "pierce_armor" }
 ]
+
+[[technique]]
+id = "blood_lifespan_lance"
+name = "Lifespan-Burning Blood Lance"
+description = "Forbidden blood-curse bolt fired from sacrificial talismans. Tears through armor and 3+ realm Weiya pressure."
+effect = "bolt"
+qi_cost = 0
+damage = [95, 140]
+range = 6
+accuracy_bonus = 35
+element = "fire"
+dao = "blood"
+
+# --- Phase 3: Zero-Qi Physical Martial Arts (usable with 0 Qi / no root / shattered dantian) ---
+
+[[technique]]
+id = "eight_extremities_collapse"
+name = "Eight-Extremities Mountain Collapse"
+evolved_name = "World-Shaking Eight-Extremities"
+description = "Pure bone-and-tendon ram strike costing 0 Qi. Ignores Qi seals and shattered dantians; transcends into a wall-shattering World-Breaker blow past the Body-God ceiling."
+effect = "strike"
+qi_cost = 0
+damage = [7, 12]
+accuracy_bonus = 15
+dao = "fist"
+evolutions = [
+  { id = "titan_shoulder", name = "World-Shaking Eight-Extremities", description = "+35% kinetic force and hurls foes backward.", power_bonus_pct = 35, special = "knockback" },
+  { id = "marrow_breaker", name = "Marrow-Cleaving Eight-Extremities", description = "+25% force, +12 accuracy, halves enemy armor.", power_bonus_pct = 25, accuracy_bonus = 12, special = "pierce_armor" }
+]
+
+[[technique]]
+id = "dragon_elephant_fist"
+name = "Dragon-Elephant Vacuum Fist"
+evolved_name = "Star-Shattering Vacuum Cannon"
+description = "Snap the spine like a bowstring to punch compressed air across 4 tiles (0 Qi). Transcends into a 6-tile Weiya-piercing shockwave cannon past the Body-God ceiling."
+effect = "bolt"
+qi_cost = 0
+damage = [6, 10]
+range = 4
+accuracy_bonus = 14
+dao = "fist"
+evolutions = [
+  { id = "vacuum_cannon", name = "Star-Shattering Vacuum Cannon", description = "+35% shockwave force and +2 tiles reach.", power_bonus_pct = 35, range_bonus = 2 },
+  { id = "armor_crusher", name = "Iron-Shattering Fist Wave", description = "+20% force, +12 accuracy, halves enemy armor.", power_bonus_pct = 20, accuracy_bonus = 12, special = "pierce_armor" }
+]
+
+[[technique]]
+id = "vajra_meteor_step"
+name = "Vajra Shockwave Step"
+evolved_name = "Void-Crushing Titan Crater"
+description = "Crack the stone underfoot to launch yourself 4 tiles through pure calf explosion (0 Qi). Transcends into a 6-tile meteor slam that crushes adjacent foes on landing."
+effect = "leap"
+qi_cost = 0
+range = 4
+dao = "fist"
+evolutions = [
+  { id = "horizon_stomp", name = "Void-Crushing Titan Crater", description = "+2 tiles leap distance.", range_bonus = 2 },
+  { id = "flash_tendon", name = "Thunder-Tendon Flash Step", description = "+1 tile leap distance.", range_bonus = 1 }
+]
+
+[[technique]]
+id = "blood_furnace_breath"
+name = "Blood-Furnace Sinew Roar"
+evolved_name = "Undying Asura Heartbeat"
+description = "Pump molten blood-vitality through bone and muscle to knit wounds without Qi (spends 5 Vitality for +50% heal). Transcends into massive % Max HP regeneration and limb rebirth."
+effect = "heal"
+qi_cost = 0
+heal = 16
+dao = "fist"
+evolutions = [
+  { id = "asura_pulse", name = "Undying Asura Heartbeat", description = "+40% healing and purges toxicity & heart demons.", power_bonus_pct = 40, special = "cleanse" },
+  { id = "iron_marrow_breath", name = "Iron-Marrow Recovery Roar", description = "+25% healing efficiency.", power_bonus_pct = 25 }
+]
+
+[[technique]]
+id = "star_plucking_suplex"
+name = "Titan Suplex Throw"
+evolved_name = "Star-Plucking Heaven-Throw"
+description = "Seize an adjacent foe and hurl them overhead behind you (0 Qi), inflicting stagger and +35% wall/collision slam damage. Transcends into a 2-3 tile armor-piercing crater throw past the Body-God ceiling."
+effect = "strike"
+qi_cost = 0
+damage = [8, 13]
+accuracy_bonus = 18
+dao = "fist"
+evolutions = [
+  { id = "heaven_throw", name = "Star-Plucking Heaven-Throw", description = "+35% slam force and crushing over-shoulder arc.", power_bonus_pct = 35 },
+  { id = "spine_crusher", name = "Spine-Crushing Dragon Throw", description = "+25% force, +15 accuracy, halves enemy armor.", power_bonus_pct = 25, accuracy_bonus = 15, special = "pierce_armor" }
+]
+
+[[technique]]
+id = "indestructible_vajra_bell"
+name = "Iron-Bell Counter Stance"
+evolved_name = "Indestructible Vajra Bell"
+description = "Root the spine and harden the torso like a bronze temple bell (0 Qi, usable at full HP). Grants 6 turns of -35% incoming damage & automatic melee counter-reflection; transcends into -55..-70% reduction & Weiya-piercing knockback reflection."
+effect = "heal"
+qi_cost = 0
+heal = 8
+dao = "fist"
+evolutions = [
+  { id = "vajra_bell", name = "Indestructible Vajra Bell", description = "+35% poise guard and ferocious shockwave reflection.", power_bonus_pct = 35 },
+  { id = "golden_arhat_bell", name = "Golden Arhat Bell", description = "+25% poise guard and purges heart demons.", power_bonus_pct = 25, special = "cleanse" }
+]

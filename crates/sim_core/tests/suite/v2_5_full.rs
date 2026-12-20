@@ -71,7 +71,9 @@ fn organ_alchemy_chimera_root_puppets_and_stolen_qi_feuds() {
         ));
         world.entity_mut(elder).get_mut::<Cultivation>().unwrap().realm = "core_formation".to_string();
         world.entity_mut(elder).get_mut::<Cultivation>().unwrap().golden_core_grade = Some(2);
+        world.entity_mut(player).get_mut::<Cultivation>().unwrap().realm = "core_formation".to_string();
     }
+    sim_core::cultivation::recompute_stats(sim.world_mut(), player);
 
     // Disable random Nemesis LeftForDead disappearances for this pure organ-harvest test so the corpse stays put.
     sim.world_mut().resource_mut::<NemesisBoard>().enabled = false;
@@ -376,6 +378,7 @@ fn nemesis_followups_adaptation_blood_brother_vengeance_and_betrayal() {
 
     // 3. Turned follower Subjugate sets player faction, then heavy mistreatment triggers "the Oathbreaker" betrayal!
     let c = sim.spawn_creature("jackal_bandit", GridPos::new(5, 5), false).unwrap();
+    sim_core::weiya::set_aura_stance(sim.world_mut(), player, sim_core::components::AuraStance::Restrained);
     let id_c = promote(sim.world_mut(), c, Promotion::Fled).unwrap();
     for _ in 0..10 {
         if sim.nemesis_board().get(id_c).unwrap().status == NemesisStatus::Turned {
@@ -397,8 +400,12 @@ fn nemesis_followups_adaptation_blood_brother_vengeance_and_betrayal() {
     );
 
     // Mistreat follower via Insult & Threaten -> grudge spikes and triggers "the Oathbreaker" betrayal!
+    let p_cur = *sim.world().get::<GridPos>(player).unwrap();
+    *sim.world_mut().get_mut::<GridPos>(c).unwrap() = GridPos::new(p_cur.x + 1, p_cur.y);
     sim.submit(Action::Insult(c));
     sim.advance();
+    let p_cur = *sim.world().get::<GridPos>(player).unwrap();
+    *sim.world_mut().get_mut::<GridPos>(c).unwrap() = GridPos::new(p_cur.x + 1, p_cur.y);
     sim.submit(Action::Threaten(c));
     sim.advance();
     sim.submit(Action::Wait);

@@ -26,7 +26,17 @@ impl XianluSim {
                 out.push(if !sim.is_explored(pos) {
                     tile_code::UNEXPLORED
                 } else if let Some(grid) = ow_grid {
-                    grid.get(x, y).tile_code()
+                    use sim_core::worldgen::{ClimateProvince, OverworldTerrain};
+                    let t = grid.get(x, y);
+                    let prov = grid.province_at(x, y);
+                    match (prov, t) {
+                        (ClimateProvince::WesternSaltDesert, OverworldTerrain::Plains) => 28,
+                        (ClimateProvince::NorthernFrozenPeaks, OverworldTerrain::Plains) => 29,
+                        (ClimateProvince::SunderedHeavenfallBadlands, OverworldTerrain::Plains) => 30,
+                        (ClimateProvince::SouthernMiasmaRainforest, OverworldTerrain::Plains | OverworldTerrain::SpiritMarsh) => 31,
+                        (ClimateProvince::EasternDragonSea, OverworldTerrain::Plains) => 32,
+                        _ => t.tile_code(),
+                    }
                 } else {
                     match map.get(pos) {
                         Tile::Wall => tile_code::WALL,
@@ -82,6 +92,8 @@ impl XianluSim {
             d.set("dead", v.dead);
             d.set("hp", v.health.map_or(-1, |(hp, _)| hp));
             d.set("max_hp", v.health.map_or(-1, |(_, max)| max));
+            d.set("role_badge", GString::from(v.role_badge.as_deref().unwrap_or("")));
+            d.set("role_title", GString::from(v.role_title.as_deref().unwrap_or("")));
             out.push(&d);
         }
         out
@@ -133,7 +145,15 @@ impl XianluSim {
     }
 
     pub(crate) fn biome_id_impl(&self) -> GString {
-        GString::from(self.fe.as_ref().map_or("", |fe| fe.game.sim.biome().id.as_str()))
+        if let Some(fe) = self.fe.as_ref() {
+            if fe.game.sim.in_overworld_map() {
+                GString::from("__overworld__")
+            } else {
+                GString::from(fe.game.sim.biome().id.as_str())
+            }
+        } else {
+            GString::from("")
+        }
     }
 
     pub(crate) fn player_pos_impl(&mut self) -> Vector2i {
@@ -163,6 +183,34 @@ impl XianluSim {
             d.set("x", x);
             d.set("y", y);
             d.set("slot", slot as i64);
+        }
+        d
+    }
+
+    pub(crate) fn targeting_overlay_impl(&mut self) -> Dictionary {
+        let mut d = Dictionary::new();
+        let Some(fe) = self.fe.as_mut() else { return d };
+        if let Some(ov) = fe.targeting_overlay_snapshot() {
+            d.set("active", true);
+            d.set("range", ov.range as i64);
+            d.set("origin_x", ov.origin.0);
+            d.set("origin_y", ov.origin.1);
+            d.set("effect", GString::from(ov.effect));
+            d.set("label", GString::from(ov.label.as_str()));
+            let mut cells_i32 = Vec::with_capacity(ov.cells.len() * 2);
+            for (cx, cy) in ov.cells {
+                cells_i32.push(cx);
+                cells_i32.push(cy);
+            }
+            let mut line_i32 = Vec::with_capacity(ov.line.len() * 2);
+            for (lx, ly) in ov.line {
+                line_i32.push(lx);
+                line_i32.push(ly);
+            }
+            d.set("cells", PackedInt32Array::from(cells_i32.as_slice()));
+            d.set("line", PackedInt32Array::from(line_i32.as_slice()));
+        } else {
+            d.set("active", false);
         }
         d
     }
@@ -284,8 +332,7 @@ impl XianluSim {
             return GString::from("{}");
         };
         let s = fe.hud_snapshot();
-        let views = fe.game.sim.entity_views();
-        let player_v = views.iter().find(|v| v.is_player).cloned();
+        let player_hud = fe.game.sim.player_hud_summary();
         let time = fe.game.sim.time();
         let day_text = format!("Day {} · {} (T{})", time.day(), time.time_of_day().label(), time.ticks);
         let location_text = format!(
@@ -300,12 +347,12 @@ impl XianluSim {
         let (mut hp, mut hp_max, mut qi, mut qi_max, mut progress, mut progress_max) = (0, 0, 0, 0, 0u32, 1u32);
         let (mut sanity, mut hygiene) = (90u8, 85u8);
         let mut hotbar = Vec::new();
-        if let Some(pv) = player_v {
-            name = pv.name;
-            let (chp, mhp) = pv.health.unwrap_or((0, 0));
+        if let Some((player_ent, player_name, player_hp)) = player_hud {
+            name = player_name;
+            let (chp, mhp) = player_hp.unwrap_or((0, 0));
             hp = chp;
             hp_max = mhp;
-            if let Some(c) = fe.game.sim.cultivation(pv.entity) {
+            if let Some(c) = fe.game.sim.cultivation(player_ent) {
                 realm_stage = c.stage_label;
                 qi = c.qi;
                 qi_max = c.max_qi;
@@ -315,12 +362,12 @@ impl XianluSim {
                     hotbar.push(format!("{} [{}]", t.slot + 1, t.name));
                 }
             }
-            if let Some(w) = fe.game.sim.wallet(pv.entity) {
+            if let Some(w) = fe.game.sim.wallet(player_ent) {
                 wallet_text = w.short_label();
             }
-            if let Some(ps) = fe.game.sim.world().get::<sim_core::persona_stats::PersonaStats>(pv.entity).copied() {
-                let veiled = sim_core::persona_stats::is_face_veiled(fe.game.sim.world(), pv.entity);
-                let imm = sim_core::persona_stats::is_immortal_tier(fe.game.sim.world(), pv.entity);
+            if let Some(ps) = fe.game.sim.world().get::<sim_core::persona_stats::PersonaStats>(player_ent).copied() {
+                let veiled = sim_core::persona_stats::is_face_veiled(fe.game.sim.world(), player_ent);
+                let imm = sim_core::persona_stats::is_immortal_tier(fe.game.sim.world(), player_ent);
                 beauty_text = sim_core::persona_stats::beauty_label(&ps, veiled, imm);
                 sanity = ps.sanity;
                 sanity_label = sim_core::persona_stats::sanity_label(ps.sanity).to_string();
@@ -659,47 +706,78 @@ impl XianluSim {
         let has_skiff = sim.player_has_skiff();
         let has_mount = sim.player_has_mount();
 
+        let faction_sites: Vec<(i32, i32, [u8; 3], bool)> = if overlay_mode == 1 {
+            ws.sites
+                .iter()
+                .map(|s| {
+                    let base = match s.faction.as_str() {
+                        "azure_cloud_sect" => [72u8, 148, 214],
+                        "golden_bell_monastery" => [234, 186, 72],
+                        "beggars_sect" => [156, 178, 96],
+                        "black_wind_bandits" => [196, 68, 72],
+                        "mortal_imperial_court" | "orthodox_court" => [168, 108, 206],
+                        "emerald_market" => [76, 178, 122],
+                        "willow_ford" | "jianghu" => [194, 148, 78],
+                        "censorate_clique" => [116, 178, 212],
+                        "void_rebel_host" | "undead" => [156, 76, 132],
+                        "beasts" => [118, 162, 74],
+                        _ => [64, 72, 70],
+                    };
+                    (s.x, s.y, base, !s.faction.is_empty())
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let fade_lut: [u16; 24 * 24 + 2] = if overlay_mode == 1 {
+            std::array::from_fn(|d2| ((1.0 - (((d2 as f32).sqrt() / 24.0).clamp(0.0, 0.7)) * 0.45) * 256.0) as u16)
+        } else {
+            [256; 24 * 24 + 2]
+        };
+        let secret_realms: Vec<(i32, i32)> = if overlay_mode == 2 {
+            ws.sites
+                .iter()
+                .filter(|s| s.kind == SiteKind::SecretRealm)
+                .map(|s| (s.x, s.y))
+                .collect()
+        } else {
+            Vec::new()
+        };
+
         let mut rgba = vec![0u8; (w * h * 4) as usize];
         for y in 0..h {
             for x in 0..w {
                 let t = ws.grid.get(x, y);
                 let prov = ws.grid.province_at(x, y);
-                let mut col: [u8; 3] = match overlay_mode {
+                let col: [u8; 3] = match overlay_mode {
                     1 => {
-                        // Faction territory overlay (nearest discovered site within 24 tiles).
-                        let mut best_d2 = 24 * 24 + 1;
-                        let mut fac = "";
-                        for s in &ws.sites {
-                            let d2 = (x - s.x) * (x - s.x) + (y - s.y) * (y - s.y);
-                            if d2 < best_d2 {
-                                best_d2 = d2;
-                                fac = s.faction.as_str();
-                            }
-                        }
-                        let base = match t {
+                        match t {
                             OverworldTerrain::River | OverworldTerrain::DeepWater => [26u8, 62, 98],
                             OverworldTerrain::HighPeaks | OverworldTerrain::SnowPeaks => [120, 128, 136],
-                            _ => match fac {
-                                "azure_cloud_sect" => [72, 148, 214],
-                                "black_wind_bandits" => [196, 68, 72],
-                                "mortal_imperial_court" | "orthodox_court" => [168, 108, 206],
-                                "emerald_market" => [76, 178, 122],
-                                "willow_ford" | "jianghu" => [194, 148, 78],
-                                "censorate_clique" => [116, 178, 212],
-                                "void_rebel_host" | "undead" => [156, 76, 132],
-                                "beasts" => [118, 162, 74],
-                                _ => [64, 72, 70],
-                            },
-                        };
-                        if fac.is_empty() || matches!(t, OverworldTerrain::River | OverworldTerrain::DeepWater) {
-                            base
-                        } else {
-                            let fade = ((best_d2 as f32).sqrt() / 24.0).clamp(0.0, 0.7);
-                            [
-                                (base[0] as f32 * (1.0 - fade * 0.45)) as u8,
-                                (base[1] as f32 * (1.0 - fade * 0.45)) as u8,
-                                (base[2] as f32 * (1.0 - fade * 0.45)) as u8,
-                            ]
+                            _ => {
+                                // Faction territory overlay (nearest site within 24 tiles).
+                                let mut best_d2 = 24 * 24 + 1;
+                                let mut base = [64u8, 72, 70];
+                                let mut has_fac = false;
+                                for &(sx, sy, scol, sfac) in &faction_sites {
+                                    let d2 = (x - sx) * (x - sx) + (y - sy) * (y - sy);
+                                    if d2 < best_d2 {
+                                        best_d2 = d2;
+                                        base = scol;
+                                        has_fac = sfac;
+                                    }
+                                }
+                                if !has_fac {
+                                    base
+                                } else {
+                                    let scale = fade_lut[best_d2 as usize] as u16;
+                                    [
+                                        ((base[0] as u16 * scale) >> 8) as u8,
+                                        ((base[1] as u16 * scale) >> 8) as u8,
+                                        ((base[2] as u16 * scale) >> 8) as u8,
+                                    ]
+                                }
+                            }
                         }
                     }
                     2 => {
@@ -722,8 +800,8 @@ impl XianluSim {
                                 vein += (10 - md) * 5;
                             }
                         }
-                        for s in ws.sites.iter().filter(|s| s.kind == SiteKind::SecretRealm) {
-                            let md = (x - s.x).abs().max((y - s.y).abs());
+                        for &(sx, sy) in &secret_realms {
+                            let md = (x - sx).abs().max((y - sy).abs());
                             if md < 12 {
                                 vein += (12 - md) * 4;
                             }
@@ -785,13 +863,19 @@ impl XianluSim {
                         }
                     }
                 };
-                if !ws.dongfu_parcels.is_empty() && ws.dongfu_parcels.iter().any(|&(dx, dy, _)| dx == x && dy == y) {
-                    col = [242, 206, 92];
-                }
                 let idx = ((y * w + x) * 4) as usize;
                 rgba[idx] = col[0];
                 rgba[idx + 1] = col[1];
                 rgba[idx + 2] = col[2];
+                rgba[idx + 3] = 255;
+            }
+        }
+        for &(dx, dy, _) in &ws.dongfu_parcels {
+            if (0..w).contains(&dx) && (0..h).contains(&dy) {
+                let idx = ((dy * w + dx) * 4) as usize;
+                rgba[idx] = 242;
+                rgba[idx + 1] = 206;
+                rgba[idx + 2] = 92;
                 rgba[idx + 3] = 255;
             }
         }
@@ -832,15 +916,26 @@ impl XianluSim {
                     }
                 };
                 paint_marker(s.x, s.y, 1, scol);
+                for &(fx, fy) in &s.footprint {
+                    paint_marker(fx, fy, 1, scol);
+                }
                 let mut sd = Dictionary::new();
                 sd.set("id", s.id as i64);
-                sd.set("name", GString::from(s.name.as_str()));
+                let span_tag = if s.tile_span() > 1 { format!(" [{}T]", s.tile_span()) } else { String::new() };
+                let danger_tag = if s.kind == SiteKind::SecretRealm || s.danger >= 5 {
+                    format!(" [{}★]", s.danger.clamp(1, 9))
+                } else {
+                    String::new()
+                };
+                sd.set("name", GString::from(format!("{}{span_tag}{danger_tag}", s.name).as_str()));
                 sd.set("kind", GString::from(s.kind.label()));
                 sd.set("tag", GString::from(s.procedural_tag.as_deref().unwrap_or("")));
                 sd.set("x", s.x as i64);
                 sd.set("y", s.y as i64);
                 sd.set("faction", GString::from(s.faction.as_str()));
                 sd.set("cleared", s.cleared);
+                sd.set("danger", s.danger as i64);
+                sd.set("tile_span", s.tile_span() as i64);
                 sd.set("province", GString::from(ws.grid.province_at(s.x, s.y).name()));
                 sites_arr.push(&sd);
             }
@@ -878,9 +973,12 @@ impl XianluSim {
         let site_note = ws
             .sites
             .iter()
-            .filter(|s| s.discovered && (s.x - tx).abs().max((s.y - ty).abs()) <= 2)
+            .filter(|s| s.discovered && (s.occupies(tx, ty) || (s.x - tx).abs().max((s.y - ty).abs()) <= 2))
             .min_by_key(|s| (s.x - tx).abs() + (s.y - ty).abs())
-            .map_or(String::new(), |s| format!(" · {} [{}]", s.name, s.kind.label()));
+            .map_or(String::new(), |s| {
+                let span = if s.tile_span() > 1 { format!(" · {}-Tile", s.tile_span()) } else { String::new() };
+                format!(" · {} [{} · {}★{span}]", s.name, s.kind.label(), s.danger.clamp(1, 9))
+            });
         let s = format!("[{tx},{ty}] {} · {}{site_note}", prov.name(), ter.label());
         GString::from(s.as_str())
     }
@@ -923,6 +1021,13 @@ impl XianluSim {
             }
             Err(e) => GString::from(e.as_str()),
         }
+    }
+
+    pub(crate) fn item_quickbar_json_impl(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("[]");
+        };
+        GString::from(fe.item_quickbar_json().as_str())
     }
 
     pub(crate) fn inventory_studio_json_impl(&mut self, tab: GString, sort: GString) -> GString {
@@ -991,5 +1096,64 @@ impl XianluSim {
             return GString::from("{}");
         };
         GString::from(fe.drain_ui_notifications_json().as_str())
+    }
+
+    pub(crate) fn entity_portrait_rgba_impl(&mut self, sid: i64) -> PackedByteArray {
+        let Some(fe) = self.fe.as_mut() else {
+            return PackedByteArray::new();
+        };
+        let bytes = fe.entity_portrait_rgba(sid.max(0) as u64);
+        PackedByteArray::from(bytes.as_slice())
+    }
+
+    pub(crate) fn trade_studio_json_impl(&mut self, vendor_sid: i64) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.trade_studio_json(vendor_sid.max(0) as u64).as_str())
+    }
+
+    pub(crate) fn trade_studio_action_impl(&mut self, vendor_sid: i64, act: GString, payload_json: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(
+            fe.trade_studio_action(vendor_sid.max(0) as u64, &act.to_string(), &payload_json.to_string())
+                .as_str(),
+        )
+    }
+
+    pub(crate) fn dialogue_studio_json_impl(&mut self, npc_sid: i64) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.dialogue_studio_json(npc_sid.max(0) as u64).as_str())
+    }
+
+    pub(crate) fn dialogue_studio_action_impl(&mut self, npc_sid: i64, act: GString, arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(
+            fe.dialogue_studio_action(npc_sid.max(0) as u64, &act.to_string(), &arg.to_string())
+                .as_str(),
+        )
+    }
+
+    pub(crate) fn hub_studio_json_impl(&mut self, hub_id: GString, tab_id: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.hub_studio_json(&hub_id.to_string(), &tab_id.to_string()).as_str())
+    }
+
+    pub(crate) fn hub_studio_action_impl(&mut self, hub_id: GString, tab_id: GString, cmd: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(
+            fe.hub_studio_action(&hub_id.to_string(), &tab_id.to_string(), &cmd.to_string())
+                .as_str(),
+        )
     }
 }

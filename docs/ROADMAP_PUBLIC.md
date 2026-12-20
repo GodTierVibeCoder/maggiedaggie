@@ -1,19 +1,30 @@
 # Xianlu (仙路) — Public Development Roadmap
 
-Welcome! This roadmap shows what is **playable right now (`v0.5.12`)** alongside **freeform upcoming guidelines** that may be reordered, expanded, or reshaped as player feedback comes in. Follow progress or share ideas and bug reports in the **itch.io comments**!
+Welcome! This roadmap shows what is **playable right now (`v0.5.20`)** alongside **freeform upcoming guidelines** that may be reordered, expanded, or reshaped as player feedback comes in. Follow progress or share ideas and bug reports in the **itch.io comments**!
 
 ---
 
-## Playable Right Now (`v0.5.12`)
+## Playable Right Now (`v0.5.20`)
 
-- **Split-Pane Studios, Keep-Open Inventory & Spatial Storage Rings (`v0.5.12`)**:
+- **10 Split-Pane Studios, Keep-Open Inventory & Storage Rings (`v0.5.20`)**:
   - **Keep-Open Non-Blocking Inventory Drawer (`i`)**: Stays docked on the right while moving, fighting, or using the D-Pad (`Slim/Wide` toggle, category tabs, sort, exact-variant **Stacking (`×N`)**, **Item Lock (`🔒`)**, gear comparison deltas, zero page truncation).
   - **Spatial Storage Rings & Specialty Sub-Containers**: `Cosmos Storage Ring`, `Herb Satchel`, `Jade Pill Gourd`, `Spirit-Beast Bag`, and `Sword Box` with Realm/Divine-Sense capacity scaling, **Auto-Bag** sorting, and lootable Elder rings on Realm Guardians.
-  - **Split-Pane Crafting (`r`) & Cultivation / 14-Meridian (`v`) Studios**: Live workstation strip, wrapped ingredient checklists, Five-Element material choices, batch crafting (`×1/×5/Max`), custom 14-meridian silhouette chart, Tribulation readiness bar, chunked meditation (`1t / 1d / 7d / Until Bottleneck`), and centered **Breakthrough & Sect Induction** scene popups.
-  - **Separate Quickbars, `Pick Up All`, Resizable Chronicle & `999` Skill Cap**: 3-row split bottom-right bars (`Item Quickbar Q1..Q4`, `Technique Bar`, fixed `Action Strip`), persistent stacked loot window, independent **Context Pills Size (`70%–140%`)**, wider resizable Chronicle (`↔/↕`), Toast banner & floating map labels, **`999` exponential skill cap** + 6 soft-launched skills (*Herbalism, Mining, Logging, Fishing, Cooking, Appraisal*), denser harvestables, dungeon refresh (`3d` clear / `7d` stale), **Earned Sect Entrance Trials**, gated Breakaway Sects, harder *Ti Xiu* / *Pure Soul* pacing, PC Zoom/Fullscreen fix, and `⠿` drag-grip fix.
+  - **Crafting (`r`), Three-Paths Cultivation (`v` / `Shift+B`), Stall Trade & Dialogue Studios**: Live workstation strip, wrapped requirements, Five-Element material choices, batch crafting (`×1/×5/Max`), dynamic `88×104` pixel-art Qi/Body/Soul scrolls, chunked training (`1t / 1d / 7d / Until Bottleneck`), **Split-Seal Breakthrough / Limit-Break / Sect Induction** ceremonies (`48×48` pixel medallions), adaptive **Stall Trade & Haggle Cart** (with 3-Round Broker Auctions), **Mood-Reactive Dialogue** with quick-action chips, and consolidated **Quests / Sect / Jianghu / World / System** hub studios.
+- **5-Stage Character Creation & World Forge Wizard (`v0.5.20`)**:
+  - **Strict `5`-Point Destiny Economy & 27 Scenarios**: Progressive 5-stage wizard across Desktop and Mobile (`800×360` 3-tab compact view) with `Unbound Sandbox` OFF by default, **22 Auspicious Boons & 22 Karmic Flaws** with real gameplay hooks, `Roll Random Fate`, `Randomize All`, *Golden Bell Novice Monk* & *Nine-Knot Beggar Urchin* origins, and **Clan Family fate tiers** (`Mortal` → `Golden Core Elder [-4]`, `Poisoned [+2]`, `Blood-Rival [+2]`).
+  - **Mythic `420×260` Continent, 3 Density Sliders & Custom Sect Architect**: Tune **Settlements & Markets**, **NPCs & Caravans**, and **Secret Realms & `7★–9★` Forbidden Grounds** (`60%–220%`), view vibrant per-province atlas colors, and place up to **8 Year-0 / scheduled Custom Sects** (*Protected Anchor* `4T` Grand Sects vs. *Organic History* explorable ruins).
+- **Exponential Realms, *Weiya*, Rootless Body-God & `Lv.100` Life Skills (`v0.5.20`)**:
+  - **Brutal `1.8×–2.4×` Realm Leaps & *Weiya* Suppression**: Exponential scaling up to *Immortal Monarch* with natural Qi-armor, *Weiya* aura stances (`Unleashed / Restrained / Concealed`, `-45% / -85% / 0-dmg` deflection tiers & pierce trump cards), and deed-based **Persona Stat Growth**.
+  - **Exclusive Rootless 9-Realm Body-God & Shattered-Dantian Fork**: `no_root` mortals (or abandoned shattered-dantian cultivators at Body Tempering 9th Layer) climb *Bronze Bones → Shatter-Void Body God* with Zero-Qi Fist arts (`Star-Plucking Suplex`, `Indestructible Vajra Bell`) or seek miraculous Dantian Reconstruction.
+  - **`Lv.100` Skill Cap, 8 XP Boosters & 12 Life Skills (`38` Total)**: Reachable `Lv.25 / 50 / 75 / 100` milestones, 8 stackable XP boosters, and *Herbalism, Mining, Logging, Fishing, Cooking, Appraisal, Farming & Gardening, Guqin Music, Pickpocketing, Weightlifting, Shrine Faith, & Dream-Cultivation*.
+- **Playable Sect Trials, Monks, Beggars, Multi-Tile Worlds & `1★–9★` Dungeons (`v0.5.20`)**:
+  - **Orthodox 3-Gate Trial & Unorthodox Blood-Pit Brawl**, **Golden Bell Monastery (*Fomen*)** precepts & Mad Asura tension, **Nine-Knot Beggars' Sect (*Gaibang*)** (*1–9 Knot ranks, Street Begging, Crowd Eavesdropping, Filthy-Rags Stealth*), gated Breakaway Sects, multi-tile expanding sects, gated proportional **Imperial Capitals**, villager retaliation, and `1★–9★` auto-refreshing dungeons (`3d` boss clear / `7d` stale).
+- **320-Sprite Pixel-Art Revamp, 12-Chapter Academy & QoL (`v0.5.20`)**:
+  - **Full 320-Sprite Revamp & Profession Visibility**: Revamped humanoids, beasts, bosses (incl. *Bronze Puppet* v2), gear, rings, furniture, architectural tiles, 26 transparent overworld landmarks + 10 opaque terrain tiles, overhead **NPC profession badges**, physical Market Stall Counters, minimap vendor markers, and tactical skill-range ground highlights.
+  - **Tabbed 12-Chapter Tutorial Academy (`Ch. 7–12` Masterclasses)**, 3-row quickbars (`Q1..Q4` auto-prune/unpin, Techniques, Action Strip), **`Pick Up All`**, decoupled **Context Pills Size (`70%–140%`)**, resizable Chronicle (`↔/↕`), top-center Toast banner, floating map text, **`F12` Playtest Sandbox**, PC zoom/fullscreen fix (`F11`/`Alt+Enter`), idempotent `⠿` headers, `1×` World Atlas fit, and performance/modularization overhaul.
 
 - **Multi-Slot Save Manager, Cross-Version Compatibility & Protected Copies**:
-  - **Load Any Save on All Platforms**: Open **Load & Manage Saves** right from the Main Menu (or **`Saves`** in-game) to browse Quicksaves, separate Region-Travel **Autosaves**, and **`[LOCKED]` Protected Copies**—each labeled with Character, Realm, Location, Day/Turn, Timestamp, and **Game Version (`[v0.5.12]` / `[v0.5.11]` or `[Legacy <=v0.5.10]`)**.
+  - **Load Any Save on All Platforms**: Open **Load & Manage Saves** right from the Main Menu (or **`Saves`** in-game) to browse Quicksaves, separate Region-Travel **Autosaves**, and **`[LOCKED]` Protected Copies**—each labeled with Character, Realm, Location, Day/Turn, Timestamp, and **Game Version (`[v0.5.20]` / `[v0.5.11]` or `[Legacy <=v0.5.10]`)**.
   - **Protect Important Runs**: Lock any save copy so `F2` Quicksave, Autosave, or accidental Delete can never overwrite it unless you explicitly unlock it.
   - **Cross-Version Migration & Android Update Persistence**: Backward-compatible save deserialization gracefully preserves older runs across updates (even if mods change), unified `user://saves/` storage auto-imports older PC saves, and permanent APK signing keeps mobile saves intact across Android updates.
 - **Universal Draggable Windows, Scalable Technique Bar, Tutorial Fix & 5-Tab Settings**:
@@ -48,51 +59,12 @@ Welcome! This roadmap shows what is **playable right now (`v0.5.12`)** alongside
 
 > *Note: This roadmap is a freeform set of design guidelines rather than rigid version numbers or locked release milestones — features may be reordered, combined, or reshaped anytime based on player feedback!*
 
-### Next Major Focus — Remaining Dedicated Studios & Expanded Life Skills
-- **Split-Pane Alchemy Cauldron (`Shift+N`), Trade Ledger, Visual Bulletin Boards & Dongfu Architect Palette (`F9`)**: Multi-slot Five-Element reagent cauldron with flame stability gauge & recipe notebook; dual-pane Player Bag vs. Shop Stock commerce screen; visual parchment Town/Tavern Bulletin Boards; and a movable Architect & Feng Shui brush palette.
-- **Remaining *Elin*-Style Everyday, Utility & Wacky Life Skills**: Building on the `v0.5.12` `999` skill cap and 6 soft-launched skills (*Herbalism, Mining, Logging, Fishing, Cooking, Appraisal*)—adding **Farming & Herb Gardening**, **Music / *Guqin* Performance**, **Pickpocketing**, **Weightlifting / Carry Capacity**, **Faith / Shrine Offerings**, and **Sleep / Dream-Cultivation**.
-
-### Multi-Tile Overworld Sects, Proportional Capitals & Mega-World Preset
-- **Dynamic Multi-Tile Sects & Facilities**: As a sect grows in strength and disciples, expand its footprint across multiple neighboring overworld tiles with dedicated Outer & Inner Disciple quarters, Elder Halls, Grand Medicine Halls, and specialty peaks matching the sect's values (or just a single modest building for small sects).
-- **Proportional Imperial Capital & Mega-World Generation**: Keep the Imperial Capital genuinely humongous on large worlds while proportionally scaling sect and capital footprints down on smaller world sizes—paired with a new **Mega-World** continent generation preset for massive empires and sprawling realms.
-
-### Monastic / Monk (*Fomen*) Tradition & Precepts
-- **Joinable Monastic Orders & Temple Paths**: Add Buddhist/monastic temples with distinct Precept vows, karma/mercy tension, ring-scar ordination, Vajra body-tempering arts, monastic staff & palm scriptures, and temple politics separate from standard Daoist sects and demonic strongholds.
-
-### Tiered `1★–9★` Dungeons & Endgame Forbidden Grounds
-- **Wide Dungeon Difficulty Spectrum**: Expand beyond refreshed village/local dungeons with clear `1★–9★` threat tiers—from starter beast lairs up to brutal multi-floor **Endgame Forbidden Grounds** and ancient calamity vaults packed with high-grade relics and lootable Elder Storage Rings.
-
-### Additional QoL & Polish
-- **Batch Alchemy/Disassembly Presets, Auto-Loot Filters & Companion Tactics**: Quick presets for salvaging junk loot, smarter companion aggression/retreat rules, deeper environmental crucible interactions, and expanded audio/visual cues.
-
-### Updated Pixel Art & Visual Polish
-- **Upgraded Character, Spirit Beast, Monster & Item Sprites**: Higher-detail shaded sprites across cultivators, bosses, Yao beasts, furniture, and relics, plus richer Overworld continent landmarks and province-unique wall/roof/water/terrain tilesets.
-- **Expanded Paperdoll, Mutation & Environmental VFX**: Additional robe, cloak, mask, severed/prosthetic limb, and bizarre Qi-mutation sprite layers alongside animated weather, Spirit-Qi swirls, and elemental tile surfaces.
-
-### Multi-Stage Character Creation Wizard, Strict Destiny Points & Karmic Flaws
-- **6-Screen Guided Character & World Creation Wizard**: Replace the single crowded creation menu with a clean, step-by-step flow across all screen sizes:
-  1. *Screen 1: Origin, Starting Scenario & Playable Species*
-  2. *Screen 2: Spirit Roots, Martial/Craft Aptitudes & Innate Physique*
-  3. *Screen 3: Destiny Boons, Karmic Flaws & Dice-Roll Initial Destinies*
-  4. *Screen 4: Paperdoll & `48×48` Portrait Studio*
-  5. *Screen 5: Family, Clan & Lineage Designer*
-  6. *Screen 6: Pre-Embark World Forge, Custom Sects & History Weaver*
-- **Strict Destiny Point Cap by Default + Opt-In Cheat Mode**: Move `Unbound Sandbox` into an explicit opt-in Cheat toggle (**OFF by default**) so you can no longer stack every top-tier gift for free—balancing peerless roots and physiques demands hard choices.
-- **Karmic Flaws & Dice-Reroll Initial Destinies**: Compensate for extra Destiny Points by taking real playable burdens (*Meridian Frost-Sickness*, *Shortened Lifespan*, *Missing Limb*, *Sworn Blood-Feud Nemesis*, *Heart-Demon Magnet*, *Yin-Poisoned Blood*, *Crippling Sect Debt*), paired with optional dice-rerolled Destiny cards inspired by classic cultivation sandboxes.
-- **Categorized Live Derived-Stat Readout**: Inspect live starting aptitudes organized clearly into **General & PersonaStats**, **Combat & Defense**, **Martial & Weapon Styles**, **Five-Element & Mutant Spirit Roots**, and **Jianghu Craft Specializations** before embarking.
-
-### In-Depth Pre-Embark World & History Creation (*World Forge*)
-- **Custom Sects at Year 0 or Scheduled Historical Intervals**: Design your own custom sects (name, Righteous/Demonic/Neutral alignment, home Climate Province, Peak specialty, founder patriarch, and signature manual/heirloom) and plant them at **Year 0** OR schedule them to rise at specific historical years/intervals (e.g., Year 150 or Year 300), watching the History Weaver elevate, split, corrupt, or topple them.
-- **Optional `'Survives Until Embark'` Fate & Year-0 Rivalries**: Toggle whether a custom sect is protected until Turn 1 or allowed to fall in simulated history—turning fallen creations into multi-floor **Causal Ruins** holding your founder's spirit tablet and lost heirloom art—plus link Year-0 blood-feuds, vassalage, and marriage alliances between custom and canon sects.
-- **Bigger Continents & Granular World-Density Sliders**: Scale up continent presets and independently tune **NPC Population & Street Crowd Density**, **Town/City & Sect Frequency**, **Ancient Ruin & Secret-Realm Frequency**, and **Wilderness Flora/Mineral Harvest Density**, plus selectively reroll provinces and history eras while weaving in your starting clan lineage.
-
-### Stateful Conversational Dialogue Revamp, Beggars' Sect (*Gaibang*) & Street Eavesdropping
-- **Branching Conversational Dialogue Window**: Overhaul one-line interactions into multi-turn NPC conversations (ask about local troubles/contracts, Jianghu rumors, sect politics, Dao insights, personal history, trade/bribes, courtship) where answers and hidden secrets shift dynamically with **Mood, Sanity, 33 Personality Traits, Favor, *Tianji* Fame/Infamy, Beauty/Mask Disguise, Time of Day, and hidden Yandere Obsession**.
-- **The Beggars' Sect (*Gaibang*) & 1–9 Knot Hemp Pouch Career**: Start as a street urchin or join the realm-spanning Beggars' Sect—climbing from 1-Knot to 9-Knot Pouch rank with **Street Begging** (alms, turf intelligence, karmic tests from disguised Old Monsters vs. arrogant young masters), **Filthy-Rags Overlook Stealth** (proud elders ignore you as beneath notice), **Dog-Beating Staff (*Dagou Bangfa*)**, and **Drunken Dragon Palm** arts.
-- **Active Street Eavesdropping & Bustling Crowd Intelligence**: Dedicated **Eavesdrop** option in crowded teahouses, markets, brothels, docks, and sect gates—turning denser NPC populations into a living rumor engine for secret realms, sect coups, blackmail dirt, and caravan ambush routes.
-
 ### Expanded Handcrafted & Procedural Xianxia Lore & Terminology
 - **Deeper Ancient World Cosmology & Authentic Daoist/Wuxia Lexicon**: Expand handcrafted myths (the Sundered Heaven War, Primordial Eras, Fallen Immortals, regional folk tales, founding sutras) alongside richer procedural naming and chronicle prose (poetic manual/relic/era titles, realm bottleneck idioms, and regional storytelling) woven directly into the **Dao Compendium** and **Legends Encyclopedia**.
+
+### Additional QoL, VFX & Visual Polish
+- **Batch Alchemy/Disassembly Presets, Auto-Loot Filters & Companion Tactics**: Quick presets for salvaging junk loot, smarter companion aggression/retreat rules, animated weather & Spirit-Qi tile swirls, and expanded robe, cloak, mask, prosthetic, and mutation paperdoll layers.
+- **Selective Province / Era Reroll & Year-0 Custom Rivalries**: Add finer-grained *World Forge* controls to tune Spiritual-Qi abundance vs. drought eras and link Year-0 blood-feuds, vassalage, and marriage alliances between custom and canon sects.
 
 ### Wacky Cultivation Chaos & Emergent Shenanigans
 - **Sentient Creations Gone Wild**: High-tier Sovereign Alchemy Pills that sprout tiny legs and bolt out of an unwatched cauldron across the map until netted; gossiping, jealous, or traitorous *Benming* Sword Spirits; and spatial Spirit Gourds & Painted Landscape Scrolls for sealing defeated rivals inside pocket dimensions.

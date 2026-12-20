@@ -291,6 +291,8 @@ fn heart_demon_oaths_enforce_backlash_and_respect_literal_wording_loopholes() {
     assert_eq!(sim.world().get::<Cultivation>(player).unwrap().heart_demon, 0);
 
     // DIRECT BREACH: Striking by one's own hand triggers sky-thunder backlash & +45 heart demon!
+    let foe_pos = *sim.world().get::<GridPos>(foe).unwrap();
+    *sim.world_mut().get_mut::<GridPos>(player).unwrap() = GridPos::new(foe_pos.x - 1, foe_pos.y);
     let hp_pre_breach = sim.world().get::<Health>(player).unwrap().current;
     act(&mut sim, Action::Attack(foe));
     assert!(

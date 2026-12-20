@@ -118,6 +118,7 @@ fn deferred_tribulation_lightning_rod_sacrificial_jade_and_surfing() {
         c.heart_demon = 0;
     }
     sim_core::cultivation::recompute_stats(sim.world_mut(), player);
+    sim_core::weiya::set_aura_stance(sim.world_mut(), player, sim_core::components::AuraStance::Restrained);
     sim.world_mut().get_mut::<Health>(player).unwrap().max = 300;
     sim.world_mut().get_mut::<Health>(player).unwrap().current = 300;
     sim.world_mut().get_mut::<Qi>(player).unwrap().current = sim.world().get::<Qi>(player).unwrap().max;

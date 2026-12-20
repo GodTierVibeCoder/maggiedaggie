@@ -138,55 +138,53 @@ fn meridian_chart_coords(idx: usize, name: &str, kind: &str) -> (f32, f32) {
 }
 
 impl Frontend {
-    /// Rich JSON payload for the non-blocking Keep-Open Inventory Drawer (`godot/xianlu/inventory_bar_ui.gd`).
-    pub fn inventory_studio_json(&mut self, tab: &str, sort: &str) -> String {
-        let Some(player) = self.game.sim.controlled_creature() else {
-            return json!({ "ok": false, "items": [], "equipped": [], "quickbar": [] }).to_string();
-        };
-        let Some(inv) = self.game.sim.inventory(player) else {
-            return json!({ "ok": false, "items": [], "equipped": [], "quickbar": [] }).to_string();
-        };
-        let ring_bonus = spatial_ring_bonus(self.game.sim.world(), player);
-        let containers = self.game.sim.container_summaries(player);
-        let pouch = self
-            .game
-            .sim
-            .wallet(player)
-            .map_or_else(|| "0c".to_string(), |w| w.short_label());
-        let stacked = self.game.sim.stacked_carried_items(player);
+    /// Clear any quickbar slots (`Q1..Q4`) whose item count across pack, gear, and containers hit zero.
+    pub fn prune_depleted_quickbar(&mut self) {
+        let Some(player) = self.game.sim.controlled_creature() else { return };
+        let world = self.game.sim.world();
+        let mut owned: Vec<Entity> = world
+            .get::<Inventory>(player)
+            .map(|iv| iv.items.clone())
+            .unwrap_or_default();
+        if let Some(body) = world.get::<Body>(player) {
+            owned.extend(body.equipped());
+        }
+        // Also walk any carried sub-container inventories (Herb Satchel, Pill Gourd, Spatial Ring).
+        let mut idx = 0;
+        while idx < owned.len() {
+            let e = owned[idx];
+            idx += 1;
+            if let Some(sub) = world.get::<Inventory>(e) {
+                owned.extend(sub.items.iter().copied());
+            }
+        }
+        for slot in &mut self.ui.item_quickbar {
+            if let Some(def_id) = slot.as_deref() {
+                let remaining = owned
+                    .iter()
+                    .filter(|&&e| world.get::<ItemKind>(e).is_some_and(|k| k.0 == def_id))
+                    .count();
+                if remaining == 0 {
+                    *slot = None;
+                }
+            }
+        }
+    }
 
-        // Quickbar Q1..Q4 snapshot resolving remaining unlocked counts.
+    fn build_quickbar_values(&self, player: Entity) -> Vec<Value> {
         let mut quickbar = Vec::with_capacity(4);
+        let world = self.game.sim.world();
+        let items_reg = &self.game.sim.content().items;
+        let inv_items = world.get::<Inventory>(player).map(|iv| iv.items.as_slice()).unwrap_or(&[]);
         for (slot_idx, slot_def) in self.ui.item_quickbar.iter().enumerate() {
             if let Some(def_id) = slot_def {
-                let name = self
-                    .game
-                    .sim
-                    .content()
-                    .items
-                    .get(def_id)
-                    .map_or_else(|| def_id.clone(), |d| d.name.clone());
-                let sprite = self
-                    .game
-                    .sim
-                    .content()
-                    .items
-                    .get(def_id)
-                    .and_then(|d| d.sprite.clone())
-                    .unwrap_or_default();
-                let count = self
-                    .game
-                    .sim
-                    .world()
-                    .get::<Inventory>(player)
-                    .map_or(0usize, |iv| {
-                        iv.items
-                            .iter()
-                            .filter(|e| {
-                                self.game.sim.world().get::<ItemKind>(**e).is_some_and(|k| &k.0 == def_id)
-                            })
-                            .count()
-                    });
+                let def = items_reg.get(def_id);
+                let name = def.map_or_else(|| def_id.clone(), |d| d.name.clone());
+                let sprite = def.and_then(|d| d.sprite.clone()).unwrap_or_default();
+                let count = inv_items
+                    .iter()
+                    .filter(|e| world.get::<ItemKind>(**e).is_some_and(|k| &k.0 == def_id))
+                    .count();
                 quickbar.push(json!({
                     "slot": slot_idx,
                     "def_id": def_id,
@@ -204,6 +202,36 @@ impl Frontend {
                 }));
             }
         }
+        quickbar
+    }
+
+    /// Lightweight 4-slot JSON array for the HUD Item Quickbar (`Q1..Q4`) without serializing the entire pack.
+    pub fn item_quickbar_json(&mut self) -> String {
+        self.prune_depleted_quickbar();
+        let Some(player) = self.game.sim.controlled_creature() else {
+            return "[]".to_string();
+        };
+        serde_json::to_string(&self.build_quickbar_values(player)).unwrap_or_else(|_| "[]".to_string())
+    }
+
+    /// Rich JSON payload for the non-blocking Keep-Open Inventory Drawer (`godot/xianlu/inventory_bar_ui.gd`).
+    pub fn inventory_studio_json(&mut self, tab: &str, sort: &str) -> String {
+        self.prune_depleted_quickbar();
+        let Some(player) = self.game.sim.controlled_creature() else {
+            return json!({ "ok": false, "items": [], "equipped": [], "quickbar": [] }).to_string();
+        };
+        let Some(inv) = self.game.sim.inventory(player) else {
+            return json!({ "ok": false, "items": [], "equipped": [], "quickbar": [] }).to_string();
+        };
+        let ring_bonus = spatial_ring_bonus(self.game.sim.world(), player);
+        let containers = self.game.sim.container_summaries(player);
+        let pouch = self
+            .game
+            .sim
+            .wallet(player)
+            .map_or_else(|| "0c".to_string(), |w| w.short_label());
+        let stacked = self.game.sim.stacked_carried_items(player);
+        let quickbar = self.build_quickbar_values(player);
 
         let equipped: Vec<Value> = inv
             .equipped
@@ -380,6 +408,7 @@ impl Frontend {
                     self.game.sim.submit(action);
                     self.game.outcome = self.game.sim.advance_until_input();
                     self.game.revision += 1;
+                    self.prune_depleted_quickbar();
                     Ok(format!("Used Q{}: {dname}.", idx + 1))
                 }
                 "toggle_lock" => {
@@ -445,6 +474,7 @@ impl Frontend {
                     self.game.sim.submit(action);
                     self.game.outcome = self.game.sim.advance_until_input();
                     self.game.revision += 1;
+                    self.prune_depleted_quickbar();
                     Ok(if is_equipped {
                         format!("Unequipped {dname}.")
                     } else if iv.use_verb.is_some() {
@@ -478,6 +508,7 @@ impl Frontend {
                     self.game.sim.submit(Action::Drop(e));
                     self.game.outcome = self.game.sim.advance_until_input();
                     self.game.revision += 1;
+                    self.prune_depleted_quickbar();
                     Ok(format!("Dropped {dname}."))
                 }
                 "drop_stack" => {
@@ -895,8 +926,53 @@ impl Frontend {
             .get::<sim_core::persona_stats::PersonaStats>(player)
             .map_or(100, |p| p.sanity);
         let is_xinmo = self.game.sim.player_species() == sim_core::species::PlayableSpecies::HeartDemon;
-        let body_req = ap.tixiu.realm.required_crucible();
+        let body_req = if ap.tixiu.realm == sim_core::ascension_paths::BodyTemperingRealm::ShatterVoidBodyGod {
+            sim_core::ascension_paths::unbound_required_crucible(ap.tixiu.unbound_flesh_tier)
+        } else {
+            ap.tixiu.realm.required_crucible()
+        };
         let body_can_bt = ap.tixiu.realm.tier() < 9 && ap.tixiu.crucible_progress >= body_req;
+        let is_rootless = sim_core::ascension_paths::is_pure_rootless(self.game.sim.world(), player);
+        let unbound_tier = ap.tixiu.unbound_flesh_tier;
+        let unbound_req = sim_core::ascension_paths::unbound_required_crucible(unbound_tier);
+        let can_shatter_ceiling = ap.tixiu.realm == sim_core::ascension_paths::BodyTemperingRealm::ShatterVoidBodyGod
+            && is_rootless
+            && unbound_tier < sim_core::ascension_paths::UNBOUND_MAX_TIER
+            && ap.tixiu.crucible_progress >= unbound_req;
+        let anti_qi_pct = sim_core::ascension_paths::unbound_anti_qi_reduction_pct(self.game.sim.world(), player);
+        let dantian_shattered = sim_core::meridians::is_dantian_shattered(self.game.sim.world(), player);
+        let can_patron_miracle = {
+            let silver = self.game.sim.world().get::<sim_core::components::Wallet>(player).map_or(0, |w| w.total_copper_value());
+            let pol = self.game.sim.world().resource::<sim_core::sect_politics::SectPoliticsState>();
+            let founded = self.game.sim.world().resource::<sim_core::sect::SectState>().founded;
+            let emp = self.game.sim.world().resource::<sim_core::mortal_empire::MortalEmpireState>();
+            let sect_ok = (founded || pol.enrolled_faction.is_some()) && (pol.merit >= 80 || pol.rank >= sim_core::sect::SectRank::CoreDisciple);
+            let emp_ok = emp.imperial_merit >= 60 || emp.is_state_preceptor || emp.player_is_emperor;
+            dantian_shattered && silver >= 150 && (sect_ok || emp_ok)
+        };
+        let patron_status = {
+            let silver = self.game.sim.world().get::<sim_core::components::Wallet>(player).map_or(0, |w| w.total_copper_value());
+            let pol = self.game.sim.world().resource::<sim_core::sect_politics::SectPoliticsState>();
+            let emp = self.game.sim.world().resource::<sim_core::mortal_empire::MortalEmpireState>();
+            format!("Need 150c ({silver}/150) + Sect Merit {}/80 or Imperial {}/60", pol.merit, emp.imperial_merit)
+        };
+        let find_unlocked_sid = |ids: &[&str]| -> u64 {
+            let w = self.game.sim.world();
+            let Some(inv) = w.get::<Inventory>(player) else { return 0 };
+            for &it in &inv.items {
+                if sim_core::storage_stacking::item_locked(w, it) {
+                    continue;
+                }
+                if let Some(k) = w.get::<ItemKind>(it)
+                    && ids.contains(&k.0.as_str())
+                {
+                    return w.get::<StableId>(it).map_or(0, |s| s.0);
+                }
+            }
+            0
+        };
+        let nirvana_pill_sid = find_unlocked_sid(&["nine_turn_nirvana_pill"]);
+        let usurper_sid = find_unlocked_sid(&["crimson_dantian_usurper_pill", "harvested_golden_core"]);
         let body_can_punch = ap.tixiu.realm.tier() >= 8;
         let beast_food = ["beast_core", "ginseng_beast_broth", "braised_spirit_carp", "blood_tempering_pill", "spirit_carp", "lingzhi", "meat_bun"]
             .iter()
@@ -927,11 +1003,81 @@ impl Frontend {
                             "exp": t.exp,
                             "next_exp": t.next_exp,
                             "description": t.description,
+                            "zero_qi": t.qi_cost == 0,
+                            "unbound_enhanced": t.qi_cost == 0 && unbound_tier >= 1,
                         })
                     })
                     .collect()
             })
             .unwrap_or_default();
+
+        let tixiu_json = json!({
+            "realm": ap.tixiu.realm.label(),
+            "tier": ap.tixiu.realm.tier(),
+            "crucible": ap.tixiu.crucible_progress,
+            "required": body_req,
+            "vitality": ap.tixiu.blood_vitality,
+            "max_vitality": ap.tixiu.max_blood_vitality,
+            "shackles": ap.tixiu.shackles_worn,
+            "burst_turns": ap.tixiu.unlatched_burst_turns,
+            "can_breakthrough": body_can_bt,
+            "can_punch_thunder": body_can_punch,
+            "temper_cd": if ap.tixiu.last_temper_tick > 0 { temper_cd } else { 0 },
+            "food_count": beast_food,
+            "bath_count": bath_cats,
+            "unbound_tier": unbound_tier,
+            "unbound_label": sim_core::ascension_paths::unbound_tier_label(unbound_tier),
+            "unbound_next_label": sim_core::ascension_paths::unbound_tier_label((unbound_tier + 1).min(4)),
+            "unbound_required": unbound_req,
+            "can_shatter_ceiling": can_shatter_ceiling,
+            "anti_qi_pct": anti_qi_pct,
+            "hybrid_scar": ap.tixiu.hybrid_graft_scar,
+            "shattered_vow": ap.tixiu.shattered_dantian_vow,
+        });
+        let dantian_fork_json = json!({
+            "shattered": dantian_shattered,
+            "vow_active": ap.tixiu.shattered_dantian_vow,
+            "can_patron_miracle": can_patron_miracle,
+            "patron_status": patron_status,
+            "nirvana_pill_sid": nirvana_pill_sid,
+            "usurper_sid": usurper_sid,
+        });
+        let soul_json = json!({
+            "tier": ap.soul.soul_tier,
+            "exp": ap.soul.soul_exp,
+            "required": soul_req,
+            "force": ap.soul.soul_force,
+            "max_force": ap.soul.max_soul_force,
+            "blades": ap.soul.telekinetic_blades,
+            "astral_turns": ap.soul.astral_projection_turns,
+            "illusion_turns": ap.soul.illusion_domain_turns,
+            "can_breakthrough": soul_can_bt,
+            "refine_cd": if ap.soul.last_refine_tick > 0 { refine_cd } else { 0 },
+            "catalyst_count": soul_cats,
+        });
+        let xinmo_json = json!({
+            "host_name": ap.xinmo.host_name,
+            "host_realm": ap.xinmo.host_realm,
+            "obsession": ap.xinmo.host_obsession,
+            "erosion": ap.xinmo.erosion,
+            "seized_body": ap.xinmo.seized_body,
+            "masquerade": ap.xinmo.masquerade,
+            "demon_seeds": ap.xinmo.demon_seeds,
+            "in_mind_sea": ap.xinmo.in_mind_sea,
+        });
+        let aura_stance_json = self
+            .game
+            .sim
+            .player()
+            .map(|p| {
+                let s = sim_core::weiya::aura_stance_of(self.game.sim.world(), p);
+                json!({
+                    "key": s.key(),
+                    "label": s.label(),
+                    "description": s.description(),
+                })
+            })
+            .unwrap_or_else(|| json!({ "key": "unleashed", "label": "Unleashed", "description": "" }));
 
         json!({
             "ok": true,
@@ -958,46 +1104,15 @@ impl Frontend {
             "meridians": meridians,
             "manuals": manuals,
             "techniques": techniques,
-            "tixiu": {
-                "realm": ap.tixiu.realm.label(),
-                "tier": ap.tixiu.realm.tier(),
-                "crucible": ap.tixiu.crucible_progress,
-                "required": body_req,
-                "vitality": ap.tixiu.blood_vitality,
-                "max_vitality": ap.tixiu.max_blood_vitality,
-                "shackles": ap.tixiu.shackles_worn,
-                "burst_turns": ap.tixiu.unlatched_burst_turns,
-                "can_breakthrough": body_can_bt,
-                "can_punch_thunder": body_can_punch,
-                "temper_cd": if ap.tixiu.last_temper_tick > 0 { temper_cd } else { 0 },
-                "food_count": beast_food,
-                "bath_count": bath_cats,
-            },
-            "soul": {
-                "tier": ap.soul.soul_tier,
-                "exp": ap.soul.soul_exp,
-                "required": soul_req,
-                "force": ap.soul.soul_force,
-                "max_force": ap.soul.max_soul_force,
-                "blades": ap.soul.telekinetic_blades,
-                "astral_turns": ap.soul.astral_projection_turns,
-                "illusion_turns": ap.soul.illusion_domain_turns,
-                "can_breakthrough": soul_can_bt,
-                "refine_cd": if ap.soul.last_refine_tick > 0 { refine_cd } else { 0 },
-                "catalyst_count": soul_cats,
-            },
-            "xinmo": {
-                "host_name": ap.xinmo.host_name,
-                "host_realm": ap.xinmo.host_realm,
-                "obsession": ap.xinmo.host_obsession,
-                "erosion": ap.xinmo.erosion,
-                "seized_body": ap.xinmo.seized_body,
-                "masquerade": ap.xinmo.masquerade,
-                "demon_seeds": ap.xinmo.demon_seeds,
-                "in_mind_sea": ap.xinmo.in_mind_sea,
-            },
+            "tixiu": tixiu_json,
+            "is_rootless": is_rootless,
+            "dantian_shattered": dantian_shattered,
+            "dantian_fork": dantian_fork_json,
+            "soul": soul_json,
+            "xinmo": xinmo_json,
             "hp": hp_cur,
             "max_hp": hp_max,
+            "aura_stance": aura_stance_json,
         })
         .to_string()
     }
@@ -1052,6 +1167,9 @@ impl Frontend {
                         "GlacierAbyss" => AscensionPathAction::TemperInHazard(CrucibleHazard::GlacierAbyss),
                         "TitanGravity" => AscensionPathAction::TemperInHazard(CrucibleHazard::TitanGravity),
                         "BreakthroughBodyRealm" => AscensionPathAction::BreakthroughBodyRealm,
+                        "ShatterRootlessCeiling" => AscensionPathAction::ShatterRootlessCeiling,
+                        "EmbraceShatteredDantianTiXiu" => AscensionPathAction::EmbraceShatteredDantianTiXiu,
+                        "PatronMiracleDantianRestore" => AscensionPathAction::PatronMiracleDantianRestore,
                         "PunchAscensionThunder" => AscensionPathAction::PunchAscensionThunder,
                         "RefineSoulSense" => AscensionPathAction::RefineSoulSense,
                         "BreakthroughSoulTier" => AscensionPathAction::BreakthroughSoulTier,
@@ -1076,6 +1194,30 @@ impl Frontend {
                     finalize_open_menu(&self.game, &mut self.ui);
                     Ok(String::new())
                 }
+                "use_dantian_item" => {
+                    let sid: u64 = arg_str.parse().map_err(|_| "Invalid item id.")?;
+                    if sid == 0 {
+                        return Err("You do not carry that reconstruction elixir or stolen core yet.".to_string());
+                    }
+                    let e = find_entity_by_sid(self, sid).ok_or("Item not found in inventory.")?;
+                    let dname = self
+                        .game
+                        .sim
+                        .item_view(e)
+                        .map_or_else(|| "elixir".to_string(), |v| v.display_name);
+                    self.game.sim.submit(Action::Use(e));
+                    self.game.outcome = self.game.sim.advance_until_input();
+                    self.game.revision += 1;
+                    Ok(format!("Used {dname} to reconstruct your shattered lower dantian!"))
+                }
+                "set_aura_stance" => {
+                    let player = self.game.sim.player().ok_or("No active protagonist.")?;
+                    let stance = sim_core::components::AuraStance::from_key(arg_str)
+                        .ok_or_else(|| format!("Unknown aura stance '{arg_str}'."))?;
+                    sim_core::weiya::set_aura_stance(self.game.sim.world_mut(), player, stance);
+                    self.game.revision += 1;
+                    Ok(format!("Aura Stance: {} — {}", stance.label(), stance.description()))
+                }
                 _ => Err(format!("Unknown cultivation action '{act}'.")),
             }
         })();
@@ -1086,7 +1228,8 @@ impl Frontend {
         }
     }
 
-    /// Drain queued Breakthrough/Sect Induction scene popups, toast notices, and floating map labels.
+    /// Drain queued Breakthrough/Sect Induction scene popups, toast notices, floating map labels,
+    /// and Phase 5 Trade/Dialogue Studio open requests.
     pub fn drain_ui_notifications_json(&mut self) -> String {
         let (scene, toasts, floating) = self
             .game
@@ -1094,10 +1237,18 @@ impl Frontend {
             .world_mut()
             .resource_mut::<ScenePopupQueue>()
             .drain_all();
+        let open_trade = self
+            .ui
+            .pending_trade_open
+            .take()
+            .map(|(sid, tab)| json!({ "sid": sid, "tab": tab }));
+        let open_dialogue_sid = self.ui.pending_dialogue_sid.take();
         json!({
             "scene": scene,
             "toasts": toasts,
             "floating": floating,
+            "open_trade": open_trade,
+            "open_dialogue_sid": open_dialogue_sid,
         })
         .to_string()
     }

@@ -262,7 +262,7 @@ name_pool = "jianghu_person"
 age = [22, 55]
 carry_capacity = 40.0
 equipment = [{ item = "notched_dao", chance = 50 }]
-inventory = [{ item = "whetstone" }, { item = "bronze_prosthetic_arm", chance = 40 }, { item = "spirit_iron_ore", chance = 60 }, { item = "bronze_pill_furnace", chance = 35 }]
+inventory = [{ item = "whetstone" }, { item = "bronze_prosthetic_arm", chance = 40 }, { item = "spirit_iron_ore", chance = 60 }, { item = "bronze_pill_furnace", chance = 35 }, { item = "eight_extremities_manual", chance = 25 }]
 insight = 2
 
 [[creature]]
@@ -363,7 +363,7 @@ method = "blood_furnace_art"
 techniques = ["iron_palm"]
 tags = ["guardian"]
 equipment = [{ item = "notched_dao" }, { item = "padded_robe" }]
-inventory = [{ item = "mid_spirit_stone" }, { item = "earth_fire_essence", chance = 70 }]
+inventory = [{ item = "mid_spirit_stone" }, { item = "earth_fire_essence", chance = 70 }, { item = "dragon_elephant_manual", chance = 35 }]
 insight = 16
 
 [[creature]]
@@ -468,7 +468,7 @@ insight = 45
 [[creature]]
 id = "shadow_broker"
 name = "Black-Market Broker"
-sprite = "merchant"
+sprite = "shadow_broker"
 description = "A veiled auctioneer in silk sleeves who trades seized spirit roots, stolen cores, and contraband manuals."
 glyph = "M"
 palette_index = 27
@@ -492,7 +492,7 @@ insight = 6
 [[creature]]
 id = "masked_cutthroat"
 name = "masked auction cutthroat"
-sprite = "jackal_bandit"
+sprite = "masked_cutthroat"
 description = "A black-veiled ambush assassin haunting market roads to relieve winners of their auction prizes."
 glyph = "b"
 palette_index = 26
@@ -532,7 +532,7 @@ insight = 25
 [[creature]]
 id = "sealed_ancient_cultivator"
 name = "ancient sealed old monster"
-sprite = "sect_elder"
+sprite = "sealed_ancient_cultivator"
 description = "An elder from a forgotten dynasty bound beneath nine spirit chains, eyes glinting with lost secret arts."
 glyph = "E"
 palette_index = 30
@@ -602,7 +602,7 @@ insight = 3
 [[creature]]
 id = "masked_elder_assassin"
 name = "masked sect shadow-assassin"
-sprite = "jackal_bandit"
+sprite = "masked_elder_assassin"
 description = "A veiled assassin using suspiciously orthodox sword-qi, dispatched quietly by a humiliated elder."
 glyph = "a"
 palette_index = 26
@@ -846,3 +846,148 @@ techniques = ["sword_qi"]
 equipment = [{ item = "spirit_iron_jian" }]
 inventory = [{ item = "spirit_stone" }]
 insight = 18
+
+[[creature]]
+id = "monastic_abbot"
+name = "Golden Bell Preceptor Abbot"
+sprite = "monastic_monk"
+description = "A saffron-robed monastic elder whose brow gleams with nine incense ring-scars and unbroken Arhat stillness."
+glyph = "M"
+palette_index = 29
+max_hp = 68
+speed = 105
+damage = [5, 10]
+accuracy = 85
+armor = 4
+sight_radius = 10
+faction = "golden_bell_monastery"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [45, 120]
+carry_capacity = 45.0
+realm = "core_formation"
+method = "azure_cloud_sutra"
+techniques = ["indestructible_vajra_bell"]
+inventory = [{ item = "bodhi_prayer_beads" }, { item = "soul_cleansing_incense", chance = 75 }]
+insight = 22
+
+[[creature]]
+id = "vagrant_beggar_elder"
+name = "Nine-Knot Beggar Elder"
+sprite = "beggar_gaibang"
+description = "A ragged, wine-scented old elder carrying a knotted hemp pouch who knows every hushed scandal in three provinces."
+glyph = "B"
+palette_index = 28
+max_hp = 52
+speed = 112
+damage = [4, 9]
+accuracy = 86
+armor = 2
+sight_radius = 11
+faction = "beggars_sect"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [38, 95]
+carry_capacity = 48.0
+realm = "foundation_establishment"
+method = "rustic_breathing"
+techniques = ["star_plucking_suplex"]
+inventory = [{ item = "knotted_beggar_gourd" }, { item = "aged_spirit_wine", chance = 70 }]
+insight = 18
+
+[[creature]]
+id = "monastic_disciple"
+name = "Golden Bell Novice Monk"
+sprite = "monastic_disciple"
+description = "A saffron-robed temple disciple sweeping incense ashes and chanting morning Arhat sutras."
+glyph = "m"
+palette_index = 29
+max_hp = 36
+speed = 102
+damage = [3, 6]
+accuracy = 82
+armor = 2
+sight_radius = 9
+faction = "golden_bell_monastery"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [18, 45]
+carry_capacity = 35.0
+realm = "body_tempering"
+method = "rustic_breathing"
+techniques = ["indestructible_vajra_bell"]
+inventory = [{ item = "bodhi_prayer_beads", chance = 55 }]
+insight = 8
+
+[[creature]]
+id = "beggar_disciple"
+name = "Two-Knot Beggar Disciple"
+sprite = "beggar_disciple"
+description = "A sharp-eyed vagrant draped in patched hemp whose wine gourd hides slips of street gossip."
+glyph = "b"
+palette_index = 19
+max_hp = 30
+speed = 110
+damage = [3, 6]
+accuracy = 83
+armor = 1
+sight_radius = 10
+faction = "beggars_sect"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [18, 48]
+carry_capacity = 36.0
+realm = "body_tempering"
+method = "rustic_breathing"
+techniques = ["iron_palm"]
+inventory = [{ item = "meat_bun", chance = 70 }, { item = "copper_cash", chance = 60 }]
+insight = 7
+
+[[creature]]
+id = "innkeeper"
+name = "Teahouse Innkeeper"
+sprite = "tavern_innkeeper"
+description = "A genial tavern host wiping a porcelain bowl while listening to travelers' tales over spiced wine."
+glyph = "I"
+palette_index = 28
+max_hp = 28
+speed = 100
+damage = [2, 4]
+accuracy = 78
+sight_radius = 8
+faction = "villagers"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [26, 60]
+carry_capacity = 42.0
+realm = "mortal"
+inventory = [{ item = "meat_bun" }, { item = "aged_spirit_wine", chance = 55 }]
+insight = 4
+
+[[creature]]
+id = "physician"
+name = "Wandering Physician"
+sprite = "wandering_physician"
+description = "An azure-robed acupuncturist carrying silver meridian needles and celadon elixir phials."
+glyph = "H"
+palette_index = 30
+max_hp = 32
+speed = 104
+damage = [2, 5]
+accuracy = 82
+sight_radius = 9
+faction = "villagers"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [24, 68]
+carry_capacity = 40.0
+realm = "qi_condensation"
+method = "rustic_breathing"
+inventory = [{ item = "minor_healing_pill" }, { item = "meridian_mending_pill", chance = 60 }]
+insight = 10

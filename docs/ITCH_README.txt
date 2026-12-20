@@ -1,4 +1,4 @@
-XIANLU (仙路) — EARLY ALPHA (v0.5.12)
+XIANLU (仙路) — EARLY ALPHA (v0.5.20)
 =====================================
 
 Thank you for trying Xianlu — a systemic 2D cultivation & martial-world
@@ -13,9 +13,10 @@ QUICKSTART
    computers only — iPhone/iPad (iOS) blocks direct `.app` installs from
    the Files app (appearing as a white grid icon). Mobile play is currently
    supported on Android (`.apk`).
-2. Choose "Tutorials — 6-Chapter Academy" for guided hands-on lessons,
-   "New Journey — Character Creation" for a solo run, or "Found a Sect"
-   for Colony Focus Mode.
+2. Choose "Tutorials — 12-Chapter Academy" for guided hands-on lessons
+   (Beginner Ch. 1–6 & Advanced Masterclasses Ch. 7–12),
+   "New Journey — Character Creation" for the 5-stage Character & World Forge
+   Wizard, or "Found a Sect" for Colony Focus Mode.
 3. Press `?` / `F1` (or tap `Help` / `Search Dao Compendium`) anytime to
    search mechanics and controls.
 4. On Desktop: Left-click tiles to pathfind/interact, or Right-click any
@@ -45,7 +46,7 @@ please leave a comment on itch.io or join the Discord server
 (https://discord.gg/2wW9WBNRtT) — player feedback directly guides updates!
 
 Included docs:
-  * `CHANGELOG.md` — Recent update notes (`v0.5.12`)
+  * `CHANGELOG.md` — Recent update notes (`v0.5.20`)
   * `ROADMAP.md`   — Current features & freeform upcoming guidelines
   * `PLAYING.md`   — Controls, launch options & CLI tools
   * `MODDING.md`   — How to author `.toml` mods and sprites

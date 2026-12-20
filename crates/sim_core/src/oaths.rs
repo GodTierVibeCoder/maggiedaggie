@@ -377,10 +377,17 @@ pub fn check_romance_oath_violation(world: &mut World, actor: Entity, new_target
 }
 
 fn trigger_oath_backlash(world: &mut World, breaker: Entity, counterparty: Entity, oath_ids: &[u64], kind: OathKind) {
+    let b_sid = world.get::<StableId>(breaker).map(|s| s.0);
+    let c_sid = world.get::<StableId>(counterparty).map(|s| s.0);
     {
         let mut ledger = world.resource_mut::<OathLedger>();
         for o in &mut ledger.oaths {
-            if oath_ids.contains(&o.id) {
+            let reciprocal = b_sid.is_some()
+                && c_sid.is_some()
+                && Some(o.swearer) == c_sid
+                && Some(o.counterparty) == b_sid
+                && o.kind == kind;
+            if oath_ids.contains(&o.id) || reciprocal {
                 o.broken = true;
             }
         }
@@ -1106,8 +1113,13 @@ pub fn offer_incense(world: &mut World, actor: Entity, tablet: Entity) -> Result
         if let Ok(ent) = world.get_entity_mut(item_e) {
             ent.despawn();
         }
+        crate::skills::activate_tea_incense_buff(world, actor, 120);
+        crate::skills::grant_inspiration(world, actor, 120);
+        crate::skills::practice(world, actor, crate::skills::SkillId::ShrineFaith, 4);
         120
     } else if world.get_mut::<Wallet>(actor).is_some_and(|mut w| w.pay_copper_value(20)) {
+        crate::skills::grant_inspiration(world, actor, 80);
+        crate::skills::practice(world, actor, crate::skills::SkillId::ShrineFaith, 3);
         80
     } else {
         return Err("Carry Soul-Cleansing Incense or at least 20c worth of spirit offerings.".to_string());
@@ -1204,6 +1216,13 @@ pub fn offer_incense(world: &mut World, actor: Entity, tablet: Entity) -> Result
         format!("Fragrant smoke curls from {anc_name}'s Spirit Tablet ({}).", notes.join(", ")),
     );
     crate::skills::trigger_fortuitous_encounter(world, actor, crate::skills::FortuitousTrigger::TabletDream);
+    crate::persona_stats::grow_persona_stat(
+        world,
+        actor,
+        crate::persona_stats::PersonaAttr::Fortune,
+        1,
+        "offering incense at an Ancestral Spirit Tablet",
+    );
     Ok(())
 }
 

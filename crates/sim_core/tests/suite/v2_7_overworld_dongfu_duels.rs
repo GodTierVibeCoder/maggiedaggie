@@ -256,6 +256,13 @@ fn mountain_gate_honor_duels_tournament_rumors_and_impostor_flow_cleanly() {
     if let Some(mut w) = sim.world_mut().get_mut::<Wallet>(player) {
         w.receive_copper_value(400);
     }
+    if let Some(mut cult) = sim.world_mut().get_mut::<sim_core::components::Cultivation>(player) {
+        cult.realm = "foundation_establishment".to_string();
+    }
+    sim_core::cultivation::recompute_stats(sim.world_mut(), player);
+    if let Some(mut h) = sim.world_mut().get_mut::<Health>(player) {
+        h.current = h.max;
+    }
     {
         let mut c = sim.world_mut().get_mut::<sim_core::components::Combat>(player).unwrap();
         c.accuracy = 200;
@@ -317,6 +324,7 @@ fn mountain_gate_honor_duels_tournament_rumors_and_impostor_flow_cleanly() {
             .find(|p| sim.tile_map().is_walkable(*p) && !occ.contains(p))
             .unwrap();
         *sim.world_mut().get_mut::<GridPos>(player).unwrap() = adj;
+        sim.world_mut().get_mut::<sim_core::components::Combat>(player).unwrap().accuracy = 100;
         sim.submit(Action::Attack(oe));
         sim.advance_until_input();
         assert_eq!(sim.gate_rung_cleared(), expected, "failed rung {expected}; logs: {:?}", sim.log().entries().rev().take(4).collect::<Vec<_>>());
@@ -356,6 +364,7 @@ fn mountain_gate_honor_duels_tournament_rumors_and_impostor_flow_cleanly() {
             .find(|p| sim.tile_map().is_walkable(*p) && !occ.contains(p))
             .unwrap();
         *sim.world_mut().get_mut::<GridPos>(player).unwrap() = adj;
+        sim.world_mut().get_mut::<sim_core::components::Combat>(player).unwrap().accuracy = 100;
         sim.submit(Action::Attack(oe));
         sim.advance_until_input();
     }

@@ -11,388 +11,13 @@ use crate::items;
 use crate::rng::{SimRng, WorldSeed, splitmix64, streams};
 use crate::systems::*;
 use bevy_ecs::prelude::*;
-use std::collections::VecDeque;
-use std::fmt;
 
-/// Upper bound on actor turns processed by one [`Simulation::advance`] call.
-pub const MAX_TURNS_PER_ADVANCE: u32 = 10_000;
 
-/// Optional protagonist customisation applied deterministically right after spawn.
-#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-pub struct CharacterSpec {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sex: Option<Sex>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub age: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub spirit_root: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub traits: Vec<String>,
-    /// `None` keeps default roll; `Some("")` or `Some("none")` forces no physique; `Some(id)` grants `id`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub physique: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub portrait_seed: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub species: Option<crate::species::PlayableSpecies>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scenario: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub portrait_override: Option<crate::portrait::PortraitOverride>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub persona_override: Option<crate::persona_stats::PersonaOverride>,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub unbound_sandbox: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tutorial: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tutorial_chapter: Option<u8>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tutorial_safe_practice: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub clan_name: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub custom_family: Vec<CustomFamilyMemberSpec>,
-}
+pub mod spec;
+pub mod views;
 
-/// Kinship or sect tie for a custom starting family member.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-pub enum CustomFamilyRelation {
-    Parent,
-    Sibling,
-    #[default]
-    SwornSibling,
-    Spouse,
-    Child,
-    Master,
-    Disciple,
-    Rival,
-}
-
-impl CustomFamilyRelation {
-    pub fn from_id(s: &str) -> Self {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "parent" => Self::Parent,
-            "sibling" => Self::Sibling,
-            "sworn_sibling" | "sworn" => Self::SwornSibling,
-            "spouse" => Self::Spouse,
-            "child" => Self::Child,
-            "master" => Self::Master,
-            "disciple" => Self::Disciple,
-            "rival" => Self::Rival,
-            _ => Self::SwornSibling,
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Parent => "Parent",
-            Self::Sibling => "Sibling",
-            Self::SwornSibling => "Sworn Sibling",
-            Self::Spouse => "Spouse",
-            Self::Child => "Child",
-            Self::Master => "Master",
-            Self::Disciple => "Disciple",
-            Self::Rival => "Rival",
-        }
-    }
-}
-
-/// Where a custom starting family member starts in the generated world.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-pub enum FamilyStartPlacement {
-    #[default]
-    TravelCompanion,
-    HomeSettlement,
-    DistantSect,
-    AncestralTablet,
-}
-
-impl FamilyStartPlacement {
-    pub fn from_id(s: &str) -> Self {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "travel_companion" | "companion" => Self::TravelCompanion,
-            "home_settlement" | "home" => Self::HomeSettlement,
-            "distant_sect" | "distant" => Self::DistantSect,
-            "ancestral_tablet" | "tablet" => Self::AncestralTablet,
-            _ => Self::TravelCompanion,
-        }
-    }
-}
-
-/// One player-designed starting relative, companion, rival, or ancestor tablet.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub struct CustomFamilyMemberSpec {
-    pub name: String,
-    pub sex: Sex,
-    pub age: u32,
-    pub relation: CustomFamilyRelation,
-    pub spirit_root: Option<String>,
-    pub obsessive: bool,
-    pub placement: FamilyStartPlacement,
-}
-
-impl Default for CustomFamilyMemberSpec {
-    fn default() -> Self {
-        Self {
-            name: String::new(),
-            sex: Sex::Female,
-            age: 20,
-            relation: CustomFamilyRelation::SwornSibling,
-            spirit_root: None,
-            obsessive: false,
-            placement: FamilyStartPlacement::TravelCompanion,
-        }
-    }
-}
-
-fn is_false(b: &bool) -> bool {
-    !*b
-}
-
-/// Curated starting origin selectable during character creation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BackgroundPreset {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub description: &'static str,
-    pub replace_weapon: Option<&'static str>,
-    pub equip_armor: &'static [&'static str],
-    pub items: &'static [&'static str],
-    pub method: Option<&'static str>,
-}
-
-const BACKGROUNDS: [BackgroundPreset; 10] = [
-    BackgroundPreset {
-        id: "river_wanderer",
-        name: "River Wanderer",
-        description: "A humble mortal setting out with a rusted jian, copper cash, and a warm meat bun.",
-        replace_weapon: None,
-        equip_armor: &[],
-        items: &["copper_cash", "meat_bun"],
-        method: None,
-    },
-    BackgroundPreset {
-        id: "fallen_clan",
-        name: "Fallen Clan Scion",
-        description: "Carries a family spirit-iron jian, the Weeping Jade Sutra, and a treasured spirit stone.",
-        replace_weapon: Some("spirit_iron_jian"),
-        equip_armor: &[],
-        items: &["weeping_jade_sutra", "spirit_stone"],
-        method: None,
-    },
-    BackgroundPreset {
-        id: "herbalist_disciple",
-        name: "Valley Apothecary",
-        description: "Wears a padded robe and packs healing pills, qi pills, meridian balm, and Breath of Renewal.",
-        replace_weapon: None,
-        equip_armor: &["padded_robe"],
-        items: &["minor_healing_pill", "qi_gathering_pill", "meridian_mending_pill", "renewal_scroll"],
-        method: None,
-    },
-    BackgroundPreset {
-        id: "rogue_swordsman",
-        name: "Sword-Sect Dropout",
-        description: "Wears a bamboo hat and carries scrolls of Sword Qi and Cloud Step plus a whetstone.",
-        replace_weapon: None,
-        equip_armor: &["bamboo_hat"],
-        items: &["sword_qi_scroll", "cloud_step_scroll", "whetstone"],
-        method: None,
-    },
-    BackgroundPreset {
-        id: "blood_cult_escapee",
-        name: "Demonic Cult Escapee",
-        description: "Trained in the forbidden Blood Furnace Art; carries flying needles and a heaven-opening pill.",
-        replace_weapon: None,
-        equip_armor: &[],
-        items: &["blood_furnace_manual", "flying_needle", "heaven_opening_pill"],
-        method: Some("blood_furnace_art"),
-    },
-    BackgroundPreset {
-        id: "sect_founder_heir",
-        name: "Wandering Banner-Bearer",
-        description: "Prepares for sect building with a padded robe, spirit stones, copper cash, and healing pills.",
-        replace_weapon: None,
-        equip_armor: &["padded_robe"],
-        items: &["spirit_stone", "spirit_stone", "copper_cash", "minor_healing_pill"],
-        method: None,
-    },
-    BackgroundPreset {
-        id: "master_artisan",
-        name: "Feng Shui Joiner",
-        description: "Seasoned town carpenter carrying seasoned planks, cut stone, forged ingots, and a workshop ticket.",
-        replace_weapon: None,
-        equip_armor: &["padded_robe"],
-        items: &["timber_plank", "cut_stone_block", "metal_ingot", "town_furniture_ticket"],
-        method: None,
-    },
-    BackgroundPreset {
-        id: "court_scholar",
-        name: "Disgraced Hanlin Scholar",
-        description: "Carries a carved guqin, silk veil, ink slips, and soul-cleansing incense from capital courts.",
-        replace_weapon: None,
-        equip_armor: &["silk_face_veil"],
-        items: &["jade_guqin_zither", "blank_jade_slip", "soul_cleansing_incense", "copper_cash"],
-        method: None,
-    },
-    BackgroundPreset {
-        id: "canal_smuggler",
-        name: "Night-Ferry Smuggler",
-        description: "Crosses guarded rivers by skiff with a notched dao, spirit wine, and throwing stones.",
-        replace_weapon: Some("notched_dao"),
-        equip_armor: &["bamboo_hat"],
-        items: &["folding_spirit_skiff", "aged_spirit_wine", "throwing_stone", "copper_cash"],
-        method: None,
-    },
-    BackgroundPreset {
-        id: "tomb_delver",
-        name: "Grave-Ward Seeker",
-        description: "Dares trapped basements with defensive ward flags, whetstones, and bone-knitting salve.",
-        replace_weapon: None,
-        equip_armor: &[],
-        items: &["ward_array_flag", "bone_knitting_salve", "whetstone", "minor_healing_pill"],
-        method: None,
-    },
-];
-
-/// Built-in protagonist backgrounds available in character creation.
-pub fn character_backgrounds() -> &'static [BackgroundPreset] {
-    &BACKGROUNDS
-}
-
-/// World-generation settings.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct WorldConfig {
-    pub seed: u64,
-    /// Force a biome by id; `None` picks one using biome `spawn_weight`s.
-    pub biome: Option<String>,
-    /// Creature id of the protagonist body.
-    pub protagonist: String,
-    /// Start directly in Sect Mode (`CommanderCursor` + `SettlementJobBoard` + `ColonistAi`).
-    #[serde(default)]
-    pub sect_mode: bool,
-    /// Optional protagonist customisation applied deterministically after spawning.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub character: Option<CharacterSpec>,
-    /// Continental overworld dimensions preset (`Compact` 80x50, `Continental` 220x140 default, `Grand` 300x180).
-    #[serde(default)]
-    pub continent_size: crate::worldgen::ContinentSize,
-    /// Pre-game historical years to simulate cleanly (`150` / `400` / `1000`, or Weaver pause year).
-    #[serde(default = "default_history_years")]
-    pub history_years: u32,
-}
-
-fn default_history_years() -> u32 {
-    400
-}
-
-impl Default for WorldConfig {
-    fn default() -> Self {
-        Self {
-            seed: 0,
-            biome: None,
-            protagonist: "wanderer".to_string(),
-            sect_mode: false,
-            character: None,
-            continent_size: crate::worldgen::ContinentSize::Continental,
-            history_years: 400,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SimError {
-    UnknownBiome(String),
-    UnknownCreature(String),
-    UnknownItem(String),
-    NoBiomes,
-}
-
-impl fmt::Display for SimError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            SimError::UnknownBiome(id) => write!(f, "unknown biome `{id}`"),
-            SimError::UnknownCreature(id) => write!(f, "unknown creature `{id}`"),
-            SimError::UnknownItem(id) => write!(f, "unknown item `{id}`"),
-            SimError::NoBiomes => write!(f, "no biomes are loaded"),
-        }
-    }
-}
-
-impl std::error::Error for SimError {}
-
-/// Why [`Simulation::advance`] returned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AdvanceOutcome {
-    /// A `DirectPlayerControl` entity is ready and the command queue is empty.
-    AwaitingInput,
-    /// Player took 1 step of an active auto-explore / auto-travel / meditation session; call `step_auto_once()`.
-    AutoStepping,
-    /// Every player-controlled entity is dead.
-    PlayerDead,
-    /// No living actors exist.
-    NoActors,
-    /// Hit [`MAX_TURNS_PER_ADVANCE`] while nobody is player-controlled (spectating): the world
-    /// ran a full budget of turns and will never wait for input on its own.
-    NoController,
-    /// Hit [`MAX_TURNS_PER_ADVANCE`]; call again to keep simulating.
-    BudgetExhausted,
-}
-
-/// Id of the biome the active chunk belongs to.
-#[derive(Resource, Debug, Clone, PartialEq, Eq)]
-pub struct ActiveBiome(pub String);
-
-/// Generated name of the active zone (e.g. "Hall of Shattered Jade").
-#[derive(Resource, Debug, Clone, PartialEq, Eq)]
-pub struct ZoneName(pub String);
-
-/// Commands queued by the human for whichever `DirectPlayerControl` entity acts next.
-#[derive(Resource, Debug, Default)]
-pub struct PlayerCommands(pub VecDeque<Action>);
-
-#[derive(Resource, Debug, Default)]
-pub(crate) struct NextStableId(pub(crate) u64);
-
-/// Read-only view of an entity for renderers and UIs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EntityView {
-    pub entity: Entity,
-    pub id: StableId,
-    pub pos: GridPos,
-    pub name: String,
-    pub glyph: char,
-    pub palette_index: u8,
-    pub sprite: Option<String>,
-    /// Content id of the creature/item definition (default sprite key).
-    pub kind: Option<String>,
-    pub health: Option<(i32, i32)>,
-    pub is_player: bool,
-    pub is_creature: bool,
-    /// Hostile relative to the first player-controlled entity's faction.
-    pub hostile: bool,
-    pub dead: bool,
-    /// Currently visible to the player's side (always true when nobody is player-controlled).
-    pub visible: bool,
-    /// Optional sprite modifier tags (from active deviations / conditions) for overlay/tint hooks.
-    pub sprite_tags: Vec<String>,
-}
-
-/// Overlay cue on the map: elemental surfaces, tribulation bolts, or Overworld landmarks/banners.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OverlayCellView {
-    pub pos: GridPos,
-    pub glyph: char,
-    pub palette_index: u8,
-    pub label: String,
-    pub sprite: Option<String>,
-    pub banner: Option<String>,
-}
+pub use spec::*;
+pub use views::*;
 
 pub struct Simulation {
     pub(crate) world: World,
@@ -449,13 +74,15 @@ impl Simulation {
         if config.character.is_some() && biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
             crate::mapgen::carve_surface_edge_trails(&mut layout.map);
         }
-        let mut sim = Self::with_map_config(
+        let mut sim = Self::with_map_config_full(
             content,
             config.seed,
             &biome.id,
             layout.map.clone(),
             config.continent_size,
             config.history_years,
+            config.density,
+            &config.custom_sects,
         )?;
         sim.world.resource_mut::<crate::world_sim::WorldState>().overland_active = true;
         crate::nemesis::seed_board(&mut sim.world);
@@ -488,7 +115,7 @@ impl Simulation {
         crate::scenarios::apply_scenario_setup(&mut sim, config.character.as_ref());
         if let Some(spec) = &config.character {
             sim.apply_custom_family(spec);
-            if let Some(ch) = spec.tutorial_chapter.filter(|c| (1..=6).contains(c)) {
+            if let Some(ch) = spec.tutorial_chapter.filter(|c| (1..=12).contains(c)) {
                 crate::tutorial::setup_tutorial_chapter(&mut sim, ch, spec.tutorial_safe_practice.unwrap_or(true));
             } else if let Some(sp) = spec.tutorial_safe_practice {
                 sim.world_mut().resource_mut::<crate::tutorial::TutorialState>().safe_practice = sp;
@@ -523,6 +150,29 @@ impl Simulation {
         map: TileMap,
         continent_size: crate::worldgen::ContinentSize,
         history_years: u32,
+    ) -> Result<Self, SimError> {
+        Self::with_map_config_full(
+            content,
+            seed,
+            biome_id,
+            map,
+            continent_size,
+            history_years,
+            crate::worldgen::WorldGenDensity::default(),
+            &[],
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn with_map_config_full(
+        content: ContentRegistry,
+        seed: u64,
+        biome_id: &str,
+        map: TileMap,
+        continent_size: crate::worldgen::ContinentSize,
+        history_years: u32,
+        density: crate::worldgen::WorldGenDensity,
+        custom_sects: &[crate::world_history::CustomSectSpec],
     ) -> Result<Self, SimError> {
         if !content.biomes.contains_key(biome_id) {
             return Err(SimError::UnknownBiome(biome_id.to_string()));
@@ -574,13 +224,15 @@ impl Simulation {
         world.insert_resource(crate::ecology_phenomena::EcologyPhenomenaState::default());
         world.insert_resource(crate::diyu_celestial::CelestialDiyuState::default());
         world.insert_resource(crate::immortal::ImmortalState::default());
-        let world_state = crate::world_sim::WorldState::seeded_full(
+        let world_state = crate::world_sim::WorldState::seeded_full_configured(
             seed,
             biome_id,
             &world.resource::<ZoneName>().0,
             world.resource::<ContentRegistry>(),
             continent_size,
             history_years,
+            density,
+            custom_sects,
         );
         world.insert_resource(world_state);
         world.insert_resource(crate::knowledge::NpcKnowledge::default());
@@ -697,7 +349,7 @@ impl Simulation {
         }
 
         if let Some(root_id) = &spec.spirit_root
-            && let Some(root_id_owned) = self.content().spirit_roots.get(root_id).filter(|r| r.progress_percent > 0).map(|r| r.id.clone())
+            && let Some(root_id_owned) = self.content().spirit_roots.get(root_id).map(|r| r.id.clone())
         {
             self.world.entity_mut(player).insert(SpiritRoot(root_id_owned));
         }
@@ -1001,8 +653,64 @@ impl Simulation {
                             },
                         );
                     }
+                    let target_realm = match m.tier {
+                        FamilyMemberTier::QiCondensation => Some("qi_condensation"),
+                        FamilyMemberTier::Foundation => Some("foundation_establishment"),
+                        FamilyMemberTier::GoldenCore => Some("core_formation"),
+                        _ => None,
+                    };
+                    if let Some(rid) = target_realm
+                        && self.content().realms.contains_key(rid)
+                    {
+                        if let Some(mut c) = self.world.get_mut::<Cultivation>(npc) {
+                            c.realm = rid.to_string();
+                            c.stage = 1;
+                        } else {
+                            self.world.entity_mut(npc).insert(Cultivation {
+                                realm: rid.to_string(),
+                                stage: 1,
+                                progress: 0,
+                                method: None,
+                                breakthrough_aid: 0,
+                                heart_demon: 0,
+                                karma: 0,
+                                golden_core_grade: None,
+                                pill_repeats: std::collections::BTreeMap::new(),
+                                last_spar_day: 0,
+                                last_train_day: 0,
+                            });
+                        }
+                    }
+                    if m.tier == FamilyMemberTier::Poisoned {
+                        let mer_kind = self.content().rules.meridian_kind.clone();
+                        let mut clogged = 0usize;
+                        if let Some(mut b) = self.world.get_mut::<Body>(npc) {
+                            for p in &mut b.parts {
+                                if clogged >= 2 {
+                                    break;
+                                }
+                                if p.kind == mer_kind {
+                                    p.condition = PartCondition::Blocked;
+                                    clogged += 1;
+                                }
+                            }
+                        }
+                    }
                     cultivation::recompute_stats(&mut self.world, npc);
-                    self.apply_custom_family_bond(player_sid, rel_sid, m.relation);
+                    if m.tier == FamilyMemberTier::Poisoned
+                        && let Some(mut h) = self.world.get_mut::<Health>(npc)
+                    {
+                        h.current = (h.max * 35 / 100).max(1);
+                    } else if let Some(mut h) = self.world.get_mut::<Health>(npc) {
+                        h.current = h.max;
+                    }
+                    if m.tier == FamilyMemberTier::BloodRival {
+                        self.bond(player_sid, rel_sid, crate::social::Bond::Rival);
+                        self.remember(player_sid, rel_sid, "bitter blood-feud claim", -65, false);
+                        self.remember(rel_sid, player_sid, "bitter blood-feud claim", -65, false);
+                    } else {
+                        self.apply_custom_family_bond(player_sid, rel_sid, m.relation);
+                    }
                 }
             }
         }
@@ -1116,7 +824,11 @@ impl Simulation {
                 final_physique.as_deref(),
                 crate::species::PlayableSpecies::Human,
             );
+            let has_arrogant = traits.iter().any(|t| matches!(t.as_str(), "proud" | "cruel" | "vengeful"));
             e.insert((persona, PersonalityTraits(traits), RomancePref::default(), pstats));
+            if has_arrogant && !player_controlled {
+                e.insert(AuraStance::Unleashed);
+            }
             if !player_controlled && def.ai == AiKind::Neutral {
                 let mut purse = Wallet::default();
                 match def.id.as_str() {
@@ -1221,6 +933,22 @@ impl Simulation {
                 }
             }
         }
+        let existing_stance = self.world.get::<AuraStance>(creature).copied();
+        let default_stance = if player_controlled
+            || def.ai == AiKind::Hostile
+            || matches!(def.id.as_str(), "censorate_inquisitor" | "heavenly_enforcer")
+        {
+            AuraStance::Unleashed
+        } else if matches!(
+            def.id.as_str(),
+            "masked_elder_assassin" | "masked_cutthroat" | "shadow_broker" | "sealed_ancient_cultivator"
+        ) {
+            AuraStance::Concealed
+        } else {
+            existing_stance.unwrap_or(AuraStance::Restrained)
+        };
+        self.world.entity_mut(creature).insert(default_stance);
+
         cultivation::recompute_stats(&mut self.world, creature);
         crate::skills::seed_npc_skills_and_signature(&mut self.world, creature, creature_id);
         Ok(creature)
@@ -1702,559 +1430,4 @@ impl Simulation {
         any
     }
 
-    // -----------------------------------------------------------------------
-    // Views
-    // -----------------------------------------------------------------------
-
-    /// All positioned entities, items first then creatures, each ordered by stable id.
-    pub fn entity_views(&mut self) -> Vec<EntityView> {
-        let cursor_e = self.commander_cursor();
-        let player_faction = self.player().and_then(|p| self.world.get::<Faction>(p).cloned());
-        let mut query = self.world.query::<(
-            Entity,
-            &StableId,
-            &GridPos,
-            &DisplayName,
-            &Appearance,
-            Option<&Health>,
-            Option<&Faction>,
-            (Has<DirectPlayerControl>, Has<CreatureKind>, Has<Dead>, Has<HostileAi>),
-            (Option<&CreatureKind>, Option<&ItemKind>),
-            (Option<&Mutations>, Option<&InnatePhysiques>, Has<CorpsePuppet>),
-            (Option<&Portrait>, Option<&Body>, Option<&crate::persona_stats::PersonaStats>, Option<&Cultivation>),
-            (Option<&PlacedFurniture>, Option<&HarvestableNode>, Option<&ItemInstance>),
-        )>();
-        let reg = self.world.resource::<ContentRegistry>();
-        let vision = self.world.resource::<PlayerVision>();
-        let mut views: Vec<EntityView> = query
-            .iter(&self.world)
-            .filter(|(.., (pf_opt, _, _))| !pf_opt.is_some_and(|pf| pf.concealed))
-            .map(
-                |(entity, id, pos, name, look, health, faction, (is_player, is_creature, dead, hostile_ai), (ckind, ikind), (mutations, physiques, is_puppet), (portrait_opt, body_opt, pstats_opt, cult_opt), (pf_opt, hn_opt, inst_opt))| {
-                    let mut sprite_tags: Vec<String> = mutations
-                        .map(|m| {
-                            m.0.iter()
-                                .filter_map(|id| reg.mutations.get(id).and_then(|d| d.sprite_tag.clone()))
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    if let Some(pf) = pf_opt {
-                        sprite_tags.extend(crate::furniture::sprite_tags_for_furniture(reg, pf));
-                    }
-                    if let Some(hn) = hn_opt {
-                        sprite_tags.extend(crate::furniture::sprite_tags_for_harvest_node(reg, hn));
-                    }
-                    if let Some(k) = ikind {
-                        sprite_tags.extend(crate::furniture::sprite_tags_for_material_item(reg, inst_opt, &k.0));
-                    }
-                    if let Some(phys) = physiques {
-                        sprite_tags.extend(
-                            phys.0.iter().filter_map(|id| reg.physiques.get(id).and_then(|d| d.sprite_tag.clone())),
-                        );
-                    }
-                    if is_puppet {
-                        sprite_tags.push("withered_tint".to_string());
-                        sprite_tags.push("eye_tint".to_string());
-                    }
-                    if is_creature && !dead {
-                        let ck = ckind.map(|k| k.0.as_str());
-                        let is_humanoid = matches!(
-                            ck,
-                            Some(
-                                "wanderer"
-                                    | "bandit"
-                                    | "jackal_bandit"
-                                    | "merchant"
-                                    | "village_elder"
-                                    | "jade_scholar"
-                                    | "pill_peddler"
-                                    | "shadow_broker"
-                                    | "sect_elder"
-                                    | "sect_disciple"
-                                    | "palace_guard"
-                                    | "corrupt_censor"
-                                    | "villager"
-                                    | "herbalist"
-                                    | "blacksmith"
-                                    | "imperial_guard"
-                                    | "jianghu_impostor"
-                            )
-                        ) || is_player;
-                        let nonhuman_skin = matches!(
-                            ck,
-                            Some(
-                                "player_jiangshi"
-                                    | "moss_jiangshi"
-                                    | "player_plant_spirit"
-                                    | "player_automaton"
-                                    | "bronze_puppet"
-                                    | "player_sword_spirit"
-                                    | "player_heart_demon"
-                                    | "natal_soul_avatar"
-                            )
-                        );
-                        if let Some(p) = portrait_opt {
-                            sprite_tags.push(format!("cloth_ramp_{}", p.cloth % 7));
-                            if is_humanoid && !nonhuman_skin {
-                                sprite_tags.push(format!("skin_ramp_{}", p.skin % 7));
-                            }
-                        }
-                        if is_humanoid
-                            && let Some(body) = body_opt
-                        {
-                                for part in &body.parts {
-                                    if part.condition == PartCondition::Severed {
-                                        if part.kind == "hand" {
-                                            sprite_tags.push("severed_arm".to_string());
-                                        }
-                                        continue;
-                                    }
-                                    if let Some(eq) = part.equipped
-                                        && let Ok(ik) = self.world.get::<ItemKind>(eq).ok_or(())
-                                    {
-                                        match ik.0.as_str() {
-                                            "silk_face_veil" => sprite_tags.push("mask_veil".to_string()),
-                                            "porcelain_fox_mask" => sprite_tags.push("mask_fox".to_string()),
-                                            "bamboo_hat" => sprite_tags.push("hat_bamboo".to_string()),
-                                            k if k.contains("jian") || k.contains("sword") => {
-                                                sprite_tags.push("wep_sword".to_string());
-                                            }
-                                            k if k.contains("dao") || k.contains("sabre") => {
-                                                sprite_tags.push("wep_sabre".to_string());
-                                            }
-                                            k if k.contains("spear") || k.contains("halberd") || k.contains("staff") => {
-                                                sprite_tags.push("wep_spear".to_string());
-                                            }
-                                            _ => {}
-                                        }
-                                    }
-                                }
-                            }
-                        if let Some(c) = cult_opt {
-                            let ord = reg.realms.get(&c.realm).map_or(0, |r| r.order);
-                            if ord >= 11 {
-                                sprite_tags.push("aura_immortal".to_string());
-                            } else if ord >= 4 {
-                                sprite_tags.push("aura_golden".to_string());
-                            }
-                            if c.heart_demon >= 40 {
-                                sprite_tags.push("aura_demonic".to_string());
-                            }
-                        }
-                        if pstats_opt.is_some_and(|s| s.sanity <= 35) {
-                            sprite_tags.push("aura_mad".to_string());
-                        }
-                    }
-                    EntityView {
-                        entity,
-                        id: *id,
-                        pos: *pos,
-                        name: name.0.clone(),
-                        glyph: look.glyph,
-                        palette_index: look.palette_index,
-                        sprite: look.sprite.clone(),
-                        kind: ckind.map(|k| k.0.clone()).or_else(|| ikind.map(|k| k.0.clone())),
-                        health: health.map(|h| (h.current, h.max)),
-                        is_player: is_player || cursor_e == Some(entity),
-                        is_creature,
-                        hostile: match (faction, &player_faction) {
-                            (Some(f), Some(pf)) => is_creature && !dead && !is_player && hostile_ai && f != pf,
-                            _ => false,
-                        },
-                        dead,
-                        visible: vision.is_visible(*pos),
-                        sprite_tags,
-                    }
-                },
-            )
-            .collect();
-        views.sort_by_key(|v| (if v.dead { 0u8 } else if v.is_creature { 2 } else { 1 }, v.id));
-        views
-    }
-
-    /// Map overlays for visible/explored surfaces and telegraphed Heavenly Tribulation bolts.
-    pub fn overlay_views(&self) -> Vec<OverlayCellView> {
-        let vision = self.player_vision();
-        let mut out = Vec::new();
-        for (&pos, cell) in &self.world.resource::<crate::surfaces::SurfaceMap>().0 {
-            if vision.is_visible(pos)
-                || (vision.is_explored(pos)
-                    && matches!(cell.kind, crate::surfaces::SurfaceKind::SpiritSpring | crate::surfaces::SurfaceKind::SpiritVein))
-            {
-                out.push(OverlayCellView {
-                    pos,
-                    glyph: cell.kind.glyph(),
-                    palette_index: cell.kind.palette_index(),
-                    label: cell.kind.label().to_string(),
-                    sprite: None,
-                    banner: None,
-                });
-            }
-        }
-        if let Some(active) = &self.world.resource::<cultivation::TribulationState>().active {
-            for &pos in &active.strikes {
-                if vision.is_visible(pos) {
-                    out.push(OverlayCellView {
-                        pos,
-                        glyph: '!',
-                        palette_index: 29,
-                        label: "impending tribulation lightning".to_string(),
-                        sprite: None,
-                        banner: None,
-                    });
-                }
-            }
-        }
-        for (&pos, kind) in &self.world.resource::<crate::sect::SettlementJobBoard>().facilities {
-            if vision.is_explored(pos) {
-                out.push(OverlayCellView {
-                    pos,
-                    glyph: kind.glyph(),
-                    palette_index: kind.palette_index(),
-                    label: kind.label().to_string(),
-                    sprite: None,
-                    banner: None,
-                });
-            }
-        }
-        if self.in_overworld_map() {
-            let is_imm = self.immortal_state().current_world != "mortal_jianghu";
-            let mut site_coords = std::collections::BTreeSet::new();
-            for s in &self.world_state().sites {
-                if s.discovered {
-                    let pos = GridPos::new(s.x, s.y);
-                    site_coords.insert((s.x, s.y));
-                    if vision.is_explored(pos) {
-                        let sprite_key = match s.procedural_tag.as_deref() {
-                            Some("herb_valley") => "ow_herb_valley",
-                            Some("dragon_vein") => "ow_dragon_vein",
-                            Some("ancient_tomb") => "ow_ancient_tomb",
-                            Some("qiyu_stele") => "ow_qiyu_stele",
-                            Some("sealed_ruin") => "ow_sealed_ruin",
-                            _ => match s.kind {
-                                crate::world_sim::SiteKind::Sect if is_imm => "ow_immortal_palace",
-                                crate::world_sim::SiteKind::Village => "ow_village",
-                                crate::world_sim::SiteKind::MarketTown => "ow_market_town",
-                                crate::world_sim::SiteKind::ImperialCapital => "ow_immortal_palace",
-                                crate::world_sim::SiteKind::Sect => "ow_sect_gate",
-                                crate::world_sim::SiteKind::BanditFortress => "ow_bandit_stronghold",
-                                crate::world_sim::SiteKind::SecretRealm | crate::world_sim::SiteKind::Wilds => {
-                                    "ow_secret_realm"
-                                }
-                            },
-                        };
-                        out.push(OverlayCellView {
-                            pos,
-                            glyph: s.kind.symbol(),
-                            palette_index: 29,
-                            label: s.name.clone(),
-                            sprite: Some(sprite_key.to_string()),
-                            banner: Some(s.name.clone()),
-                        });
-                    }
-                }
-            }
-            for &(ox, oy, cnt) in &self.world_state().dongfu_parcels {
-                if cnt > 0 && !site_coords.contains(&(ox, oy)) {
-                    let pos = GridPos::new(ox, oy);
-                    if vision.is_explored(pos) {
-                        out.push(OverlayCellView {
-                            pos,
-                            glyph: 'D',
-                            palette_index: 30,
-                            label: "Cultivator Dongfu Estate".to_string(),
-                            sprite: Some("ow_dongfu_estate".to_string()),
-                            banner: Some("Dongfu Abode".to_string()),
-                        });
-                    }
-                }
-            }
-        } else if self.current_floor() == 0 && self.world_state().overland_active && !self.world_state().sites.is_empty() {
-            let (w, h) = (self.tile_map().width(), self.tile_map().height());
-            for (x, y, glyph) in [(w / 2, 0, '^'), (w / 2, h - 1, 'v'), (0, h / 2, '<'), (w - 1, h / 2, '>')] {
-                let pos = GridPos::new(x, y);
-                if vision.is_explored(pos)
-                    && let Some((_, _, dir_word, dest)) = self.border_overland_exit(pos)
-                {
-                    out.push(OverlayCellView {
-                        pos,
-                        glyph,
-                        palette_index: 29,
-                        label: format!("overland road {dir_word} to {dest}"),
-                        sprite: None,
-                        banner: None,
-                    });
-                }
-            }
-        }
-        out
-    }
-
-    /// Concise one-line hover summary for a map tile (O(tile) without cloning the whole world).
-    pub fn hover_tile_summary(&mut self, pos: GridPos) -> String {
-        if !self.tile_map().in_bounds(pos) || !self.is_explored(pos) {
-            return String::new();
-        }
-        let mut parts: Vec<String> = Vec::new();
-        if self.in_overworld_map() {
-            let ws = self.world_state();
-            if !ws.grid.is_empty() {
-                parts.push(ws.grid.get(pos.x, pos.y).label().to_string());
-            }
-            if let Some(s) = ws.site_at(pos.x, pos.y).filter(|s| s.discovered) {
-                parts.push(format!("{} ({}) — press > to enter", s.name, s.kind.label()));
-            }
-        }
-        if self.is_visible(pos) {
-            let cursor_e = self.commander_cursor();
-            let player_faction = self.player().and_then(|p| self.world.get::<Faction>(p).cloned());
-            let mut q = self.world.query::<(
-                Entity,
-                &StableId,
-                &GridPos,
-                &DisplayName,
-                Option<&Health>,
-                Option<&Faction>,
-                Has<DirectPlayerControl>,
-                Has<CreatureKind>,
-                Has<Dead>,
-                Has<HostileAi>,
-            )>();
-            let mut rows: Vec<(bool, StableId, String)> = q
-                .iter(&self.world)
-                .filter(|(_, _, p, ..)| **p == pos)
-                .map(|(e, sid, _, dn, hp, fac, is_p, is_creature, dead, hostile_ai)| {
-                    let is_player = is_p || cursor_e == Some(e);
-                    let summary = if is_creature {
-                        if dead {
-                            format!("{} (corpse)", dn.0)
-                        } else if let Some(h) = hp {
-                            let hostile = match (fac, &player_faction) {
-                                (Some(f), Some(pf)) => !is_p && hostile_ai && f != pf,
-                                _ => false,
-                            };
-                            let tag = if is_player {
-                                " [You]"
-                            } else if self.world.get::<CagedCaptive>(e).is_some() {
-                                " [Captive]"
-                            } else if self.world.get::<CorpsePuppet>(e).is_some() {
-                                " [Corpse Puppet]"
-                            } else if hostile {
-                                " [Hostile]"
-                            } else {
-                                ""
-                            };
-                            let shown = self
-                                .world
-                                .get::<crate::nemesis::NemesisMark>(e)
-                                .and_then(|m| self.world.resource::<crate::nemesis::NemesisBoard>().get(m.0))
-                                .map_or_else(|| dn.0.clone(), |r| format!("{} [Nemesis Lv {}]", r.title(), r.level));
-                            format!("{shown}{tag} HP {}/{}", h.current, h.max)
-                        } else {
-                            dn.0.clone()
-                        }
-                    } else {
-                        dn.0.clone()
-                    };
-                    (is_creature, *sid, summary)
-                })
-                .collect();
-            rows.sort_by_key(|(is_creature, sid, _)| (*is_creature, *sid));
-            let mut item_names: Vec<String> = Vec::new();
-            for (is_creature, _, summary) in rows {
-                if is_creature {
-                    parts.push(summary);
-                } else {
-                    item_names.push(summary);
-                }
-            }
-            if let Some(first) = item_names.first() {
-                if item_names.len() == 1 {
-                    parts.push(format!("Item: {first}"));
-                } else {
-                    parts.push(format!("Items: {first} (+{} more)", item_names.len() - 1));
-                }
-            }
-        }
-        if let Some(cell) = self.world.resource::<crate::surfaces::SurfaceMap>().get(pos)
-            && (self.is_visible(pos)
-                || matches!(cell.kind, crate::surfaces::SurfaceKind::SpiritSpring | crate::surfaces::SurfaceKind::SpiritVein))
-        {
-            parts.push(cell.kind.label().to_string());
-        }
-        if self.is_visible(pos)
-            && self
-                .world
-                .resource::<cultivation::TribulationState>()
-                .active
-                .as_ref()
-                .is_some_and(|a| a.strikes.contains(&pos))
-        {
-            parts.push("impending tribulation lightning".to_string());
-        }
-        if let Some(kind) = self.world.resource::<crate::sect::SettlementJobBoard>().facilities.get(&pos) {
-            parts.push(kind.label().to_string());
-        }
-        match self.tile_map().get(pos) {
-            crate::grid::Tile::StairsDown => parts.push("Stairs down (>)".to_string()),
-            crate::grid::Tile::StairsUp => parts.push("Stairs up (<)".to_string()),
-            _ => {}
-        }
-        if let Some((_, _, dir_word, dest)) = self.border_overland_exit(pos) {
-            parts.push(format!("Overland road {dir_word} -> {dest}"));
-        }
-        if parts.is_empty() {
-            String::new()
-        } else {
-        format!("Hover ({},{}): {}", pos.x, pos.y, parts.join(" · "))
-        }
-    }
-
-    /// Ancestral Spirit Tablet located at or adjacent to `pos` (`entity, name, realm, incense_turns`).
-    pub fn nearby_spirit_tablet(&mut self, pos: GridPos) -> Option<(Entity, String, String, u32)> {
-        let mut q = self.world.query::<(Entity, &GridPos, &SpiritTablet)>();
-        q.iter(&self.world)
-            .filter(|(_, tpos, _)| tpos.chebyshev(pos) <= 1)
-            .min_by_key(|(_, tpos, _)| tpos.chebyshev(pos))
-            .map(|(e, _, t)| (e, t.ancestor_name.clone(), t.ancestor_realm.clone(), t.incense_turns))
-    }
-
-    pub fn is_personal_disciple_of(&self, master: Entity, other: Entity) -> bool {
-        crate::oaths::is_personal_disciple(&self.world, master, other)
-    }
-
-    /// Known unresolved obsession level (`Some(obsession)`) when unmasked or `KNOW_INNER_HEART` pierced.
-    pub fn known_obsession(&self, viewer: Entity, target: Entity) -> Option<u8> {
-        let entry = crate::oaths::obsession_toward(&self.world, target, viewer)?;
-        if entry.resolution.is_some() {
-            return None;
-        }
-        let bits = crate::knowledge::effective_knowledge(&self.world, Some(viewer), target);
-        (entry.mask_slipped || (bits & crate::knowledge::KNOW_INNER_HEART) != 0).then_some(entry.obsession)
-    }
-
-    /// Plain-text description of a cell, for inspect UIs.
-    pub fn describe_tile(&mut self, pos: GridPos) -> Vec<String> {
-        let map = self.tile_map();
-        if !map.in_bounds(pos) {
-            return vec!["Nothing but the edge of the world.".to_string()];
-        }
-        if !self.is_explored(pos) {
-            return vec!["You haven't explored there.".to_string()];
-        }
-        let biome_name = self.biome().name.clone();
-        let tile_label = capitalize_first(map.get(pos).label());
-        if !self.is_visible(pos) {
-            return vec![format!("{tile_label} ({biome_name}) — remembered; you can't see it right now.")];
-        }
-        let mut lines = vec![format!("{tile_label} ({biome_name})")];
-        if self.in_overworld_map() {
-            let ws = self.world_state();
-            if !ws.grid.is_empty() {
-                lines.push(format!("Overworld terrain: {}", ws.grid.get(pos.x, pos.y).label()));
-            }
-            if let Some(s) = ws.site_at(pos.x, pos.y).filter(|s| s.discovered) {
-                lines.push(format!("Site: {} ({}) — press > to enter", s.name, s.kind.label()));
-            }
-        }
-        if let Some((_, _, dir_word, dest)) = self.border_overland_exit(pos) {
-            lines.push(format!("Overland border {dir_word}: leads to {dest} (walk into border edge to cross)"));
-        }
-        if let Some(surf) = self.world.resource::<crate::surfaces::SurfaceMap>().get(pos) {
-            lines.push(format!("Surface: {}", surf.kind.label()));
-        }
-        if self
-            .world
-            .resource::<cultivation::TribulationState>()
-            .active
-            .as_ref()
-            .is_some_and(|a| a.strikes.contains(&pos))
-        {
-            lines.push("Danger: Heavenly lightning is gathering on this tile!".to_string());
-        }
-        let here: Vec<EntityView> = self.entity_views().into_iter().filter(|v| v.pos == pos).collect();
-        for view in here {
-            let content = self.world.resource::<ContentRegistry>();
-            let mut line = view.name.clone();
-            let entity = view.entity;
-            if self.world.get::<ProperName>(entity).is_some()
-                && let Some(kind) = self.world.get::<CreatureKind>(entity)
-                && let Some(species) = content.creatures.get(&kind.0)
-            {
-                line.push_str(&format!(", {}", species.name));
-            }
-            if view.dead {
-                line.push_str(" (corpse)");
-            } else if let Some((hp, max)) = view.health {
-                line.push_str(&format!(" [{hp}/{max} HP]"));
-            }
-            if view.is_player {
-                line.push_str(" (you)");
-            } else if self.world.get::<CagedCaptive>(entity).is_some() {
-                line.push_str(" (shackled captive)");
-            } else if self.world.get::<CorpsePuppet>(entity).is_some() {
-                line.push_str(" (corpse puppet)");
-            } else if view.hostile {
-                line.push_str(" (hostile)");
-            } else if let Some(door) = self.world.get::<PrisonDoor>(entity) {
-                line.push_str(&format!(" [Locked bars, HP {}]", door.hp));
-            }
-            let entity = view.entity;
-            let description = if let Some(kind) = self.world.get::<CreatureKind>(entity) {
-                content.creatures.get(&kind.0).map(|d| d.description.clone())
-            } else if let Some(kind) = self.world.get::<ItemKind>(entity) {
-                content.items.get(&kind.0).map(|d| format!("{} — {}", d.category.label(), d.description))
-            } else {
-                None
-            };
-            if let Some(desc) = description.filter(|d| !d.is_empty()) {
-                line.push_str(": ");
-                line.push_str(&desc);
-            }
-            if !view.is_player
-                && let Some(inv) = self.inventory(entity)
-            {
-                let worn: Vec<String> = inv.equipped.iter().filter_map(|s| s.item.as_ref().map(|i| i.name.clone())).collect();
-                if !worn.is_empty() {
-                    line.push_str(&format!(" Equipped: {}.", worn.join(", ")));
-                }
-            }
-            lines.push(line);
-        }
-        lines
-    }
-
-    /// Fingerprint of the complete simulation state (everything a save captures, including RNG
-    /// positions, stored floors and the explored map, but not the replay log), for determinism
-    /// checks.
-    pub fn state_hash(&mut self) -> u64 {
-        let mut save = self.save();
-        save.replay = None;
-        let mut h = Fnv64::default();
-        for b in save.to_json().bytes() {
-            h.write_byte(b);
-        }
-        splitmix64(h.0)
-    }
-}
-
-fn capitalize_first(s: &str) -> String {
-    let mut c = s.chars();
-    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
-}
-
-/// Minimal FNV-1a (64-bit) over u64 words.
-struct Fnv64(u64);
-
-impl Default for Fnv64 {
-    fn default() -> Self {
-        Self(0xcbf2_9ce4_8422_2325)
-    }
-}
-
-impl Fnv64 {
-    fn write_byte(&mut self, b: u8) {
-        self.0 ^= b as u64;
-        self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
-    }
 }

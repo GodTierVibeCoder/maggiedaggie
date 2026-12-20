@@ -504,23 +504,51 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             let pol = game.sim.sect_politics().clone();
             let mut entries = Vec::new();
             if pol.enrolled_faction.is_none() {
-                entries.push(MenuItem::new(
-                    "Azure Cloud Sect — Take Gate Entrance Trial (Sword Peak)",
-                    MenuCommand::SectEntranceTrial("azure_cloud_sect", false),
-                ));
-                entries.push(MenuItem::new(
-                    "Azure Cloud Sect — Sweeper Tribute (35c)",
-                    MenuCommand::SectEntranceTrial("azure_cloud_sect", true),
-                ));
-                entries.push(MenuItem::new(
-                    "Black Wind Stronghold — Take Gate Trial (Sword Peak)",
-                    MenuCommand::SectEntranceTrial("black_wind_bandits", false),
-                ));
-                entries.push(MenuItem::new(
-                    "Black Wind Stronghold — Initiate Tribute (35c)",
-                    MenuCommand::SectEntranceTrial("black_wind_bandits", true),
-                ));
+                let nearby_trials = game.sim.available_sect_trials_here();
+                if nearby_trials.is_empty() {
+                    entries.push(MenuItem::new(
+                        "Visit a Sect Gate or Recruiter to take an Entrance Trial",
+                        MenuCommand::Close,
+                    ));
+                } else {
+                    for (fac_id, _sname, trial_lbl, trib_lbl) in nearby_trials {
+                        entries.push(MenuItem::new(
+                            trial_lbl,
+                            MenuCommand::SectEntranceTrial(fac_id, false),
+                        ));
+                        if fac_id == "azure_cloud_sect"
+                            && let Some(p) = game.sim.player()
+                            && game.sim.world().get::<sim_core::components::Cultivation>(p)
+                                .is_some_and(|c| c.karma < -15 || c.heart_demon >= 45)
+                        {
+                            entries.push(MenuItem::new(
+                                "Azure Cloud Sect — Conceal Evil Dao-Heart (3-Gate Trial!)",
+                                MenuCommand::SectEntranceTrialStyled(
+                                    "azure_cloud_sect",
+                                    sim_core::sect_politics::SectTrialStyle::ConcealEvilHeart,
+                                ),
+                            ));
+                        }
+                        entries.push(MenuItem::new(
+                            trib_lbl,
+                            MenuCommand::SectEntranceTrial(fac_id, true),
+                        ));
+                    }
+                }
             } else {
+                if pol.enrolled_faction.as_deref() == Some("golden_bell_monastery") && pol.precepts_active {
+                    entries.push(MenuItem::new(
+                        "Shatter Precepts -> Walk Mad Asura Monk Path!",
+                        MenuCommand::SectPoliticsAct(SectPoliticsAction::EmbraceMadMonkAsura),
+                    ));
+                }
+                if pol.enrolled_faction.as_deref() == Some("beggars_sect") {
+                    entries.push(MenuItem::new(
+                        "Eavesdrop on Crowd Secrets (Gaibang)",
+                        MenuCommand::EavesdropCrowd,
+                    ));
+                    entries.push(MenuItem::new("Beg for Street Alms", MenuCommand::BegForAlms));
+                }
                 entries.push(MenuItem::new("Take 7-Year Recruitment Trial (+20 Merit)", MenuCommand::SectPoliticsAct(SectPoliticsAction::TakeRecruitmentTrial)));
                 entries.push(MenuItem::new("Claim Next Rank Promotion", MenuCommand::SectPoliticsAct(SectPoliticsAction::PromoteRank)));
                 entries.push(MenuItem::new(
@@ -558,6 +586,45 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             sim_core::sect_politics::SectPeak::SwordPeak,
             sweeper,
         ) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::SectEntranceTrialStyled(fac, style) => match game.sim.attempt_sect_entrance_trial_styled(
+            fac,
+            sim_core::sect_politics::SectPeak::SwordPeak,
+            style,
+        ) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::PlayGuqin => match game.sim.play_guqin_melody() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::PickpocketNpc(npc) => match game.sim.pickpocket_npc(npc) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::BegForAlms => match game.sim.beg_for_alms() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::EavesdropCrowd => match game.sim.eavesdrop_crowd_secrets() {
             Ok(msg) => {
                 game.revision += 1;
                 ui.reset_with_info(vec![msg]);
@@ -1022,6 +1089,23 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
             Err(e) => ui.info = vec![e],
         },
+        MenuCommand::OpenDialogue(target) => {
+            game.act(Action::Talk(target));
+            if ui.mode == InputMode::Look {
+                ui.mode = InputMode::Normal;
+            }
+            if game.sim.world().get::<sim_core::components::Dead>(target).is_none()
+                && game.sim.world().get::<sim_core::components::HostileAi>(target).is_none()
+                && game.sim.world().get::<sim_core::components::Persona>(target).is_some()
+            {
+                ui.pending_dialogue_sid = game
+                    .sim
+                    .world()
+                    .get::<sim_core::components::StableId>(target)
+                    .map(|s| s.0);
+                ui.menu = None;
+            }
+        }
         MenuCommand::Close => {}
         _ => {
             super::execute_jianghu::execute_jianghu(game, ui, command);

@@ -1,0 +1,311 @@
+use super::*;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActiveTribulation {
+    pub target_id: u64,
+    pub waves_left: u8,
+    pub waves_done: u8,
+    pub strikes: Vec<GridPos>,
+    pub spawn_avatar: bool,
+    /// Counts down on `tick_schedule` so a newly telegraphed Wave 1 sits on screen for 1 full
+    /// player action before detonating.
+    #[serde(default)]
+    pub delay_ticks: u8,
+    /// Realm id granted upon surviving all waves of this tribulation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_realm: Option<String>,
+    /// Target realm order for bolt scaling.
+    #[serde(default)]
+    pub realm_order: u32,
+    #[serde(default)]
+    pub scarlet_karma: bool,
+    #[serde(default)]
+    pub spawned_heart_clone: bool,
+}
+
+/// Ongoing Heavenly Tribulation storm across turns.
+#[derive(Resource, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TribulationState {
+    pub active: Option<ActiveTribulation>,
+}
+
+/// Coordinates and creature id queued for spawning during tribulation settlement.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct PendingTribulationSpawn(pub Option<(GridPos, String)>);
+
+
+fn pick_strike_cells(world: &mut World, center: GridPos, target_entity: Option<Entity>) -> Vec<GridPos> {
+    let trespassers: Vec<GridPos> = {
+        let mut q = world.query_filtered::<(Entity, &GridPos), (With<Health>, Without<Dead>)>();
+        q.iter(world)
+            .filter(|(e, p)| Some(*e) != target_entity && center.chebyshev(**p) <= 3)
+            .map(|(_, p)| *p)
+            .take(2)
+            .collect()
+    };
+    let candidates: Vec<GridPos> = {
+        let map = world.resource::<TileMap>();
+        let mut list = Vec::new();
+        for dy in -2..=2 {
+            for dx in -2..=2 {
+                let p = GridPos::new(center.x + dx, center.y + dy);
+                if p != center && map.is_walkable(p) {
+                    list.push(p);
+                }
+            }
+        }
+        list
+    };
+    let mut strikes = vec![center];
+    for p in trespassers {
+        if !strikes.contains(&p) {
+            strikes.push(p);
+        }
+    }
+    for _ in 0..3 {
+        if strikes.len() >= 4 {
+            break;
+        }
+        if let Some(p) = world.resource_mut::<SimRng>().pick_weighted(&candidates, |_| 1).copied()
+            && !strikes.contains(&p)
+        {
+            strikes.push(p);
+        }
+    }
+    strikes
+}
+
+fn consume_sacrificial_tribulation_item(world: &mut World, victim: Entity) -> Option<String> {
+    let reg = world.resource::<ContentRegistry>();
+    let mut candidate: Option<(Entity, String, bool)> = None;
+    if let Some(inv) = world.get::<Inventory>(victim) {
+        for &item in &inv.items {
+            if let Some(kind) = world.get::<ItemKind>(item)
+                && let Some(def) = reg.items.get(&kind.0)
+                && def.tags.iter().any(|t| t == "sacrificial_tribulation")
+            {
+                candidate = Some((item, def.name.clone(), false));
+                break;
+            }
+        }
+    }
+    if candidate.is_none()
+        && let Some(body) = world.get::<Body>(victim)
+    {
+        for item in body.equipped() {
+            if let Some(kind) = world.get::<ItemKind>(item)
+                && let Some(def) = reg.items.get(&kind.0)
+                && def.tags.iter().any(|t| t == "sacrificial_tribulation")
+            {
+                candidate = Some((item, def.name.clone(), true));
+                break;
+            }
+        }
+    }
+    let (item, name, equipped) = candidate?;
+    if equipped {
+        if let Some(mut body) = world.get_mut::<Body>(victim) {
+            for part in &mut body.parts {
+                if part.equipped == Some(item) {
+                    part.equipped = None;
+                }
+            }
+        }
+    } else if let Some(mut inv) = world.get_mut::<Inventory>(victim) {
+        inv.items.retain(|e| *e != item);
+    }
+    let _ = world.despawn(item);
+    Some(name)
+}
+
+/// Start a multi-wave Heavenly Tribulation storm around `actor`.
+pub fn start_tribulation(
+    world: &mut World,
+    actor: Entity,
+    base_waves: u8,
+    karma: i32,
+    pending_realm: Option<String>,
+    realm_order: u32,
+) {
+    let Some(sid) = world.get::<StableId>(actor).map(|s| s.0) else { return };
+    let Some(pos) = world.get::<GridPos>(actor).copied() else { return };
+    let extra = if karma <= -60 {
+        2
+    } else if karma <= -20 {
+        1
+    } else {
+        0
+    };
+    let thunder_magnet = world
+        .get::<crate::destiny::DestinyFate>(actor)
+        .is_some_and(|df| df.has_flaw("thunder_magnet"));
+    let scarlet_karma = karma <= -20 || thunder_magnet;
+    let total_waves = base_waves
+        .saturating_add(extra)
+        .saturating_add(u8::from(thunder_magnet));
+    let strikes = pick_strike_cells(world, pos, Some(actor));
+    world.resource_mut::<TribulationState>().active = Some(ActiveTribulation {
+        target_id: sid,
+        waves_left: total_waves,
+        waves_done: 0,
+        strikes,
+        spawn_avatar: total_waves >= 2 || scarlet_karma,
+        delay_ticks: 1,
+        pending_realm,
+        realm_order,
+        scarlet_karma,
+        spawned_heart_clone: false,
+    });
+    let cloud_desc = if scarlet_karma { "Scarlet Karma thunderclouds" } else { "Dark thunderclouds" };
+    push_log_seen(
+        world,
+        &[actor],
+        format!("{cloud_desc} gather overhead — {total_waves} waves of Heavenly Tribulation descend!"),
+    );
+}
+
+/// Advance the active Heavenly Tribulation by one turn.
+pub fn tick_tribulation(world: &mut World) {
+    let Some(mut active) = world.resource_mut::<TribulationState>().active.take() else { return };
+    if active.delay_ticks > 0 {
+        active.delay_ticks -= 1;
+        world.resource_mut::<TribulationState>().active = Some(active);
+        return;
+    }
+    let strikes = active.strikes.clone();
+    let mut base_dmg = 6 + active.realm_order.saturating_sub(3) as i32 * 4 + active.waves_done as i32 * 3;
+    if active.scarlet_karma {
+        base_dmg = base_dmg * 125 / 100;
+    }
+    let strike_set: BTreeSet<GridPos> = strikes.iter().copied().collect();
+    let hit_targets: Vec<Entity> = {
+        let mut q = world.query_filtered::<(Entity, &GridPos), (With<Health>, Without<Dead>)>();
+        q.iter(world).filter(|(_, p)| strike_set.contains(*p)).map(|(e, _)| e).collect()
+    };
+    let target_entity = world
+        .resource::<crate::social::StableIndex>()
+        .get(StableId(active.target_id))
+        .filter(|e| world.get::<Dead>(*e).is_none());
+
+    for &p in &strikes {
+        crate::surfaces::place_surface(world, p, SurfaceKind::Fire, Some(3));
+    }
+    for victim in &hit_targets {
+        let vpos = world.get::<GridPos>(*victim).copied().unwrap_or_default();
+        let rod_pct = crate::crafts::absorb_lightning_rod_at(world, vpos);
+        let marrow_lv = crate::skills::skill_level(world, *victim, crate::skills::SkillId::ThunderMarrow) as i32;
+        let marrow_pct = (marrow_lv * 5).min(40);
+        let red_pct = (rod_pct + marrow_pct).min(85);
+        let mut eff_dmg = ((base_dmg * (100 - red_pct)) / 100).max(1);
+        let is_trespasser = Some(*victim) != target_entity;
+        let mut notes: Vec<String> = Vec::new();
+        if rod_pct > 0 {
+            notes.push("Lightning Rod grounded".to_string());
+        }
+        let source = if is_trespasser {
+            eff_dmg = (eff_dmg * 135 / 100).max(1);
+            notes.push("Trespasser Wrath!".to_string());
+            if let (Some(te), Some(vic_sid)) = (target_entity, world.get::<StableId>(*victim).map(|s| s.0))
+                && let Some(te_sid) = world.get::<StableId>(te).map(|s| s.0)
+                && world
+                    .resource::<crate::oaths::OathLedger>()
+                    .has_non_aggression(te_sid, vic_sid, world.resource::<crate::systems::GameTime>().day() as u32)
+            {
+                notes.push("Literal 'own-hand' Oath holds".to_string());
+            }
+            target_entity
+        } else {
+            let karma = world.get::<Cultivation>(*victim).map_or(0, |c| c.karma);
+            if karma >= 20 {
+                let shield = (karma / 4).clamp(5, 30);
+                eff_dmg = (eff_dmg - shield).max(1);
+                notes.push(format!("Golden Merit -{shield}"));
+            }
+            let court_blessing = world.get::<DirectPlayerControl>(*victim).is_some()
+                && world.resource::<crate::immortal::ImmortalState>().tribulation_blessings > 0;
+            if court_blessing {
+                eff_dmg = (eff_dmg * 75 / 100).max(1);
+                notes.push("Rigged Court Thunder-Ward -25%".to_string());
+            }
+            if let Some(ward_name) = consume_sacrificial_tribulation_item(world, *victim) {
+                eff_dmg = (eff_dmg / 4).max(1);
+                notes.push(format!("{ward_name} shattered"));
+            }
+            None
+        };
+        let (who, is_player) = label(world, *victim);
+        let suffix = if notes.is_empty() { String::new() } else { format!(" [{}]", notes.join(", ")) };
+        let msg = if is_player {
+            format!("Tribulation lightning strikes you for {eff_dmg} damage!{suffix}")
+        } else {
+            format!("Tribulation lightning strikes {} for {eff_dmg} damage!{suffix}", capitalize(&who))
+        };
+        push_log_seen(world, &[*victim], msg);
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: *victim, source, amount: eff_dmg });
+        crate::skills::practice(world, *victim, crate::skills::SkillId::ThunderMarrow, 1);
+    }
+    if hit_targets.is_empty() && !strikes.is_empty() {
+        push_log(world, "A bolt of tribulation lightning shatters the stone beside you.");
+    }
+
+    if active.waves_left <= 1 {
+        if let Some(te) = target_entity {
+            if let Some(next_id) = active.pending_realm.take() {
+                complete_realm_promotion(world, te, &next_id);
+            }
+            if active.spawn_avatar
+                && !active.spawned_heart_clone
+                && let Some(pos) = world.get::<GridPos>(te).copied()
+            {
+                let spot = Direction::ALL
+                    .iter()
+                    .map(|d| pos.step(*d))
+                    .find(|p| world.resource::<TileMap>().is_walkable(*p))
+                    .unwrap_or(pos);
+                world.resource_mut::<PendingTribulationSpawn>().0 = Some((spot, "tribulation_lightning_spirit".to_string()));
+            }
+            gain_body_exp(world, te, 20);
+            gain_soul_exp(world, te, 20);
+            if let Some(mut cult) = world.get_mut::<Cultivation>(te) {
+                cult.heart_demon = cult.heart_demon.saturating_sub(10);
+            }
+            push_log_seen(world, &[te], "The thunderclouds part — Heaven's lightning tempers your body and soul!");
+            if world.get::<DirectPlayerControl>(te).is_some() {
+                crate::duels::record_deed(world, "defied Heaven's Tribulation lightning");
+                crate::persona_stats::grow_persona_stat(
+                    world,
+                    te,
+                    crate::persona_stats::PersonaAttr::Willpower,
+                    1,
+                    "surviving Heavenly Tribulation",
+                );
+            }
+        }
+        return;
+    }
+
+    if !active.spawned_heart_clone
+        && let Some(te) = target_entity
+        && world.get::<Cultivation>(te).is_some_and(|c| c.heart_demon >= 30)
+        && let Some(pos) = world.get::<GridPos>(te).copied()
+    {
+        active.spawned_heart_clone = true;
+        let spot = Direction::ALL
+            .iter()
+            .map(|d| pos.step(*d))
+            .find(|p| world.resource::<TileMap>().is_walkable(*p))
+            .unwrap_or(pos);
+        world.resource_mut::<PendingTribulationSpawn>().0 = Some((spot, "heart_demon_shadow".to_string()));
+        push_log_seen(world, &[te], "Your heart demons tear free and manifest in the storm!");
+    }
+
+    active.waves_left -= 1;
+    active.waves_done += 1;
+    let center = target_entity
+        .and_then(|te| world.get::<GridPos>(te).copied())
+        .or_else(|| strikes.first().copied())
+        .unwrap_or_default();
+    active.strikes = pick_strike_cells(world, center, target_entity);
+    world.resource_mut::<TribulationState>().active = Some(active);
+}

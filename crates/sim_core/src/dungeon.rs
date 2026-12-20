@@ -224,6 +224,18 @@ impl Simulation {
             }
         }
 
+        let site_danger = self
+            .world()
+            .get_resource::<crate::world_sim::WorldState>()
+            .and_then(|ws| ws.sites.get(ws.current_site as usize))
+            .map_or(1u8, |s| s.danger.clamp(1, 9));
+        let danger_realm: Option<&'static str> = match site_danger {
+            6 => Some("core_formation"),
+            7 => Some("nascent_soul"),
+            8 => Some("void_shattering"),
+            9 => Some("earth_immortal"),
+            _ => None,
+        };
         if floor + 1 == total
             && let Some(guardian) = &biome.guardian
             && let Some(room) = layout.rooms.last().filter(|_| layout.rooms.len() > 1)
@@ -231,7 +243,23 @@ impl Simulation {
             let pos = self.nearest_free_cell(room.center()).unwrap_or(room.center());
             let guardian = self.spawn_creature_with_rng(guardian, pos, false, Some(&mut rng))?;
             self.world_mut().entity_mut(guardian).insert(RealmGuardian);
-            crate::storage_stacking::seed_elder_storage_ring(self.world_mut(), guardian, (depth.min(2) as u8) + 1, &mut rng);
+            if let Some(rm_id) = danger_realm
+                && self.content().realms.contains_key(rm_id)
+            {
+                if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(guardian) {
+                    c.realm = rm_id.to_string();
+                    c.stage = 0;
+                }
+                crate::cultivation::recompute_stats(self.world_mut(), guardian);
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(guardian) {
+                    h.current = h.max;
+                }
+                if let Some(mut q) = self.world_mut().get_mut::<Qi>(guardian) {
+                    q.current = q.max;
+                }
+            }
+            let ring_tier = if site_danger >= 8 { 3 } else { (depth.min(2) as u8) + 1 };
+            crate::storage_stacking::seed_elder_storage_ring(self.world_mut(), guardian, ring_tier, &mut rng);
         }
         if floor == 0 && biome.kind == crate::content::BiomeKind::Settlement {
             let (prov, fac) = {

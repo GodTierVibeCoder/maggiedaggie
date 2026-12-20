@@ -142,6 +142,13 @@ impl Simulation {
         if world.get::<AncientPrisoner>(who).is_some() {
             badges.push("Ancient Sealed Prisoner".to_string());
         }
+        let ut = crate::ascension_paths::unbound_flesh_tier_of(world, who);
+        if ut >= 1 {
+            badges.push(format!("Unbound Flesh {}", crate::ascension_paths::unbound_tier_roman(ut)));
+            if crate::ascension_paths::has_hybrid_graft_scar(world, who) {
+                badges.push("Hybrid Scar".to_string());
+            }
+        }
         let physiques = world
             .get::<InnatePhysiques>(who)
             .map(|p| {

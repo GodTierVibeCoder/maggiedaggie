@@ -234,5 +234,109 @@ mod tests {
         let cult_v: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_json()).unwrap();
         assert_eq!(cult_v["ok"], true);
         assert!(!cult_v["meridians"].as_array().unwrap().is_empty());
+
+        // Skill range overlay highlights reachable cells when aiming technique slot 1.
+        fe.handle_key(Key::Digit1, false);
+        let ov = fe.targeting_overlay_snapshot().expect("targeting overlay active");
+        assert!(ov.range >= 1 && !ov.cells.is_empty());
+        fe.handle_key(Key::Escape, false);
+
+        // Quickbar auto-clears when last pinned consumable is used.
+        let bun = fe.game.sim.spawn_item("meat_bun", pos).unwrap();
+        let bun_sid = fe.game.sim.world().get::<sim_core::components::StableId>(bun).unwrap().0;
+        fe.game.sim.world_mut().entity_mut(bun).remove::<sim_core::GridPos>();
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Inventory>(p).unwrap().items.push(bun);
+        let pin_res: serde_json::Value = serde_json::from_str(&fe.inventory_studio_action("pin_quickbar", bun_sid, "0")).unwrap();
+        assert_eq!(pin_res["ok"], true);
+        assert_eq!(fe.ui.item_quickbar[0].as_deref(), Some("meat_bun"));
+        // Remove all other meat_buns so consuming the last one hits 0!
+        let extras: Vec<_> = fe.game.sim.world().get::<sim_core::components::Inventory>(p).unwrap().items.iter().copied()
+            .filter(|&e| e != bun && fe.game.sim.world().get::<sim_core::components::ItemKind>(e).is_some_and(|k| k.0 == "meat_bun"))
+            .collect();
+        for ex in extras {
+            fe.game.sim.world_mut().get_mut::<sim_core::components::Inventory>(p).unwrap().items.retain(|&x| x != ex);
+        }
+        let use_res: serde_json::Value = serde_json::from_str(&fe.inventory_studio_action("use_quickbar", 0, "0")).unwrap();
+        assert_eq!(use_res["ok"], true);
+        assert_eq!(fe.ui.item_quickbar[0], None, "Depleted quickbar slot must auto-clear to None");
+    }
+
+    #[test]
+    fn phase5_trade_dialogue_and_hub_studios_json_roundtrip() {
+        let mut fe = Frontend::load(&mods_dir(), 52020, None, false, false, false).unwrap();
+        fe.game.sim.dev_sandbox_action("demo_trade_stall", "").unwrap();
+        let trade_v: serde_json::Value = serde_json::from_str(&fe.trade_studio_json(0)).unwrap();
+        assert_eq!(trade_v["ok"], true);
+        assert_eq!(trade_v["has_vendor"], true);
+        let vsid = trade_v["vendor_sid"].as_u64().unwrap();
+        assert!(vsid > 0);
+        assert!(!trade_v["vendor_items"].as_array().unwrap().is_empty());
+        assert!(!trade_v["player_items"].as_array().unwrap().is_empty());
+
+        let hag_v: serde_json::Value = serde_json::from_str(&fe.trade_studio_action(vsid, "roll_haggle", "{}")).unwrap();
+        assert_eq!(hag_v["ok"], true);
+
+        let dlg_v: serde_json::Value = serde_json::from_str(&fe.dialogue_studio_json(vsid)).unwrap();
+        assert_eq!(dlg_v["ok"], true);
+        assert!(!dlg_v["topics"].as_array().unwrap().is_empty());
+        assert!(!dlg_v["chips"].as_array().unwrap().is_empty());
+        let dlg_act: serde_json::Value = serde_json::from_str(&fe.dialogue_studio_action(vsid, "topic", "stall_wares")).unwrap();
+        assert_eq!(dlg_act["ok"], true);
+
+        for (hub, tab) in [
+            ("quests", "active"),
+            ("sect", "hall"),
+            ("sect", "wars"),
+            ("sect", "arch"),
+            ("jianghu", "tianji"),
+            ("jianghu", "clan"),
+            ("jianghu", "nemeses"),
+            ("world", "empire"),
+            ("world", "chronicles"),
+            ("world", "ecology"),
+            ("world", "heaven"),
+            ("system", "system"),
+        ] {
+            let hv: serde_json::Value = serde_json::from_str(&fe.hub_studio_json(hub, tab)).unwrap();
+            assert_eq!(hv["ok"], true, "hub {hub}:{tab} failed");
+            assert!(!hv["actions"].as_array().unwrap().is_empty(), "hub {hub}:{tab} missing actions");
+        }
+    }
+
+    #[test]
+    fn item_quickbar_json_matches_inventory_studio_and_prunes_depleted() {
+        let mut fe = Frontend::load(&mods_dir(), 42, None, false, false, false).unwrap();
+        let player = fe.game.sim.controlled_creature().unwrap();
+        let pos = fe.game.sim.player_pos().unwrap();
+        let bun_e = fe.game.sim.spawn_item("meat_bun", pos).expect("spawn meat bun");
+        fe.game
+            .sim
+            .world_mut()
+            .get_mut::<sim_core::components::Inventory>(player)
+            .unwrap()
+            .items
+            .push(bun_e);
+        let bun_sid = fe
+            .game
+            .sim
+            .world()
+            .get::<sim_core::components::StableId>(bun_e)
+            .unwrap()
+            .0;
+        let pin_res: serde_json::Value =
+            serde_json::from_str(&fe.inventory_studio_action("pin_quickbar", bun_sid, "0")).unwrap();
+        assert_eq!(pin_res["ok"], true);
+
+        let full_inv: serde_json::Value =
+            serde_json::from_str(&fe.inventory_studio_json("all", "category")).unwrap();
+        let fast_qb: serde_json::Value = serde_json::from_str(&fe.item_quickbar_json()).unwrap();
+        assert_eq!(fast_qb, full_inv["quickbar"]);
+        assert!(fast_qb[0]["count"].as_u64().unwrap() >= 1);
+
+        // Pin a nonexistent item id into slot 1 and ensure item_quickbar_json prunes it cleanly.
+        fe.ui.item_quickbar[1] = Some("nonexistent_depleted_pill".to_string());
+        let pruned_qb: serde_json::Value = serde_json::from_str(&fe.item_quickbar_json()).unwrap();
+        assert_eq!(pruned_qb[1]["def_id"], "");
+        assert_eq!(pruned_qb[1]["count"], 0);
     }
 }

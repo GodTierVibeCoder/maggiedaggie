@@ -215,6 +215,7 @@ pub enum MenuCommand {
     CourtCorruptionAct(sim_core::immortal::CourtCorruptionAction),
     SculptVisage,
     UnmaskHorrify,
+    CycleAuraStance,
     WashSpiritSpring,
     TravelProvincialArray(u16),
     OpenWorldAtlas,
@@ -224,6 +225,11 @@ pub enum MenuCommand {
     OpenSectPolitics,
     EnrollSect(&'static str),
     SectEntranceTrial(&'static str, bool),
+    SectEntranceTrialStyled(&'static str, sim_core::sect_politics::SectTrialStyle),
+    PlayGuqin,
+    PickpocketNpc(Entity),
+    BegForAlms,
+    EavesdropCrowd,
     SectPoliticsAct(sim_core::sect_politics::SectPoliticsAction),
     PickUpAllAt(GridPos),
     PickUpOneKeepOpen(GridPos, Entity),
@@ -254,6 +260,7 @@ pub enum MenuCommand {
     ArchitectFloor(GridPos, sim_core::Tile),
     ArchitectWall(GridPos, bool),
     PlaceFurnitureKit(Entity, GridPos),
+    OpenDialogue(Entity),
     Close,
 }
 
@@ -608,6 +615,8 @@ pub struct UiState {
     pub last_window: (f32, f32),
     pub last_menu_anchor: Option<(Option<GridPos>, (f32, f32))>,
     pub item_quickbar: [Option<String>; 4],
+    pub pending_trade_open: Option<(u64, String)>,
+    pub pending_dialogue_sid: Option<u64>,
 }
 
 impl Default for UiState {
@@ -640,6 +649,8 @@ impl Default for UiState {
             last_window: (1280.0, 720.0),
             last_menu_anchor: None,
             item_quickbar: [None, None, None, None],
+            pending_trade_open: None,
+            pending_dialogue_sid: None,
         }
     }
 }
@@ -777,6 +788,7 @@ mod menus;
 mod modals;
 mod status;
 pub mod studios;
+pub mod studios_phase5;
 #[cfg(test)]
 mod tests;
 

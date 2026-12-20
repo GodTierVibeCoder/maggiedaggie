@@ -63,7 +63,7 @@ fn teleport_adjacent_to(sim: &mut Simulation, target: GridPos) {
 
 #[test]
 fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sandbox() {
-    assert_eq!(tutorial_chapters().len(), 6);
+    assert_eq!(tutorial_chapters().len(), 12);
 
     // Chapter 1: Willow Ford -> graduation keepsakes -> seamless sandbox continuation.
     let mut ch1 = academy_sim(1, true);
@@ -280,7 +280,7 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
 
     // Mobile / Touch platform-adaptive tutorial strings never ask the user to Right-click.
     let mobile_chapters = sim_core::tutorial::tutorial_chapters_for(true);
-    assert_eq!(mobile_chapters.len(), 6);
+    assert_eq!(mobile_chapters.len(), 12);
     for mc in &mobile_chapters {
         for s in mc.steps {
             assert!(!s.contains("Right-click"), "mobile step should use tap/D-Pad wording: {s}");
@@ -327,4 +327,205 @@ fn v5_10_safe_practice_rescues_lethal_harm_compendium_queries_and_replay_hold() 
     assert!(!query_dao_compendium(3, "cauldron").is_empty());
     assert!(!query_dao_compendium(6, "ti xiu").is_empty());
     assert!(query_dao_compendium(0, "").len() >= 20);
+}
+
+#[test]
+fn phase6_advanced_masterclasses_ch7_to_ch12_zero_reward_and_profession_landmarks() {
+    let reg = content();
+    // Verify all 8 profession apparel sprites & 4 new NPC definitions exist in creatures.toml.
+    for (cid, expected_sprite) in [
+        ("merchant", "merchant"),
+        ("herbalist", "herbalist"),
+        ("blacksmith", "blacksmith"),
+        ("shadow_broker", "shadow_broker"),
+        ("monastic_abbot", "monastic_monk"),
+        ("monastic_disciple", "monastic_disciple"),
+        ("vagrant_beggar_elder", "beggar_gaibang"),
+        ("beggar_disciple", "beggar_disciple"),
+        ("innkeeper", "tavern_innkeeper"),
+        ("physician", "wandering_physician"),
+    ] {
+        let def = reg
+            .creatures
+            .get(cid)
+            .unwrap_or_else(|| panic!("missing creature def {cid}"));
+        assert_eq!(
+            def.sprite.as_deref().unwrap_or(&def.id),
+            expected_sprite,
+            "creature {cid} should use distinct sprite {expected_sprite}"
+        );
+    }
+
+    // Verify OverworldSite::district_info maps Monastery, Beggar Camp, Market Bazaar, Secret Realm & 7★+ Forbidden Ground.
+    let mk_site = |kind, faction: &str, danger| sim_core::world_sim::OverworldSite {
+        id: 1,
+        name: "Test".to_string(),
+        kind,
+        faction: faction.to_string(),
+        biome_id: "willow_ford".to_string(),
+        realm_biome: None,
+        x: 5,
+        y: 5,
+        danger,
+        prosperity: 50,
+        cleared: false,
+        active_event: None,
+        snapshot: None,
+        discovered: true,
+        procedural_tag: None,
+        gate_rung_cleared: 0,
+        footprint: Vec::new(),
+    };
+    assert_eq!(
+        mk_site(sim_core::world_sim::SiteKind::Sect, "golden_bell_monastery", 3).district_info(5, 5, false).unwrap().0,
+        "ow_monastery"
+    );
+    assert_eq!(
+        mk_site(sim_core::world_sim::SiteKind::Sect, "beggars_sect", 3).district_info(5, 5, false).unwrap().0,
+        "ow_beggar_camp"
+    );
+    assert_eq!(
+        mk_site(sim_core::world_sim::SiteKind::MarketTown, "emerald_market", 1).district_info(5, 5, false).unwrap().0,
+        "ow_market_town"
+    );
+    assert_eq!(
+        mk_site(sim_core::world_sim::SiteKind::SecretRealm, "wilds", 4).district_info(5, 5, false).unwrap().0,
+        "ow_secret_realm"
+    );
+    assert_eq!(
+        mk_site(sim_core::world_sim::SiteKind::SecretRealm, "wilds", 9).district_info(5, 5, false).unwrap().0,
+        "ow_forbidden_ground"
+    );
+
+    let count_qi_pills = |sim: &Simulation, p: sim_core::Entity| {
+        sim.world()
+            .get::<Inventory>(p)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|e| sim.world().get::<ItemKind>(**e).is_some_and(|k| k.0 == "qi_gathering_pill"))
+            .count()
+    };
+
+    // Ch. 7: Talk -> Elemental Chemistry -> Dianxue/Medicine -> Steam-Fog Cover (zero reward!).
+    let mut ch7 = academy_sim(7, true);
+    let p7 = ch7.player().unwrap();
+    let stones7 = ch7.wallet(p7).unwrap().low_stones;
+    let pills7 = count_qi_pills(&ch7, p7);
+    let hua = find_entity_by_name(&mut ch7, "Physician Hua");
+    let hpos = *ch7.world().get::<GridPos>(hua).unwrap();
+    teleport_adjacent_to(&mut ch7, hpos);
+    ch7.submit(Action::Talk(hua));
+    ch7.advance();
+    assert_eq!(ch7.tutorial_ui_snapshot().step_index, 1);
+    // Out-of-order steam-fog visit before step 2 must NOT skip ahead.
+    *ch7.world_mut().get_mut::<GridPos>(p7).unwrap() = GridPos::new(22, 8);
+    sim_core::tutorial::tick_tutorial(ch7.world_mut());
+    assert_eq!(ch7.tutorial_ui_snapshot().step_index, 1);
+    sim_core::tutorial::mark_milestone(ch7.world_mut(), sim_core::tutorial::MS_ELEMENTAL_OR_STEAM);
+    assert_eq!(ch7.tutorial_ui_snapshot().step_index, 2);
+    // Step back off steam fog so Step 3 stops cleanly at step_index 3 before entering fog for Step 4.
+    *ch7.world_mut().get_mut::<GridPos>(p7).unwrap() = GridPos::new(14, 12);
+    sim_core::tutorial::mark_milestone(ch7.world_mut(), sim_core::tutorial::MS_DIANXUE_OR_MEDICINE);
+    assert_eq!(ch7.tutorial_ui_snapshot().step_index, 3);
+    *ch7.world_mut().get_mut::<GridPos>(p7).unwrap() = GridPos::new(22, 8);
+    sim_core::tutorial::tick_tutorial(ch7.world_mut());
+    assert!(ch7.tutorial_state().completed);
+    assert_eq!(ch7.wallet(p7).unwrap().low_stones, stones7, "Ch.7 must be zero-reward");
+    assert_eq!(count_qi_pills(&ch7, p7), pills7, "Ch.7 must grant no bonus pills");
+
+    // Ch. 8: Talk Merchant -> Haggle/Cart -> Auto-Bag/Lock -> Plant Herb Seed (zero reward!).
+    let mut ch8 = academy_sim(8, true);
+    let p8 = ch8.player().unwrap();
+    let stones8 = ch8.wallet(p8).unwrap().low_stones;
+    let shen = find_entity_by_name(&mut ch8, "Merchant Shen");
+    let spos = *ch8.world().get::<GridPos>(shen).unwrap();
+    teleport_adjacent_to(&mut ch8, spos);
+    ch8.submit(Action::Talk(shen));
+    ch8.advance();
+    assert_eq!(ch8.tutorial_ui_snapshot().step_index, 1);
+    let shen_sid = ch8.world().get::<StableId>(shen).unwrap().0;
+    ch8.roll_merchant_haggle(shen_sid).unwrap();
+    assert_eq!(ch8.tutorial_ui_snapshot().step_index, 2);
+    ch8.auto_sort_containers().unwrap();
+    assert_eq!(ch8.tutorial_ui_snapshot().step_index, 3);
+    sim_core::crafts::plant_crop(ch8.world_mut(), p8, "lingzhi").unwrap();
+    sim_core::tutorial::tick_tutorial(ch8.world_mut());
+    assert!(ch8.tutorial_state().completed);
+    assert_eq!(ch8.wallet(p8).unwrap().low_stones, stones8, "Ch.8 must be zero-reward");
+
+    // Ch. 9: Talk Proctor -> Sect Trial -> Sect Hub -> Deploy Formation Flag (zero reward!).
+    let mut ch9 = academy_sim(9, true);
+    let p9 = ch9.player().unwrap();
+    let stones9 = ch9.wallet(p9).unwrap().low_stones;
+    let monk_p = find_entity_by_name(&mut ch9, "Preceptor Abbot");
+    let mpos = *ch9.world().get::<GridPos>(monk_p).unwrap();
+    teleport_adjacent_to(&mut ch9, mpos);
+    ch9.submit(Action::Talk(monk_p));
+    ch9.advance();
+    assert_eq!(ch9.tutorial_ui_snapshot().step_index, 1);
+    sim_core::tutorial::mark_milestone(ch9.world_mut(), sim_core::tutorial::MS_SECT_TRIAL);
+    assert_eq!(ch9.tutorial_ui_snapshot().step_index, 2);
+    ch9.tutorial_ui_milestone("sect_panel");
+    assert_eq!(ch9.tutorial_ui_snapshot().step_index, 3);
+    sim_core::crafts::deploy_formation(ch9.world_mut(), p9, "spirit_gathering_array").unwrap();
+    sim_core::tutorial::tick_tutorial(ch9.world_mut());
+    assert!(ch9.tutorial_state().completed);
+    assert_eq!(ch9.wallet(p9).unwrap().low_stones, stones9, "Ch.9 must be zero-reward");
+
+    // Ch. 10: Talk Sword-Sage -> Stele/Custom Art -> Natal Fabao -> Cauldron Brew (zero reward!).
+    let mut ch10 = academy_sim(10, true);
+    let p10 = ch10.player().unwrap();
+    let stones10 = ch10.wallet(p10).unwrap().low_stones;
+    let yan = find_entity_by_name(&mut ch10, "Sword-Sage Yan");
+    let ypos = *ch10.world().get::<GridPos>(yan).unwrap();
+    teleport_adjacent_to(&mut ch10, ypos);
+    ch10.submit(Action::Talk(yan));
+    ch10.advance();
+    assert_eq!(ch10.tutorial_ui_snapshot().step_index, 1);
+    sim_core::tutorial::mark_milestone(ch10.world_mut(), sim_core::tutorial::MS_CUSTOM_ART);
+    assert_eq!(ch10.tutorial_ui_snapshot().step_index, 2);
+    sim_core::tutorial::mark_milestone(ch10.world_mut(), sim_core::tutorial::MS_NATAL_FABAO);
+    assert_eq!(ch10.tutorial_ui_snapshot().step_index, 3);
+    ch10.natal_alchemy_action(NatalAlchemyAction::BrewEmergentCauldron(CauldronFire::SteadyFlame)).unwrap();
+    assert!(ch10.tutorial_state().completed);
+    assert_eq!(ch10.wallet(p10).unwrap().low_stones, stones10, "Ch.10 must be zero-reward");
+
+    // Ch. 11: Talk Nine-Knot Elder -> Mask/Rumor -> 3-Round Auction -> Sealing Array (zero reward!).
+    let mut ch11 = academy_sim(11, true);
+    let p11 = ch11.player().unwrap();
+    let stones11 = ch11.wallet(p11).unwrap().low_stones;
+    let qi_e = find_entity_by_name(&mut ch11, "Nine-Knot Elder Qi");
+    let qpos = *ch11.world().get::<GridPos>(qi_e).unwrap();
+    teleport_adjacent_to(&mut ch11, qpos);
+    ch11.submit(Action::Talk(qi_e));
+    ch11.advance();
+    assert_eq!(ch11.tutorial_ui_snapshot().step_index, 1);
+    let qi_sid = ch11.world().get::<StableId>(qi_e).unwrap().0;
+    ch11.converse_npc_topic(qi_sid, "rumors").unwrap();
+    assert_eq!(ch11.tutorial_ui_snapshot().step_index, 2);
+    ch11.tutorial_ui_milestone("auction_panel");
+    assert_eq!(ch11.tutorial_ui_snapshot().step_index, 3);
+    sim_core::crafts::deploy_formation(ch11.world_mut(), p11, "four_pillar_sealing_array").unwrap();
+    sim_core::tutorial::tick_tutorial(ch11.world_mut());
+    assert!(ch11.tutorial_state().completed);
+    assert_eq!(ch11.wallet(p11).unwrap().low_stones, stones11, "Ch.11 must be zero-reward");
+
+    // Ch. 12: Talk Abbot -> Rootless Body-God Limit-Break (ShatterRootlessCeiling) -> Zero-Qi Art -> Clan/Gate (zero reward!).
+    let mut ch12 = academy_sim(12, true);
+    let p12 = ch12.player().unwrap();
+    let stones12 = ch12.wallet(p12).unwrap().low_stones;
+    let abbot = find_entity_by_name(&mut ch12, "Abbot Vajra-Fist");
+    let apos = *ch12.world().get::<GridPos>(abbot).unwrap();
+    teleport_adjacent_to(&mut ch12, apos);
+    ch12.submit(Action::Talk(abbot));
+    ch12.advance();
+    assert_eq!(ch12.tutorial_ui_snapshot().step_index, 1);
+    ch12.ascension_path_action(AscensionPathAction::ShatterRootlessCeiling).unwrap();
+    assert_eq!(ch12.tutorial_ui_snapshot().step_index, 2);
+    sim_core::tutorial::mark_milestone(ch12.world_mut(), sim_core::tutorial::MS_ZERO_QI_MARTIAL);
+    assert_eq!(ch12.tutorial_ui_snapshot().step_index, 3);
+    ch12.tutorial_ui_milestone("clan_panel");
+    assert!(ch12.tutorial_state().completed);
+    assert_eq!(ch12.wallet(p12).unwrap().low_stones, stones12, "Ch.12 must be zero-reward");
 }

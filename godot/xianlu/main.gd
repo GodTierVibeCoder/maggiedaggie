@@ -10,6 +10,10 @@ const UiThemeScript = preload("res://ui_theme.gd")
 const InventoryBarScript = preload("res://inventory_bar_ui.gd")
 const CraftingStudioScript = preload("res://crafting_studio_ui.gd")
 const CultivationStudioScript = preload("res://cultivation_studio_ui.gd")
+const DevSandboxScript = preload("res://dev_sandbox_ui.gd")
+const TradeStudioScript = preload("res://trade_studio_ui.gd")
+const DialogueStudioScript = preload("res://dialogue_studio_ui.gd")
+const StudioHubScript = preload("res://studio_hub_ui.gd")
 const REPEAT_DELAY := 0.24
 const BASE_DIR_KEYCODES := [
 	KEY_W, KEY_UP, KEY_KP_8,
@@ -40,12 +44,17 @@ var status_ui: Control
 var inventory_bar_ui: Control
 var crafting_studio_ui: Control
 var cultivation_studio_ui: Control
+var dev_sandbox_ui: Control
+var trade_studio_ui: Control
+var dialogue_studio_ui: Control
+var studio_hub_ui: Control
 var sfx: Node
 var ui_layer: CanvasLayer
 
 var drawn_sim_revision := -1
 var drawn_ui_revision := -1
 var drawn_biome := ""
+var _last_quickbar_raw := ""
 var last_hover_tile := Vector2i(-999, -999)
 
 var screenshot_path := ""
@@ -62,8 +71,16 @@ var _saves_dir_arg := ""
 var _open_inv_arg := false
 var _open_craft_arg := false
 var _open_cult_arg := false
+var _open_dev_sandbox_arg := false
+var _dev_cmd_arg := ""
 var _cult_tab_arg := ""
 var _demo_bt_arg := ""
+var _open_trade_arg := false
+var _trade_tab_arg := "shop"
+var _trade_demo_cart_arg := false
+var _open_dialogue_arg := false
+var _open_hub_arg := ""
+var _char_stage_arg := 1
 
 var held_dpad_cmd := ""
 var dpad_hold_timer := 0.0
@@ -151,10 +168,12 @@ func _ready() -> void:
 			idx += 1
 			profile_tab_arg = int(args[idx])
 		elif arg.begins_with("--tutorial-chapter="):
-			tut_chapter_arg = clampi(int(arg.trim_prefix("--tutorial-chapter=")), 1, 6)
+			tut_chapter_arg = clampi(int(arg.trim_prefix("--tutorial-chapter=")), 1, 12)
+		elif arg.begins_with("--char-stage="):
+			_char_stage_arg = clampi(int(arg.trim_prefix("--char-stage=")), 1, 5)
 		elif arg == "--tutorial-chapter" and idx + 1 < args.size():
 			idx += 1
-			tut_chapter_arg = clampi(int(args[idx]), 1, 6)
+			tut_chapter_arg = clampi(int(args[idx]), 1, 12)
 		elif arg.begins_with("--compendium-tab="):
 			compendium_tab_arg = clampi(int(arg.trim_prefix("--compendium-tab=")), 0, 6)
 		elif arg == "--compendium-tab" and idx + 1 < args.size():
@@ -172,10 +191,24 @@ func _ready() -> void:
 			_open_craft_arg = true
 		elif arg == "--open-cult":
 			_open_cult_arg = true
+		elif arg == "--open-dev-sandbox":
+			_open_dev_sandbox_arg = true
+		elif arg.begins_with("--dev-cmd="):
+			_dev_cmd_arg = arg.trim_prefix("--dev-cmd=")
 		elif arg.begins_with("--cult-tab="):
 			_cult_tab_arg = arg.trim_prefix("--cult-tab=")
 		elif arg.begins_with("--demo-breakthrough="):
 			_demo_bt_arg = arg.trim_prefix("--demo-breakthrough=")
+		elif arg == "--open-trade":
+			_open_trade_arg = true
+		elif arg.begins_with("--trade-tab="):
+			_trade_tab_arg = arg.trim_prefix("--trade-tab=")
+		elif arg == "--trade-demo-cart":
+			_trade_demo_cart_arg = true
+		elif arg == "--open-dialogue":
+			_open_dialogue_arg = true
+		elif arg.begins_with("--open-hub="):
+			_open_hub_arg = arg.trim_prefix("--open-hub=")
 		elif arg.begins_with("--ui-scale="):
 			ui_scale_arg = clampi(int(arg.trim_prefix("--ui-scale=")), 100, 200)
 		elif arg.begins_with("--dpad-scale="):
@@ -255,6 +288,14 @@ func _ready() -> void:
 		crafting_studio_ui.sim = sim
 	if cultivation_studio_ui != null:
 		cultivation_studio_ui.sim = sim
+	if dev_sandbox_ui != null:
+		dev_sandbox_ui.sim = sim
+	if trade_studio_ui != null:
+		trade_studio_ui.sim = sim
+	if dialogue_studio_ui != null:
+		dialogue_studio_ui.sim = sim
+	if studio_hub_ui != null:
+		studio_hub_ui.sim = sim
 
 	var preload_err := sim.preload_mods(mods_dir)
 	if preload_err != "":
@@ -304,7 +345,17 @@ func _ready() -> void:
 			return
 		_enter_playing()
 		if action_arg != "":
-			sim.trigger_ui_action(action_arg)
+			if action_arg == "sect_politics":
+				sim.trigger_ui_action("sect")
+				sim.activate_menu_item(0)
+			elif action_arg == "aim_skill_1":
+				sim.key_input(KEY_1, false)
+			elif action_arg == "open_capital_gate_menu":
+				var gp := sim.player_pos()
+				var vp_sz := get_viewport().get_visible_rect().size
+				sim.mouse_click(false, 640.0, 260.0, gp.x, gp.y - 2, vp_sz.x, vp_sz.y)
+			else:
+				sim.trigger_ui_action(action_arg)
 			_refresh()
 		if _open_inv_arg and inventory_bar_ui != null:
 			inventory_bar_ui.open_panel()
@@ -322,11 +373,25 @@ func _ready() -> void:
 			title_char_ui.set_startup_error("Startup error: %s" % err)
 			return
 		_enter_playing()
+		if _dev_cmd_arg != "" and sim != null:
+			var dc_parts := _dev_cmd_arg.split(":", false, 1)
+			sim.dev_sandbox_action(dc_parts[0], dc_parts[1] if dc_parts.size() > 1 else "")
+			_refresh()
 		if profile_tab_arg >= 0:
 			sim.trigger_ui_action("profile_tab:%d" % profile_tab_arg)
 			_refresh()
 		if action_arg != "":
-			sim.trigger_ui_action(action_arg)
+			if action_arg == "sect_politics":
+				sim.trigger_ui_action("sect")
+				sim.activate_menu_item(0)
+			elif action_arg == "aim_skill_1":
+				sim.key_input(KEY_1, false)
+			elif action_arg == "open_capital_gate_menu":
+				var gp := sim.player_pos()
+				var vp_sz := get_viewport().get_visible_rect().size
+				sim.mouse_click(false, 640.0, 260.0, gp.x, gp.y - 2, vp_sz.x, vp_sz.y)
+			else:
+				sim.trigger_ui_action(action_arg)
 			_refresh()
 		if _open_inv_arg and inventory_bar_ui != null:
 			inventory_bar_ui.open_panel()
@@ -334,12 +399,34 @@ func _ready() -> void:
 			crafting_studio_ui.open_panel()
 		if (_open_cult_arg or _cult_tab_arg != "") and cultivation_studio_ui != null:
 			cultivation_studio_ui.open_tab(_cult_tab_arg if _cult_tab_arg != "" else "qi")
+		if _open_dev_sandbox_arg and dev_sandbox_ui != null:
+			dev_sandbox_ui.open_panel()
 		if _demo_bt_arg != "" and cultivation_studio_ui != null:
 			_show_demo_breakthrough(_demo_bt_arg)
+		if _open_trade_arg and trade_studio_ui != null:
+			trade_studio_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+			if _trade_tab_arg == "auction":
+				sim.trade_studio_action(0, "auction_open", "{}")
+			trade_studio_ui.open_for_vendor(0, _trade_tab_arg)
+			if _trade_demo_cart_arg:
+				trade_studio_ui.seed_demo_cart()
+		if _open_dialogue_arg and dialogue_studio_ui != null:
+			dialogue_studio_ui.open_for_npc(0)
+			if action_arg == "demo_topic":
+				dialogue_studio_ui._do_action("topic", "sect_ethos")
+		if _open_hub_arg != "" and studio_hub_ui != null:
+			var hp := _open_hub_arg.split(":", false, 1)
+			studio_hub_ui.open_hub(hp[0], hp[1] if hp.size() > 1 else "")
 	else:
 		_show_title_screen()
 		if screen_arg == "charcreate":
 			_open_char_create(false)
+			if _char_stage_arg == 4:
+				title_char_ui.open_family_demo()
+			elif _char_stage_arg == 5:
+				title_char_ui.open_weaver_preview(400)
+			else:
+				title_char_ui.set_wizard_stage(_char_stage_arg - 1)
 		elif screen_arg == "weaver":
 			_open_char_create(false)
 			title_char_ui.open_weaver_preview(300)
@@ -422,6 +509,48 @@ func _build_scene_modules() -> void:
 	cultivation_studio_ui.setup(theme, sim)
 	cultivation_studio_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
 	cultivation_studio_ui.custom_arts_requested.connect(func() -> void: _refresh())
+
+	dev_sandbox_ui = DevSandboxScript.new()
+	ui_layer.add_child(dev_sandbox_ui)
+	dev_sandbox_ui.setup(theme, sim)
+	dev_sandbox_ui.action_executed.connect(func(_r: Dictionary) -> void: _refresh())
+
+	trade_studio_ui = TradeStudioScript.new()
+	ui_layer.add_child(trade_studio_ui)
+	trade_studio_ui.setup(theme, sim)
+	trade_studio_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
+
+	dialogue_studio_ui = DialogueStudioScript.new()
+	ui_layer.add_child(dialogue_studio_ui)
+	dialogue_studio_ui.setup(theme, sim)
+	dialogue_studio_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
+	dialogue_studio_ui.trade_requested.connect(func(vsid: int, tab: String) -> void:
+		if trade_studio_ui != null:
+			trade_studio_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+			trade_studio_ui.open_for_vendor(vsid, tab)
+	)
+	dialogue_studio_ui.hub_requested.connect(func(hid: String, tid: String) -> void:
+		if studio_hub_ui != null:
+			studio_hub_ui.open_hub(hid, tid)
+	)
+
+	studio_hub_ui = StudioHubScript.new()
+	ui_layer.add_child(studio_hub_ui)
+	studio_hub_ui.setup(theme, sim)
+	studio_hub_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
+	studio_hub_ui.godot_action_requested.connect(func(act: String) -> void:
+		match act:
+			"world_atlas": _on_toolbar_action("world_atlas")
+			"crafting_open": _on_toolbar_action("crafting_open")
+			"open_save_manager": _open_save_manager()
+			"open_settings": _open_settings()
+			"open_controls": _on_toolbar_action("controls")
+			"open_tutorials": _open_tutorial_academy(1)
+			"open_dev_sandbox":
+				if dev_sandbox_ui != null:
+					dev_sandbox_ui.open_panel()
+			"return_title": _show_title_screen()
+	)
 	title_char_ui.build(ui_layer, theme, {
 		"open_char_create": _open_char_create,
 		"open_save_manager": _open_save_manager,
@@ -449,6 +578,9 @@ func _build_scene_modules() -> void:
 		if status_ui != null:
 			status_ui.reset_all_window_positions()
 	)
+	settings_ui._on_open_dev_sandbox = func() -> void:
+		if dev_sandbox_ui != null:
+			dev_sandbox_ui.open_panel()
 	ui_layer.move_child(status_ui, 1)
 	ui_layer.move_child(settings_ui, -1)
 
@@ -501,8 +633,17 @@ func _on_viewport_resized() -> void:
 		inventory_bar_ui.apply_layout()
 	if crafting_studio_ui != null and crafting_studio_ui.visible:
 		crafting_studio_ui.apply_layout()
-	if cultivation_studio_ui != null and cultivation_studio_ui.visible:
+	if cultivation_studio_ui != null:
 		cultivation_studio_ui.apply_layout()
+	if trade_studio_ui != null:
+		trade_studio_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+		if trade_studio_ui.visible:
+			trade_studio_ui.apply_layout()
+			trade_studio_ui.refresh()
+	if dialogue_studio_ui != null and dialogue_studio_ui.visible:
+		dialogue_studio_ui.apply_layout()
+	if studio_hub_ui != null and studio_hub_ui.visible:
+		studio_hub_ui.apply_layout()
 
 
 func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
@@ -523,6 +664,7 @@ func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
 	map_renderer.show_health_bars = bool(s.get("show_health_bars", true))
 	map_renderer.show_tile_grid = bool(s.get("show_tile_grid", false))
 	map_renderer.show_combat_flash = bool(s.get("combat_flash_vfx", true))
+	map_renderer.npc_role_label_mode = clampi(int(s.get("npc_role_labels", 1)), 0, 2)
 	if update_zoom:
 		map_renderer.set_zoom_index(int(s.get("default_zoom_idx", 2)), true)
 	if status_ui != null:
@@ -585,6 +727,12 @@ func _show_title_screen() -> void:
 		crafting_studio_ui.visible = false
 	if cultivation_studio_ui != null:
 		cultivation_studio_ui.visible = false
+	if trade_studio_ui != null:
+		trade_studio_ui.visible = false
+	if dialogue_studio_ui != null:
+		dialogue_studio_ui.visible = false
+	if studio_hub_ui != null:
+		studio_hub_ui.visible = false
 	var info: Dictionary = title_char_ui.show_title()
 	if info.has("palette"):
 		theme.palette = info.palette
@@ -641,12 +789,19 @@ func _enter_playing() -> void:
 		crafting_studio_ui.visible = false
 	if cultivation_studio_ui != null:
 		cultivation_studio_ui.visible = false
+	if trade_studio_ui != null:
+		trade_studio_ui.visible = false
+	if dialogue_studio_ui != null:
+		dialogue_studio_ui.visible = false
+	if studio_hub_ui != null:
+		studio_hub_ui.visible = false
 	status_ui.title_modal_kind = ""
 	map_renderer.set_playing(true)
 	status_ui.set_gameplay_visible(true)
 	drawn_sim_revision = -1
 	drawn_ui_revision = -1
 	drawn_biome = ""
+	_last_quickbar_raw = ""
 	last_hover_tile = Vector2i(-999, -999)
 	status_ui.set_hover_text("")
 	map_renderer.set_zoom_index(int(settings_ui.settings.default_zoom_idx), false)
@@ -868,6 +1023,37 @@ func _on_toolbar_action(action: String) -> void:
 	if action == "title":
 		_show_title_screen()
 		return
+	if action == "quests_hub" and studio_hub_ui != null:
+		studio_hub_ui.open_hub("quests", "active")
+		_refresh()
+		return
+	if action == "map_hub":
+		_on_toolbar_action("world_atlas")
+		return
+	if action == "sect_hub" and studio_hub_ui != null:
+		studio_hub_ui.open_hub("sect", "hall")
+		_refresh()
+		return
+	if action == "jianghu_hub" and studio_hub_ui != null:
+		studio_hub_ui.open_hub("jianghu", "tianji")
+		_refresh()
+		return
+	if action == "natal_hub" and studio_hub_ui != null:
+		studio_hub_ui.open_hub("jianghu", "natal")
+		_refresh()
+		return
+	if action == "world_hub" and studio_hub_ui != null:
+		studio_hub_ui.open_hub("world", "empire")
+		_refresh()
+		return
+	if action == "ecology_hub" and studio_hub_ui != null:
+		studio_hub_ui.open_hub("world", "ecology")
+		_refresh()
+		return
+	if action == "system_hub" and studio_hub_ui != null:
+		studio_hub_ui.open_hub("system", "system")
+		_refresh()
+		return
 	if action == "inventory" and inventory_bar_ui != null:
 		inventory_bar_ui.toggle_open()
 		_refresh()
@@ -903,6 +1089,11 @@ func _on_toolbar_action(action: String) -> void:
 	if action.begins_with("item_quickbar:") and sim != null:
 		var qidx := action.trim_prefix("item_quickbar:")
 		sim.inventory_studio_action("use_quickbar", 0, qidx)
+		_refresh()
+		return
+	if action.begins_with("unpin_quickbar:") and sim != null:
+		var uidx := action.trim_prefix("unpin_quickbar:")
+		sim.inventory_studio_action("unpin_quickbar", 0, uidx)
 		_refresh()
 		return
 	if sim != null:
@@ -941,10 +1132,12 @@ func _refresh() -> void:
 	if inventory_bar_ui != null and inventory_bar_ui.visible:
 		inventory_bar_ui.refresh()
 	if sim != null:
-		var qb_raw: String = sim.inventory_studio_json("all", "category")
-		var qb_parsed = JSON.parse_string(qb_raw)
-		if qb_parsed is Dictionary and qb_parsed.get("ok", false):
-			status_ui.refresh_item_quickbar(qb_parsed.get("quickbar", []))
+		var qb_raw: String = sim.item_quickbar_json()
+		if qb_raw != _last_quickbar_raw:
+			_last_quickbar_raw = qb_raw
+			var qb_parsed: Variant = JSON.parse_string(qb_raw)
+			if qb_parsed is Array:
+				status_ui.refresh_item_quickbar(qb_parsed)
 
 
 func _drain_notifications() -> void:
@@ -968,6 +1161,17 @@ func _drain_notifications() -> void:
 				str(ft.get("text", "")),
 				str(ft.get("kind", "loot"))
 			)
+	var ot: Variant = parsed.get("open_trade", null)
+	if ot is Dictionary and trade_studio_ui != null:
+		if status_ui != null and status_ui.menu_panel != null:
+			sim.trigger_ui_action("cancel")
+		trade_studio_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+		trade_studio_ui.open_for_vendor(int(ot.get("sid", 0)), str(ot.get("tab", "shop")))
+	var od: Variant = parsed.get("open_dialogue_sid", null)
+	if od != null and dialogue_studio_ui != null:
+		var od_sid := int(od)
+		if od_sid > 0:
+			dialogue_studio_ui.open_for_npc(od_sid)
 
 
 func _process(delta: float) -> void:
@@ -1187,6 +1391,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		sim.mouse_move(m.x, m.y, t.x, t.y)
 		if bool(settings_ui.settings.show_hover_tooltip) and t != last_hover_tile:
 			last_hover_tile = t
+			map_renderer.hovered_tile = t
+			map_renderer.redraw_overlay()
 			status_ui.set_hover_text(sim.hover_summary(t.x, t.y))
 		return
 	if event is InputEventMouseButton and event.pressed:
@@ -1221,7 +1427,31 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_toolbar_action("item_quickbar:%d" % (key - KEY_1))
 			get_viewport().set_input_as_handled()
 			return
+		if key == KEY_F12 and dev_sandbox_ui != null:
+			dev_sandbox_ui.toggle_open()
+			get_viewport().set_input_as_handled()
+			return
 		if key == KEY_ESCAPE:
+			if cultivation_studio_ui != null and cultivation_studio_ui.scene_panel != null and cultivation_studio_ui.scene_panel.visible:
+				cultivation_studio_ui.dismiss_scene_popup()
+				get_viewport().set_input_as_handled()
+				return
+			if dev_sandbox_ui != null and dev_sandbox_ui.visible:
+				dev_sandbox_ui.visible = false
+				get_viewport().set_input_as_handled()
+				return
+			if trade_studio_ui != null and trade_studio_ui.visible:
+				trade_studio_ui.close_panel()
+				get_viewport().set_input_as_handled()
+				return
+			if dialogue_studio_ui != null and dialogue_studio_ui.visible:
+				dialogue_studio_ui.close_panel()
+				get_viewport().set_input_as_handled()
+				return
+			if studio_hub_ui != null and studio_hub_ui.visible:
+				studio_hub_ui.close_panel()
+				get_viewport().set_input_as_handled()
+				return
 			if crafting_studio_ui != null and crafting_studio_ui.visible:
 				crafting_studio_ui.visible = false
 				get_viewport().set_input_as_handled()
@@ -1252,6 +1482,52 @@ func _unhandled_input(event: InputEvent) -> void:
 				_refresh()
 				get_viewport().set_input_as_handled()
 				return
+			if studio_hub_ui != null and not status_ui.has_open_floating_menu():
+				var vi_on := bool(settings_ui.settings.get("vi_keys", false))
+				if key == KEY_J and (event.shift_pressed or not vi_on):
+					studio_hub_ui.open_hub("quests", "active")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_F6:
+					studio_hub_ui.open_hub("sect", "hall")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_L and event.shift_pressed:
+					studio_hub_ui.open_hub("jianghu", "tianji")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_F8:
+					studio_hub_ui.open_hub("jianghu", "nemeses")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_W and event.shift_pressed:
+					studio_hub_ui.open_hub("sect", "wars")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_I and event.shift_pressed:
+					studio_hub_ui.open_hub("world", "empire")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_F7:
+					studio_hub_ui.open_hub("world", "chronicles")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_E and event.shift_pressed:
+					studio_hub_ui.open_hub("world", "ecology")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_U and event.shift_pressed:
+					studio_hub_ui.open_hub("world", "heaven")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_N and event.shift_pressed:
+					studio_hub_ui.open_hub("jianghu", "natal")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_P and event.shift_pressed:
+					studio_hub_ui.open_hub("jianghu", "physician")
+					get_viewport().set_input_as_handled()
+					return
 			if key == KEY_B and event.shift_pressed and cultivation_studio_ui != null and not status_ui.has_open_floating_menu():
 				if not cultivation_studio_ui.panel.visible:
 					cultivation_studio_ui.open_tab("body")

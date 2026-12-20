@@ -561,6 +561,35 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                 if let Some((body_st, soul_st)) = &profile.three_paths {
                     lines.push((format!("Three Paths: Body [{body_st}]   Soul [{soul_st}]"), text));
                 }
+                if profile.is_player {
+                    let pol = game.sim.sect_politics();
+                    if pol.precepts_active && !pol.mad_monk_asura {
+                        lines.push((
+                            format!(
+                                "Monastic Precepts: Pure (Violations {}/3 · +25% Golden Arhat Armor, -50% Heart Demon)",
+                                pol.precept_violations
+                            ),
+                            highlight,
+                        ));
+                    } else if pol.mad_monk_asura {
+                        lines.push((
+                            "Fallen Path: Mad Asura Monk (*Po Jie* · +35% Melee & 0-Qi Fist Power)".to_string(),
+                            danger,
+                        ));
+                    }
+                    if pol.beggar_knots > 0 {
+                        lines.push((
+                            format!("Gaibang Rank: {}-Knot Hemp Pouch (Crowd Eavesdropping Active)", pol.beggar_knots),
+                            highlight,
+                        ));
+                    }
+                    if pol.infiltrated_evil_heart {
+                        lines.push((
+                            "Orthodox Cover: Jasper Heart-Mirror Deceived [Covert Infiltrator]".to_string(),
+                            danger,
+                        ));
+                    }
+                }
                 if (known & KNOW_ROOT_PHYSIQUE) != 0 {
                     if let Some((root, pct)) = &profile.spirit_root {
                         lines.push((format!("Spirit Root: {root} ({pct}% cultivation speed)"), text));
@@ -597,20 +626,45 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                     ));
                 }
                 for (sname, lv, xp, next_xp, _) in &profile.skills {
+                    let m_tag = sim_core::skills::skill_milestone_tag(*lv)
+                        .map_or(String::new(), |t| format!(" [{t}]"));
                     gauges.push(gauge(
                         sname,
-                        format!("Lv {lv}/10 ({xp}/{next_xp})"),
+                        format!("Lv {lv}/{}{m_tag} ({xp}/{next_xp})", sim_core::skills::MAX_SKILL_LEVEL),
                         *xp as f32,
-                        *next_xp as f32,
+                        (*next_xp).max(1) as f32,
+                        if *lv >= 100 { highlight } else { text },
+                    ));
+                }
+                if profile.is_player
+                    && let Some(ls) = game.sim.world().get::<sim_core::skills::LearnedSkills>(target)
+                {
+                    let rate_pct = sim_core::skills::skill_xp_multiplier_pct(
+                        game.sim.world(),
+                        target,
+                        sim_core::skills::SkillId::QiControl,
+                    );
+                    let saints: Vec<&str> = ls.saint_milestones.iter().map(|s| s.name()).collect();
+                    lines.push((
+                        format!(
+                            "Skill XP Rate: {rate_pct}% (Cap Lv.{})  |  2× Inspiration: {} XP  |  Tea/Incense: {}t",
+                            sim_core::skills::MAX_SKILL_LEVEL, ls.inspiration_xp, ls.tea_incense_xp_turns
+                        ),
                         highlight,
                     ));
+                    if !saints.is_empty() {
+                        lines.push((format!("Dao Saint Titles: {}", saints.join(", ")), highlight));
+                    }
+                    lines.push((String::new(), text));
                 }
                 lines.push(("SKILLS:".to_string(), highlight));
                 if profile.skills.is_empty() {
                     lines.push((format!("  None awakened yet — {} hidden skills awaken naturally through repeated practice!", profile.unawakened_skills), dim));
                 } else {
                     for (sname, lv, xp, next_xp, desc) in &profile.skills {
-                        lines.push((format!("  {sname} Lv {lv}/10 ({xp}/{next_xp} xp) — {desc}"), text));
+                        let m_tag = sim_core::skills::skill_milestone_tag(*lv)
+                            .map_or(String::new(), |t| format!(" [{t}]"));
+                        lines.push((format!("  {sname} Lv {lv}/{}{m_tag} ({xp}/{next_xp} xp) — {desc}", sim_core::skills::MAX_SKILL_LEVEL), text));
                     }
                     if profile.unawakened_skills > 0 {
                         lines.push((format!("  ({} dormant skills still undiscovered through practice)", profile.unawakened_skills), dim));

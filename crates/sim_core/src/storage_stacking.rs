@@ -461,6 +461,7 @@ impl Simulation {
         if record {
             self.push_replay(ReplayCommand::ToggleItemLock(item_sid));
         }
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_AUTO_BAG_OR_LOCK);
         let msg = if now_locked {
             format!("Locked {nm} (protected from drop, sell, throw & crafting).")
         } else {
@@ -572,6 +573,7 @@ impl Simulation {
         if record {
             self.push_replay(ReplayCommand::AutoSortContainers);
         }
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_AUTO_BAG_OR_LOCK);
         let msg = if sorted == 0 {
             "Everything unlocked is already sorted into its best container.".to_string()
         } else {

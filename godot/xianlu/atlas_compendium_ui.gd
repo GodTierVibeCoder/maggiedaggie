@@ -82,6 +82,22 @@ func build_world_atlas(host, theme) -> PanelContainer:
 		hdr.add_child(zb)
 		world_atlas_zoom_btns.append(zb)
 
+	var step_btn: Button = theme.make_button("Step Overworld (Tab)", 11, false)
+	step_btn.focus_mode = Control.FOCUS_NONE
+	step_btn.pressed.connect(func() -> void:
+		if _host._callbacks.has("toolbar_action"):
+			_host._callbacks.toolbar_action.call("overworld")
+	)
+	hdr.add_child(step_btn)
+
+	var eco_btn: Button = theme.make_button("Ecology (E)", 11, false)
+	eco_btn.focus_mode = Control.FOCUS_NONE
+	eco_btn.pressed.connect(func() -> void:
+		if _host._callbacks.has("toolbar_action"):
+			_host._callbacks.toolbar_action.call("ecology_hub")
+	)
+	hdr.add_child(eco_btn)
+
 	world_atlas_close_btn = theme.make_button("Close (Esc)", 12, false)
 	world_atlas_close_btn.focus_mode = Control.FOCUS_NONE
 	world_atlas_close_btn.pressed.connect(func() -> void:
@@ -112,7 +128,7 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	theme.configure_touch_scroll(world_atlas_scroll)
 
 	var side := VBoxContainer.new()
-	side.custom_minimum_size = Vector2(270, 0)
+	side.custom_minimum_size = Vector2(290, 0)
 	side.add_theme_constant_override("separation", 6)
 	body.add_child(side)
 
@@ -125,6 +141,7 @@ func build_world_atlas(host, theme) -> PanelContainer:
 
 	var arr_scroll := ScrollContainer.new()
 	arr_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	arr_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	side.add_child(arr_scroll)
 	world_atlas_arr_scroll = arr_scroll
 	world_atlas_arrays_box = VBoxContainer.new()
@@ -258,7 +275,12 @@ func refresh_world_atlas(title_s: String) -> void:
 		var is_array := str(s.get("tag", "")) == "provincial_teleport_array"
 		if is_array or shown < 10:
 			var prefix := "[ARRAY] " if is_array else ""
-			var btn: Button = theme.make_button("%s%s [%d,%d]" % [prefix, str(s.name), int(s.x), int(s.y)], 11, is_array)
+			var btn_lbl := "%s%s [%d,%d]" % [prefix, str(s.name), int(s.x), int(s.y)]
+			var btn: Button = theme.make_button(btn_lbl, 11, is_array)
+			btn.tooltip_text = btn_lbl
+			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			btn.focus_mode = Control.FOCUS_NONE
 			var sid := int(s.id)
 			var sx := int(s.x)

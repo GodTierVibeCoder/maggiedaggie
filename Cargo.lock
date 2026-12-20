@@ -406,7 +406,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "frontend"
-version = "0.5.12"
+version = "0.5.20"
 dependencies = [
  "image",
  "serde",
@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "godot_bridge"
-version = "0.5.12"
+version = "0.5.20"
 dependencies = [
  "frontend",
  "godot",
@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "sim_core"
-version = "0.5.12"
+version = "0.5.20"
 dependencies = [
  "bevy_ecs",
  "rand_chacha",
@@ -1047,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "sprite_tool"
-version = "0.5.12"
+version = "0.5.20"
 dependencies = [
  "image",
  "sim_core",

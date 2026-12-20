@@ -33,6 +33,47 @@ pub struct Game {
     pub mod_report: sim_core::content::ModValidationReport,
 }
 
+const OVERWORLD_PALETTE: [Rgb8; 32] = [
+    // 0..=7: deep ink & cobalt-indigo ocean shadows
+    Rgb8 { r: 0x08, g: 0x0c, b: 0x14 },
+    Rgb8 { r: 0x0e, g: 0x17, b: 0x26 },
+    Rgb8 { r: 0x15, g: 0x24, b: 0x3b },
+    Rgb8 { r: 0x1d, g: 0x33, b: 0x54 },
+    Rgb8 { r: 0x26, g: 0x44, b: 0x6e },
+    Rgb8 { r: 0x31, g: 0x57, b: 0x8a },
+    Rgb8 { r: 0x41, g: 0x6c, b: 0xa3 },
+    Rgb8 { r: 0x56, g: 0x84, b: 0xbd },
+    // 8..=11: weathered stone, basalt & cobble road
+    Rgb8 { r: 0x36, g: 0x31, b: 0x2b },
+    Rgb8 { r: 0x4a, g: 0x43, b: 0x3b },
+    Rgb8 { r: 0x61, g: 0x58, b: 0x4d },
+    Rgb8 { r: 0x7a, g: 0x70, b: 0x62 },
+    // 12..=15: violet miasma (12) + warm desert sandstone/ochre/sand (13..=15)
+    Rgb8 { r: 0x6e, g: 0x4d, b: 0x82 },
+    Rgb8 { r: 0x9c, g: 0x78, b: 0x44 },
+    Rgb8 { r: 0xc2, g: 0x99, b: 0x5b },
+    Rgb8 { r: 0xe3, g: 0xbf, b: 0x82 },
+    // 16..=23: lush emerald greens (16..=20), spirit-jade (21), frost-ice (22..=23)
+    Rgb8 { r: 0x1b, g: 0x47, b: 0x30 },
+    Rgb8 { r: 0x28, g: 0x63, b: 0x41 },
+    Rgb8 { r: 0x39, g: 0x82, b: 0x55 },
+    Rgb8 { r: 0x52, g: 0xa3, b: 0x6c },
+    Rgb8 { r: 0x76, g: 0xc4, b: 0x8a },
+    Rgb8 { r: 0xa4, g: 0xe0, b: 0xb0 },
+    Rgb8 { r: 0xcf, g: 0xee, b: 0xf5 },
+    Rgb8 { r: 0xee, g: 0xfa, b: 0xff },
+    // 24..=29: volcanic crimson -> imperial vermilion -> amber -> gold
+    Rgb8 { r: 0x5c, g: 0x1a, b: 0x22 },
+    Rgb8 { r: 0x8f, g: 0x28, b: 0x33 },
+    Rgb8 { r: 0xbf, g: 0x3f, b: 0x49 },
+    Rgb8 { r: 0xe3, g: 0x64, b: 0x54 },
+    Rgb8 { r: 0xeb, g: 0x9b, b: 0x4b },
+    Rgb8 { r: 0xf5, g: 0xcc, b: 0x58 },
+    // 30: vivid azure-turquoise river/qi, 31: pure snow & white-jade highlight
+    Rgb8 { r: 0x54, g: 0xd2, b: 0xeb },
+    Rgb8 { r: 0xfd, g: 0xf9, b: 0xef },
+];
+
 impl Game {
     pub fn new(
         content: ContentRegistry,
@@ -258,7 +299,11 @@ impl Game {
     }
 
     pub fn palette_colors(&self) -> &[Rgb8] {
-        &self.sim.biome().palette
+        if self.sim.in_overworld_map() {
+            &OVERWORLD_PALETTE
+        } else {
+            &self.sim.biome().palette
+        }
     }
 
     pub fn palette_roles(&self) -> BiomeRoles {

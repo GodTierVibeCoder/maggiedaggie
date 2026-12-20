@@ -413,6 +413,45 @@ pub fn internal_parts(world: &World, e: Entity) -> Vec<(String, PartCondition)> 
         .unwrap_or_default()
 }
 
+/// True when the actor's lower dantian is completely shattered (`PartCondition::Severed`).
+pub fn is_dantian_shattered(world: &World, e: Entity) -> bool {
+    let Some(body) = world.get::<Body>(e) else { return false };
+    let dantian_kind = &world.resource::<ContentRegistry>().rules.dantian_kind;
+    body.parts.iter().any(|p| {
+        (&p.kind == dantian_kind || p.id.contains("dantian")) && p.condition == PartCondition::Severed
+    })
+}
+
+/// Restore any shattered or damaged lower dantian back to `Healthy`, mend up to 2 damaged meridians,
+/// clear the shattered-dantian *Ti Xiu* vow on the player, recompute stats, and refill partial Qi.
+pub fn restore_shattered_dantian(world: &mut World, e: Entity) -> bool {
+    let dantian_kind = world.resource::<ContentRegistry>().rules.dantian_kind.clone();
+    let mut restored = false;
+    if let Some(mut body) = world.get_mut::<Body>(e) {
+        for p in &mut body.parts {
+            if (p.kind == dantian_kind || p.id.contains("dantian"))
+                && p.condition != PartCondition::Healthy
+            {
+                p.condition = PartCondition::Healthy;
+                restored = true;
+            }
+        }
+    }
+    if restored {
+        let _ = mend(world, e, 2);
+        if world.get::<DirectPlayerControl>(e).is_some()
+            && let Some(mut ap) = world.get_resource_mut::<crate::ascension_paths::AscensionPathsState>()
+        {
+            ap.tixiu.shattered_dantian_vow = false;
+        }
+        crate::cultivation::recompute_stats(world, e);
+        if let Some(mut q) = world.get_mut::<Qi>(e) {
+            q.current = (q.max / 2).max(q.current).min(q.max);
+        }
+    }
+    restored
+}
+
 /// Injured or severed external limbs, for HUD/Profile badge fallbacks.
 pub fn external_wounds(world: &World, e: Entity) -> Vec<(String, PartCondition)> {
     world

@@ -31,6 +31,7 @@ var settings := {
 	"hud_opacity_pct": 92,  # 60..100
 	"log_height_mode": 1,  # 0 = Compact, 1 = Standard, 2 = Tall, 3 = Hidden
 	"show_minimap": true,
+	"npc_role_labels": 1,
 	"show_tile_grid": false,
 	"combat_flash_vfx": true,
 	"default_zoom_idx": 2,
@@ -93,6 +94,7 @@ var hud_opacity_slider: HSlider
 var hud_opacity_val_lbl: Label
 var log_height_opt: OptionButton
 var minimap_chk: CheckButton
+var npc_role_opt: OptionButton
 var bar_chk: CheckButton
 var drawer_chk: CheckButton
 var hide_keys_chk: CheckButton
@@ -109,8 +111,10 @@ var safe_tut_chk: CheckButton
 var perma_chk: CheckButton
 var vi_chk: CheckButton
 var reset_tut_btn: Button
+var dev_sandbox_btn: Button
 var reset_all_btn: Button
 var gameplay_status_lbl: Label
+var _on_open_dev_sandbox: Callable = Callable()
 
 # Tab 4: Mods & Saves
 var open_save_mgr_btn: Button
@@ -164,6 +168,7 @@ func _default_settings_copy() -> Dictionary:
 		"hud_opacity_pct": 92,
 		"log_height_mode": 1,
 		"show_minimap": true,
+		"npc_role_labels": 1,
 		"show_tile_grid": false,
 		"combat_flash_vfx": true,
 		"default_zoom_idx": 2,
@@ -914,6 +919,19 @@ func _build_tab_windows_hud(parent: VBoxContainer, theme) -> void:
 	)
 	parent.add_child(minimap_chk)
 
+	var r_role := _make_row(parent, theme, "NPC Profession Labels:")
+	npc_role_opt = OptionButton.new()
+	npc_role_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	npc_role_opt.add_item("Hover / Look Only", 0)
+	npc_role_opt.add_item("Nearby Specialists (Default)", 1)
+	npc_role_opt.add_item("Always Show All", 2)
+	npc_role_opt.item_selected.connect(func(i: int) -> void:
+		settings.npc_role_labels = i
+		save_to_disk()
+		_on_changed.call(false)
+	)
+	r_role.add_child(npc_role_opt)
+
 	bar_chk = CheckButton.new()
 	bar_chk.text = "Show Quick-Action Drawer / Toolbar"
 	bar_chk.toggled.connect(func(on: bool) -> void:
@@ -1048,6 +1066,14 @@ func _build_tab_gameplay_audio(parent: VBoxContainer, theme) -> void:
 			gameplay_status_lbl.text = "Cleared all [OK] Tutorial Academy completion badges."
 	)
 	rhbox.add_child(reset_tut_btn)
+
+	dev_sandbox_btn = theme.make_button("Open Playtest Sandbox (F12)", 13, false)
+	dev_sandbox_btn.pressed.connect(func() -> void:
+		panel.visible = false
+		if _on_open_dev_sandbox.is_valid():
+			_on_open_dev_sandbox.call()
+	)
+	rhbox.add_child(dev_sandbox_btn)
 
 	reset_all_btn = theme.make_button("Reset All Settings", 13, false)
 	reset_all_btn.pressed.connect(func() -> void:
@@ -1266,6 +1292,8 @@ func sync_controls() -> void:
 		log_height_opt.selected = clampi(int(settings.get("log_height_mode", 1)), 0, 3)
 	if minimap_chk != null:
 		minimap_chk.set_pressed_no_signal(bool(settings.get("show_minimap", true)))
+	if npc_role_opt != null:
+		npc_role_opt.selected = clampi(int(settings.get("npc_role_labels", 1)), 0, 2)
 	if bar_chk != null:
 		bar_chk.set_pressed_no_signal(bool(settings.get("show_toolbar", true)))
 	if drawer_chk != null:

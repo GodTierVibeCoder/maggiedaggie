@@ -28,7 +28,7 @@ pub const SAVE_VERSION: u32 = 11;
 /// Lowest save format version that can still be loaded & migrated forward cleanly.
 pub const MIN_COMPATIBLE_SAVE_VERSION: u32 = 1;
 /// Current game release version embedded in every newly written save file.
-pub const GAME_VERSION_STR: &str = "v0.5.12";
+pub const GAME_VERSION_STR: &str = "v0.5.20";
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -366,6 +366,15 @@ pub enum ReplayCommand {
         peak: crate::sect_politics::SectPeak,
         sweeper_tribute: bool,
     },
+    SectEntranceTrialStyled {
+        faction: String,
+        peak: crate::sect_politics::SectPeak,
+        style: crate::sect_politics::SectTrialStyle,
+    },
+    PlayGuqin,
+    PickpocketNpc(u64),
+    BegForAlms,
+    EavesdropCrowd,
 }
 
 /// World seed + every command submitted since generation.
@@ -496,6 +505,8 @@ pub struct EntitySave {
     pub traits: Option<PersonalityTraits>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub persona_stats: Option<crate::persona_stats::PersonaStats>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destiny_fate: Option<crate::destiny::DestinyFate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spirit_root: Option<SpiritRoot>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -512,6 +523,8 @@ pub struct EntitySave {
     pub pill_toxicity: Option<PillToxicity>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placed_formation: Option<PlacedFormation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aura_stance: Option<AuraStance>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spirit_tablet: Option<SpiritTablet>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1439,6 +1452,28 @@ impl Simulation {
                 } => {
                     let _ = sim.attempt_sect_entrance_trial_inner(faction, *peak, *sweeper_tribute, false);
                 }
+                ReplayCommand::SectEntranceTrialStyled { faction, peak, style } => {
+                    let _ = sim.attempt_sect_entrance_trial_styled_inner(faction, *peak, *style, false);
+                }
+                ReplayCommand::PlayGuqin => {
+                    let _ = sim.play_guqin_melody_inner(false);
+                }
+                ReplayCommand::PickpocketNpc(sid) => {
+                    let target = sim
+                        .world()
+                        .iter_entities()
+                        .find(|e| e.get::<StableId>().is_some_and(|s| s.0 == *sid))
+                        .map(|e| e.id());
+                    if let Some(t) = target {
+                        let _ = sim.pickpocket_npc_inner(t, false);
+                    }
+                }
+                ReplayCommand::BegForAlms => {
+                    let _ = sim.beg_for_alms_inner(false);
+                }
+                ReplayCommand::EavesdropCrowd => {
+                    let _ = sim.eavesdrop_crowd_secrets_inner(false);
+                }
             }
         }
         Ok(sim)
@@ -1636,6 +1671,7 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         home: world.get::<Home>(e).copied(),
         traits: world.get::<PersonalityTraits>(e).cloned(),
         persona_stats: world.get::<crate::persona_stats::PersonaStats>(e).copied(),
+        destiny_fate: world.get::<crate::destiny::DestinyFate>(e).cloned(),
         spirit_root: world.get::<SpiritRoot>(e).cloned(),
         companion: world.get::<Companion>(e).copied(),
         romance_pref: world.get::<RomancePref>(e).copied(),
@@ -1644,6 +1680,7 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         dao_mastery: world.get::<DaoMastery>(e).cloned(),
         pill_toxicity: world.get::<PillToxicity>(e).copied(),
         placed_formation: world.get::<PlacedFormation>(e).cloned(),
+        aura_stance: world.get::<AuraStance>(e).copied(),
         spirit_tablet: world.get::<SpiritTablet>(e).cloned(),
         spirit_crop: world.get::<SpiritCrop>(e).cloned(),
         commander_cursor: world.get::<crate::sect::CommanderCursor>(e).is_some(),
@@ -1708,6 +1745,7 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.home);
     opt!(s.traits);
     opt!(s.persona_stats);
+    opt!(s.destiny_fate);
     opt!(s.spirit_root);
     opt!(s.companion);
     opt!(s.romance_pref);
@@ -1716,6 +1754,7 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.dao_mastery);
     opt!(s.pill_toxicity);
     opt!(s.placed_formation);
+    opt!(s.aura_stance);
     opt!(s.spirit_tablet);
     opt!(s.spirit_crop);
     opt!(s.colonist_ai);

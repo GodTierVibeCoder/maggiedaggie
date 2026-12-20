@@ -92,9 +92,14 @@ pub fn effective_knowledge(world: &World, viewer: Option<Entity>, subject: Entit
 
     let mut bits = world.resource::<NpcKnowledge>().bits(sub_id);
 
-    // 1. Passive Divine Sense superiority (veiled by target's Breath-Veiling Shadow).
+    // 1. Passive Divine Sense superiority (veiled by target's Breath-Veiling Shadow & Concealed AuraStance).
     let viewer_sense = aura_sense_score(world, viewer);
-    let target_veil = skill_level(world, subject, SkillId::BreathStealth) as i32;
+    let stance_veil = if crate::weiya::aura_stance_of(world, subject) == AuraStance::Concealed {
+        9
+    } else {
+        0
+    };
+    let target_veil = skill_level(world, subject, SkillId::BreathStealth) as i32 + stance_veil;
     let target_sense = aura_sense_score(world, subject) + target_veil;
     let diff = viewer_sense - target_sense;
     if diff >= 0 {
@@ -210,6 +215,13 @@ fn perform_probe(world: &mut World, actor: Entity, target: Entity) -> Result<(),
             crate::nemesis::reveal_all(world, target);
         }
         crate::skills::practice(world, actor, SkillId::DivineVigilance, 2);
+        crate::persona_stats::grow_persona_stat(
+            world,
+            actor,
+            crate::persona_stats::PersonaAttr::Wit,
+            1,
+            "reading meridians with Divine Sense",
+        );
         push_log_seen(
             world,
             &[actor, target],

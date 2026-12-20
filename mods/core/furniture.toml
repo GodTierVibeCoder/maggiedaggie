@@ -159,7 +159,7 @@ feng_shui_score = 2
 element = "wood"
 base_hp = 40
 value_copper = 18
-sprite = "furn_bed"
+sprite = "furn_straw_bed"
 
 [[furniture]]
 id = "carved_bed"
@@ -444,7 +444,7 @@ feng_shui_score = 4
 element = "wood"
 base_hp = 60
 value_copper = 28
-sprite = "furn_door"
+sprite = "furn_lattice_door"
 
 [[furniture]]
 id = "secret_trapdoor"
@@ -457,3 +457,39 @@ element = "earth"
 base_hp = 120
 value_copper = 140
 sprite = "furn_trapdoor"
+
+[[furniture]]
+id = "market_stall_counter"
+name = "Bazaar Merchant Stall"
+category = "decor"
+default_material = "wood"
+blocks_movement = true
+feng_shui_score = 4
+element = "wood"
+base_hp = 90
+value_copper = 45
+sprite = "furn_market_stall"
+
+[[furniture]]
+id = "shop_signboard"
+name = "Carved Guild Signboard"
+category = "decor"
+default_material = "wood"
+blocks_movement = false
+feng_shui_score = 3
+element = "wood"
+base_hp = 60
+value_copper = 25
+sprite = "furn_shop_sign"
+
+[[furniture]]
+id = "stone_training_lock"
+name = "Carved Stone Training Lock"
+category = "decor"
+default_material = "limestone"
+blocks_movement = true
+feng_shui_score = 2
+element = "earth"
+base_hp = 260
+value_copper = 45
+sprite = "furn_stone_lock"

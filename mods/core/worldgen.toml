@@ -140,3 +140,35 @@ min_dist_from_start = 18
 max_dist_from_start = 40
 min_dist_any = 9
 connect_road = true
+
+[[site_anchor]]
+id = "golden_bell_monastery"
+order = 10
+name = "Golden Bell Monastery"
+kind = "sect"
+faction = "golden_bell_monastery"
+biome_id = "azure_cloud_sect"
+realm_biome = "weeping_jade_caverns"
+danger = 2
+prosperity = 78
+preferred_terrains = ["hills", "spirit_valley", "plains"]
+min_dist_from_start = 11
+max_dist_from_start = 29
+min_dist_any = 7
+connect_road = true
+
+[[site_anchor]]
+id = "nine_knot_beggars_hall"
+order = 11
+name = "Nine-Knot Beggar Courtyard"
+kind = "sect"
+faction = "beggars_sect"
+biome_id = "market_town"
+realm_biome = "misty_bamboo_forest"
+danger = 2
+prosperity = 64
+preferred_terrains = ["plains", "bamboo_forest", "road"]
+min_dist_from_start = 9
+max_dist_from_start = 24
+min_dist_any = 6
+connect_road = true

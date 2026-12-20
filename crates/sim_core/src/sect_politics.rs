@@ -4,6 +4,7 @@
 
 use crate::components::*;
 use crate::grid::GridPos;
+use crate::rng::SimRng;
 use crate::save::ReplayCommand;
 use crate::sect::{SectRank, SectState};
 use crate::sim::Simulation;
@@ -110,6 +111,14 @@ impl CouncilMotion {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum SectTrialStyle {
+    StandardGate,
+    SweeperTribute,
+    ConcealEvilHeart,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SectPoliticsAction {
     TakeRecruitmentTrial,
     PromoteRank,
@@ -120,6 +129,7 @@ pub enum SectPoliticsAction {
     LaunchSuccessionCoup,
     DefectBreakaway,
     StudyScriptureFloor(u8),
+    EmbraceMadMonkAsura,
 }
 
 #[derive(Resource, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +163,63 @@ pub struct SectPoliticsState {
     pub expelled_from: BTreeSet<String>,
     #[serde(default)]
     pub politics_log: Vec<String>,
+    #[serde(default)]
+    pub precepts_active: bool,
+    #[serde(default)]
+    pub precept_violations: u8,
+    #[serde(default)]
+    pub mad_monk_asura: bool,
+    #[serde(default)]
+    pub beggar_knots: u8,
+    #[serde(default)]
+    pub infiltrated_evil_heart: bool,
+}
+
+pub fn is_monastic_precept_active(world: &World) -> bool {
+    world
+        .get_resource::<SectPoliticsState>()
+        .is_some_and(|p| p.precepts_active && !p.mad_monk_asura)
+}
+
+pub fn is_mad_monk_asura(world: &World) -> bool {
+    world
+        .get_resource::<SectPoliticsState>()
+        .is_some_and(|p| p.mad_monk_asura)
+}
+
+/// Record a violation of Golden Bell Monastery precepts (meat, wine, marriage, or innocent murder).
+/// At 3 violations the monk breaks free into the *Po Jie* Fallen / Mad Asura Monk state.
+pub fn record_monastic_precept_breach(world: &mut World, actor: Entity, reason: &str) {
+    let triggered = {
+        let Some(mut pol) = world.get_resource_mut::<SectPoliticsState>() else { return };
+        if !pol.precepts_active || pol.mad_monk_asura {
+            return;
+        }
+        pol.precept_violations = pol.precept_violations.saturating_add(1);
+        pol.merit = pol.merit.saturating_sub(10);
+        if pol.precept_violations >= 3 {
+            pol.precepts_active = false;
+            pol.mad_monk_asura = true;
+            let note = format!(
+                "PO JIE! Shattered 3 monastic precepts ({reason}) — cast out from Arhat calm into the ferocious Mad Asura Monk path (+35% melee & 0-Qi Fist dmg)!"
+            );
+            pol.politics_log.push(note.clone());
+            Some((true, note))
+        } else {
+            let v = pol.precept_violations;
+            let note = format!(
+                "Monastic Precept Breach ({v}/3: {reason})! (-10 Merit, +8 Heart Demon)"
+            );
+            pol.politics_log.push(note.clone());
+            Some((false, note))
+        }
+    };
+    if let Some((became_asura, note)) = triggered {
+        if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
+            cult.heart_demon = cult.heart_demon.saturating_add(if became_asura { 14 } else { 8 }).min(120);
+        }
+        push_log(world, note);
+    }
 }
 
 impl Default for SectPoliticsState {
@@ -200,6 +267,11 @@ impl Default for SectPoliticsState {
             ],
             expelled_from: BTreeSet::new(),
             politics_log: Vec::new(),
+            precepts_active: false,
+            precept_violations: 0,
+            mad_monk_asura: false,
+            beggar_knots: 0,
+            infiltrated_evil_heart: false,
         }
     }
 }
@@ -270,7 +342,21 @@ impl Simulation {
         peak: SectPeak,
         sweeper_tribute: bool,
     ) -> Result<String, String> {
-        self.attempt_sect_entrance_trial_inner(faction_id, peak, sweeper_tribute, true)
+        let style = if sweeper_tribute {
+            SectTrialStyle::SweeperTribute
+        } else {
+            SectTrialStyle::StandardGate
+        };
+        self.attempt_sect_entrance_trial_styled_inner(faction_id, peak, style, true)
+    }
+
+    pub fn attempt_sect_entrance_trial_styled(
+        &mut self,
+        faction_id: &str,
+        peak: SectPeak,
+        style: SectTrialStyle,
+    ) -> Result<String, String> {
+        self.attempt_sect_entrance_trial_styled_inner(faction_id, peak, style, true)
     }
 
     pub(crate) fn attempt_sect_entrance_trial_inner(
@@ -278,6 +364,21 @@ impl Simulation {
         faction_id: &str,
         peak: SectPeak,
         sweeper_tribute: bool,
+        record_replay: bool,
+    ) -> Result<String, String> {
+        let style = if sweeper_tribute {
+            SectTrialStyle::SweeperTribute
+        } else {
+            SectTrialStyle::StandardGate
+        };
+        self.attempt_sect_entrance_trial_styled_inner(faction_id, peak, style, record_replay)
+    }
+
+    pub(crate) fn attempt_sect_entrance_trial_styled_inner(
+        &mut self,
+        faction_id: &str,
+        peak: SectPeak,
+        style: SectTrialStyle,
         record_replay: bool,
     ) -> Result<String, String> {
         if self.in_overworld_map() {
@@ -317,7 +418,19 @@ impl Simulation {
             ));
         }
 
-        let (rank, trial_note) = if sweeper_tribute {
+        let is_monastic = faction_id == "golden_bell_monastery";
+        let is_beggar = faction_id == "beggars_sect";
+        let is_demonic = faction_id.contains("bandit")
+            || faction_id.contains("crimson")
+            || faction_id.contains("blood")
+            || faction_id.contains("demonic");
+        let is_orthodox = !is_demonic && !is_monastic && !is_beggar;
+        let sweeper_tribute = style == SectTrialStyle::SweeperTribute;
+        let mut concealed_ok = false;
+        let mut extra_merit = 0u32;
+        let mut extra_favor = 0i32;
+
+        let (rank, trial_note, extra_rules) = if sweeper_tribute {
             let paid = self
                 .world_mut()
                 .get_mut::<Wallet>(player)
@@ -329,21 +442,98 @@ impl Simulation {
             (
                 SectRank::Sweeper,
                 "Paid 35c gate tribute and swore to sweep the outer stone steps until promoted.".to_string(),
+                "Rule I: Complete chores to earn outer robe standing.".to_string(),
+            )
+        } else if is_monastic {
+            let (hp_cur, hp_max) = self.world().get::<Health>(player).map_or((10, 10), |h| (h.current, h.max.max(1)));
+            let burn = (hp_max * 15 / 100).max(1).min(hp_cur.saturating_sub(1));
+            if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                h.current = (h.current - burn).max(1);
+            }
+            if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
+                c.heart_demon = c.heart_demon.saturating_sub(25);
+            }
+            crate::persona_stats::grow_persona_stat(
+                self.world_mut(),
+                player,
+                crate::persona_stats::PersonaAttr::Willpower,
+                1,
+                "enduring the Nine Incense Ring-Scar Ordination",
+            );
+            self.world_mut().resource_mut::<GameTime>().ticks += TICKS_PER_DAY;
+            (
+                SectRank::OuterDisciple,
+                format!("Endured the Nine Incense Ring-Scar Ordination (-{burn} HP, -25 Heart Demon, +1 Willpower)."),
+                "Monastic Vows: Keep meat, wine, marriage & murder precepts for +25% Arhat Armor & -50% Heart-Demon gain (3 breaches -> Mad Asura Monk!).".to_string(),
+            )
+        } else if is_beggar {
+            self.world_mut().resource_mut::<GameTime>().ticks += TICKS_PER_DAY / 2;
+            crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::SilverTongue, 3);
+            (
+                SectRank::OuterDisciple,
+                "Passed the Broken-Bowl Humility & Street-Wit Trial (received 1-Knot Hemp Pouch).".to_string(),
+                "Gaibang Brotherhood: Beg for alms & Eavesdrop on crowds to uncover hidden NPC secrets and secret-realm leads!".to_string(),
+            )
+        } else if is_demonic {
+            let (hp_cur, hp_max) = self.world().get::<Health>(player).map_or((10, 10), |h| (h.current, h.max.max(1)));
+            if hp_cur * 100 / hp_max < 45 {
+                return Err("Recover past 45% HP before entering the Blood-Pit Survival Brawl.".to_string());
+            }
+            let pit_cost = (hp_max * 30 / 100).max(1);
+            if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                h.current = (h.current - pit_cost).max(1);
+            }
+            let karma = self.world().get::<Cultivation>(player).map_or(0, |c| c.karma);
+            if karma < 0 {
+                extra_merit = 10;
+                extra_favor = 8;
+            }
+            self.world_mut().resource_mut::<GameTime>().ticks += TICKS_PER_DAY;
+            (
+                SectRank::OuterDisciple,
+                format!("Survived the ruthless Blood-Pit Brawl (-{pit_cost} HP{}).", if karma < 0 { ", ruthless bonus +10 Merit" } else { "" }),
+                "Stronghold Law: Strength rules all — plunder, extortion, and dark karma earn Elder favor.".to_string(),
             )
         } else {
-            let is_orthodox = !faction_id.contains("bandit")
-                && !faction_id.contains("crimson")
-                && !faction_id.contains("blood")
-                && !faction_id.contains("demonic");
             let karma = self.world().get::<Cultivation>(player).map_or(0, |c| c.karma);
-            let veiled = self
-                .world()
-                .resource::<crate::tianji_scrolls::TianjiState>()
-                .mask_active;
-            if is_orthodox && karma < -15 && !veiled {
+            let demon = self.world().get::<Cultivation>(player).map_or(0, |c| c.heart_demon);
+            let evil_heart = karma < -15 || demon >= 45;
+            if evil_heart && style != SectTrialStyle::ConcealEvilHeart {
                 return Err(format!(
-                    "The gate steward recoils from your dark aura (Karma {karma} < -15). Wear a disguise veil or seek a demonic stronghold."
+                    "The Jasper Heart-Mirror trembles before your dark Dao heart (Karma {karma}, Heart Demon {demon})! Choose 'Conceal Evil Dao-Heart' (hard check using Concealed Aura, Mask, Stealth, HeartCalm & Wit) or seek an unorthodox stronghold."
                 ));
+            }
+            let mut conceal_note = String::new();
+            if evil_heart && style == SectTrialStyle::ConcealEvilHeart {
+                let stance_b = if crate::weiya::aura_stance_of(self.world(), player) == AuraStance::Concealed { 28 } else { 0 };
+                let mask_b = if self.world().resource::<crate::tianji_scrolls::TianjiState>().mask_active { 26 } else { 0 };
+                let stealth = crate::skills::skill_level(self.world(), player, crate::skills::SkillId::BreathStealth) as i32 * 3;
+                let calm = crate::skills::skill_level(self.world(), player, crate::skills::SkillId::HeartCalm) as i32 * 3;
+                let tongue = crate::skills::skill_level(self.world(), player, crate::skills::SkillId::SilverTongue) as i32 * 2;
+                let mental = self
+                    .world()
+                    .get::<crate::persona_stats::PersonaStats>(player)
+                    .map_or(30, |p| (p.wit as i32 + p.willpower as i32) / 3);
+                let d30 = self.world_mut().resource_mut::<SimRng>().range_inclusive(1, 30);
+                let score = stance_b + mask_b + stealth + calm + tongue + mental + d30;
+                let dc = 72 + (-karma).max(0) * 3 / 4 + demon as i32 / 2;
+                if score < dc {
+                    let hp_max = self.world().get::<Health>(player).map_or(20, |h| h.max.max(1));
+                    let strike = (hp_max * 30 / 100).max(1);
+                    if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                        h.current = (h.current - strike).max(1);
+                    }
+                    add_reputation(self.world_mut(), faction_id, -20);
+                    self.world_mut().resource_mut::<SectPoliticsState>().mole_suspicion =
+                        self.world().resource::<SectPoliticsState>().mole_suspicion.saturating_add(18);
+                    return Err(format!(
+                        "EXPOSED! The Jasper Heart-Mirror flashes crimson ({score} vs DC {dc})! The proctor palm-strikes you out the gate (-{strike} HP, -20 rep)."
+                    ));
+                }
+                concealed_ok = true;
+                crate::persona_stats::grow_persona_stat(self.world_mut(), player, crate::persona_stats::PersonaAttr::Wit, 2, "deceiving the Orthodox Heart-Mirror");
+                crate::persona_stats::grow_persona_stat(self.world_mut(), player, crate::persona_stats::PersonaAttr::Presence, 1, "smiling past Orthodox examiners");
+                conceal_note = format!(" [Fooled the Heart-Mirror! {score} vs DC {dc} — Covert Infiltrator]");
             }
             let (hp_cur, hp_max) = self
                 .world()
@@ -359,9 +549,11 @@ impl Simulation {
             self.world_mut().resource_mut::<GameTime>().ticks += TICKS_PER_DAY;
             (
                 SectRank::OuterDisciple,
-                format!("Endured 3 fierce exchanges against the gate proctor (-{spar_cost} HP, 1 day passed)."),
+                format!("Cleared 3-Gate Trial: Heart-Mirror, Elemental Pillar & 3-exchange Proctor spar (-{spar_cost} HP, 1 day passed).{conceal_note}"),
+                "Rule I: Obey Law-Enforcement Hall summons and uphold peak standing.".to_string(),
             )
         };
+        let _ = is_orthodox;
 
         {
             let mut pol = self.world_mut().resource_mut::<SectPoliticsState>();
@@ -369,12 +561,23 @@ impl Simulation {
             pol.enrolled_name = sname.clone();
             pol.rank = rank;
             pol.peak = peak;
+            if is_monastic && !sweeper_tribute {
+                pol.precepts_active = true;
+                pol.precept_violations = 0;
+                pol.mad_monk_asura = false;
+            }
+            if is_beggar && !sweeper_tribute {
+                pol.beggar_knots = pol.beggar_knots.max(1);
+            }
+            if concealed_ok {
+                pol.infiltrated_evil_heart = true;
+            }
             if !sweeper_tribute {
                 pol.trial_passed = true;
-                pol.merit += 15;
+                pol.merit += 15 + extra_merit;
             }
             if let Some(ps) = pol.peaks.iter_mut().find(|p| p.peak == peak) {
-                ps.player_favor += if sweeper_tribute { 6 } else { 15 };
+                ps.player_favor += if sweeper_tribute { 6 } else { 15 + extra_favor };
             }
             pol.politics_log.push(format!(
                 "Inducted into {sname} as {} under {}. {trial_note}",
@@ -384,7 +587,6 @@ impl Simulation {
         }
         add_reputation(self.world_mut(), faction_id, if sweeper_tribute { 8 } else { 15 });
 
-        // Grant starter robe & identity jade slip if not already owned.
         let mut starter_gifts = Vec::new();
         let has_item = |sim: &Simulation, item_id: &str| {
             sim.world()
@@ -395,7 +597,14 @@ impl Simulation {
                         .any(|e| sim.world().get::<ItemKind>(*e).is_some_and(|k| k.0 == item_id))
                 })
         };
-        for gift_id in ["padded_robe", "blank_jade_slip"] {
+        let gifts: [&str; 2] = if is_monastic {
+            ["bodhi_prayer_beads", "padded_robe"]
+        } else if is_beggar {
+            ["knotted_beggar_gourd", "blank_jade_slip"]
+        } else {
+            ["padded_robe", "blank_jade_slip"]
+        };
+        for gift_id in gifts {
             if !has_item(self, gift_id)
                 && self.content().items.contains_key(gift_id)
                 && let Ok(item_e) = self.spawn_item(gift_id, ppos)
@@ -417,6 +626,14 @@ impl Simulation {
         } else {
             format!("Granted: {}", starter_gifts.join(", "))
         };
+        let mut badges = vec![rank.label().to_string(), peak.label().to_string()];
+        if concealed_ok {
+            badges.push("Covert Infiltrator".to_string());
+        } else if is_monastic && !sweeper_tribute {
+            badges.push("Monastic Precepts".to_string());
+        } else if is_beggar && !sweeper_tribute {
+            badges.push("1-Knot Pouch".to_string());
+        }
         self.world_mut()
             .resource_mut::<crate::scene_popups::ScenePopupQueue>()
             .push_scene(crate::scene_popups::ScenePopupData {
@@ -424,25 +641,210 @@ impl Simulation {
                 icon: "sect".to_string(),
                 title: format!("Inducted into {sname}"),
                 subtitle: format!("{} · {}", rank.label(), peak.label()),
-                flavor: "Incense curls beneath the mountain gate bell as your name is brushed into the outer ledger."
-                    .to_string(),
+                flavor: if is_monastic {
+                    "Bronze temple bells echo nine times across the courtyard as incense scars sear your vow into memory.".to_string()
+                } else if is_beggar {
+                    "Laughter rings over cracked earthenware bowls as a seasoned elder ties a single knot upon your hemp pouch.".to_string()
+                } else {
+                    "Incense curls beneath the mountain gate bell as your name is brushed into the outer ledger.".to_string()
+                },
                 lines: vec![
                     trial_note.clone(),
                     format!("Assigned Peak: {} ({} focus)", peak.label(), peak.dao_focus()),
-                    "Rule I: Obey Law-Enforcement Hall summons and uphold peak standing.".to_string(),
+                    extra_rules,
                     "Rule II: Earn Merit through trials, commissions, and Scripture Pavilion study.".to_string(),
                     gift_line,
                 ],
-                badges: vec![rank.label().to_string(), peak.label().to_string()],
+                badges,
             });
         if record_replay {
-            self.push_replay(ReplayCommand::SectEntranceTrial {
+            self.push_replay(ReplayCommand::SectEntranceTrialStyled {
                 faction: faction_id.to_string(),
                 peak,
-                sweeper_tribute,
+                style,
             });
         }
-        let msg = format!("Inducted into {sname} as {} under {}! ({trial_note})", rank.label(), peak.label());
+        let clean_note = trial_note.trim_end_matches('.');
+        let msg = format!("Inducted into {sname} as {} under {}! ({clean_note})", rank.label(), peak.label());
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_SECT_TRIAL);
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Entrance trials available at the player's current physical location (matching biome or recruiter within 8 tiles).
+    pub fn available_sect_trials_here(&self) -> Vec<(&'static str, &'static str, &'static str, &'static str)> {
+        let biome = self.world().resource::<crate::sim::ActiveBiome>().0.clone();
+        let site_fac = {
+            let ws = self.world_state();
+            ws.sites.get(ws.current_site as usize).map(|s| s.faction.clone()).unwrap_or_default()
+        };
+        let ppos = self
+            .world()
+            .iter_entities()
+            .find(|e| e.contains::<DirectPlayerControl>() && e.get::<Dead>().is_none())
+            .and_then(|e| e.get::<GridPos>().copied());
+        let has_npc = |fac: &str, kinds: &[&str]| -> bool {
+            ppos.is_some_and(|pp| {
+                self.world().iter_entities().any(|e| {
+                    e.get::<Dead>().is_none()
+                        && e.get::<HostileAi>().is_none()
+                        && e.get::<GridPos>().is_some_and(|p| p.chebyshev(pp) <= 8)
+                        && (e.get::<Faction>().is_some_and(|f| f.0 == fac)
+                            || e.get::<CreatureKind>().is_some_and(|k| kinds.contains(&k.0.as_str())))
+                })
+            })
+        };
+        let mut out = Vec::new();
+        if biome == "azure_cloud_sect" || site_fac == "azure_cloud_sect" || has_npc("azure_cloud_sect", &["sect_elder", "sect_disciple"]) {
+            out.push((
+                "azure_cloud_sect",
+                "Azure Cloud Sect",
+                "Azure Cloud Sect — 3-Gate Orthodox Trial (Heart-Mirror + Spar)",
+                "Azure Cloud Sect — Sweeper Tribute (35c)",
+            ));
+        }
+        if biome == "black_wind_stronghold" || site_fac == "black_wind_bandits" || has_npc("black_wind_bandits", &["bandit_chief"]) {
+            out.push((
+                "black_wind_bandits",
+                "Black Wind Stronghold",
+                "Black Wind Stronghold — Blood-Pit Survival Trial",
+                "Black Wind Stronghold — Initiate Tribute (35c)",
+            ));
+        }
+        if site_fac == "golden_bell_monastery" || has_npc("golden_bell_monastery", &["monastic_abbot"]) {
+            out.push((
+                "golden_bell_monastery",
+                "Golden Bell Monastery",
+                "Golden Bell Monastery — Ring-Scar Ordination & Precept Vow",
+                "Golden Bell Monastery — Temple Sweeper Tribute (35c)",
+            ));
+        }
+        if site_fac == "beggars_sect" || has_npc("beggars_sect", &["vagrant_beggar_elder"]) {
+            out.push((
+                "beggars_sect",
+                "Nine-Knot Beggars' Sect",
+                "Nine-Knot Beggars' Sect — Broken-Bowl Street-Wit Trial",
+                "Nine-Knot Beggars' Sect — Donate Alms-Bowl Fee (35c)",
+            ));
+        }
+        out
+    }
+
+    /// Beggars' Sect / street-begging alms action with chance of a Disguised Old Monster fortuitous gift.
+    pub fn beg_for_alms(&mut self) -> Result<String, String> {
+        self.beg_for_alms_inner(true)
+    }
+
+    pub(crate) fn beg_for_alms_inner(&mut self, record: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active cultivator.")?;
+        let knots = self.world().resource::<SectPoliticsState>().beggar_knots;
+        let fortune = self.world().get::<crate::persona_stats::PersonaStats>(player).map_or(50, |p| p.fortune as u32);
+        let roll = self.world_mut().resource_mut::<SimRng>().range_inclusive(1, 100) as u32;
+        let copper = 4 + knots as u64 * 5 + self.world_mut().resource_mut::<SimRng>().range_inclusive(0, 12) as u64;
+        if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+            w.receive_copper_value(copper);
+        }
+        crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::SilverTongue, 2);
+        self.world_mut().resource_mut::<GameTime>().ticks += 25;
+        let bonus = if roll <= (14 + fortune / 5 + knots as u32 * 2).min(45) {
+            crate::skills::grant_inspiration(self.world_mut(), player, 200);
+            if self.content().items.contains_key("minor_healing_pill")
+                && let Some(pe) = crate::items::spawn_standard_item(self.world_mut(), "minor_healing_pill")
+                && let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player)
+            {
+                inv.items.push(pe);
+            }
+            " A ragged 'Old Monster' chuckles, tossing you a healing pill & +200 Skill Inspiration!"
+        } else {
+            ""
+        };
+        if record {
+            self.push_replay(ReplayCommand::BegForAlms);
+        }
+        let msg = format!("You rattle your alms-bowl and gather {copper}c from passersby.{bonus}");
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Beggars' Sect signature action: actively eavesdrop on local crowds to uncover hidden NPC
+    /// secrets (`KNOW_INNER_HEART`, motives, skills, bonds), rumors, and undiscovered Secret Realms!
+    pub fn eavesdrop_crowd_secrets(&mut self) -> Result<String, String> {
+        self.eavesdrop_crowd_secrets_inner(true)
+    }
+
+    pub(crate) fn eavesdrop_crowd_secrets_inner(&mut self, record: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let ppos = self.player_pos().ok_or("Nowhere to listen.")?;
+        let knots = self.world().resource::<SectPoliticsState>().beggar_knots;
+        let in_beggars = self.world().resource::<SectPoliticsState>().enrolled_faction.as_deref() == Some("beggars_sect");
+        let stealth_lv = crate::skills::skill_level(self.world(), player, crate::skills::SkillId::BreathStealth);
+        if !in_beggars && knots == 0 && stealth_lv < 3 {
+            return Err("Join the Nine-Knot Beggars' Sect (or reach Breath-Veiling Shadow Lv.3) to run crowd eavesdropping networks.".to_string());
+        }
+        let radius = 8 + knots as i32 * 2 + stealth_lv as i32 / 2;
+        let targets: Vec<(Entity, String)> = self
+            .world()
+            .iter_entities()
+            .filter(|e| {
+                e.id() != player
+                    && e.get::<Dead>().is_none()
+                    && e.get::<CreatureKind>().is_some()
+                    && e.get::<GridPos>().is_some_and(|p| p.chebyshev(ppos) <= radius)
+            })
+            .map(|e| (e.id(), crate::systems::label(self.world(), e.id()).0))
+            .collect();
+        let bits = crate::knowledge::KNOW_INNER_HEART
+            | crate::knowledge::KNOW_SKILLS_ARTS
+            | crate::knowledge::KNOW_RELATIONS
+            | crate::knowledge::KNOW_ROOT_PHYSIQUE;
+        let mut revealed_names = Vec::new();
+        for (ent, name) in &targets {
+            crate::knowledge::reveal_to_player(self.world_mut(), *ent, bits);
+            revealed_names.push(name.clone());
+        }
+        let realm_lead = if knots >= 2 || in_beggars {
+            let mut ws = self.world_mut().resource_mut::<crate::world_sim::WorldState>();
+            ws.sites
+                .iter_mut()
+                .find(|s| !s.discovered && s.kind == crate::world_sim::SiteKind::SecretRealm)
+                .map(|s| {
+                    s.discovered = true;
+                    format!(" Overheard secret realm lead: {} [{},{}] ({}★)!", s.name, s.x, s.y, s.danger)
+                })
+        } else {
+            None
+        };
+        if let Some(first_name) = revealed_names.first() {
+            let day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY) as u32 + 1;
+            let text = format!("Gaibang ears caught whispered secrets about {first_name}'s inner motives & bonds.");
+            self.world_mut()
+                .resource_mut::<crate::world_sim::WorldState>()
+                .rumors
+                .push(crate::duels::RumorEntry {
+                    day,
+                    distortion: 0,
+                    base_deed: format!("Secret of {first_name}"),
+                    rendered: text,
+                });
+        }
+        crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::BreathStealth, 3);
+        crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::SilverTongue, 2);
+        crate::skills::grant_inspiration(self.world_mut(), player, 90);
+        self.world_mut().resource_mut::<GameTime>().ticks += 30;
+        if record {
+            self.push_replay(ReplayCommand::EavesdropCrowd);
+        }
+        let lead_txt = realm_lead.unwrap_or_default();
+        let msg = if revealed_names.is_empty() {
+            format!("You blend into the alley shadows — no NPC secrets within {radius} tiles.{lead_txt}")
+        } else {
+            format!(
+                "Eavesdropping uncovers hidden motives, arts & bonds for {} NPC(s) ({}).{lead_txt}",
+                revealed_names.len(),
+                revealed_names.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
+            )
+        };
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_TIANJI_MASK_OR_RUMOR);
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }
@@ -634,8 +1036,16 @@ impl Simulation {
                 }
                 pol.merit -= merit_cost;
                 pol.rank = next_rank;
+                if pol.enrolled_faction.as_deref() == Some("beggars_sect") {
+                    pol.beggar_knots = (pol.beggar_knots + 1).min(9);
+                }
+                let knot_note = if pol.enrolled_faction.as_deref() == Some("beggars_sect") {
+                    format!(" ({}-Knot Hemp Pouch)", pol.beggar_knots)
+                } else {
+                    String::new()
+                };
                 let msg = format!(
-                    "Promoted to {}! (Scripture Pavilion clearance: Floor {}).",
+                    "Promoted to {}{knot_note}! (Scripture Pavilion clearance: Floor {}).",
                     next_rank.label(),
                     next_rank.pavilion_clearance()
                 );
@@ -695,6 +1105,7 @@ impl Simulation {
                 let mut pol = self.world_mut().resource_mut::<SectPoliticsState>();
                 pol.political_spouse_faction = Some(partner.clone());
                 pol.merit += 18;
+                record_monastic_precept_breach(self.world_mut(), player, "political marriage");
                 format!("Sealed an inter-sect Political Marriage with {partner} (+35 standing, +18 Merit).")
             }
             SectPoliticsAction::LaunchSuccessionCoup => {
@@ -808,6 +1219,18 @@ impl Simulation {
                         badges: vec!["Patriarch".to_string(), "Rogue Lineage".to_string()],
                     });
                 format!("Tore your sect token in half and broke away from {cur_fac} (-65 Rep, -150c) to establish a rogue lineage!")
+            }
+            SectPoliticsAction::EmbraceMadMonkAsura => {
+                let mut pol = self.world_mut().resource_mut::<SectPoliticsState>();
+                if !pol.precepts_active {
+                    return Err("Only an ordained Golden Bell monk can shatter their precepts into the Mad Asura path.".to_string());
+                }
+                pol.precepts_active = false;
+                pol.mad_monk_asura = true;
+                pol.precept_violations = 3;
+                let note = "Shattered your own incense vows — cast out as a fierce Mad Asura Monk (*Kuang Seng*, +35% melee & 0-Qi Fist damage)!".to_string();
+                pol.politics_log.push(note.clone());
+                note
             }
             SectPoliticsAction::StudyScriptureFloor(floor) => {
                 let f = floor.clamp(1, 5);

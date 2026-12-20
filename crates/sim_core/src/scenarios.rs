@@ -19,22 +19,33 @@ pub fn sorted_scenarios(reg: &ContentRegistry) -> Vec<&ScenarioDef> {
 
 fn trait_cost(t: &TraitDef) -> i32 {
     if matches!(t.id.as_str(), "cruel" | "proud" | "timid" | "reserved") || t.anger_threshold < 0 {
-        return -2;
+        return -1;
     }
     let utility = t.chat_bonus + t.recruit_bonus / 5;
     if utility >= 2 {
-        2
+        1
     } else if utility <= -1 {
-        -2
+        -1
     } else {
         0
     }
 }
 
-/// Evaluate `(spent, budget, breakdown)` for a [`CharacterSpec`] against `[[scenario]]` rules.
+fn physique_destiny_cost(pid: &str) -> i32 {
+    match pid {
+        "primordial_chaos_flesh" => 7,
+        "fallen_immortal_blood" => 6,
+        "fox_spirit_blood" | "dragon_scale_marrow" => 5,
+        "nine_yin_meridians" | "thunder_marrow" | "sword_born_bones" | "star_pupil_gaze" | "void_constitution" => 4,
+        "iron_bone_body" | "medicinal_spring_vessel" | "sun_crow_heart" => 2,
+        _ => 3,
+    }
+}
+
+/// Evaluate `(spent, budget, breakdown)` for a [`CharacterSpec`] against strict `5`-pt base Destiny rules.
 pub fn compute_destiny_points(reg: &ContentRegistry, spec: &CharacterSpec) -> (i32, i32, Vec<(String, i32)>) {
     let scenario = spec.scenario.as_deref().and_then(|id| reg.scenarios.get(id));
-    let budget = scenario.map_or(12, |s| s.destiny_points);
+    let budget = scenario.map_or(crate::destiny::BASE_DESTINY_BUDGET, |s| s.destiny_points);
     let default_sp = scenario.map_or(PlayableSpecies::Human, |s| PlayableSpecies::from_id(&s.species));
     let chosen_sp = spec.species.unwrap_or(default_sp);
 
@@ -42,8 +53,12 @@ pub fn compute_destiny_points(reg: &ContentRegistry, spec: &CharacterSpec) -> (i
     let mut spent = 0i32;
 
     if chosen_sp != default_sp && chosen_sp != PlayableSpecies::Human {
-        spent += 2;
-        breakdown.push((format!("Species ({})", chosen_sp.label()), 2));
+        let sp_cost = match chosen_sp {
+            PlayableSpecies::SwordSpirit | PlayableSpecies::BronzeAutomaton => 3,
+            _ => 2,
+        };
+        spent += sp_cost;
+        breakdown.push((format!("Species ({})", chosen_sp.label()), sp_cost));
     }
 
     if let Some(root_id) = &spec.spirit_root
@@ -51,14 +66,20 @@ pub fn compute_destiny_points(reg: &ContentRegistry, spec: &CharacterSpec) -> (i
         && root_id != "random"
         && let Some(r) = reg.spirit_roots.get(root_id)
     {
-        let cost = if r.progress_percent <= 75 {
+        let cost = if r.progress_percent == 0 {
+            -4
+        } else if r.progress_percent <= 75 {
             -2
+        } else if r.progress_percent <= 90 {
+            -1
         } else if r.progress_percent <= 105 {
             0
-        } else if r.progress_percent <= 140 {
+        } else if r.progress_percent <= 135 {
             3
-        } else {
+        } else if r.progress_percent <= 150 {
             5
+        } else {
+            7
         };
         if cost != 0 {
             spent += cost;
@@ -74,8 +95,9 @@ pub fn compute_destiny_points(reg: &ContentRegistry, spec: &CharacterSpec) -> (i
         Some("") | Some("none") => {}
         Some(pid) => {
             let label = reg.physiques.get(pid).map_or(pid, |p| p.name.as_str());
-            spent += 4;
-            breakdown.push((format!("Physique ({label})"), 4));
+            let pc = physique_destiny_cost(pid);
+            spent += pc;
+            breakdown.push((format!("Physique ({label})"), pc));
         }
     }
 
@@ -89,7 +111,48 @@ pub fn compute_destiny_points(reg: &ContentRegistry, spec: &CharacterSpec) -> (i
         }
     }
 
+    let mut seen_df: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    for bid in &spec.boons {
+        if let Some(def) = crate::destiny::find_boon(bid)
+            && !seen_df.contains(def.id)
+            && !seen_df.iter().any(|x| crate::destiny::traits_conflict(x, def.id))
+        {
+            seen_df.insert(def.id);
+            spent += def.cost;
+            breakdown.push((format!("Boon ({})", def.name), def.cost));
+        }
+    }
+    for fid in &spec.flaws {
+        if let Some(def) = crate::destiny::find_flaw(fid)
+            && !seen_df.contains(def.id)
+            && !seen_df.iter().any(|x| crate::destiny::traits_conflict(x, def.id))
+        {
+            seen_df.insert(def.id);
+            spent += def.cost;
+            breakdown.push((format!("Flaw ({})", def.name), def.cost));
+        }
+    }
+
+    for m in spec.custom_family.iter().take(6) {
+        let fcost = if m.relation == crate::sim::CustomFamilyRelation::Rival
+            && m.tier == crate::sim::FamilyMemberTier::Mortal
+        {
+            -1
+        } else {
+            m.tier.destiny_cost()
+        };
+        if fcost != 0 {
+            spent += fcost;
+            let nm = if m.name.trim().is_empty() { m.relation.label() } else { m.name.trim() };
+            breakdown.push((format!("Kin ({nm})"), fcost));
+        }
+    }
+
     (spent, budget, breakdown)
+}
+
+pub fn physique_cost(pid: &str) -> i32 {
+    physique_destiny_cost(pid)
 }
 
 pub fn resolve_species_and_template(reg: &ContentRegistry, spec: Option<&CharacterSpec>) -> (PlayableSpecies, &'static str) {
@@ -412,6 +475,13 @@ pub fn apply_scenario_setup(sim: &mut crate::sim::Simulation, spec: Option<&Char
                 }
             }
         }
+        "golden_bell_novice_monk" => {
+            let _ = sim.enroll_in_sect_inner("golden_bell_monastery", crate::sect::SectRank::OuterDisciple, crate::sect_politics::SectPeak::SwordPeak, false);
+        }
+        "gaibang_street_urchin" => {
+            let _ = sim.enroll_in_sect_inner("beggars_sect", crate::sect::SectRank::Sweeper, crate::sect_politics::SectPeak::ShadowIntelligenceHall, false);
+        }
         _ => {}
     }
+    crate::destiny::apply_destiny_boons_and_flaws(sim, player, spec);
 }

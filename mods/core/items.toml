@@ -256,7 +256,7 @@ tags = ["demonic"]
 
 [[item]]
 id = "sword_qi_scroll"
-sprite = "technique_scroll"
+sprite = "sword_qi_scroll"
 name = "scroll of Sword Qi"
 description = "A technique scroll; a single brushstroke on it has cut the paper."
 category = "manual"
@@ -269,7 +269,7 @@ teaches_technique = "sword_qi"
 
 [[item]]
 id = "cloud_step_scroll"
-sprite = "technique_scroll"
+sprite = "cloud_step_scroll"
 name = "scroll of Cloud Step"
 description = "A technique scroll illustrated with footprints on clouds."
 category = "manual"
@@ -282,7 +282,7 @@ teaches_technique = "cloud_step"
 
 [[item]]
 id = "renewal_scroll"
-sprite = "technique_scroll"
+sprite = "renewal_scroll"
 name = "scroll of Breath of Renewal"
 description = "A technique scroll in a physician's careful hand."
 category = "manual"
@@ -328,7 +328,7 @@ on_use = { verb = "use", repair = 25, message = "You hone your blade and patch y
 [[item]]
 id = "bone_knitting_salve"
 name = "bone-knitting salve"
-sprite = "minor_healing_pill"
+sprite = "bone_knitting_salve"
 description = "Bitter black balm that sets fractured limbs and restores crippled tendons."
 category = "pill"
 glyph = "+"
@@ -354,7 +354,7 @@ on_use = { verb = "fit", prosthetic_kind = "arm", message = "Bronze joints click
 [[item]]
 id = "spirit_wood_leg"
 name = "spirit-wood prosthetic leg"
-sprite = "prosthetic_limb"
+sprite = "spirit_wood_leg"
 description = "Carved from aged iron-peach heartwood so cripples can walk the mountain paths again."
 category = "tool"
 glyph = "L"
@@ -367,7 +367,7 @@ on_use = { verb = "fit", prosthetic_kind = "legs", message = "The spirit-wood st
 [[item]]
 id = "blood_tempering_pill"
 name = "dragon-blood tempering pill"
-sprite = "meridian_mending_pill"
+sprite = "blood_tempering_pill"
 description = "A crimson pill that sears muscle and bone, tempering the Body path."
 category = "pill"
 glyph = "o"
@@ -380,7 +380,7 @@ on_use = { verb = "swallow", body_exp = 35, heal = 6, message = "Hot iron surges
 [[item]]
 id = "soul_cleansing_incense"
 name = "sandalwood soul-cleansing incense"
-sprite = "qi_gathering_pill"
+sprite = "soul_cleansing_incense"
 description = "Quiet blue smoke burns away restless heart demons and deepens Divine Sense."
 category = "pill"
 glyph = "~"
@@ -392,7 +392,7 @@ on_use = { verb = "burn", soul_exp = 35, clear_heart_demon = 20, message = "Cool
 
 [[item]]
 id = "thunder_palm_scroll"
-sprite = "technique_scroll"
+sprite = "thunder_palm_scroll"
 name = "scroll of Purple Thunder Palm"
 description = "Scorched parchment humming with restrained lightning."
 category = "manual"
@@ -405,7 +405,7 @@ teaches_technique = "thunder_palm"
 
 [[item]]
 id = "frost_needle_scroll"
-sprite = "technique_scroll"
+sprite = "frost_needle_scroll"
 name = "scroll of Rimefrost Needle"
 description = "A slick bamboo slip chilled beneath frost."
 category = "manual"
@@ -434,7 +434,7 @@ teaches_method = "azure_cloud_sutra"
 [[item]]
 id = "blood_ginseng"
 name = "crimson blood ginseng"
-sprite = "lingzhi"
+sprite = "blood_ginseng"
 description = "Centuries-old scarlet root prized by alchemists for flesh-mending pills."
 category = "food"
 glyph = ","
@@ -447,7 +447,7 @@ on_use = { verb = "eat", heal = 6, body_exp = 5, message = "Vital heat courses a
 [[item]]
 id = "frost_lotus"
 name = "nine-petal frost lotus"
-sprite = "lingzhi"
+sprite = "frost_lotus"
 description = "Pale-blue petals veined with pure yin qi; anchors high-grade alchemy and frost wards."
 category = "material"
 glyph = ","
@@ -459,7 +459,7 @@ material = "spirit_fungus"
 [[item]]
 id = "spirit_herb_seed"
 name = "packet of spirit herb seeds"
-sprite = "lingzhi"
+sprite = "spirit_herb_seed"
 description = "Plant on cavern earth or beside a spirit spring to cultivate medicinal blood ginseng."
 category = "tool"
 glyph = "."
@@ -485,7 +485,7 @@ socket_bonus_armor = 1
 [[item]]
 id = "spirit_iron_ore"
 name = "unrefined spirit-iron ore"
-sprite = "spirit_stone"
+sprite = "spirit_iron_ore"
 description = "Heavy grey-violet ore singing faintly when struck; forged into spirit weapons and inscribed."
 category = "material"
 glyph = "*"
@@ -497,7 +497,7 @@ material = "iron"
 [[item]]
 id = "earth_fire_essence"
 name = "wisp of earth-fire essence"
-sprite = "beast_core"
+sprite = "earth_fire_essence"
 description = "A captured spark of subterranean furnace flame. Empowers alchemy quality and blazing inscriptions."
 category = "material"
 glyph = "^"
@@ -523,7 +523,7 @@ furnace_bonus = 15
 [[item]]
 id = "mid_spirit_stone"
 name = "middle-grade spirit stone"
-sprite = "spirit_stone"
+sprite = "mid_spirit_stone"
 description = "Clear azure crystal packed with dense qi — worth five low-grade stones."
 category = "trinket"
 glyph = "*"
@@ -538,7 +538,7 @@ socket_bonus_armor = 2
 [[item]]
 id = "high_spirit_stone"
 name = "high-grade spirit stone"
-sprite = "spirit_stone"
+sprite = "high_spirit_stone"
 description = "Radiant corestone sought by Foundation Elders and Immortal sect stewards alike."
 category = "trinket"
 glyph = "*"
@@ -553,7 +553,7 @@ socket_bonus_armor = 3
 [[item]]
 id = "storage_pouch"
 name = "heaven-and-earth storage pouch"
-sprite = "water_gourd"
+sprite = "storage_pouch"
 description = "Sewn with spatial thread; expands carrying capacity (+25.0) and reduces stored item weight by 75%."
 category = "trinket"
 glyph = ")"
@@ -569,7 +569,7 @@ container_weight_mult = 0.25
 [[item]]
 id = "jade_storage_ring"
 name = "azure jade spatial ring"
-sprite = "spirit_stone"
+sprite = "jade_storage_ring"
 description = "An elder's heirloom spatial band folding an entire storeroom into its bezel (+80.0 capacity, weightless storage)."
 category = "trinket"
 glyph = "="
@@ -585,7 +585,7 @@ container_weight_mult = 0.0
 [[item]]
 id = "thunder_talisman"
 name = "sky-thunder talisman"
-sprite = "talisman"
+sprite = "thunder_talisman"
 description = "Yellow cinnabar paper packed with sealed thunder qi. Unleashes Purple Thunder Palm without spending qi."
 category = "tool"
 glyph = "~"
@@ -598,7 +598,7 @@ talisman_technique = "thunder_palm"
 [[item]]
 id = "cloud_step_talisman"
 name = "wind-steed escape talisman"
-sprite = "talisman"
+sprite = "cloud_step_talisman"
 description = "Tear the talisman to flicker across clear ground for zero qi."
 category = "tool"
 glyph = "~"
@@ -611,7 +611,7 @@ talisman_technique = "cloud_step"
 [[item]]
 id = "beast_contract_talisman"
 name = "crimson beast-contract talisman"
-sprite = "talisman"
+sprite = "beast_contract_talisman"
 description = "Cast upon a weakened beast (below 40% HP) to bind its soul as a loyal guardian."
 category = "tool"
 glyph = "~"
@@ -625,7 +625,7 @@ throw_range = 6
 [[item]]
 id = "spirit_array_flag"
 name = "spirit-gathering array flag"
-sprite = "formation_flag"
+sprite = "spirit_array_flag"
 description = "Plant into the stone to anchor a Spirit-Gathering Array (+40% meditation speed nearby)."
 category = "tool"
 glyph = "^"
@@ -638,7 +638,7 @@ deploys_formation = "spirit_gathering_array"
 [[item]]
 id = "ward_array_flag"
 name = "four-directions ward flag"
-sprite = "formation_flag"
+sprite = "ward_array_flag"
 description = "Projects a bronze barrier (+2 armor to allies standing within radius 2)."
 category = "tool"
 glyph = "^"
@@ -651,7 +651,7 @@ deploys_formation = "defensive_ward_array"
 [[item]]
 id = "trap_array_flag"
 name = "hidden thunder trap flag"
-sprite = "formation_flag"
+sprite = "trap_array_flag"
 description = "Concealed array that blasts enemies stepping near it."
 category = "tool"
 glyph = "^"
@@ -664,7 +664,7 @@ deploys_formation = "lightning_trap_array"
 [[item]]
 id = "teleport_array_flag"
 name = "space-folding beacon flag"
-sprite = "formation_flag"
+sprite = "teleport_array_flag"
 description = "Deploy two beacons on a floor to instantaneously step between them."
 category = "tool"
 glyph = "^"
@@ -677,7 +677,7 @@ deploys_formation = "teleport_beacon_array"
 [[item]]
 id = "bronze_puppet_core"
 name = "bronze guard puppet"
-sprite = "bronze_puppet"
+sprite = "bronze_puppet_core"
 description = "Compact rune-jointed warrior construct that unfolds into a steadfast companion when activated."
 category = "tool"
 glyph = "P"
@@ -690,7 +690,7 @@ deploys_puppet = "bronze_puppet"
 [[item]]
 id = "empyrean_canon_manual"
 name = "Empyrean Monarch Scripture slips"
-sprite = "weeping_jade_sutra"
+sprite = "empyrean_canon_manual"
 description = "Floating gold-veined jade slips of the Heavenly Court; unlocks cultivation up to Immortal Monarch."
 category = "manual"
 grade = "immortal"
@@ -704,7 +704,7 @@ teaches_method = "empyrean_monarch_canon"
 [[item]]
 id = "immortal_spirit_jade"
 name = "immortal spirit jade"
-sprite = "spirit_stone"
+sprite = "immortal_spirit_jade"
 description = "Crystallised celestial vein used for Court stipends and supreme artifact sockets."
 category = "material"
 grade = "immortal"
@@ -719,7 +719,7 @@ socket_bonus_armor = 3
 [[item]]
 id = "heavy_iron_halberd"
 name = "spirit-iron pole halberd"
-sprite = "notched_dao"
+sprite = "heavy_iron_halberd"
 description = "A sweeping two-handed sect halberd that demands both unbroken hands to level cleanly."
 category = "weapon"
 glyph = "/"
@@ -736,7 +736,7 @@ durability = 90
 [[item]]
 id = "thousand_year_lotus"
 name = "thousand-year jade lotus"
-sprite = "lingzhi"
+sprite = "thousand_year_lotus"
 description = "A translucent lotus bloom rooted in deep spirit veins, humming with living flesh-and-marrow vitality."
 category = "material"
 grade = "earth"
@@ -749,7 +749,7 @@ material = "spirit_jade"
 [[item]]
 id = "jade_lotus_rebirth_pill"
 name = "Nine-Turn Jade Lotus Rebirth Pill"
-sprite = "heaven_opening_pill"
+sprite = "jade_lotus_rebirth_pill"
 description = "An Earth-grade bone-and-meridian elixir. Requires Core Formation or higher qi to regrow severed flesh or sealed dantian."
 category = "pill"
 grade = "earth"
@@ -764,7 +764,7 @@ on_use = { verb = "swallow", heal = 18, mend_meridians = 2, regrow_limb = true, 
 [[item]]
 id = "lightning_rod_flag"
 name = "heaven-grounding rod flag"
-sprite = "formation_flag"
+sprite = "lightning_rod_flag"
 description = "Plant beside your meditation mat before calling down a Tribulation to divert sky-lightning."
 category = "tool"
 glyph = "^"
@@ -777,7 +777,7 @@ deploys_formation = "lightning_rod_array"
 [[item]]
 id = "fire_array_flag"
 name = "cinnabar fire-array flag"
-sprite = "formation_flag"
+sprite = "fire_array_flag"
 description = "Anchors a Fire-aligned Spirit-Gathering Array."
 category = "tool"
 glyph = "^"
@@ -790,7 +790,7 @@ deploys_formation = "fire_gathering_array"
 [[item]]
 id = "water_array_flag"
 name = "tide-spring array flag"
-sprite = "formation_flag"
+sprite = "water_array_flag"
 description = "Anchors a Water-aligned Spirit-Gathering Array."
 category = "tool"
 glyph = "^"
@@ -803,7 +803,7 @@ deploys_formation = "water_gathering_array"
 [[item]]
 id = "tribulation_ward_jade"
 name = "substitute soul-ward jade"
-sprite = "spirit_stone"
+sprite = "tribulation_ward_jade"
 description = "Carved protective jade that shatters automatically to absorb 75% of a lethal Heavenly Tribulation bolt."
 category = "trinket"
 grade = "spirit"
@@ -817,7 +817,7 @@ tags = ["sacrificial_tribulation"]
 [[item]]
 id = "crimson_slaughter_manual"
 name = "Crimson-Lotus Slaughter Canon"
-sprite = "blood_furnace_manual"
+sprite = "crimson_slaughter_manual"
 description = "An iron-ink demonic scripture sealed with blood-lotus clasps; surges with demonic karma."
 category = "manual"
 grade = "spirit"
@@ -845,7 +845,7 @@ enshrines_tablet = true
 [[item]]
 id = "sealing_cage_flag"
 name = "crimson sealing-array flag"
-sprite = "formation_flag"
+sprite = "sealing_cage_flag"
 description = "Anchors a Red-Thread Seclusion Array that confines foes inside a 2-tile crimson barrier."
 category = "tool"
 glyph = "F"
@@ -875,7 +875,7 @@ tags = ["demonic", "contraband"]
 [[item]]
 id = "bloodline_essence"
 name = "condensed bloodline essence"
-sprite = "harvested_organ"
+sprite = "bloodline_essence"
 description = "Throbbing scarlet-gold marrow distilled from an innate physique or sovereign beast; graft to inherit foreign traits."
 category = "material"
 grade = "spirit"
@@ -905,7 +905,7 @@ tags = ["demonic", "contraband"]
 [[item]]
 id = "captive_nascent_soul"
 name = "sealed nascent soul"
-sprite = "golden_core"
+sprite = "captive_nascent_soul"
 description = "A miniature astral infant imprisoned within spirit-bone jade; devouring or grafting it shakes heaven and karma alike."
 category = "material"
 grade = "heaven"
@@ -936,7 +936,7 @@ on_use = { verb = "swallow", heal = 25, qi = 20, body_exp = 35, mend_meridians =
 [[item]]
 id = "crimson_core_elixir"
 name = "Crimson Nine-Turn Core Elixir"
-sprite = "marrow_pill"
+sprite = "crimson_core_elixir"
 description = "A forbidden heaven-defying elixir condensed from a plundered Golden Core to force bottlenecks open."
 category = "pill"
 grade = "earth"
@@ -952,7 +952,7 @@ on_use = { verb = "swallow", heal = 35, qi = 40, soul_exp = 30, breakthrough_bon
 [[item]]
 id = "corpse_refining_talisman"
 name = "corpse-refining puppet talisman"
-sprite = "talisman"
+sprite = "corpse_refining_talisman"
 description = "A cinnabar funeral seal that nails a remnant soul back into a fresh corpse to obey as a Corpse Puppet."
 category = "trinket"
 glyph = "~"
@@ -992,7 +992,7 @@ material = "spirit_jade"
 [[item]]
 id = "inscribed_jade_slip"
 name = "inscribed dao jade slip"
-sprite = "jade_slip_manual"
+sprite = "inscribed_jade_slip"
 description = "A spiritual jade slip etched with an original cultivator's martial or breathing method; press Divine Sense to study it."
 category = "manual"
 grade = "spirit"
@@ -1019,7 +1019,7 @@ deploys_formation = "four_pillar_sealing_array"
 [[item]]
 id = "nine_chain_seal_banner"
 name = "nine-chain heaven-locking seal"
-sprite = "sealing_array_flag"
+sprite = "nine_chain_seal_banner"
 description = "An ancient high-capacity sealing banner capable of imprisoning nascent souls, elder beasts, and escaping Heaven pills."
 category = "tool"
 grade = "earth"
@@ -1059,7 +1059,7 @@ material = "stone"
 [[item]]
 id = "captured_sentient_pill"
 name = "sealed heaven-grade spirit elixir"
-sprite = "sentient_pill"
+sprite = "captured_sentient_pill"
 description = "A radiant sentient elixir subdued before it could bolt; floods meridians, soul-sea, and bottleneck comprehension."
 category = "pill"
 grade = "heaven"
@@ -1117,7 +1117,7 @@ material = "cloth"
 [[item]]
 id = "huaxing_veil_pill"
 name = "form-masking huaxing pill"
-sprite = "qi_gathering_pill"
+sprite = "huaxing_veil_pill"
 description = "Condenses a transient human mirage around a spirit-beast, ghost, or flora spirit for 120 turns."
 category = "pill"
 grade = "spirit"
@@ -1132,7 +1132,7 @@ on_use = { verb = "swallow", qi = 8, message = "Warm qi weaves a passable human 
 [[item]]
 id = "bronze_auxiliary_arm"
 name = "auxiliary bronze war-arm"
-sprite = "prosthetic_limb"
+sprite = "bronze_auxiliary_arm"
 description = "An ancient modular sect appendage. A Bronze Automaton can bolt this onto its chassis for another hand and weapon mount."
 category = "tool"
 grade = "spirit"
@@ -1315,6 +1315,7 @@ palette_index = 19
 weight = 2.2
 value = 130
 material = "spirit_jade"
+on_use = { verb = "play", clear_heart_demon = 12, message = "Seven-string harmonics shimmer outward across the courtyard." }
 
 [[item]]
 id = "hallucinogenic_pill_slag"
@@ -1334,7 +1335,7 @@ material = "spirit_fungus"
 [[item]]
 id = "golden_mutant_spirit_herb"
 name = "golden mutant spirit-lotus"
-sprite = "lingzhi"
+sprite = "golden_mutant_spirit_herb"
 description = "A luminous nine-veined mutant alchemy herb bred in spirit-rich fields; doubles cauldron refinement efficacy."
 category = "material"
 grade = "earth"
@@ -1347,7 +1348,7 @@ material = "spirit_fungus"
 [[item]]
 id = "heavenfall_star_iron"
 name = "heavenfall star-iron ingot"
-sprite = "spirit_stone"
+sprite = "heavenfall_star_iron"
 description = "Dense meteoritic star-iron torn from the upper firmament; rings like a dragon bell when quenched into Natal treasures."
 category = "material"
 grade = "earth"
@@ -1360,7 +1361,7 @@ material = "iron"
 [[item]]
 id = "sentient_beast_flame_seed"
 name = "subdued heavenly flame seed"
-sprite = "beast_core"
+sprite = "sentient_beast_flame_seed"
 description = "A sentient lotus-spark of Heaven-Earth Beast Flame coiled quietly inside a jade talisman."
 category = "trinket"
 grade = "heaven"
@@ -1376,7 +1377,7 @@ furnace_bonus = 35
 [[item]]
 id = "raw_timber_log"
 name = "felled timber log"
-sprite = "item_plank"
+sprite = "raw_timber_log"
 description = "Unmilled rough-bark timber felled from wild groves; saw into planks at a Sawhorse."
 category = "material"
 glyph = "/"
@@ -1388,7 +1389,7 @@ material = "pine_wood"
 [[item]]
 id = "raw_bamboo_culm"
 name = "cut spirit-bamboo culms"
-sprite = "item_plank"
+sprite = "raw_bamboo_culm"
 description = "Resilient emerald bamboo poles suited for joinery, stilt bridges, and weaving."
 category = "material"
 glyph = "/"
@@ -1400,7 +1401,7 @@ material = "bamboo"
 [[item]]
 id = "raw_stone_chunk"
 name = "rough-hewn stone boulder"
-sprite = "item_stone_block"
+sprite = "raw_stone_chunk"
 description = "Heavy quarried stone waiting to be dressed cleanly on a Stonecutter Table."
 category = "material"
 glyph = "*"
@@ -1412,7 +1413,7 @@ material = "stone"
 [[item]]
 id = "raw_spirit_silk"
 name = "raw spirit-silkworm floss"
-sprite = "item_cloth_bolt"
+sprite = "raw_spirit_silk"
 description = "Gossamer cocoon strands shimmering faintly with spirit dew; weave at a Loom."
 category = "material"
 glyph = "~"
@@ -1424,7 +1425,7 @@ material = "spirit_silk"
 [[item]]
 id = "raw_jade_boulder"
 name = "uncut spirit-jade nodule"
-sprite = "item_stone_block"
+sprite = "raw_jade_boulder"
 description = "Rough outer skin masking luminous jade within; cut at a Stonecutter & Jade Lathe."
 category = "material"
 glyph = "*"
@@ -1484,7 +1485,7 @@ material = "cloth"
 [[item]]
 id = "polished_jade_slab"
 name = "polished spirit-jade slab"
-sprite = "item_stone_block"
+sprite = "polished_jade_slab"
 description = "Mirror-smooth carved jade slab vibrating with calm qi for beds, pedestals, and grotto chambers."
 category = "material"
 glyph = ";"
@@ -1496,7 +1497,7 @@ material = "spirit_jade"
 [[item]]
 id = "dried_spirit_herb"
 name = "sun-cured spirit herb"
-sprite = "lingzhi"
+sprite = "dried_spirit_herb"
 description = "Carefully shade-dried medicinal roots whose refined essence boosts alchemy potency."
 category = "material"
 glyph = ","
@@ -1534,7 +1535,7 @@ material = "bamboo"
 [[item]]
 id = "cosmos_storage_ring"
 name = "void-jade chuwu ring"
-sprite = "ancient_soul_ring"
+sprite = "cosmos_storage_ring"
 description = "A true xianxia spatial ring expanding capacity (+60.0 plus realm & Divine Sense scaling) with weightless internal storage."
 category = "trinket"
 glyph = "="
@@ -1550,7 +1551,7 @@ container_weight_mult = 0.0
 [[item]]
 id = "herb_satchel"
 name = "hundred-herb brocade satchel"
-sprite = "water_gourd"
+sprite = "herb_satchel"
 description = "A fragrant satchel preserving spirit herbs and plants (+18.0 capacity, 80% lighter stored herbs)."
 category = "trinket"
 glyph = ")"
@@ -1566,7 +1567,7 @@ container_weight_mult = 0.20
 [[item]]
 id = "jade_pill_gourd"
 name = "nine-turn jade pill gourd"
-sprite = "water_gourd"
+sprite = "jade_pill_gourd"
 description = "Carved calabash preserving medicinal pills (+16.0 capacity, 85% lighter stored pills)."
 category = "trinket"
 glyph = "!"
@@ -1582,7 +1583,7 @@ container_weight_mult = 0.15
 [[item]]
 id = "spirit_beast_bag"
 name = "myriad-beast spirit sack"
-sprite = "beast_core"
+sprite = "spirit_beast_bag"
 description = "A leather containment pouch for beast cores, organs, and spirit meats (+28.0 capacity, 80% lighter)."
 category = "trinket"
 glyph = ")"
@@ -1598,7 +1599,7 @@ container_weight_mult = 0.20
 [[item]]
 id = "sword_box"
 name = "seven-star back sword box"
-sprite = "spirit_iron_jian"
+sprite = "sword_box"
 description = "Ironwood scabbard-case built to haul spare blades and sabres (+32.0 capacity, 75% lighter stored weapons)."
 category = "trinket"
 glyph = "]"
@@ -1614,7 +1615,7 @@ container_weight_mult = 0.25
 [[item]]
 id = "bamboo_fishing_rod"
 name = "spirit-silk bamboo fishing rod"
-sprite = "node_bamboo"
+sprite = "bamboo_fishing_rod"
 description = "Springy emerald bamboo rod strung with silkworm thread for angling spirit carp along canals and rivers."
 category = "tool"
 glyph = "/"
@@ -1627,7 +1628,7 @@ grade = "mortal"
 [[item]]
 id = "spirit_carp"
 name = "silver-scale spirit carp"
-sprite = "meat_bun"
+sprite = "spirit_carp"
 description = "A plump gleaming carp steeped in river qi. Better braised at a hearth."
 category = "food"
 glyph = "%"
@@ -1640,7 +1641,7 @@ on_use = { verb = "eat", heal = 6, message = "Fresh river qi tingles on your ton
 [[item]]
 id = "golden_whisker_catfish"
 name = "golden-whisker dragonet"
-sprite = "meat_bun"
+sprite = "golden_whisker_catfish"
 description = "A rare river delicacy with amber whiskers shimmering like spirit metal."
 category = "food"
 glyph = "%"
@@ -1654,7 +1655,7 @@ on_use = { verb = "eat", heal = 12, qi = 6, message = "Rich golden marrow warms 
 [[item]]
 id = "braised_spirit_carp"
 name = "wok-braised spirit carp"
-sprite = "meat_bun"
+sprite = "braised_spirit_carp"
 description = "Glazed with ginger, wine, and cured spirit herb over a roaring kitchen hearth."
 category = "food"
 glyph = "%"
@@ -1668,7 +1669,7 @@ on_use = { verb = "feast", heal = 22, qi = 12, message = "Fragrant ginger and ri
 [[item]]
 id = "ginseng_beast_broth"
 name = "hundred-herb yao-marrow broth"
-sprite = "meat_bun"
+sprite = "ginseng_beast_broth"
 description = "Slow-simmered blood ginseng and golden river meat that tempers sinew and bone."
 category = "food"
 glyph = "%"
@@ -1678,4 +1679,173 @@ value = 78
 material = "spirit_fungus"
 grade = "spirit"
 on_use = { verb = "feast", heal = 30, qi = 18, body_exp = 14, message = "Boiling beast marrow and ginseng sear strength straight into your sinews!" }
+
+[[item]]
+id = "lifespan_blood_curse_talisman"
+name = "forbidden lifespan-blood talisman"
+sprite = "lifespan_blood_curse_talisman"
+description = "Sacrifices 35% of your current HP and 5 years of lifespan to unleash a realm-piercing crimson lance that bypasses Weiya pressure."
+category = "tool"
+glyph = "~"
+palette_index = 27
+weight = 0.1
+value = 420
+material = "cloth"
+grade = "heaven"
+talisman_technique = "blood_lifespan_lance"
+tags = ["weiya_pierce", "forbidden_sacrifice"]
+
+[[item]]
+id = "god_slaying_array_plate"
+name = "nine-palace god-slaying array plate"
+sprite = "god_slaying_array_plate"
+description = "Deploys a multi-pillar Heaven-grade killing array whose thunder arcs pierce even 3+ major realm Weiya suppression."
+category = "tool"
+glyph = "^"
+palette_index = 29
+weight = 1.0
+value = 560
+material = "star_iron"
+grade = "heaven"
+deploys_formation = "nine_palace_god_slaying_array"
+tags = ["weiya_pierce"]
+
+# --- Phase 3: Zero-Qi Physical Martial Manuals & Dantian Reconstruction Elixirs ---
+
+[[item]]
+id = "eight_extremities_manual"
+sprite = "eight_extremities_manual"
+name = "manual of Eight-Extremities Mountain Collapse"
+description = "A grease-stained body-boxer's manual teaching a 0-Qi ram strike usable even with no spirit root or a shattered dantian."
+category = "manual"
+glyph = "?"
+palette_index = 28
+weight = 0.3
+value = 45
+material = "cloth"
+teaches_technique = "eight_extremities_collapse"
+
+[[item]]
+id = "dragon_elephant_manual"
+sprite = "dragon_elephant_manual"
+name = "manual of Dragon-Elephant Vacuum Fist"
+description = "Ancient iron-scroll stances teaching a 0-Qi ranged air-cannon punch fueled solely by sinew explosion."
+category = "manual"
+glyph = "?"
+palette_index = 28
+weight = 0.3
+value = 65
+material = "cloth"
+teaches_technique = "dragon_elephant_fist"
+
+[[item]]
+id = "vajra_step_manual"
+sprite = "vajra_step_manual"
+name = "manual of Vajra Shockwave Step"
+description = "Footwork carved into stone tiles teaching a 0-Qi kinetic leap that turns into a seismic crater slam past Body-God."
+category = "manual"
+glyph = "?"
+palette_index = 28
+weight = 0.3
+value = 55
+material = "cloth"
+teaches_technique = "vajra_meteor_step"
+
+[[item]]
+id = "blood_roar_manual"
+sprite = "blood_roar_manual"
+name = "manual of Blood-Furnace Sinew Roar"
+description = "Primal breathing diagrams teaching a 0-Qi blood-vitality surge that knits flesh without touching a drop of Qi."
+category = "manual"
+glyph = "?"
+palette_index = 27
+weight = 0.3
+value = 55
+material = "cloth"
+teaches_technique = "blood_furnace_breath"
+
+[[item]]
+id = "nine_turn_nirvana_pill"
+name = "nine-turn nirvana lotus elixir"
+sprite = "nine_turn_nirvana_pill"
+description = "A radiant Heaven-grade lotus pill that re-weaves a completely shattered lower dantian cleanly with zero demonic karma."
+category = "pill"
+grade = "heaven"
+glyph = "o"
+palette_index = 29
+weight = 0.1
+value = 420
+material = "spirit_fungus"
+pill_toxicity = 0
+on_use = { verb = "swallow", heal = 80, qi = 100, mend_meridians = 4, clear_heart_demon = 25, message = "Golden nirvana lotus fire blooms in your abdomen, re-weaving your shattered lower dantian from nothingness!" }
+
+[[item]]
+id = "crimson_dantian_usurper_pill"
+name = "crimson blood-marrow usurper pill"
+sprite = "crimson_dantian_usurper_pill"
+description = "A forbidden demonic elixir that violently hollows a blood-forged lower dantian out of scar flesh at heavy karma and heart-demon cost."
+category = "pill"
+grade = "earth"
+glyph = "o"
+palette_index = 27
+weight = 0.1
+value = 210
+material = "spirit_fungus"
+pill_toxicity = 25
+tags = ["demonic"]
+on_use = { verb = "swallow", heal = 30, body_exp = 25, message = "Screaming scarlet essence bores into your ruined abdomen, forcibly hollowing out a blood-forged dantian!" }
+
+# --- Phase 4: Extra Zero-Qi Manuals, Guqin Instrument & Sect Keepsakes --------
+
+[[item]]
+id = "star_plucking_manual"
+sprite = "star_plucking_manual"
+name = "manual of Titan Suplex Throw"
+description = "A battered iron-bound wrestling manual teaching a 0-Qi overhead grapple throw that slams foes through walls."
+category = "manual"
+glyph = "?"
+palette_index = 28
+weight = 0.3
+value = 70
+material = "cloth"
+teaches_technique = "star_plucking_suplex"
+
+[[item]]
+id = "vajra_bell_manual"
+sprite = "vajra_bell_manual"
+name = "manual of Iron-Bell Counter Stance"
+description = "Ancient bronze-temple breathing sheets teaching a 0-Qi defensive bell stance that reflects melee blows."
+category = "manual"
+glyph = "?"
+palette_index = 29
+weight = 0.3
+value = 70
+material = "cloth"
+teaches_technique = "indestructible_vajra_bell"
+
+[[item]]
+id = "bodhi_prayer_beads"
+name = "golden bodhi prayer beads"
+sprite = "bodhi_prayer_beads"
+description = "One hundred and eight worn monastic beads steeped in Golden Bell incense; steadies the Dao-heart."
+category = "trinket"
+grade = "spirit"
+glyph = "o"
+palette_index = 29
+weight = 0.2
+value = 60
+material = "wood"
+
+[[item]]
+id = "knotted_beggar_gourd"
+name = "nine-knot beggar's gourd"
+sprite = "knotted_beggar_gourd"
+description = "A patched alms-gourd carried by the Nine-Knot Beggars' Sect, hiding secret pockets and street-guild tokens."
+category = "tool"
+glyph = "U"
+palette_index = 28
+weight = 0.5
+value = 35
+material = "wood"
+carry_bonus = 8.0
 

@@ -285,13 +285,14 @@ pub fn wielded_weapons(world: &World, actor: Entity) -> Vec<(Entity, String, Int
         .collect()
 }
 
-/// Total carry capacity including spatial storage pouches, sub-containers, and realm-scaling jade rings.
+/// Total carry capacity including spatial storage pouches, sub-containers, Weightlifting, and realm-scaling jade rings.
 pub fn effective_capacity(world: &World, actor: Entity) -> f32 {
     let base = world.get::<Inventory>(actor).map_or(0.0, |i| i.capacity);
     let carried = world.get::<Inventory>(actor).map(|i| i.items.clone()).unwrap_or_default();
     let worn: Vec<Entity> = world.get::<Body>(actor).map(|b| b.equipped().collect()).unwrap_or_default();
     let bonus: f32 = carried.into_iter().chain(worn).filter_map(|e| item_def(world, e)).map(|d| d.carry_bonus).sum();
-    base + bonus + crate::storage_stacking::spatial_ring_bonus(world, actor)
+    let lift_bonus = crate::skills::effective_skill_power(crate::skills::skill_level(world, actor, crate::skills::SkillId::Weightlifting)) as f32 * 1.8;
+    base + bonus + lift_bonus + crate::storage_stacking::spatial_ring_bonus(world, actor)
 }
 
 /// Natural armor + Body Tempering + Defensive Ward formation + armor of every equipped item.
@@ -305,7 +306,14 @@ pub fn total_armor(world: &World, actor: Entity) -> i32 {
     let (_, fabao_armor) = crate::natal_alchemy::natal_fabao_combat_bonus(world, actor);
     let worn: i32 =
         world.get::<Body>(actor).map(|b| b.equipped().map(|e| effective_armor(world, e, Some(actor))).sum()).unwrap_or(0);
-    natural + body_bonus + ward_armor + sect_armor + war_armor + path_armor + fabao_armor + worn
+    let monastic_arhat = if world.get::<DirectPlayerControl>(actor).is_some()
+        && crate::sect_politics::is_monastic_precept_active(world)
+    {
+        ((natural + body_bonus + ward_armor + sect_armor + war_armor + path_armor + fabao_armor + worn) / 4).max(4)
+    } else {
+        0
+    };
+    natural + body_bonus + ward_armor + sect_armor + war_armor + path_armor + fabao_armor + worn + monastic_arhat
 }
 
 /// Equipped items that currently provide armor (they wear when their owner is hit).
@@ -850,7 +858,15 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
                 dulled = true;
             }
             let resist = crate::skills::skill_level(world, actor, crate::skills::SkillId::PoisonStomach) as u32 / 2;
-            let added = def.pill_toxicity.saturating_sub(resist).max(1);
+            let raw_added = def.pill_toxicity.saturating_sub(resist).max(1);
+            let added = if world
+                .get::<crate::persona_stats::PersonaStats>(actor)
+                .is_some_and(|s| s.constitution >= 85)
+            {
+                (raw_added * 70 / 100).max(1)
+            } else {
+                raw_added
+            };
             let new_tox = tox_now + added;
             match world.get_mut::<PillToxicity>(actor) {
                 Some(mut t) => t.0 = new_tox,
@@ -937,6 +953,64 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             st.disguise_turns = st.disguise_turns.max(120);
         } else if def.id == "bronze_auxiliary_arm" {
             let _ = crate::sim::Simulation::install_bronze_arm(world, actor);
+        } else if def.id == "nine_turn_nirvana_pill" {
+            let rebuilt = crate::meridians::restore_shattered_dantian(world, actor);
+            crate::persona_stats::grow_persona_stat(
+                world,
+                actor,
+                crate::persona_stats::PersonaAttr::Fortune,
+                2,
+                "re-weaving a shattered dantian with Nirvana Elixir",
+            );
+            crate::skills::practice(world, actor, crate::skills::SkillId::QiControl, 3);
+            if rebuilt {
+                text.push_str(" (Lower Dantian reborn pristine!)");
+            }
+            if is_player
+                && let Some(mut q) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>()
+            {
+                q.push_scene(crate::scene_popups::ScenePopupData {
+                    kind: "dantian_restored".to_string(),
+                    icon: "qi".to_string(),
+                    title: "Miracle Dantian Reborn: Nirvana Lotus".to_string(),
+                    subtitle: "Route 2 · Heaven-Grade Self-Refined Elixir".to_string(),
+                    flavor: "Nine petals of golden lotus flame spin inside your abdomen, spinning a spotless new sea of qi out of ashes.".to_string(),
+                    lines: vec![
+                        "Lower Dantian: Restored to 100% Pristine".to_string(),
+                        "Meridians & Mind: +4 mended · -25 Heart Demon".to_string(),
+                        "Karma Penalty: None (0 Toxicity)".to_string(),
+                        "Persona Bonus: +2 Fortune · +3 Qi Control EXP".to_string(),
+                    ],
+                    badges: vec!["Dantian Reborn".to_string(), "Route 2: Elixir".to_string()],
+                });
+            }
+        } else if def.id == "crimson_dantian_usurper_pill" {
+            let rebuilt = crate::meridians::restore_shattered_dantian(world, actor);
+            crate::cultivation::add_heart_demon(world, actor, 30, -35);
+            if let Some(mut ps) = world.get_mut::<crate::persona_stats::PersonaStats>(actor) {
+                ps.sanity = ps.sanity.saturating_sub(15).max(5);
+            }
+            if rebuilt {
+                text.push_str(" (Blood-forged Lower Dantian hollowed! +30 Heart Demon, -35 Karma, -15 Sanity)");
+            }
+            if is_player
+                && let Some(mut q) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>()
+            {
+                q.push_scene(crate::scene_popups::ScenePopupData {
+                    kind: "dantian_restored".to_string(),
+                    icon: "body".to_string(),
+                    title: "Forbidden Dantian Forged in Blood".to_string(),
+                    subtitle: "Route 3 · Demonic Usurper Pill".to_string(),
+                    flavor: "Scarlet marrow boils like caged lightning, violently tearing open a jagged, blood-stained vessel in your abdomen.".to_string(),
+                    lines: vec![
+                        "Lower Dantian: Re-forged (Blood-Stained)".to_string(),
+                        "Backlash: +30 Heart Demon · -35 Karma".to_string(),
+                        "Mind Toll: -15 Sanity · +25 Pill Toxicity".to_string(),
+                        "Side Gain: +25 Body-Tempering Crucible".to_string(),
+                    ],
+                    badges: vec!["Dantian Reborn".to_string(), "Route 3: Demonic".to_string()],
+                });
+            }
         }
         if is_player {
             crate::tutorial::mark_ch1_step(world, crate::tutorial::BIT_LOOT_PILL);
@@ -973,6 +1047,13 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         }
         if eff_body > 0 {
             crate::cultivation::gain_body_exp(world, actor, eff_body);
+            crate::persona_stats::grow_persona_stat(
+                world,
+                actor,
+                crate::persona_stats::PersonaAttr::Constitution,
+                1,
+                "body-tempering nourishment",
+            );
         }
         if eff_soul > 0 {
             crate::cultivation::gain_soul_exp(world, actor, eff_soul);
@@ -984,7 +1065,25 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             text.push_str(" (Pill toxicity halves its potency!)");
         }
         push_log_seen(world, &[actor], text);
-        if effect.consumed {
+        if is_player {
+            if matches!(def.id.as_str(), "soul_cleansing_incense" | "aged_spirit_wine") {
+                crate::skills::activate_tea_incense_buff(world, actor, 120);
+            }
+            if def.id == "jade_guqin_zither" {
+                let extra = crate::skills::trigger_guqin_effect(world, actor);
+                push_log_seen(world, &[actor], extra);
+                return;
+            }
+            if matches!(
+                def.id.as_str(),
+                "meat_bun" | "spirit_carp" | "golden_whisker_catfish" | "braised_spirit_carp" | "ginseng_beast_broth"
+            ) {
+                crate::sect_politics::record_monastic_precept_breach(world, actor, "breaking the vegetarian vow");
+            } else if def.id == "aged_spirit_wine" {
+                crate::sect_politics::record_monastic_precept_breach(world, actor, "drinking spirit wine");
+            }
+        }
+        if effect.consumed && def.id != "jade_guqin_zither" {
             consume(world, actor, item);
         }
         return;
@@ -1053,6 +1152,9 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
 
     // Manuals and technique scrolls.
     if def.teaches_method.is_some() || def.teaches_technique.is_some() {
+        if is_player {
+            crate::skills::grant_inspiration(world, actor, 180);
+        }
         let reg = world.resource::<ContentRegistry>();
         let method = def.teaches_method.as_ref().and_then(|m| reg.methods.get(m)).cloned();
         let technique = def.teaches_technique.as_ref().and_then(|t| reg.techniques.get(t)).cloned();
@@ -1070,6 +1172,13 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
                 format!("{who} {study} the {name}. Its {} replaces the old breathing ({} element).", method.name, method.element.label()),
             );
             crate::cultivation::gain_soul_exp(world, actor, 10);
+            crate::persona_stats::grow_persona_stat(
+                world,
+                actor,
+                crate::persona_stats::PersonaAttr::Wit,
+                1,
+                "studying a cultivation scripture",
+            );
         }
         if let Some(technique) = technique
             && !world.get::<Techniques>(actor).is_some_and(|t| t.0.contains(&technique.id))
@@ -1083,6 +1192,13 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             let learn = if is_player { "learn" } else { "learns" };
             push_log_seen(world, &[actor], format!("{who} {study} the {name} and {learn} {}!", technique.name));
             crate::cultivation::gain_soul_exp(world, actor, 10);
+            crate::persona_stats::grow_persona_stat(
+                world,
+                actor,
+                crate::persona_stats::PersonaAttr::Wit,
+                1,
+                "comprehending a martial technique",
+            );
         }
         if is_player {
             crate::tutorial::mark_ch1_step(world, crate::tutorial::BIT_LOOT_PILL);
@@ -1197,13 +1313,34 @@ pub fn handle_thrown(world: &mut World, actor: Entity, item: Entity, target: Gri
             return;
         }
         crate::oaths::check_direct_harm_oath_violation(world, actor, victim);
+        crate::systems::provoke_on_attack(world, actor, victim);
+        let is_star_iron = def.id == "heavenfall_star_iron";
+        let pierce = if is_star_iron {
+            Some(crate::weiya::WeiyaPierceSource::EnvironmentalCataclysm)
+        } else {
+            crate::weiya::weapon_or_item_pierces_weiya(world, item)
+        };
         let hw_lv = crate::skills::skill_level(world, actor, crate::skills::SkillId::HiddenWeapons) as i32;
+        let innate_half = crate::cultivation::innate_attack_bonus(world, actor) as i64 / 2;
         let accuracy = (world.get::<Combat>(actor).map_or(50, |c| c.accuracy) as i32 + hw_lv * 2).clamp(5, 100) as u32;
-        let damage = def.thrown_damage.unwrap_or(IntRange { min: 0, max: 1 });
-        let armor = total_armor(world, victim);
-        let mut rng = world.resource_mut::<crate::rng::SimRng>();
-        let hit = rng.chance(accuracy);
-        let amount = (rng.range_inclusive(damage.min, damage.max) + hw_lv / 2 - armor).max(0);
+        let damage = if is_star_iron {
+            IntRange { min: 140, max: 185 }
+        } else {
+            def.thrown_damage.unwrap_or(IntRange { min: 0, max: 1 })
+        };
+        let armor = total_armor(world, victim) as i64;
+        let (hit, pre_armor, post_armor) = {
+            let mut rng = world.resource_mut::<crate::rng::SimRng>();
+            let hit = is_star_iron || rng.chance(accuracy);
+            let pre = rng.range_inclusive(damage.min, damage.max) as i64 + (hw_lv / 2) as i64 + innate_half;
+            let post = (pre - armor).clamp(0, i32::MAX as i64) as i32;
+            (hit, pre.clamp(0, i32::MAX as i64) as i32, post)
+        };
+        let amount = if hit && (post_armor > 0 || pre_armor > 0) {
+            crate::weiya::resolve_combat_weiya(world, actor, victim, post_armor, pre_armor, pierce).0
+        } else {
+            post_armor
+        };
         let (victim_name, _) = label(world, victim);
         if !hit {
             push_log_seen(world, &[actor, victim], format!("The {} misses {victim_name}.", def.name));

@@ -103,3 +103,13 @@ element = "water"
 radius = 6
 power = 12
 palette_index = 31
+
+[[formation]]
+id = "nine_palace_god_slaying_array"
+name = "Nine-Palace God-Slaying Array"
+description = "Ancient Heaven-grade multi-pillar killing array. Its sky-shattering thunder arcs pierce even 3+ realm Weiya suppression."
+kind = "lightning_trap"
+element = "metal"
+radius = 2
+power = 180
+palette_index = 29

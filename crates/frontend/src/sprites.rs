@@ -28,6 +28,36 @@ pub struct SpriteIndexLibrary {
     pub problems: Vec<String>,
 }
 
+fn embedded_core_bytes(key: &str) -> Option<&'static [u8]> {
+    embedded_sprites::EMBEDDED_CORE_SPRITES
+        .binary_search_by_key(&key, |&(k, _)| k)
+        .ok()
+        .map(|i| embedded_sprites::EMBEDDED_CORE_SPRITES[i].1)
+        .or_else(|| {
+            embedded_sprites::EMBEDDED_CORE_SPRITES
+                .iter()
+                .find_map(|&(k, b)| (k == key).then_some(b))
+        })
+}
+
+fn quantize_rgba_image(rgba: &image::RgbaImage, reference: &[Rgb8]) -> Vec<Option<u8>> {
+    let mut out = Vec::with_capacity((rgba.width() * rgba.height()) as usize);
+    let mut last: Option<([u8; 4], Option<u8>)> = None;
+    for p in rgba.pixels() {
+        let px = p.0;
+        let slot = match last {
+            Some((prev, cached)) if prev == px => cached,
+            _ => {
+                let q = quantize(px, reference);
+                last = Some((px, q));
+                q
+            }
+        };
+        out.push(slot);
+    }
+    out
+}
+
 impl SpriteIndexLibrary {
     /// Decode compile-time embedded `mods/core/sprites/*.png` directly into palette indices.
     pub fn load_embedded(reference: &[Rgb8]) -> Self {
@@ -36,7 +66,7 @@ impl SpriteIndexLibrary {
             match image::load_from_memory_with_format(bytes, image::ImageFormat::Png) {
                 Ok(img) => {
                     let rgba = img.to_rgba8();
-                    let pixels = rgba.pixels().map(|p| quantize(p.0, reference)).collect();
+                    let pixels = quantize_rgba_image(&rgba, reference);
                     library
                         .sources
                         .insert(key.to_string(), IndexedSprite { width: rgba.width(), height: rgba.height(), pixels });
@@ -71,10 +101,20 @@ impl SpriteIndexLibrary {
             files.sort();
             for path in files {
                 let key = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-                match image::open(&path) {
+                let bytes = match std::fs::read(&path) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        library.problems.push(format!("mods/{mod_name}/sprites/{key}.png: {e}"));
+                        continue;
+                    }
+                };
+                if mod_name == CORE_MOD && embedded_core_bytes(&key) == Some(bytes.as_slice()) {
+                    continue;
+                }
+                match image::load_from_memory(&bytes) {
                     Ok(img) => {
                         let rgba = img.to_rgba8();
-                        let pixels = rgba.pixels().map(|p| quantize(p.0, reference)).collect();
+                        let pixels = quantize_rgba_image(&rgba, reference);
                         library
                             .sources
                             .insert(key, IndexedSprite { width: rgba.width(), height: rgba.height(), pixels });
@@ -347,5 +387,119 @@ mod tests {
         ] {
             assert!(lib.has(arch_tile), "missing architectural tile sprite `{arch_tile}`");
         }
+        let embedded = SpriteIndexLibrary::load_embedded(&reference.colors);
+        assert!(embedded.problems.is_empty(), "embedded sprite load errors: {:?}", embedded.problems);
+        for phase6_sp in [
+            "merchant",
+            "herbalist",
+            "blacksmith",
+            "shadow_broker",
+            "monastic_monk",
+            "beggar_gaibang",
+            "tavern_innkeeper",
+            "wandering_physician",
+            "node_herb_patch",
+            "node_fishing_spot",
+            "spirit_crop_sprout",
+            "furn_straw_bed",
+            "furn_lattice_door",
+            "furn_stone_lock",
+            "masked_cutthroat",
+            "masked_elder_assassin",
+            "sealed_ancient_cultivator",
+            "monastic_disciple",
+            "beggar_disciple",
+            "ow_market_town",
+            "ow_secret_realm",
+            "ow_forbidden_ground",
+            "ow_monastery",
+            "ow_beggar_camp",
+            "ow_village",
+            "ow_bandit_stronghold",
+            "ow_dongfu_estate",
+            "ow_herb_valley",
+            "ow_dragon_vein",
+            "ow_ancient_tomb",
+            "ow_qiyu_stele",
+            "ow_sealed_ruin",
+            "ow_spirit_valley",
+            "ow_bandit_raiders",
+            "ow_sect_patrol",
+            "ow_nemesis_hunter",
+        ] {
+            assert!(embedded.has(phase6_sp), "missing embedded revamped sprite `{phase6_sp}`");
+        }
+        // Assert every non-terrain overworld landmark/unit has transparent corner pixels (no green-box backgrounds!).
+        for ow_lm in [
+            "ow_market_town",
+            "ow_secret_realm",
+            "ow_forbidden_ground",
+            "ow_monastery",
+            "ow_beggar_camp",
+            "ow_village",
+            "ow_bandit_stronghold",
+            "ow_dongfu_estate",
+            "ow_herb_valley",
+            "ow_dragon_vein",
+            "ow_ancient_tomb",
+            "ow_qiyu_stele",
+            "ow_sealed_ruin",
+            "ow_bandit_raiders",
+            "ow_sect_patrol",
+            "ow_nemesis_hunter",
+            "ow_capital_palace",
+            "ow_capital_gate",
+            "ow_capital_ministry",
+            "ow_capital_tower",
+            "ow_sect_gate",
+            "ow_sect_hall",
+            "ow_sect_forge_pill",
+            "ow_sect_quarters",
+            "ow_bandit_bastion",
+            "ow_immortal_palace",
+        ] {
+            let (_, _, rgba) = embedded.index_rgba(ow_lm, &[]).unwrap();
+            assert_eq!(rgba[3], 0, "overworld landmark `{ow_lm}` must have transparent top-left background");
+        }
+        // Assert all 10 OverworldTerrain base tiles are fully opaque at their corners (no dark void frames).
+        for ow_tr in [
+            "ow_plains",
+            "ow_bamboo_forest",
+            "ow_spirit_marsh",
+            "ow_river",
+            "ow_deep_water",
+            "ow_hills",
+            "ow_high_peaks",
+            "ow_snow_peaks",
+            "ow_spirit_valley",
+            "ow_road",
+        ] {
+            let (_, _, rgba) = embedded.index_rgba(ow_tr, &[]).unwrap();
+            assert_eq!(rgba[3], 255, "overworld terrain `{ow_tr}` must have opaque top-left corner");
+        }
+    }
+
+    #[test]
+    fn disk_load_deduplicates_embedded_core_and_honors_custom_overrides() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let content = sim_core::load_mods_dir(&mods_dir).unwrap();
+        let reference = content.palettes.get(sim_core::content::REFERENCE_PALETTE).unwrap();
+        let embedded = SpriteIndexLibrary::load_embedded(&reference.colors);
+        let disk_loaded = SpriteIndexLibrary::load(&mods_dir, &reference.colors);
+        assert_eq!(disk_loaded.len(), embedded.len());
+        assert!(disk_loaded.problems.is_empty(), "{:?}", disk_loaded.problems);
+
+        // Build a temp mod directory overriding with a custom 2x2 PNG.
+        let tmp = std::env::temp_dir().join("xianlu_sprite_dedup_test");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let sp_dir = tmp.join("zz_custom_test/sprites");
+        std::fs::create_dir_all(&sp_dir).unwrap();
+        let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([255, 255, 255, 255]));
+        img.save(sp_dir.join("custom_override_test.png")).unwrap();
+
+        let with_mod = SpriteIndexLibrary::load(&tmp, &reference.colors);
+        assert!(with_mod.has("custom_override_test"));
+        assert!(with_mod.len() > embedded.len());
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

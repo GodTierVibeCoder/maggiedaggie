@@ -10,7 +10,7 @@ signal closed()
 
 var ui_theme
 var sim: XianluSim
-var panel: PanelContainer
+var panel: Panel
 var title_lbl: Label
 var station_row: HFlowContainer
 var feedback_panel: PanelContainer
@@ -42,13 +42,21 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 
 
 func _build_ui() -> void:
-	panel = ui_theme.make_panel(10, true)
+	panel = ui_theme.make_fixed_panel(10, true)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
 	panel.z_index = 40
 	add_child(panel)
 
 	var root := VBoxContainer.new()
+	root.anchor_left = 0.0
+	root.anchor_top = 0.0
+	root.anchor_right = 1.0
+	root.anchor_bottom = 1.0
+	root.offset_left = 10.0
+	root.offset_top = 10.0
+	root.offset_right = -10.0
+	root.offset_bottom = -10.0
 	root.add_theme_constant_override("separation", 6)
 	panel.add_child(root)
 
@@ -64,6 +72,17 @@ func _build_ui() -> void:
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_lbl.add_theme_color_override("font_color", ui_theme.role("ui_highlight"))
 	hdr.add_child(title_lbl)
+
+	var natal_btn: Button = ui_theme.make_button("Natal Fabao (N)", 10, false)
+	natal_btn.focus_mode = Control.FOCUS_NONE
+	natal_btn.pressed.connect(func() -> void:
+		visible = false
+		closed.emit()
+		var p := get_parent()
+		if p != null and p.get_parent() != null and p.get_parent().has_method("_on_toolbar_action"):
+			p.get_parent().call("_on_toolbar_action", "natal_hub")
+	)
+	hdr.add_child(natal_btn)
 
 	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false)
 	close_btn.pressed.connect(func() -> void:
@@ -82,6 +101,7 @@ func _build_ui() -> void:
 	feedback_panel = ui_theme.make_panel(6, true)
 	root.add_child(feedback_panel)
 	feedback_lbl = ui_theme.make_label(11)
+	feedback_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	feedback_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	feedback_lbl.text = "Select a recipe or gear item to inspect requirements, materials, and batch craft."
 	feedback_lbl.add_theme_color_override("font_color", ui_theme.role("ui_text_dim"))
@@ -195,6 +215,7 @@ func open_panel() -> void:
 	visible = true
 	apply_layout()
 	refresh()
+	call_deferred("apply_layout")
 
 
 func apply_layout() -> void:
@@ -205,15 +226,25 @@ func apply_layout() -> void:
 	var h := clampf(vp.y * 0.84, 300.0, 620.0)
 	w = minf(w, vp.x - 16.0)
 	h = minf(h, vp.y - 16.0)
-	panel.custom_minimum_size = Vector2(w, h)
-	panel.size = Vector2(w, h)
+	var pos := Vector2((vp.x - w) * 0.5, (vp.y - h) * 0.5)
 	if _custom_pos.x >= 0.0:
-		panel.position = Vector2(
+		pos = Vector2(
 			clampf(_custom_pos.x, 4.0, vp.x - w - 4.0),
 			clampf(_custom_pos.y, 4.0, vp.y - h - 4.0)
 		)
-	else:
-		panel.position = Vector2((vp.x - w) * 0.5, (vp.y - h) * 0.5)
+	panel.anchor_left = 0.0
+	panel.anchor_top = 0.0
+	panel.anchor_right = 0.0
+	panel.anchor_bottom = 0.0
+	panel.custom_minimum_size = Vector2(w, h)
+	panel.position = pos
+	panel.size = Vector2(w, h)
+	panel.offset_left = pos.x
+	panel.offset_top = pos.y
+	panel.offset_right = pos.x + w
+	panel.offset_bottom = pos.y + h
+	if feedback_lbl != null:
+		feedback_lbl.custom_minimum_size.x = maxf(180.0, w - 44.0)
 
 
 func _do_craft(act: String, target: String, batch: int, mat_id: String) -> void:

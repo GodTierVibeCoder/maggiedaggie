@@ -1,43 +1,36 @@
-# Ready-to-Post itch.io Devlog (v0.5.11)
+# Xianlu v0.5.20 — The Grand Studios, Realms, Professions, Life Skills, 320-Sprite Revamp & World Forge Update
 
-> Copy & paste the title and body below into **Dashboard -> Xianlu -> Devlog -> Write a new post** on itch.io.
+I just shipped **Xianlu v0.5.20**—the biggest update I have ever released for the game, rolling every split-pane studio, progression overhaul, new sect tradition, full pixel-art revamp, and the 5-Stage Character Creation & World Forge Wizard into one cohesive build!
 
----
+## 10 Split-Pane Studios, Keep-Open Inventory & Storage Rings
+- **Keep-Open Inventory Drawer (`i`)**: I rebuilt inventory into a non-blocking, draggable right-side panel so you can move, fight, and tap the D-Pad while sorting gear. It supports **Slim / Wide**, `All / Gear / Pills / Mats / Bags` tabs, Sort (`Cat / Qual / Wt / Name`), `[+A/+D]` gear comparison deltas, exact-variant **Stacking (`×N`)**, **Item Lock (`🔒`)**, and zero page truncation.
+- **Spatial Storage Rings & Specialty Sub-Containers**: I added the **Cosmos Storage Ring**, **Herb Satchel**, **Jade Pill Gourd**, **Spirit-Beast Bag**, and **Sword Box** with Realm/Divine-Sense capacity scaling, one-tap **Auto-Bag**, and lootable Elder rings dropped by slain **Realm Guardians**.
+- **Crafting Studio (`r`) & Three-Paths Cultivation Studio (`v` / `Shift+B`)**: Live nearby workstations, wrapped ingredient checklists, Five-Element material selection, batch crafting (`×1 / ×5 / Max`), `+1..+9` upgrades, and one unified 4-tab cultivation studio (**Qi & 14 Meridians**, **Body / Ti Xiu**, **Soul & Mind-Sea**, **Scriptures & Arts**) with dynamic **`88×104` pixel-art scrolls**, chunked training (`1t / 1d / 7d / Until Bottleneck`), inline alerts, and **Landscape Split-Seal Breakthrough / Limit-Break / Sect Induction Ceremonies** (`48×48` pixel medallion emblems).
+- **Split-Pane Stall Trade & Haggle Cart + Mood-Reactive Dialogue**: Open any merchant, herbalist, blacksmith, broker, or physical **Market Stall Counter** directly into a split-pane cart/batch buy-sell window with live bargaining and **3-Round Black-Market Auctions** (built to fit both Desktop `1280×720` and Mobile `800×360`). Conversations now feature quick-action chips and mood/trait-reactive topics, and ~25 old toolbar buttons are consolidated into **10 clean studios**!
 
-**Post Title:**
-`Xianlu v0.5.11 — Save Manager & Protected Copies, Cross-Version Saves, Draggable Windows & Scalable Technique Bar`
+## 5-Stage Character Creation & World Forge Wizard
+- **Strict 5-Point Destiny Board**: Character creation is now a sleek **5-stage wizard** (*Origin -> Vessel & Portrait -> Root & Flaws -> Clan Family -> World & Sects*) with a strict **`5`-point Destiny budget** (`Unbound Sandbox` cheat toggle OFF by default), **22 Auspicious Boons**, **22 Karmic Flaws & Curses** with real gameplay hooks (from starting Spatial Rings and alchemy aptitude to severed arms, clogged meridians, cracked dantians, and tribulation lightning magnets), **`Roll Random Fate`**, **`Randomize All`**, and **27 scenarios** including *Golden Bell Novice Monk* and *Nine-Knot Beggar Urchin*.
+- **Clan Family Fate Tiers**: Design relatives as *Mortal Kin*, *Qi Condensation*, *Foundation*, *Golden Core Elder (`-4`)*, *Poisoned / Bedridden Kin (`+2`)*, or *Jealous Blood-Rival (`+2`)*.
+- **World Forge, Density Sliders & Custom Sect Architect**: Generate continents up to **`420×260` Mythic** scale, tune **3 World Density sliders (`60%–220%`)** (*Settlements & Markets*, *NPCs & Caravans*, *Secret Realms & `7★–9★` Forbidden Grounds*), read vibrant province atlas colors clearly, and design up to **8 custom sects** (Year 0 or scheduled) with per-sect **`Protected Anchor (Survives)`** (`4T` Ascendant Grand Sects) vs. **`Organic History (Grow or Ruin)`** (can collapse into explorable ruins with slain patriarchs and lost manuals)!
 
-**Summary / Subtitle:**
-`Load any save from the Main Menu, make [LOCKED] protected save copies, keep saves across updates on PC & Android, scale the Technique Bar on all platforms, drag every window anywhere, and browse the fixed Tutorial Academy!`
+## Exponential Realms, *Weiya*, Rootless Body-God & `Lv.100` Life Skills
+- **Brutal Exponential Realms & *Weiya* Suppression**: Major breakthroughs now leap **`1.8×–2.4×`** past the previous realm's peak all the way to **Immortal Monarch** (with natural Qi-armor defense and attack). **Weiya** aura stances (*Unleashed / Restrained / Concealed*) intimidate weaker foes, deflect lower-realm strikes (`-45% / -85% / 0-dmg`), and reward pierce trump cards, alongside deed-based **Persona Stat Growth**.
+- **Exclusive Rootless Body-God & Shattered-Dantian Fork**: Mortal characters born with **No Spirit Root** (or who abandon a shattered dantian at Body Tempering 9th Layer) unlock the 9-realm **Unbound Body-God** ladder matching Immortal tiers—complete with Zero-Qi Fist martial arts (**`Star-Plucking Suplex`**, **`Indestructible Vajra Bell`**)—or pursue miraculous mid-run Dantian Reconstruction.
+- **`Lv.100` Skill Cap, 8 XP Boosters & 12 Life Skills (`38` Total)**: I rebalanced skills to a reachable **`Lv.100` cap** with `Lv.25 / 50 / 75 / 100` milestone perks, **8 stackable XP boosters**, and **12 Life & Gathering skills** (*Herbalism, Mining, Logging, Fishing, Cooking, Appraisal, Farming & Herb Gardening, Guqin Music, Pickpocketing, Weightlifting, Shrine Faith, & Dream-Cultivation*).
 
-**Post Body (Markdown):**
+## Playable Sect Trials, Monks/Beggars, 320-Sprite Revamp & 12-Chapter Academy
+- **Earned Sect Trials & Two New Joinable Traditions**: Face the **Orthodox 3-Gate Trial** (*Heart-Mirror Stairs, Elemental Pillar, 1v1 Arena Spar*), **Unorthodox Blood-Pit Brawl**, **Golden Bell Monastery (*Fomen*)** precepts & Mad Asura tension, or **Nine-Knot Beggars' Sect (*Gaibang*)** (*1–9 Knot ranks, Street Begging, Crowd Eavesdropping, Filthy-Rags Stealth*).
+- **Multi-Tile Sects, Gated Capitals & `1★–9★` Refreshing Dungeons**: Growing sects span `1–4` overworld tiles; Imperial Capitals scale proportionally and guard entry behind gate dialogue (toll or reputation proof); villagers retaliate when attacked; and `1★–9★` dungeons refresh automatically (**3d** boss clear / **7d** stale).
+- **Full 320-Sprite Pixel-Art Revamp & 12-Chapter Tutorial Academy**: I revamped all **320 pixel-art sprites** (humanoids, beasts, bosses, gear, rings, furniture, architectural tiles, and transparent-corner overworld landmarks with crisp terrain roads/rivers), added overhead **NPC profession badges**, Market Stall Counters, minimap vendor markers, tactical skill-range ground highlights, and **Ch. 7–12 Advanced Masterclasses** inside the tabbed Tutorial Academy.
+- **Controls, Fixes & Performance**: 3-row quickbars (`Q1..Q4` auto-prune/unpin, Techniques, Action Strip), **`Pick Up All`** persistent loot, decoupled **Context Pills Size (`70–140%`)**, resizable Chronicle (`↔/↕`), top-center **Toast banner**, floating map text, **`F12` Playtest Sandbox**, PC zoom/fullscreen fix (`F11`/`Alt+Enter`), idempotent `⠿` drag headers, `1×` Atlas fit, and a major performance/modularization pass under the hood.
 
-Hey cultivators! I've been hard at work polishing **v0.5.11** based on everyone's desktop and phone feedback—and alongside draggable windows, a mobile D-Pad size slider, and 5-tab Settings, this update now includes a full **Multi-Slot Save Manager**, **Cross-Version Save Compatibility**, a **Scalable Technique Bar**, and a **Tutorial Academy display fix**.
+## Downloads
+Grab the archive for your platform:
+- `xianlu-win64-alpha-v0520.zip` (Windows x86_64)
+- `xianlu-linux-x86_64-v0520.tar.gz` (Linux / Steam Deck x86_64)
+- `xianlu-macos-universal-v0520.zip` (macOS Desktop — Apple Silicon & Intel)
+- `xianlu-android-arm64-v0520.apk` (Android ARM64 / x86_64)
 
-### What's New in `v0.5.11`
-- **Fixed in `v0.5.11` (Mobile Touch, PC Overlap & Layout Polish)**:
-  - **Fixed** single taps on mobile immediately walking/proceeding with Safe 2-Tap enabled (eliminated duplicate touch-mouse emulation events) and added a **`✓ Proceed`** confirmation pill.
-  - **Fixed** the cluttered `☰ Menus` drawer by grouping buttons into **Core / Dao & Build / Jianghu / System / All** tabs and anchoring the expanded drawer flush to the bottom-right corner with zero bottom gap.
-  - **Fixed** overlapping Context/Interaction panels not accepting clicks while the bottom Menu Bar was open on PC/Laptop.
-  - **Fixed** the Top-Right Overworld Minimap clipping off the right screen edge, Tutorial Academy text & *Start Chapter* button clipping at high UI scales, and the duplicate *Heavenly Metal Root* option in Character Creation.
-  - **Fixed** "Show More" panels lacking scrollbars / exiting on drag, `220 ms` click-through/Cancel loops, floating `☰` fallback when hidden, `Look 🔍` cursor mode, tap HUD portrait for Status Profile, World History `Reset History` button + portrait-safe `Reroll World`, Sect/Architect balance gates, and added a Title-Screen **Join Discord** button (`https://discord.gg/2wW9WBNRtT`).
-- **Multi-Slot Save Manager (`Load & Manage Saves` on Main Menu + `Saves` In-Game)**: You can now browse and load **whichever save you want** directly from the Title Screen or pause menu on both PC and mobile! Every save card shows your **Character Name**, **Realm**, **Location**, **Day/Turn**, **Timestamp**, and **Game Version badge (`[v0.5.11]` or `[Legacy <=v0.5.10]`)**.
-- **Separate Travel Autosave + Quicksave (`F2`) + Protected `[LOCKED]` Copies**: Traveling between regions, floors, or the Overworld now writes to a separate `autosave.json` slot without touching your manual saves. Anytime in-game or in the Save Manager, you can save or click **`Copy & Lock`** to create a **`[LOCKED]` Protected Copy**—neither `F2` Quicksave, Autosave, nor accidental Delete can overwrite or remove a locked slot unless you explicitly unlock it first.
-- **Cross-Version Save Compatibility & Save Transfer Across Updates**: Saves now persist in Godot's unified `user://saves/` folder across all platforms (and Desktop automatically imports any older portable `saves/` files), Android APKs now use a permanent release signing key so future APK updates keep your mobile saves intact, and older save formats migrate forward gracefully without breaking when new systems are added or optional mods change.
-- **Scalable Technique & Action Bar (`70%–160%`) on All Platforms**: You can resize the bottom-right Technique Hotbar (`[1]..[8]`) and Action Drawer on **both Desktop and Mobile** via **Settings -> Windows & HUD** or directly using the compact **`- / 100% / +`** buttons inside the expanded `☰ Menus` drawer.
-- **Tutorial Academy Display & Selection Fix**: Fixed a build/script layout mismatch that caused Tutorial Academy chapter details to display blank or fail to select cleanly.
-- **Universal Draggable Windows & Non-Overlapping Spots**: Drag **Crafting (`r`)**, **Action Menus (`v`, `F9`)**, **Inventory (`i`)**, **Status Profile (`f`)**, **Save Manager**, **Settings**, **World Atlas (`Shift+M`)**, **Dao Compendium (`?`)**, **Tutorial Help Banner**, and HUD plaques by their `⠿` grip bar with mouse or 1-finger touch, save window positions automatically, and keep Crafting in Left-Middle clear of the Tutorial Help Banner.
-- **Separate Mobile D-Pad Size (`60%–160%`) & 5-Tab Settings**: Added D-Pad size/opacity/left-right swap sliders, custom long-press delay, haptics, HUD opacity, Chronicle log sizing, map tile grid, combat flash toggle, Auto-Explore pause rules (`Harvestables / Neutral NPCs`), Turbo speed, and readable `What's New` Patch Notes.
+Your `v0.5.11+` saves migrate automatically, and Android upgrades keep your `user://saves/` intact!
 
----
-
-### What's Next — Next Major Update Preview & Expanded Roadmap!
-For my **next major update**, I'm planning to overhaul the core gameplay popups into **dedicated, full-featured graphical system windows** (inspired by the 6-tab *Elin*-style Status Screen) plus an **Inventory Revamp** so you don't have to scroll long numbered lists:
-- **Dedicated Crafting & Refinement Studio (`r`)**, **Cultivation & Meridians Window (`v`)**, **Five-Element Alchemy Cauldron & Fabao Forge (`Shift+N`)**, **Dual-Pane Trade & Bulletin Boards**, and **Dongfu Architect Brush Palette (`F9`)**.
-- **Inventory Revamp & Spatial Storage Rings (*Chuwu Jie*)**: Upgraded graphical inventory tabs/filters alongside realm-tiered **Storage Rings**, **Cosmos Pouches (*Qiankun Dai*)**, lootable enemy Storage Rings, and specialized auto-sorting **Herb Satchels, Pill Gourds, Spirit-Beast Bags, and Sword Boxes**.
-- **Expanded *Elin*-Style Life Skills**: Organic learn-by-living skills like Cooking, Fishing, Farming & Herb Gardening, Music/Guqin Performance, Pickpocketing, Appraisal, Weightlifting, Faith Offerings, and Dream-Cultivation.
-- **Updated Pixel Art, Deeper World Creation & Wackier Chaos**: Higher-detail sprites and regional tilesets, richer pre-embark World Forge dials, runaway sentient pills, jealous sword spirits, Tribulation lightning-rod arrays, and the *Biaoju* Mercenary Guild!
-
----
-
-*Check out my separate **Dev's Thoughts** post for a more personal look at where I want to take Xianlu next, and please drop any bug reports or wild ideas in the comments below or [join the Xianlu Discord](https://discord.gg/2wW9WBNRtT)—I read everything!*
+Thank you so much to everyone who playtested, reported bugs, shared screenshots and videos, and tossed out wild cultivation ideas—your feedback shaped **Xianlu v0.5.20** from start to finish! Keep the feedback coming in the itch.io comments or on [the Xianlu Discord](https://discord.gg/2wW9WBNRtT).

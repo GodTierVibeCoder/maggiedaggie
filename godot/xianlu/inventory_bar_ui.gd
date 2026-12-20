@@ -31,6 +31,7 @@ var _tab_buttons: Dictionary = {}
 var sort_btn: Button
 var wide_btn: Button
 var _q_buttons: Array[Button] = []
+var _q_clear_buttons: Array[Button] = []
 
 
 func setup(p_theme, p_sim: XianluSim) -> void:
@@ -119,14 +120,31 @@ func _build_ui() -> void:
 	qbar_row.add_theme_constant_override("separation", 3)
 	root.add_child(qbar_row)
 	_q_buttons.clear()
+	_q_clear_buttons.clear()
 	for i in range(4):
+		var slot_box := HBoxContainer.new()
+		slot_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot_box.add_theme_constant_override("separation", 1)
 		var qb: Button = ui_theme.make_button("Q%d: -" % (i + 1), 9, false)
 		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		qb.clip_text = true
 		var idx := i
 		qb.pressed.connect(func() -> void: _do_action("use_quickbar", 0, str(idx)))
-		qbar_row.add_child(qb)
+		qb.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+				_do_action("unpin_quickbar", 0, str(idx))
+				qb.accept_event()
+		)
+		var xb: Button = ui_theme.make_button("✕", 9, false)
+		xb.custom_minimum_size = Vector2(18, 0)
+		xb.tooltip_text = "Remove item from Q%d" % (i + 1)
+		xb.visible = false
+		xb.pressed.connect(func() -> void: _do_action("unpin_quickbar", 0, str(idx)))
+		slot_box.add_child(qb)
+		slot_box.add_child(xb)
+		qbar_row.add_child(slot_box)
 		_q_buttons.append(qb)
+		_q_clear_buttons.append(xb)
 
 	# Category filter tabs
 	tab_row = HBoxContainer.new()
@@ -282,9 +300,13 @@ func refresh() -> void:
 		if nm.is_empty():
 			_q_buttons[i].text = "Q%d: —" % (i + 1)
 			_q_buttons[i].tooltip_text = "Pin an item here for Alt+%d quick-use" % (i + 1)
+			if i < _q_clear_buttons.size():
+				_q_clear_buttons[i].visible = false
 		else:
 			_q_buttons[i].text = "Q%d: %s ×%d" % [i + 1, nm.left(7), cnt]
-			_q_buttons[i].tooltip_text = "%s (×%d) — click or press Alt+%d" % [nm, cnt, i + 1]
+			_q_buttons[i].tooltip_text = "%s (×%d) — Click / Alt+%d: Use · Right-Click / ✕: Remove" % [nm, cnt, i + 1]
+			if i < _q_clear_buttons.size():
+				_q_clear_buttons[i].visible = true
 
 	for ch in list_vbox.get_children():
 		ch.queue_free()

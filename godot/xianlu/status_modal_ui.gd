@@ -159,6 +159,7 @@ var title_modal_kind := ""
 
 var world_atlas_panel: PanelContainer
 var tutorial_banner_panel: PanelContainer
+var tut_vbox: VBoxContainer
 var tut_drag_hdr: HBoxContainer
 var tut_hdr_lbl: Label
 var tut_collapse_btn: Button
@@ -183,6 +184,13 @@ var save_mgr_panel: PanelContainer
 var _last_menu_key := ""
 var _last_inv_key := ""
 var _last_modal_key := ""
+var _last_portrait_sim_rev: int = -1
+var _last_minimap_sim_rev: int = -1
+var _layout_dirty: bool = true
+var _last_layout_vp := Vector2.ZERO
+var _last_profile_key := ""
+var _last_end_key := ""
+var _last_tut_key := ""
 
 var _theme
 var _callbacks := {}
@@ -419,6 +427,11 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		iqb.pressed.connect(func() -> void:
 			_callbacks.toolbar_action.call("item_quickbar:%d" % q_slot)
 		)
+		iqb.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+				_callbacks.toolbar_action.call("unpin_quickbar:%d" % q_slot)
+				iqb.accept_event()
+		)
 		item_qbar_row.add_child(iqb)
 		item_qbar_btns.append(iqb)
 
@@ -562,31 +575,14 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	var defs := [
 		["Inv (i)", "Inv", "inventory", false, 0],
 		["Cult (v)", "Cult", "cultivation", false, 0],
-		["Med (m)", "Med", "meditate", false, 0],
 		["Craft (r)", "Craft", "crafting", false, 0],
 		["Status (f)", "Status", "profile", false, 0],
-		["Quests (j)", "Quests", "quests", false, 0],
-		["Map (Tab)", "Map", "overworld", false, 0],
-		["Clan (t)", "Clan", "family", false, 1],
-		["Fabao (N)", "Fabao", "natal", false, 1],
-		["Arts (P)", "Arts", "physician", false, 1],
-		["FengShui (Shift+F)", "FengShui", "feng_shui_overlay", true, 1],
-		["Arch (F9)", "Arch", "architect", false, 1],
-		["Atlas (M)", "Atlas", "world_atlas", true, 2],
-		["Sect (F6)", "Sect", "sect", false, 2],
-		["Scrolls (L)", "Scrolls", "leaderboards", false, 2],
-		["Rivals (F8)", "Rivals", "nemeses", false, 2],
-		["Wars (W)", "Wars", "diplomacy", false, 2],
-		["Empire (I)", "Empire", "empire", false, 2],
-		["World (E)", "World", "phenomena", false, 2],
-		["Heaven (U)", "Heaven", "celestial", true, 2],
-		["Court (])", "Court", "court", false, 2],
-		["Logs (F7)", "Logs", "chronicles", false, 3],
-		["Help (?)", "Help", "controls", true, 3],
-		["Save (F2)", "Save", "save", false, 3],
-		["Saves", "Saves", "save_manager", true, 3],
-		["Cfg", "Settings", "settings", false, 3],
-		["Title", "Title", "title", false, 3],
+		["Quests (j)", "Quests", "quests_hub", false, 0],
+		["Map (M)", "Map", "map_hub", true, 0],
+		["Sect (F6)", "Sect", "sect_hub", false, 0],
+		["Jianghu (L)", "Jianghu", "jianghu_hub", true, 0],
+		["World (E)", "World", "world_hub", false, 0],
+		["System", "System", "system_hub", true, 0],
 	]
 	for item in defs:
 		var lbl := str(item[0])
@@ -1027,6 +1023,7 @@ func configure_mobile_ui(p_touch_hud: bool, p_hide_keys: bool, p_collapsed_pref:
 		drawer_expanded = false
 	elif prev_coll_pref != p_collapsed_pref or prev_touch != p_touch_hud:
 		drawer_expanded = not p_collapsed_pref
+	_layout_dirty = true
 	apply_layout(get_viewport_rect().size)
 
 
@@ -1034,14 +1031,20 @@ func configure_hud_prefs(p_dpad_scale: float, p_dpad_opacity: float, p_dpad_side
 	_last_menu_key = ""
 	_last_inv_key = ""
 	_last_modal_key = ""
+	_last_profile_key = ""
+	_last_end_key = ""
+	_last_tut_key = ""
 	touch_dpad_scale = clampf(p_dpad_scale, 0.60, 1.60)
 	context_pill_scale = clampf(p_ctx_pill_scale, 0.70, 1.40)
 	touch_dpad_opacity = clampf(p_dpad_opacity, 0.35, 1.0)
 	touch_dpad_side = clampi(p_dpad_side, 0, 1)
 	hotbar_scale = clampf(p_hotbar_scale, 0.70, 1.60)
 	hud_opacity = clampf(p_hud_opacity, 0.60, 1.0)
+	if p_show_minimap and not show_minimap_pref:
+		_last_minimap_sim_rev = -1
 	show_minimap_pref = p_show_minimap
 	log_height_mode = clampi(p_log_height_mode, 0, 3)
+	_layout_dirty = true
 	apply_layout(get_viewport_rect().size)
 
 
@@ -1087,7 +1090,7 @@ func refresh_item_quickbar(qb: Array) -> void:
 			any_pinned = true
 			item_qbar_btns[i].visible = true
 			item_qbar_btns[i].text = "Q%d %s ×%d" % [i + 1, nm.left(8), cnt]
-			item_qbar_btns[i].tooltip_text = "%s (×%d) — Alt+%d" % [nm, cnt, i + 1]
+			item_qbar_btns[i].tooltip_text = "%s (×%d) — Click / Alt+%d: Use · Right-Click: Remove" % [nm, cnt, i + 1]
 	item_qbar_row.visible = any_pinned
 
 
@@ -1105,6 +1108,7 @@ func set_all_window_offsets(saved: Dictionary) -> void:
 		var arr: Variant = saved[k]
 		if arr is Array and arr.size() >= 2:
 			_panel_offsets[str(k)] = Vector2(float(arr[0]), float(arr[1]))
+	_layout_dirty = true
 	apply_layout(get_viewport_rect().size)
 
 
@@ -1113,6 +1117,7 @@ func reset_all_window_positions() -> void:
 	var vp := get_viewport_rect().size
 	if sim != null:
 		sim.set_window_position("reset", 0.0, 0.0, vp.x, vp.y)
+	_layout_dirty = true
 	apply_layout(vp)
 	if _callbacks.has("save_window_offsets"):
 		_callbacks.save_window_offsets.call(get_all_window_offsets())
@@ -1127,6 +1132,8 @@ func set_camera_panned(panned: bool) -> void:
 func apply_layout(vp: Vector2) -> void:
 	if top_panel == null:
 		return
+	_layout_dirty = false
+	_last_layout_vp = vp
 	var safe := _safe_margins(vp)
 	var sl := float(safe.get("left", 10.0))
 	var sr := float(safe.get("right", 10.0))
@@ -1167,17 +1174,9 @@ func apply_layout(vp: Vector2) -> void:
 	atlas_panel.offset_bottom = st + atlas_req_h
 	_apply_panel_drag_offset(atlas_panel, "hud_atlas", vp, true)
 
-	# Tutorial Banner (top-center, draggable & collapsible)
+	# Tutorial Banner (top-center, draggable & collapsible, content-hugging height)
 	if tutorial_banner_panel != null:
-		tutorial_banner_panel.anchor_left = 0.0
-		tutorial_banner_panel.anchor_right = 1.0
-		tutorial_banner_panel.anchor_top = 0.0
-		tutorial_banner_panel.anchor_bottom = 0.0
-		tutorial_banner_panel.offset_left = sl + plaque_w + 8.0
-		tutorial_banner_panel.offset_right = -sr - (atlas_w + 8.0 if show_minimap_pref else 0.0)
-		tutorial_banner_panel.offset_top = st
-		tutorial_banner_panel.offset_bottom = st + 136.0
-		_apply_panel_drag_offset(tutorial_banner_panel, "tutorial", vp, false)
+		_fit_tutorial_banner(vp)
 
 	# Touch HUD (8-Way D-Pad + Context Quick-Action Pills) with dedicated size, opacity & handedness
 	var dbtn_sz := (Vector2(40, 36) if _is_compact_vp else Vector2(46, 42)) * touch_dpad_scale
@@ -1263,7 +1262,7 @@ func apply_layout(vp: Vector2) -> void:
 	_apply_panel_drag_offset(bottom_panel, "hud_log", vp, true)
 
 	var hb_font_px := clampi(int(round(11.0 * hotbar_scale)), 9, 20)
-	var hb_btn_h := round((30.0 if (touch_hud_active or _is_compact_vp) else 25.0) * hotbar_scale)
+	var hb_btn_h: float = roundf((30.0 if (touch_hud_active or _is_compact_vp) else 25.0) * hotbar_scale)
 	var scaled_hb_font: int = _theme.scaled_font(hb_font_px)
 	if swap_drawer_left:
 		hotbar_panel.anchor_left = 0.0
@@ -1314,14 +1313,10 @@ func apply_layout(vp: Vector2) -> void:
 		qb.custom_minimum_size.y = hb_btn_h
 		qb.add_theme_font_size_override("font_size", scaled_hb_font)
 	if drawer_cat_row != null:
-		drawer_cat_row.visible = drawer_expanded
-		for ci in drawer_cat_btns.size():
-			var cb := drawer_cat_btns[ci]
-			cb.custom_minimum_size.y = maxf(22.0, hb_btn_h - 3.0)
-			cb.add_theme_font_size_override("font_size", scaled_hb_font)
+		drawer_cat_row.visible = false
 	for item in toolbar_buttons:
 		var tb := item.btn as Button
-		tb.visible = (drawer_cat_idx == 4) or (int(item.cat) == drawer_cat_idx)
+		tb.visible = true
 		tb.text = str(item.short) if hide_keybinds else str(item.full)
 		tb.custom_minimum_size.y = hb_btn_h
 		tb.add_theme_font_size_override("font_size", scaled_hb_font)
@@ -1384,6 +1379,12 @@ func apply_layout(vp: Vector2) -> void:
 
 
 func set_gameplay_visible(vis: bool) -> void:
+	_last_portrait_sim_rev = -1
+	_last_minimap_sim_rev = -1
+	_layout_dirty = true
+	_last_profile_key = ""
+	_last_end_key = ""
+	_last_tut_key = ""
 	top_panel.visible = vis
 	atlas_panel.visible = vis and show_minimap_pref
 	bottom_panel.visible = vis and (log_height_mode != 3)
@@ -1413,6 +1414,7 @@ func set_gameplay_visible(vis: bool) -> void:
 
 func set_toolbar_visible(vis: bool) -> void:
 	_show_toolbar_pref = vis
+	_layout_dirty = true
 	apply_layout(get_viewport_rect().size)
 
 
@@ -1430,25 +1432,27 @@ func open_title_modal(kind: String) -> void:
 		var txt_slot := int(_theme.roles.get("ui_text", 31))
 		display_modal_dict({
 			"active": true,
-			"title": "Xianlu Patch Notes — v0.5.12 (Latest)",
+			"title": "Xianlu Patch Notes — v0.5.20 (Latest)",
 			"footer": "See CHANGELOG.md & ROADMAP.md in the release folder for full history & upcoming plans.",
 			"lines": [
-				{"text": "Split-Pane Studios & Non-Blocking Inventory (v0.5.12):", "slot": hi_slot},
-				{"text": "  • Keep-Open Inventory Drawer (i): stays docked on the right while moving/fighting, with Slim/Wide toggle, All/Gear/Pills/Mats/Bags tabs, stacking (×N), Item Lock, gear comparison deltas, & zero page truncation", "slot": txt_slot},
-				{"text": "  • Spatial Storage Rings & Specialty Sub-Containers: Cosmos Storage Ring, Herb Satchel, Jade Pill Gourd, Spirit-Beast Bag, Sword Box, Auto-Bag sorting & lootable Elder rings on Realm Guardians", "slot": txt_slot},
-				{"text": "  • Split-Pane Crafting & Refinement Studio (r): live workstation strip, wrapped requirements, Five-Element material selector, batch craft (×1/×5/Max), & persistent feedback", "slot": txt_slot},
-				{"text": "  • Unified Three-Paths Cultivation Studio (v / Shift+B): Qi & 14 Meridians, Body (Ti Xiu), Soul & Mind-Sea & Scriptures tabs with dynamic 88×104 pixel-art scrolls, chunked training on all 3 paths, inline alerts, & Split-Seal Breakthrough Ceremony", "slot": txt_slot},
-				{"text": "  • Retired duplicate Paths (B) button & old text popup windows; fixed post-breakthrough +0 meditation halt, narrow vertical toast strips, & revamped all 6 Tutorial Academy chapters", "slot": txt_slot},
+				{"text": "10 Split-Pane Studios, Keep-Open Inventory & Storage Rings (v0.5.20):", "slot": hi_slot},
+				{"text": "  • Keep-Open Inventory Drawer (i) with stacking (×N), Item Lock, gear deltas, Auto-Bag, Cosmos Storage Rings, specialty bags, & lootable Elder rings", "slot": txt_slot},
+				{"text": "  • Split-Pane Crafting Studio (r) & Unified Three-Paths Cultivation Studio (v) with 88×104 pixel-art scrolls, chunked training, & Split-Seal Breakthrough/Limit-Break/Induction ceremonies", "slot": txt_slot},
+				{"text": "  • Adaptive Split-Pane Stall Trade & Haggle Cart (with Broker Auctions), Mood-Reactive Dialogue Window, & Consolidated Quests/Sect/Jianghu/World/System Hub Studios", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
-				{"text": "Separate Bars, Mobile Controls & QoL:", "slot": hi_slot},
-				{"text": "  • Separate Item Quickbar (Q1..Q4, Alt+1..4), Technique Bar, & fixed Action Strip so techniques never push buttons off-screen", "slot": txt_slot},
-				{"text": "  • Pick Up All & Persistent Loot Window on stacked ground piles, independent Context Pills Size slider, wider resizable Chronicle (↔/↕), Toast banner, & floating map text", "slot": txt_slot},
-				{"text": "  • Fixed PC zoom/fullscreen minimization, repeating ⠿ drag-grip icons, & 1× World Atlas scaling", "slot": txt_slot},
+				{"text": "5-Stage Character Creation & World Forge Wizard:", "slot": hi_slot},
+				{"text": "  • Strict 5-pt base Destiny budget (Unbound Sandbox opt-in), 22 Auspicious Boons & 22 Karmic Flaws, Roll Random Fate, Randomize All, & 27 origins (incl. Golden Bell Novice Monk & Nine-Knot Beggar Urchin)", "slot": txt_slot},
+				{"text": "  • Clan Family fate tiers, 420×260 Mythic Continent, 3 World Density sliders (60%–220%), vibrant province atlas colors, & Custom Sect Architect (Protected 4T Grand Sects vs. Organic explorable ruins)", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
-				{"text": "Skills, Dungeons & Balance Gates:", "slot": hi_slot},
-				{"text": "  • Skill cap raised to 999 (exponential curve past Lv.10) + 6 soft-launched skills: Herbalism, Mining, Logging, Fishing, Cooking, & Appraisal", "slot": txt_slot},
-				{"text": "  • Denser harvestables, Realm dungeon resource nodes, & automatic dungeon refresh (3 days after boss clear / 7 days stale)", "slot": txt_slot},
-				{"text": "  • Earned Sect Entrance Trials + gated Defect & Found Breakaway Sect + harder catalyst/strain/cooldown Ti Xiu & Pure Soul pacing", "slot": txt_slot},
+				{"text": "Exponential Realms, Weiya, Rootless Body-God & Lv.100 Life Skills:", "slot": hi_slot},
+				{"text": "  • Brutal 1.8×–2.4× major realm leaps up to Immortal Monarch, Weiya aura suppression & pierce trump cards, & deed-based Persona stat growth", "slot": txt_slot},
+				{"text": "  • Exclusive Rootless 9-Realm Unbound Body-God Limit-Break, Zero-Qi Fist arts (Star-Plucking Suplex, Vajra Bell), & Shattered-Dantian Mid-Run Fork", "slot": txt_slot},
+				{"text": "  • Reachable Lv.100 skill cap with 8 stackable XP boosters, 12 Life & Gathering skills (38 total), & 1★–9★ refreshing dungeons", "slot": txt_slot},
+				{"text": "", "slot": txt_slot},
+				{"text": "Sects, 320-Sprite Revamp, 12-Chapter Academy & Polish:", "slot": hi_slot},
+				{"text": "  • Playable Orthodox 3-Gate Trial, Unorthodox Blood-Pit Brawl, Golden Bell Monastery (Fomen) precepts, Nine-Knot Beggars' Sect (Gaibang) begging & eavesdropping, multi-tile sects & gated Imperial Capitals", "slot": txt_slot},
+				{"text": "  • Overhead NPC profession badges, Market Stall Counters, full 320-sprite pixel-art revamp, Tabbed 12-Chapter Tutorial Academy (Ch. 7–12 Masterclasses), tactical skill-range highlights, & F12 Playtest Sandbox", "slot": txt_slot},
+				{"text": "  • 3-row quickbars, Pick Up All, decoupled Context Pills slider, resizable Chronicle, PC zoom/fullscreen fix, & performance/modularization pass", "slot": txt_slot},
 			],
 		})
 		return
@@ -1477,6 +1481,12 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 	_last_menu_key = ""
 	_last_inv_key = ""
 	_last_modal_key = ""
+	_last_portrait_sim_rev = -1
+	_last_minimap_sim_rev = -1
+	_layout_dirty = true
+	_last_profile_key = ""
+	_last_end_key = ""
+	_last_tut_key = ""
 	hud_name_lbl.add_theme_font_size_override("font_size", _theme.scaled_font(14))
 	hud_realm_lbl.add_theme_font_size_override("font_size", _theme.scaled_font(12))
 	help_label.add_theme_font_size_override("font_size", _theme.scaled_font(11))
@@ -1539,7 +1549,9 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 func refresh_gameplay(vp: Vector2) -> void:
 	if sim != null:
 		sim.set_viewport_size(vp.x, vp.y)
-	apply_layout(vp)
+	if _layout_dirty or vp != _last_layout_vp:
+		apply_layout(vp)
+	var cur_sim_rev: int = sim.sim_revision() if sim != null else -1
 	var text_col: Color = _theme.role("ui_text")
 	var dim_col: Color = _theme.role("ui_text_dim")
 	var hi_col: Color = _theme.role("ui_highlight")
@@ -1608,14 +1620,18 @@ func refresh_gameplay(vp: Vector2) -> void:
 	info_label.add_theme_color_override("font_color", hi_col)
 	hover_label.add_theme_color_override("font_color", hi_col)
 
-	var pp := sim.player_portrait_rgba()
-	if pp.has("size"):
-		var psize := int(pp.size)
-		_theme.update_rgba_texture(hud_portrait_rect, _hud_portrait_cache, psize, psize, pp.rgba)
+	if cur_sim_rev != _last_portrait_sim_rev:
+		_last_portrait_sim_rev = cur_sim_rev
+		var pp := sim.player_portrait_rgba()
+		if pp.has("size"):
+			var psize := int(pp.size)
+			_theme.update_rgba_texture(hud_portrait_rect, _hud_portrait_cache, psize, psize, pp.rgba)
 
-	var mm := sim.minimap_rgba()
-	if mm.has("width"):
-		_theme.update_rgba_texture(atlas_rect, _atlas_cache, int(mm.width), int(mm.height), mm.rgba)
+	if show_minimap_pref and cur_sim_rev != _last_minimap_sim_rev:
+		_last_minimap_sim_rev = cur_sim_rev
+		var mm := sim.minimap_rgba()
+		if mm.has("width"):
+			_theme.update_rgba_texture(atlas_rect, _atlas_cache, int(mm.width), int(mm.height), mm.rgba)
 	atlas_loc_lbl.text = str(h.get("location_text", ""))
 	atlas_loc_lbl.add_theme_color_override("font_color", hi_col)
 	atlas_day_lbl.text = str(h.get("day_text", ""))
@@ -1900,7 +1916,13 @@ func _on_inv_row_activated(row_idx: int) -> void:
 
 
 func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: Color, dim_col: Color) -> void:
-	var p: Dictionary = _parse_json_dict(sim.profile_panel_json())
+	var profile_raw: String = sim.profile_panel_json()
+	var is_active_raw := profile_raw.find("\"active\":true") >= 0
+	var p_key := "%s|%s|%s|%s|%s|%s" % [profile_raw, str(bg_col), str(panel_col), str(text_col), str(hi_col), str(sim.sim_revision()) if is_active_raw else "0"]
+	if p_key == _last_profile_key:
+		return
+	_last_profile_key = p_key
+	var p: Dictionary = _parse_json_dict(profile_raw)
 	if not bool(p.get("active", false)):
 		profile_panel.visible = false
 		last_profile_title = ""
@@ -2003,7 +2025,12 @@ func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: 
 
 
 func _refresh_end_screen(bg_col: Color, text_col: Color, dim_col: Color) -> void:
-	var e: Dictionary = _parse_json_dict(sim.end_screen_json())
+	var end_raw: String = sim.end_screen_json()
+	var e_key := "%s|%s|%s|%s" % [end_raw, str(bg_col), str(text_col), str(dim_col)]
+	if e_key == _last_end_key:
+		return
+	_last_end_key = e_key
+	var e: Dictionary = _parse_json_dict(end_raw)
 	if not bool(e.get("active", false)):
 		end_panel.visible = false
 		return
@@ -2121,7 +2148,22 @@ func _process(delta: float) -> void:
 	_pulse_time += delta
 	var w := 0.5 + 0.5 * sin(_pulse_time * 6.5)
 	var pulse_col := Color(1.0, 0.85, 0.35).lerp(Color(1.0, 1.0, 0.88), w)
-	var target_pulse := "cultivation" if _pulsed_hud_action == "body_soul" else _pulsed_hud_action
+	var target_pulse := _pulsed_hud_action
+	match _pulsed_hud_action:
+		"body_soul", "meditate":
+			target_pulse = "cultivation"
+		"quests":
+			target_pulse = "quests_hub"
+		"world_atlas", "overworld":
+			target_pulse = "map_hub"
+		"sect", "diplomacy", "feng_shui_overlay", "architect":
+			target_pulse = "sect_hub"
+		"family", "natal", "physician", "leaderboards", "nemeses":
+			target_pulse = "jianghu_hub"
+		"empire", "phenomena", "celestial", "court", "chronicles":
+			target_pulse = "world_hub"
+		"controls", "save", "save_manager", "settings", "title":
+			target_pulse = "system_hub"
 	var found_visible_btn := false
 	for item in toolbar_buttons:
 		var b: Button = item.btn
@@ -2179,6 +2221,7 @@ func _build_tutorial_banner(theme) -> void:
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_theme_constant_override("separation", 4)
 	tutorial_banner_panel.add_child(vbox)
+	tut_vbox = vbox
 
 	tut_drag_hdr = HBoxContainer.new()
 	tut_drag_hdr.add_theme_constant_override("separation", 6)
@@ -2250,6 +2293,41 @@ func _build_tutorial_banner(theme) -> void:
 	tut_brow.add_child(tut_academy_btn)
 
 
+func _fit_tutorial_banner(vp: Vector2) -> void:
+	if tutorial_banner_panel == null or vp.x <= 10.0 or vp.y <= 10.0:
+		return
+	var safe := _safe_margins(vp)
+	var sl := float(safe.get("left", 10.0))
+	var sr := float(safe.get("right", 10.0))
+	var st := float(safe.get("top", 10.0))
+	var plaque_w := 246.0 if vp.x < 760.0 else (284.0 if _is_compact_vp else 396.0)
+	var atlas_w := 136.0 if vp.x < 760.0 else (156.0 if _is_compact_vp else 224.0)
+	var left_edge := sl + plaque_w + 8.0
+	var right_edge := vp.x - sr - (atlas_w + 8.0 if show_minimap_pref else 0.0)
+	var avail_w := maxf(240.0, right_edge - left_edge)
+	var tut_w := clampf(avail_w, 240.0, 520.0)
+	var base_left := left_edge + maxf(0.0, (avail_w - tut_w) * 0.5)
+	if tut_obj_lbl != null:
+		tut_obj_lbl.custom_minimum_size = Vector2(maxf(180.0, tut_w - 24.0), 0.0)
+	if tut_tip_lbl != null:
+		tut_tip_lbl.custom_minimum_size = Vector2(maxf(180.0, tut_w - 24.0), 0.0)
+	var fit_h := 38.0
+	if tut_banner_minimized:
+		if tut_drag_hdr != null:
+			fit_h = maxf(34.0, tut_drag_hdr.get_combined_minimum_size().y + 14.0)
+	elif tut_vbox != null:
+		fit_h = clampf(tut_vbox.get_combined_minimum_size().y + 18.0, 84.0, vp.y * 0.40)
+	tutorial_banner_panel.anchor_left = 0.0
+	tutorial_banner_panel.anchor_right = 0.0
+	tutorial_banner_panel.anchor_top = 0.0
+	tutorial_banner_panel.anchor_bottom = 0.0
+	tutorial_banner_panel.offset_left = base_left
+	tutorial_banner_panel.offset_right = base_left + tut_w
+	tutorial_banner_panel.offset_top = st
+	tutorial_banner_panel.offset_bottom = st + fit_h
+	_apply_panel_drag_offset(tutorial_banner_panel, "tutorial", vp, true)
+
+
 func _sync_tutorial_minimized_state() -> void:
 	if tut_collapse_btn != null:
 		tut_collapse_btn.text = "▸" if tut_banner_minimized else "▾"
@@ -2259,14 +2337,19 @@ func _sync_tutorial_minimized_state() -> void:
 		tut_tip_lbl.visible = not tut_banner_minimized
 	if tut_brow != null:
 		tut_brow.visible = not tut_banner_minimized
-	if tutorial_banner_panel != null:
-		tutorial_banner_panel.reset_size()
+	_fit_tutorial_banner(get_viewport_rect().size)
+	call_deferred("_fit_tutorial_banner", get_viewport_rect().size)
 
 
 func _refresh_tutorial_banner(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, dim_col: Color) -> void:
 	if sim == null or tutorial_banner_panel == null:
 		return
-	var t: Dictionary = _parse_json_dict(sim.tutorial_ui_json())
+	var tut_raw: String = sim.tutorial_ui_json()
+	var t_key := "%s|%s|%s|%s|%s|%s" % [tut_raw, str(bg_col), str(panel_col), str(hi_col), str(text_col), str(dim_col)]
+	if t_key == _last_tut_key:
+		return
+	_last_tut_key = t_key
+	var t: Dictionary = _parse_json_dict(tut_raw)
 	var active := bool(t.get("active", false))
 	tutorial_banner_panel.visible = active
 	if not active:

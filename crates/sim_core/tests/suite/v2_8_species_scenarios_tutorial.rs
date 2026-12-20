@@ -277,7 +277,7 @@ fn orthodox_settlement_veil_gating_warns_then_aggros_when_undisguised() {
 fn all_nine_scenarios_point_buy_and_11_layer_portrait_override_work() {
     let reg = content();
     let scenarios = sorted_scenarios(&reg);
-    assert_eq!(scenarios.len(), 25, "expected 25 curated scenarios across 4 difficulty tiers");
+    assert_eq!(scenarios.len(), 27, "expected 27 curated scenarios across 4 difficulty tiers");
 
     for sc in &scenarios {
         let sim = Simulation::new(
@@ -303,7 +303,7 @@ fn all_nine_scenarios_point_buy_and_11_layer_portrait_override_work() {
         ..Default::default()
     };
     let (spent, budget, _bd) = compute_destiny_points(&reg, &heavy_spec);
-    assert!(spent >= 9 && budget == 12);
+    assert!(spent > budget && budget == 5);
 
     // 18-layer PortraitOverride reproduces identical composed Portrait pixels on spawn.
     let mut ovr = PortraitOverride {

@@ -148,7 +148,11 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
     if let Some(player) = player {
         if game.sim.in_overworld_map() {
             if tile == player.pos {
-                items.push(MenuItem::new("Enter local area here (>)", MenuCommand::EnterLocalTile));
+                let label = match game.sim.world_state().site_at(tile.x, tile.y).filter(|s| s.discovered) {
+                    Some(s) => format!("Enter {} (>)", s.name),
+                    None => "Enter local area here (>)".to_string(),
+                };
+                items.push(MenuItem::new(label, MenuCommand::EnterLocalTile));
             }
             items.push(MenuItem::new("Toggle Sword-Flight", MenuCommand::ToggleSwordFlight));
             if tile != player.pos && game.sim.tile_map().is_walkable(tile) && game.sim.is_explored(tile) {
@@ -158,6 +162,35 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             items.push(MenuItem::new("Inspect", MenuCommand::Inspect(tile)));
             items.push(MenuItem::new("Cancel", MenuCommand::Close));
             return items;
+        }
+        // Capital Gatekeeper Toll / Reputation / Bribe dialogue options when standing near locked gates.
+        if sim_core::mortal_empire::is_imperial_site(game.sim.world()) && player.pos.chebyshev(tile) <= 2 {
+            let emp = game.sim.mortal_empire();
+            let outer_locked = !emp.city_gate_cleared && !emp.is_court_protected();
+            let palace_locked = !emp.palace_gate_cleared && !emp.is_court_protected();
+            let at_outer = game.sim.world().iter_entities().any(|e| {
+                e.get::<GridPos>() == Some(&tile)
+                    && e.get::<sim_core::components::DisplayName>().is_some_and(|dn| {
+                        dn.0 == "Vermilion Gate Warden" || dn.0 == "Vermilion Imperial City Gate"
+                    })
+            });
+            let at_palace = game.sim.world().iter_entities().any(|e| {
+                e.get::<GridPos>() == Some(&tile)
+                    && e.get::<sim_core::components::DisplayName>().is_some_and(|dn| {
+                        dn.0 == "Forbidden Palace Warden" || dn.0 == "Forbidden Palace Dragon Gate"
+                    })
+            });
+            if outer_locked && at_outer {
+                use sim_core::mortal_empire::{CapitalGateChoice as C, ImperialAction as I};
+                items.push(MenuItem::new("Pay Entry Toll (15c) — Open City Gate", MenuCommand::ImperialAct(I::ClearCapitalGate { inner_palace: false, choice: C::PayToll })));
+                items.push(MenuItem::new("Show Reputation / Sect Seal (Free)", MenuCommand::ImperialAct(I::ClearCapitalGate { inner_palace: false, choice: C::ShowReputation })));
+                items.push(MenuItem::new("Slip Discreet Bribe (40c)", MenuCommand::ImperialAct(I::ClearCapitalGate { inner_palace: false, choice: C::BribeWarden })));
+            } else if palace_locked && at_palace {
+                use sim_core::mortal_empire::{CapitalGateChoice as C, ImperialAction as I};
+                items.push(MenuItem::new("Present Court Rank / +35 Rep / +60 Fame", MenuCommand::ImperialAct(I::ClearCapitalGate { inner_palace: true, choice: C::ShowReputation })));
+                items.push(MenuItem::new("Offer Audience Tribute (60c)", MenuCommand::ImperialAct(I::ClearCapitalGate { inner_palace: true, choice: C::PayToll })));
+                items.push(MenuItem::new("Bribe Palace Captain (120c)", MenuCommand::ImperialAct(I::ClearCapitalGate { inner_palace: true, choice: C::BribeWarden })));
+            }
         }
         let creature = views.iter().find(|v| v.pos == tile && v.is_creature && !v.dead && !v.is_player && v.visible);
         let corpse = views
@@ -210,9 +243,9 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                         items.push(MenuItem::new("Pay full ransom to jailer", MenuCommand::PrisonAct(P::PayRansom)));
                     } else if is_tax_collector {
                         items.push(MenuItem::new("Pay Land Tax (60c)", MenuCommand::PayLandTax(c.entity)));
-                        items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
+                        items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::OpenDialogue(c.entity)));
                     } else {
-                        items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::Act(Action::Talk(c.entity))));
+                        items.push(MenuItem::new(format!("Talk to {}", c.name), MenuCommand::OpenDialogue(c.entity)));
                         if game.sim.can_trade_with(player.entity, c.entity) {
                             items.push(MenuItem::new(format!("Trade with {} ▸", c.name), MenuCommand::BeginTrade(c.entity)));
                         }
@@ -310,7 +343,15 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                     MenuCommand::FurnitureAct(0, sim_core::furniture::FurnitureAction::ExitBasement),
                 ));
             }
-            if let Some((sid, name, _)) = furniture_at(game, tile) {
+            if let Some((sid, name, pf)) = furniture_at(game, tile) {
+                if matches!(pf.def_id.as_str(), "market_stall_counter" | "shop_signboard")
+                    && let Some((vendor_e, vname)) = game.sim.nearest_vendor_near(tile, 6)
+                {
+                    items.push(MenuItem::new(
+                        format!("Browse Stall Stock (Trade with {vname}) ▸"),
+                        MenuCommand::BeginTrade(vendor_e),
+                    ));
+                }
                 items.push(MenuItem::new(
                     format!("{name} ▸"),
                     MenuCommand::OpenTileSubmenu(tile, TileSubcategory::FurnitureMenu(tile, sid)),
@@ -325,7 +366,15 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             if let Some(stele_e) = nearby_stele_at(game, player.pos, tile) {
                 items.push(MenuItem::new("Ponder Sword-Scar Stele", MenuCommand::PonderStele(stele_e)));
             }
-            if adj && let Some((sid, name, _)) = furniture_at(game, tile) {
+            if adj && let Some((sid, name, pf)) = furniture_at(game, tile) {
+                if matches!(pf.def_id.as_str(), "market_stall_counter" | "shop_signboard")
+                    && let Some((vendor_e, vname)) = game.sim.nearest_vendor_near(tile, 6)
+                {
+                    items.push(MenuItem::new(
+                        format!("Browse Stall Stock (Trade with {vname}) ▸"),
+                        MenuCommand::BeginTrade(vendor_e),
+                    ));
+                }
                 items.push(MenuItem::new(
                     format!("{name} ▸"),
                     MenuCommand::OpenTileSubmenu(tile, TileSubcategory::FurnitureMenu(tile, sid)),
@@ -432,7 +481,15 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             if let Some(stele_e) = nearby_stele_at(game, player.pos, tile) {
                 items.push(MenuItem::new("Ponder Sword-Scar Stele", MenuCommand::PonderStele(stele_e)));
             }
-            if adj && let Some((sid, name, _)) = furniture_at(game, tile) {
+            if adj && let Some((sid, name, pf)) = furniture_at(game, tile) {
+                if matches!(pf.def_id.as_str(), "market_stall_counter" | "shop_signboard")
+                    && let Some((vendor_e, vname)) = game.sim.nearest_vendor_near(tile, 6)
+                {
+                    items.push(MenuItem::new(
+                        format!("Browse Stall Stock (Trade with {vname}) ▸"),
+                        MenuCommand::BeginTrade(vendor_e),
+                    ));
+                }
                 items.push(MenuItem::new(
                     format!("{name} ▸"),
                     MenuCommand::OpenTileSubmenu(tile, TileSubcategory::FurnitureMenu(tile, sid)),
@@ -527,6 +584,7 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             items.push(MenuItem::new(format!("Spar with {name}"), MenuCommand::Act(Action::Spar(npc))));
             items.push(MenuItem::new(format!("Train with {name}"), MenuCommand::Act(Action::Train(npc))));
             items.push(MenuItem::new("Learn Skills & Secret Arts ▸", MenuCommand::OpenLearnSkills(npc)));
+            items.push(MenuItem::new("Pickpocket sleeve (stealth)", MenuCommand::PickpocketNpc(npc)));
             if game.sim.player_species() == sim_core::species::PlayableSpecies::SwordSpirit {
                 items.push(MenuItem::new("Forge Wielder Symbiosis", MenuCommand::BondWielder(npc)));
             }
@@ -645,6 +703,24 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             items.push(MenuItem::new("Search nearby for secret trapdoors", MenuCommand::SearchTrapdoors));
             items.push(MenuItem::new("Wash at Spirit Spring / Water", MenuCommand::WashSpiritSpring));
             if let Some(p) = player {
+                let has_guqin = game.sim.world().get::<sim_core::components::Inventory>(p).is_some_and(|inv| {
+                    inv.items.iter().any(|&e| game.sim.world().get::<sim_core::components::ItemKind>(e).is_some_and(|k| k.0 == "jade_guqin_zither"))
+                });
+                let near_tea = game.sim.world().iter_entities().any(|er| {
+                    er.get::<GridPos>().is_some_and(|gp| gp.chebyshev(pos) <= 2)
+                        && er.get::<sim_core::components::PlacedFurniture>().is_some_and(|pf| pf.def_id == "tea_table")
+                });
+                if has_guqin || near_tea {
+                    items.push(MenuItem::new("Play Seven-String Guqin", MenuCommand::PlayGuqin));
+                }
+                items.push(MenuItem::new("Beg for Street Alms", MenuCommand::BegForAlms));
+                let in_beggars = game.sim.sect_politics().enrolled_faction.as_deref() == Some("beggars_sect");
+                let stealth_lv = sim_core::skills::skill_level(game.sim.world(), p, sim_core::skills::SkillId::BreathStealth);
+                if in_beggars || stealth_lv >= 3 {
+                    items.push(MenuItem::new("Eavesdrop on Crowd Secrets (Gaibang)", MenuCommand::EavesdropCrowd));
+                }
+            }
+            if let Some(p) = player {
                 if sim_core::persona_stats::is_foundation_or_higher(game.sim.world(), p) {
                     items.push(MenuItem::new("Sculpt Bone Visage (4 Qi)", MenuCommand::SculptVisage));
                 }
@@ -653,6 +729,11 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
                 {
                     items.push(MenuItem::new("Unmask & Horrify Foes", MenuCommand::UnmaskHorrify));
                 }
+                let stance = sim_core::weiya::aura_stance_of(game.sim.world(), p);
+                items.push(MenuItem::new(
+                    format!("Aura Stance: {} (Cycle)", stance.label()),
+                    MenuCommand::CycleAuraStance,
+                ));
             }
             if let Some(p) = player {
                 items.extend(usable_tile_techniques(game, p, pos, None));
@@ -784,7 +865,19 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
                     Some(FC::Workstation) => {
                         items.push(MenuItem::new("Open Crafting & Refining (r)", MenuCommand::OpenCrafting));
                     }
-                    _ => {}
+                    _ => {
+                        if pf.def_id == "stone_training_lock" {
+                            items.push(MenuItem::new(
+                                "Hoist Stone Training Lock (+Weightlifting)",
+                                MenuCommand::FurnitureAct(sid, FA::TrainStoneLock),
+                            ));
+                        } else if pf.def_id == "ancestral_altar" {
+                            items.push(MenuItem::new(
+                                "Offer Incense & Pray (+Shrine Faith)",
+                                MenuCommand::FurnitureAct(sid, FA::PrayAtAltar),
+                            ));
+                        }
+                    }
                 }
                 if pf.owner_faction.is_some() {
                     items.push(MenuItem::new("Claim with Furniture Ticket", MenuCommand::FurnitureAct(sid, FA::ClaimWithTicket)));

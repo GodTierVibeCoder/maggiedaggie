@@ -101,3 +101,23 @@ initial_power = 155
 initial_wealth = 260
 allies = ["willow_ford", "emerald_market"]
 rivals = ["black_wind_bandits", "undead"]
+
+[[faction]]
+id = "golden_bell_monastery"
+name = "Golden Bell Monastery"
+description = "Ascetic Buddhist monks bound by incense ring-scar precepts. Vow-keepers harden into Golden Arhats; vow-breakers walk the fierce Mad Asura Monk path."
+goal = "righteous_order"
+initial_power = 105
+initial_wealth = 65
+allies = ["willow_ford", "azure_cloud_sect"]
+rivals = ["black_wind_bandits", "undead"]
+
+[[faction]]
+id = "beggars_sect"
+name = "Nine-Knot Beggars' Sect"
+description = "The sprawling vagrant brotherhood of market alleys and river wharves. Its 1-9 Knot elders command unmatched rumor networks and crowd-eavesdropping secrets."
+goal = "secluded_dao"
+initial_power = 82
+initial_wealth = 30
+allies = ["willow_ford", "emerald_market"]
+rivals = ["black_wind_bandits"]

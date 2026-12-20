@@ -68,6 +68,8 @@ pub struct GeneratedMap {
     pub buildings: Vec<(Room, BuildingRole)>,
     /// Explicit doorway tiles connecting rooms to streets/courtyards.
     pub doors: Vec<GridPos>,
+    /// Open-front bazaar stall interiors generated along market avenues.
+    pub stalls: Vec<Room>,
 }
 
 /// Classic rooms-and-corridors layout. Every room is connected to the previous one,
@@ -111,7 +113,7 @@ pub fn rooms_and_corridors(params: &MapParams, rng: &mut SimRng) -> GeneratedMap
         rooms.push(room);
     }
 
-    GeneratedMap { map, rooms, buildings: Vec::new(), doors: Vec::new() }
+    GeneratedMap { map, rooms, buildings: Vec::new(), doors: Vec::new(), stalls: Vec::new() }
 }
 
 /// Default Village layout (delegates to Central Jade Plains canal water-town style).
@@ -256,7 +258,341 @@ pub fn sect_courtyard(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
     rooms.extend(halls);
     rooms.push(cave);
     ensure_settlement_connected(&mut map, &rooms);
-    GeneratedMap { map, rooms, buildings, doors }
+    GeneratedMap { map, rooms, buildings, doors, stalls: Vec::new() }
+}
+
+/// Scale sect mountain-peak compounds by overworld footprint (`1..=4` tiles):
+/// - `1` tile: Minor outpost (`104x68`)
+/// - `2` tiles: Established sect (`sect_courtyard` baseline unchanged)
+/// - `3` tiles: Grand 2-Peak sect across a Cloud-Sea chasm (`148x96`)
+/// - `4+` tiles: Supreme 5-Peak Great Sect metropolis (`168x108`)
+pub fn sect_peaks_for_tier(base_params: &MapParams, tile_span: usize, rng: &mut SimRng) -> GeneratedMap {
+    if tile_span <= 1 {
+        let mut p = *base_params;
+        p.width = 104;
+        p.height = 68;
+        return sect_courtyard(&p, rng);
+    }
+    if tile_span == 2 {
+        return sect_courtyard(base_params, rng);
+    }
+    let (w, h) = if tile_span >= 4 { (168, 108) } else { (148, 96) };
+    let mut map = TileMap::new(w, h, Tile::Wall);
+    carve_room_tile(&mut map, &Room { x: 1, y: 1, w: w - 2, h: h - 2 }, Tile::Floor);
+
+    let mid_y = h / 2;
+    let chasm_x = (w * 56 / 100).clamp(60, w - 50);
+
+    // Main East-West Mountain Gate Avenue & Western Gate Wall.
+    paint_rect(&mut map, 1, mid_y - 1, w - 2, 3, Tile::PavedRoad);
+
+    // Cloud-Sea Chasm dividing Outer/Side Peaks from Inner Sanctuary Peak!
+    paint_rect(&mut map, chasm_x, 2, 3, h - 4, Tile::CanalWater);
+    // Twin/Triple White-Jade Cloud Bridges spanning the chasm cleanly over the avenue.
+    paint_rect(&mut map, chasm_x, mid_y - 2, 3, 5, Tile::Bridge);
+    let upper_by = (h / 4).clamp(14, mid_y - 12);
+    paint_rect(&mut map, chasm_x, upper_by, 3, 3, Tile::Bridge);
+    if tile_span >= 4 {
+        let lower_by = (h * 3 / 4).clamp(mid_y + 10, h - 16);
+        paint_rect(&mut map, chasm_x, lower_by, 3, 3, Tile::Bridge);
+    }
+
+    let gate_x = 18;
+    for y in 2..h - 2 {
+        map.set(GridPos::new(gate_x, y), Tile::Wall);
+    }
+    for y in (mid_y - 2)..=(mid_y + 2) {
+        map.set(GridPos::new(gate_x, y), Tile::PavedRoad);
+    }
+
+    // Outer Disciple Courtyard & Paved Sparring Ring (rooms[0] landing on West side).
+    let outer_sq = Room { x: gate_x + 8, y: mid_y - 6, w: 15, h: 12 };
+    carve_room_tile(&mut map, &outer_sq, Tile::PavedRoad);
+    paint_rect(&mut map, outer_sq.x + 3, outer_sq.y + 3, outer_sq.w - 6, outer_sq.h - 6, Tile::JadeFloor);
+    paint_rect(&mut map, outer_sq.center().x - 1, 8, 3, h - 16, Tile::PavedRoad);
+
+    // Central Jade Assembly Plaza (East side of the Cloud-Sea Chasm).
+    let inner_sq = Room { x: chasm_x + 8, y: mid_y - 7, w: 17, h: 14 };
+    carve_room_tile(&mut map, &inner_sq, Tile::JadeFloor);
+    paint_rect(&mut map, inner_sq.center().x - 1, 10, 3, h - 20, Tile::PavedRoad);
+    carve_room_tile(&mut map, &inner_sq, Tile::JadeFloor);
+
+    let mut buildings = vec![(outer_sq, BuildingRole::Square), (inner_sq, BuildingRole::Square)];
+    let mut doors = Vec::new();
+    let mut halls = vec![inner_sq];
+
+    // West Side Halls: Outer Disciple Barracks, NW Pill/Herb Peak, SW Sword/Forge Peak.
+    let west_halls: &[(i32, i32, i32, i32, bool, BuildingRole)] = if tile_span >= 4 {
+        &[
+            (gate_x + 6, 12, 11, 7, true, BuildingRole::Apothecary),
+            (gate_x + 22, 12, 11, 7, true, BuildingRole::Bathhouse),
+            (gate_x + 6, h - 20, 11, 7, false, BuildingRole::Smithy),
+            (gate_x + 22, h - 20, 11, 7, false, BuildingRole::CarpentryWorkshop),
+            (chasm_x - 18, mid_y - 14, 11, 7, true, BuildingRole::GuardBarracks),
+            (chasm_x - 18, mid_y + 7, 11, 7, false, BuildingRole::Teahouse),
+        ]
+    } else {
+        &[
+            (gate_x + 6, 14, 10, 7, true, BuildingRole::Apothecary),
+            (gate_x + 6, h - 22, 10, 7, false, BuildingRole::Smithy),
+            (chasm_x - 16, mid_y - 12, 10, 7, true, BuildingRole::GuardBarracks),
+            (chasm_x - 16, mid_y + 6, 10, 7, false, BuildingRole::Teahouse),
+        ]
+    };
+    for &(hx, hy, hw, hh, open_south, role) in west_halls {
+        let r = Room { x: hx, y: hy, w: hw, h: hh };
+        if r.x >= gate_x + 2 && r.x + r.w < chasm_x - 2 && r.y >= 4 && r.y + r.h <= h - 5 {
+            build_sect_hall(&mut map, &r, open_south, &mut doors, role);
+            halls.push(r);
+            buildings.push((r, role));
+        }
+    }
+    // Steaming Hot-Spring Spirit Pool on the Pill/Herb Peak!
+    paint_rect(&mut map, gate_x + 36, 14, 4, 4, Tile::HotSpring);
+
+    // East Inner Peak Halls: Scripture Tower, Silk Atelier, Elder/Patriarch Sanctuary.
+    let east_halls: &[(i32, i32, i32, i32, bool, BuildingRole)] = if tile_span >= 4 {
+        &[
+            (inner_sq.x + 2, 12, 12, 8, true, BuildingRole::ScriptureLibrary),
+            (inner_sq.x + 2, h - 21, 12, 8, false, BuildingRole::Bathhouse),
+            (inner_sq.x + inner_sq.w + 8, 18, 11, 8, true, BuildingRole::SilkAtelier),
+            (inner_sq.x + inner_sq.w + 8, h - 26, 11, 8, false, BuildingRole::MerchantManor),
+        ]
+    } else {
+        &[
+            (inner_sq.x + 2, 14, 11, 7, true, BuildingRole::ScriptureLibrary),
+            (inner_sq.x + 2, h - 22, 11, 7, false, BuildingRole::Bathhouse),
+        ]
+    };
+    for &(hx, hy, hw, hh, open_south, role) in east_halls {
+        let r = Room { x: hx, y: hy, w: hw, h: hh };
+        if r.x > chasm_x + 4 && r.x + r.w < w - 12 && r.y >= 4 && r.y + r.h <= h - 5 {
+            build_sect_hall(&mut map, &r, open_south, &mut doors, role);
+            halls.push(r);
+            buildings.push((r, role));
+        }
+    }
+
+    // Grand Patriarch Sanctuary Hall facing the Central Jade Assembly Plaza.
+    let ph_x = (inner_sq.x + inner_sq.w + 7).min(w - 26);
+    let ph = Room { x: ph_x, y: mid_y - 6, w: 12, h: 12 };
+    if ph.x + ph.w < w - 8 {
+        let (x0, y0, x1, y1) = (ph.x - 1, ph.y - 1, ph.x + ph.w, ph.y + ph.h);
+        for x in x0..=x1 {
+            map.set(GridPos::new(x, y0), if (x - x0) % 3 == 2 { Tile::Window } else { Tile::Wall });
+            map.set(GridPos::new(x, y1), if (x - x0) % 3 == 2 { Tile::Window } else { Tile::Wall });
+        }
+        for y in y0..=y1 {
+            map.set(GridPos::new(x0, y), Tile::Wall);
+            map.set(GridPos::new(x1, y), Tile::Wall);
+        }
+        carve_room_tile(&mut map, &ph, Tile::JadeFloor);
+        for y in (mid_y - 1)..=(mid_y + 1) {
+            map.set(GridPos::new(x0, y), Tile::JadeFloor);
+        }
+        doors.push(GridPos::new(x0, mid_y));
+        halls.push(ph);
+        buildings.push((ph, BuildingRole::MerchantManor));
+    }
+
+    let _ = rng.below(1);
+    let cave = Room { x: w - 7, y: (mid_y - 1).clamp(4, h - 8), w: 3, h: 3 };
+    carve_cave_alcove(&mut map, &cave);
+    buildings.push((cave, BuildingRole::CaveMouth));
+
+    let mut rooms = vec![outer_sq];
+    rooms.extend(halls);
+    rooms.push(cave);
+    ensure_settlement_connected(&mut map, &rooms);
+    GeneratedMap { map, rooms, buildings, doors, stalls: Vec::new() }
+}
+
+/// Monumental walled Imperial Capital metropolis (`144x96`): double vermilion ramparts,
+/// 5-tile Jade-inlaid Dragon Boulevard, Golden Palace Moat with 3 White-Jade Bridges,
+/// northern Forbidden Dragon-Throne Palace compound, 12 Bazaar stalls, and 16 ward buildings.
+pub fn imperial_capital_metropolis(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
+    let (w, h) = (params.width.max(120), params.height.max(84));
+    let mut map = TileMap::new(w, h, Tile::Wall);
+    carve_room_tile(&mut map, &Room { x: 1, y: 1, w: w - 2, h: h - 2 }, Tile::Floor);
+
+    let cx = w / 2;
+    let cy = (h / 2).clamp(46, h - 20);
+
+    // 1. Double Outer Vermilion City Ramparts spanning x = 5..=w-6, y = 4..=h-5.
+    for x in 5..=w - 6 {
+        map.set(GridPos::new(x, 4), Tile::Wall);
+        map.set(GridPos::new(x, 5), Tile::Wall);
+        map.set(GridPos::new(x, h - 6), Tile::Wall);
+        map.set(GridPos::new(x, h - 5), Tile::Wall);
+    }
+    for y in 4..=h - 5 {
+        map.set(GridPos::new(5, y), Tile::Wall);
+        map.set(GridPos::new(6, y), Tile::Wall);
+        map.set(GridPos::new(w - 7, y), Tile::Wall);
+        map.set(GridPos::new(w - 6, y), Tile::Wall);
+    }
+
+    // 2. Grand Imperial Avenues cutting cardinal gates through the Outer City Walls.
+    // 5-tile North-South Dragon-Scale Boulevard with central Jade imperial spine.
+    paint_rect(&mut map, cx - 2, 1, 5, h - 2, Tile::PavedRoad);
+    paint_rect(&mut map, cx, 7, 1, h - 14, Tile::JadeFloor);
+    // 3-tile East-West Grand Commercial Avenue (aligned cleanly with h / 2).
+    paint_rect(&mut map, 1, cy - 1, w - 2, 3, Tile::PavedRoad);
+    // Symmetrical lateral N-S Ward Boulevards & E-W Southern Ministry Street.
+    let wx_l = (cx - 28).max(14);
+    let wx_r = (cx + 26).min(w - 16);
+    paint_rect(&mut map, wx_l, 36, 2, h - 43, Tile::PavedRoad);
+    paint_rect(&mut map, wx_r, 36, 2, h - 43, Tile::PavedRoad);
+    let sy_ave = (cy + 18).min(h - 14);
+    paint_rect(&mut map, 8, sy_ave, w - 16, 2, Tile::PavedRoad);
+
+    // 3. Golden Palace Moat & Three White-Jade Bridges (y = 32..=34).
+    paint_rect(&mut map, 8, 32, w - 16, 3, Tile::CanalWater);
+    paint_rect(&mut map, cx - 2, 32, 5, 3, Tile::Bridge);
+    paint_rect(&mut map, cx - 20, 32, 3, 3, Tile::Bridge);
+    paint_rect(&mut map, cx + 18, 32, 3, 3, Tile::Bridge);
+
+    // 4. Northern Forbidden Palace Compound (x = 18..=w-19, y = 7..=30).
+    let px0 = 18;
+    let px1 = w - 19;
+    for x in px0..=px1 {
+        map.set(GridPos::new(x, 7), Tile::Wall);
+        let south_tile = if (x - px0) % 4 == 2 { Tile::Window } else { Tile::Wall };
+        map.set(GridPos::new(x, 30), south_tile);
+    }
+    for y in 7..=30 {
+        map.set(GridPos::new(px0, y), Tile::Wall);
+        map.set(GridPos::new(px1, y), Tile::Wall);
+    }
+    // Open palace gateways aligned with all 3 Jade Bridges + northern Xuanwu Gate.
+    for x in (cx - 2)..=(cx + 2) {
+        map.set(GridPos::new(x, 30), Tile::JadeFloor);
+    }
+    for x in (cx - 20)..=(cx - 18) {
+        map.set(GridPos::new(x, 30), Tile::PavedRoad);
+    }
+    for x in (cx + 18)..=(cx + 20) {
+        map.set(GridPos::new(x, 30), Tile::PavedRoad);
+    }
+    for x in (cx - 1)..=(cx + 1) {
+        map.set(GridPos::new(x, 7), Tile::PavedRoad);
+    }
+
+    let mut buildings: Vec<(Room, BuildingRole)> = Vec::new();
+    let mut doors: Vec<GridPos> = Vec::new();
+    let mut extra_rooms: Vec<Room> = Vec::new();
+
+    // Grand Taihe Palace Courtyard.
+    let taihe = Room { x: cx - 11, y: 19, w: 23, h: 9 };
+    carve_room_tile(&mut map, &taihe, Tile::JadeFloor);
+    paint_rect(&mut map, cx - 2, 28, 5, 2, Tile::JadeFloor);
+    buildings.push((taihe, BuildingRole::Square));
+    extra_rooms.push(taihe);
+
+    // Forbidden Dragon-Throne Hall facing Taihe Courtyard.
+    let throne_hall = Room { x: cx - 9, y: 9, w: 19, h: 8 };
+    let (tx0, ty0, tx1, ty1) = (
+        throne_hall.x - 1,
+        throne_hall.y - 1,
+        throne_hall.x + throne_hall.w,
+        throne_hall.y + throne_hall.h,
+    );
+    for x in tx0..=tx1 {
+        let win = x > tx0 + 1 && x < tx1 - 1 && (x - tx0) % 3 == 0;
+        map.set(GridPos::new(x, ty0), if win { Tile::Window } else { Tile::Wall });
+        map.set(GridPos::new(x, ty1), if win { Tile::Window } else { Tile::Wall });
+    }
+    for y in ty0..=ty1 {
+        map.set(GridPos::new(tx0, y), Tile::Wall);
+        map.set(GridPos::new(tx1, y), Tile::Wall);
+    }
+    carve_room_tile(&mut map, &throne_hall, Tile::JadeFloor);
+    for dx in (cx - 1)..=(cx + 1) {
+        map.set(GridPos::new(dx, ty1), Tile::JadeFloor);
+    }
+    doors.push(GridPos::new(cx, ty1));
+    buildings.push((throne_hall, BuildingRole::MerchantManor));
+    extra_rooms.push(throne_hall);
+
+    // 4 Forbidden Palace Wing Halls + Royal Hot-Spring Garden Pool.
+    let wing_specs = [
+        (Room { x: 22, y: 9, w: 9, h: 6 }, true, BuildingRole::ScriptureLibrary),
+        (Room { x: w - 31, y: 9, w: 9, h: 6 }, true, BuildingRole::Apothecary),
+        (Room { x: 22, y: 20, w: 8, h: 6 }, false, BuildingRole::Smithy),
+        (Room { x: w - 30, y: 20, w: 8, h: 6 }, false, BuildingRole::Bathhouse),
+    ];
+    for (wr, open_south, role) in wing_specs {
+        build_sect_hall(&mut map, &wr, open_south, &mut doors, role);
+        buildings.push((wr, role));
+        extra_rooms.push(wr);
+    }
+    paint_rect(&mut map, w - 35, 21, 3, 3, Tile::HotSpring);
+
+    // 5. Bridgehead Imperial Plaza (rooms[0] landing: sees Moat, White-Jade Bridge, Palace & Bazaar).
+    let plaza = Room { x: cx - 6, y: 36, w: 13, h: 7 };
+    carve_room_tile(&mut map, &plaza, Tile::PavedRoad);
+    paint_rect(&mut map, cx - 1, 36, 3, 7, Tile::JadeFloor);
+    buildings.push((plaza, BuildingRole::Square));
+
+    // 6. 12 Open-Front Grand Imperial Bazaar Stalls along the East-West Commercial Avenue.
+    let mut stalls: Vec<Room> = Vec::new();
+    let stall_xs = [cx - 22, cx - 17, cx - 12, cx + 10, cx + 15, cx + 20];
+    for sx in stall_xs {
+        for (open_south, sy) in [(true, cy - 4), (false, cy + 3)] {
+            let st = Room { x: sx, y: sy, w: 3, h: 2 };
+            if st.x > 8 && st.x + st.w < w - 12 && st.y > 35 && st.y + st.h < h - 8 {
+                build_open_stall(&mut map, &st, open_south);
+                stalls.push(st);
+            }
+        }
+    }
+
+    // 7. Ordered Six-Ministries Yamens, Guilds & Noble Manors across the 4 city wards + 2 Gatehouse Barracks.
+    let ward_specs: &[(i32, i32, i32, i32, u32, Tile, BuildingRole)] = &[
+        // NW & SW outer-west wards (x = 12..=38)
+        (12, 54, 10, 6, 0, Tile::WoodFloor, BuildingRole::GuardBarracks),
+        (26, 54, 10, 6, 0, Tile::JadeFloor, BuildingRole::ScriptureLibrary),
+        (12, 70, 10, 6, 0, Tile::WoodFloor, BuildingRole::Teahouse),
+        (26, 70, 10, 6, 0, Tile::WoodFloor, BuildingRole::SilkAtelier),
+        // Mid-west ward (x = 48..=66)
+        (49, 54, 8, 6, 0, Tile::WoodFloor, BuildingRole::CarpentryWorkshop),
+        (59, 54, 7, 6, 0, Tile::WoodFloor, BuildingRole::Smithy),
+        (49, 70, 8, 6, 0, Tile::WoodFloor, BuildingRole::Apothecary),
+        (59, 70, 7, 6, 0, Tile::JadeFloor, BuildingRole::Bathhouse),
+        // Mid-east ward (x = 78..=96)
+        (78, 54, 8, 6, 0, Tile::JadeFloor, BuildingRole::MerchantManor),
+        (88, 54, 7, 6, 0, Tile::WoodFloor, BuildingRole::Teahouse),
+        (78, 70, 8, 6, 0, Tile::WoodFloor, BuildingRole::Cottage),
+        (88, 70, 7, 6, 0, Tile::WoodFloor, BuildingRole::CarpentryWorkshop),
+        // NE & SE outer-east wards (x = 104..=130)
+        (104, 54, 10, 6, 0, Tile::WoodFloor, BuildingRole::SilkAtelier),
+        (118, 54, 10, 6, 0, Tile::WoodFloor, BuildingRole::Smithy),
+        (104, 70, 10, 6, 0, Tile::JadeFloor, BuildingRole::MerchantManor),
+        (118, 70, 10, 6, 0, Tile::WoodFloor, BuildingRole::Cottage),
+        // Flanking South Vermilion Gatehouse Barracks.
+        (cx - 12, h - 14, 7, 5, 1, Tile::WoodFloor, BuildingRole::GuardBarracks),
+        (cx + 6, h - 14, 7, 5, 1, Tile::WoodFloor, BuildingRole::GuardBarracks),
+    ];
+    for &(bx, by, bw, bh, dir, ft, role) in ward_specs {
+        let r = Room { x: bx, y: by, w: bw, h: bh };
+        if r.x >= 8 && r.x + r.w <= w - 8 && r.y >= 36 && r.y + r.h <= h - 7 {
+            build_architectural_house(&mut map, &r, dir, ft, &mut doors, rng);
+            buildings.push((r, role));
+            extra_rooms.push(r);
+        }
+    }
+
+    // 8. Eastern Undercity Catacombs Alcove inside the outer wall (pushed last for StairsDown).
+    let cave = Room { x: w - 11, y: (cy - 6).clamp(36, h - 12), w: 3, h: 3 };
+    carve_cave_alcove(&mut map, &cave);
+    buildings.push((cave, BuildingRole::CaveMouth));
+
+    let mut rooms = vec![plaza];
+    rooms.extend(extra_rooms);
+    rooms.extend(stalls.clone());
+    rooms.push(cave);
+    ensure_settlement_connected(&mut map, &rooms);
+    GeneratedMap { map, rooms, buildings, doors, stalls }
 }
 
 /// Generate a province-unique settlement (`CentralJadePlains`, `WesternSaltDesert`,
@@ -486,11 +822,12 @@ pub fn settlement_for_province(
     buildings.push((cave, BuildingRole::CaveMouth));
 
     let mut rooms = vec![square];
+    let stalls_out = stalls.clone();
     rooms.extend(stalls);
     rooms.extend(houses);
     rooms.push(cave);
     ensure_settlement_connected(&mut map, &rooms);
-    GeneratedMap { map, rooms, buildings, doors }
+    GeneratedMap { map, rooms, buildings, doors, stalls: stalls_out }
 }
 
 fn grow(r: &Room, by: i32) -> Room {
@@ -725,7 +1062,7 @@ pub fn wilderness(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
             }
         }
     }
-    GeneratedMap { map, rooms, buildings: Vec::new(), doors: Vec::new() }
+    GeneratedMap { map, rooms, buildings: Vec::new(), doors: Vec::new(), stalls: Vec::new() }
 }
 
 /// Carve narrow footpaths from existing interior rooms out to the 4 cardinal interior road heads

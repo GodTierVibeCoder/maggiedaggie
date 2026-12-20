@@ -75,7 +75,8 @@ pub fn lifespan_of(world: &World, e: Entity) -> Option<u32> {
         .get::<InnatePhysiques>(e)
         .map(|p| p.0.iter().filter_map(|id| reg.physiques.get(id)).map(|d| d.lifespan_bonus).sum())
         .unwrap_or(0);
-    Some(base.saturating_add(bonus))
+    let body_floor = crate::ascension_paths::body_path_lifespan_floor(world, e);
+    Some(base.saturating_add(bonus).max(body_floor))
 }
 
 fn adjacent(world: &World, a: Entity, b: Entity) -> bool {
@@ -318,6 +319,9 @@ fn confess(world: &mut World, actor: Entity, target: Entity) -> Result<(), Strin
 fn marry(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> {
     validate_romance_pair(world, actor, target)?;
     crate::oaths::check_romance_oath_violation(world, actor, target);
+    if world.get::<DirectPlayerControl>(actor).is_some() {
+        crate::sect_politics::record_monastic_precept_breach(world, actor, "taking a spouse");
+    }
     let (name, _) = label(world, target);
     let bonds = bonds_between(world, actor, target);
     if bonds.contains(&Bond::Spouse) {
@@ -742,6 +746,17 @@ fn seclude(world: &mut World, actor: Entity, years: u8) -> Result<(), String> {
     };
     if let Some(mut cult) = world.get_mut::<Cultivation>(actor) {
         cult.heart_demon = cult.heart_demon.saturating_sub(years * 4);
+    }
+    let dream_lv = crate::skills::skill_level(world, actor, crate::skills::SkillId::DreamCultivation);
+    let dream_pwr = crate::skills::effective_skill_power(dream_lv);
+    crate::skills::practice(world, actor, crate::skills::SkillId::DreamCultivation, years * 6);
+    crate::skills::grant_inspiration(world, actor, 120 + (dream_pwr as u32) * 15);
+    if dream_lv >= 25 {
+        let _ = crate::skills::trigger_fortuitous_encounter(
+            world,
+            actor,
+            crate::skills::FortuitousTrigger::TabletDream,
+        );
     }
     if let Some(dao) = dao_id {
         if world.get::<DaoMastery>(actor).is_none() {

@@ -842,6 +842,10 @@ pub struct StatModifiers {
     #[serde(default)]
     pub max_hp: i32,
     #[serde(default)]
+    pub attack: i32,
+    #[serde(default)]
+    pub defense: i32,
+    #[serde(default)]
     pub speed: i32,
     #[serde(default)]
     pub accuracy: i32,
@@ -1534,7 +1538,7 @@ fn default_human_species() -> String {
 }
 
 fn default_destiny_points() -> i32 {
-    12
+    crate::destiny::BASE_DESTINY_BUDGET
 }
 
 /// Constrained overworld landmark anchor (`[[site_anchor]]`) for deterministic procedural worldgen.

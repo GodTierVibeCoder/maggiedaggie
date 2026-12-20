@@ -111,7 +111,7 @@ fn breakthrough_raises_the_realm_and_recomputes_stats() {
     assert_eq!(cult(&sim, player).realm, "body_tempering");
     assert_eq!(cult(&sim, player).progress, 0);
     let hp = *sim.world().get::<Health>(player).unwrap();
-    assert_eq!((hp.current, hp.max), (32, 32), "24 base + 8 realm bonus, healed");
+    assert_eq!((hp.current, hp.max), (40, 40), "24 base + 16 realm bonus, healed");
     assert_eq!(qi(&sim, player), Qi { current: 25, max: 25 });
     assert!(log_text(&sim).contains("broken through to Body Tempering"));
 }
@@ -174,7 +174,7 @@ fn stages_advance_automatically_and_grant_bonuses() {
     assert_eq!(view.stage_label, "Body Tempering (9th Layer)");
     assert_eq!((view.stage, view.stage_count), (8, 9));
     let hp = *sim.world().get::<Health>(player).unwrap();
-    assert_eq!(hp.max, 24 + 8 + 8, "realm bonus 8 + 1 HP per stage above the first");
+    assert_eq!(hp.max, 24 + 16 + 16, "realm bonus 16 + 2 HP per stage above the first");
     let log = log_text(&sim);
     assert!(log.contains("Your cultivation advances: Body Tempering (2nd Layer)."), "{log}");
     assert!(log.contains("can take you no further than Body Tempering"), "{log}");

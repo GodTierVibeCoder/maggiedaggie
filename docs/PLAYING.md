@@ -1,6 +1,6 @@
 # Playing Xianlu
 
-Double-click **xianlu.exe** (Windows), **`./xianlu.x86_64`** (Linux / Steam Deck), **`Xianlu.app`** (macOS Desktop — Apple Silicon & Intel), or install **`xianlu-android-arm64-v0512.apk`** on Android.
+Double-click **xianlu.exe** (Windows), **`./xianlu.x86_64`** (Linux / Steam Deck), **`Xianlu.app`** (macOS Desktop — Apple Silicon & Intel), or install **`xianlu-android-arm64-v0520.apk`** on Android.
 *(Note: `xianlu-macos-universal-*.zip` / `Xianlu.app` is strictly for **macOS Desktop computers**, not iPhone/iPad iOS — iOS blocks direct `.app` files in the Files app. Mobile play is currently on Android `.apk`.)*
 The window title shows the build (commit + date). Saves now live in persistent cross-version `user://saves/` storage across all platforms (older desktop `saves/*.json` files import automatically, and Android APKs upgrade in-place without wiping saves).
 
@@ -8,10 +8,10 @@ The window title shows the build (commit + date). Saves now live in persistent c
 
 From the **Title Screen** (`仙 路 · XIANLU`) you can:
 - **Continue Journey** from your newest quicksave or saved slot (showing Character, Realm, Turn, Location & Game Version).
-- **Load & Manage Saves**: open the multi-slot **Save Manager** to load any Quicksave, Region-Travel Autosave, or **`[LOCKED]` Protected Copy**, inspect `[v0.5.12]` / `[v0.5.11]` / `[Legacy <=v0.5.10]` version tags, duplicate saves into protected backups, or Export/Import JSON.
-- **New Journey — Character Creation**: customize your Name, Sex, Age, 96×96 pixel-art portrait, Starting Origin, Spirit Root, compatible Personality Traits, optional Innate Physique / Bloodline, Family & Clan ties, World & History Weaver, Starting Mode (*Wanderer* or *Sect Founder*), Death Mode (*Checkpoint & Lineage* vs *Permadeath*), and World Seed.
+- **Load & Manage Saves**: open the multi-slot **Save Manager** to load any Quicksave, Region-Travel Autosave, or **`[LOCKED]` Protected Copy**, inspect `[v0.5.20]` / `[v0.5.11]` / `[Legacy <=v0.5.10]` version tags, duplicate saves into protected backups, or Export/Import JSON.
+- **New Journey — Character Creation**: 5-stage **Character Creation & World Forge Wizard** (*Origin -> Vessel & 19-Layer Pixel Portrait -> Strict 5-pt Destiny Boons/Flaws -> Clan Family Fate Tiers -> World Forge, Density Sliders & Custom Sect Architect*), plus `Roll Random Fate` and `Randomize All`.
 - **Found a Sect — Colony Mode**: start immediately in colony-focus management.
-- **Tutorials — 6-Chapter Academy**: guided hands-on lessons playable in any order with Safe Practice protection.
+- **Tutorials — 12-Chapter Academy**: tabbed **Beginner (`Ch. 1–6`)** & **Advanced Masterclasses (`Ch. 7–12`)** playable in any order with Safe Practice protection.
 - **Dao Compendium & Controls (`?` / `F1`)**: search every mechanic and keybinding at any time.
 - **Settings & Community**: 5 organized tabs (**Display**, **Touch & D-Pad**, **Windows & HUD**, **Gameplay & Audio**, **Mods & Saves**) including Overall UI Scale (`100%–200%`), **Technique Bar Scale (`70%–160%`)**, **Virtual D-Pad Size (`60%–160%`)**, draggable window resets, Auto-Explore pause rules, external `.toml` mod importing (`user://settings.cfg`), and a Title-Screen **Join Discord** button (`https://discord.gg/2wW9WBNRtT`).
 
@@ -39,6 +39,7 @@ From the **Title Screen** (`仙 路 · XIANLU`) you can:
 | Mod Validation Report | `[` | Title Screen or `Esc` System Menu |
 | Save / Load / New World | `F2` / `F3` / `F5` | `[Save (F2)]` / `Esc` System Menu |
 | Zoom Camera | `-` / `+` | Mouse wheel |
+| Dev & Playtest Sandbox | `F12` | Collapsible QA drawer (PC & optional Mobile toggle) |
 
 ## Launch Options
 

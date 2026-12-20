@@ -1,4 +1,4 @@
-//! V2.8 + V5.10 6-Chapter Tutorial Academy, Side-by-Side Live Example Chambers,
+//! V2.8 + V5.10 + v0.5.20 12-Chapter Tutorial Academy, Side-by-Side Live Example Chambers,
 //! Safe Practice Protection, Visual Tile/HUD Pulse Targets, and Searchable Dao Compendium.
 
 use crate::components::*;
@@ -33,6 +33,23 @@ pub const MS_SOCIAL_OR_QUEST_PANEL: u32 = 1 << 6;
 pub const MS_OPENED_WORLD_ATLAS: u32 = 1 << 7;
 pub const MS_SOUL_ART_USED: u32 = 1 << 8;
 pub const MS_TALKED_NPC: u32 = 1 << 9;
+// v0.5.20 Phase 6: Advanced Masterclasses (Ch. 7–12)
+pub const MS_ELEMENTAL_OR_STEAM: u32 = 1 << 10;
+pub const MS_DIANXUE_OR_MEDICINE: u32 = 1 << 11;
+pub const MS_STALL_HAGGLE_OR_CART: u32 = 1 << 12;
+pub const MS_AUTO_BAG_OR_LOCK: u32 = 1 << 13;
+pub const MS_FARM_PLOT: u32 = 1 << 14;
+pub const MS_SECT_TRIAL: u32 = 1 << 15;
+pub const MS_SECT_PANEL: u32 = 1 << 16;
+pub const MS_FORMATION_OR_SIEGE: u32 = 1 << 17;
+pub const MS_CUSTOM_ART: u32 = 1 << 18;
+pub const MS_NATAL_FABAO: u32 = 1 << 19;
+pub const MS_TIANJI_MASK_OR_RUMOR: u32 = 1 << 20;
+pub const MS_AUCTION_BID: u32 = 1 << 21;
+pub const MS_SEALING_FLAG: u32 = 1 << 22;
+pub const MS_BODY_LIMIT_BREAK: u32 = 1 << 23;
+pub const MS_ZERO_QI_MARTIAL: u32 = 1 << 24;
+pub const MS_CLAN_OR_GATE: u32 = 1 << 25;
 
 fn default_chapter() -> u8 {
     1
@@ -169,7 +186,93 @@ const CH6_STEPS_MOBILE: [&str; 4] = [
     "Switch to 'Soul & Mind-Sea' inside 'Cult', tap '1 Turn' / '1 Day', or tap 'Refine Soul Sense'.",
 ];
 
-const CHAPTERS: [TutorialChapterInfo; 6] = [
+// ================= Phase 6: Zero-Reward Advanced Masterclasses (Ch. 7–12) =================
+
+const CH7_STEPS: [&str; 4] = [
+    "Right-click Physician Hua [14,9] and choose Talk.",
+    "Cast Thunder Palm ('1') or Frost Needle ('2') onto the conductive puddle or construct to trigger Elemental Chemistry.",
+    "Open Jianghu ('L') -> Physician & Dianxue ('Shift+P') and perform a Dianxue Acupoint Strike or Self-Moxibustion.",
+    "Step into the billowing Steam-Fog cover [22,8] to test ranged True-Sight line-of-sight obstruction.",
+];
+
+const CH7_STEPS_MOBILE: [&str; 4] = [
+    "Walk beside Physician Hua [14,9] with the D-Pad and tap 'Talk'.",
+    "Tap Technique slot [1] or [2] onto the puddle or construct to trigger Elemental Chemistry.",
+    "Tap 'Jianghu' -> Physician & Dianxue and run an Acupoint Strike or Self-Moxibustion.",
+    "Walk into the billowing Steam-Fog cover [22,8] with the D-Pad to test line-of-sight cover.",
+];
+
+const CH8_STEPS: [&str; 4] = [
+    "Right-click Merchant Shen [11,8] beside his Market Stall Counter and choose Talk.",
+    "Open the Trade & Haggle Studio on Merchant Shen (or his Stall Counter), roll Haggle, or settle a Batch Cart.",
+    "Open Keep-Open Inventory ('i') and tap 'Auto-Bag' or lock ('🔒') an item into your Storage Ring / Herb Satchel.",
+    "Step into the East Spirit Garden and sow your Spirit-Herb Seed from Inventory ('i').",
+];
+
+const CH8_STEPS_MOBILE: [&str; 4] = [
+    "Walk beside Merchant Shen [11,8] or his Stall Counter with the D-Pad and tap 'Talk'.",
+    "Tap 'Open Trade Stall', roll Haggle, or switch to '3. Cart & Haggle' to settle a Batch Cart.",
+    "Tap 'Inv' and tap 'Auto-Bag' or Lock an item inside your Storage Ring / Herb Satchel.",
+    "Walk to the East Spirit Garden with the D-Pad and use your Spirit-Herb Seed from 'Inv'.",
+];
+
+const CH9_STEPS: [&str; 4] = [
+    "Right-click any of the 4 Faction Proctors (Orthodox, Black Wind, Golden Bell Monk, or Gaibang Beggar) -> Talk.",
+    "Attempt any playable Faction Entrance Trial (3-Gate Orthodox / Conceal Evil Heart, Blood-Pit, Precepts, or Broken-Bowl).",
+    "Open Sect Hub ('F6') to review Peak assignments, Merit Hall, Precepts, or Knot ranks.",
+    "Deploy a Formation Array Flag from Inventory ('i') onto the courtyard ground to guard the Mountain Gate.",
+];
+
+const CH9_STEPS_MOBILE: [&str; 4] = [
+    "Walk beside any of the 4 Faction Proctors with the D-Pad and tap 'Talk'.",
+    "Tap 'Sect Trials' on a Proctor (or 'Sect' hub) to attempt an Entrance Trial.",
+    "Tap 'Sect' in the studio bar to review Peak assignments, Merit Hall, Precepts, or Knot ranks.",
+    "Tap 'Inv' and use a Formation Array Flag to anchor a protective array at the gate.",
+];
+
+const CH10_STEPS: [&str; 4] = [
+    "Right-click Sword-Sage Yan [14,9] and choose Talk.",
+    "Ponder the Sword-Scar Stele [8,7] OR forge a Custom Dao Art inside Cult ('v') -> Scriptures & Arts.",
+    "Open Crafting Studio ('r') / Fabao ('Shift+N') and Forge or Nurture your Benming Natal Fabao.",
+    "Stand beside the Alchemy Tripod [22,8] and brew an Emergent 5-Element Elixir ('Steady Flame').",
+];
+
+const CH10_STEPS_MOBILE: [&str; 4] = [
+    "Walk beside Sword-Sage Yan [14,9] with the D-Pad and tap 'Talk'.",
+    "Tap the Sword-Scar Stele [8,7] to ponder OR create a Custom Dao Art inside 'Cult' -> Scriptures & Arts.",
+    "Tap 'Craft' (or Natal Fabao tab) to Forge or Nurture your Benming Natal Fabao.",
+    "Walk beside the Alchemy Tripod [22,8] and brew an Emergent 5-Element Elixir ('Steady Flame').",
+];
+
+const CH11_STEPS: [&str; 4] = [
+    "Right-click Nine-Knot Elder Qi [11,9] in the Night Bazaar and choose Talk.",
+    "Don your Thousand-Faces Mask ('i'), ask rumors in Dialogue, or use Gaibang Eavesdropping.",
+    "Speak with the Veiled Shadow Broker [19,9] and open the 3-Round Black-Market Auction (place or start a bid).",
+    "Use your Sealing Array Banner from Inventory ('i') to lock down spatial/ghostly phasing.",
+];
+
+const CH11_STEPS_MOBILE: [&str; 4] = [
+    "Walk beside Nine-Knot Elder Qi [11,9] with the D-Pad and tap 'Talk'.",
+    "Equip your Thousand-Faces Mask in 'Inv', ask rumors in Dialogue, or tap Eavesdrop.",
+    "Walk to the Veiled Shadow Broker [19,9], tap '3-Round Auction', and start or place a bid.",
+    "Tap 'Inv' and use your Sealing Array Banner to lock down spatial/ghostly phasing.",
+];
+
+const CH12_STEPS: [&str; 4] = [
+    "Right-click Abbot Vajra-Fist [14,9] as a Rootless Shatter-Void Body God vessel and choose Talk.",
+    "Open Cult ('v') -> 'Body (Ti Xiu)' and click ★ Shatter Mortal Ceiling into Unbound Flesh I (Rootless Body-God Limit-Break).",
+    "Strike the Sparring Construct [21,9] with a Zero-Qi Martial Art ('1' Star-Plucking Suplex / '2' Vajra Bell).",
+    "Open Clan & Lineage ('Jianghu' -> Clan / 'Shift+C') OR inspect the World Hub ('E') / Imperial Gate toll.",
+];
+
+const CH12_STEPS_MOBILE: [&str; 4] = [
+    "Walk beside Abbot Vajra-Fist [14,9] with the D-Pad and tap 'Talk'.",
+    "Tap 'Cult' -> 'Body (Ti Xiu)' and tap ★ Shatter Mortal Ceiling into Unbound Flesh I.",
+    "Tap slot [1] or [2] against the Sparring Construct [21,9] using a Zero-Qi Martial Art.",
+    "Tap 'Jianghu' -> Clan & Lineage OR tap 'World' to inspect the Imperial Gate toll.",
+];
+
+const CHAPTERS: [TutorialChapterInfo; 12] = [
     TutorialChapterInfo {
         chapter: 1,
         title: "Ch. 1 — Mortal Survival & Tactical Combat",
@@ -224,6 +327,60 @@ const CHAPTERS: [TutorialChapterInfo; 6] = [
         can_continue_sandbox: false,
         steps: &CH6_STEPS,
     },
+    TutorialChapterInfo {
+        chapter: 7,
+        title: "Ch. 7 — Five-Element Resonance, Tile Chemistry & Dianxue",
+        difficulty: "Masterclass · Zero-Reward",
+        summary: "Test conductive Lightning/Water and Fire/Ice -> Steam-Fog tile chemistry, take cover from ranged locks inside billowing steam, and practice Physician Acupuncture & Dianxue acupoint strikes.",
+        live_example: "Dual Elemental Arena with conductive puddles, billowing Steam-Fog cover, sparring construct, and Physician Hua.",
+        can_continue_sandbox: false,
+        steps: &CH7_STEPS,
+    },
+    TutorialChapterInfo {
+        chapter: 8,
+        title: "Ch. 8 — Market Stalls, Batch Haggling, Rings & Farming",
+        difficulty: "Masterclass · Zero-Reward",
+        summary: "Master the split-pane Trade & Haggle Studio with net-settled Buy+Sell carts, auto-sort loot into Spatial Storage Rings & Herb Satchels with Item Locks, and cultivate a Spirit-Herb garden.",
+        live_example: "Market Bazaar Stall counter with Merchant Shen, packed Storage Rings, and an East Spirit Garden.",
+        can_continue_sandbox: false,
+        steps: &CH8_STEPS,
+    },
+    TutorialChapterInfo {
+        chapter: 9,
+        title: "Ch. 9 — Playable Sect Trials, Multi-Peak Sects & Arrays",
+        difficulty: "Masterclass · Zero-Reward",
+        summary: "Meet Orthodox, Demonic, Golden Bell Monastic, and Nine-Knot Beggar Proctors side by side, clear an ethos-specific Entrance Trial, inspect Sect Hub ('F6'), and anchor defensive Gate Arrays.",
+        live_example: "Four-Traditions Trial Plaza featuring all 4 distinct faction proctors & Mountain Gate array courtyard.",
+        can_continue_sandbox: false,
+        steps: &CH9_STEPS,
+    },
+    TutorialChapterInfo {
+        chapter: 10,
+        title: "Ch. 10 — Custom Dao Arts, Natal Fabao & 5-Element Alchemy",
+        difficulty: "Masterclass · Zero-Reward",
+        summary: "Ponder Sword-Scar Steles to synthesize bespoke Custom Dao Arts, bond & temper your Benming Natal Fabao, and brew emergent Five-Element pills over a live Alchemy Tripod.",
+        live_example: "Grandmaster Scripture & Pill Hall with Sword-Scar Stele, Sword-Sage Yan, and Steady Alchemy Tripod.",
+        can_continue_sandbox: false,
+        steps: &CH10_STEPS,
+    },
+    TutorialChapterInfo {
+        chapter: 11,
+        title: "Ch. 11 — Tianji Masks, Eavesdropping, Auctions & Sealing",
+        difficulty: "Masterclass · Zero-Reward",
+        summary: "Conceal your karma behind a Thousand-Faces Mask, buy or eavesdrop street secrets with Gaibang elders, bid in a 3-Round Black-Market Auction, and anchor a Four-Pillar Sealing Array.",
+        live_example: "Shadow Pavilion Night Bazaar with Nine-Knot Elder Qi, Veiled Shadow Broker, and Sealing Array kit.",
+        can_continue_sandbox: false,
+        steps: &CH11_STEPS,
+    },
+    TutorialChapterInfo {
+        chapter: 12,
+        title: "Ch. 12 — Rootless Body-God Limit-Break & Imperial Gates",
+        difficulty: "Masterclass · Zero-Reward",
+        summary: "Walk the exclusive Rootless (no_root) Body-God ladder past Body Tempering 9th Layer, test Zero-Qi Martial Arts (Star-Plucking Suplex & Vajra Bell), and inspect Clan Lineage & Imperial Gates.",
+        live_example: "Sovereign Limit-Break Sanctuary pre-seeded as a Rootless Body Tempering (9th Layer) vessel facing Abbot Vajra-Fist.",
+        can_continue_sandbox: false,
+        steps: &CH12_STEPS,
+    },
 ];
 
 pub fn tutorial_chapters() -> &'static [TutorialChapterInfo] {
@@ -231,7 +388,7 @@ pub fn tutorial_chapters() -> &'static [TutorialChapterInfo] {
 }
 
 pub fn chapter_info(chapter: u8) -> &'static TutorialChapterInfo {
-    let idx = (chapter.clamp(1, 6) - 1) as usize;
+    let idx = (chapter.clamp(1, 12) - 1) as usize;
     &CHAPTERS[idx]
 }
 
@@ -250,13 +407,19 @@ pub fn steps_for_chapter(chapter: u8, mobile: bool) -> &'static [&'static str] {
     if !mobile {
         return chapter_info(chapter).steps;
     }
-    match chapter.clamp(1, 6) {
+    match chapter.clamp(1, 12) {
         1 => &CH1_STEPS_MOBILE,
         2 => &CH2_STEPS_MOBILE,
         3 => &CH3_STEPS_MOBILE,
         4 => &CH4_STEPS_MOBILE,
         5 => &CH5_STEPS_MOBILE,
-        _ => &CH6_STEPS_MOBILE,
+        6 => &CH6_STEPS_MOBILE,
+        7 => &CH7_STEPS_MOBILE,
+        8 => &CH8_STEPS_MOBILE,
+        9 => &CH9_STEPS_MOBILE,
+        10 => &CH10_STEPS_MOBILE,
+        11 => &CH11_STEPS_MOBILE,
+        _ => &CH12_STEPS_MOBILE,
     }
 }
 
@@ -633,6 +796,18 @@ impl TutorialState {
                 }
             }
             (6, Some(_)) => "Ti Xiu uses 0 Spirit Root; Pure Soul uses Soul-Force; Mind-Sea Xinmo steals NPC vessels.",
+            (7, Some(1)) => "Lightning explodes across Water puddles; Fire + Ice billows Steam-Fog for stealth cover.",
+            (7, Some(2)) => "Dianxue strikes acupoints to seal enemy Qi or soothe your own damaged meridians.",
+            (7, Some(3)) => "Steam-Fog blocks True-Sight and ranged Sword-Qi locks across narrow corridors.",
+            (8, Some(1)) => "Cart trades settle by NET difference — sell herbs to offset buy costs even with low copper!",
+            (8, Some(2)) => "Lock ('🔒') keepsakes so batch sells & Auto-Bag never accidentally move or vend them.",
+            (9, Some(1)) => "Orthodox checks karma (you can try concealing evil heart!), Monastic tests precepts, Gaibang uses Broken-Bowl.",
+            (10, Some(1)) => "Custom Dao Arts scale with your comprehension & unlocked elemental affinity.",
+            (10, Some(2)) => "Natal Fabao bonds directly to your soul — upgrade it alongside your realm breakthroughs.",
+            (11, Some(1)) => "A Thousand-Faces Mask hides your wanted bounty & sectarian face during risky errands.",
+            (11, Some(2)) => "3-Round Auctions let you bid, pass, or intimidate rivals over rare contraband lots.",
+            (12, Some(1)) => "Only Rootless (no_root) or abandoned Shattered-Dantian vessels break into the 9-Realm Body-God ladder.",
+            (12, Some(2)) => "Zero-Qi Martial Arts bypass silenced meridians & scale dramatically after Limit-Break.",
             _ => info.live_example,
         }
     }
@@ -730,9 +905,11 @@ pub fn mark_talked_npc(world: &mut World) {
     }
 }
 
-/// Mark a non-blocking tutorial milestone bit and award graduation keepsakes once all chapter steps finish.
+/// Mark a non-blocking tutorial milestone bit.
+/// Academy sessions (`academy_mode == true`, including all Ch. 7–12 Masterclasses) are **zero-reward**
+/// practice sandboxes; only the live in-run Ch. 1 Willow Ford guided tutorial grants starter keepsakes.
 pub fn mark_step(world: &mut World, bit: u8) {
-    let finished_ch = {
+    let finished_info = {
         let Some(mut tut) = world.get_resource_mut::<TutorialState>() else { return };
         let valid_mask = all_mask_for_chapter(tut.chapter);
         if !tut.active || tut.completed || (bit & valid_mask) == 0 || (tut.completed_mask & bit) != 0 {
@@ -741,17 +918,19 @@ pub fn mark_step(world: &mut World, bit: u8) {
         tut.completed_mask |= bit;
         if (tut.completed_mask & valid_mask) == valid_mask {
             tut.completed = true;
-            Some(tut.chapter)
+            Some((tut.chapter, tut.academy_mode))
         } else {
             None
         }
     };
 
-    if let Some(ch) = finished_ch {
-        if let Some(player) = world
-            .query_filtered::<Entity, With<DirectPlayerControl>>()
-            .iter(world)
-            .next()
+    if let Some((ch, academy_mode)) = finished_info {
+        let grant_keepsake = !academy_mode && ch == 1;
+        if grant_keepsake
+            && let Some(player) = world
+                .query_filtered::<Entity, With<DirectPlayerControl>>()
+                .iter(world)
+                .next()
         {
             if let Some(mut w) = world.get_mut::<Wallet>(player) {
                 w.add(CurrencyKind::SpiritStone, 1);
@@ -765,7 +944,7 @@ pub fn mark_step(world: &mut World, bit: u8) {
         }
         let _ = world.resource::<GameTime>().ticks;
         let ch_name = chapter_info(ch).title;
-        if ch == 1 {
+        if grant_keepsake {
             push_log(
                 world,
                 "Willow Ford Tutorial complete! (+1 Spirit Stone, +1 Qi-Gathering Pill, +15 Soul exp — your Dao road lies wide open!)",
@@ -773,7 +952,7 @@ pub fn mark_step(world: &mut World, bit: u8) {
         } else {
             push_log(
                 world,
-                format!("{ch_name} complete! (+1 Spirit Stone, +1 Qi-Gathering Pill, +15 Soul exp)"),
+                format!("{ch_name} complete! (Zero-reward practice sandbox — try another Academy chapter or start a real run.)"),
             );
         }
     }
@@ -929,6 +1108,117 @@ pub fn tick_tutorial(world: &mut World) {
                 mark_step(world, 1 << 3);
             }
         }
+        7 => {
+            // Sequential step gating: 0 Talk -> 1 Elemental Chemistry/Tech -> 2 Dianxue/Medicine -> 3 SteamFog Cover
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & 1) != 0 && (flags & MS_ELEMENTAL_OR_STEAM) != 0 {
+                mark_step(world, 1 << 1);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 1)) != 0 && (flags & MS_DIANXUE_OR_MEDICINE) != 0 {
+                mark_step(world, 1 << 2);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 2)) != 0
+                && let Some(p) = player
+                && let Some(pos) = world.get::<GridPos>(p).copied()
+            {
+                let in_steam = world
+                    .resource::<SurfaceMap>()
+                    .0
+                    .get(&pos)
+                    .is_some_and(|c| c.kind == SurfaceKind::SteamFog);
+                if in_steam || pos.chebyshev(GridPos::new(22, 8)) <= 1 {
+                    mark_step(world, 1 << 3);
+                }
+            }
+        }
+        8 => {
+            // Sequential: 0 Talk Merchant -> 1 Haggle/Cart -> 2 Auto-Bag/Lock -> 3 Plant Herb Seed
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & 1) != 0 && (flags & MS_STALL_HAGGLE_OR_CART) != 0 {
+                mark_step(world, 1 << 1);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 1)) != 0 && (flags & MS_AUTO_BAG_OR_LOCK) != 0 {
+                mark_step(world, 1 << 2);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 2)) != 0 && (flags & MS_FARM_PLOT) != 0 {
+                mark_step(world, 1 << 3);
+            }
+        }
+        9 => {
+            // Sequential: 0 Talk Proctor -> 1 Sect Trial -> 2 Sect Hub -> 3 Formation Flag
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & 1) != 0 && (flags & MS_SECT_TRIAL) != 0 {
+                mark_step(world, 1 << 1);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 1)) != 0 && (flags & MS_SECT_PANEL) != 0 {
+                mark_step(world, 1 << 2);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 2)) != 0 && (flags & MS_FORMATION_OR_SIEGE) != 0 {
+                mark_step(world, 1 << 3);
+            }
+        }
+        10 => {
+            // Sequential: 0 Talk Sword-Sage -> 1 Stele / Custom Art -> 2 Natal Fabao -> 3 Cauldron Brew
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & 1) != 0 && (flags & MS_CUSTOM_ART) != 0 {
+                mark_step(world, 1 << 1);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 1)) != 0 && (flags & MS_NATAL_FABAO) != 0 {
+                mark_step(world, 1 << 2);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 2)) != 0 && (flags & MS_CAULDRON_BREWED) != 0 {
+                mark_step(world, 1 << 3);
+            }
+        }
+        11 => {
+            // Sequential: 0 Talk Nine-Knot Elder -> 1 Mask/Eavesdrop/Rumor -> 2 Auction -> 3 Sealing Banner
+            let mask = world.resource::<TutorialState>().completed_mask;
+            let wearing_mask = world.resource::<crate::tianji_scrolls::TianjiState>().mask_active
+                || player.is_some_and(|p| {
+                    world.get::<Body>(p).is_some_and(|b| {
+                        b.equipped().any(|it| {
+                            world
+                                .get::<ItemKind>(it)
+                                .is_some_and(|k| matches!(k.0.as_str(), "thousand_faces_mask" | "porcelain_fox_mask"))
+                        })
+                    })
+                });
+            if (mask & 1) != 0 && ((flags & MS_TIANJI_MASK_OR_RUMOR) != 0 || wearing_mask) {
+                mark_step(world, 1 << 1);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 1)) != 0 && (flags & MS_AUCTION_BID) != 0 {
+                mark_step(world, 1 << 2);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 2)) != 0 && (flags & MS_SEALING_FLAG) != 0 {
+                mark_step(world, 1 << 3);
+            }
+        }
+        12 => {
+            // Sequential: 0 Talk Abbot -> 1 Body-God Limit-Break -> 2 Zero-Qi Martial Art -> 3 Clan/Gate
+            let unbound_tier = world.resource::<crate::ascension_paths::AscensionPathsState>().tixiu.unbound_flesh_tier;
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & 1) != 0 && ((flags & MS_BODY_LIMIT_BREAK) != 0 || unbound_tier >= 1) {
+                mark_step(world, 1 << 1);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 1)) != 0 && (flags & MS_ZERO_QI_MARTIAL) != 0 {
+                mark_step(world, 1 << 2);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 2)) != 0 && (flags & MS_CLAN_OR_GATE) != 0 {
+                mark_step(world, 1 << 3);
+            }
+        }
         _ => {}
     }
 }
@@ -1049,6 +1339,30 @@ fn resolve_pulse_target(world: &mut World, ch: u8, step: Option<usize>) -> (Opti
         (6, Some(1)) => (None, String::new(), "cultivation".to_string()),
         (6, Some(2)) => (Some((6, 8)), "Blood Bath".to_string(), "cultivation".to_string()),
         (6, Some(3)) => (None, String::new(), "cultivation".to_string()),
+        (7, Some(0)) => (Some((14, 9)), "Physician Hua".to_string(), String::new()),
+        (7, Some(1)) => (Some((7, 8)), "Elemental Puddle".to_string(), "hotbar_1".to_string()),
+        (7, Some(2)) => (None, String::new(), "jianghu".to_string()),
+        (7, Some(3)) => (Some((22, 8)), "Steam-Fog Cover".to_string(), String::new()),
+        (8, Some(0)) => (Some((11, 8)), "Merchant Shen".to_string(), String::new()),
+        (8, Some(1)) => (Some((11, 9)), "Market Stall Counter".to_string(), String::new()),
+        (8, Some(2)) => (None, String::new(), "inventory".to_string()),
+        (8, Some(3)) => (Some((22, 8)), "Spirit Garden Plot".to_string(), "inventory".to_string()),
+        (9, Some(0)) => (Some((14, 7)), "Faction Proctors".to_string(), String::new()),
+        (9, Some(1)) => (None, String::new(), "sect".to_string()),
+        (9, Some(2)) => (None, String::new(), "sect".to_string()),
+        (9, Some(3)) => (Some((14, 13)), "Mountain Gate".to_string(), "inventory".to_string()),
+        (10, Some(0)) => (Some((14, 9)), "Sword-Sage Yan".to_string(), String::new()),
+        (10, Some(1)) => (Some((8, 7)), "Sword-Scar Stele".to_string(), "cultivation".to_string()),
+        (10, Some(2)) => (None, String::new(), "crafting".to_string()),
+        (10, Some(3)) => (Some((22, 8)), "Alchemy Tripod".to_string(), "crafting".to_string()),
+        (11, Some(0)) => (Some((11, 9)), "Nine-Knot Elder Qi".to_string(), String::new()),
+        (11, Some(1)) => (None, String::new(), "jianghu".to_string()),
+        (11, Some(2)) => (Some((19, 9)), "Veiled Shadow Broker".to_string(), String::new()),
+        (11, Some(3)) => (Some((14, 12)), "Anchor Sealing Array".to_string(), "inventory".to_string()),
+        (12, Some(0)) => (Some((14, 9)), "Abbot Vajra-Fist".to_string(), String::new()),
+        (12, Some(1)) => (None, String::new(), "cultivation".to_string()),
+        (12, Some(2)) => (Some((21, 9)), "Sparring Construct".to_string(), "hotbar_1".to_string()),
+        (12, Some(3)) => (None, String::new(), "jianghu".to_string()),
         _ => (None, String::new(), String::new()),
     }
 }
@@ -1216,9 +1530,9 @@ fn reset_academy_room(sim: &mut Simulation, player: Entity, title: &str, map: Ti
     w.entity_mut(player).remove::<Meditating>();
 }
 
-/// Configure any of the 6 Academy Tutorial Chapters (`1..=6`) deterministically.
+/// Configure any of the 12 Academy Tutorial Chapters (`1..=12`) deterministically.
 pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: bool) {
-    let ch = chapter.clamp(1, 6);
+    let ch = chapter.clamp(1, 12);
     {
         let mut tut = sim.world_mut().resource_mut::<TutorialState>();
         tut.active = true;
@@ -1463,7 +1777,7 @@ pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: 
             give_player_item(sim, player, "aged_spirit_wine", None, None);
             give_player_item(sim, player, "spirit_stone", None, None);
         }
-        _ => {
+        6 => {
             let mut map = TileMap::new(30, 18, Tile::Wall);
             for y in 2..16 {
                 for x in 2..28 {
@@ -1487,6 +1801,228 @@ pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: 
                 give_player_item(sim, player, item_id, None, None);
             }
         }
+        7 => {
+            let mut map = TileMap::new(28, 18, Tile::Wall);
+            for y in 2..16 {
+                for x in 2..26 {
+                    map.set(GridPos::new(x, y), Tile::Floor);
+                }
+            }
+            for y in 5..=12 {
+                for x in 4..=10 {
+                    map.set(GridPos::new(x, y), Tile::JadeFloor);
+                }
+                for x in 18..=24 {
+                    map.set(GridPos::new(x, y), Tile::WoodFloor);
+                }
+            }
+            reset_academy_room(sim, player, "Academy Ch.7: Five-Element Arena & Physician Hall", map, GridPos::new(14, 12));
+            {
+                let mut sm = sim.world_mut().resource_mut::<SurfaceMap>();
+                for &(px, py) in &[(6, 8), (7, 8), (8, 8), (7, 7), (7, 9)] {
+                    sm.0.insert(GridPos::new(px, py), SurfaceCell { kind: SurfaceKind::Water, ttl: None });
+                }
+                for &(sx, sy) in &[(21, 8), (22, 8), (23, 8), (22, 7), (22, 9)] {
+                    sm.0.insert(GridPos::new(sx, sy), SurfaceCell { kind: SurfaceKind::SteamFog, ttl: None });
+                }
+            }
+            spawn_tutorial_mentor(sim, "physician", "Physician Hua", "wandering_physician", GridPos::new(14, 9), "willow_ford");
+            if let Ok(dummy) = sim.spawn_creature("bronze_puppet", GridPos::new(7, 8), false) {
+                sim.world_mut().entity_mut(dummy).insert(DisplayName("Conductive Sparring Puppet".to_string()));
+            }
+            if let Some(mut c) = sim.world_mut().get_mut::<Cultivation>(player) {
+                c.realm = "foundation_establishment".to_string();
+                c.stage = 0;
+            }
+            if let Some(mut ts) = sim.world_mut().get_mut::<Techniques>(player) {
+                for t in ["thunder_palm", "frost_needle"] {
+                    if !ts.0.iter().any(|x| x == t) {
+                        ts.0.push(t.to_string());
+                    }
+                }
+            } else {
+                sim.world_mut()
+                    .entity_mut(player)
+                    .insert(Techniques(vec!["thunder_palm".to_string(), "frost_needle".to_string()]));
+            }
+            crate::cultivation::recompute_stats(sim.world_mut(), player);
+            if let Some(mut q) = sim.world_mut().get_mut::<Qi>(player) {
+                q.current = q.max;
+            }
+            for item_id in ["thunder_palm_scroll", "frost_needle_scroll", "minor_healing_pill", "meridian_mending_pill"] {
+                give_player_item(sim, player, item_id, None, None);
+            }
+        }
+        8 => {
+            let mut map = TileMap::new(28, 18, Tile::Wall);
+            for y in 2..16 {
+                for x in 2..26 {
+                    map.set(GridPos::new(x, y), Tile::Floor);
+                }
+            }
+            for y in 6..=11 {
+                for x in 19..=24 {
+                    map.set(GridPos::new(x, y), Tile::PavedRoad);
+                }
+            }
+            reset_academy_room(sim, player, "Academy Ch.8: Bazaar Stalls, Rings & Spirit Garden", map, GridPos::new(14, 12));
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "market_stall_counter", Some("ironwood"), GridPos::new(11, 9), None, false, None);
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "herb_drying_rack", Some("spirit_bamboo"), GridPos::new(19, 6), None, false, None);
+            spawn_tutorial_mentor(sim, "merchant", "Merchant Shen", "merchant", GridPos::new(11, 8), "emerald_market");
+            spawn_tutorial_mentor(sim, "herbalist", "Apothecary Su", "herbalist", GridPos::new(8, 8), "emerald_market");
+            spawn_tutorial_mentor(sim, "blacksmith", "Master Smith Tie", "blacksmith", GridPos::new(5, 8), "emerald_market");
+            if let Some(mut w) = sim.world_mut().get_mut::<Wallet>(player) {
+                w.receive_copper_value(120);
+                w.add(CurrencyKind::SpiritStone, 3);
+            }
+            for item_id in ["cosmos_storage_ring", "herb_satchel", "jade_pill_gourd", "blood_ginseng", "blood_ginseng", "lingzhi", "spirit_herb_seed", "spirit_herb_seed"] {
+                give_player_item(sim, player, item_id, None, None);
+            }
+            crate::commerce::restock_settlement_merchants(sim.world_mut());
+        }
+        9 => {
+            let mut map = TileMap::new(28, 18, Tile::Wall);
+            for y in 2..16 {
+                for x in 2..26 {
+                    map.set(GridPos::new(x, y), Tile::JadeFloor);
+                }
+            }
+            for x in 2..26 {
+                map.set(GridPos::new(x, 13), Tile::PavedRoad);
+                map.set(GridPos::new(x, 14), Tile::PavedRoad);
+            }
+            reset_academy_room(sim, player, "Academy Ch.9: Four-Traditions Sect Trial Plaza", map, GridPos::new(14, 12));
+            spawn_tutorial_mentor(sim, "sect_elder", "Proctor Xuan (Orthodox)", "sect_elder", GridPos::new(8, 7), "azure_cloud_sect");
+            spawn_tutorial_mentor(sim, "bandit_chief", "Chieftain Xue (Black Wind)", "bandit_chief", GridPos::new(12, 7), "black_wind_bandits");
+            spawn_tutorial_mentor(sim, "monastic_abbot", "Preceptor Abbot (Golden Bell)", "monastic_monk", GridPos::new(16, 7), "golden_bell_monastery");
+            spawn_tutorial_mentor(sim, "vagrant_beggar_elder", "Elder Nine-Knot (Gaibang)", "beggar_gaibang", GridPos::new(20, 7), "beggars_sect");
+            if let Some(mut c) = sim.world_mut().get_mut::<Cultivation>(player) {
+                c.realm = "qi_condensation".to_string();
+                c.stage = 3;
+            }
+            crate::cultivation::recompute_stats(sim.world_mut(), player);
+            if let Some(mut w) = sim.world_mut().get_mut::<Wallet>(player) {
+                w.receive_copper_value(120);
+                w.add(CurrencyKind::SpiritStone, 4);
+            }
+            for item_id in ["spirit_array_flag", "ward_array_flag", "trap_array_flag", "spirit_stone"] {
+                give_player_item(sim, player, item_id, None, None);
+            }
+        }
+        10 => {
+            let mut map = TileMap::new(28, 18, Tile::Wall);
+            for y in 2..16 {
+                for x in 2..26 {
+                    map.set(GridPos::new(x, y), Tile::Floor);
+                }
+            }
+            for y in 5..=11 {
+                for x in 5..=11 {
+                    map.set(GridPos::new(x, y), Tile::JadeFloor);
+                }
+            }
+            reset_academy_room(sim, player, "Academy Ch.10: Scripture Stele, Fabao & Pill Hall", map, GridPos::new(14, 12));
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "alchemy_tripod", Some("bronze"), GridPos::new(22, 8), None, false, None);
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "dao_bookshelf", Some("ironwood"), GridPos::new(6, 5), None, false, None);
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "stone_anvil", Some("iron"), GridPos::new(22, 11), None, false, None);
+            spawn_tutorial_mentor(sim, "sect_elder", "Sword-Sage Yan", "sect_elder", GridPos::new(14, 9), "azure_cloud_sect");
+            if let Ok(stele) = sim.spawn_item("sword_scar_stele", GridPos::new(8, 7)) {
+                let _ = stele;
+            }
+            if let Some(mut c) = sim.world_mut().get_mut::<Cultivation>(player) {
+                c.realm = "foundation_establishment".to_string();
+                c.stage = 0;
+            }
+            crate::cultivation::recompute_stats(sim.world_mut(), player);
+            for item_id in ["spirit_iron_jian", "blood_ginseng", "frost_lotus", "lingzhi", "beast_core", "mid_spirit_stone", "spirit_stone"] {
+                give_player_item(sim, player, item_id, None, None);
+            }
+        }
+        11 => {
+            let mut map = TileMap::new(28, 18, Tile::Wall);
+            for y in 2..16 {
+                for x in 2..26 {
+                    map.set(GridPos::new(x, y), Tile::Floor);
+                }
+            }
+            for y in 5..=12 {
+                for x in 16..=24 {
+                    map.set(GridPos::new(x, y), Tile::PavedRoad);
+                }
+            }
+            reset_academy_room(sim, player, "Academy Ch.11: Shadow Pavilion & Night Bazaar", map, GridPos::new(14, 12));
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "market_stall_counter", Some("obsidian"), GridPos::new(19, 10), None, false, None);
+            spawn_tutorial_mentor(sim, "vagrant_beggar_elder", "Nine-Knot Elder Qi", "beggar_gaibang", GridPos::new(11, 9), "beggars_sect");
+            spawn_tutorial_mentor(sim, "shadow_broker", "Veiled Shadow Broker", "shadow_broker", GridPos::new(19, 9), "emerald_market");
+            spawn_tutorial_mentor(sim, "innkeeper", "Nighthost Zhou", "tavern_innkeeper", GridPos::new(6, 8), "willow_ford");
+            if let Some(mut w) = sim.world_mut().get_mut::<Wallet>(player) {
+                w.receive_copper_value(180);
+                w.add(CurrencyKind::SpiritStone, 15);
+                w.add(CurrencyKind::MidSpiritStone, 5);
+            }
+            for item_id in ["thousand_faces_mask", "sealing_array_banner", "meridian_sealing_chains", "aged_spirit_wine"] {
+                give_player_item(sim, player, item_id, None, None);
+            }
+            crate::commerce::restock_settlement_merchants(sim.world_mut());
+        }
+        12 => {
+            let mut map = TileMap::new(28, 18, Tile::Wall);
+            for y in 2..16 {
+                for x in 2..26 {
+                    map.set(GridPos::new(x, y), Tile::JadeFloor);
+                }
+            }
+            reset_academy_room(sim, player, "Academy Ch.12: Sovereign Body-God & Imperial Gate", map, GridPos::new(14, 12));
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "stone_training_lock", Some("iron"), GridPos::new(8, 8), None, false, None);
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "ancestral_altar", Some("ironwood"), GridPos::new(6, 6), None, false, None);
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "stone_guardian_lion", Some("limestone"), GridPos::new(11, 5), None, false, None);
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "stone_guardian_lion", Some("limestone"), GridPos::new(17, 5), None, false, None);
+            spawn_tutorial_mentor(sim, "monastic_abbot", "Abbot Vajra-Fist", "monastic_monk", GridPos::new(14, 9), "golden_bell_monastery");
+            if let Ok(dummy) = sim.spawn_creature("bronze_puppet", GridPos::new(21, 9), false) {
+                sim.world_mut().entity_mut(dummy).insert(DisplayName("Limit-Break Sparring Puppet".to_string()));
+            }
+            // Seed as Rootless Shatter-Void Body God (Tier 9) ready to shatter into Unbound Flesh I!
+            if let Some(mut sr) = sim.world_mut().get_mut::<SpiritRoot>(player) {
+                sr.0 = "no_root".to_string();
+            } else {
+                sim.world_mut().entity_mut(player).insert(SpiritRoot("no_root".to_string()));
+            }
+            if let Some(mut c) = sim.world_mut().get_mut::<Cultivation>(player) {
+                c.realm = "body_tempering".to_string();
+                c.stage = 8;
+                c.progress = 999;
+            }
+            if let Some(mut ts) = sim.world_mut().get_mut::<Techniques>(player) {
+                for t in ["star_plucking_suplex", "indestructible_vajra_bell"] {
+                    if !ts.0.iter().any(|x| x == t) {
+                        ts.0.push(t.to_string());
+                    }
+                }
+            } else {
+                sim.world_mut().entity_mut(player).insert(Techniques(vec![
+                    "star_plucking_suplex".to_string(),
+                    "indestructible_vajra_bell".to_string(),
+                ]));
+            }
+            {
+                let mut ap = sim.world_mut().resource_mut::<crate::ascension_paths::AscensionPathsState>();
+                ap.tixiu.realm = crate::ascension_paths::BodyTemperingRealm::ShatterVoidBodyGod;
+                ap.tixiu.crucible_progress = 8000;
+                ap.tixiu.blood_vitality = ap.tixiu.max_blood_vitality;
+            }
+            crate::cultivation::recompute_stats(sim.world_mut(), player);
+            if let Some(mut h) = sim.world_mut().get_mut::<Health>(player) {
+                h.current = h.max;
+            }
+            if let Some(mut w) = sim.world_mut().get_mut::<Wallet>(player) {
+                w.receive_copper_value(100);
+                w.add(CurrencyKind::SpiritStone, 5);
+            }
+            for item_id in ["beast_core", "star_plucking_manual", "vajra_bell_manual", "yao_blood_tub_essence", "ginseng_beast_broth", "black_iron_shackles"] {
+                give_player_item(sim, player, item_id, None, None);
+            }
+        }
+        _ => {}
     }
 
     sim.refresh_vision();
@@ -1557,6 +2093,11 @@ impl Simulation {
             "world_atlas" => MS_OPENED_WORLD_ATLAS,
             "social_panel" => MS_SOCIAL_OR_QUEST_PANEL,
             "inspect_npc" => MS_PROBED_OR_INSPECTED_NPC,
+            "sect_panel" => MS_SECT_PANEL,
+            "clan_panel" | "imperial_gate" | "world_panel" => MS_CLAN_OR_GATE,
+            "dianxue_panel" => MS_DIANXUE_OR_MEDICINE,
+            "tianji_panel" => MS_TIANJI_MASK_OR_RUMOR,
+            "auction_panel" => MS_AUCTION_BID,
             _ => 0,
         };
         if flag == 0 {
@@ -1569,10 +2110,16 @@ impl Simulation {
         }
     }
 
-    /// Helper hook used by emergent alchemy / cauldron calls in replayable mode.
+    /// Helper hook used by emergent alchemy / cauldron & Natal Fabao calls in replayable mode.
     pub(crate) fn on_cauldron_action_for_tutorial(&mut self, act: &NatalAlchemyAction) {
-        if matches!(act, NatalAlchemyAction::BrewEmergentCauldron(_)) {
-            mark_milestone(self.world_mut(), MS_CAULDRON_BREWED);
+        match act {
+            NatalAlchemyAction::BrewEmergentCauldron(_) => {
+                mark_milestone(self.world_mut(), MS_CAULDRON_BREWED);
+            }
+            NatalAlchemyAction::ForgeOrNurtureNatalFabao | NatalAlchemyAction::ProjectArtifactSpiritAvatar => {
+                mark_milestone(self.world_mut(), MS_NATAL_FABAO);
+            }
+            _ => {}
         }
     }
 }

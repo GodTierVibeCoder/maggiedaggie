@@ -58,6 +58,10 @@ loot = [
   { item = "bronze_pill_furnace", weight = 1, min_depth = 1 },
   { item = "storage_pouch", weight = 1, min_depth = 1 },
   { item = "beast_contract_talisman", weight = 1 },
+  { item = "vajra_step_manual", weight = 1, min_depth = 1 },
+  { item = "blood_roar_manual", weight = 1, min_depth = 1 },
+  { item = "star_plucking_manual", weight = 1, min_depth = 1 },
+  { item = "vajra_bell_manual", weight = 1, min_depth = 1 },
 ]
 
 [biome.roles]
@@ -242,6 +246,8 @@ loot = [
   { item = "meat_bun", weight = 2 },
   { item = "whetstone", weight = 1 },
   { item = "storage_pouch", weight = 1 },
+  { item = "eight_extremities_manual", weight = 1 },
+  { item = "dragon_elephant_manual", weight = 1 },
 ]
 
 [biome.roles]

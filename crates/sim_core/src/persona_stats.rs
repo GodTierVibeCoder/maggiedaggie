@@ -687,3 +687,140 @@ impl Simulation {
         Ok(msg)
     }
 }
+
+/// Persona stat enum used by dynamic deed-based growth (`v0.5.20` Phase 2C).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonaAttr {
+    Fortune,
+    Willpower,
+    Wit,
+    Constitution,
+    Presence,
+    Beauty,
+    Sanity,
+}
+
+impl PersonaAttr {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fortune => "Fortune",
+            Self::Willpower => "Willpower",
+            Self::Wit => "Wit",
+            Self::Constitution => "Constitution",
+            Self::Presence => "Presence",
+            Self::Beauty => "Beauty",
+            Self::Sanity => "Sanity",
+        }
+    }
+
+    pub fn milestone_title(self) -> Option<&'static str> {
+        match self {
+            Self::Fortune => Some("Heaven-Favored"),
+            Self::Willpower => Some("Unshakeable Dao-Heart"),
+            Self::Wit => Some("Peerless Scholar"),
+            Self::Constitution => Some("Titan Vessel"),
+            Self::Presence => Some("Dread Sovereign"),
+            _ => None,
+        }
+    }
+
+    pub fn milestone_perk_desc(self) -> &'static str {
+        match self {
+            Self::Fortune => "+8% breakthrough chance",
+            Self::Willpower => "-35% heart-demon gain & immune to Weiya stagger",
+            Self::Wit => "+20% cultivation progress speed",
+            Self::Constitution => "+15% Max HP & -30% pill toxicity",
+            Self::Presence => "+1 Weiya intimidation radius",
+            _ => "",
+        }
+    }
+}
+
+/// Grow (or scar) a persona attribute organically from deeds, with diminishing returns above
+/// `65 / 80 / 92`, milestone title announcements at `85+`, and a **subtle rising floating map popup**.
+pub fn grow_persona_stat(world: &mut World, who: Entity, attr: PersonaAttr, raw_delta: i32, reason: &str) -> i32 {
+    if raw_delta == 0 {
+        return 0;
+    }
+    let Some(mut stats) = world.get::<PersonaStats>(who).copied() else {
+        return 0;
+    };
+    let current_val: i32 = match attr {
+        PersonaAttr::Fortune => stats.fortune as i32,
+        PersonaAttr::Willpower => stats.willpower as i32,
+        PersonaAttr::Wit => stats.wit as i32,
+        PersonaAttr::Constitution => stats.constitution as i32,
+        PersonaAttr::Presence => stats.presence as i32,
+        PersonaAttr::Beauty => stats.beauty as i32,
+        PersonaAttr::Sanity => stats.sanity as i32,
+    };
+    // Diminishing returns for positive growth on high stats so 85+ feels hard-earned.
+    let actual = if raw_delta > 0 && !matches!(attr, PersonaAttr::Sanity) {
+        let chance = match current_val {
+            i32::MIN..=64 => 100,
+            65..=79 => 65,
+            80..=91 => 35,
+            _ => 18,
+        };
+        let mut gained = 0i32;
+        for _ in 0..raw_delta {
+            if chance >= 100 || world.resource_mut::<SimRng>().chance(chance) {
+                gained += 1;
+            }
+        }
+        gained
+    } else {
+        raw_delta
+    };
+    if actual == 0 {
+        return 0;
+    }
+    let new_val = match attr {
+        PersonaAttr::Beauty => (current_val + actual).clamp(-100, 100),
+        _ => (current_val + actual).clamp(0, 100),
+    };
+    let delta = new_val - current_val;
+    if delta == 0 {
+        return 0;
+    }
+    match attr {
+        PersonaAttr::Fortune => stats.fortune = new_val as u8,
+        PersonaAttr::Willpower => stats.willpower = new_val as u8,
+        PersonaAttr::Wit => stats.wit = new_val as u8,
+        PersonaAttr::Constitution => stats.constitution = new_val as u8,
+        PersonaAttr::Presence => stats.presence = new_val as u8,
+        PersonaAttr::Beauty => stats.beauty = new_val as i16,
+        PersonaAttr::Sanity => stats.sanity = new_val as u8,
+    }
+    if let Some(mut s) = world.get_mut::<PersonaStats>(who) {
+        *s = stats;
+    }
+    if attr == PersonaAttr::Constitution {
+        crate::cultivation::recompute_stats(world, who);
+    }
+
+    let is_player = world.get::<DirectPlayerControl>(who).is_some();
+    if is_player || crate::systems::witnessed(world, &[who]) {
+        if let Some(pos) = world.get::<GridPos>(who).copied()
+            && let Some(mut q) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>()
+        {
+            q.push_floating(pos, format!("{delta:+} {}", attr.label()), "persona");
+        }
+        if is_player && !reason.is_empty() {
+            push_log(world, format!("{} {delta:+} (from {reason}).", attr.label()));
+        }
+    }
+    if is_player && current_val < 85 && new_val >= 85
+        && let Some(title) = attr.milestone_title()
+    {
+        push_log(
+            world,
+            format!(
+                "★ Persona Milestone Unlocked: [{title}] ({} {new_val} — {})!",
+                attr.label(),
+                attr.milestone_perk_desc()
+            ),
+        );
+    }
+    delta
+}

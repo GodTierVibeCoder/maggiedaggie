@@ -84,7 +84,17 @@ func make_panel(pad := 8, accent := false) -> PanelContainer:
 	return p
 
 
-func set_panel_bg(p: PanelContainer, col: Color, border := Color(0, 0, 0, 0)) -> void:
+func make_fixed_panel(pad := 8, accent := false) -> Panel:
+	var p := Panel.new()
+	var sb := StyleBoxFlat.new()
+	var bg := Color(0.05, 0.07, 0.11, 0.87)
+	var border := Color(0.79, 0.65, 0.36, 0.78) if accent else Color(0.32, 0.44, 0.48, 0.60)
+	_apply_lacquer_style(sb, bg, border, pad, pad, 6, 4)
+	p.add_theme_stylebox_override("panel", sb)
+	return p
+
+
+func set_panel_bg(p: Control, col: Color, border := Color(0, 0, 0, 0)) -> void:
 	var sb := p.get_theme_stylebox("panel") as StyleBoxFlat
 	if sb != null:
 		var sleek := Color(col.r * 0.42 + 0.03, col.g * 0.42 + 0.04, col.b * 0.46 + 0.06, col.a)
