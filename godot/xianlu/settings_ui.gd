@@ -111,10 +111,8 @@ var safe_tut_chk: CheckButton
 var perma_chk: CheckButton
 var vi_chk: CheckButton
 var reset_tut_btn: Button
-var dev_sandbox_btn: Button
 var reset_all_btn: Button
 var gameplay_status_lbl: Label
-var _on_open_dev_sandbox: Callable = Callable()
 
 # Tab 4: Mods & Saves
 var open_save_mgr_btn: Button
@@ -1066,14 +1064,6 @@ func _build_tab_gameplay_audio(parent: VBoxContainer, theme) -> void:
 			gameplay_status_lbl.text = "Cleared all [OK] Tutorial Academy completion badges."
 	)
 	rhbox.add_child(reset_tut_btn)
-
-	dev_sandbox_btn = theme.make_button("Open Playtest Sandbox (F12)", 13, false)
-	dev_sandbox_btn.pressed.connect(func() -> void:
-		panel.visible = false
-		if _on_open_dev_sandbox.is_valid():
-			_on_open_dev_sandbox.call()
-	)
-	rhbox.add_child(dev_sandbox_btn)
 
 	reset_all_btn = theme.make_button("Reset All Settings", 13, false)
 	reset_all_btn.pressed.connect(func() -> void:

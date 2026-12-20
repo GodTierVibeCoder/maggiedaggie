@@ -919,6 +919,16 @@ impl Simulation {
                             let _ = self.spawn_creature("vagrant_beggar_elder", spot, false);
                         }
                     }
+                    let (site_kind, site_fac) = self
+                        .world_state()
+                        .sites
+                        .get(sidx)
+                        .map_or((crate::world_sim::SiteKind::Village, String::new()), |s| (s.kind, s.faction.clone()));
+                    if matches!(site_kind, crate::world_sim::SiteKind::Sect | crate::world_sim::SiteKind::BanditFortress) && site_fac != "undead" {
+                        crate::sect_trials::ensure_sect_trial_courtyard(self, &site_fac, &sname);
+                    } else if matches!(site_kind, crate::world_sim::SiteKind::Village | crate::world_sim::SiteKind::MarketTown) {
+                        crate::sect_trials::ensure_town_sect_recruiter(self, site_kind == crate::world_sim::SiteKind::MarketTown);
+                    }
                     let explored = TileSet::for_map(&layout.map);
                     let center = layout.rooms.first().map(|r| r.center());
                     (layout.map, explored, center)

@@ -815,6 +815,7 @@ func _role_badge_color(role_key: String) -> Color:
 		"innkeeper": return Color.html("#eba267")
 		"physician": return Color.html("#6ee6d4")
 		"mentor": return Color.html("#f2da8c")
+		"examiner": return Color.html("#f5cf64")
 		"recruiter": return Color.html("#58e6d2")
 		"imperial": return Color.html("#f5d784")
 		"nemesis": return Color.html("#ff5a6e")
@@ -896,6 +897,14 @@ func _get_role_badge_tex(role_key: String) -> Texture2D:
 			# Golden exclamation scroll
 			fill.call(7, 3, 8, 8, accent)
 			fill.call(7, 10, 8, 12, accent)
+		"examiner":
+			# Golden gate-seal / bronze gong emblem
+			fill.call(4, 3, 11, 5, accent)
+			fill.call(3, 6, 4, 12, Color.html("#e89b4f"))
+			fill.call(11, 6, 12, 12, Color.html("#e89b4f"))
+			fill.call(6, 7, 9, 10, accent)
+			set_px.call(7, 8, Color.html("#fff3d4"))
+			set_px.call(8, 8, Color.html("#fff3d4"))
 		"recruiter":
 			# Jade mountain gate crest
 			fill.call(3, 5, 12, 6, accent)

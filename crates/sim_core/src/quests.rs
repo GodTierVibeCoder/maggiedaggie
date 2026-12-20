@@ -67,6 +67,7 @@ pub enum QuestStream {
     TownGuildBoard,
     PersonalNpcVow,
     WorldEventCall,
+    SectEntranceTrial,
 }
 
 impl QuestStream {
@@ -76,6 +77,7 @@ impl QuestStream {
             Self::TownGuildBoard => "Town Commission",
             Self::PersonalNpcVow => "Personal Vow",
             Self::WorldEventCall => "World Event Call",
+            Self::SectEntranceTrial => "Sect Entrance Trial",
         }
     }
 }
@@ -87,6 +89,7 @@ pub enum QuestObjectiveKind {
     GatherHerbsOrStones,
     ExploreDistanceOrSites,
     ClearRivalThreat,
+    CompleteSectTrialStage,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

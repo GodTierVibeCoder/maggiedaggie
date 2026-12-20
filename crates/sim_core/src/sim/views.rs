@@ -206,8 +206,22 @@ impl Simulation {
                         _ => is_creature && !dead && !is_player && hostile_ai && is_personal_foe,
                     };
                     let (role_badge, role_title) = if is_creature && !dead && !is_player {
+                        let is_examiner = self
+                            .world()
+                            .resource::<crate::sect_politics::SectPoliticsState>()
+                            .examiner_factions
+                            .contains_key(&id.0);
+                        let is_recruiter_lead = self
+                            .world()
+                            .resource::<crate::sect_politics::SectPoliticsState>()
+                            .recruiter_leads
+                            .contains_key(&id.0);
                         if is_guardian || is_nemesis {
                             (Some("nemesis".to_string()), Some(if is_guardian { "Realm Boss".to_string() } else { "Nemesis".to_string() }))
+                        } else if is_examiner {
+                            (Some("examiner".to_string()), Some("Trial Proctor · Talk to Begin".to_string()))
+                        } else if is_recruiter_lead {
+                            (Some("recruiter".to_string()), Some("Recruiter · Trial Writ".to_string()))
                         } else {
                             match ckind.map(|k| k.0.as_str()) {
                                 Some("merchant" | "roving_caravan") => (Some("merchant".to_string()), Some("Merchant · Stall".to_string())),

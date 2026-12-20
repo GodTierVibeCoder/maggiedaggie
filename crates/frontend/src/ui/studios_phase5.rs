@@ -80,6 +80,7 @@ fn role_label_for(kind: &str, dname: &str) -> &'static str {
         "blacksmith" => "Blacksmith · Anvil",
         "shadow_broker" => "Broker · Auction",
         "sect_elder" => "Sect Elder · Trials",
+        "sect_recruiter" => "Sect Envoy Recruiter",
         "village_elder" => "Village Elder",
         "sect_disciple" => "Sect Disciple",
         "innkeeper" => "Tavern Keeper",
@@ -549,7 +550,6 @@ impl Frontend {
         let kind = world
             .get::<CreatureKind>(npc)
             .map_or_else(String::new, |k| k.0.clone());
-        let role_badge = role_label_for(&kind, &name);
         let faction_id = world.get::<Faction>(npc).map(|f| f.0.as_str()).unwrap_or("");
         let faction_label = reg
             .factions
@@ -579,13 +579,87 @@ impl Frontend {
             (true, true) => "No hidden traits probed yet — tap Probe Aura.".to_string(),
         };
 
-        let greeting = match mood {
+        let mut role_badge = role_label_for(&kind, &name).to_string();
+        let pol_snap = self.game.sim.sect_politics().clone();
+        let examiner_fac = pol_snap.examiner_factions.get(&actual_sid).cloned();
+        let recruiter_lead = pol_snap.recruiter_leads.get(&actual_sid).cloned();
+        if examiner_fac.is_some() {
+            role_badge = "Sect Trial Proctor".to_string();
+        } else if recruiter_lead.is_some() {
+            role_badge = "Sect Envoy Recruiter".to_string();
+        }
+        let mut greeting = match mood {
             Mood::Warm => format!("\"Ah, well met again! What brings you to {role_badge} today?\""),
             Mood::Cold => "\"Keep your voice low and state your business plainly.\"".to_string(),
             Mood::Neutral => format!("\"{name} nods cautiously. Speak what is on your mind.\""),
         };
+        if let Some(ref lead) = recruiter_lead {
+            greeting = format!(
+                "\"Seeking a mountain gate? {} lies at [{},{}]. Claim my Trial Invitation Writ and speak to the Gate Examiner there in person!\"",
+                lead.sect_name, lead.x, lead.y
+            );
+        } else if let Some(ref ex_fac) = examiner_fac {
+            if let Some(ref at) = pol_snap.active_trial
+                && at.faction_id == *ex_fac
+            {
+                greeting = format!("\"{}\"", at.stage_instruction());
+            } else if pol_snap.enrolled_faction.is_none() {
+                let trad = sim_core::sect_trials::tradition_for_faction(world, ex_fac);
+                greeting = format!(
+                    "\"Step forth if you dare attempt our {}! Choose your preferred Peak below and register when ready.\"",
+                    trad.label()
+                );
+            }
+        }
 
         let mut chips: Vec<Value> = Vec::new();
+        if let Some(ref lead) = recruiter_lead {
+            chips.push(json!({
+                "id": "claim_trial_writ",
+                "label": format!("Claim Trial Writ ({})", lead.sect_name),
+                "accent": true
+            }));
+        }
+        if let Some(ref ex_fac) = examiner_fac
+            && pol_snap.enrolled_faction.is_none()
+        {
+            match pol_snap.active_trial.as_ref() {
+                None => {
+                    let trad = sim_core::sect_trials::tradition_for_faction(world, ex_fac);
+                    let (karma, demon) = world.get::<Cultivation>(player).map_or((0, 0), |c| (c.karma, c.heart_demon));
+                    chips.push(json!({
+                        "id": "trial_cycle_peak",
+                        "label": format!("Peak: {} ↻", pol_snap.preferred_trial_peak.label()),
+                        "accent": false
+                    }));
+                    chips.push(json!({ "id": "trial_start", "label": "Begin Entrance Trial", "accent": true }));
+                    if trad == sim_core::sect_trials::SectTrialTradition::Orthodox && (karma < -15 || demon >= 45) {
+                        chips.push(json!({ "id": "trial_start_conceal", "label": "Begin (Conceal Evil Heart)", "accent": true }));
+                    }
+                    chips.push(json!({ "id": "trial_start_sweeper", "label": "Sweeper Chores (35c)", "accent": false }));
+                }
+                Some(at) if at.examiner_sid == actual_sid => {
+                    if at.ready_to_turn_in() {
+                        chips.push(json!({ "id": "trial_turn_in", "label": "★ Report Trial Victory & Swear Gate Oath", "accent": true }));
+                    } else {
+                        let in_combat = matches!(
+                            (at.tradition, at.stage),
+                            (sim_core::sect_trials::SectTrialTradition::Orthodox, 2)
+                                | (sim_core::sect_trials::SectTrialTradition::Demonic, 0)
+                                | (sim_core::sect_trials::SectTrialTradition::Monastic, 1)
+                                | (sim_core::sect_trials::SectTrialTradition::Beggars, 2)
+                        );
+                        if at.bout_awaiting_retry {
+                            chips.push(json!({ "id": "trial_retry_bout", "label": "Re-Challenge Trial Bout", "accent": true }));
+                        } else if in_combat {
+                            chips.push(json!({ "id": "trial_yield_bout", "label": "Yield Trial Bout", "accent": false }));
+                        }
+                        chips.push(json!({ "id": "trial_abandon", "label": "Abandon Trial", "accent": false }));
+                    }
+                }
+                Some(_) => {}
+            }
+        }
         if can_trade_entities(world, player, npc) && (in_trade_reach(world, player, npc) || matches!(kind.as_str(), "merchant" | "herbalist" | "blacksmith" | "shadow_broker")) {
             chips.push(json!({ "id": "open_trade", "label": "Open Trade Stall", "accent": true }));
         }
@@ -602,8 +676,10 @@ impl Frontend {
             chips.push(json!({ "id": "palace_toll", "label": "Tribute (60c)", "accent": true }));
             chips.push(json!({ "id": "palace_bribe", "label": "Bribe (120c)", "accent": false }));
         }
-        if kind == "sect_elder" {
-            chips.push(json!({ "id": "sect_trial", "label": "Sect Trials (F6)", "accent": true }));
+        if kind == "sect_elder" && examiner_fac.is_none() {
+            chips.push(json!({ "id": "sect_trial", "label": "Sect Hall (F6)", "accent": false }));
+            chips.push(json!({ "id": "sect_merit", "label": "Merit Exchange", "accent": false }));
+        } else if kind == "sect_elder" && pol_snap.enrolled_faction.is_some() {
             chips.push(json!({ "id": "sect_merit", "label": "Merit Exchange", "accent": false }));
         }
         if kind.contains("beggar") || name.contains("Beggar") || name.contains("Nine-Knots") {
@@ -743,6 +819,19 @@ impl Frontend {
                 }
                 "pickpocket" => {
                     let msg = self.game.sim.pickpocket_npc(npc)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "trial_cycle_peak"
+                | "trial_start"
+                | "trial_start_conceal"
+                | "trial_start_sweeper"
+                | "trial_retry_bout"
+                | "trial_yield_bout"
+                | "trial_abandon"
+                | "trial_turn_in"
+                | "claim_trial_writ" => {
+                    let msg = self.game.sim.sect_trial_dialog_act(npc_sid, act, arg)?;
                     self.game.revision += 1;
                     Ok(msg)
                 }
@@ -937,7 +1026,6 @@ impl Frontend {
                         json!({ "cmd": "open_settings", "label": "Settings & Touch Controls" }),
                         json!({ "cmd": "open_controls", "label": "Controls & Dao Compendium (?)" }),
                         json!({ "cmd": "open_tutorials", "label": "Tutorial Academy" }),
-                        json!({ "cmd": "open_dev_sandbox", "label": "Dev / Playtest Sandbox (F12)" }),
                         json!({ "cmd": "return_title", "label": "Return to Title Screen" }),
                     ],
                 ),
@@ -965,7 +1053,7 @@ impl Frontend {
             let hi = self.game.palette_roles().ui_highlight.0;
             let txt = self.game.palette_roles().ui_text.0;
             lines.push(json!({ "text": "Xianlu v0.5.20 — Unified System Hub", "slot": hi }));
-            lines.push(json!({ "text": "Manage multi-slot protected [LOCKED] saves, cross-version migrations, display & mobile touch sliders, Tutorial Academy, and the F12 Playtest Sandbox.", "slot": txt }));
+            lines.push(json!({ "text": "Manage multi-slot protected [LOCKED] saves, cross-version migrations, display & mobile touch sliders, and the Tutorial Academy.", "slot": txt }));
         }
 
         let tab_json: Vec<Value> = tabs
@@ -1051,7 +1139,7 @@ impl Frontend {
                 let msg = self.game.save().unwrap_or_else(|e| format!("Save failed: {e}"));
                 Ok(msg)
             }
-            "open_save_manager" | "open_settings" | "open_controls" | "open_tutorials" | "open_dev_sandbox" | "return_title" => {
+            "open_save_manager" | "open_settings" | "open_controls" | "open_tutorials" | "return_title" => {
                 godot_action = Some(cmd.to_string());
                 Ok(String::new())
             }

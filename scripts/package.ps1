@@ -84,6 +84,7 @@ foreach ($f in @('main.tscn', 'palette.gdshader', 'icon.png', 'icon.ico', 'icon.
     $src = Join-Path $root "godot\xianlu\$f"
     if (Test-Path $src) { Copy-Item $src (Join-Path $dest $f) -Force }
 }
+Get-ChildItem $dest -Filter '*.gd' -ErrorAction SilentlyContinue | Remove-Item -Force
 Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gd' | ForEach-Object {
     Copy-Item $_.FullName (Join-Path $dest $_.Name) -Force
 }

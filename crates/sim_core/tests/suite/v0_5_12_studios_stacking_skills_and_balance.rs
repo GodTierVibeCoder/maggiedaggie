@@ -237,8 +237,117 @@ fn v0_5_12_post_breakthrough_meditation_and_three_paths_chunk_cultivation() {
     assert_eq!(replayed.ascension_paths().soul.soul_exp, sim.ascension_paths().soul.soul_exp);
 }
 
+fn test_free_nearby_tiles(sim: &Simulation, origin: GridPos, count: usize) -> Vec<GridPos> {
+    let map = sim.tile_map();
+    let mut out = Vec::new();
+    for r in 1..=6i32 {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx.abs().max(dy.abs()) != r {
+                    continue;
+                }
+                let gp = GridPos::new(origin.x + dx, origin.y + dy);
+                if map.is_walkable(gp)
+                    && !sim.world().iter_entities().any(|e| {
+                        e.get::<GridPos>() == Some(&gp) && e.contains::<sim_core::components::BlocksMovement>()
+                    })
+                {
+                    out.push(gp);
+                    if out.len() >= count {
+                        return out;
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn test_set_rootless_peak(sim: &mut Simulation) {
+    use sim_core::components::{GraftedOrgans, SpiritRoot, Techniques};
+    let p = sim.player().unwrap();
+    if let Some(mut sr) = sim.world_mut().get_mut::<SpiritRoot>(p) {
+        sr.0 = "no_root".to_string();
+    } else {
+        sim.world_mut().entity_mut(p).insert(SpiritRoot("no_root".to_string()));
+    }
+    if let Some(mut grafts) = sim.world_mut().get_mut::<GraftedOrgans>(p) {
+        grafts.chimera_root = None;
+    }
+    if let Some(mut cult) = sim.world_mut().get_mut::<Cultivation>(p) {
+        cult.realm = "body_tempering".to_string();
+        cult.stage = 8;
+        cult.progress = 36;
+    }
+    {
+        let mut ap = sim.world_mut().resource_mut::<sim_core::ascension_paths::AscensionPathsState>();
+        ap.tixiu.realm = BodyTemperingRealm::ShatterVoidBodyGod;
+        ap.tixiu.max_blood_vitality = ap.tixiu.max_blood_vitality.max(260);
+        ap.tixiu.blood_vitality = ap.tixiu.max_blood_vitality;
+        ap.tixiu.crucible_progress = ap.tixiu.crucible_progress.max(
+            sim_core::ascension_paths::unbound_required_crucible(ap.tixiu.unbound_flesh_tier).max(7_500),
+        );
+    }
+    for _ in 0..3 {
+        let _ = give(sim, "beast_core");
+    }
+    if sim.world().get::<Techniques>(p).is_none() {
+        sim.world_mut().entity_mut(p).insert(Techniques(Vec::new()));
+    }
+    if let Some(mut tech) = sim.world_mut().get_mut::<Techniques>(p) {
+        for art in sim_core::ascension_paths::ZERO_QI_MARTIAL_ARTS {
+            let s = art.to_string();
+            if !tech.0.contains(&s) && tech.0.len() < 8 {
+                tech.0.push(s);
+            }
+        }
+    }
+    sim_core::cultivation::recompute_stats(sim.world_mut(), p);
+    if let Some(mut h) = sim.world_mut().get_mut::<Health>(p) {
+        h.current = h.max;
+    }
+}
+
+fn test_generate_mythic_atlas(sim: &mut Simulation) {
+    let reg = sim.content().clone();
+    let seed = sim.seed();
+    let (mut grid, mut sites) = sim_core::worldgen::generate_world_map_sized(
+        seed,
+        "Carp Hollow",
+        sim_core::world_sim::SiteKind::Village,
+        "willow_ford",
+        "river_village",
+        Some("weeping_jade_caverns".to_string()),
+        &reg,
+        sim_core::worldgen::ContinentSize::Mythic,
+    );
+    for s in &mut sites {
+        s.discovered = true;
+    }
+    let mut facs = sim.world().resource::<sim_core::world_sim::WorldState>().factions.clone();
+    if let Some(az) = facs.get_mut("azure_cloud_sect") {
+        az.power = az.power.max(175);
+    }
+    if let Some(gb) = facs.get_mut("golden_bell_monastery") {
+        gb.power = gb.power.max(145);
+    }
+    sim_core::worldgen::refresh_site_footprints(
+        &mut grid,
+        &mut sites,
+        Some(&facs),
+        sim_core::worldgen::ContinentSize::Mythic,
+        Some(&reg),
+    );
+    let exp = grid.initial_explored(&sites);
+    let mut ws = sim.world_mut().resource_mut::<sim_core::world_sim::WorldState>();
+    ws.grid = grid;
+    ws.sites = sites;
+    ws.factions = facs;
+    ws.overworld_explored = exp;
+}
+
 #[test]
-fn v0_5_20_phase1_trials_market_badges_and_dev_sandbox() {
+fn v0_5_20_phase1_trials_and_market_badges() {
     // 1. Nearby sect trial filtering & clean punctuation.
     let mut sim_sect = Simulation::new(
         content(),
@@ -274,15 +383,11 @@ fn v0_5_20_phase1_trials_market_badges_and_dev_sandbox() {
         "Clicking a bazaar stall must resolve its nearby vendor"
     );
 
-    // 3. Dev / Playtest Sandbox commands operate cleanly.
-    sim_mkt.dev_sandbox_action("fill_bottleneck", "").unwrap();
-    sim_mkt.dev_sandbox_action("set_rootless_peak", "").unwrap();
+    // 3. Rootless setup & Dantian shatter/heal sanity.
+    test_set_rootless_peak(&mut sim_mkt);
     let p = sim_mkt.player().unwrap();
     assert_eq!(sim_mkt.world().get::<sim_core::components::SpiritRoot>(p).unwrap().0, "no_root");
     assert_eq!(sim_mkt.world().get::<Cultivation>(p).unwrap().stage, 8);
-    sim_mkt.dev_sandbox_action("shatter_dantian", "").unwrap();
-    sim_mkt.dev_sandbox_action("heal_dantian", "").unwrap();
-    sim_mkt.dev_sandbox_action("spawn_bazaar", "").unwrap();
 }
 
 #[test]
@@ -361,7 +466,11 @@ fn v0_5_20_phase2_exponential_realms_weiya_trumps_aura_and_persona_growth() {
     }
 
     // Verify all 4 live Trump Card items exist & resolve correctly.
-    sim.dev_sandbox_action("spawn_weiya_test", "").unwrap();
+    for id in ["god_slaying_array_plate", "lifespan_blood_curse_talisman", "heavenfall_star_iron"] {
+        let _ = give(&mut sim, id);
+    }
+    let (imm, _) = give(&mut sim, "rusted_jian");
+    sim.world_mut().get_mut::<ItemInstance>(imm).unwrap().grade = "immortal".to_string();
     let inv = sim.world().get::<Inventory>(p).unwrap().items.clone();
     let mut found_immortal = false;
     let mut found_plate = false;
@@ -660,7 +769,7 @@ fn v0_5_20_phase4_six_zero_qi_arts_lv100_skills_monk_beggar_evil_trial_and_mythi
     assert_eq!(ZERO_QI_MARTIAL_ARTS.len(), 6);
     assert!(ZERO_QI_MARTIAL_ARTS.contains(&"star_plucking_suplex"));
     assert!(ZERO_QI_MARTIAL_ARTS.contains(&"indestructible_vajra_bell"));
-    assert!(sim.dev_sandbox_action("set_rootless_peak", "").unwrap().contains("6 Zero-Qi"));
+    test_set_rootless_peak(&mut sim);
     let techs = sim.world().get::<Techniques>(p).unwrap().0.clone();
     assert!(techs.contains(&"star_plucking_suplex".to_string()));
     let bell_slot = techs.iter().position(|t| t == "indestructible_vajra_bell").unwrap() as u8;
@@ -693,14 +802,47 @@ fn v0_5_20_phase4_six_zero_qi_arts_lv100_skills_monk_beggar_evil_trial_and_mythi
     assert!(sim.world().get::<LearnedSkills>(p).unwrap().saint_milestones.contains(&SkillId::Weightlifting));
     assert!(sim_core::items::effective_capacity(sim.world(), p) > base_cap + 60.0);
 
-    // Test Guqin play & shrine/stone-lock sandbox setup.
-    assert!(sim.dev_sandbox_action("demo_skills_100", "").unwrap().contains("Dao Saint"));
+    // Test Guqin play with jade_guqin_zither item.
+    let _ = give(&mut sim, "jade_guqin_zither");
     let guqin_msg = sim.play_guqin_melody().unwrap();
     assert!(guqin_msg.contains("Guqin"));
 
     // 3. Ethos-Specific Sect Trials: Orthodox Evil-Heart Concealment, Monastic Precepts & Mad Asura, Beggars' Eavesdropping.
-    let trial_spawn = sim.dev_sandbox_action("spawn_sect_trials", "").unwrap();
-    assert!(trial_spawn.contains("4/4"));
+    {
+        let mut pol = sim.world_mut().resource_mut::<SectPoliticsState>();
+        pol.enrolled_faction = None;
+        pol.enrolled_name = "Unaligned".to_string();
+        pol.expelled_from.clear();
+    }
+    if let Some(mut c) = sim.world_mut().get_mut::<Cultivation>(p) {
+        c.karma = -30;
+        c.heart_demon = c.heart_demon.max(50);
+    }
+    sim_core::weiya::set_aura_stance(sim.world_mut(), p, sim_core::components::AuraStance::Concealed);
+    sim.world_mut().resource_mut::<sim_core::tianji_scrolls::TianjiState>().mask_active = true;
+    if let Some(mut ls) = sim.world_mut().get_mut::<LearnedSkills>(p) {
+        ls.core.insert(SkillId::HeartCalm, SkillProgress { level: 8, xp: 0, hinted: true });
+        ls.core.insert(SkillId::BreathStealth, SkillProgress { level: 8, xp: 0, hinted: true });
+    }
+    if let Some(mut w) = sim.world_mut().get_mut::<Wallet>(p) {
+        w.receive_copper_value(100);
+    }
+    let trial_spots = test_free_nearby_tiles(&sim, ppos, 4);
+    for ((nid, fac), &pos) in [
+        ("sect_elder", "azure_cloud_sect"),
+        ("bandit_chief", "black_wind_bandits"),
+        ("monastic_abbot", "golden_bell_monastery"),
+        ("vagrant_beggar_elder", "beggars_sect"),
+    ]
+    .iter()
+    .zip(trial_spots.iter())
+    {
+        let ent = sim.spawn_creature(nid, pos, false).unwrap();
+        sim.world_mut()
+            .entity_mut(ent)
+            .remove::<sim_core::components::HostileAi>()
+            .insert((NeutralAi, Faction((*fac).to_string())));
+    }
     // Standard Orthodox trial rejects dark karma (-30).
     assert!(sim.attempt_sect_entrance_trial("azure_cloud_sect", SectPeak::SwordPeak, false).is_err());
     // Prepared infiltrator (Concealed + Mask + HeartCalm 8 + BreathStealth 8) succeeds at ConcealEvilHeart!
@@ -777,8 +919,9 @@ fn v0_5_20_phase4_six_zero_qi_arts_lv100_skills_monk_beggar_evil_trial_and_mythi
     assert!(grand_sect.is_some(), "Mythic continent sects must claim multiple overworld tiles");
     assert!(sites.iter().any(|s| s.danger >= 9), "Worldgen must seed 9★ Forbidden Grounds");
 
-    // Verify sandbox Mythic generator and deterministic save/load.
-    assert!(sim.dev_sandbox_action("generate_mythic_atlas", "").unwrap().contains("420x260"));
+    // Verify Mythic generator and deterministic save/load.
+    test_generate_mythic_atlas(&mut sim);
+    assert_eq!((sim.world_state().grid.width(), sim.world_state().grid.height()), (420, 260));
     let _ = sim.world().get::<Cultivation>(p).unwrap();
     let saved = sim.save().to_json();
     let mut loaded = Simulation::load(reg, &sim_core::SaveGame::from_json(&saved).unwrap()).unwrap();
@@ -797,8 +940,16 @@ fn multi_tile_capital_overworld_and_walled_metropolis_interior() {
     sim.advance_until_input();
 
     // 1. Warp beside the 3x3 Mythic Imperial Capital on the walkable Overworld map.
-    let msg = sim.dev_sandbox_action("warp_capital_overworld", "").unwrap();
-    assert!(msg.contains("3×3") || msg.contains("3x3"), "unexpected msg: {msg}");
+    test_generate_mythic_atlas(&mut sim);
+    let (cap_cx, cap_cy) = {
+        let cap = sim.world_state().sites.iter().find(|s| s.kind == SiteKind::ImperialCapital).unwrap();
+        (cap.x, cap.y)
+    };
+    let _ = sim.enter_overworld();
+    sim.world_mut().resource_mut::<sim_core::world_sim::WorldState>().overworld_pos = Some((cap_cx, cap_cy + 2));
+    let p_cap = sim.player().unwrap();
+    *sim.world_mut().get_mut::<GridPos>(p_cap).unwrap() = GridPos::new(cap_cx, cap_cy + 2);
+    sim.refresh_vision();
     assert!(sim.in_overworld_map());
 
     let (cap_id, cap_x, cap_y, cap_cells, sect_cells) = {
@@ -843,7 +994,8 @@ fn multi_tile_capital_overworld_and_walled_metropolis_interior() {
     assert!(sect_sprites.contains("ow_sect_gate") && sect_sprites.len() >= 2, "sect sprites: {sect_sprites:?}");
 
     // 2. Enter Jade Imperial Capital and verify the monumental 144x96 walled metropolis.
-    let enter_msg = sim.dev_sandbox_action("warp_capital_interior", "").unwrap();
+    sim.world_mut().resource_mut::<sim_core::mortal_empire::MortalEmpireState>().city_gate_cleared = true;
+    let enter_msg = sim.travel_to_site(cap_id).unwrap();
     assert!(enter_msg.contains("Capital") || enter_msg.contains("Jade"), "unexpected msg: {enter_msg}");
     assert!(!sim.in_overworld_map());
     let map = sim.tile_map();
@@ -894,7 +1046,7 @@ fn capital_gate_toll_reputation_and_multi_peak_sect_scaling() {
     let reg = content();
     let mut sim = Simulation::new(reg.clone(), WorldConfig { seed: 5252, ..Default::default() }).unwrap();
     sim.advance_until_input();
-    let _ = sim.dev_sandbox_action("generate_mythic_atlas", "").unwrap();
+    test_generate_mythic_atlas(&mut sim);
     let _ = sim.enter_overworld().unwrap();
 
     // Non-gate tile entry onto a 3x3 Imperial Capital must be blocked!

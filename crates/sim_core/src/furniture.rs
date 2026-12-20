@@ -35,6 +35,11 @@ pub enum FurnitureAction {
     StealOrSmash,
     TrainStoneLock,
     PrayAtAltar,
+    TouchHeartMirror,
+    ChannelSpiritPillar,
+    CleanseAndRingBell,
+    KneelIncenseBrazier,
+    SweepStepDebris,
 }
 
 fn mat_ramp_tag(reg: &ContentRegistry, mat_id: &str) -> Vec<String> {
@@ -1378,6 +1383,13 @@ impl Simulation {
                     );
                 }
                 format!("Blue incense curls above the {} — serene clarity fills your mind (+Shrine Faith, +120 Inspiration, +40% XP buff!).", def.name)
+            }
+            FurnitureAction::TouchHeartMirror
+            | FurnitureAction::ChannelSpiritPillar
+            | FurnitureAction::CleanseAndRingBell
+            | FurnitureAction::KneelIncenseBrazier
+            | FurnitureAction::SweepStepDebris => {
+                crate::sect_trials::handle_trial_furniture(self, player, fe, &def.id, act)?
             }
             FurnitureAction::ExitBasement => unreachable!("handled above"),
         };

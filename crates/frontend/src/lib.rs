@@ -264,7 +264,36 @@ mod tests {
     #[test]
     fn phase5_trade_dialogue_and_hub_studios_json_roundtrip() {
         let mut fe = Frontend::load(&mods_dir(), 52020, None, false, false, false).unwrap();
-        fe.game.sim.dev_sandbox_action("demo_trade_stall", "").unwrap();
+        let p = fe.game.sim.player().unwrap();
+        let ppos = fe.game.sim.player_pos().unwrap();
+        if let Some(mut w) = fe.game.sim.world_mut().get_mut::<sim_core::components::Wallet>(p) {
+            w.copper = w.copper.max(350);
+        }
+        for item_id in ["blood_ginseng", "blood_ginseng", "spirit_iron_ore", "lingzhi", "meat_bun"] {
+            if let Ok(e) = fe.game.sim.spawn_item(item_id, ppos) {
+                fe.game.sim.world_mut().entity_mut(e).remove::<sim_core::GridPos>();
+                fe.game.sim.world_mut().get_mut::<sim_core::components::Inventory>(p).unwrap().items.push(e);
+            }
+        }
+        let herb_pos = [
+            sim_core::GridPos::new(ppos.x + 1, ppos.y),
+            sim_core::GridPos::new(ppos.x - 1, ppos.y),
+            sim_core::GridPos::new(ppos.x, ppos.y + 1),
+            sim_core::GridPos::new(ppos.x, ppos.y - 1),
+        ]
+        .into_iter()
+        .find(|&gp| fe.game.sim.tile_map().is_walkable(gp))
+        .unwrap_or(ppos);
+        let herb = fe.game.sim.spawn_creature("herbalist", herb_pos, false).unwrap();
+        if let Some(mut w) = fe.game.sim.world_mut().get_mut::<sim_core::components::Wallet>(herb) {
+            w.copper = w.copper.max(400);
+        }
+        for item_id in ["minor_healing_pill", "qi_gathering_pill", "blood_ginseng"] {
+            if let Ok(it) = fe.game.sim.spawn_item(item_id, herb_pos) {
+                fe.game.sim.world_mut().entity_mut(it).remove::<sim_core::GridPos>();
+                fe.game.sim.world_mut().get_mut::<sim_core::components::Inventory>(herb).unwrap().items.push(it);
+            }
+        }
         let trade_v: serde_json::Value = serde_json::from_str(&fe.trade_studio_json(0)).unwrap();
         assert_eq!(trade_v["ok"], true);
         assert_eq!(trade_v["has_vendor"], true);

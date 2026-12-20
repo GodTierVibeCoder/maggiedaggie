@@ -39,7 +39,6 @@ From the **Title Screen** (`仙 路 · XIANLU`) you can:
 | Mod Validation Report | `[` | Title Screen or `Esc` System Menu |
 | Save / Load / New World | `F2` / `F3` / `F5` | `[Save (F2)]` / `Esc` System Menu |
 | Zoom Camera | `-` / `+` | Mouse wheel |
-| Dev & Playtest Sandbox | `F12` | Collapsible QA drawer (PC & optional Mobile toggle) |
 
 ## Launch Options
 

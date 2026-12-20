@@ -816,21 +816,4 @@ impl XianluSim {
     fn hub_studio_action(&mut self, hub_id: GString, tab_id: GString, cmd: GString) -> GString {
         self.hub_studio_action_impl(hub_id, tab_id, cmd)
     }
-
-    #[func]
-    fn dev_sandbox_action(&mut self, cmd: GString, arg: GString) -> GString {
-        let Some(fe) = self.fe.as_mut() else {
-            return GString::from(r#"{"ok":false,"message":"No active session."}"#);
-        };
-        let (ok, message) = match fe.game.sim.dev_sandbox_action(&cmd.to_string(), &arg.to_string()) {
-            Ok(msg) => {
-                fe.game.revision += 1;
-                fe.ui.revision += 1;
-                (true, msg)
-            }
-            Err(err) => (false, err),
-        };
-        let json = serde_json::json!({ "ok": ok, "message": message }).to_string();
-        GString::from(json.as_str())
-    }
 }

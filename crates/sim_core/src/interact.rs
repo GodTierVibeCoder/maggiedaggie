@@ -988,6 +988,7 @@ impl crate::sim::Simulation {
         let is_warden = dname == "Vermilion Gate Warden" || dname == "Forbidden Palace Warden";
         let is_vendor = matches!(kind, "merchant" | "herbalist" | "blacksmith" | "shadow_broker");
         let is_broker = kind == "shadow_broker";
+        let npc_sid = world.get::<StableId>(npc).map_or(0, |s| s.0);
         let is_elder = matches!(kind, "sect_elder" | "village_elder" | "sect_disciple")
             || dname.contains("Monk")
             || dname.contains("Elder");
@@ -1020,11 +1021,21 @@ impl crate::sim::Simulation {
                 tag: "Auction".into(),
             });
         }
-        if is_elder {
+        if is_elder
+            || world
+                .resource::<crate::sect_politics::SectPoliticsState>()
+                .examiner_factions
+                .contains_key(&npc_sid)
+        {
             out.push(DialogueTopicEntry {
                 id: "sect_ethos".into(),
                 label: "Ask about Sect Trials & Doctrine".into(),
                 tag: "Sect".into(),
+            });
+            out.push(DialogueTopicEntry {
+                id: "trial_rules".into(),
+                label: "Ask about Entrance Trial Stages & Rules".into(),
+                tag: "Trial".into(),
             });
         }
         if is_beggar {
@@ -1199,6 +1210,46 @@ impl crate::sim::Simulation {
                 "How do the sects test outsiders seeking initiation?".to_string(),
                 "\"Orthodox Azure Cloud tests the Dao-Heart before the Jasper Mirror across 3 Gates. Black Wind throws applicants into a blood-pit. Golden Bell Monastery binds Ring-Scar Precepts, while Beggars' Sect tries your humor with a Broken Bowl.\"".to_string(),
             ),
+            "trial_rules" => {
+                let fac = self
+                    .world()
+                    .resource::<crate::sect_politics::SectPoliticsState>()
+                    .examiner_factions
+                    .get(&npc_sid)
+                    .cloned()
+                    .unwrap_or_else(|| "azure_cloud_sect".to_string());
+                let trad = crate::sect_trials::tradition_for_faction(self.world(), &fac);
+                let (karma, demon) = self
+                    .world()
+                    .get::<Cultivation>(player)
+                    .map_or((0, 0), |c| (c.karma, c.heart_demon));
+                let warn = if trad == crate::sect_trials::SectTrialTradition::Orthodox && (karma < -15 || demon >= 45) {
+                    format!(" WARNING: Your dark Dao-heart (Karma {karma}, Heart Demon {demon}) will trip the Mirror — choose 'Begin (Conceal Evil Heart)'!")
+                } else {
+                    String::new()
+                };
+                let body = match trad {
+                    crate::sect_trials::SectTrialTradition::Orthodox => {
+                        "\"Stage 1: Jasper Heart-Mirror. Stage 2: Five-Phase Resonance Pillar (Qi or Ti Xiu force!). Stage 3: Non-lethal 1v1 spar against a Senior Disciple. Excel at both Pillar & Spar for direct Inner Disciple rank!\""
+                    }
+                    crate::sect_trials::SectTrialTradition::Demonic => {
+                        "\"Enter the sunken Blood-Pit and down both Initiates, decide the rival's fate, and bring me the Blood-Pit Iron Tally. Knockdowns haul you out at 1 HP — heal and re-enter!\""
+                    }
+                    crate::sect_trials::SectTrialTradition::Monastic => {
+                        "\"Cleanse at the Lotus Basin & strike the Bronze Bell, clear the wooden-staff Arhat spar, then kneel through 3 unbroken Nine-Incense vows beside the brazier.\""
+                    }
+                    crate::sect_trials::SectTrialTradition::Beggars => {
+                        "\"Carry the Cracked Bowl and beg from 2 passersby, eavesdrop on one crowd secret, then trade blows in a 1v1 Three-Stick street bout!\""
+                    }
+                    crate::sect_trials::SectTrialTradition::SweeperChores => {
+                        "\"Pay 35c tribute and sweep 3 courtyard step debris piles spotless.\""
+                    }
+                };
+                (
+                    "What exactly are the stages of your Entrance Trial?".to_string(),
+                    format!("{body}{warn}"),
+                )
+            }
             "buy_gossip" => {
                 let paid = self
                     .world_mut()

@@ -113,6 +113,28 @@ impl Simulation {
         sim.populate_floor(&biome, &layout, 0, floors)?;
         crate::commerce::restock_settlement_merchants(sim.world_mut());
         crate::scenarios::apply_scenario_setup(&mut sim, config.character.as_ref());
+        let is_tutorial_char = config
+            .character
+            .as_ref()
+            .and_then(|s| s.tutorial_chapter)
+            .is_some_and(|c| (1..=12).contains(&c));
+        if !is_tutorial_char {
+            match biome.id.as_str() {
+                "azure_cloud_sect" => {
+                    crate::sect_trials::ensure_sect_trial_courtyard(&mut sim, "azure_cloud_sect", "Azure Cloud Sect");
+                }
+                "black_wind_stronghold" => {
+                    crate::sect_trials::ensure_sect_trial_courtyard(&mut sim, "black_wind_bandits", "Black Wind Stronghold");
+                }
+                "market_town" => {
+                    crate::sect_trials::ensure_town_sect_recruiter(&mut sim, true);
+                }
+                "river_village" => {
+                    crate::sect_trials::ensure_town_sect_recruiter(&mut sim, false);
+                }
+                _ => {}
+            }
+        }
         if let Some(spec) = &config.character {
             sim.apply_custom_family(spec);
             if let Some(ch) = spec.tutorial_chapter.filter(|c| (1..=12).contains(c)) {

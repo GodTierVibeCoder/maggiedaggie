@@ -371,6 +371,15 @@ pub enum ReplayCommand {
         peak: crate::sect_politics::SectPeak,
         style: crate::sect_politics::SectTrialStyle,
     },
+    SectTrialDialogAct {
+        npc_sid: u64,
+        act: String,
+        arg: String,
+    },
+    SectTrialRivalFate {
+        rival_sid: u64,
+        ruthless: bool,
+    },
     PlayGuqin,
     PickpocketNpc(u64),
     BegForAlms,
@@ -1454,6 +1463,12 @@ impl Simulation {
                 }
                 ReplayCommand::SectEntranceTrialStyled { faction, peak, style } => {
                     let _ = sim.attempt_sect_entrance_trial_styled_inner(faction, *peak, *style, false);
+                }
+                ReplayCommand::SectTrialDialogAct { npc_sid, act, arg } => {
+                    let _ = sim.sect_trial_dialog_act_inner(*npc_sid, act, arg, false);
+                }
+                ReplayCommand::SectTrialRivalFate { rival_sid, ruthless } => {
+                    let _ = crate::sect_trials::handle_downed_rival_fate(&mut sim, *rival_sid, *ruthless, false);
                 }
                 ReplayCommand::PlayGuqin => {
                     let _ = sim.play_guqin_melody_inner(false);

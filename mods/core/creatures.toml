@@ -991,3 +991,26 @@ realm = "qi_condensation"
 method = "rustic_breathing"
 inventory = [{ item = "minor_healing_pill" }, { item = "meridian_mending_pill", chance = 60 }]
 insight = 10
+
+[[creature]]
+id = "sect_recruiter"
+name = "Sect Gate Envoy"
+sprite = "sect_disciple"
+description = "A crisp-robed envoy carrying jade invitation writs for aspiring cultivators seeking a mountain gate trial."
+glyph = "R"
+palette_index = 30
+max_hp = 54
+speed = 108
+damage = [4, 8]
+accuracy = 86
+sight_radius = 10
+faction = "azure_cloud_sect"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [22, 62]
+carry_capacity = 45.0
+realm = "foundation_establishment"
+method = "azure_cloud_sutra"
+inventory = [{ item = "blank_jade_slip" }]
+insight = 12

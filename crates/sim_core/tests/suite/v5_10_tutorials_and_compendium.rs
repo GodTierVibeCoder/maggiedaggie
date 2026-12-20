@@ -3,7 +3,8 @@
 
 use sim_core::ascension_paths::AscensionPathAction;
 use sim_core::components::{
-    DisplayName, HarvestableNode, Health, Inventory, ItemKind, PlacedFurniture, StableId,
+    CreatureKind, Cultivation, Dead, DirectPlayerControl, DisplayName, HarvestableNode, Health,
+    Inventory, ItemKind, PlacedFurniture, StableId,
 };
 use sim_core::crafts::sorted_recipes;
 use sim_core::dongfu::{FengShuiGrade, evaluate_feng_shui};
@@ -454,20 +455,54 @@ fn phase6_advanced_masterclasses_ch7_to_ch12_zero_reward_and_profession_landmark
     assert!(ch8.tutorial_state().completed);
     assert_eq!(ch8.wallet(p8).unwrap().low_stones, stones8, "Ch.8 must be zero-reward");
 
-    // Ch. 9: Talk Proctor -> Sect Trial -> Sect Hub -> Deploy Formation Flag (zero reward!).
+    // Ch. 9: 5-step Playable Sect Trial Flow (Talk/Start -> Clear Courtyard Stages -> Turn In -> Sect Hub -> Formation Flag).
     let mut ch9 = academy_sim(9, true);
     let p9 = ch9.player().unwrap();
     let stones9 = ch9.wallet(p9).unwrap().low_stones;
     let monk_p = find_entity_by_name(&mut ch9, "Preceptor Abbot");
+    let monk_sid = ch9.world().get::<StableId>(monk_p).unwrap().0;
     let mpos = *ch9.world().get::<GridPos>(monk_p).unwrap();
     teleport_adjacent_to(&mut ch9, mpos);
-    ch9.submit(Action::Talk(monk_p));
-    ch9.advance();
+    ch9.sect_trial_dialog_act(monk_sid, "trial_start", "").unwrap();
+    sim_core::tutorial::tick_tutorial(ch9.world_mut());
     assert_eq!(ch9.tutorial_ui_snapshot().step_index, 1);
-    sim_core::tutorial::mark_milestone(ch9.world_mut(), sim_core::tutorial::MS_SECT_TRIAL);
+    // Clear Monastic physical stages: Lotus Basin -> Arhat Spar -> 3 Incense Vows.
+    let basin_sid = ch9
+        .world_mut()
+        .query::<(&StableId, &PlacedFurniture)>()
+        .iter(ch9.world())
+        .find(|(_, pf)| pf.def_id == "lotus_ablution_basin")
+        .unwrap()
+        .0
+        .0;
+    let basin_pos = *ch9.world().iter_entities().find(|e| e.get::<StableId>().is_some_and(|s| s.0 == basin_sid)).unwrap().get::<GridPos>().unwrap();
+    teleport_adjacent_to(&mut ch9, basin_pos);
+    ch9.furniture_action(basin_sid, FurnitureAction::CleanseAndRingBell).unwrap();
+    let arhat = find_entity_by_name(&mut ch9, "Arhat Trial Monk");
+    ch9.world_mut().get_mut::<Health>(arhat).unwrap().current = 1;
+    assert!(sim_core::sect_trials::try_resolve_sect_trial_combat(ch9.world_mut(), arhat, Some(p9)));
+    assert_eq!(ch9.sect_politics().active_trial.as_ref().unwrap().stage, 2);
+    let brazier_sid = ch9
+        .world_mut()
+        .query::<(&StableId, &PlacedFurniture)>()
+        .iter(ch9.world())
+        .find(|(_, pf)| pf.def_id == "ordination_incense_brazier")
+        .unwrap()
+        .0
+        .0;
+    let br_pos = *ch9.world().iter_entities().find(|e| e.get::<StableId>().is_some_and(|s| s.0 == brazier_sid)).unwrap().get::<GridPos>().unwrap();
+    teleport_adjacent_to(&mut ch9, br_pos);
+    for _ in 0..3 {
+        ch9.furniture_action(brazier_sid, FurnitureAction::KneelIncenseBrazier).unwrap();
+    }
+    sim_core::tutorial::tick_tutorial(ch9.world_mut());
     assert_eq!(ch9.tutorial_ui_snapshot().step_index, 2);
-    ch9.tutorial_ui_milestone("sect_panel");
+    teleport_adjacent_to(&mut ch9, mpos);
+    ch9.sect_trial_dialog_act(monk_sid, "trial_turn_in", "").unwrap();
+    sim_core::tutorial::tick_tutorial(ch9.world_mut());
     assert_eq!(ch9.tutorial_ui_snapshot().step_index, 3);
+    ch9.tutorial_ui_milestone("sect_panel");
+    assert_eq!(ch9.tutorial_ui_snapshot().step_index, 4);
     sim_core::crafts::deploy_formation(ch9.world_mut(), p9, "spirit_gathering_array").unwrap();
     sim_core::tutorial::tick_tutorial(ch9.world_mut());
     assert!(ch9.tutorial_state().completed);
@@ -528,4 +563,215 @@ fn phase6_advanced_masterclasses_ch7_to_ch12_zero_reward_and_profession_landmark
     ch12.tutorial_ui_milestone("clan_panel");
     assert!(ch12.tutorial_state().completed);
     assert_eq!(ch12.wallet(p12).unwrap().low_stones, stones12, "Ch.12 must be zero-reward");
+}
+
+#[test]
+fn all_12_tutorial_chapters_keep_npcs_stationary() {
+    for ch in 1..=12u8 {
+        let mut sim = academy_sim(ch, true);
+        let initial_positions: std::collections::BTreeMap<u64, GridPos> = sim
+            .world()
+            .iter_entities()
+            .filter(|e| {
+                e.get::<DirectPlayerControl>().is_none()
+                    && e.get::<CreatureKind>().is_some()
+                    && e.get::<Dead>().is_none()
+            })
+            .filter_map(|e| Some((e.get::<StableId>()?.0, *e.get::<GridPos>()?)))
+            .collect();
+        for _ in 0..30 {
+            sim.submit(Action::Wait);
+            let _ = sim.advance_until_input();
+        }
+        for (sid, start_pos) in &initial_positions {
+            if let Some(now_pos) = sim
+                .world()
+                .iter_entities()
+                .find(|e| e.get::<StableId>().is_some_and(|s| s.0 == *sid))
+                .and_then(|e| e.get::<GridPos>().copied())
+            {
+                assert_eq!(
+                    now_pos, *start_pos,
+                    "Tutorial Ch.{ch}: NPC sid={sid} moved from {start_pos:?} to {now_pos:?}!"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn playable_sect_entrance_trials_all_5_traditions_writ_custom_and_replay() {
+    use sim_core::components::{AuraStance, SpiritRoot};
+    use sim_core::sect::SectRank;
+    use sim_core::sect_politics::SectPoliticsState;
+    use sim_core::world_history::{CustomSectFatePolicy, CustomSectSpec, CustomSectTradition};
+
+    let helper_furn = |sim: &mut Simulation, def_id: &str| -> (u64, GridPos) {
+        let e = sim
+            .world()
+            .iter_entities()
+            .find(|e| e.get::<PlacedFurniture>().is_some_and(|pf| pf.def_id == def_id))
+            .unwrap_or_else(|| panic!("missing trial furniture {def_id}"));
+        (e.get::<StableId>().unwrap().0, *e.get::<GridPos>().unwrap())
+    };
+    let helper_npc = |sim: &mut Simulation, substr: &str| -> (sim_core::Entity, u64, GridPos) {
+        let e = sim
+            .world()
+            .iter_entities()
+            .find(|e| e.get::<DisplayName>().is_some_and(|d| d.0.contains(substr)) && e.get::<Dead>().is_none())
+            .unwrap_or_else(|| panic!("missing NPC {substr}"));
+        (e.id(), e.get::<StableId>().unwrap().0, *e.get::<GridPos>().unwrap())
+    };
+
+    // 1. Orthodox 3-Gate (Evil-Heart Concealment + Prodigy Pillar + Fast Spar -> Direct Inner Disciple) + Replay/Save!
+    let mut s_orth = academy_sim(9, true);
+    let p = s_orth.player().unwrap();
+    if let Some(mut c) = s_orth.world_mut().get_mut::<Cultivation>(p) {
+        c.karma = -25;
+        c.heart_demon = 50;
+    }
+    if let Some(mut sr) = s_orth.world_mut().get_mut::<SpiritRoot>(p) {
+        sr.0 = "no_root".to_string(); // Ti Xiu pillar-crack prodigy!
+    }
+    sim_core::weiya::set_aura_stance(s_orth.world_mut(), p, AuraStance::Concealed);
+    s_orth.world_mut().resource_mut::<sim_core::tianji_scrolls::TianjiState>().mask_active = true;
+    if let Some(mut ls) = s_orth.world_mut().get_mut::<sim_core::skills::LearnedSkills>(p) {
+        ls.core.insert(sim_core::skills::SkillId::HeartCalm, sim_core::skills::SkillProgress { level: 10, xp: 0, hinted: true });
+        ls.core.insert(sim_core::skills::SkillId::BreathStealth, sim_core::skills::SkillProgress { level: 10, xp: 0, hinted: true });
+    }
+    let (_, ex_sid, ex_pos) = helper_npc(&mut s_orth, "Proctor Xuan");
+    teleport_adjacent_to(&mut s_orth, ex_pos);
+    s_orth.sect_trial_dialog_act(ex_sid, "trial_cycle_peak", "").unwrap();
+    s_orth.sect_trial_dialog_act(ex_sid, "trial_start_conceal", "").unwrap();
+    let (m_sid, m_pos) = helper_furn(&mut s_orth, "jasper_heart_mirror");
+    teleport_adjacent_to(&mut s_orth, m_pos);
+    s_orth.furniture_action(m_sid, FurnitureAction::TouchHeartMirror).unwrap();
+    let (p_sid, p_pos) = helper_furn(&mut s_orth, "elemental_spirit_pillar");
+    teleport_adjacent_to(&mut s_orth, p_pos);
+    s_orth.furniture_action(p_sid, FurnitureAction::ChannelSpiritPillar).unwrap();
+    assert!(s_orth.sect_politics().active_trial.as_ref().unwrap().prodigy_pillar);
+    // Mid-trial save round-trip preserves exact state hash.
+    let mid_json = s_orth.save().to_json();
+    let mut mid_loaded = Simulation::load(content(), &SaveGame::from_json(&mid_json).unwrap()).unwrap();
+    assert_eq!(mid_loaded.state_hash(), s_orth.state_hash());
+    let (disc_e, _, _) = helper_npc(&mut s_orth, "Senior Trial Disciple");
+    s_orth.world_mut().get_mut::<Health>(disc_e).unwrap().current = 1;
+    assert!(sim_core::sect_trials::try_resolve_sect_trial_combat(s_orth.world_mut(), disc_e, Some(p)));
+    teleport_adjacent_to(&mut s_orth, ex_pos);
+    let turn_in_msg = s_orth.sect_trial_dialog_act(ex_sid, "trial_turn_in", "").unwrap();
+    assert!(turn_in_msg.contains("Inner Disciple"), "Prodigy must earn Inner Disciple: {turn_in_msg}");
+    assert_eq!(s_orth.sect_politics().rank, SectRank::InnerDisciple);
+    assert!(s_orth.sect_politics().infiltrated_evil_heart);
+
+    // 2. Demonic 2-rival Blood-Pit + 1 HP knockout toss-out & retry + tally pickup + ruthless finish.
+    let mut s_dem = academy_sim(9, true);
+    let pd = s_dem.player().unwrap();
+    let (_, ov_sid, ov_pos) = helper_npc(&mut s_dem, "Overseer Xue");
+    teleport_adjacent_to(&mut s_dem, ov_pos);
+    s_dem.sect_trial_dialog_act(ov_sid, "trial_start", "").unwrap();
+    // Simulate 1 HP knockout haul-out & recovery retry.
+    s_dem.world_mut().get_mut::<Health>(pd).unwrap().current = 1;
+    assert!(sim_core::sect_trials::try_resolve_sect_trial_combat(s_dem.world_mut(), pd, None));
+    assert!(s_dem.sect_politics().active_trial.as_ref().unwrap().bout_awaiting_retry);
+    s_dem.world_mut().get_mut::<Health>(pd).unwrap().current = s_dem.world().get::<Health>(pd).unwrap().max;
+    s_dem.sect_trial_dialog_act(ov_sid, "trial_retry_bout", "").unwrap();
+    let (r1, _, _) = helper_npc(&mut s_dem, "Blood-Pit Initiate #1");
+    let (r2, r2_sid, _) = helper_npc(&mut s_dem, "Blood-Pit Initiate #2");
+    s_dem.world_mut().get_mut::<Health>(r1).unwrap().current = 1;
+    assert!(sim_core::sect_trials::try_resolve_sect_trial_combat(s_dem.world_mut(), r1, Some(pd)));
+    s_dem.world_mut().get_mut::<Health>(r2).unwrap().current = 1;
+    assert!(sim_core::sect_trials::try_resolve_sect_trial_combat(s_dem.world_mut(), r2, Some(pd)));
+    sim_core::sect_trials::handle_downed_rival_fate(&mut s_dem, r2_sid, true, true).unwrap();
+    sim_core::sect_trials::on_trial_item_picked_up(s_dem.world_mut(), "blood_pit_iron_tally");
+    let dem_msg = s_dem.sect_trial_dialog_act(ov_sid, "trial_turn_in", "").unwrap();
+    assert!(dem_msg.contains("Black Wind"));
+
+    // 3. Monastic Brazier step-away reset check.
+    let mut s_mon = academy_sim(9, true);
+    let pm = s_mon.player().unwrap();
+    let (_, ab_sid, ab_pos) = helper_npc(&mut s_mon, "Preceptor Abbot");
+    teleport_adjacent_to(&mut s_mon, ab_pos);
+    s_mon.sect_trial_dialog_act(ab_sid, "trial_start", "").unwrap();
+    let (b_sid, b_pos) = helper_furn(&mut s_mon, "lotus_ablution_basin");
+    teleport_adjacent_to(&mut s_mon, b_pos);
+    s_mon.furniture_action(b_sid, FurnitureAction::CleanseAndRingBell).unwrap();
+    if let Some(ref mut at) = s_mon.world_mut().resource_mut::<SectPoliticsState>().active_trial {
+        at.stage = 2;
+    }
+    let (br_sid, br_pos) = helper_furn(&mut s_mon, "ordination_incense_brazier");
+    teleport_adjacent_to(&mut s_mon, br_pos);
+    s_mon.furniture_action(br_sid, FurnitureAction::KneelIncenseBrazier).unwrap();
+    assert_eq!(s_mon.sect_politics().active_trial.as_ref().unwrap().sub_progress, 1);
+    *s_mon.world_mut().get_mut::<GridPos>(pm).unwrap() = GridPos::new(10, 14);
+    sim_core::sect_trials::tick_sect_trial(s_mon.world_mut());
+    assert_eq!(s_mon.sect_politics().active_trial.as_ref().unwrap().sub_progress, 0);
+
+    // 4. Beggars' Sect: 2 distinct NPC alms + eavesdrop + stick bout.
+    let mut s_beg = academy_sim(9, true);
+    let pb = s_beg.player().unwrap();
+    let (_, bg_sid, bg_pos) = helper_npc(&mut s_beg, "Elder Nine-Knot");
+    let (_, _, p1_pos) = helper_npc(&mut s_beg, "Market Passerby #1");
+    let (_, _, p2_pos) = helper_npc(&mut s_beg, "Market Passerby #2");
+    teleport_adjacent_to(&mut s_beg, bg_pos);
+    s_beg.sect_trial_dialog_act(bg_sid, "trial_start", "").unwrap();
+    teleport_adjacent_to(&mut s_beg, p1_pos);
+    s_beg.beg_for_alms().unwrap();
+    teleport_adjacent_to(&mut s_beg, p2_pos);
+    s_beg.beg_for_alms().unwrap();
+    assert_eq!(s_beg.sect_politics().active_trial.as_ref().unwrap().stage, 1);
+    s_beg.eavesdrop_crowd_secrets().unwrap();
+    assert_eq!(s_beg.sect_politics().active_trial.as_ref().unwrap().stage, 2);
+    let bg_e = s_beg.world().iter_entities().find(|e| e.get::<StableId>().is_some_and(|s| s.0 == bg_sid)).unwrap().id();
+    s_beg.world_mut().get_mut::<Health>(bg_e).unwrap().current = 1;
+    assert!(sim_core::sect_trials::try_resolve_sect_trial_combat(s_beg.world_mut(), bg_e, Some(pb)));
+    let bg_msg = s_beg.sect_trial_dialog_act(bg_sid, "trial_turn_in", "").unwrap();
+    assert!(bg_msg.contains("Nine-Knot") || bg_msg.contains("Beggars"));
+
+    // 5. 35c Sweeper Chores: sweep 3 gate-step debris tiles.
+    let mut s_sw = academy_sim(9, true);
+    let (_, sw_ex_sid, sw_ex_pos) = helper_npc(&mut s_sw, "Proctor Xuan");
+    teleport_adjacent_to(&mut s_sw, sw_ex_pos);
+    s_sw.sect_trial_dialog_act(sw_ex_sid, "trial_start_sweeper", "").unwrap();
+    for _ in 0..3 {
+        let (dsid, dpos) = helper_furn(&mut s_sw, "courtyard_step_debris");
+        teleport_adjacent_to(&mut s_sw, dpos);
+        s_sw.furniture_action(dsid, FurnitureAction::SweepStepDebris).unwrap();
+    }
+    assert!(s_sw.sect_politics().active_trial.as_ref().unwrap().ready_to_turn_in());
+    s_sw.sect_trial_dialog_act(sw_ex_sid, "trial_turn_in", "").unwrap();
+    assert_eq!(s_sw.sect_politics().rank, SectRank::Sweeper);
+
+    // 6. Town Recruiter Trial Invitation Writ + World Forge Custom Sect courtyard check.
+    let mut s_town = Simulation::new(
+        content(),
+        WorldConfig { seed: 9123, biome: Some("market_town".to_string()), ..Default::default() },
+    )
+    .unwrap();
+    s_town.advance_until_input();
+    let rec_sid = *s_town.sect_politics().recruiter_leads.keys().next().expect("Market Town must spawn a Sect Envoy Recruiter");
+    let writ_msg = s_town.sect_trial_dialog_act(rec_sid, "claim_trial_writ", "").unwrap();
+    assert!(writ_msg.contains("Invitation Writ"));
+    assert!(
+        s_town
+            .quest_log()
+            .quests
+            .iter()
+            .any(|q| q.stream == sim_core::quests::QuestStream::SectEntranceTrial)
+    );
+    let cs = sim_core::world_history::CustomSectEntry {
+        faction_id: "custom_monastery_lotus".to_string(),
+        spec: CustomSectSpec {
+            name: "Iron Lotus Abbey".to_string(),
+            tradition: CustomSectTradition::Monastic,
+            element: sim_core::content::Element::Metal,
+            emergence_year: 0,
+            fate_policy: CustomSectFatePolicy::ProtectedAnchor,
+        },
+        ..Default::default()
+    };
+    s_town.world_mut().resource_mut::<sim_core::world_sim::WorldState>().history.custom_sects.push(cs);
+    assert_eq!(
+        sim_core::sect_trials::tradition_for_faction(s_town.world(), "custom_monastery_lotus"),
+        sim_core::sect_trials::SectTrialTradition::Monastic
+    );
 }

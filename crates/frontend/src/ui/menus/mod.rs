@@ -192,6 +192,19 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 items.push(MenuItem::new("Bribe Palace Captain (120c)", MenuCommand::ImperialAct(I::ClearCapitalGate { inner_palace: true, choice: C::BribeWarden })));
             }
         }
+        if player.pos.chebyshev(tile) <= 1
+            && let Some((fsid, _fname, fpf)) = furniture_at(game, tile)
+        {
+            use sim_core::furniture::FurnitureAction as FA;
+            match fpf.def_id.as_str() {
+                "jasper_heart_mirror" => items.push(MenuItem::new("Touch Jasper Heart-Mirror Stele", MenuCommand::FurnitureAct(fsid, FA::TouchHeartMirror))),
+                "elemental_spirit_pillar" => items.push(MenuItem::new("Channel Five-Phase Resonance Pillar", MenuCommand::FurnitureAct(fsid, FA::ChannelSpiritPillar))),
+                "lotus_ablution_basin" => items.push(MenuItem::new("Cleanse at Lotus Basin & Ring Bell", MenuCommand::FurnitureAct(fsid, FA::CleanseAndRingBell))),
+                "ordination_incense_brazier" => items.push(MenuItem::new("Kneel at Nine-Incense Brazier", MenuCommand::FurnitureAct(fsid, FA::KneelIncenseBrazier))),
+                "courtyard_step_debris" => items.push(MenuItem::new("Sweep Gate-Step Leaves & Dust", MenuCommand::FurnitureAct(fsid, FA::SweepStepDebris))),
+                _ => {}
+            }
+        }
         let creature = views.iter().find(|v| v.pos == tile && v.is_creature && !v.dead && !v.is_player && v.visible);
         let corpse = views
             .iter()
@@ -203,6 +216,22 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             .any(|e| e.contains::<sim_core::components::PrisonDoor>() && e.get::<GridPos>() == Some(&tile));
         let adj = player.pos.chebyshev(tile) == 1;
         if let Some(c) = creature {
+            let downed_match = game
+                .sim
+                .sect_politics()
+                .active_trial
+                .as_ref()
+                .and_then(|t| t.downed_rival_sid)
+                == Some(c.id.0);
+            if downed_match {
+                items.push(MenuItem::new("Spare Downed Pit Rival", MenuCommand::SectTrialRivalFate(c.id.0, false)));
+                items.push(MenuItem::new(
+                    "Ruthlessly Finish / Humiliate Rival (-Karma, +Merit)",
+                    MenuCommand::SectTrialRivalFate(c.id.0, true),
+                ));
+            } else if c.hostile && sim_core::sect_trials::is_active_trial_combatant(game.sim.world(), c.entity) {
+                items.push(MenuItem::new("Yield Trial Bout", MenuCommand::YieldSectTrialBout));
+            }
             let is_captive = game.sim.world().get::<sim_core::components::CagedCaptive>(c.entity).is_some();
             if adj && game.sim.world().get::<sim_core::components::SentientPill>(c.entity).is_some() {
                 items.push(MenuItem::new("Snatch Sentient Elixir!", MenuCommand::SnatchSentientPill(c.entity)));
@@ -876,6 +905,16 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
                                 "Offer Incense & Pray (+Shrine Faith)",
                                 MenuCommand::FurnitureAct(sid, FA::PrayAtAltar),
                             ));
+                        } else if pf.def_id == "jasper_heart_mirror" {
+                            items.push(MenuItem::new("Touch Jasper Heart-Mirror Stele", MenuCommand::FurnitureAct(sid, FA::TouchHeartMirror)));
+                        } else if pf.def_id == "elemental_spirit_pillar" {
+                            items.push(MenuItem::new("Channel Five-Phase Resonance Pillar", MenuCommand::FurnitureAct(sid, FA::ChannelSpiritPillar)));
+                        } else if pf.def_id == "lotus_ablution_basin" {
+                            items.push(MenuItem::new("Cleanse at Lotus Basin & Ring Bell", MenuCommand::FurnitureAct(sid, FA::CleanseAndRingBell)));
+                        } else if pf.def_id == "ordination_incense_brazier" {
+                            items.push(MenuItem::new("Kneel at Nine-Incense Brazier", MenuCommand::FurnitureAct(sid, FA::KneelIncenseBrazier)));
+                        } else if pf.def_id == "courtyard_step_debris" {
+                            items.push(MenuItem::new("Sweep Gate-Step Leaves & Dust", MenuCommand::FurnitureAct(sid, FA::SweepStepDebris)));
                         }
                     }
                 }

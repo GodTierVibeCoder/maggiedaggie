@@ -160,14 +160,14 @@ const CH4_STEPS_MOBILE: [&str; 4] = [
 
 const CH5_STEPS: [&str; 4] = [
     "Probe or inspect Veiled Sword-Wanderer [17,9] (Right-click -> Status, then 'p').",
-    "Converse with Mentor Envoy Su, open Quests ('j'), or attempt a Gate Entrance Trial at Sect Hall ('F6').",
+    "Speak with Envoy Recruiter Su [13,9] to claim a Sect Trial Invitation Writ (or open Quests 'j').",
     "Step out onto the Continental Overworld map by pressing Tab.",
     "Open the Zoomable World Atlas ('Shift+M' or Atlas) to inspect provinces.",
 ];
 
 const CH5_STEPS_MOBILE: [&str; 4] = [
     "Walk near Veiled Sword-Wanderer [17,9], tap them -> Status, then tap 'Probe Aura'.",
-    "Tap 'Talk' beside Mentor Envoy Su, tap 'Quests', or visit '☰ Menus -> Sect' for Gate Entrance Trials.",
+    "Walk beside Envoy Recruiter Su [13,9], tap 'Talk' to claim a Sect Trial Writ (or tap 'Quests').",
     "Tap '☰ Menus -> Map' to step out onto the Continental Overworld map.",
     "Tap the top-right Mini-Map (or '☰ Menus -> Atlas') to inspect provinces.",
 ];
@@ -216,17 +216,19 @@ const CH8_STEPS_MOBILE: [&str; 4] = [
     "Walk to the East Spirit Garden with the D-Pad and use your Spirit-Herb Seed from 'Inv'.",
 ];
 
-const CH9_STEPS: [&str; 4] = [
-    "Right-click any of the 4 Faction Proctors (Orthodox, Black Wind, Golden Bell Monk, or Gaibang Beggar) -> Talk.",
-    "Attempt any playable Faction Entrance Trial (3-Gate Orthodox / Conceal Evil Heart, Blood-Pit, Precepts, or Broken-Bowl).",
-    "Open Sect Hub ('F6') to review Peak assignments, Merit Hall, Precepts, or Knot ranks.",
-    "Deploy a Formation Array Flag from Inventory ('i') onto the courtyard ground to guard the Mountain Gate.",
+const CH9_STEPS: [&str; 5] = [
+    "Right-click any of the 4 Gate Examiners (Proctor, Overseer, Abbot, or Nine-Knot) -> Talk & start an Entrance Trial (or 35c Sweeper Chores).",
+    "Complete your chosen trial's physical courtyard stages on the map (follow the gold objective pulse & Quests 'j').",
+    "Talk back to your Examiner and click '★ Report Trial Victory & Swear Gate Oath' for your Sect Induction Ceremony.",
+    "Open Sect Hub ('F6') to review your assigned Peak, rank, Merit Hall, Precepts, or Knot Pouch.",
+    "Deploy a Formation Array Flag from Keep-Open Inventory ('i') onto the courtyard ground to guard the Mountain Gate.",
 ];
 
-const CH9_STEPS_MOBILE: [&str; 4] = [
-    "Walk beside any of the 4 Faction Proctors with the D-Pad and tap 'Talk'.",
-    "Tap 'Sect Trials' on a Proctor (or 'Sect' hub) to attempt an Entrance Trial.",
-    "Tap 'Sect' in the studio bar to review Peak assignments, Merit Hall, Precepts, or Knot ranks.",
+const CH9_STEPS_MOBILE: [&str; 5] = [
+    "Walk beside any of the 4 Gate Examiners with the D-Pad, tap 'Talk', and start an Entrance Trial (or 35c Sweeper Chores).",
+    "Complete your chosen trial's physical courtyard stages on the map (follow the gold objective pulse & 'Quests').",
+    "Talk back to your Examiner and tap '★ Report Trial Victory & Swear Gate Oath' for your Induction Ceremony.",
+    "Tap 'Sect' in the studio bar to review your assigned Peak, rank, Merit Hall, Precepts, or Knot Pouch.",
     "Tap 'Inv' and use a Formation Array Flag to anchor a protective array at the gate.",
 ];
 
@@ -349,8 +351,8 @@ const CHAPTERS: [TutorialChapterInfo; 12] = [
         chapter: 9,
         title: "Ch. 9 — Playable Sect Trials, Multi-Peak Sects & Arrays",
         difficulty: "Masterclass · Zero-Reward",
-        summary: "Meet Orthodox, Demonic, Golden Bell Monastic, and Nine-Knot Beggar Proctors side by side, clear an ethos-specific Entrance Trial, inspect Sect Hub ('F6'), and anchor defensive Gate Arrays.",
-        live_example: "Four-Traditions Trial Plaza featuring all 4 distinct faction proctors & Mountain Gate array courtyard.",
+        summary: "Meet Orthodox, Demonic, Golden Bell Monastic, and Nine-Knot Beggar Examiners side by side beside their physical courtyard props, play through a full multi-step Entrance Trial quest, turn it in for Induction, and anchor Gate Arrays.",
+        live_example: "Four-Traditions Trial Plaza featuring all 4 badged Examiners, Heart-Mirror, Spirit Pillar, Blood-Pit Initiates, Lotus Basin, Incense Brazier & passersby.",
         can_continue_sandbox: false,
         steps: &CH9_STEPS,
     },
@@ -801,7 +803,9 @@ impl TutorialState {
             (7, Some(3)) => "Steam-Fog blocks True-Sight and ranged Sword-Qi locks across narrow corridors.",
             (8, Some(1)) => "Cart trades settle by NET difference — sell herbs to offset buy costs even with low copper!",
             (8, Some(2)) => "Lock ('🔒') keepsakes so batch sells & Auto-Bag never accidentally move or vend them.",
-            (9, Some(1)) => "Orthodox checks karma (you can try concealing evil heart!), Monastic tests precepts, Gaibang uses Broken-Bowl.",
+            (9, Some(0)) => "Talk to any badged Examiner to pick your Peak and launch a playable Entrance Trial (or 35c Sweeper Chores).",
+            (9, Some(1)) => "Follow the pulsing gold tile marker on the map — Orthodox uses Mirror/Pillar/Spar; Monks use Basin/Spar/Brazier; Beggars beg/eavesdrop/spar; Blood-Pit downs 2 initiates!",
+            (9, Some(2)) => "Report back to your Examiner to receive your starter robes & Split-Seal Induction Ceremony (prodigies earn direct Inner Disciple!).",
             (10, Some(1)) => "Custom Dao Arts scale with your comprehension & unlocked elemental affinity.",
             (10, Some(2)) => "Natal Fabao bonds directly to your soul — upgrade it alongside your realm breakthroughs.",
             (11, Some(1)) => "A Thousand-Faces Mask hides your wanted bounty & sectarian face during risky errands.",
@@ -1149,18 +1153,29 @@ pub fn tick_tutorial(world: &mut World) {
             }
         }
         9 => {
-            // Sequential: 0 Talk Proctor -> 1 Sect Trial -> 2 Sect Hub -> 3 Formation Flag
+            // Sequential: 0 Talk/Start Examiner -> 1 Clear Physical Stages -> 2 Turn In Induction -> 3 Sect Hub -> 4 Formation Flag
+            let (trial_active, trial_ready) = world
+                .get_resource::<crate::sect_politics::SectPoliticsState>()
+                .and_then(|p| p.active_trial.as_ref())
+                .map_or((false, false), |t| (true, t.ready_to_turn_in()));
+            if trial_active || (flags & MS_SECT_TRIAL) != 0 {
+                mark_step(world, 1 << 0);
+            }
             let mask = world.resource::<TutorialState>().completed_mask;
-            if (mask & 1) != 0 && (flags & MS_SECT_TRIAL) != 0 {
+            if (mask & 1) != 0 && (trial_ready || (flags & MS_SECT_TRIAL) != 0) {
                 mark_step(world, 1 << 1);
             }
             let mask = world.resource::<TutorialState>().completed_mask;
-            if (mask & (1 << 1)) != 0 && (flags & MS_SECT_PANEL) != 0 {
+            if (mask & (1 << 1)) != 0 && (flags & MS_SECT_TRIAL) != 0 {
                 mark_step(world, 1 << 2);
             }
             let mask = world.resource::<TutorialState>().completed_mask;
-            if (mask & (1 << 2)) != 0 && (flags & MS_FORMATION_OR_SIEGE) != 0 {
+            if (mask & (1 << 2)) != 0 && (flags & MS_SECT_PANEL) != 0 {
                 mark_step(world, 1 << 3);
+            }
+            let mask = world.resource::<TutorialState>().completed_mask;
+            if (mask & (1 << 3)) != 0 && (flags & MS_FORMATION_OR_SIEGE) != 0 {
+                mark_step(world, 1 << 4);
             }
         }
         10 => {
@@ -1347,10 +1362,16 @@ fn resolve_pulse_target(world: &mut World, ch: u8, step: Option<usize>) -> (Opti
         (8, Some(1)) => (Some((11, 9)), "Market Stall Counter".to_string(), String::new()),
         (8, Some(2)) => (None, String::new(), "inventory".to_string()),
         (8, Some(3)) => (Some((22, 8)), "Spirit Garden Plot".to_string(), "inventory".to_string()),
-        (9, Some(0)) => (Some((14, 7)), "Faction Proctors".to_string(), String::new()),
-        (9, Some(1)) => (None, String::new(), "sect".to_string()),
-        (9, Some(2)) => (None, String::new(), "sect".to_string()),
-        (9, Some(3)) => (Some((14, 13)), "Mountain Gate".to_string(), "inventory".to_string()),
+        (9, Some(0)) => (Some((8, 6)), "Faction Examiners".to_string(), String::new()),
+        (9, Some(1)) | (9, Some(2)) => {
+            if let Some((gp, lbl)) = crate::sect_trials::active_trial_pulse_target(world) {
+                (Some((gp.x, gp.y)), lbl, String::new())
+            } else {
+                (Some((8, 6)), "Talk to Examiner".to_string(), String::new())
+            }
+        }
+        (9, Some(3)) => (None, String::new(), "sect".to_string()),
+        (9, Some(4)) => (Some((16, 17)), "Mountain Gate".to_string(), "inventory".to_string()),
         (10, Some(0)) => (Some((14, 9)), "Sword-Sage Yan".to_string(), String::new()),
         (10, Some(1)) => (Some((8, 7)), "Sword-Scar Stele".to_string(), "cultivation".to_string()),
         (10, Some(2)) => (None, String::new(), "crafting".to_string()),
@@ -1399,6 +1420,8 @@ pub fn build_tutorial_ui_snapshot_for(sim: &mut Simulation, mobile: bool) -> Tut
     };
     let (target_tile, target_tile_label, target_hud_action) = if active && !completed {
         resolve_pulse_target(sim.world_mut(), ch, step_idx)
+    } else if let Some((gp, lbl)) = crate::sect_trials::active_trial_pulse_target(sim.world()) {
+        (Some((gp.x, gp.y)), lbl, String::new())
     } else {
         (None, String::new(), String::new())
     };
@@ -1768,7 +1791,26 @@ pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: 
             }
             reset_academy_room(sim, player, "Academy Ch.5: Jianghu Envoy & Atlas Pavilion", map, GridPos::new(13, 11));
             let _ = crate::furniture::spawn_furniture(sim.world_mut(), "tea_table", Some("bamboo"), GridPos::new(15, 7), None, false, None);
-            spawn_tutorial_mentor(sim, "village_elder", "Mentor Envoy Su", "village_elder", GridPos::new(13, 9), "willow_ford");
+            if let Some(envoy) = spawn_tutorial_mentor(sim, "sect_recruiter", "Mentor Envoy Su", "sect_disciple", GridPos::new(13, 9), "azure_cloud_sect")
+                && let Some(esid) = sim.world().get::<StableId>(envoy).map(|s| s.0)
+            {
+                let (sid, sname, sx, sy) = sim
+                    .world_state()
+                    .sites
+                    .iter()
+                    .find(|s| s.faction == "azure_cloud_sect")
+                    .map_or((0, "Azure Cloud Sect".to_string(), 21, 20), |s| (s.id, s.name.clone(), s.x, s.y));
+                sim.world_mut().resource_mut::<crate::sect_politics::SectPoliticsState>().recruiter_leads.insert(
+                    esid,
+                    crate::sect_trials::TownRecruiterLead {
+                        faction_id: "azure_cloud_sect".to_string(),
+                        sect_name: sname,
+                        site_id: sid,
+                        x: sx,
+                        y: sy,
+                    },
+                );
+            }
             if let Some(stranger) = spawn_tutorial_mentor(sim, "sect_disciple", "Veiled Sword-Wanderer", "sect_disciple", GridPos::new(17, 9), "jianghu")
                 && let Some(mut cult) = sim.world_mut().get_mut::<Cultivation>(stranger)
             {
@@ -1881,21 +1923,63 @@ pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: 
             crate::commerce::restock_settlement_merchants(sim.world_mut());
         }
         9 => {
-            let mut map = TileMap::new(28, 18, Tile::Wall);
-            for y in 2..16 {
-                for x in 2..26 {
+            let mut map = TileMap::new(32, 20, Tile::Wall);
+            for y in 2..18 {
+                for x in 2..30 {
                     map.set(GridPos::new(x, y), Tile::JadeFloor);
                 }
             }
-            for x in 2..26 {
-                map.set(GridPos::new(x, 13), Tile::PavedRoad);
-                map.set(GridPos::new(x, 14), Tile::PavedRoad);
+            for x in 2..30 {
+                map.set(GridPos::new(x, 16), Tile::PavedRoad);
+                map.set(GridPos::new(x, 17), Tile::PavedRoad);
             }
-            reset_academy_room(sim, player, "Academy Ch.9: Four-Traditions Sect Trial Plaza", map, GridPos::new(14, 12));
-            spawn_tutorial_mentor(sim, "sect_elder", "Proctor Xuan (Orthodox)", "sect_elder", GridPos::new(8, 7), "azure_cloud_sect");
-            spawn_tutorial_mentor(sim, "bandit_chief", "Chieftain Xue (Black Wind)", "bandit_chief", GridPos::new(12, 7), "black_wind_bandits");
-            spawn_tutorial_mentor(sim, "monastic_abbot", "Preceptor Abbot (Golden Bell)", "monastic_monk", GridPos::new(16, 7), "golden_bell_monastery");
-            spawn_tutorial_mentor(sim, "vagrant_beggar_elder", "Elder Nine-Knot (Gaibang)", "beggar_gaibang", GridPos::new(20, 7), "beggars_sect");
+            reset_academy_room(sim, player, "Academy Ch.9: Four-Traditions Sect Trial Plaza", map, GridPos::new(16, 13));
+            {
+                let mut pol = sim.world_mut().resource_mut::<crate::sect_politics::SectPoliticsState>();
+                pol.enrolled_faction = None;
+                pol.enrolled_name = "Unaligned".to_string();
+                pol.active_trial = None;
+                pol.examiner_factions.clear();
+            }
+
+            // 1. Orthodox (West): Proctor Xuan + Heart-Mirror + Spirit Pillar + Dormant Sparring Disciple
+            if let Some(e) = spawn_tutorial_mentor(sim, "sect_elder", "Proctor Xuan (Orthodox)", "sect_elder", GridPos::new(6, 6), "azure_cloud_sect")
+                && let Some(sid) = sim.world().get::<StableId>(e).map(|s| s.0)
+            {
+                sim.world_mut().resource_mut::<crate::sect_politics::SectPoliticsState>().examiner_factions.insert(sid, "azure_cloud_sect".to_string());
+            }
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "jasper_heart_mirror", Some("spirit_jade"), GridPos::new(4, 9), None, false, None);
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "elemental_spirit_pillar", Some("limestone"), GridPos::new(6, 9), None, false, None);
+            spawn_tutorial_mentor(sim, "sect_disciple", "Senior Trial Disciple", "sect_disciple", GridPos::new(8, 9), "azure_cloud_sect");
+
+            // 2. Demonic Blood-Pit (Mid-West): Overseer Xue + 2 Dormant Blood-Pit Initiates
+            if let Some(e) = spawn_tutorial_mentor(sim, "bandit_chief", "Overseer Xue (Black Wind)", "bandit_chief", GridPos::new(13, 6), "black_wind_bandits")
+                && let Some(sid) = sim.world().get::<StableId>(e).map(|s| s.0)
+            {
+                sim.world_mut().resource_mut::<crate::sect_politics::SectPoliticsState>().examiner_factions.insert(sid, "black_wind_bandits".to_string());
+            }
+            spawn_tutorial_mentor(sim, "jackal_bandit", "Blood-Pit Initiate #1", "jackal_bandit", GridPos::new(12, 9), "black_wind_bandits");
+            spawn_tutorial_mentor(sim, "jackal_bandit", "Blood-Pit Initiate #2", "jackal_bandit", GridPos::new(14, 9), "black_wind_bandits");
+
+            // 3. Monastic (Mid-East): Preceptor Abbot + Lotus Basin + Incense Brazier + Arhat Trial Monk
+            if let Some(e) = spawn_tutorial_mentor(sim, "monastic_abbot", "Preceptor Abbot (Golden Bell)", "monastic_monk", GridPos::new(20, 6), "golden_bell_monastery")
+                && let Some(sid) = sim.world().get::<StableId>(e).map(|s| s.0)
+            {
+                sim.world_mut().resource_mut::<crate::sect_politics::SectPoliticsState>().examiner_factions.insert(sid, "golden_bell_monastery".to_string());
+            }
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "lotus_ablution_basin", Some("bronze"), GridPos::new(18, 9), None, false, None);
+            let _ = crate::furniture::spawn_furniture(sim.world_mut(), "ordination_incense_brazier", Some("bronze"), GridPos::new(20, 9), None, false, None);
+            spawn_tutorial_mentor(sim, "monastic_disciple", "Arhat Trial Monk", "monastic_disciple", GridPos::new(22, 9), "golden_bell_monastery");
+
+            // 4. Beggars' Sect (East): Elder Nine-Knot + 2 Passersby
+            if let Some(e) = spawn_tutorial_mentor(sim, "vagrant_beggar_elder", "Elder Nine-Knot (Gaibang)", "beggar_gaibang", GridPos::new(26, 6), "beggars_sect")
+                && let Some(sid) = sim.world().get::<StableId>(e).map(|s| s.0)
+            {
+                sim.world_mut().resource_mut::<crate::sect_politics::SectPoliticsState>().examiner_factions.insert(sid, "beggars_sect".to_string());
+            }
+            spawn_tutorial_mentor(sim, "villager", "Market Passerby #1", "villager", GridPos::new(25, 9), "villagers");
+            spawn_tutorial_mentor(sim, "villager", "Market Passerby #2", "villager", GridPos::new(27, 9), "villagers");
+
             if let Some(mut c) = sim.world_mut().get_mut::<Cultivation>(player) {
                 c.realm = "qi_condensation".to_string();
                 c.stage = 3;

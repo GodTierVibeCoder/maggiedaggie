@@ -493,3 +493,63 @@ element = "earth"
 base_hp = 260
 value_copper = 45
 sprite = "furn_stone_lock"
+
+[[furniture]]
+id = "jasper_heart_mirror"
+name = "Jasper Heart-Mirror Stele"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 8
+element = "water"
+base_hp = 400
+value_copper = 300
+sprite = "furn_heart_mirror"
+
+[[furniture]]
+id = "elemental_spirit_pillar"
+name = "Five-Phase Resonance Pillar"
+category = "decor"
+default_material = "limestone"
+blocks_movement = true
+feng_shui_score = 6
+element = "earth"
+base_hp = 450
+value_copper = 260
+sprite = "furn_spirit_pillar"
+
+[[furniture]]
+id = "lotus_ablution_basin"
+name = "Lotus Basin & Bronze Bell"
+category = "decor"
+default_material = "bronze"
+blocks_movement = true
+feng_shui_score = 8
+element = "water"
+base_hp = 380
+value_copper = 240
+sprite = "furn_lotus_basin"
+
+[[furniture]]
+id = "ordination_incense_brazier"
+name = "Nine-Incense Ordination Brazier"
+category = "decor"
+default_material = "bronze"
+blocks_movement = true
+feng_shui_score = 6
+element = "fire"
+base_hp = 360
+value_copper = 220
+sprite = "furn_incense_brazier"
+
+[[furniture]]
+id = "courtyard_step_debris"
+name = "Fallen Leaves & Gate Dust"
+category = "decor"
+default_material = "wood"
+blocks_movement = false
+feng_shui_score = -1
+element = "earth"
+base_hp = 15
+value_copper = 0
+sprite = "furn_step_debris"

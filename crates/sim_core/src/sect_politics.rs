@@ -12,7 +12,7 @@ use crate::social::{Reputation, add_reputation};
 use crate::systems::{GameTime, TICKS_PER_DAY, push_log};
 use bevy_ecs::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -173,6 +173,18 @@ pub struct SectPoliticsState {
     pub beggar_knots: u8,
     #[serde(default)]
     pub infiltrated_evil_heart: bool,
+    #[serde(default)]
+    pub active_trial: Option<crate::sect_trials::ActiveSectTrial>,
+    #[serde(default = "default_trial_peak")]
+    pub preferred_trial_peak: SectPeak,
+    #[serde(default)]
+    pub examiner_factions: BTreeMap<u64, String>,
+    #[serde(default)]
+    pub recruiter_leads: BTreeMap<u64, crate::sect_trials::TownRecruiterLead>,
+}
+
+fn default_trial_peak() -> SectPeak {
+    SectPeak::SwordPeak
 }
 
 pub fn is_monastic_precept_active(world: &World) -> bool {
@@ -272,6 +284,10 @@ impl Default for SectPoliticsState {
             mad_monk_asura: false,
             beggar_knots: 0,
             infiltrated_evil_heart: false,
+            active_trial: None,
+            preferred_trial_peak: SectPeak::SwordPeak,
+            examiner_factions: BTreeMap::new(),
+            recruiter_leads: BTreeMap::new(),
         }
     }
 }
@@ -761,7 +777,8 @@ impl Simulation {
         if record {
             self.push_replay(ReplayCommand::BegForAlms);
         }
-        let msg = format!("You rattle your alms-bowl and gather {copper}c from passersby.{bonus}");
+        let trial_note = crate::sect_trials::on_trial_beg_alms(self.world_mut(), player);
+        let msg = format!("You rattle your alms-bowl and gather {copper}c from passersby.{bonus}{trial_note}");
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }
@@ -778,7 +795,7 @@ impl Simulation {
         let knots = self.world().resource::<SectPoliticsState>().beggar_knots;
         let in_beggars = self.world().resource::<SectPoliticsState>().enrolled_faction.as_deref() == Some("beggars_sect");
         let stealth_lv = crate::skills::skill_level(self.world(), player, crate::skills::SkillId::BreathStealth);
-        if !in_beggars && knots == 0 && stealth_lv < 3 {
+        if !in_beggars && knots == 0 && stealth_lv < 3 && !crate::sect_trials::is_beggars_eavesdrop_trial(self.world()) {
             return Err("Join the Nine-Knot Beggars' Sect (or reach Breath-Veiling Shadow Lv.3) to run crowd eavesdropping networks.".to_string());
         }
         let radius = 8 + knots as i32 * 2 + stealth_lv as i32 / 2;
@@ -834,12 +851,13 @@ impl Simulation {
         if record {
             self.push_replay(ReplayCommand::EavesdropCrowd);
         }
+        let trial_note = crate::sect_trials::on_trial_eavesdrop(self.world_mut());
         let lead_txt = realm_lead.unwrap_or_default();
         let msg = if revealed_names.is_empty() {
-            format!("You blend into the alley shadows — no NPC secrets within {radius} tiles.{lead_txt}")
+            format!("You blend into the alley shadows — no NPC secrets within {radius} tiles.{lead_txt}{trial_note}")
         } else {
             format!(
-                "Eavesdropping uncovers hidden motives, arts & bonds for {} NPC(s) ({}).{lead_txt}",
+                "Eavesdropping uncovers hidden motives, arts & bonds for {} NPC(s) ({}).{lead_txt}{trial_note}",
                 revealed_names.len(),
                 revealed_names.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
             )

@@ -536,6 +536,7 @@ pub fn handle_picked_up(world: &mut World, actor: Entity, item: Entity) {
         world.resource_mut::<crate::world_sim::WorldState>().mark_wilderness_dirty();
         if let Some(id) = world.get::<ItemKind>(item).map(|k| k.0.clone()) {
             crate::quests::on_pickup_quest_progress(world, &id);
+            crate::sect_trials::on_trial_item_picked_up(world, &id);
         }
     }
     let (who, is_player) = label(world, actor);

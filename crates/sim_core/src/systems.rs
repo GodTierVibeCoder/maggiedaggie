@@ -277,6 +277,7 @@ pub fn decide_ai_action(
     time: Res<GameTime>,
     social: Res<crate::social::SocialGraph>,
     ascension: Option<Res<crate::ascension_paths::AscensionPathsState>>,
+    tutorial: Option<Res<crate::tutorial::TutorialState>>,
     mut rng: ResMut<SimRng>,
     mut weiya_cd: Local<std::collections::BTreeMap<(u64, u64), u64>>,
     mut log: ResMut<MessageLog>,
@@ -384,6 +385,12 @@ pub fn decide_ai_action(
     let occupied: BTreeSet<GridPos> = others.iter().filter(|(e, ..)| *e != actor).map(|(_, _, _, p, ..)| *p).collect();
     let free = |p: GridPos| map.is_walkable(p) && !occupied.contains(&p);
 
+    let in_tutorial = tutorial.as_deref().is_some_and(|t| t.active);
+    if in_tutorial && a_kind.is_some_and(|k| k.0 == "bronze_puppet") {
+        intent.0 = Some(Action::Wait);
+        return;
+    }
+
     let action = match target {
         Some((_, o_sid, o_name, tpos, true, o_player)) => {
             let cd = weiya_cd.get(&(a_sid.0, o_sid)).copied().unwrap_or(0);
@@ -403,12 +410,22 @@ pub fn decide_ai_action(
                 );
                 popups.push_floating(pos, "Cowers! (Weiya)", "weiya");
             }
-            best_step_away(pos, tpos, free).map_or(Action::Wait, Action::Move)
+            if in_tutorial {
+                Action::Wait
+            } else {
+                best_step_away(pos, tpos, free).map_or(Action::Wait, Action::Move)
+            }
         }
         Some((target, _, _, tpos, false, _)) if pos.chebyshev(tpos) <= 1 => Action::Attack(target),
-        Some((_, _, _, tpos, false, _)) => best_step_toward(pos, tpos, free).map_or(Action::Wait, Action::Move),
+        Some((_, _, _, tpos, false, _)) => {
+            if in_tutorial {
+                Action::Wait
+            } else {
+                best_step_toward(pos, tpos, free).map_or(Action::Wait, Action::Move)
+            }
+        }
         None => {
-            if rng.chance(content.rules.ai_idle_wait_percent) {
+            if in_tutorial || rng.chance(content.rules.ai_idle_wait_percent) {
                 Action::Wait
             } else {
                 let dir = Direction::ALL[rng.below(8) as usize];
@@ -453,6 +470,7 @@ pub fn decide_neutral_action(
     time: Res<GameTime>,
     content: Res<ContentRegistry>,
     obsession: Res<crate::oaths::ObsessionLedger>,
+    tutorial: Option<Res<crate::tutorial::TutorialState>>,
     mut rng: ResMut<SimRng>,
     mut ai: Query<(&GridPos, &StableId, Option<&Home>, Option<&NpcSchedule>, &mut Intent), (With<NeutralAi>, Without<Dead>)>,
     blockers: Query<(Entity, &StableId, &GridPos, Option<&PlacedFurniture>), (With<BlocksMovement>, Without<Dead>)>,
@@ -460,6 +478,10 @@ pub fn decide_neutral_action(
     let Some(actor) = current.0 else { return };
     let Ok((pos, sid, home, sched_opt, mut intent)) = ai.get_mut(actor) else { return };
     if intent.0.is_some() {
+        return;
+    }
+    if tutorial.as_deref().is_some_and(|t| t.active) {
+        intent.0 = Some(Action::Wait);
         return;
     }
     let pos = *pos;
@@ -952,6 +974,7 @@ pub fn process_events(world: &mut World) {
                     if near_hostile {
                         crate::skills::practice(world, entity, crate::skills::SkillId::BreathStealth, 1);
                     }
+                    crate::sect_trials::tick_sect_trial(world);
                 }
             }
             SimEvent::ItemPickedUp { actor, item } => items::handle_picked_up(world, actor, item),
@@ -1463,6 +1486,9 @@ fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amou
     {
         crate::nemesis::record_mistreatment(world, src, target);
     }
+    if crate::sect_trials::try_resolve_sect_trial_combat(world, target, source) {
+        return;
+    }
     if crate::duels::try_resolve_honor_duel_yield(world, target, source) {
         return;
     }
@@ -1675,6 +1701,11 @@ pub(crate) fn tick_settlement_gossip(world: &mut World) {
 /// Turns neutral victims hostile, inscribes `Bond::Enemy`, and rallies nearby same-faction guards/witnesses.
 pub(crate) fn provoke_on_attack(world: &mut World, attacker: Entity, target: Entity) {
     if attacker == target || !is_alive(world, target) {
+        return;
+    }
+    if crate::sect_trials::is_active_trial_combatant(world, target)
+        || crate::sect_trials::is_active_trial_combatant(world, attacker)
+    {
         return;
     }
     let (Some(aid), Some(tid)) = (world.get::<StableId>(attacker).copied(), world.get::<StableId>(target).copied()) else {

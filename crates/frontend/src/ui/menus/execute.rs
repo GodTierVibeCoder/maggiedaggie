@@ -504,45 +504,62 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             let pol = game.sim.sect_politics().clone();
             let mut entries = Vec::new();
             if pol.enrolled_faction.is_none() {
-                let nearby_trials = game.sim.available_sect_trials_here();
-                if nearby_trials.is_empty() {
+                if let Some(ref at) = pol.active_trial {
                     entries.push(MenuItem::new(
-                        "Visit a Sect Gate or Recruiter to take an Entrance Trial",
+                        format!("{} — {}", at.sect_name, at.stage_instruction()),
                         MenuCommand::Close,
                     ));
+                    let in_combat = matches!(
+                        (at.tradition, at.stage),
+                        (sim_core::sect_trials::SectTrialTradition::Orthodox, 2)
+                            | (sim_core::sect_trials::SectTrialTradition::Demonic, 0)
+                            | (sim_core::sect_trials::SectTrialTradition::Monastic, 1)
+                            | (sim_core::sect_trials::SectTrialTradition::Beggars, 2)
+                    );
+                    if in_combat && !at.bout_awaiting_retry {
+                        entries.push(MenuItem::new("Yield Active Trial Bout", MenuCommand::YieldSectTrialBout));
+                    }
+                    entries.push(MenuItem::new(
+                        "Abandon Current Entrance Trial",
+                        MenuCommand::AbandonSectTrial,
+                    ));
                 } else {
-                    for (fac_id, _sname, trial_lbl, trib_lbl) in nearby_trials {
+                    let examiners: Vec<(String, GridPos)> = game
+                        .sim
+                        .world()
+                        .iter_entities()
+                        .filter_map(|e| {
+                            let sid = e.get::<sim_core::components::StableId>()?.0;
+                            if !pol.examiner_factions.contains_key(&sid) || e.contains::<sim_core::components::Dead>() {
+                                return None;
+                            }
+                            let nm = e.get::<sim_core::components::DisplayName>()?.0.clone();
+                            let gp = *e.get::<GridPos>()?;
+                            Some((nm, gp))
+                        })
+                        .collect();
+                    if examiners.is_empty() {
                         entries.push(MenuItem::new(
-                            trial_lbl,
-                            MenuCommand::SectEntranceTrial(fac_id, false),
+                            "Speak in person with a Sect Gate Proctor or Town Recruiter to begin an Entrance Trial",
+                            MenuCommand::Close,
                         ));
-                        if fac_id == "azure_cloud_sect"
-                            && let Some(p) = game.sim.player()
-                            && game.sim.world().get::<sim_core::components::Cultivation>(p)
-                                .is_some_and(|c| c.karma < -15 || c.heart_demon >= 45)
-                        {
+                    } else {
+                        for (nm, gp) in examiners {
                             entries.push(MenuItem::new(
-                                "Azure Cloud Sect — Conceal Evil Dao-Heart (3-Gate Trial!)",
-                                MenuCommand::SectEntranceTrialStyled(
-                                    "azure_cloud_sect",
-                                    sim_core::sect_politics::SectTrialStyle::ConcealEvilHeart,
-                                ),
+                                format!("Talk to {nm} [{},{}] to start your Entrance Trial", gp.x, gp.y),
+                                MenuCommand::Close,
                             ));
                         }
-                        entries.push(MenuItem::new(
-                            trib_lbl,
-                            MenuCommand::SectEntranceTrial(fac_id, true),
-                        ));
                     }
                 }
             } else {
-                if pol.enrolled_faction.as_deref() == Some("golden_bell_monastery") && pol.precepts_active {
+                if pol.precepts_active {
                     entries.push(MenuItem::new(
                         "Shatter Precepts -> Walk Mad Asura Monk Path!",
                         MenuCommand::SectPoliticsAct(SectPoliticsAction::EmbraceMadMonkAsura),
                     ));
                 }
-                if pol.enrolled_faction.as_deref() == Some("beggars_sect") {
+                if pol.beggar_knots > 0 {
                     entries.push(MenuItem::new(
                         "Eavesdrop on Crowd Secrets (Gaibang)",
                         MenuCommand::EavesdropCrowd,
@@ -603,6 +620,29 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             }
             Err(e) => ui.info = vec![e],
         },
+        MenuCommand::AbandonSectTrial => match sim_core::sect_trials::abandon_trial(&mut game.sim) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::YieldSectTrialBout => match sim_core::sect_trials::yield_trial_bout(&mut game.sim, true) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::SectTrialRivalFate(rival_sid, ruthless) => {
+            match sim_core::sect_trials::handle_downed_rival_fate(&mut game.sim, rival_sid, ruthless, true) {
+                Ok(msg) => {
+                    game.revision += 1;
+                    ui.reset_with_info(vec![msg]);
+                }
+                Err(e) => ui.info = vec![e],
+            }
+        }
         MenuCommand::PlayGuqin => match game.sim.play_guqin_melody() {
             Ok(msg) => {
                 game.revision += 1;

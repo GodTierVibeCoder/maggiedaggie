@@ -1849,3 +1849,27 @@ value = 35
 material = "wood"
 carry_bonus = 8.0
 
+[[item]]
+id = "blood_pit_iron_tally"
+name = "blood-pit iron tally"
+sprite = "blood_pit_tally"
+description = "A jagged dark-iron stronghold tally stamped with a crimson fang, proving survival inside the Blood-Pit brawl."
+category = "trinket"
+glyph = "!"
+palette_index = 26
+weight = 0.3
+value = 15
+material = "iron"
+
+[[item]]
+id = "cracked_alms_bowl"
+name = "cracked trial alms-bowl"
+sprite = "cracked_alms_bowl"
+description = "A mended earthenware begging bowl issued to initiates of the Nine-Knot Beggars' Sect during the Broken-Bowl trial."
+category = "tool"
+glyph = "u"
+palette_index = 28
+weight = 0.4
+value = 5
+material = "stone"
+

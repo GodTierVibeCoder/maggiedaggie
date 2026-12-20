@@ -10,7 +10,6 @@ const UiThemeScript = preload("res://ui_theme.gd")
 const InventoryBarScript = preload("res://inventory_bar_ui.gd")
 const CraftingStudioScript = preload("res://crafting_studio_ui.gd")
 const CultivationStudioScript = preload("res://cultivation_studio_ui.gd")
-const DevSandboxScript = preload("res://dev_sandbox_ui.gd")
 const TradeStudioScript = preload("res://trade_studio_ui.gd")
 const DialogueStudioScript = preload("res://dialogue_studio_ui.gd")
 const StudioHubScript = preload("res://studio_hub_ui.gd")
@@ -44,7 +43,6 @@ var status_ui: Control
 var inventory_bar_ui: Control
 var crafting_studio_ui: Control
 var cultivation_studio_ui: Control
-var dev_sandbox_ui: Control
 var trade_studio_ui: Control
 var dialogue_studio_ui: Control
 var studio_hub_ui: Control
@@ -71,8 +69,6 @@ var _saves_dir_arg := ""
 var _open_inv_arg := false
 var _open_craft_arg := false
 var _open_cult_arg := false
-var _open_dev_sandbox_arg := false
-var _dev_cmd_arg := ""
 var _cult_tab_arg := ""
 var _demo_bt_arg := ""
 var _open_trade_arg := false
@@ -191,10 +187,6 @@ func _ready() -> void:
 			_open_craft_arg = true
 		elif arg == "--open-cult":
 			_open_cult_arg = true
-		elif arg == "--open-dev-sandbox":
-			_open_dev_sandbox_arg = true
-		elif arg.begins_with("--dev-cmd="):
-			_dev_cmd_arg = arg.trim_prefix("--dev-cmd=")
 		elif arg.begins_with("--cult-tab="):
 			_cult_tab_arg = arg.trim_prefix("--cult-tab=")
 		elif arg.begins_with("--demo-breakthrough="):
@@ -288,8 +280,6 @@ func _ready() -> void:
 		crafting_studio_ui.sim = sim
 	if cultivation_studio_ui != null:
 		cultivation_studio_ui.sim = sim
-	if dev_sandbox_ui != null:
-		dev_sandbox_ui.sim = sim
 	if trade_studio_ui != null:
 		trade_studio_ui.sim = sim
 	if dialogue_studio_ui != null:
@@ -365,6 +355,15 @@ func _ready() -> void:
 			cultivation_studio_ui.open_tab(_cult_tab_arg if _cult_tab_arg != "" else "qi")
 		if _demo_bt_arg != "" and cultivation_studio_ui != null:
 			_show_demo_breakthrough(_demo_bt_arg)
+		if action_arg == "open_proctor_dialogue" and dialogue_studio_ui != null:
+			var ex_sid := 0
+			for e in sim.entities():
+				if e is Dictionary and str(e.get("role_badge", "")) == "examiner":
+					ex_sid = int(e.get("id", 0))
+					break
+			dialogue_studio_ui.open_for_npc(ex_sid)
+		elif _open_dialogue_arg and dialogue_studio_ui != null:
+			dialogue_studio_ui.open_for_npc(0)
 	elif direct_to_game:
 		var err := sim.configure(mods_dir, seed, biome, permadeath or bool(settings_ui.settings.default_permadeath), load_save, open_profile)
 		if err != "":
@@ -373,10 +372,6 @@ func _ready() -> void:
 			title_char_ui.set_startup_error("Startup error: %s" % err)
 			return
 		_enter_playing()
-		if _dev_cmd_arg != "" and sim != null:
-			var dc_parts := _dev_cmd_arg.split(":", false, 1)
-			sim.dev_sandbox_action(dc_parts[0], dc_parts[1] if dc_parts.size() > 1 else "")
-			_refresh()
 		if profile_tab_arg >= 0:
 			sim.trigger_ui_action("profile_tab:%d" % profile_tab_arg)
 			_refresh()
@@ -399,8 +394,6 @@ func _ready() -> void:
 			crafting_studio_ui.open_panel()
 		if (_open_cult_arg or _cult_tab_arg != "") and cultivation_studio_ui != null:
 			cultivation_studio_ui.open_tab(_cult_tab_arg if _cult_tab_arg != "" else "qi")
-		if _open_dev_sandbox_arg and dev_sandbox_ui != null:
-			dev_sandbox_ui.open_panel()
 		if _demo_bt_arg != "" and cultivation_studio_ui != null:
 			_show_demo_breakthrough(_demo_bt_arg)
 		if _open_trade_arg and trade_studio_ui != null:
@@ -510,11 +503,6 @@ func _build_scene_modules() -> void:
 	cultivation_studio_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
 	cultivation_studio_ui.custom_arts_requested.connect(func() -> void: _refresh())
 
-	dev_sandbox_ui = DevSandboxScript.new()
-	ui_layer.add_child(dev_sandbox_ui)
-	dev_sandbox_ui.setup(theme, sim)
-	dev_sandbox_ui.action_executed.connect(func(_r: Dictionary) -> void: _refresh())
-
 	trade_studio_ui = TradeStudioScript.new()
 	ui_layer.add_child(trade_studio_ui)
 	trade_studio_ui.setup(theme, sim)
@@ -546,9 +534,6 @@ func _build_scene_modules() -> void:
 			"open_settings": _open_settings()
 			"open_controls": _on_toolbar_action("controls")
 			"open_tutorials": _open_tutorial_academy(1)
-			"open_dev_sandbox":
-				if dev_sandbox_ui != null:
-					dev_sandbox_ui.open_panel()
 			"return_title": _show_title_screen()
 	)
 	title_char_ui.build(ui_layer, theme, {
@@ -578,9 +563,6 @@ func _build_scene_modules() -> void:
 		if status_ui != null:
 			status_ui.reset_all_window_positions()
 	)
-	settings_ui._on_open_dev_sandbox = func() -> void:
-		if dev_sandbox_ui != null:
-			dev_sandbox_ui.open_panel()
 	ui_layer.move_child(status_ui, 1)
 	ui_layer.move_child(settings_ui, -1)
 
@@ -1427,17 +1409,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_toolbar_action("item_quickbar:%d" % (key - KEY_1))
 			get_viewport().set_input_as_handled()
 			return
-		if key == KEY_F12 and dev_sandbox_ui != null:
-			dev_sandbox_ui.toggle_open()
-			get_viewport().set_input_as_handled()
-			return
 		if key == KEY_ESCAPE:
 			if cultivation_studio_ui != null and cultivation_studio_ui.scene_panel != null and cultivation_studio_ui.scene_panel.visible:
 				cultivation_studio_ui.dismiss_scene_popup()
-				get_viewport().set_input_as_handled()
-				return
-			if dev_sandbox_ui != null and dev_sandbox_ui.visible:
-				dev_sandbox_ui.visible = false
 				get_viewport().set_input_as_handled()
 				return
 			if trade_studio_ui != null and trade_studio_ui.visible:

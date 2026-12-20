@@ -1450,8 +1450,8 @@ func open_title_modal(kind: String) -> void:
 				{"text": "  • Reachable Lv.100 skill cap with 8 stackable XP boosters, 12 Life & Gathering skills (38 total), & 1★–9★ refreshing dungeons", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
 				{"text": "Sects, 320-Sprite Revamp, 12-Chapter Academy & Polish:", "slot": hi_slot},
-				{"text": "  • Playable Orthodox 3-Gate Trial, Unorthodox Blood-Pit Brawl, Golden Bell Monastery (Fomen) precepts, Nine-Knot Beggars' Sect (Gaibang) begging & eavesdropping, multi-tile sects & gated Imperial Capitals", "slot": txt_slot},
-				{"text": "  • Overhead NPC profession badges, Market Stall Counters, full 320-sprite pixel-art revamp, Tabbed 12-Chapter Tutorial Academy (Ch. 7–12 Masterclasses), tactical skill-range highlights, & F12 Playtest Sandbox", "slot": txt_slot},
+				{"text": "  • Playable Quest-Based Sect Trials: talk to badged Gate Examiners (or claim Town Recruiter Invitation Writs) to play physical courtyard stages across Orthodox 3-Gate (Mirror, Pillar, 1v1 Spar), Demonic Blood-Pit (2 Initiates + Iron Tally + Rival Fate), Golden Bell Monastery (Basin, Spar, 3 Incense Vows), Beggars' Sect (Beg 2 NPCs, Eavesdrop, Stick Bout), & 35c Sweeper Chores — prodigies earn direct Inner Disciple!", "slot": txt_slot},
+				{"text": "  • Overhead NPC profession & Examiner/Recruiter badges, Market Stall Counters, full 320-sprite pixel-art revamp + revamped Black Wind Scouting Pack & Azure Cloud Sword Patrol roving sprites, Tabbed 12-Chapter Tutorial Academy (Ch. 5 & 9 revamped, all tutorial NPCs stay stationary), & tactical skill-range highlights", "slot": txt_slot},
 				{"text": "  • 3-row quickbars, Pick Up All, decoupled Context Pills slider, resizable Chronicle, PC zoom/fullscreen fix, & performance/modularization pass", "slot": txt_slot},
 			],
 		})
@@ -2353,7 +2353,13 @@ func _refresh_tutorial_banner(bg_col: Color, panel_col: Color, hi_col: Color, te
 	var active := bool(t.get("active", false))
 	tutorial_banner_panel.visible = active
 	if not active:
-		_last_tut_target = {}
+		var has_trial_tile := bool(t.get("has_target_tile", false))
+		_last_tut_target = {
+			"active": has_trial_tile,
+			"x": int(t.get("target_x", 0)),
+			"y": int(t.get("target_y", 0)),
+			"label": str(t.get("target_tile_label", "")),
+		} if has_trial_tile else {}
 		if _pulsed_hud_action != "":
 			_pulsed_hud_action = ""
 			for item in toolbar_buttons:
