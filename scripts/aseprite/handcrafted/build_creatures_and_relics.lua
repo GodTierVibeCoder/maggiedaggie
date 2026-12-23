@@ -14,300 +14,331 @@ local function save_sp(ctx, name, opts)
   K.save(ctx, K.lib.join_path(out_dir, name .. ".aseprite"), opts)
 end
 
--- 1. BRONZE PUPPET (48x48 Qin automaton guardian with halberd & cyan talisman pennant)
+-- 1. BRONZE PUPPET (V2 lean heroic 3/4 Qin bronze war-automaton facing left)
 do
   local c = K.new(48, 48)
-  -- Sweeping crimson plume behind helm
-  K.bezier_ribbon(c, { 21, 5 }, { 29, 5 }, { 30, 13 }, 2.4, 0.9, 27, 25, 24, 24)
-  -- Legs & bronze greaves
-  K.rect(c, 15, 34, 6, 7, 28); K.line(c, 15, 34, 15, 40, 29); K.line(c, 20, 34, 20, 40, 24)
-  K.line(c, 16, 38, 19, 38, 18); K.rect(c, 14, 41, 7, 2, 9); K.line(c, 15, 41, 19, 41, 28)
-  K.rect(c, 23, 34, 6, 7, 28); K.line(c, 23, 34, 23, 40, 29); K.line(c, 28, 34, 28, 40, 24)
-  K.line(c, 24, 38, 27, 38, 18); K.rect(c, 23, 41, 7, 2, 9); K.line(c, 24, 41, 28, 41, 28)
-  -- Crimson waist tassets + bronze center banner
-  K.rect(c, 13, 29, 18, 7, 25); K.line(c, 13, 29, 20, 29, 26); K.line(c, 13, 35, 30, 35, 28)
-  K.rect(c, 20, 29, 4, 8, 28); K.line(c, 20, 29, 20, 36, 29); K.line(c, 23, 29, 23, 36, 24)
-  -- Ribbed bronze cuirass
-  K.fill_poly(c, { { 13, 18 }, { 30, 18 }, { 28, 29 }, { 15, 29 } }, 28)
-  K.line(c, 14, 18, 29, 18, 29); K.line(c, 14, 19, 15, 28, 29); K.line(c, 29, 19, 28, 28, 24)
-  K.line(c, 15, 22, 28, 22, 8); K.line(c, 15, 26, 28, 26, 8)
-  K.line(c, 16, 19, 19, 19, 18); K.line(c, 24, 19, 27, 19, 18) -- verdigris trim
-  -- Octagonal glowing cyan spirit-core furnace
-  K.ellipse(c, 21.5, 22.5, 3.6, 3.4, 0)
-  K.ellipse(c, 21.5, 22.5, 2.2, 2.0, 30, true); K.px(c, 21, 21.5, 31, true)
-  -- Curved lamellar pauldrons with verdigris rim
-  K.shaded_ellipse(c, 11, 19, 4.4, 3.6, 29, 28, 24); K.line(c, 8, 22, 14, 22, 18)
-  K.shaded_ellipse(c, 32, 19, 4.4, 3.6, 29, 28, 24); K.line(c, 29, 22, 35, 22, 18)
-  -- Arms
-  K.rect(c, 8, 23, 5, 9, 28); K.line(c, 8, 23, 8, 31, 29); K.line(c, 9, 28, 12, 28, 18)
-  K.rect(c, 31, 24, 7, 4, 28); K.line(c, 31, 24, 37, 24, 29)
-  -- Crested Qin bronze helm
-  K.fill_poly(c, { { 17, 8 }, { 26, 8 }, { 28, 17 }, { 15, 17 } }, 28)
-  K.line(c, 17, 8, 25, 8, 29); K.line(c, 16, 9, 16, 16, 29); K.line(c, 27, 9, 27, 16, 24)
-  K.rect(c, 20, 5, 4, 4, 29); K.px(c, 20, 5, 31)
-  K.px(c, 21, 9, 30, true); K.px(c, 22, 9, 30, true)
-  -- Visor + fierce cyan eyes
-  K.rect(c, 17, 12, 10, 3, 1)
-  K.rect(c, 18, 13, 2, 1, 30, true); K.px(c, 18, 13, 31, true)
-  K.rect(c, 24, 13, 2, 1, 30, true); K.px(c, 24, 13, 31, true)
-  -- Upright halberd (Ji) + cyan talisman pennant
-  K.line(c, 37, 10, 37, 42, 9); K.line(c, 38, 10, 38, 42, 8)
-  K.rect(c, 36, 25, 3, 3, 28); K.px(c, 36, 25, 29)
-  K.fill_poly(c, { { 37, 3 }, { 39, 11 }, { 36, 11 } }, 30)
-  K.line(c, 37, 4, 37, 10, 31, true)
-  K.bezier_ribbon(c, { 38, 12 }, { 43, 10 }, { 42, 16 }, 1.2, 0.8, 29, 28, 24, 16)
+  K.ellipse(c, 22, 44, 11.0, 1.8, 1)
+  -- Sweeping crimson horsehair plume behind Qin helm
+  K.bezier_ribbon(c, { 22, 5 }, { 31, 4 }, { 33, 13 }, 2.2, 0.7, 27, 25, 24, 22)
+  -- Upright angled Ji war-halberd + fluttering cyan talisman pennant
+  K.line(c, 37, 8, 36, 43, 9); K.line(c, 38, 8, 37, 43, 10)
+  K.fill_poly(c, { { 37, 2 }, { 39, 10 }, { 35, 10 } }, 15)
+  K.line(c, 37, 3, 37, 9, 31)
+  K.line(c, 38, 10, 42, 13, 28); K.line(c, 38, 11, 41, 15, 29)
   K.fill_poly(c, { { 39, 14 }, { 42, 14 }, { 43, 22 }, { 41, 20 }, { 39, 22 } }, 30, true)
   K.line(c, 40, 15, 40, 19, 17)
+  -- Separated striding articulated bronze greaves
+  K.fill_poly(c, { { 16, 33 }, { 20, 33 }, { 19, 44 }, { 14, 44 } }, 28)
+  K.line(c, 16, 34, 15, 43, 29); K.line(c, 15, 38, 19, 38, 18)
+  K.fill_poly(c, { { 24, 33 }, { 28, 33 }, { 30, 44 }, { 25, 44 } }, 24)
+  K.line(c, 25, 34, 26, 43, 28); K.line(c, 25, 38, 29, 38, 18)
+  -- Crimson waist tassets + bronze center apron banner
+  K.fill_poly(c, { { 15, 28 }, { 20, 28 }, { 17, 36 }, { 12, 35 } }, 25)
+  K.fill_poly(c, { { 24, 28 }, { 29, 28 }, { 32, 35 }, { 27, 36 } }, 24)
+  K.rect_bevel(c, 20, 28, 5, 8, 29, 28, 24); K.line(c, 21, 30, 23, 30, 18)
+  -- Tapered ribbed Qin bronze cuirass
+  K.fill_poly(c, { { 14, 18 }, { 30, 18 }, { 28, 28 }, { 16, 28 } }, 28)
+  K.fill_poly(c, { { 14, 18 }, { 22, 18 }, { 21, 28 }, { 16, 28 } }, 29)
+  K.line(c, 15, 22, 29, 22, 8); K.line(c, 16, 25, 28, 25, 8)
+  K.line(c, 16, 18, 20, 18, 18); K.line(c, 24, 18, 28, 18, 18)
+  -- Octagonal glowing cyan spirit-core furnace
+  K.ellipse(c, 22, 23, 3.0, 2.8, 1)
+  K.ellipse(c, 22, 23, 1.8, 1.8, 30, true); K.px(c, 21.5, 22.5, 31, true)
+  -- Lamellar pauldrons + dynamic arms
+  K.dither_ellipse(c, 13, 19, 3.8, 3.0, 29, 28, 24); K.line(c, 10, 21, 16, 21, 18)
+  K.dither_ellipse(c, 31, 19, 3.8, 3.0, 29, 28, 24); K.line(c, 28, 21, 34, 21, 18)
+  K.fill_poly(c, { { 13, 21 }, { 10, 28 }, { 13, 31 }, { 16, 26 } }, 28)
+  K.fill_poly(c, { { 30, 21 }, { 37, 24 }, { 36, 27 }, { 29, 25 } }, 28)
+  -- Lean sculpted Qin bronze war-helm facing 3/4 left
+  K.fill_poly(c, { { 17, 8 }, { 26, 8 }, { 27, 16 }, { 22, 18 }, { 16, 15 } }, 28)
+  K.fill_poly(c, { { 17, 8 }, { 22, 8 }, { 22, 16 }, { 16, 14 } }, 29)
+  K.rect(c, 20, 5, 4, 3, 29); K.px(c, 20, 5, 31)
+  K.rect(c, 16, 11, 9, 3, 1)
+  K.px(c, 18, 12, 30, true); K.px(c, 23, 12, 30, true)
   save_sp(c, "bronze_puppet")
 end
 
--- 2. BRONZE SPIDER (48x48 Shang clockwork mechanical spider)
+-- 2. BRONZE SPIDER (V2 crisp 3/4 Shang clockwork arachnid with Taotie carapace)
 do
   local c = K.new(48, 48)
+  K.ellipse(c, 24, 42, 14.0, 2.0, 1)
   local function leg(hx, hy, kx, ky, ax, ay, fx, fy, lit)
     local cm = lit and 28 or 10
     local cs = lit and 24 or 8
     local ch = lit and 29 or 28
     K.line(c, hx, hy + 1, kx, ky + 1, cs); K.line(c, hx, hy, kx, ky, cm); K.line(c, hx, hy - 1, kx, ky - 1, ch)
-    K.line(c, kx, ky, ax, ay, cm); K.line(c, ax, ay, fx, fy, cm)
-    K.ellipse(c, kx, ky, 1.5, 1.5, 29); K.px(c, kx - 0.5, ky - 0.5, 31)
-    K.px(c, ax, ay, 18); K.px(c, fx, fy, 8)
+    K.line(c, kx, ky, ax, ay, cm); K.line(c, ax, ay, fx, fy, cs)
+    K.ellipse(c, kx, ky, 1.4, 1.4, 29); K.px(c, kx - 0.5, ky - 0.5, 31)
+    K.px(c, ax, ay, 18); K.px(c, fx, fy, 1)
   end
-  leg(18, 19, 11, 12, 6, 17, 4, 24, true);  leg(29, 19, 36, 12, 41, 17, 43, 24, false)
-  leg(17, 23, 9, 19, 4, 25, 3, 33, true);   leg(30, 23, 38, 19, 43, 25, 44, 33, false)
-  leg(17, 26, 10, 27, 6, 33, 6, 40, true);  leg(30, 26, 37, 27, 41, 33, 41, 40, false)
-  leg(18, 29, 13, 33, 12, 39, 14, 43, true); leg(29, 29, 34, 33, 35, 39, 33, 43, false)
-  K.shaded_ellipse(c, 23.5, 16.5, 10.5, 8.8, 29, 28, 24)
-  K.line(c, 16, 13, 31, 13, 18); K.line(c, 15, 18, 32, 18, 17); K.line(c, 23, 9, 23, 22, 18)
-  K.ellipse(c, 23.5, 15.5, 3.0, 2.4, 0)
-  K.ellipse(c, 23.5, 15.5, 1.8, 1.5, 30, true); K.px(c, 23, 15, 31, true)
-  K.rect(c, 19, 23, 10, 3, 8); K.line(c, 19, 24, 28, 24, 29)
-  K.shaded_ellipse(c, 23.5, 29.0, 7.6, 5.6, 29, 28, 24)
-  K.line(c, 18, 27, 23, 26, 18); K.line(c, 24, 26, 29, 27, 18)
-  K.rect(c, 18, 29, 11, 3, 1)
-  for _, ex in ipairs({ { 19, 30 }, { 21, 30 }, { 22, 31 }, { 25, 31 }, { 26, 30 }, { 28, 30 } }) do
+  leg(18, 20, 10, 11, 5, 17, 3, 26, true);  leg(29, 20, 37, 11, 42, 17, 44, 26, false)
+  leg(17, 23, 8, 19, 3, 27, 2, 35, true);   leg(30, 23, 39, 19, 44, 27, 45, 35, false)
+  leg(17, 26, 10, 28, 6, 35, 6, 42, true);  leg(30, 26, 37, 28, 41, 35, 41, 42, false)
+  leg(19, 29, 13, 34, 12, 40, 14, 44, true); leg(28, 29, 34, 34, 35, 40, 33, 44, false)
+  -- Domed Shang Taotie bronze-and-verdigris carapace
+  K.dither_ellipse(c, 23.5, 17.5, 10.5, 8.2, 29, 28, 24)
+  K.line(c, 16, 13, 31, 13, 18); K.line(c, 15, 18, 32, 18, 17); K.line(c, 23.5, 9, 23.5, 22, 18)
+  K.ellipse(c, 23.5, 16.0, 2.8, 2.2, 1)
+  K.ellipse(c, 23.5, 16.0, 1.5, 1.4, 30, true); K.px(c, 23, 15.5, 31, true)
+  -- Segmented waist ring & recessed multi-lens optic head
+  K.rect_bevel(c, 19, 24, 9, 3, 28, 10, 8)
+  K.fill_poly(c, { { 17, 27 }, { 30, 27 }, { 31, 32 }, { 27, 36 }, { 20, 36 }, { 16, 32 } }, 28)
+  K.line(c, 18, 27, 29, 27, 29); K.line(c, 18, 35, 29, 35, 18)
+  K.rect(c, 18, 30, 11, 3, 1)
+  for _, ex in ipairs({ { 19, 31 }, { 21, 31 }, { 22, 32 }, { 25, 32 }, { 26, 31 }, { 28, 31 } }) do
     K.px(c, ex[1], ex[2], 30, true)
   end
-  K.px(c, 21, 30, 31, true); K.px(c, 26, 30, 31, true)
-  K.line(c, 20, 33, 19, 37, 29); K.px(c, 19, 37, 31)
-  K.line(c, 27, 33, 28, 37, 29); K.px(c, 28, 37, 31)
+  K.px(c, 21, 31, 31, true); K.px(c, 26, 31, 31, true)
+  -- Sharp curved bronze mandibles
+  K.line(c, 20, 36, 18, 41, 29); K.px(c, 18, 41, 31)
+  K.line(c, 27, 36, 29, 41, 29); K.px(c, 29, 41, 31)
   save_sp(c, "bronze_spider")
 end
 
--- 3. LANTERN MOTH (48x48 velvet wings + golden eye-spots + glowing lantern abdomen)
+-- 3. LANTERN MOTH (V2 organic scalloped-wing giant velvet nocturnal moth)
 do
   local c = K.new(48, 48)
-  -- Upper forewings
-  K.fill_poly(c, { { 22, 16 }, { 5, 11 }, { 4, 21 }, { 12, 27 }, { 22, 24 } }, 5)
-  K.fill_poly(c, { { 25, 16 }, { 42, 11 }, { 43, 21 }, { 35, 27 }, { 25, 24 } }, 3)
-  -- Emerald wing border stripes
-  K.line(c, 5, 11, 4, 21, 19); K.line(c, 6, 12, 5, 21, 18)
-  K.line(c, 42, 11, 43, 21, 18); K.line(c, 41, 12, 42, 21, 17)
-  K.line(c, 4, 21, 12, 27, 18); K.line(c, 43, 21, 35, 27, 17)
-  -- Lower hindwings + swallow-tails
-  K.fill_poly(c, { { 22, 24 }, { 10, 27 }, { 13, 39 }, { 21, 34 } }, 4)
-  K.fill_poly(c, { { 25, 24 }, { 37, 27 }, { 34, 39 }, { 26, 34 } }, 2)
-  K.line(c, 13, 38, 11, 43, 18); K.px(c, 11, 42, 20)
-  K.line(c, 34, 38, 36, 43, 17); K.px(c, 36, 42, 19)
+  -- Sweeping curved forewings (indigo-velvet with emerald scalloped rims & veins)
+  K.fill_poly(c, { { 22, 16 }, { 7, 8 }, { 3, 17 }, { 6, 24 }, { 14, 27 }, { 22, 23 } }, 5)
+  K.fill_poly(c, { { 21, 16 }, { 9, 10 }, { 6, 17 }, { 11, 24 }, { 20, 22 } }, 4)
+  K.fill_poly(c, { { 25, 16 }, { 40, 8 }, { 44, 17 }, { 41, 24 }, { 33, 27 }, { 25, 23 } }, 3)
+  K.fill_poly(c, { { 26, 16 }, { 38, 10 }, { 41, 17 }, { 36, 24 }, { 27, 22 } }, 2)
+  K.line(c, 7, 8, 3, 17, 20); K.line(c, 3, 17, 6, 24, 19); K.line(c, 6, 24, 14, 27, 18)
+  K.line(c, 40, 8, 44, 17, 19); K.line(c, 44, 17, 41, 24, 18); K.line(c, 41, 24, 33, 27, 17)
+  -- Delicate venation lines
+  K.line(c, 20, 17, 8, 13, 14); K.line(c, 20, 20, 9, 22, 14)
+  K.line(c, 27, 17, 39, 13, 6); K.line(c, 27, 20, 38, 22, 6)
+  -- Long sweeping swallowtail hindwings
+  K.fill_poly(c, { { 22, 23 }, { 9, 27 }, { 12, 39 }, { 16, 36 }, { 21, 33 } }, 4)
+  K.fill_poly(c, { { 25, 23 }, { 38, 27 }, { 35, 39 }, { 31, 36 }, { 26, 33 } }, 2)
+  K.line(c, 12, 38, 10, 44, 20); K.px(c, 10, 43, 31)
+  K.line(c, 35, 38, 37, 44, 18); K.px(c, 37, 43, 20)
   -- Luminous golden eye-spots
   for _, cx in ipairs({ 13, 34 }) do
-    K.ellipse(c, cx, 19, 3.8, 3.2, 24)
-    K.ellipse(c, cx, 19, 2.6, 2.2, 28)
-    K.ellipse(c, cx, 19, 1.5, 1.3, 29)
-    K.px(c, cx - 0.5, 18.5, 31, true)
+    K.ellipse(c, cx, 18, 3.6, 3.0, 24)
+    K.ellipse(c, cx, 18, 2.4, 2.0, 28)
+    K.ellipse(c, cx, 18, 1.3, 1.1, 29)
+    K.px(c, cx - 0.5, 17.5, 31, true)
   end
-  -- Fuzzy thorax + glowing lantern abdomen
-  K.shaded_ellipse(c, 23.5, 17.5, 3.8, 4.2, 6, 4, 2)
-  K.shaded_ellipse(c, 23.5, 29.0, 4.2, 7.2, 29, 28, 24)
-  K.ellipse(c, 23.5, 29.5, 2.0, 3.0, 30, true); K.px(c, 23, 29, 31, true)
+  -- Fuzzy dark thorax & warm glowing amber-gold segmented lantern abdomen
+  K.dither_ellipse(c, 23.5, 17.0, 3.8, 4.0, 6, 4, 2)
+  K.dither_ellipse(c, 23.5, 29.0, 4.0, 7.2, 29, 28, 24)
+  K.ellipse(c, 23.5, 29.5, 1.8, 2.8, 30, true); K.px(c, 23, 29, 31, true)
   K.line(c, 20, 26, 27, 26, 24); K.line(c, 20, 31, 27, 31, 24); K.line(c, 21, 34, 26, 34, 24)
-  -- Head & feathery golden antennae
-  K.ellipse(c, 23.5, 13, 2.8, 2.4, 3)
-  K.px(c, 22, 13, 30, true); K.px(c, 25, 13, 30, true)
-  K.bezier_ribbon(c, { 21, 11 }, { 18, 6 }, { 13, 6 }, 1.0, 0.5, 29, 28, 24, 16)
-  K.bezier_ribbon(c, { 26, 11 }, { 29, 6 }, { 34, 6 }, 1.0, 0.5, 29, 28, 24, 16)
+  -- Head & delicate feathery golden antennae
+  K.ellipse(c, 23.5, 12.5, 2.6, 2.2, 3)
+  K.px(c, 22, 12.5, 30, true); K.px(c, 25, 12.5, 30, true)
+  K.bezier_ribbon(c, { 21, 10 }, { 17, 5 }, { 12, 5 }, 0.9, 0.4, 29, 28, 24, 16)
+  K.bezier_ribbon(c, { 26, 10 }, { 30, 5 }, { 35, 5 }, 0.9, 0.4, 29, 28, 24, 16)
+  K.star_mote(c, 7, 36, false, 31, 29); K.star_mote(c, 41, 34, false, 31, 30)
   save_sp(c, "lantern_moth")
 end
 
--- 4. MOSS JIANGSHI (48x48 classic hopping cavern undead)
+-- 4. MOSS JIANGSHI (V2 lean hunched 3/4 hopping Qing Jiangshi lunging left)
 do
   local c = K.new(48, 48)
-  -- Boots
-  K.rect(c, 17, 39, 5, 4, 1); K.rect(c, 26, 39, 5, 4, 1)
-  -- Tattered Qing funeral robe
-  for y = 22, 39 do
-    local sp = math.floor((y - 22) * 0.25)
-    for x = 15 - sp, 32 + sp do
-      if not (y == 39 and ((x + 1) % 4 == 0)) then
-        K.px(c, x, y, (x < 19) and 4 or (x > 28 and 2 or 3))
-      end
-    end
-  end
-  K.rect(c, 19, 26, 10, 8, 2); K.line(c, 19, 26, 28, 26, 29); K.line(c, 19, 33, 28, 33, 28)
-  K.rect(c, 22, 28, 4, 4, 28); K.px(c, 23, 29, 29)
-  K.line(c, 23, 21, 23, 38, 28)
-  -- Outstretched arms + clawed jade hands
-  K.rect(c, 7, 21, 10, 6, 3); K.line(c, 7, 21, 16, 21, 4); K.line(c, 7, 26, 16, 26, 1)
-  K.rect(c, 31, 21, 10, 6, 2); K.line(c, 31, 21, 40, 21, 3); K.line(c, 31, 26, 40, 26, 1)
-  K.rect(c, 4, 22, 4, 4, 19); K.line(c, 3, 22, 2, 25, 1)
-  K.rect(c, 40, 22, 4, 4, 18); K.line(c, 44, 22, 45, 25, 1)
-  -- Pale sunken jade face + blazing red eyes + fangs
-  K.shaded_ellipse(c, 23.5, 15.5, 6.2, 5.8, 21, 19, 17)
-  K.rect(c, 19, 14, 3, 2, 1); K.px(c, 20, 15, 26, true); K.px(c, 20, 14, 27, true)
-  K.rect(c, 25, 14, 3, 2, 1); K.px(c, 26, 15, 26, true); K.px(c, 26, 14, 27, true)
-  K.line(c, 21, 19, 26, 19, 1); K.px(c, 22, 20, 31); K.px(c, 25, 20, 31)
-  -- Round Qing funeral cap + red button
-  K.ellipse(c, 23.5, 9.5, 7.6, 3.6, 2); K.ellipse(c, 22, 8.2, 4.2, 1.6, 4)
-  K.line(c, 16, 11, 31, 11, 3); K.ellipse(c, 23.5, 5.5, 2.0, 1.5, 25); K.px(c, 23, 5, 27)
-  -- Yellow Daoist talisman over brow
-  K.rect(c, 22, 11, 4, 8, 29); K.line(c, 22, 11, 22, 18, 31)
-  K.px(c, 23, 13, 25); K.px(c, 24, 15, 26); K.px(c, 23, 17, 25)
-  -- Lush emerald moss clusters
-  for _, mc in ipairs({ { 16, 9, 2.4, 1.6 }, { 28, 10, 2.2, 1.4 }, { 14, 21, 3.0, 1.8 }, { 33, 21, 2.6, 1.7 }, { 16, 35, 2.6, 1.6 }, { 30, 34, 2.2, 1.5 } }) do
+  K.ellipse(c, 24, 44, 10.0, 1.6, 1)
+  -- Mid-hop angled dark boots
+  K.fill_poly(c, { { 18, 36 }, { 22, 36 }, { 20, 42 }, { 16, 42 } }, 1)
+  K.fill_poly(c, { { 26, 35 }, { 30, 35 }, { 31, 41 }, { 27, 41 } }, 2)
+  -- Lean tattered Qing burial robe with parted lower hem
+  K.fill_poly(c, { { 18, 20 }, { 29, 20 }, { 33, 38 }, { 25, 39 }, { 24, 33 }, { 21, 39 }, { 15, 37 } }, 3)
+  K.fill_poly(c, { { 18, 20 }, { 23, 20 }, { 21, 38 }, { 15, 37 } }, 4)
+  K.rect_bevel(c, 20, 24, 7, 6, 29, 28, 24); K.rect(c, 22, 26, 3, 2, 2)
+  K.line(c, 23, 20, 23, 33, 28)
+  -- Both outstretched clawed pale-jade arms lunging left-front!
+  K.fill_poly(c, { { 24, 21 }, { 11, 21 }, { 11, 25 }, { 22, 25 } }, 4)
+  K.fill_poly(c, { { 19, 24 }, { 7, 25 }, { 7, 29 }, { 19, 28 } }, 3)
+  K.rect(c, 7, 21, 4, 3, 19); K.line(c, 6, 21, 4, 24, 1)
+  K.rect(c, 4, 25, 4, 4, 18); K.line(c, 3, 25, 2, 28, 1)
+  -- Lean gaunt sunken jade face facing 3/4 left + blazing red eyes + fangs
+  K.fill_poly(c, { { 18, 10 }, { 27, 10 }, { 29, 15 }, { 26, 19 }, { 21, 20 }, { 17, 17 }, { 17, 13 } }, 19)
+  K.fill_poly(c, { { 18, 10 }, { 24, 10 }, { 24, 18 }, { 18, 17 } }, 21)
+  K.rect(c, 18, 14, 2, 2, 1); K.px(c, 18, 14, 26, true)
+  K.rect(c, 23, 14, 2, 2, 1); K.px(c, 23, 14, 26, true)
+  K.line(c, 18, 18, 23, 18, 1); K.px(c, 19, 19, 31); K.px(c, 22, 19, 31)
+  -- Qing funeral cap + red bead + fluttering yellow cinnabar talisman
+  K.ellipse(c, 23, 9, 6.8, 3.0, 2); K.ellipse(c, 22, 8, 3.8, 1.4, 4)
+  K.line(c, 17, 11, 29, 11, 18); K.ellipse(c, 23, 5, 1.8, 1.4, 25); K.px(c, 23, 5, 27)
+  K.rect(c, 19, 10, 4, 8, 29); K.px(c, 20, 12, 25); K.px(c, 21, 14, 26); K.px(c, 20, 16, 25)
+  -- Lush emerald cave-moss clusters
+  for _, mc in ipairs({ { 27, 9, 2.4, 1.5 }, { 29, 21, 2.6, 1.8 }, { 16, 35, 2.4, 1.5 }, { 30, 34, 2.3, 1.6 } }) do
     K.ellipse(c, mc[1], mc[2], mc[3], mc[4], 18); K.px(c, mc[1] - 1, mc[2] - 1, 21)
   end
-  K.px(c, 14, 20, 22, true); K.px(c, 31, 33, 22, true)
+  K.px(c, 28, 20, 22, true)
   save_sp(c, "moss_jiangshi")
 end
 
--- 5. SWORD SPIRIT SENTINEL (48x48 radiant floating greatsword + rune ring)
+-- 5. SWORD SPIRIT SENTINEL (V2 radiant hovering greatsword + tilted rune ring depth)
 do
   local c = K.new(48, 48)
-  -- Orbiting golden Dao rune ring behind blade
-  for a = 0, 359, 6 do
+  K.ellipse(c, 24, 44, 10.0, 1.6, 14); K.ellipse(c, 24, 44, 6.0, 1.0, 31)
+  -- BACK half of tilted golden Dao rune ring
+  for a = 180, 359, 6 do
     local rad = math.rad(a)
-    local rx = 23.5 + math.cos(rad) * 14.0
-    local ry = 22.5 + math.sin(rad) * 14.0
-    K.px(c, rx, ry, (ry < 20) and 29 or 28)
+    local rx = 24 + math.cos(rad) * 15.0
+    local ry = 22 + math.sin(rad) * 5.8
+    K.px(c, rx, ry, 28, false)
   end
-  -- Flowing azure spirit ribbons
-  K.bezier_ribbon(c, { 16, 20 }, { 5, 16 }, { 8, 35 }, 2.0, 0.8, 31, 30, 14, 28)
-  K.bezier_ribbon(c, { 31, 20 }, { 42, 16 }, { 39, 35 }, 2.0, 0.8, 30, 14, 5, 28)
-  -- Spectral shoulder pauldrons
-  K.fill_poly(c, { { 10, 16 }, { 19, 18 }, { 17, 25 }, { 10, 22 } }, 5)
-  K.fill_poly(c, { { 37, 16 }, { 28, 18 }, { 30, 25 }, { 37, 22 } }, 4)
-  K.line(c, 10, 16, 18, 18, 30); K.line(c, 37, 16, 29, 18, 15)
-  -- Centerpiece upright radiant greatsword!
-  K.fill_poly(c, { { 23.5, 3 }, { 27, 12 }, { 27, 30 }, { 20, 30 }, { 20, 12 } }, 14)
-  K.fill_poly(c, { { 23.5, 3 }, { 23.5, 30 }, { 20, 30 }, { 20, 12 } }, 30)
-  K.line(c, 23.5, 5, 23.5, 29, 31, true)
-  -- Golden winged crossguard + hilt + glowing tassel
-  K.fill_poly(c, { { 14, 30 }, { 33, 30 }, { 30, 34 }, { 17, 34 } }, 28)
-  K.line(c, 14, 30, 32, 30, 29); K.px(c, 23.5, 31.5, 30, true)
-  K.rect(c, 22, 34, 3, 7, 25); K.ellipse(c, 23.5, 41.5, 2.2, 2.2, 29)
-  K.star_mote(c, 23.5, 3, false, 31, 30)
-  K.star_mote(c, 11, 11, false, 31, 30)
-  K.star_mote(c, 36, 12, false, 31, 30)
+  -- Flowing azure spirit ribbons behind blade
+  K.bezier_ribbon(c, { 17, 20 }, { 6, 14 }, { 9, 35 }, 1.8, 0.7, 31, 30, 14, 24)
+  K.bezier_ribbon(c, { 31, 20 }, { 42, 14 }, { 39, 35 }, 1.8, 0.7, 30, 14, 5, 24)
+  -- Floating layered spectral shoulder armor
+  K.fill_poly(c, { { 10, 15 }, { 19, 17 }, { 17, 24 }, { 10, 21 } }, 5)
+  K.fill_poly(c, { { 38, 15 }, { 29, 17 }, { 31, 24 }, { 38, 21 } }, 4)
+  K.line(c, 10, 15, 18, 17, 30); K.line(c, 38, 15, 30, 17, 15)
+  -- Centerpiece upright radiant jade-steel greatsword
+  K.fill_poly(c, { { 24, 3 }, { 27.5, 12 }, { 27.5, 29 }, { 20.5, 29 }, { 20.5, 12 } }, 14)
+  K.fill_poly(c, { { 24, 3 }, { 24, 29 }, { 20.5, 29 }, { 20.5, 12 } }, 30)
+  K.line(c, 24, 5, 24, 28, 31, true)
+  -- Golden winged crossguard + wrapped hilt + glowing tassel
+  K.fill_poly(c, { { 14, 29 }, { 34, 29 }, { 31, 33 }, { 17, 33 } }, 28)
+  K.line(c, 14, 29, 33, 29, 29); K.px(c, 24, 30.5, 30, true)
+  K.rect(c, 22, 33, 4, 6, 25); K.ellipse(c, 24, 40.5, 2.0, 2.0, 29)
+  -- FRONT half of tilted golden Dao rune ring
+  for a = 0, 180, 5 do
+    local rad = math.rad(a)
+    local rx = 24 + math.cos(rad) * 15.0
+    local ry = 22 + math.sin(rad) * 5.8
+    K.px(c, rx, ry, 29, false)
+  end
+  K.star_mote(c, 24, 3, false, 31, 30)
+  K.star_mote(c, 11, 10, false, 31, 30)
+  K.star_mote(c, 37, 11, false, 31, 30)
   save_sp(c, "sword_spirit_sentinel", { outline_glow = false })
 end
 
--- 6. TRIBULATION SPIRIT (48x48 crackling thundercloud warrior + 5 golden drums)
+-- 6. TRIBULATION SPIRIT (V2 fierce 3/4 Lei Gong storm-warrior + 5 golden drums)
 do
   local c = K.new(48, 48)
-  -- Arc of 5 golden thunder drums behind shoulders
-  local drums = { { 10, 17 }, { 15, 9 }, { 23.5, 6 }, { 32, 9 }, { 37, 17 } }
+  -- Arc of 5 carved golden-and-crimson thunder drums (Leigu) behind shoulders
+  local drums = { { 9, 17 }, { 14, 9 }, { 24, 5 }, { 34, 9 }, { 39, 17 } }
   for i = 1, 4 do K.line(c, drums[i][1], drums[i][2], drums[i + 1][1], drums[i + 1][2], 24) end
   for _, d in ipairs(drums) do
-    K.shaded_ellipse(c, d[1], d[2], 3.2, 3.2, 29, 28, 24)
-    K.px(c, d[1], d[2], 25)
+    K.dither_ellipse(c, d[1], d[2], 3.2, 3.2, 29, 28, 24)
+    K.ellipse(c, d[1], d[2], 1.5, 1.5, 25)
+    K.px(c, d[1], d[2], 31)
   end
-  -- Swirling lower thundercloud vortex
-  K.ellipse(c, 23.5, 35, 8.5, 5.0, 3)
-  K.ellipse(c, 23.5, 39, 5.5, 3.5, 2)
-  K.ellipse(c, 23.5, 42, 2.5, 2.0, 4)
-  -- Broad storm-indigo cloud warrior torso
-  K.shaded_ellipse(c, 23.5, 24, 11.5, 9.5, 6, 4, 2)
-  K.shaded_ellipse(c, 11, 23, 5.0, 4.2, 7, 5, 3)
-  K.shaded_ellipse(c, 36, 23, 5.0, 4.2, 6, 4, 2)
-  -- Wrathful head + electric horns
-  K.shaded_ellipse(c, 23.5, 16, 6.2, 5.4, 6, 4, 2)
-  K.line(c, 18, 12, 14, 7, 30, true); K.line(c, 29, 12, 33, 7, 30, true)
-  -- Blinding golden-white eyes + crackling chest runes
-  K.rect(c, 19, 15, 3, 2, 31, true); K.rect(c, 25, 15, 3, 2, 31, true)
-  K.line(c, 23.5, 20, 20, 25, 30, true); K.line(c, 20, 25, 26, 25, 31, true); K.line(c, 26, 25, 22, 31, 30, true)
-  K.line(c, 9, 25, 5, 32, 30, true); K.line(c, 38, 25, 42, 32, 30, true)
+  -- Swirling lower dark-violet vortex funnel
+  K.ellipse(c, 24, 35, 9.0, 3.8, 3); K.line(c, 16, 35, 31, 35, 5)
+  K.ellipse(c, 24, 39, 6.2, 2.8, 2); K.line(c, 19, 39, 28, 39, 4)
+  K.ellipse(c, 24, 43, 3.2, 1.8, 1); K.px(c, 24, 43, 30, true)
+  -- Muscular tapered storm-indigo warrior torso
+  K.fill_poly(c, { { 14, 18 }, { 34, 18 }, { 29, 33 }, { 19, 33 } }, 4)
+  K.fill_poly(c, { { 14, 18 }, { 23, 18 }, { 22, 33 }, { 19, 33 } }, 6)
+  K.line(c, 16, 20, 20, 26, 30, true); K.line(c, 20, 26, 27, 25, 31, true); K.line(c, 27, 25, 23, 32, 30, true)
+  -- Raised dynamic clawed arms channeling crackling arcs!
+  K.fill_poly(c, { { 14, 19 }, { 7, 22 }, { 6, 28 }, { 12, 26 } }, 5)
+  K.fill_poly(c, { { 34, 19 }, { 41, 22 }, { 42, 28 }, { 36, 26 } }, 4)
+  K.line(c, 6, 28, 4, 35, 30, true); K.line(c, 42, 28, 44, 35, 30, true)
+  -- Fierce storm-horned head facing 3/4 left
+  K.fill_poly(c, { { 18, 11 }, { 28, 11 }, { 30, 17 }, { 25, 21 }, { 19, 20 }, { 17, 16 } }, 5)
+  K.fill_poly(c, { { 18, 11 }, { 24, 11 }, { 24, 19 }, { 18, 18 } }, 6)
+  K.line(c, 18, 11, 13, 6, 30, true); K.line(c, 28, 11, 33, 6, 30, true)
+  K.rect(c, 19, 15, 2, 2, 31, true); K.rect(c, 24, 15, 2, 2, 31, true)
   save_sp(c, "tribulation_spirit", { outline_glow = false })
 end
 
--- 7. HEART DEMON SHADOW (48x48 haunting phantom wraith with cracked porcelain mask)
+-- 7. HEART DEMON SHADOW (V2 gaunt slender 3/4 inner-demon phantom + cracked mask)
 do
   local c = K.new(48, 48)
-  -- Floating tattered ink-and-crimson robes
-  K.fill_poly(c, { { 15, 18 }, { 32, 18 }, { 37, 37 }, { 31, 34 }, { 28, 42 }, { 23, 37 }, { 19, 43 }, { 15, 35 }, { 10, 38 } }, 2)
-  K.fill_poly(c, { { 15, 18 }, { 20, 18 }, { 14, 37 }, { 10, 38 } }, 4)
-  -- Crimson torn spirit sash streaks
-  K.line(c, 18, 22, 29, 32, 25); K.line(c, 19, 22, 30, 32, 24)
-  K.line(c, 27, 25, 17, 36, 25)
-  -- Wide shadowy arms + wicked claws reaching forward
-  K.fill_poly(c, { { 15, 19 }, { 6, 20 }, { 9, 29 }, { 16, 26 } }, 3)
-  K.fill_poly(c, { { 32, 19 }, { 41, 20 }, { 38, 29 }, { 31, 26 } }, 2)
-  K.line(c, 6, 20, 3, 17, 1); K.line(c, 6, 22, 2, 21, 1); K.line(c, 6, 24, 3, 25, 1)
-  K.line(c, 41, 20, 44, 17, 1); K.line(c, 41, 22, 45, 21, 1); K.line(c, 41, 24, 44, 25, 1)
-  -- Hood + cracked porcelain-white mask!
-  K.shaded_ellipse(c, 23.5, 12.5, 7.6, 6.8, 4, 2, 1)
-  K.shaded_ellipse(c, 23.5, 13.0, 5.2, 5.0, 31, 15, 13)
-  K.line(c, 26, 9, 25, 13, 1); K.line(c, 25, 13, 27, 17, 1)
-  K.rect(c, 20, 12, 2, 2, 26, true); K.px(c, 20, 12, 31, true)
-  K.rect(c, 25, 12, 2, 2, 26, true); K.px(c, 25, 12, 31, true)
-  K.wisp(c, 9, 13, 27, 25); K.wisp(c, 38, 12, 27, 25)
+  -- Subtle hollow crimson aura ring on BASE behind cowl
+  for a = 0, 359, 6 do
+    local rad = math.rad(a)
+    K.px(c, 24 + math.cos(rad) * 10.0, 13 + math.sin(rad) * 10.0, 25, false)
+  end
+  K.ellipse(c, 24, 13, 8.6, 8.6, 1, false)
+  -- Slender tattered ink-and-crimson flowing robes
+  K.fill_poly(c, {
+    { 19, 20 }, { 29, 20 }, { 31, 30 }, { 34, 41 },
+    { 29, 37 }, { 27, 45 }, { 24, 38 }, { 20, 44 },
+    { 17, 36 }, { 14, 41 }, { 17, 30 },
+  }, 2)
+  K.fill_poly(c, { { 19, 20 }, { 25, 20 }, { 24, 34 }, { 18, 32 } }, 4)
+  -- Torn crimson sash streaks
+  K.line(c, 20, 22, 29, 34, 26); K.line(c, 27, 23, 18, 36, 25)
+  -- Slender reaching clawed shadowy arms
+  K.bezier_ribbon(c, { 19, 21 }, { 11, 24 }, { 9, 34 }, 1.6, 0.5, 14, 4, 2, 20)
+  K.bezier_ribbon(c, { 29, 21 }, { 37, 24 }, { 39, 34 }, 1.6, 0.5, 14, 4, 2, 20)
+  K.line(c, 9, 34, 6, 37, 1); K.line(c, 39, 34, 42, 37, 1)
+  -- Crisp cracked porcelain-white mask facing 3/4 left
+  K.fill_poly(c, { { 20, 10 }, { 27, 10 }, { 28, 14 }, { 26, 18 }, { 23, 19 }, { 20, 17 }, { 19, 14 } }, 31)
+  K.line(c, 25, 10, 26, 18, 15)
+  K.line(c, 25, 10, 24, 14, 1); K.line(c, 24, 14, 26, 17, 1)
+  K.rect(c, 20, 13, 2, 2, 26, true); K.px(c, 20, 13, 31, true)
+  K.rect(c, 24, 13, 2, 2, 26, true); K.px(c, 24, 13, 31, true)
+  K.wisp(c, 11, 14, 27, 25); K.wisp(c, 37, 13, 27, 25)
   save_sp(c, "heart_demon_shadow", { outline_glow = false })
 end
 
--- 8. SENTIENT PILL (48x48 golden-jade celestial elixir pill spirit)
+-- 8. SENTIENT PILL (V2 plump golden-jade celestial elixir spirit + tilted halo)
 do
   local c = K.new(48, 48)
-  -- Radiant golden orbiting qi halo
-  for a = 0, 359, 8 do
+  -- Back half of tilted golden qi halo
+  for a = 180, 359, 6 do
     local rad = math.rad(a)
-    local hx = 23.5 + math.cos(rad) * 15.5
-    local hy = 24.5 + math.sin(rad) * 10.5
-    K.px(c, hx, hy, (a % 32 == 0) and 31 or 29, true)
+    K.px(c, 24 + math.cos(rad) * 16.0, 24 + math.sin(rad) * 7.0, 28, false)
   end
   -- Swirling crimson-gold alchemy ribbons
-  K.bezier_ribbon(c, { 12, 29 }, { 6, 20 }, { 14, 12 }, 1.6, 0.8, 29, 26, 24, 24)
-  K.bezier_ribbon(c, { 35, 29 }, { 41, 20 }, { 33, 12 }, 1.6, 0.8, 29, 28, 24, 24)
-  -- Cute plump celestial elixir pill orb!
-  K.shaded_ellipse(c, 23.5, 24.5, 10.5, 10.5, 29, 28, 24)
-  K.shaded_ellipse(c, 23.5, 24.5, 7.6, 7.6, 22, 20, 18)
-  K.ellipse(c, 20.5, 20.5, 2.5, 1.8, 31)
-  -- Adorable glowing eyes & smile!
-  K.rect(c, 19, 24, 2, 3, 1); K.px(c, 19, 24, 31, true)
-  K.rect(c, 26, 24, 2, 3, 1); K.px(c, 26, 24, 31, true)
-  K.px(c, 22, 28, 24); K.px(c, 23, 29, 24); K.px(c, 24, 29, 24); K.px(c, 25, 28, 24)
-  K.star_mote(c, 11, 10, false, 31, 30)
-  K.star_mote(c, 37, 13, false, 31, 29)
+  K.bezier_ribbon(c, { 12, 29 }, { 5, 19 }, { 13, 11 }, 1.6, 0.7, 29, 26, 24, 22)
+  K.bezier_ribbon(c, { 36, 29 }, { 43, 19 }, { 35, 11 }, 1.6, 0.7, 29, 28, 24, 22)
+  -- Radiant golden-jade elixir pill orb with crisp specular crescent
+  K.dither_ellipse(c, 24, 24, 10.2, 10.2, 29, 28, 24)
+  K.dither_ellipse(c, 24, 24, 7.6, 7.6, 22, 20, 17)
+  K.line(c, 17, 25, 31, 25, 29); K.line(c, 18, 26, 30, 26, 24)
+  K.ellipse(c, 20.5, 19.5, 2.5, 1.5, 31)
+  -- Lively eyes & cheerful smile
+  K.rect(c, 19, 22, 2, 3, 1); K.px(c, 19, 22, 31, true)
+  K.rect(c, 26, 22, 2, 3, 1); K.px(c, 26, 22, 31, true)
+  K.px(c, 22, 28, 31); K.px(c, 23, 29, 31); K.px(c, 24, 29, 31); K.px(c, 25, 28, 31)
+  -- Front half of tilted golden qi halo
+  for a = 0, 180, 6 do
+    local rad = math.rad(a)
+    K.px(c, 24 + math.cos(rad) * 16.0, 24 + math.sin(rad) * 7.0, 29, true)
+  end
+  K.star_mote(c, 11, 9, false, 31, 30)
+  K.star_mote(c, 37, 12, false, 31, 29)
   save_sp(c, "sentient_pill", { outline_glow = false })
 end
 
--- 9. SPIRIT OX CART (48x48 Biaoju escort cart + jade-horned spirit ox)
+-- 9. SPIRIT OX CART (V2 crisp 3/4 Biaoju escort wagon + true 4-legged Spirit Ox)
 do
   local c = K.new(48, 48)
-  -- Banner pole & crimson Biaoju escort flag on cart
-  K.line(c, 10, 6, 10, 26, 10)
-  K.fill_poly(c, { { 11, 7 }, { 21, 9 }, { 19, 15 }, { 11, 14 } }, 26)
-  K.line(c, 12, 10, 17, 11, 29)
-  -- Wooden covered cart body (left half)
-  K.rect(c, 4, 20, 19, 14, 10); K.line(c, 4, 20, 22, 20, 28)
-  K.fill_poly(c, { { 2, 20 }, { 13.5, 13 }, { 25, 20 } }, 25)
-  K.line(c, 3, 19, 13.5, 13, 27); K.line(c, 13.5, 13, 24, 19, 24)
-  K.rect(c, 7, 24, 13, 7, 28); K.line(c, 7, 24, 19, 24, 29) -- cargo crate slats
-  K.px(c, 13, 27, 30, true) -- glowing ward seal
-  -- Cart spoke wheel
-  K.ellipse(c, 13, 36, 6.2, 6.2, 8); K.ellipse(c, 13, 36, 4.4, 4.4, 10); K.ellipse(c, 13, 36, 2.6, 2.6, 1)
-  K.line(c, 13, 31, 13, 41, 28); K.line(c, 8, 36, 18, 36, 28); K.px(c, 13, 36, 29)
-  -- Yoke shaft connecting cart to ox
-  K.line(c, 22, 29, 31, 27, 10); K.line(c, 22, 30, 31, 28, 8)
-  -- Jade-horned Spirit Ox (right half)
-  K.rect(c, 27, 33, 4, 8, 13); K.rect(c, 36, 33, 4, 8, 12)
-  K.line(c, 27, 40, 30, 40, 8); K.line(c, 36, 40, 39, 40, 8)
-  K.shaded_ellipse(c, 33, 29, 8.5, 6.0, 31, 14, 12)
-  -- Harness sash
-  K.line(c, 30, 23, 32, 34, 25); K.line(c, 31, 23, 33, 34, 28)
-  -- Ox head, muzzle & curved glowing jade horns!
-  K.shaded_ellipse(c, 41, 26, 4.5, 4.2, 31, 15, 13)
-  K.ellipse(c, 43, 28, 2.5, 2.0, 28); K.px(c, 41, 25, 1)
-  K.bezier_ribbon(c, { 39, 23 }, { 37, 18 }, { 42, 16 }, 1.5, 0.7, 22, 20, 18, 16)
-  K.bezier_ribbon(c, { 42, 23 }, { 46, 19 }, { 46, 15 }, 1.4, 0.7, 22, 20, 18, 16)
+  K.ellipse(c, 24, 43, 20.0, 1.8, 1)
+  -- Banner pole & fluttering crimson Biaoju escort flag on cart
+  K.line(c, 9, 5, 9, 24, 10)
+  K.fill_poly(c, { { 10, 6 }, { 20, 8 }, { 18, 14 }, { 10, 13 } }, 26)
+  K.line(c, 11, 9, 16, 10, 29)
+  -- Wooden covered cart body with arched crimson canopy (left half)
+  K.rect_bevel(c, 3, 21, 19, 13, 11, 10, 8)
+  K.fill_poly(c, { { 2, 21 }, { 5, 14 }, { 20, 14 }, { 23, 21 } }, 25)
+  K.fill_poly(c, { { 3, 20 }, { 6, 14 }, { 14, 14 }, { 12, 20 } }, 27)
+  K.line(c, 2, 21, 23, 21, 29)
+  K.rect_bevel(c, 6, 24, 13, 7, 29, 28, 24)
+  K.px(c, 12, 27, 30, true)
+  -- Multi-spoke cart wheel
+  K.ellipse(c, 12, 36, 6.0, 6.0, 8); K.ellipse(c, 12, 36, 4.4, 4.4, 10); K.ellipse(c, 12, 36, 2.8, 2.8, 1)
+  K.line(c, 12, 31, 12, 41, 28); K.line(c, 7, 36, 17, 36, 28)
+  K.line(c, 8, 32, 16, 40, 24); K.line(c, 16, 32, 8, 40, 24); K.px(c, 12, 36, 29)
+  -- Wooden yoke shafts connecting cart to ox
+  K.line(c, 21, 28, 31, 26, 10); K.line(c, 21, 29, 31, 27, 8)
+  -- True 4-legged anatomical 3/4 white Spirit Ox (right half facing right)
+  K.line(c, 26, 31, 25, 36, 14); K.px(c, 24, 37, 28) -- wagging tail
+  -- Far legs shaded
+  K.rect(c, 29, 33, 3, 9, 13); K.rect(c, 37, 33, 3, 9, 13)
+  -- Muscular arched white torso & shoulder hump
+  K.fill_poly(c, { { 26, 24 }, { 34, 21 }, { 40, 23 }, { 41, 31 }, { 34, 33 }, { 26, 31 } }, 15)
+  K.fill_poly(c, { { 27, 24 }, { 34, 21 }, { 38, 24 }, { 34, 28 }, { 27, 28 } }, 31)
+  -- Near striding legs
+  K.rect(c, 27, 32, 3, 10, 15); K.line(c, 27, 41, 30, 41, 8)
+  K.rect(c, 35, 32, 3, 10, 31); K.line(c, 35, 41, 38, 41, 8)
+  -- Crimson silk harness sash
+  K.line(c, 33, 22, 35, 33, 25); K.line(c, 34, 22, 36, 33, 28)
+  -- Sculpted ox head, muzzle, eye & sweeping luminous emerald-jade horns
+  K.fill_poly(c, { { 38, 22 }, { 44, 23 }, { 46, 28 }, { 41, 30 }, { 38, 27 } }, 31)
+  K.rect(c, 43, 26, 3, 3, 28); K.px(c, 42, 24, 1)
+  K.bezier_ribbon(c, { 40, 22 }, { 37, 16 }, { 42, 13 }, 1.4, 0.6, 22, 20, 18, 16)
+  K.bezier_ribbon(c, { 43, 22 }, { 46, 17 }, { 47, 13 }, 1.3, 0.6, 22, 20, 18, 16)
   save_sp(c, "spirit_ox_cart")
 end
 
