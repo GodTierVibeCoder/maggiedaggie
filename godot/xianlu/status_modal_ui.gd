@@ -1432,9 +1432,16 @@ func open_title_modal(kind: String) -> void:
 		var txt_slot := int(_theme.roles.get("ui_text", 31))
 		display_modal_dict({
 			"active": true,
-			"title": "Xianlu Patch Notes — v0.5.20 (Latest)",
+			"title": "Xianlu Patch Notes - v0.5.21 (Latest)",
 			"footer": "See CHANGELOG.md & ROADMAP.md in the release folder for full history & upcoming plans.",
 			"lines": [
+				{"text": "v0.5.21 Hotfix & Mobile Stability Update:", "slot": hi_slot},
+				{"text": "  • Fixed Custom Dao Art Synthesis button in Cultivation -> Scriptures & Arts misrouting to Crafting (with a surprise upgrade tucked inside the tab)", "slot": txt_slot},
+				{"text": "  • Fixed Currency Pouch withdrawal menu misrouting to Crafting", "slot": txt_slot},
+				{"text": "  • Fixed Emergent Alchemy Cauldron brewing infinite free pills without carrying unlocked herbs or beast cores", "slot": txt_slot},
+				{"text": "  • Fixed keyboard/touch map bleed behind open Studios, LineEdit hotkey conflicts, unreachable Shift+I Imperial Court hotkey, and compact mobile Dialogue spacing", "slot": txt_slot},
+				{"text": "  • Fixed Linux portable export script class cache (global_script_class_cache.cfg)", "slot": txt_slot},
+				{"text": "", "slot": txt_slot},
 				{"text": "10 Split-Pane Studios, Keep-Open Inventory & Storage Rings (v0.5.20):", "slot": hi_slot},
 				{"text": "  • Keep-Open Inventory Drawer (i) with stacking (×N), Item Lock, gear deltas, Auto-Bag, Cosmos Storage Rings, specialty bags, & lootable Elder rings", "slot": txt_slot},
 				{"text": "  • Split-Pane Crafting Studio (r) & Unified Three-Paths Cultivation Studio (v) with 88×104 pixel-art scrolls, chunked training, & Split-Seal Breakthrough/Limit-Break/Induction ceremonies", "slot": txt_slot},

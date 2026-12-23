@@ -1,7 +1,7 @@
 extends Control
 ## Title Screen and Character Creation UI.
 
-const XIANLU_VERSION := "v0.5.20"
+const XIANLU_VERSION := "v0.5.21"
 const CharWizardUiScript = preload("res://char_wizard_ui.gd")
 
 var sim: XianluSim:

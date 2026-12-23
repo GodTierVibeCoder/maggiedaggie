@@ -12,7 +12,7 @@ param(
     [switch]$PruneTarget,
     [switch]$NoShortcut,
     [switch]$Itch,
-    [string]$FileSuffix = "v0520"
+    [string]$FileSuffix = "v0521"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -114,6 +114,32 @@ $destGodot = Join-Path $dest '.godot'
 New-Item -ItemType Directory -Force -Path $destGodot | Out-Null
 [System.IO.File]::WriteAllText((Join-Path $destGodot 'extension_list.cfg'), "res://xianlu.gdextension`n", [System.Text.UTF8Encoding]::new($false))
 
+function Write-ScriptClassCache([string]$scriptsDir, [string]$outFile) {
+    $entries = @()
+    Get-ChildItem -Path $scriptsDir -Filter '*.gd' | Sort-Object Name | ForEach-Object {
+        $clsName = $null
+        $baseName = 'Node'
+        $isTool = $false
+        foreach ($line in [System.IO.File]::ReadAllLines($_.FullName)) {
+            if ($line -match '^\s*@tool\b') {
+                $isTool = $true
+            } elseif ($null -eq $clsName -and $line -match '^\s*class_name\s+([A-Za-z_][A-Za-z0-9_]*)') {
+                $clsName = $Matches[1]
+            } elseif ($line -match '^\s*extends\s+([A-Za-z_][A-Za-z0-9_]*)') {
+                $baseName = $Matches[1]
+            }
+        }
+        if ($clsName) {
+            $toolStr = if ($isTool) { 'true' } else { 'false' }
+            $entries += "{`n`"base`": &`"$baseName`",`n`"class`": &`"$clsName`",`n`"icon`": `"`",`n`"is_abstract`": false,`n`"is_tool`": $toolStr,`n`"language`": &`"GDScript`",`n`"path`": `"res://$($_.Name)`"`n}"
+        }
+    }
+    $cacheContent = if ($entries.Count -gt 0) { "list=[" + ($entries -join ', ') + "]`n" } else { "list=[]`n" }
+    [System.IO.File]::WriteAllText($outFile, $cacheContent, [System.Text.UTF8Encoding]::new($false))
+}
+
+Write-ScriptClassCache (Join-Path $root 'godot\xianlu') (Join-Path $destGodot 'global_script_class_cache.cfg')
+
 # Mirror mods folder (keeps saves/ untouched).
 robocopy (Join-Path $root 'mods') (Join-Path $dest 'mods') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "copying mods failed ($LASTEXITCODE)" }
@@ -185,6 +211,7 @@ windows.release.x86_64 = "res://godot_bridge.dll"
     $itchGodot = Join-Path $itchDest '.godot'
     New-Item -ItemType Directory -Force -Path $itchGodot | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $itchGodot 'extension_list.cfg'), "res://xianlu.gdextension`n", [System.Text.UTF8Encoding]::new($false))
+    Write-ScriptClassCache (Join-Path $root 'godot\xianlu') (Join-Path $itchGodot 'global_script_class_cache.cfg')
 
     robocopy (Join-Path $root 'mods') (Join-Path $itchDest 'mods') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "copying mods to itch package failed ($LASTEXITCODE)" }

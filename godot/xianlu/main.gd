@@ -1153,15 +1153,64 @@ func _drain_notifications() -> void:
 	if od != null and dialogue_studio_ui != null:
 		var od_sid := int(od)
 		if od_sid > 0:
+			if status_ui != null and status_ui.has_open_floating_menu():
+				sim.trigger_ui_action("cancel")
 			dialogue_studio_ui.open_for_npc(od_sid)
+
+
+func _has_blocking_godot_modal() -> bool:
+	if trade_studio_ui != null and trade_studio_ui.visible:
+		return true
+	if dialogue_studio_ui != null and dialogue_studio_ui.visible:
+		return true
+	if studio_hub_ui != null and studio_hub_ui.visible:
+		return true
+	if crafting_studio_ui != null and crafting_studio_ui.visible:
+		return true
+	if cultivation_studio_ui != null:
+		if cultivation_studio_ui.panel != null and cultivation_studio_ui.panel.visible:
+			return true
+		if cultivation_studio_ui.scene_panel != null and cultivation_studio_ui.scene_panel.visible:
+			return true
+	if status_ui != null:
+		if status_ui.world_atlas_panel != null and status_ui.world_atlas_panel.visible:
+			return true
+		if status_ui.compendium_panel != null and status_ui.compendium_panel.visible:
+			return true
+		if status_ui.profile_panel != null and status_ui.profile_panel.visible:
+			return true
+		if status_ui.modal_panel != null and status_ui.modal_panel.visible:
+			return true
+	return false
+
+
+func _is_dragging_any_studio() -> bool:
+	if status_ui != null and status_ui.is_dragging_window():
+		return true
+	if settings_ui != null and settings_ui._dragging:
+		return true
+	if inventory_bar_ui != null and inventory_bar_ui._dragging:
+		return true
+	if crafting_studio_ui != null and crafting_studio_ui._dragging:
+		return true
+	if cultivation_studio_ui != null and cultivation_studio_ui._dragging:
+		return true
+	if trade_studio_ui != null and trade_studio_ui._dragging:
+		return true
+	if dialogue_studio_ui != null and dialogue_studio_ui._dragging:
+		return true
+	if studio_hub_ui != null and studio_hub_ui._dragging:
+		return true
+	return false
 
 
 func _process(delta: float) -> void:
 	if status_ui != null:
 		status_ui.tick_toast()
 	if screen_mode == ScreenMode.PLAYING and sim != null:
+		var modal_blocked := _has_blocking_godot_modal()
 		var interval: float = settings_ui.repeat_interval()
-		if held_dir_key != -1 and not settings_ui.panel.visible and not sim.blocks_movement_repeat():
+		if held_dir_key != -1 and not settings_ui.panel.visible and not modal_blocked and not sim.blocks_movement_repeat():
 			if Input.is_key_pressed(held_dir_key):
 				hold_timer += delta
 				if hold_timer >= REPEAT_DELAY:
@@ -1178,7 +1227,9 @@ func _process(delta: float) -> void:
 			hold_timer = 0.0
 			repeat_timer = 0.0
 
-		if held_dpad_cmd != "" and not settings_ui.panel.visible:
+		if modal_blocked:
+			held_dpad_cmd = ""
+		if held_dpad_cmd != "" and not settings_ui.panel.visible and not modal_blocked:
 			dpad_hold_timer += delta
 			if dpad_hold_timer >= REPEAT_DELAY:
 				dpad_repeat_timer += delta
@@ -1186,7 +1237,7 @@ func _process(delta: float) -> void:
 					dpad_repeat_timer = 0.0
 					_on_toolbar_action(held_dpad_cmd)
 
-		if touch_points.size() == 1 and not _touch_panning and not _touch_pinching and not _long_press_fired and not status_ui.has_open_floating_menu():
+		if not modal_blocked and touch_points.size() == 1 and not _touch_panning and not _touch_pinching and not _long_press_fired and not status_ui.has_open_floating_menu():
 			var held_ms := Time.get_ticks_msec() - _touch_start_ms
 			var lp_thresh := clampi(int(settings_ui.settings.get("long_press_ms", 350)), 200, 600)
 			var lp_tile: Vector2i = map_renderer.world_tile_at_screen(_touch_start_pos)
@@ -1210,7 +1261,7 @@ func _process(delta: float) -> void:
 			if not map_renderer.long_press_preview.is_empty():
 				map_renderer.long_press_preview = {}
 
-		if not settings_ui.panel.visible and not sim.blocks_movement_repeat() and sim.is_auto_running():
+		if not settings_ui.panel.visible and not modal_blocked and not sim.blocks_movement_repeat() and sim.is_auto_running():
 			var auto_int: float = settings_ui.auto_step_interval()
 			auto_step_timer += delta
 			if auto_step_timer >= auto_int:
@@ -1287,17 +1338,32 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if sim == null:
 		return
-	var vp := get_viewport().get_visible_rect().size
-	if event is InputEventMagnifyGesture:
-		map_renderer.set_zoom_continuous(map_renderer.camera.zoom.x * event.factor)
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	if focus_owner is LineEdit or focus_owner is TextEdit:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			focus_owner.release_focus()
+			get_viewport().set_input_as_handled()
 		return
-	if event is InputEventPanGesture:
-		map_renderer.pan_camera_screen_delta(-event.delta * 16.0)
-		status_ui.set_camera_panned(map_renderer.camera_pan_offset.length() > 24.0)
+	var vp := get_viewport().get_visible_rect().size
+	var modal_blocked := _has_blocking_godot_modal()
+	var dragging_studio := _is_dragging_any_studio()
+	if event is InputEventMagnifyGesture or event is InputEventPanGesture:
+		if modal_blocked or dragging_studio:
+			return
+		if event is InputEventMagnifyGesture:
+			map_renderer.set_zoom_continuous(map_renderer.camera.zoom.x * event.factor)
+		else:
+			map_renderer.pan_camera_screen_delta(-event.delta * 16.0)
+			status_ui.set_camera_panned(map_renderer.camera_pan_offset.length() > 24.0)
 		return
 	if event is InputEventScreenTouch:
 		_last_touch_ms = Time.get_ticks_msec()
-		if (status_ui != null and status_ui.is_dragging_window()) or (settings_ui != null and settings_ui._dragging):
+		if modal_blocked or dragging_studio:
+			touch_points.clear()
+			_touch_panning = false
+			_touch_pinching = false
+			if map_renderer != null:
+				map_renderer.long_press_preview = {}
 			return
 		if event.pressed:
 			touch_points[event.index] = event.position
@@ -1345,7 +1411,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenDrag:
 		_last_touch_ms = Time.get_ticks_msec()
-		if (status_ui != null and status_ui.is_dragging_window()) or (settings_ui != null and settings_ui._dragging):
+		if modal_blocked or dragging_studio:
+			touch_points.clear()
+			_touch_panning = false
+			_touch_pinching = false
+			if map_renderer != null:
+				map_renderer.long_press_preview = {}
 			return
 		touch_points[event.index] = event.position
 		if touch_points.size() >= 2:
@@ -1366,6 +1437,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				status_ui.set_camera_panned(map_renderer.camera_pan_offset.length() > 24.0)
 		return
 	if event is InputEventMouseMotion:
+		if modal_blocked or dragging_studio:
+			return
 		if int(event.device) == InputEvent.DEVICE_ID_EMULATION or Time.get_ticks_msec() - _last_touch_ms < 350:
 			return
 		var m := get_viewport().get_mouse_position()
@@ -1378,6 +1451,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			status_ui.set_hover_text(sim.hover_summary(t.x, t.y))
 		return
 	if event is InputEventMouseButton and event.pressed:
+		if modal_blocked or dragging_studio:
+			return
 		if int(event.device) == InputEvent.DEVICE_ID_EMULATION or Time.get_ticks_msec() - _last_touch_ms < 350:
 			return
 		var m := get_viewport().get_mouse_position()
@@ -1431,17 +1506,43 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 			if cultivation_studio_ui != null and cultivation_studio_ui.panel.visible:
+				cultivation_studio_ui._release_forge_focus()
 				cultivation_studio_ui.panel.visible = false
 				if not cultivation_studio_ui.scene_panel.visible:
 					cultivation_studio_ui.visible = false
 				get_viewport().set_input_as_handled()
 				return
+			if status_ui != null:
+				var rust_modal_open: bool = (
+					(status_ui.world_atlas_panel != null and status_ui.world_atlas_panel.visible)
+					or (status_ui.compendium_panel != null and status_ui.compendium_panel.visible)
+					or (status_ui.profile_panel != null and status_ui.profile_panel.visible)
+					or (status_ui.modal_panel != null and status_ui.modal_panel.visible)
+				)
+				if rust_modal_open:
+					status_ui.close_modal(true)
+					get_viewport().set_input_as_handled()
+					return
 			if inventory_bar_ui != null and inventory_bar_ui.visible and not status_ui.has_open_floating_menu():
 				inventory_bar_ui.visible = false
 				get_viewport().set_input_as_handled()
 				return
+		if modal_blocked:
+			if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+				if key == KEY_R and crafting_studio_ui != null and crafting_studio_ui.visible:
+					crafting_studio_ui.visible = false
+					_refresh()
+					get_viewport().set_input_as_handled()
+				elif key == KEY_V and cultivation_studio_ui != null and cultivation_studio_ui.panel.visible:
+					cultivation_studio_ui._release_forge_focus()
+					cultivation_studio_ui.panel.visible = false
+					if not cultivation_studio_ui.scene_panel.visible:
+						cultivation_studio_ui.visible = false
+					_refresh()
+					get_viewport().set_input_as_handled()
+			return
 		if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
-			if key == KEY_I and inventory_bar_ui != null and not status_ui.has_open_floating_menu():
+			if key == KEY_I and not event.shift_pressed and inventory_bar_ui != null and not status_ui.has_open_floating_menu():
 				inventory_bar_ui.toggle_open()
 				_refresh()
 				get_viewport().set_input_as_handled()

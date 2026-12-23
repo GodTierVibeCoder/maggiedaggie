@@ -19,6 +19,14 @@ use sim_core::storage_stacking::{item_locked, spatial_ring_bonus};
 use sim_core::{Action, Entity};
 use std::collections::BTreeSet;
 
+fn capitalize_word(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
 fn find_entity_by_sid(fe: &Frontend, sid: u64) -> Option<Entity> {
     if sid == 0 {
         return None;
@@ -1079,6 +1087,178 @@ impl Frontend {
             })
             .unwrap_or_else(|| json!({ "key": "unleashed", "label": "Unleashed", "description": "" }));
 
+        let custom_arts_forge_json = {
+            use sim_core::dao_creation::{
+                CustomArtKind, CustomArtsRegistry, domain_comprehension_score, grade_for_score,
+                predicted_flaw_count,
+            };
+            let (can_forge_martial, can_forge_method) = self.game.sim.custom_art_realm_gates();
+            let qi_cur = cv.as_ref().map_or(0, |c| c.qi);
+            let blank_slips = count_inventory_item(self.game.sim.world(), player, "blank_jade_slip");
+            let active_method_id = self
+                .game
+                .sim
+                .world()
+                .get::<Cultivation>(player)
+                .and_then(|c| c.method.clone())
+                .unwrap_or_default();
+            let player_daos = self
+                .game
+                .sim
+                .world()
+                .get::<sim_core::components::DaoMastery>(player)
+                .map(|dm| dm.daos.clone())
+                .unwrap_or_default();
+            let mut dao_entries: Vec<(u32, String, Value)> = self
+                .game
+                .sim
+                .content()
+                .daos
+                .iter()
+                .map(|(id, def)| {
+                    let pts = player_daos.get(id).copied().unwrap_or(0);
+                    let base_score = domain_comprehension_score(
+                        self.game.sim.world(),
+                        player,
+                        id,
+                        CustomArtKind::MartialStrike,
+                    );
+                    let (base_grade, base_perfection) = grade_for_score(base_score);
+                    let base_flaws = predicted_flaw_count(base_score);
+                    let leap_score = domain_comprehension_score(
+                        self.game.sim.world(),
+                        player,
+                        id,
+                        CustomArtKind::FootworkLeap,
+                    );
+                    let (leap_grade, leap_perfection) = grade_for_score(leap_score);
+                    let leap_flaws = predicted_flaw_count(leap_score);
+                    let short_label = capitalize_word(id);
+                    let default_element = def.element.map_or("", |e| e.label());
+                    (
+                        pts,
+                        id.clone(),
+                        json!({
+                            "id": id,
+                            "name": def.name,
+                            "short_label": short_label,
+                            "points": pts,
+                            "default_element": default_element,
+                            "base_score": base_score,
+                            "base_grade": base_grade,
+                            "base_perfection": base_perfection,
+                            "base_flaws": base_flaws,
+                            "leap_score": leap_score,
+                            "leap_grade": leap_grade,
+                            "leap_perfection": leap_perfection,
+                            "leap_flaws": leap_flaws,
+                        }),
+                    )
+                })
+                .collect();
+            dao_entries.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+            let daos_json: Vec<Value> = dao_entries.into_iter().map(|(_, _, v)| v).collect();
+
+            let art_kinds_json = json!([
+                {
+                    "id": "martial_strike",
+                    "label": "Martial Strike",
+                    "requires_core": false,
+                    "summary": "Close-range strike infused with Dao intent.",
+                },
+                {
+                    "id": "qi_bolt",
+                    "label": "Qi Projection",
+                    "requires_core": false,
+                    "summary": "Ranged qi projectile scaling with comprehension.",
+                },
+                {
+                    "id": "footwork_leap",
+                    "label": "Footwork Art",
+                    "requires_core": false,
+                    "summary": "Movement leap art scaling with lightness & Dao.",
+                },
+                {
+                    "id": "guard_heal",
+                    "label": "Breathing Recovery",
+                    "requires_core": false,
+                    "summary": "Self-restoration circulation technique.",
+                },
+                {
+                    "id": "cultivation_method",
+                    "label": "Cultivation Scripture",
+                    "requires_core": true,
+                    "summary": "Original breathing scripture for idle cultivation.",
+                },
+            ]);
+            let elements_json = json!([
+                { "id": "auto", "label": "Auto (Dao)" },
+                { "id": "wood", "label": "Wood" },
+                { "id": "fire", "label": "Fire" },
+                { "id": "earth", "label": "Earth" },
+                { "id": "metal", "label": "Metal" },
+                { "id": "water", "label": "Water" },
+            ]);
+            let mut founded: Vec<Value> = Vec::new();
+            if let Some(reg) = self.game.sim.world().get_resource::<CustomArtsRegistry>() {
+                for t in reg.techniques.values() {
+                    let flaws: Vec<String> = t.flaws.iter().map(|f| f.label().to_string()).collect();
+                    founded.push(json!({
+                        "id": t.id,
+                        "name": t.name,
+                        "is_method": false,
+                        "is_active_method": false,
+                        "kind_label": format!("{:?}", t.effect),
+                        "grade": t.grade,
+                        "perfection": t.perfection,
+                        "revisions": t.revisions,
+                        "flaws": flaws,
+                        "summary": format!(
+                            "{} · Cost {} Qi · Rev {}",
+                            capitalize_word(t.dao.as_deref().unwrap_or("qi")),
+                            t.to_technique_def().qi_cost,
+                            t.revisions
+                        ),
+                    }));
+                }
+                for m in reg.methods.values() {
+                    let flaws: Vec<String> = m.flaws.iter().map(|f| f.label().to_string()).collect();
+                    let is_act = active_method_id == m.id;
+                    founded.push(json!({
+                        "id": m.id,
+                        "name": m.name,
+                        "is_method": true,
+                        "is_active_method": is_act,
+                        "kind_label": "Scripture",
+                        "grade": m.grade,
+                        "perfection": m.perfection,
+                        "revisions": m.revisions,
+                        "flaws": flaws,
+                        "summary": format!(
+                            "{} · {}% speed · +{} Qi · Rev {}",
+                            m.element.label(),
+                            m.progress_percent,
+                            m.qi_bonus,
+                            m.revisions
+                        ),
+                    }));
+                }
+            }
+            json!({
+                "can_forge_martial": can_forge_martial,
+                "can_forge_method": can_forge_method,
+                "qi_cur": qi_cur,
+                "forge_cost": 6,
+                "revise_cost": 5,
+                "blank_slips": blank_slips,
+                "active_method_id": active_method_id,
+                "art_kinds": art_kinds_json,
+                "elements": elements_json,
+                "daos": daos_json,
+                "founded": founded,
+            })
+        };
+
         json!({
             "ok": true,
             "stage_label": cv.as_ref().map_or("Mortal".to_string(), |c| c.stage_label.clone()),
@@ -1113,6 +1293,7 @@ impl Frontend {
             "hp": hp_cur,
             "max_hp": hp_max,
             "aura_stance": aura_stance_json,
+            "custom_arts_forge": custom_arts_forge_json,
         })
         .to_string()
     }
@@ -1193,6 +1374,58 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenCustomArtMenu);
                     finalize_open_menu(&self.game, &mut self.ui);
                     Ok(String::new())
+                }
+                "create_custom_art" => {
+                    use sim_core::content::Element;
+                    use sim_core::dao_creation::{CustomArtKind, CustomArtSpec};
+                    let mut parts = arg_str.splitn(4, '|');
+                    let kind_s = parts.next().unwrap_or("");
+                    let dao_s = parts.next().unwrap_or("");
+                    let elem_s = parts.next().unwrap_or("");
+                    let name_s = parts.next().unwrap_or("");
+                    let kind = match kind_s {
+                        "martial_strike" => CustomArtKind::MartialStrike,
+                        "qi_bolt" => CustomArtKind::QiBolt,
+                        "footwork_leap" => CustomArtKind::FootworkLeap,
+                        "guard_heal" => CustomArtKind::GuardHeal,
+                        "cultivation_method" => CustomArtKind::CultivationMethod,
+                        _ => return Err(format!("Unknown art form '{kind_s}'.")),
+                    };
+                    if !self.game.sim.content().daos.contains_key(dao_s) {
+                        return Err(format!("Unknown Dao path '{dao_s}'."));
+                    }
+                    let element = match elem_s {
+                        "" | "auto" => None,
+                        "wood" => Some(Element::Wood),
+                        "fire" => Some(Element::Fire),
+                        "earth" => Some(Element::Earth),
+                        "metal" => Some(Element::Metal),
+                        "water" => Some(Element::Water),
+                        _ => return Err(format!("Unknown element '{elem_s}'.")),
+                    };
+                    let msg = self.game.sim.create_custom_art(CustomArtSpec {
+                        name: name_s.trim().to_string(),
+                        kind,
+                        dao: dao_s.to_string(),
+                        element,
+                    })?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "revise_custom_art" => {
+                    let msg = self.game.sim.revise_custom_art(arg_str)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "transcribe_custom_art" => {
+                    self.game.sim.transcribe_art_manual(arg_str)?;
+                    self.game.revision += 1;
+                    Ok("Inscribed Jade Slip created in your bag.".to_string())
+                }
+                "adopt_custom_method" => {
+                    let msg = self.game.sim.adopt_custom_method(arg_str)?;
+                    self.game.revision += 1;
+                    Ok(msg)
                 }
                 "use_dantian_item" => {
                     let sid: u64 = arg_str.parse().map_err(|_| "Invalid item id.")?;

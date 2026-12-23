@@ -1,4 +1,12 @@
-# Xianlu (仙路) — Changelog
+# Xianlu (仙路) - Changelog
+
+## v0.5.21 (2026-12-22) - Hotfix, Mobile Stability & Surprise Scriptures Upgrade
+
+- **Fixed Custom Dao Art Synthesis Misrouting**: Clicking Custom Dao Art Synthesis inside `Cultivation -> Scriptures & Arts` no longer redirects to the regular Crafting Studio (plus a surprise in-tab upgrade tucked inside `Scriptures & Arts`).
+- **Fixed Currency Pouch Menu Misrouting**: Opening the Currency Pouch withdrawal menu no longer hijacks into the Crafting Studio.
+- **Fixed Infinite Free Cauldron Pills**: Emergent Alchemy cauldron brewing now requires carrying an unlocked alchemical herb, lingzhi, lotus, or beast core instead of fabricating free wild spirit moss.
+- **Fixed Input Bleed & Mobile Studio Polish**: Added blocking modal guards across keyboard repeat, D-Pad repeat, long-press, auto-walk, and touch/mouse map input; added `LineEdit`/`TextEdit` hotkey guards; fixed unreachable `Shift+I` Imperial Court hotkey; canceled open floating menus when opening Dialogue Studio; expanded Escape closing order for Atlas/Compendium/Profile/Modal panels; and tightened compact mobile `800x360` Dialogue Studio layout.
+- **Fixed Portable Script Class Cache**: Generated `.godot/global_script_class_cache.cfg` in both `scripts/package.ps1` and the Linux portable CI release build.
 
 ## v0.5.20 (2026-12-20) — The Grand Studios, Realms, Professions, Life Skills, 320-Sprite Revamp & World Forge Update
 

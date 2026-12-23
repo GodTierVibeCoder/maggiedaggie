@@ -18,7 +18,17 @@ fn v3_9_emergent_alchemy_cauldron_blast_quenching_and_natal_fabao_spirit_work() 
     sim.advance_until_input();
 
     let p = sim.player().unwrap();
-    // 1. Balanced cauldron brew creates a real pill; Overdrive explodes & creates hallucinogenic slag + Mad Daoist sanity dip!
+    // 1. Brewing without any herb or beast core fails; carrying real herbs consumes them cleanly.
+    assert!(
+        sim.natal_alchemy_action(NatalAlchemyAction::BrewEmergentCauldron(CauldronFire::SteadyFlame)).is_err(),
+        "cauldron should require an unlocked herb or beast core"
+    );
+    let ppos = sim.player_pos().unwrap();
+    for _ in 0..2 {
+        let herb = sim.spawn_item("lingzhi", ppos).unwrap();
+        sim.submit(sim_core::Action::PickUp(herb));
+        sim.advance_until_input();
+    }
     sim.natal_alchemy_action(NatalAlchemyAction::BrewEmergentCauldron(CauldronFire::SteadyFlame)).unwrap();
     sim.natal_alchemy_action(NatalAlchemyAction::BrewEmergentCauldron(CauldronFire::HeavenlyOverdrive)).unwrap();
     assert_eq!(sim.natal_alchemy().cauldron_explosions, 1);

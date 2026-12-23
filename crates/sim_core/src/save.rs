@@ -28,7 +28,7 @@ pub const SAVE_VERSION: u32 = 11;
 /// Lowest save format version that can still be loaded & migrated forward cleanly.
 pub const MIN_COMPATIBLE_SAVE_VERSION: u32 = 1;
 /// Current game release version embedded in every newly written save file.
-pub const GAME_VERSION_STR: &str = "v0.5.20";
+pub const GAME_VERSION_STR: &str = "v0.5.21";
 
 /// An [`Action`] with stable ids in place of `Entity` handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -273,6 +273,7 @@ pub enum ReplayCommand {
     CreateCustomArt(crate::dao_creation::CustomArtSpec),
     ReviseCustomArt(String),
     TranscribeArtManual(String),
+    AdoptCustomMethod(String),
     SealingArrayAction { array: u64, act: crate::sealing::SealingArrayAction },
     AncientPrisonerAction { prisoner: u64, act: crate::sealing::AncientPrisonerAction },
     RingSoulAction { ring: u64, act: crate::possession::RingSoulAction },
@@ -1243,6 +1244,9 @@ impl Simulation {
                 }
                 ReplayCommand::TranscribeArtManual(id) => {
                     let _ = sim.transcribe_art_manual(id);
+                }
+                ReplayCommand::AdoptCustomMethod(id) => {
+                    let _ = sim.adopt_custom_method(id);
                 }
                 ReplayCommand::SealingArrayAction { array, act } => {
                     if let Some(e) = sim.stable_id_map().get(array).copied() {

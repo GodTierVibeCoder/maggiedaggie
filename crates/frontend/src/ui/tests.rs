@@ -674,3 +674,138 @@
         fe.trigger_action("look_menu");
         assert!(fe.menu_snapshot().is_some(), "Inspect ☰ in Look mode must open target tile menu");
     }
+
+    #[test]
+    fn v0_5_21_custom_dao_arts_studio_and_menu_routing() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 42, None, false, false, false).unwrap();
+        let player = fe.game.sim.player().unwrap();
+        let ppos = fe.game.sim.player_pos().unwrap();
+
+        // 1. Verify legacy Pouch / Custom Art menus are never hijacked as "Crafting & Refinement".
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Wallet>(player).unwrap().copper = 5;
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenPouchMenu);
+        assert_ne!(
+            fe.menu_snapshot().unwrap().title,
+            "Crafting & Refinement",
+            "OpenPouchMenu must not hijack to Crafting Studio"
+        );
+        fe.handle_key(Key::Escape, false);
+
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenCustomArtMenu);
+        assert_ne!(
+            fe.menu_snapshot().unwrap().title,
+            "Crafting & Refinement",
+            "OpenCustomArtMenu must not hijack to Crafting Studio"
+        );
+        fe.handle_key(Key::Escape, false);
+
+        execute(
+            &mut fe.game,
+            &mut fe.ui,
+            MenuCommand::OpenCustomArtDaoMenu(sim_core::dao_creation::CustomArtKind::MartialStrike),
+        );
+        assert_ne!(
+            fe.menu_snapshot().unwrap().title,
+            "Crafting & Refinement",
+            "OpenCustomArtDaoMenu must not hijack to Crafting Studio"
+        );
+        fe.handle_key(Key::Escape, false);
+
+        // 2. Mortal cannot forge custom arts inside Cultivation Studio -> Scriptures & Arts.
+        let v_mortal: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_json()).unwrap();
+        assert_eq!(v_mortal["custom_arts_forge"]["can_forge_martial"], false);
+        assert_eq!(v_mortal["custom_arts_forge"]["can_forge_method"], false);
+        let err_res: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action(
+            "create_custom_art",
+            "martial_strike|sword|metal|Jade Gale Slash",
+            0,
+        ))
+        .unwrap();
+        assert_eq!(err_res["ok"], false);
+
+        // 3. Promote to Core Formation with Sword Dao comprehension & blank jade slip.
+        {
+            let w = fe.game.sim.world_mut();
+            w.get_mut::<sim_core::components::Cultivation>(player).unwrap().realm = "core_formation".into();
+            w.get_mut::<sim_core::components::DaoMastery>(player)
+                .unwrap()
+                .daos
+                .insert("sword".into(), 120);
+        }
+        sim_core::cultivation::recompute_stats(fe.game.sim.world_mut(), player);
+        if let Some(mut qi) = fe.game.sim.world_mut().get_mut::<sim_core::components::Qi>(player) {
+            qi.current = qi.max.max(40);
+        }
+        let slip = fe.game.sim.spawn_item("blank_jade_slip", ppos).unwrap();
+        fe.game.sim.submit(Action::PickUp(slip));
+        fe.game.sim.advance_until_input();
+
+        let v_core: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_json()).unwrap();
+        assert_eq!(v_core["custom_arts_forge"]["can_forge_martial"], true);
+        assert_eq!(v_core["custom_arts_forge"]["can_forge_method"], true);
+        assert_eq!(v_core["custom_arts_forge"]["daos"][0]["id"], "sword");
+
+        // 4. Create -> Revise -> Transcribe a custom Martial Art.
+        let mk_res: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action(
+            "create_custom_art",
+            "martial_strike|sword|metal|Jade Gale Slash",
+            0,
+        ))
+        .unwrap();
+        assert_eq!(mk_res["ok"], true, "create_custom_art failed: {mk_res}");
+        let v_after: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_json()).unwrap();
+        let founded = v_after["custom_arts_forge"]["founded"].as_array().unwrap();
+        assert_eq!(founded.len(), 1);
+        assert_eq!(founded[0]["name"], "Jade Gale Slash");
+        let art_id = founded[0]["id"].as_str().unwrap().to_string();
+
+        let rev_res: serde_json::Value =
+            serde_json::from_str(&fe.cultivation_studio_action("revise_custom_art", &art_id, 0)).unwrap();
+        assert_eq!(rev_res["ok"], true, "revise_custom_art failed: {rev_res}");
+
+        let tr_res: serde_json::Value =
+            serde_json::from_str(&fe.cultivation_studio_action("transcribe_custom_art", &art_id, 0)).unwrap();
+        assert_eq!(tr_res["ok"], true, "transcribe_custom_art failed: {tr_res}");
+        let has_inscribed = fe.game.sim.inventory(player).unwrap().carried.iter().any(|it| {
+            fe.game
+                .sim
+                .world()
+                .get::<sim_core::components::ItemKind>(it.entity)
+                .is_some_and(|k| k.0 == "inscribed_jade_slip")
+        });
+        assert!(has_inscribed, "transcribe_custom_art should create inscribed_jade_slip");
+
+        // 5. Found a custom scripture, switch away, then adopt it back via studio action.
+        if let Some(mut qi) = fe.game.sim.world_mut().get_mut::<sim_core::components::Qi>(player) {
+            qi.current = qi.max.max(40);
+        }
+        let mk_m: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action(
+            "create_custom_art",
+            "cultivation_method|sword|auto|Azure Gale Sutra",
+            0,
+        ))
+        .unwrap();
+        assert_eq!(mk_m["ok"], true, "create method failed: {mk_m}");
+        let v_m: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_json()).unwrap();
+        let meth_id = v_m["custom_arts_forge"]["founded"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["name"] == "Azure Gale Sutra")
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        fe.game
+            .sim
+            .world_mut()
+            .get_mut::<sim_core::components::Cultivation>(player)
+            .unwrap()
+            .method = None;
+        let ad_res: serde_json::Value =
+            serde_json::from_str(&fe.cultivation_studio_action("adopt_custom_method", &meth_id, 0)).unwrap();
+        assert_eq!(ad_res["ok"], true, "adopt_custom_method failed: {ad_res}");
+        let v_ad: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_json()).unwrap();
+        assert_eq!(v_ad["custom_arts_forge"]["active_method_id"], meth_id);
+    }

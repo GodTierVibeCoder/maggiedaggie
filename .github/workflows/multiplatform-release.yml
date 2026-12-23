@@ -9,7 +9,7 @@ on:
 env:
   GODOT_VERSION: 4.8-stable
   GODOT_TEMPLATE_DIR: 4.8.stable
-  RELEASE_SUFFIX: v0520
+  RELEASE_SUFFIX: v0521
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -36,11 +36,20 @@ jobs:
         with:
           key: linux
       - run: cargo build --release -p godot_bridge
+      - name: Cache Godot Export Templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/tpl
+          key: godot-linux-tpl-${{ env.GODOT_VERSION }}
       - name: Package Portable Linux Release
         run: |
           mkdir -p /tmp/tpl dist/xianlu-linux/scenes
-          curl -fsSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-          unzip -q -j templates.tpz "templates/linux_release.x86_64" -d /tmp/tpl
+          if [ "${{ steps.godot-cache.outputs.cache-hit }}" != "true" ]; then
+            curl -fsSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+            unzip -q -j templates.tpz "templates/linux_release.x86_64" -d /tmp/tpl
+            rm -f templates.tpz
+          fi
           cp /tmp/tpl/linux_release.x86_64 dist/xianlu-linux/xianlu.x86_64
           chmod +x dist/xianlu-linux/xianlu.x86_64
           cp target/release/libgodot_bridge.so dist/xianlu-linux/libgodot_bridge.so
@@ -59,6 +68,36 @@ jobs:
           EOF
           mkdir -p dist/xianlu-linux/.godot
           printf 'res://xianlu.gdextension\n' > dist/xianlu-linux/.godot/extension_list.cfg
+          python3 -c '
+          import pathlib, re
+          entries = []
+          for p in sorted(pathlib.Path("godot/xianlu").glob("*.gd"), key=lambda x: x.name):
+              cls_name = None
+              base_name = "Node"
+              is_tool = False
+              for line in p.read_text(encoding="utf-8").splitlines():
+                  if re.match(r"^\s*@tool\b", line):
+                      is_tool = True
+                  elif cls_name is None and (m := re.match(r"^\s*class_name\s+([A-Za-z_][A-Za-z0-9_]*)", line)):
+                      cls_name = m.group(1)
+                  elif (m := re.match(r"^\s*extends\s+([A-Za-z_][A-Za-z0-9_]*)", line)):
+                      base_name = m.group(1)
+              if cls_name:
+                  tool_str = "true" if is_tool else "false"
+                  entries.append(
+                      "{\n"
+                      f"\"base\": &\"{base_name}\",\n"
+                      f"\"class\": &\"{cls_name}\",\n"
+                      "\"icon\": \"\",\n"
+                      "\"is_abstract\": false,\n"
+                      f"\"is_tool\": {tool_str},\n"
+                      "\"language\": &\"GDScript\",\n"
+                      f"\"path\": \"res://{p.name}\"\n"
+                      "}"
+                  )
+          out = "list=[" + ", ".join(entries) + "]\n" if entries else "list=[]\n"
+          pathlib.Path("dist/xianlu-linux/.godot/global_script_class_cache.cfg").write_text(out, encoding="utf-8", newline="\n")
+          '
           cp -r mods dist/xianlu-linux/mods
           cp docs/ROADMAP_PUBLIC.md dist/xianlu-linux/ROADMAP.md
           cp docs/PLAYING.md dist/xianlu-linux/PLAYING.md
