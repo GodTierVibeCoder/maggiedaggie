@@ -474,8 +474,12 @@ fn lock_or_unlock_faction_shutters(world: &mut World, faction: &str, lock: bool)
             }
         }
         if lock {
+            let closed_sprite = world
+                .get::<PlacedFurniture>(e)
+                .and_then(|pf| reg.furniture.get(&pf.def_id))
+                .map_or_else(|| "furn_door".to_string(), |d| d.sprite.clone());
             if let Some(mut app) = world.get_mut::<Appearance>(e) {
-                app.sprite = Some("furn_door".to_string());
+                app.sprite = Some(closed_sprite);
             }
             if let Ok(mut em) = world.get_entity_mut(e) {
                 em.insert(BlocksMovement);

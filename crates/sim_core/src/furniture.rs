@@ -1236,7 +1236,7 @@ impl Simulation {
                     comp.closed = next_closed;
                 }
                 if let Some(mut app) = self.world_mut().get_mut::<Appearance>(fe) {
-                    app.sprite = Some(if next_closed { "furn_door".to_string() } else { "furn_door_open".to_string() });
+                    app.sprite = Some(if next_closed { def.sprite.clone() } else { "furn_door_open".to_string() });
                 }
                 if next_closed {
                     self.world_mut().entity_mut(fe).insert(BlocksMovement);

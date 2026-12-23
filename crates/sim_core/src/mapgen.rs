@@ -258,6 +258,7 @@ pub fn sect_courtyard(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
     rooms.extend(halls);
     rooms.push(cave);
     ensure_settlement_connected(&mut map, &rooms);
+    open_surface_borders(&mut map);
     GeneratedMap { map, rooms, buildings, doors, stalls: Vec::new() }
 }
 
@@ -404,6 +405,7 @@ pub fn sect_peaks_for_tier(base_params: &MapParams, tile_span: usize, rng: &mut 
     rooms.extend(halls);
     rooms.push(cave);
     ensure_settlement_connected(&mut map, &rooms);
+    open_surface_borders(&mut map);
     GeneratedMap { map, rooms, buildings, doors, stalls: Vec::new() }
 }
 
@@ -592,6 +594,7 @@ pub fn imperial_capital_metropolis(params: &MapParams, rng: &mut SimRng) -> Gene
     rooms.extend(stalls.clone());
     rooms.push(cave);
     ensure_settlement_connected(&mut map, &rooms);
+    open_surface_borders(&mut map);
     GeneratedMap { map, rooms, buildings, doors, stalls }
 }
 
@@ -827,6 +830,7 @@ pub fn settlement_for_province(
     rooms.extend(houses);
     rooms.push(cave);
     ensure_settlement_connected(&mut map, &rooms);
+    open_surface_borders(&mut map);
     GeneratedMap { map, rooms, buildings, doors, stalls: stalls_out }
 }
 
@@ -1062,7 +1066,197 @@ pub fn wilderness(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
             }
         }
     }
+    open_surface_borders(&mut map);
     GeneratedMap { map, rooms, buildings: Vec::new(), doors: Vec::new(), stalls: Vec::new() }
+}
+
+/// Remove the 1-tile outer perimeter wall ring on surface/overland maps so players can walk
+/// seamlessly off any edge to transition onto the adjacent overworld tile.
+pub fn open_surface_borders(map: &mut TileMap) {
+    let (w, h) = (map.width(), map.height());
+    if w < 3 || h < 3 {
+        return;
+    }
+    for x in 0..w {
+        let ix = x.clamp(1, w - 2);
+        let top_in = map.get(GridPos::new(ix, 1));
+        map.set(GridPos::new(x, 0), if top_in.is_walkable() { top_in } else { Tile::Floor });
+        let bot_in = map.get(GridPos::new(ix, h - 2));
+        map.set(GridPos::new(x, h - 1), if bot_in.is_walkable() { bot_in } else { Tile::Floor });
+    }
+    for y in 0..h {
+        let iy = y.clamp(1, h - 2);
+        let left_in = map.get(GridPos::new(1, iy));
+        map.set(GridPos::new(0, y), if left_in.is_walkable() { left_in } else { Tile::Floor });
+        let right_in = map.get(GridPos::new(w - 2, iy));
+        map.set(GridPos::new(w - 1, y), if right_in.is_walkable() { right_in } else { Tile::Floor });
+    }
+}
+
+/// Generate a full `104x68` themed surface compound for a secondary district tile belonging to
+/// a multi-tile Sect, Imperial Capital, or Bandit Fortress.
+pub fn district_layout_for_cell(
+    sprite_key: &str,
+    province: ClimateProvince,
+    label: &str,
+    seed: u64,
+) -> GeneratedMap {
+    let mut rng = SimRng::derive(seed, crate::rng::streams::MAPGEN + 409);
+    let (w, h) = (104i32, 68i32);
+    let mut map = TileMap::new(w, h, Tile::Wall);
+    carve_room_tile(&mut map, &Room { x: 1, y: 1, w: w - 2, h: h - 2 }, Tile::Floor);
+    let cx = w / 2;
+    let cy = h / 2;
+
+    // Cross avenues connecting all four open borders.
+    paint_rect(&mut map, 1, cy - 1, w - 2, 3, Tile::PavedRoad);
+    paint_rect(&mut map, cx - 1, 1, 3, h - 2, Tile::PavedRoad);
+
+    let mut buildings: Vec<(Room, BuildingRole)> = Vec::new();
+    let mut doors: Vec<GridPos> = Vec::new();
+    let mut stalls: Vec<Room> = Vec::new();
+
+    match sprite_key {
+        "ow_sect_hall" => {
+            let plaza = Room { x: cx - 9, y: cy - 7, w: 18, h: 14 };
+            carve_room_tile(&mut map, &plaza, Tile::JadeFloor);
+            buildings.push((plaza, BuildingRole::Square));
+            let specs = [
+                (Room { x: cx - 26, y: cy - 18, w: 14, h: 9 }, true, BuildingRole::ScriptureLibrary),
+                (Room { x: cx + 12, y: cy - 18, w: 14, h: 9 }, true, BuildingRole::ScriptureLibrary),
+                (Room { x: cx - 26, y: cy + 9, w: 14, h: 9 }, false, BuildingRole::MerchantManor),
+                (Room { x: cx + 12, y: cy + 9, w: 14, h: 9 }, false, BuildingRole::Teahouse),
+            ];
+            for (r, south, role) in specs {
+                build_sect_hall(&mut map, &r, south, &mut doors, role);
+                buildings.push((r, role));
+            }
+        }
+        "ow_sect_forge_pill" => {
+            let plaza = Room { x: cx - 7, y: cy - 6, w: 14, h: 12 };
+            carve_room_tile(&mut map, &plaza, Tile::PavedRoad);
+            buildings.push((plaza, BuildingRole::Square));
+            // Steaming mineral spring beside the alchemy pavilions.
+            paint_rect(&mut map, cx + 14, cy - 22, 6, 5, Tile::HotSpring);
+            let specs = [
+                (Room { x: cx - 25, y: cy - 18, w: 13, h: 8 }, true, BuildingRole::Apothecary),
+                (Room { x: cx - 25, y: cy + 10, w: 13, h: 8 }, false, BuildingRole::Smithy),
+                (Room { x: cx + 12, y: cy - 14, w: 13, h: 8 }, true, BuildingRole::Apothecary),
+                (Room { x: cx + 12, y: cy + 10, w: 13, h: 8 }, false, BuildingRole::CarpentryWorkshop),
+            ];
+            for (r, south, role) in specs {
+                build_sect_hall(&mut map, &r, south, &mut doors, role);
+                buildings.push((r, role));
+            }
+        }
+        "ow_sect_quarters" => {
+            let plaza = Room { x: cx - 7, y: cy - 6, w: 14, h: 12 };
+            carve_room_tile(&mut map, &plaza, Tile::JadeFloor);
+            buildings.push((plaza, BuildingRole::Square));
+            let specs = [
+                (Room { x: cx - 28, y: cy - 17, w: 11, h: 7 }, true, BuildingRole::Cottage),
+                (Room { x: cx - 13, y: cy - 17, w: 11, h: 7 }, true, BuildingRole::Cottage),
+                (Room { x: cx + 12, y: cy - 17, w: 11, h: 7 }, true, BuildingRole::Bathhouse),
+                (Room { x: cx - 28, y: cy + 10, w: 11, h: 7 }, false, BuildingRole::Teahouse),
+                (Room { x: cx - 13, y: cy + 10, w: 11, h: 7 }, false, BuildingRole::GuardBarracks),
+                (Room { x: cx + 12, y: cy + 10, w: 11, h: 7 }, false, BuildingRole::Cottage),
+            ];
+            for (r, south, role) in specs {
+                build_sect_hall(&mut map, &r, south, &mut doors, role);
+                buildings.push((r, role));
+            }
+        }
+        "ow_bandit_bastion" => {
+            let plaza = Room { x: cx - 7, y: cy - 6, w: 14, h: 12 };
+            carve_room_tile(&mut map, &plaza, Tile::PavedRoad);
+            buildings.push((plaza, BuildingRole::Square));
+            // Inner palisade ring with open road gates on all 4 sides.
+            for x in 14..=w - 15 {
+                if (x - cx).abs() > 2 {
+                    map.set(GridPos::new(x, 10), Tile::Wall);
+                    map.set(GridPos::new(x, h - 11), Tile::Wall);
+                }
+            }
+            for y in 10..=h - 11 {
+                if (y - cy).abs() > 2 {
+                    map.set(GridPos::new(14, y), Tile::Wall);
+                    map.set(GridPos::new(w - 15, y), Tile::Wall);
+                }
+            }
+            let specs = [
+                (Room { x: cx - 24, y: cy - 16, w: 12, h: 7 }, true, BuildingRole::GuardBarracks),
+                (Room { x: cx + 12, y: cy - 16, w: 12, h: 7 }, true, BuildingRole::Smithy),
+                (Room { x: cx - 24, y: cy + 9, w: 12, h: 7 }, false, BuildingRole::Cottage),
+                (Room { x: cx + 12, y: cy + 9, w: 12, h: 7 }, false, BuildingRole::MerchantManor),
+            ];
+            for (r, south, role) in specs {
+                build_sect_hall(&mut map, &r, south, &mut doors, role);
+                buildings.push((r, role));
+            }
+        }
+        "ow_capital_ministry" => {
+            let is_bazaar = label.contains("Bazaar");
+            let plaza = Room { x: cx - 9, y: cy - 6, w: 18, h: 12 };
+            carve_room_tile(&mut map, &plaza, if is_bazaar { Tile::PavedRoad } else { Tile::JadeFloor });
+            buildings.push((plaza, BuildingRole::Square));
+            if is_bazaar {
+                for sx in [cx - 26, cx - 18, cx - 10, cx + 6, cx + 14, cx + 22] {
+                    let sr_n = Room { x: sx, y: cy - 6, w: 5, h: 4 };
+                    let sr_s = Room { x: sx, y: cy + 2, w: 5, h: 4 };
+                    carve_room_tile(&mut map, &sr_n, Tile::WoodFloor);
+                    carve_room_tile(&mut map, &sr_s, Tile::WoodFloor);
+                    stalls.push(sr_n);
+                    stalls.push(sr_s);
+                }
+            }
+            let specs = if is_bazaar {
+                [
+                    (Room { x: cx - 25, y: cy - 19, w: 13, h: 8 }, true, BuildingRole::SilkAtelier),
+                    (Room { x: cx + 12, y: cy - 19, w: 13, h: 8 }, true, BuildingRole::Teahouse),
+                    (Room { x: cx - 25, y: cy + 11, w: 13, h: 8 }, false, BuildingRole::Cottage),
+                    (Room { x: cx + 12, y: cy + 11, w: 13, h: 8 }, false, BuildingRole::MerchantManor),
+                ]
+            } else {
+                [
+                    (Room { x: cx - 25, y: cy - 19, w: 13, h: 8 }, true, BuildingRole::ScriptureLibrary),
+                    (Room { x: cx + 12, y: cy - 19, w: 13, h: 8 }, true, BuildingRole::GuardBarracks),
+                    (Room { x: cx - 25, y: cy + 11, w: 13, h: 8 }, false, BuildingRole::MerchantManor),
+                    (Room { x: cx + 12, y: cy + 11, w: 13, h: 8 }, false, BuildingRole::Teahouse),
+                ]
+            };
+            for (r, south, role) in specs {
+                build_sect_hall(&mut map, &r, south, &mut doors, role);
+                buildings.push((r, role));
+            }
+        }
+        "ow_capital_tower" | "ow_capital_gate" => {
+            let plaza = Room { x: cx - 7, y: cy - 6, w: 14, h: 12 };
+            carve_room_tile(&mut map, &plaza, Tile::PavedRoad);
+            buildings.push((plaza, BuildingRole::Square));
+            let specs = [
+                (Room { x: cx - 24, y: cy - 16, w: 12, h: 8 }, true, BuildingRole::GuardBarracks),
+                (Room { x: cx + 12, y: cy - 16, w: 12, h: 8 }, true, BuildingRole::GuardBarracks),
+                (Room { x: cx - 24, y: cy + 9, w: 12, h: 7 }, false, BuildingRole::Smithy),
+                (Room { x: cx + 12, y: cy + 9, w: 12, h: 7 }, false, BuildingRole::Cottage),
+            ];
+            for (r, south, role) in specs {
+                build_sect_hall(&mut map, &r, south, &mut doors, role);
+                buildings.push((r, role));
+            }
+        }
+        _ => {
+            let p = MapParams { width: w, height: h, max_rooms: 12, room_min_size: 4, room_max_size: 7, style: MapStyle::Market };
+            return settlement_for_province(&p, province, MapStyle::Market, &mut rng);
+        }
+    }
+
+    let mut rooms: Vec<Room> = buildings.iter().map(|(r, _)| *r).collect();
+    if rooms.is_empty() {
+        rooms.push(Room { x: cx - 5, y: cy - 4, w: 10, h: 8 });
+    }
+    ensure_settlement_connected(&mut map, &rooms);
+    open_surface_borders(&mut map);
+    GeneratedMap { map, rooms, buildings, doors, stalls }
 }
 
 /// Carve narrow footpaths from existing interior rooms out to the 4 cardinal interior road heads
@@ -1091,6 +1285,14 @@ pub fn carve_surface_edge_trails(map: &mut TileMap) {
             carve_h(map, src.x, head.x, src.y);
             carve_v(map, src.y, head.y, head.x);
         }
+    }
+    for edge in [
+        GridPos::new(0, h / 2),
+        GridPos::new(w - 1, h / 2),
+        GridPos::new(w / 2, 0),
+        GridPos::new(w / 2, h - 1),
+    ] {
+        map.set(edge, Tile::Floor);
     }
 }
 
@@ -1159,10 +1361,13 @@ mod tests {
             for room in &g.rooms {
                 assert!(g.map.find_path(start, room.center(), |_| false).is_some(), "{prov:?}: {room:?} unreachable");
             }
-            for (pos, tile) in g.map.iter() {
-                if pos.x == 0 || pos.y == 0 || pos.x == g.map.width() - 1 || pos.y == g.map.height() - 1 {
-                    assert_eq!(tile, Tile::Wall, "{prov:?}: open border at {pos:?}");
-                }
+            for head in [
+                GridPos::new(0, g.map.height() / 2),
+                GridPos::new(g.map.width() - 1, g.map.height() / 2),
+                GridPos::new(g.map.width() / 2, 0),
+                GridPos::new(g.map.width() / 2, g.map.height() - 1),
+            ] {
+                assert!(g.map.is_walkable(head), "{prov:?}: closed cardinal border at {head:?}");
             }
         }
     }
@@ -1177,10 +1382,13 @@ mod tests {
             for room in &g.rooms {
                 assert!(g.map.find_path(start, room.center(), |_| false).is_some(), "seed {seed}: {room:?} unreachable");
             }
-            for (pos, tile) in g.map.iter() {
-                if pos.x == 0 || pos.y == 0 || pos.x == g.map.width() - 1 || pos.y == g.map.height() - 1 {
-                    assert_eq!(tile, Tile::Wall, "seed {seed}: open border at {pos:?}");
-                }
+            for head in [
+                GridPos::new(0, g.map.height() / 2),
+                GridPos::new(g.map.width() - 1, g.map.height() / 2),
+                GridPos::new(g.map.width() / 2, 0),
+                GridPos::new(g.map.width() / 2, g.map.height() - 1),
+            ] {
+                assert!(g.map.is_walkable(head), "seed {seed}: closed cardinal border at {head:?}");
             }
         }
     }
@@ -1195,10 +1403,13 @@ mod tests {
             for room in &g.rooms {
                 assert!(g.map.find_path(start, room.center(), |_| false).is_some(), "seed {seed}: {room:?} unreachable");
             }
-            for (pos, tile) in g.map.iter() {
-                if pos.x == 0 || pos.y == 0 || pos.x == g.map.width() - 1 || pos.y == g.map.height() - 1 {
-                    assert_eq!(tile, Tile::Wall, "seed {seed}: open border at {pos:?}");
-                }
+            for head in [
+                GridPos::new(0, g.map.height() / 2),
+                GridPos::new(g.map.width() - 1, g.map.height() / 2),
+                GridPos::new(g.map.width() / 2, 0),
+                GridPos::new(g.map.width() / 2, g.map.height() - 1),
+            ] {
+                assert!(g.map.is_walkable(head), "seed {seed}: closed cardinal border at {head:?}");
             }
         }
     }

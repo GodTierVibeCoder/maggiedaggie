@@ -206,6 +206,10 @@ pub struct WorldState {
     #[serde(default)]
     pub overworld_pos: Option<(i32, i32)>,
     #[serde(default)]
+    pub active_district: Option<(i32, i32)>,
+    #[serde(default)]
+    pub district_snapshots: Vec<WildernessCellSnapshot>,
+    #[serde(default)]
     pub wilderness_snapshots: Vec<WildernessCellSnapshot>,
     #[serde(default)]
     pub wilderness_dirty: bool,
@@ -278,6 +282,8 @@ impl Default for WorldState {
             current_site: 0,
             overland_active: false,
             overworld_pos: None,
+            active_district: None,
+            district_snapshots: Vec::new(),
             wilderness_snapshots: Vec::new(),
             wilderness_dirty: false,
             last_simulated_day: 0,
@@ -605,6 +611,8 @@ impl WorldState {
             current_site: 0,
             overland_active: false,
             overworld_pos: None,
+            active_district: None,
+            district_snapshots: Vec::new(),
             wilderness_snapshots: Vec::new(),
             wilderness_dirty: false,
             last_simulated_day: 0,
@@ -652,11 +660,51 @@ impl WorldState {
 
     pub fn player_overworld_pos(&self) -> (i32, i32) {
         self.overworld_pos
+            .or(self.active_district)
             .unwrap_or_else(|| self.sites.get(self.current_site as usize).map_or((0, 0), |s| (s.x, s.y)))
     }
 
     pub fn site_at(&self, x: i32, y: i32) -> Option<&OverworldSite> {
         self.sites.iter().find(|s| s.occupies(x, y))
+    }
+
+    /// Immediate adjacent overworld cell `(cx + dx, cy + dy)` for seamless district-to-district
+    /// and overland edge walking.
+    pub fn step_adjacent_cell(&self, dx: i32, dy: i32) -> (i32, i32) {
+        let (cx, cy) = self.player_overworld_pos();
+        (cx + dx, cy + dy)
+    }
+
+    /// Save snapshot for either the main site anchor or an active secondary district cell.
+    pub fn save_site_cell_snapshot(&mut self, site_id: u16, snap: SiteSnapshot) {
+        let district = self.active_district.take();
+        if let Some(site) = self.sites.get_mut(site_id as usize) {
+            if let Some((dx, dy)) = district
+                && (dx != site.x || dy != site.y)
+            {
+                if let Some(cell) = self.district_snapshots.iter_mut().find(|c| c.x == dx && c.y == dy) {
+                    cell.snapshot = snap;
+                } else {
+                    self.district_snapshots.push(WildernessCellSnapshot { x: dx, y: dy, snapshot: snap });
+                    self.district_snapshots.sort_by_key(|c| (c.x, c.y));
+                }
+            } else {
+                site.snapshot = Some(snap);
+            }
+        }
+    }
+
+    /// Take saved snapshot for a site's anchor `(site.x, site.y)` or secondary district cell `(tx, ty)`.
+    pub fn take_site_cell_snapshot(&mut self, site_id: u16, tx: i32, ty: i32) -> Option<SiteSnapshot> {
+        let is_anchor = self.sites.get(site_id as usize).is_some_and(|s| s.x == tx && s.y == ty);
+        if is_anchor {
+            self.sites.get_mut(site_id as usize).and_then(|s| s.snapshot.take())
+        } else {
+            self.district_snapshots
+                .iter()
+                .position(|c| c.x == tx && c.y == ty)
+                .map(|idx| self.district_snapshots.remove(idx).snapshot)
+        }
     }
 
     /// Compute the destination overworld cell when stepping `(dx, dy)` out of the current site,
@@ -733,7 +781,16 @@ impl WorldState {
             return None;
         }
         Some(match self.site_at(x, y) {
-            Some(s) if s.discovered => format!("{} ({})", s.name, s.kind.label()),
+            Some(s) if s.discovered => {
+                if (x != s.x || y != s.y)
+                    && let Some((_, dlabel)) = s.district_info(x, y, cur_world != "mortal_jianghu")
+                    && !dlabel.is_empty()
+                {
+                    format!("{} - {}", s.name, dlabel)
+                } else {
+                    format!("{} ({})", s.name, s.kind.label())
+                }
+            }
             _ => {
                 if !self.grid.is_empty() {
                     let prov = self.grid.province_at(x, y);
@@ -1493,6 +1550,7 @@ impl Simulation {
             ws.current_site = site_id;
             ws.overland_active = true;
             ws.overworld_pos = None;
+            ws.active_district = None;
             ws.sites[site_id as usize].discovered = true;
             ws.sites[site_id as usize].snapshot.take()
         } else {
@@ -1535,13 +1593,15 @@ impl Simulation {
                 if let Some((wx, wy)) = ws.overworld_pos.take() {
                     ws.upsert_wilderness_snapshot(wx, wy, snap);
                 } else {
-                    ws.sites[cur_id as usize].snapshot = Some(snap);
+                    ws.save_site_cell_snapshot(cur_id, snap);
                 }
             } else {
                 ws.overworld_pos = None;
+                ws.active_district = None;
             }
             ws.current_site = site_id;
             ws.overland_active = true;
+            ws.active_district = None;
             ws.sites[site_id as usize].discovered = true;
             ws.sites[site_id as usize].snapshot.take()
         };
@@ -1729,7 +1789,7 @@ impl Simulation {
         if dx == 0 && dy == 0 {
             return None;
         }
-        let (nx, ny) = ws.step_past_current_site(dx, dy);
+        let (nx, ny) = ws.step_adjacent_cell(dx, dy);
         let cur_world = &self.immortal_state().current_world;
         let dest = ws.overland_destination_label(cur_world, nx, ny)?;
         let dir_word = match (dx, dy) {
@@ -1777,7 +1837,7 @@ impl Simulation {
             }
             let (cx, cy) = ws.player_overworld_pos();
             let (ow_w, ow_h) = ws.ow_dims();
-            let stepped = ws.step_past_current_site(dx, dy);
+            let stepped = ws.step_adjacent_cell(dx, dy);
             (cx, cy, ws.current_site, self.immortal_state().current_world.clone(), ow_w, ow_h, stepped)
         };
         let _ = (cx, cy);
@@ -1873,45 +1933,89 @@ impl Simulation {
         };
 
         enum OverlandTarget {
-            Site { site_id: u16, site_name: String, biome_id: String, realm_biome: Option<String>, restored: Option<SiteSnapshot> },
+            Site {
+                site_id: u16,
+                site_name: String,
+                biome_id: String,
+                realm_biome: Option<String>,
+                restored: Option<SiteSnapshot>,
+                district: Option<(i32, i32, &'static str, &'static str)>,
+                same_site: bool,
+            },
             Wilderness { x: i32, y: i32, restored: Option<SiteSnapshot> },
         }
 
+        let is_immortal_world = cur_world != "mortal_jianghu";
+        let cap_gate_bypassed = {
+            let me = world.resource::<crate::mortal_empire::MortalEmpireState>();
+            me.city_gate_cleared || me.is_court_protected()
+        };
         let target = {
             let mut ws = world.resource_mut::<WorldState>();
             ws.overland_active = true;
             if let Some((wx, wy)) = ws.overworld_pos.take() {
                 ws.upsert_wilderness_snapshot(wx, wy, snap);
             } else {
-                ws.sites[cur_site as usize].snapshot = Some(snap);
+                ws.save_site_cell_snapshot(cur_site, snap);
             }
             if let Some(idx) = ws.sites.iter().position(|s| s.occupies(nx, ny)) {
                 let sid = ws.sites[idx].id;
                 let sname = ws.sites[idx].name.clone();
                 let biome_id = ws.sites[idx].biome_id.clone();
                 let realm_biome = ws.sites[idx].realm_biome.clone();
-                let restored = ws.sites[idx].snapshot.take();
+                let (ax, ay) = (ws.sites[idx].x, ws.sites[idx].y);
+                let is_cap_gate_uncleared = ws.sites[idx].kind == SiteKind::ImperialCapital
+                    && ws.sites[idx].tile_span() >= 4
+                    && !cap_gate_bypassed
+                    && nx == ax
+                    && (ny == ay + 1 || ny == ay - 1);
+                let (target_tx, target_ty, district) = if (nx == ax && ny == ay) || is_cap_gate_uncleared {
+                    (ax, ay, None)
+                } else {
+                    let info = ws.sites[idx]
+                        .district_info(nx, ny, is_immortal_world)
+                        .unwrap_or(("ow_sect_quarters", "Outer Ward"));
+                    (nx, ny, Some((nx, ny, info.0, info.1)))
+                };
                 ws.current_site = sid;
                 ws.overworld_pos = None;
-                OverlandTarget::Site { site_id: sid, site_name: sname, biome_id, realm_biome, restored }
+                ws.active_district = district.map(|(dx, dy, _, _)| (dx, dy));
+                let restored = ws.take_site_cell_snapshot(sid, target_tx, target_ty);
+                OverlandTarget::Site {
+                    site_id: sid,
+                    site_name: sname,
+                    biome_id,
+                    realm_biome,
+                    restored,
+                    district,
+                    same_site: sid == cur_site,
+                }
             } else {
                 ws.overworld_pos = Some((nx, ny));
+                ws.active_district = None;
                 let restored = ws.take_wilderness_snapshot(nx, ny);
                 OverlandTarget::Wilderness { x: nx, y: ny, restored }
             }
         };
 
-        // 2. Advance travel ticks in world time (reduced by 45% with wind-steed mount).
+        let same_site_stroll = matches!(target, OverlandTarget::Site { same_site: true, .. });
+        // 2. Advance travel ticks in world time (short stroll within same site, else overland hike).
         let has_mount = self.player_has_mount();
         let mount_mult = if has_mount { 55 } else { 100 };
-        let ticks_delta = ((TICKS_PER_DAY / 2) * mount_mult / 100).max(40);
+        let ticks_delta = if same_site_stroll {
+            5
+        } else {
+            ((TICKS_PER_DAY / 2) * mount_mult / 100).max(40)
+        };
         self.world_mut().resource_mut::<GameTime>().ticks += ticks_delta;
-        tick_world_sim(self.world_mut());
+        if !same_site_stroll {
+            tick_world_sim(self.world_mut());
+        }
 
         // 3. Restore or generate destination tile/site.
         let mut arrived_site_id: Option<u16> = None;
         let (map, explored) = match target {
-            OverlandTarget::Site { site_id, site_name, biome_id, realm_biome, restored } => {
+            OverlandTarget::Site { site_id, site_name, biome_id, realm_biome, restored, district, .. } => {
                 arrived_site_id = Some(site_id);
                 match restored {
                     Some(snap) => {
@@ -1940,28 +2044,36 @@ impl Simulation {
                             .get(&biome_id)
                             .cloned()
                             .ok_or_else(|| format!("Unknown biome `{biome_id}`"))?;
-                        let mut biomes = vec![biome_id.clone(); if realm_biome.is_some() { 1 } else { biome.floors.max(1) as usize }];
-                        let mut zone_names = vec![site_name.clone(); biomes.len()];
-                        if let Some(rb_id) = &realm_biome
-                            && let Some(rb) = reg.biomes.get(rb_id)
-                        {
-                            let n = rb.floors.max(1) as usize;
-                            biomes.extend(std::iter::repeat_n(rb_id.clone(), n));
-                            zone_names.extend(std::iter::repeat_n(rb.name.clone(), n));
-                        }
-                        let total = biomes.len().min(u8::MAX as usize) as u8;
                         let site_offset = (site_id as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
                         let site_seed = self.seed() ^ site_offset;
                         let prov = self.world_state().sites.get(site_id as usize).map(|s| self.world_state().grid.province_at(s.x, s.y)).unwrap_or(crate::worldgen::ClimateProvince::CentralJadePlains);
-                        let site_span = self.world_state().sites.get(site_id as usize).map_or(2, |s| s.tile_span().max(1));
-                        let mut layout = crate::furniture::floor_layout_for_site(&biome, site_seed, 0, total, prov, site_span);
-                        if biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
-                            crate::mapgen::carve_surface_edge_trails(&mut layout.map);
-                        }
+                        let (zone_title, total, biomes, zone_names, layout) = if let Some((ddx, ddy, dsprite, dlabel)) = district {
+                            let dseed = site_seed ^ ((ddx as u64).wrapping_mul(0x517c_c1b7) ^ (ddy as u64).wrapping_mul(0x9e37_79b9));
+                            let zname = if dlabel.is_empty() { site_name.clone() } else { format!("{site_name} - {dlabel}") };
+                            let lay = crate::mapgen::district_layout_for_cell(dsprite, prov, dlabel, dseed);
+                            (zname.clone(), 1u8, vec![biome_id.clone()], vec![zname], lay)
+                        } else {
+                            let mut biomes = vec![biome_id.clone(); if realm_biome.is_some() { 1 } else { biome.floors.max(1) as usize }];
+                            let mut zone_names = vec![site_name.clone(); biomes.len()];
+                            if let Some(rb_id) = &realm_biome
+                                && let Some(rb) = reg.biomes.get(rb_id)
+                            {
+                                let n = rb.floors.max(1) as usize;
+                                biomes.extend(std::iter::repeat_n(rb_id.clone(), n));
+                                zone_names.extend(std::iter::repeat_n(rb.name.clone(), n));
+                            }
+                            let total = biomes.len().min(u8::MAX as usize) as u8;
+                            let site_span = self.world_state().sites.get(site_id as usize).map_or(2, |s| s.tile_span().max(1));
+                            let mut lay = crate::furniture::floor_layout_for_site(&biome, site_seed, 0, total, prov, site_span);
+                            if biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
+                                crate::mapgen::carve_surface_edge_trails(&mut lay.map);
+                            }
+                            (site_name.clone(), total, biomes, zone_names, lay)
+                        };
                         {
                             let w = self.world_mut();
                             w.insert_resource(ActiveBiome(biome_id));
-                            w.insert_resource(ZoneName(site_name));
+                            w.insert_resource(ZoneName(zone_title));
                             w.insert_resource(Dungeon {
                                 floor: 0,
                                 total,
@@ -2007,6 +2119,7 @@ impl Simulation {
         // 4. Land player & companions on the arrival edge opposite the direction walked.
         let (new_w, new_h) = (map.width(), map.height());
         let target_edge = if arrived_site_id.is_some()
+            && self.world_state().active_district.is_none()
             && self.world().resource::<ActiveBiome>().0 == "jade_imperial_capital"
             && !self.mortal_empire().city_gate_cleared
             && !self.mortal_empire().is_court_protected()
@@ -2071,7 +2184,11 @@ impl Simulation {
         if record_replay {
             self.push_replay(crate::save::ReplayCommand::StepOverland { dx, dy });
         }
-        let msg = format!("You hike {dir_word} across the border into {dest_label}.");
+        let msg = if same_site_stroll {
+            format!("You stroll {dir_word} into {dest_label}.")
+        } else {
+            format!("You hike {dir_word} across the border into {dest_label}.")
+        };
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

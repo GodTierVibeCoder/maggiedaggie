@@ -483,10 +483,8 @@ pub(crate) fn freeze_current_chunk(sim: &mut Simulation, park_companions: bool) 
         if let Some((wx, wy)) = ws.overworld_pos {
             ws.upsert_wilderness_snapshot(wx, wy, snap);
         } else {
-            let cur_site = ws.current_site as usize;
-            if let Some(site) = ws.sites.get_mut(cur_site) {
-                site.snapshot = Some(snap);
-            }
+            let cur_site = ws.current_site;
+            ws.save_site_cell_snapshot(cur_site, snap);
         }
     }
 
@@ -1156,6 +1154,7 @@ impl Simulation {
             ws.overland_active = true;
             ws.in_overworld_map = true;
             ws.overworld_pos = Some((tx, ty));
+            ws.active_district = None;
             let map = ws.grid.to_tile_map_passable(&ws.sites, flight, has_skiff);
             if ws.overworld_explored.is_empty() {
                 ws.overworld_explored = ws.grid.initial_explored(&ws.sites);
@@ -1233,23 +1232,37 @@ impl Simulation {
             ws.in_overworld_map = false;
         }
 
+        let is_immortal_world = self.immortal_state().current_world != "mortal_jianghu";
+        let cap_gate_bypassed = self.mortal_empire().city_gate_cleared || self.mortal_empire().is_court_protected();
         let site_idx = self.world_state().sites.iter().position(|s| s.occupies(ox, oy));
         let msg = if let Some(sidx) = site_idx {
-            let (sid, sname, biome_id, realm_biome, restored, first_visit) = {
+            let (sid, sname, biome_id, realm_biome, restored, first_visit, district) = {
                 let mut ws = self.world_mut().resource_mut::<WorldState>();
                 ws.sites[sidx].discovered = true;
-                ws.current_site = ws.sites[sidx].id;
+                let sid = ws.sites[sidx].id;
+                let (ax, ay) = (ws.sites[sidx].x, ws.sites[sidx].y);
+                let is_cap_gate_uncleared = ws.sites[sidx].kind == crate::world_sim::SiteKind::ImperialCapital
+                    && ws.sites[sidx].tile_span() >= 4
+                    && !cap_gate_bypassed
+                    && ox == ax
+                    && (oy == ay + 1 || oy == ay - 1);
+                let (target_tx, target_ty, district) = if (ox == ax && oy == ay) || is_cap_gate_uncleared {
+                    (ax, ay, None)
+                } else {
+                    let info = ws.sites[sidx]
+                        .district_info(ox, oy, is_immortal_world)
+                        .unwrap_or(("ow_sect_quarters", "Outer Ward"));
+                    (ox, oy, Some((ox, oy, info.0, info.1)))
+                };
+                ws.current_site = sid;
                 ws.overworld_pos = None;
-                let snap = ws.sites[sidx].snapshot.take();
+                ws.active_district = district.map(|(dx, dy, _, _)| (dx, dy));
+                let sname = ws.sites[sidx].name.clone();
+                let biome_id = ws.sites[sidx].biome_id.clone();
+                let realm_biome = ws.sites[sidx].realm_biome.clone();
+                let snap = ws.take_site_cell_snapshot(sid, target_tx, target_ty);
                 let first = snap.is_none();
-                (
-                    ws.sites[sidx].id,
-                    ws.sites[sidx].name.clone(),
-                    ws.sites[sidx].biome_id.clone(),
-                    ws.sites[sidx].realm_biome.clone(),
-                    snap,
-                    first,
-                )
+                (sid, sname, biome_id, realm_biome, snap, first, district)
             };
             let (map, explored, entry) = match restored {
                 Some(snap) => {
@@ -1269,26 +1282,35 @@ impl Simulation {
                 None => {
                     let reg = self.content().clone();
                     let biome = reg.biomes.get(&biome_id).cloned().ok_or("Missing site biome.")?;
-                    let mut biomes = vec![biome_id.clone(); if realm_biome.is_some() { 1 } else { biome.floors.max(1) as usize }];
-                    let mut zone_names = vec![sname.clone(); biomes.len()];
-                    if let Some(rb_id) = &realm_biome
-                        && let Some(rb) = reg.biomes.get(rb_id)
-                    {
-                        let n = rb.floors.max(1) as usize;
-                        biomes.extend(std::iter::repeat_n(rb_id.clone(), n));
-                        zone_names.extend(std::iter::repeat_n(rb.name.clone(), n));
-                    }
-                    let total = biomes.len().min(u8::MAX as usize) as u8;
                     let site_offset = (sid as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                    let site_seed = self.seed() ^ site_offset;
                     let prov = self.world_state().grid.province_at(ox, oy);
-                    let site_span = self.world_state().sites.get(sidx).map_or(2, |s| s.tile_span().max(1));
-                    let mut layout = crate::furniture::floor_layout_for_site(&biome, self.seed() ^ site_offset, 0, total, prov, site_span);
-                    if biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
-                        crate::mapgen::carve_surface_edge_trails(&mut layout.map);
-                    }
+                    let (zone_title, total, biomes, zone_names, layout) = if let Some((ddx, ddy, dsprite, dlabel)) = district {
+                        let dseed = site_seed ^ ((ddx as u64).wrapping_mul(0x517c_c1b7) ^ (ddy as u64).wrapping_mul(0x9e37_79b9));
+                        let zname = if dlabel.is_empty() { sname.clone() } else { format!("{sname} - {dlabel}") };
+                        let lay = crate::mapgen::district_layout_for_cell(dsprite, prov, dlabel, dseed);
+                        (zname.clone(), 1u8, vec![biome_id.clone()], vec![zname], lay)
+                    } else {
+                        let mut biomes = vec![biome_id.clone(); if realm_biome.is_some() { 1 } else { biome.floors.max(1) as usize }];
+                        let mut zone_names = vec![sname.clone(); biomes.len()];
+                        if let Some(rb_id) = &realm_biome
+                            && let Some(rb) = reg.biomes.get(rb_id)
+                        {
+                            let n = rb.floors.max(1) as usize;
+                            biomes.extend(std::iter::repeat_n(rb_id.clone(), n));
+                            zone_names.extend(std::iter::repeat_n(rb.name.clone(), n));
+                        }
+                        let total = biomes.len().min(u8::MAX as usize) as u8;
+                        let site_span = self.world_state().sites.get(sidx).map_or(2, |s| s.tile_span().max(1));
+                        let mut lay = crate::furniture::floor_layout_for_site(&biome, site_seed, 0, total, prov, site_span);
+                        if biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
+                            crate::mapgen::carve_surface_edge_trails(&mut lay.map);
+                        }
+                        (sname.clone(), total, biomes, zone_names, lay)
+                    };
                     let w = self.world_mut();
                     w.insert_resource(ActiveBiome(biome_id));
-                    w.insert_resource(ZoneName(sname.clone()));
+                    w.insert_resource(ZoneName(zone_title));
                     w.insert_resource(Dungeon {
                         floor: 0,
                         total,
@@ -1304,7 +1326,7 @@ impl Simulation {
                     w.insert_resource(layout.map.clone());
                     crate::poi_directory::reset_floor_directory(w);
                     self.populate_floor(&biome, &layout, 0, total).map_err(|e| format!("{e}"))?;
-                    if first_visit {
+                    if first_visit && district.is_none() {
                         seed_procedural_site_bonuses(self, sidx);
                         let site_fac = self.world_state().sites.get(sidx).map(|s| s.faction.clone()).unwrap_or_default();
                         let center = GridPos::new(layout.map.width() / 2, layout.map.height() / 2);
@@ -1320,7 +1342,10 @@ impl Simulation {
                         .sites
                         .get(sidx)
                         .map_or((crate::world_sim::SiteKind::Village, String::new()), |s| (s.kind, s.faction.clone()));
-                    if matches!(site_kind, crate::world_sim::SiteKind::Sect | crate::world_sim::SiteKind::BanditFortress) && site_fac != "undead" {
+                    if district.is_none()
+                        && matches!(site_kind, crate::world_sim::SiteKind::Sect | crate::world_sim::SiteKind::BanditFortress)
+                        && site_fac != "undead"
+                    {
                         crate::sect_trials::ensure_sect_trial_courtyard(self, &site_fac, &sname);
                     } else if matches!(site_kind, crate::world_sim::SiteKind::Village | crate::world_sim::SiteKind::MarketTown) {
                         crate::sect_trials::ensure_town_sect_recruiter(self, site_kind == crate::world_sim::SiteKind::MarketTown);

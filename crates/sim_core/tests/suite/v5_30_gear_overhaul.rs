@@ -184,3 +184,136 @@ fn accessory_slots_never_sever_and_bosses_drop_unique_relics() {
         });
     assert!(dropped_unique, "Haotian must drop a Divine Unique relic with ItemHistory provenance");
 }
+
+#[test]
+fn closed_wooden_and_lattice_doors_block_fog_of_war_and_keep_sprite() {
+    use sim_core::components::{Appearance, StableId};
+    use sim_core::furniture::{FurnitureAction, spawn_furniture};
+    use sim_core::{GridPos, Simulation, TileMap};
+
+    let reg = content();
+    for (door_def, closed_sprite) in [("wooden_door", "furn_door"), ("lattice_door", "furn_lattice_door")] {
+        let map = TileMap::from_ascii(&[
+            "###########",
+            "#....#....#",
+            "#....#....#",
+            "#.........#",
+            "#....#....#",
+            "#....#....#",
+            "###########",
+        ]);
+        let mut sim = Simulation::with_map(reg.clone(), 4242, "weeping_jade_caverns", map).unwrap();
+        sim.spawn_creature("wanderer", GridPos::new(4, 3), true).unwrap();
+        let door_pos = GridPos::new(5, 3);
+        let behind = GridPos::new(7, 3);
+        let de = spawn_furniture(sim.world_mut(), door_def, None, door_pos, None, false, None).unwrap();
+        let dsid = sim.world().get::<StableId>(de).unwrap().0;
+
+        sim.refresh_vision();
+        assert!(sim.player_vision().visible.contains(behind), "{door_def}: open door must allow sight behind it");
+
+        sim.furniture_action(dsid, FurnitureAction::ToggleDoor).unwrap();
+        assert!(
+            !sim.player_vision().visible.contains(behind),
+            "{door_def}: closed door MUST block fog of war behind it"
+        );
+        assert_eq!(
+            sim.world().get::<Appearance>(de).and_then(|a| a.sprite.as_deref()),
+            Some(closed_sprite),
+            "{door_def}: closing must preserve own closed sprite"
+        );
+
+        sim.furniture_action(dsid, FurnitureAction::ToggleDoor).unwrap();
+        assert!(sim.player_vision().visible.contains(behind), "{door_def}: reopening must restore sight");
+    }
+}
+
+#[test]
+fn surface_maps_open_borders_for_seamless_edge_walking() {
+    use sim_core::{Action, Direction, GridPos, Simulation, WorldConfig};
+
+    let reg = content();
+    let mut sim = Simulation::new(reg, WorldConfig { seed: 7331, ..Default::default() }).unwrap();
+    sim.advance_until_input();
+    let (w, h) = (sim.tile_map().width(), sim.tile_map().height());
+    // Cardinal outer edges of the starting surface village must be open and walkable.
+    assert!(sim.tile_map().is_walkable(GridPos::new(w - 1, h / 2)), "east edge must be open");
+    assert!(sim.tile_map().is_walkable(GridPos::new(0, h / 2)), "west edge must be open");
+    let before_pos = sim.world_state().player_overworld_pos();
+    // Place player right on the open east border and walk east off the map.
+    let edge = GridPos::new(w - 1, h / 2);
+    if let Some(p) = sim.player() {
+        *sim.world_mut().get_mut::<GridPos>(p).unwrap() = edge;
+    }
+    sim.submit(Action::Move(Direction::E));
+    sim.advance_until_input();
+    let after_pos = sim.world_state().player_overworld_pos();
+    assert_eq!(after_pos, (before_pos.0 + 1, before_pos.1), "walking off open east edge must seamlessly enter east overworld tile");
+}
+
+#[test]
+fn multi_tile_sect_districts_are_linked_furnished_and_persistent() {
+    use sim_core::world_sim::SiteKind;
+    use sim_core::{Action, Direction, GridPos, Simulation, WorldConfig};
+
+    let reg = content();
+    let mut sim = Simulation::new(reg, WorldConfig { seed: 9102, ..Default::default() }).unwrap();
+    sim.advance_until_input();
+    // Find a multi-tile sect with at least one adjacent claimed footprint cell.
+    let (sect_id, ax, ay, dx, dy) = sim
+        .world_state()
+        .sites
+        .iter()
+        .find_map(|s| {
+            if s.kind != SiteKind::Sect || s.footprint.is_empty() {
+                return None;
+            }
+            let nb = s.footprint.iter().copied().find(|&(fx, fy)| (fx - s.x).abs() + (fy - s.y).abs() == 1)?;
+            Some((s.id, s.x, s.y, nb.0 - s.x, nb.1 - s.y))
+        })
+        .expect("expected a multi-tile sect with an adjacent footprint cell");
+
+    sim.travel_to_site(sect_id).unwrap();
+    assert_eq!(sim.world_state().active_district, None);
+    let main_zone = sim.zone_name().to_string();
+
+    // Place player on the border pointing straight toward the adjacent sect district tile.
+    let (w, h) = (sim.tile_map().width(), sim.tile_map().height());
+    let edge = GridPos::new(
+        if dx > 0 { w - 1 } else if dx < 0 { 0 } else { w / 2 },
+        if dy > 0 { h - 1 } else if dy < 0 { 0 } else { h / 2 },
+    );
+    let dir = match (dx, dy) {
+        (1, 0) => Direction::E,
+        (-1, 0) => Direction::W,
+        (0, 1) => Direction::S,
+        _ => Direction::N,
+    };
+    if let Some(p) = sim.player() {
+        *sim.world_mut().get_mut::<GridPos>(p).unwrap() = edge;
+    }
+    let ticks_before = sim.world().resource::<sim_core::systems::GameTime>().ticks;
+    sim.submit(Action::Move(dir));
+    sim.advance_until_input();
+    let ticks_after = sim.world().resource::<sim_core::systems::GameTime>().ticks;
+
+    assert_eq!(sim.world_state().active_district, Some((ax + dx, ay + dy)), "must enter adjacent sect district");
+    assert_eq!(sim.world_state().current_site, sect_id, "must remain inside same sect site");
+    assert_ne!(sim.zone_name(), main_zone, "district must have its own distinct district ZoneName");
+    assert_eq!((sim.tile_map().width(), sim.tile_map().height()), (104, 68), "district must be a full 104x68 compound");
+    assert!(ticks_after - ticks_before <= 20, "strolling between sect districts should be near-instant");
+
+    // Walk straight back across the opposite border to return to the main peak.
+    let (dw, dh) = (sim.tile_map().width(), sim.tile_map().height());
+    let back_edge = GridPos::new(
+        if dx > 0 { 0 } else if dx < 0 { dw - 1 } else { dw / 2 },
+        if dy > 0 { 0 } else if dy < 0 { dh - 1 } else { dh / 2 },
+    );
+    if let Some(p) = sim.player() {
+        *sim.world_mut().get_mut::<GridPos>(p).unwrap() = back_edge;
+    }
+    sim.submit(Action::Move(dir.opposite()));
+    sim.advance_until_input();
+    assert_eq!(sim.world_state().active_district, None, "walking back must return to main sect anchor");
+    assert_eq!(sim.zone_name(), main_zone);
+}
