@@ -2378,6 +2378,118 @@ impl Simulation {
                 self.refresh_vision();
                 "[DEV] Phase 9B Sprite Showcase ready (6x 48x48 + 96x96 2x2 bosses)!".to_string()
             }
+            "demo_gear_overhaul" => {
+                if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
+                    c.realm = "immortal_monarch".to_string();
+                    c.stage = 0;
+                }
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                let (mw, mh) = (self.tile_map().width(), self.tile_map().height());
+                for dy in -4..=4 {
+                    for dx in -6..=6 {
+                        let gx = (ppos.x + dx).clamp(1, mw - 2);
+                        let gy = (ppos.y + dy).clamp(1, mh - 2);
+                        self.world_mut()
+                            .resource_mut::<crate::grid::TileMap>()
+                            .set(GridPos::new(gx, gy), crate::grid::Tile::Floor);
+                    }
+                }
+                let p_sid = self.world().get::<StableId>(player).map_or(0, |s| s.0);
+                // Clear existing starter gear into inventory or remove so showcase loadout sits cleanly.
+                let old_eq: Vec<Entity> = self
+                    .world_mut()
+                    .get_mut::<Body>(player)
+                    .map(|mut b| b.parts.iter_mut().filter_map(|p| p.equipped.take()).collect())
+                    .unwrap_or_default();
+                for oe in old_eq {
+                    if let Ok(ent) = self.world_mut().get_entity_mut(oe) {
+                        ent.despawn();
+                    }
+                }
+                let equip_showcase = |sim: &mut Simulation, id: &str, ref_lv: u8, encs: &[&str], socks: &[&str], bind: bool| {
+                    if let Some(it) = crate::items::spawn_standard_item(sim.world_mut(), id) {
+                        if let Some(mut inst) = sim.world_mut().get_mut::<ItemInstance>(it) {
+                            inst.refinement = ref_lv;
+                            for e in encs {
+                                inst.enchantments.push((*e).to_string());
+                            }
+                            for s in socks {
+                                inst.sockets.push((*s).to_string());
+                            }
+                            if bind {
+                                inst.bound_to = Some(p_sid);
+                            }
+                        }
+                        if let Some(mut inv) = sim.world_mut().get_mut::<Inventory>(player) {
+                            inv.items.push(it);
+                        }
+                        sim.submit(Action::Equip(it));
+                        sim.advance_until_input();
+                    }
+                };
+                equip_showcase(
+                    self,
+                    "haotian_celestial_jian",
+                    5,
+                    &["celestial_emperor_edict", "nine_heavens_thunder"],
+                    &["primordial_dragon_pearl", "immortal_spirit_jade"],
+                    true,
+                );
+                equip_showcase(self, "phoenix_plume_fan", 3, &["phoenix_nirvana_brand"], &[], false);
+                equip_showcase(self, "celestial_jade_diadem", 3, &["vajra_indestructible"], &[], false);
+                equip_showcase(self, "empyrean_cloud_armor", 4, &["dantian_reservoir_seal"], &["immortal_spirit_jade"], false);
+                equip_showcase(self, "celestial_gold_vambraces", 2, &[], &[], false);
+                equip_showcase(self, "dragon_claw_armguards", 2, &[], &[], false);
+                equip_showcase(self, "qilin_scale_greaves", 2, &[], &[], false);
+                equip_showcase(self, "nine_heavens_tread_boots", 2, &[], &[], false);
+                equip_showcase(self, "haotian_jade_seal_sash", 3, &[], &[], false);
+                equip_showcase(self, "empyrean_dao_sovereign_ring", 2, &[], &[], false);
+                equip_showcase(self, "primordial_dragon_band", 2, &[], &[], false);
+
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                    h.current = h.max;
+                }
+                if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
+                    q.current = q.max;
+                }
+                for cid in [
+                    "demon_sovereign_dao",
+                    "yama_soul_judge_staff",
+                    "void_behemoth_gauntlets",
+                    "green_jade_dog_staff",
+                    "azure_cloud_jian",
+                    "frost_jade_jian",
+                    "dragon_scale_war_robe",
+                    "astral_roc_feather_boots",
+                    "thunder_marrow_ring",
+                    "jade_clarity_pendant",
+                ] {
+                    if let Some(it) = crate::items::spawn_standard_item(self.world_mut(), cid)
+                        && let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player)
+                    {
+                        inv.items.push(it);
+                    }
+                }
+                let rows: [(i32, &[&str]); 4] = [
+                    (-3, &["haotian_celestial_jian", "nine_heavens_immortal_jian", "starfall_heaven_jian", "frost_jade_jian", "azure_cloud_jian", "demon_sovereign_dao", "asura_cleaver_dao", "black_wind_blood_dao", "marshal_heaven_halberd", "imperial_dragon_spear"]),
+                    (-2, &["void_behemoth_gauntlets", "iron_palm_bracer_claws", "vajra_copper_gauntlets", "yama_soul_judge_staff", "green_jade_dog_staff", "arhat_zen_staff", "phoenix_plume_fan", "iron_rib_scholar_fan", "immortal_sword_pin_needles", "starlight_flying_needles"]),
+                    (2, &["celestial_jade_diadem", "primordial_dragon_crown", "yama_nether_crown", "empyrean_cloud_armor", "dragon_scale_war_robe", "nether_soul_shroud", "azure_cloud_dao_robe", "monastic_kasaya_robe", "celestial_gold_vambraces", "dragon_claw_armguards"]),
+                    (3, &["qilin_scale_greaves", "vajra_bronze_greaves", "nine_heavens_tread_boots", "astral_roc_feather_boots", "cloud_step_boots", "haotian_jade_seal_sash", "dragon_pearl_waist_jade", "yama_karma_mirror_belt", "empyrean_dao_sovereign_ring", "primordial_dragon_band"]),
+                ];
+                for (dy, ids) in rows {
+                    let start_x = -(ids.len() as i32 / 2);
+                    for (i, id) in ids.iter().enumerate() {
+                        let gx = (ppos.x + start_x + i as i32).clamp(1, mw - 2);
+                        let gy = (ppos.y + dy).clamp(1, mh - 2);
+                        if let Some(it) = crate::items::spawn_standard_item(self.world_mut(), id) {
+                            crate::items::place_on_ground(self.world_mut(), it, GridPos::new(gx, gy));
+                        }
+                    }
+                }
+                self.refresh_vision();
+                "[DEV] Gear Overhaul showcase ready (11 slots equipped, 40 relics displayed)!".to_string()
+            }
             _ => return Err(format!("Unknown dev command: {cmd}")),
         };
         push_log(self.world_mut(), msg.clone());

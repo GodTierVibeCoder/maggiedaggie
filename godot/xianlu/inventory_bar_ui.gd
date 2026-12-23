@@ -330,7 +330,7 @@ func refresh() -> void:
 					_add_equipped_row(eq)
 		var asets: Array = parsed.get("active_sets", [])
 		if asets.size() > 0:
-			var scard := ui_theme.make_panel(4, false)
+			var scard: PanelContainer = ui_theme.make_panel(4, false)
 			scard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var svb := VBoxContainer.new()
 			svb.add_theme_constant_override("separation", 1)
@@ -368,7 +368,7 @@ func refresh() -> void:
 
 
 func _add_item_inspect_card(data: Dictionary, is_equipped: bool) -> void:
-	var card := ui_theme.make_panel(4, false)
+	var card: PanelContainer = ui_theme.make_panel(4, false)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var bg_c: Color = ui_theme.role("ui_panel")
 	ui_theme.set_panel_bg(card, Color(bg_c.r * 0.85, bg_c.g * 0.85, bg_c.b * 0.9, 0.94), ui_theme.role("ui_highlight").darkened(0.35))

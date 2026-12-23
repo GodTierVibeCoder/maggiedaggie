@@ -129,6 +129,8 @@ var _open_phase8_tab_arg := ""
 var _open_heaven_tab_arg := ""
 var _enable_dev_sandbox_arg := false
 var _demo_phase9b_sprites_arg := false
+var _demo_gear_overhaul_arg := false
+var _inv_select_first_arg := false
 var _demo_phase6_arg := false
 var _open_phase7_tab_arg := ""
 var _open_architect_arg := false
@@ -219,9 +221,11 @@ func _ready() -> void:
 			action_arg = "world_atlas"
 		elif arg.begins_with("--profile-tab="):
 			profile_tab_arg = int(arg.trim_prefix("--profile-tab="))
+			_profile_tab_arg = clampi(profile_tab_arg, 0, 5)
 		elif arg == "--profile-tab" and idx + 1 < args.size():
 			idx += 1
 			profile_tab_arg = int(args[idx])
+			_profile_tab_arg = clampi(profile_tab_arg, 0, 5)
 		elif arg.begins_with("--tutorial-chapter="):
 			tut_chapter_arg = clampi(int(arg.trim_prefix("--tutorial-chapter=")), 1, 12)
 		elif arg.begins_with("--char-stage="):
@@ -286,8 +290,6 @@ func _ready() -> void:
 			_demo_arrest_arg = true
 		elif arg == "--open-profile":
 			_open_profile_arg = true
-		elif arg.begins_with("--profile-tab="):
-			_profile_tab_arg = clampi(int(arg.trim_prefix("--profile-tab=")), 0, 5)
 		elif arg == "--demo-profile-swap":
 			_demo_profile_swap_arg = true
 		elif arg == "--demo-3state-npc":
@@ -324,6 +326,10 @@ func _ready() -> void:
 			_enable_dev_sandbox_arg = true
 		elif arg == "--demo-phase9b-sprites":
 			_demo_phase9b_sprites_arg = true
+		elif arg == "--demo-gear-overhaul":
+			_demo_gear_overhaul_arg = true
+		elif arg == "--inv-select-first":
+			_inv_select_first_arg = true
 		elif arg == "--open-clan":
 			_open_jianghu_tab_arg = "clan"
 		elif arg == "--demo-phase6":
@@ -515,6 +521,16 @@ func _ready() -> void:
 				sim.trigger_ui_action(action_arg)
 			_refresh()
 		if _open_inv_arg and inventory_bar_ui != null:
+			if _inv_select_first_arg:
+				inventory_bar_ui.wide_mode = true
+				if inventory_bar_ui.wide_btn != null:
+					inventory_bar_ui.wide_btn.text = "Slim"
+				var inv_raw: String = sim.inventory_studio_json("all", "category")
+				var inv_parsed: Variant = JSON.parse_string(inv_raw)
+				if inv_parsed is Dictionary:
+					var eq_arr: Array = inv_parsed.get("equipped", [])
+					if eq_arr.size() > 0 and eq_arr[0] is Dictionary:
+						inventory_bar_ui.selected_sid = int(eq_arr[0].get("sid", 0))
 			inventory_bar_ui.open_panel()
 		if _open_craft_arg and crafting_studio_ui != null:
 			crafting_studio_ui.open_panel()
@@ -539,6 +555,9 @@ func _ready() -> void:
 			title_char_ui.set_startup_error("Startup error: %s" % err)
 			return
 		_enter_playing()
+		if _demo_gear_overhaul_arg:
+			sim.dev_sandbox_action("demo_gear_overhaul", "")
+			_refresh()
 		if profile_tab_arg >= 0:
 			sim.trigger_ui_action("profile_tab:%d" % profile_tab_arg)
 			_refresh()
@@ -556,6 +575,16 @@ func _ready() -> void:
 				sim.trigger_ui_action(action_arg)
 			_refresh()
 		if _open_inv_arg and inventory_bar_ui != null:
+			if _inv_select_first_arg:
+				inventory_bar_ui.wide_mode = true
+				if inventory_bar_ui.wide_btn != null:
+					inventory_bar_ui.wide_btn.text = "Slim"
+				var inv_raw: String = sim.inventory_studio_json("all", "category")
+				var inv_parsed: Variant = JSON.parse_string(inv_raw)
+				if inv_parsed is Dictionary:
+					var eq_arr: Array = inv_parsed.get("equipped", [])
+					if eq_arr.size() > 0 and eq_arr[0] is Dictionary:
+						inventory_bar_ui.selected_sid = int(eq_arr[0].get("sid", 0))
 			inventory_bar_ui.open_panel()
 		if _open_craft_arg and crafting_studio_ui != null:
 			crafting_studio_ui.open_panel()

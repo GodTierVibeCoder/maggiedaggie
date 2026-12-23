@@ -253,10 +253,25 @@ impl Simulation {
             .unwrap_or_default();
         let pill_toxicity = world.get::<PillToxicity>(who).map_or(0, |t| t.0);
         let speed = world.get::<Energy>(who).map(|e| e.speed);
+        let innate_atk = crate::cultivation::innate_attack_bonus(world, who) as i64;
+        let atk_res_pct = crate::gear::equipped_gear_summary(world, who).atk_resonance_pct as i64;
+        let res_bonus = (innate_atk * atk_res_pct) / 100;
         let damage_range = inventory
             .as_ref()
-            .and_then(|i| i.weapon.as_ref().map(|(_, d)| (d.min, d.max)))
-            .or_else(|| world.get::<Combat>(who).map(|c| (c.damage.min, c.damage.max)));
+            .and_then(|i| {
+                i.weapon.as_ref().map(|(_, d)| {
+                    let lo = (d.min as i64 + innate_atk + res_bonus).clamp(0, i32::MAX as i64) as i32;
+                    let hi = (d.max as i64 + innate_atk + res_bonus).clamp(lo as i64, i32::MAX as i64) as i32;
+                    (lo, hi)
+                })
+            })
+            .or_else(|| {
+                world.get::<Combat>(who).map(|c| {
+                    let lo = (c.damage.min as i64 + res_bonus).clamp(0, i32::MAX as i64) as i32;
+                    let hi = (c.damage.max as i64 + res_bonus).clamp(lo as i64, i32::MAX as i64) as i32;
+                    (lo, hi)
+                })
+            });
         let method = cultivation
             .as_ref()
             .and_then(|c| c.method.as_ref().map(|m| (m.clone(), c.element.clone().unwrap_or_else(|| "neutral".to_string()))));
