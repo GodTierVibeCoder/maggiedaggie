@@ -108,7 +108,7 @@ pub struct Frontend {
     pub sprites: SpriteIndexLibrary,
     pub ui: UiState,
     seen_generation: u64,
-    last_autosave_gen: u64,
+    last_autosave_loc: (bool, u16, u8, String),
     last_cursor: Option<(f32, f32)>,
     seen_log_total: u64,
     audio_cues: VecDeque<&'static str>,
@@ -161,13 +161,14 @@ impl Frontend {
             ui.mode = InputMode::Modal(PanelKind::ModReport);
         }
         let seen_generation = game.generation;
+        let last_autosave_loc = game.travel_loc_key();
         let seen_log_total = game.sim.log().total();
         Ok(Self {
             game,
             sprites,
             ui,
             seen_generation,
-            last_autosave_gen: seen_generation,
+            last_autosave_loc,
             last_cursor: None,
             seen_log_total,
             audio_cues: VecDeque::new(),
@@ -208,13 +209,14 @@ impl Frontend {
         }
         let ui = UiState { info, ..Default::default() };
         let seen_generation = game.generation;
+        let last_autosave_loc = game.travel_loc_key();
         let seen_log_total = game.sim.log().total();
         Ok(Self {
             game,
             sprites,
             ui,
             seen_generation,
-            last_autosave_gen: seen_generation,
+            last_autosave_loc,
             last_cursor: None,
             seen_log_total,
             audio_cues: VecDeque::new(),
@@ -317,7 +319,7 @@ impl Frontend {
     pub fn step_auto(&mut self) {
         let prev_pos = self.game.sim.player_pos();
         self.game.step_auto();
-        if self.game.is_auto_running() {
+        if self.game.is_auto_running() && self.game.sim.is_exploring() {
             let mut pause_reason: Option<String> = None;
             if self.ui.stop_explore_on_harvest && let Some(ppos) = self.game.sim.player_pos() {
                 for er in self.game.sim.world().iter_entities() {
@@ -356,9 +358,15 @@ impl Frontend {
         self.record_turn_cues(prev_pos);
     }
 
-    pub(crate) fn maybe_autosave_on_travel(&mut self) {
-        if self.game.generation != self.last_autosave_gen {
-            self.last_autosave_gen = self.game.generation;
+    pub fn maybe_autosave_on_travel(&mut self) {
+        if self.game.sim.world_state().active_skirmish.is_some()
+            || self.game.sim.diyu_continuity().in_diyu_trial
+        {
+            return;
+        }
+        let cur_loc = self.game.travel_loc_key();
+        if cur_loc != self.last_autosave_loc {
+            self.last_autosave_loc = cur_loc;
             let _ = self.game.autosave();
         }
     }
@@ -371,7 +379,7 @@ impl Frontend {
         self.game.generation
     }
 
-    pub(crate) fn sync_generation(&mut self) {
+    pub fn sync_generation(&mut self) {
         if self.seen_generation != self.game.generation {
             self.ui.mode = InputMode::Normal;
             self.ui.menu = None;
@@ -1293,7 +1301,7 @@ impl Frontend {
                             if self.ui.touch_mode && self.ui.touch_tap_mode == 1 && self.ui.pending_tap_goal != Some(tile) {
                                 self.ui.pending_tap_goal = Some(tile);
                                 self.ui.info = vec![format!(
-                                    "Selected [{},{}] — tap again or tap ✓ Proceed to strike {} (✕ Back to cancel).",
+                                    "Selected [{},{}], tap again or tap ✓ Proceed to strike {} (✕ Back to cancel).",
                                     tile.x, tile.y, c.name
                                 )];
                                 self.ui.revision = self.ui.revision.saturating_add(1);
@@ -1317,7 +1325,7 @@ impl Frontend {
                     } else if self.ui.touch_mode && self.ui.touch_tap_mode == 1 && self.ui.pending_tap_goal != Some(tile) {
                         self.ui.pending_tap_goal = Some(tile);
                         self.ui.info = vec![format!(
-                            "Selected [{},{}] — tap again or tap ✓ Proceed to step there (✕ Back to cancel).",
+                            "Selected [{},{}], tap again or tap ✓ Proceed to step there (✕ Back to cancel).",
                             tile.x, tile.y
                         )];
                         self.ui.revision = self.ui.revision.saturating_add(1);
@@ -1342,7 +1350,7 @@ impl Frontend {
                             } else {
                                 self.ui.pending_tap_goal = Some(tile);
                                 self.ui.info = vec![format!(
-                                    "Selected [{},{}] — tap again or tap ✓ Proceed to walk there (✕ Back to cancel).",
+                                    "Selected [{},{}], tap again or tap ✓ Proceed to walk there (✕ Back to cancel).",
                                     tile.x, tile.y
                                 )];
                                 self.ui.revision = self.ui.revision.saturating_add(1);
@@ -1753,7 +1761,7 @@ impl Frontend {
             }
             "load" => {
                 execute(&mut self.game, &mut self.ui, MenuCommand::Load);
-                self.last_autosave_gen = self.game.generation;
+                self.last_autosave_loc = self.game.travel_loc_key();
             }
             "feng_shui_overlay" => {
                 execute(&mut self.game, &mut self.ui, MenuCommand::ToggleFengShuiOverlay);
@@ -2006,7 +2014,7 @@ impl Frontend {
         self.ui.menu = None;
         self.ui.pending_tap_goal = None;
         self.sync_generation();
-        self.last_autosave_gen = self.game.generation;
+        self.last_autosave_loc = self.game.travel_loc_key();
         self.ui.revision += 1;
     }
 }

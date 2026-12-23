@@ -308,7 +308,7 @@ fn sealing_arrays_trap_suppress_siphon_deplete_and_ancient_prisoner() {
         sim_core::sealing::tick_sealing_arrays(sim.world_mut());
     }
     assert!(sim.world().get_entity(arr_e).is_err(), "depleted Sealing Array should shatter");
-    assert!(log_text(&sim).contains("shatters — captives break free"));
+    assert!(log_text(&sim).contains("shatters, captives break free"));
 
     // Ancient Sealed Cultivator parley: BargainSkill + ReinforceSeal (+6 Karma) + BreakSeal.
     let anc = sim.spawn_creature("sealed_ancient_cultivator", GridPos::new(4, 3), false).unwrap();

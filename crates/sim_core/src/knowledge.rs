@@ -242,7 +242,7 @@ fn perform_probe(world: &mut World, actor: Entity, target: Entity) -> Result<(),
         push_log_seen(
             world,
             &[actor, target],
-            format!("Your probe lays bare {}'s realm and roots — though they notice your gaze!", capitalize(&tname)),
+            format!("Your probe lays bare {}'s realm and roots, though they notice your gaze!", capitalize(&tname)),
         );
     } else {
         // Elder backlash (non-lethal mental jolt + harsh negative memory).

@@ -41,13 +41,13 @@ fn four_immortal_planes_build_walkable_overworlds_with_distinct_physics_and_poli
     .unwrap();
     sim.advance_until_input();
 
-    // Every one of the 4 Immortal Worlds builds a walkable/flyable OverworldGrid (`80x50`)!
+    // Every one of the 4 Immortal Worlds builds a full ContinentSize-matched OverworldGrid (`220x140` default)!
     for (idx, law) in ImmortalPlaneLaw::ALL.iter().enumerate() {
         sim.celestial_diyu_action(C::SurveyPlaneOverworldAndPhysics(idx as u8)).unwrap();
         assert_eq!(sim.immortal_state().current_world, law.world_id());
         let ws = sim.world_state();
-        assert_eq!(ws.grid.width(), 80);
-        assert_eq!(ws.grid.height(), 50);
+        assert_eq!(ws.grid.width(), 220);
+        assert_eq!(ws.grid.height(), 140);
         assert!(!ws.sites.is_empty());
         assert!(ws.overworld_pos.is_some());
     }
@@ -112,6 +112,7 @@ fn faith_fiefdoms_ascension_pool_peach_heist_usurpation_dilation_and_diyu_reinca
         realm: "Golden Core".to_string(),
         age: 180,
         cause: "Fallen guarding Sword Peak".to_string(),
+        epithet: String::new(),
     });
     sim.celestial_diyu_action(C::DescendYellowSpringsSoulRescue).unwrap();
     assert_eq!(sim.celestial_diyu().souls_rescued_book_of_life, 1);

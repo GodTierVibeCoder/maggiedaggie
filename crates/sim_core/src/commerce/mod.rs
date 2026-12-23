@@ -103,9 +103,15 @@ pub fn haggle_session_for(world: &World, merchant: Entity) -> HaggleSession {
         .unwrap_or_else(|| HaggleSession::fresh(cur_day))
 }
 
-/// Today's active haggle discount percentage (`0` when no bargain has been rolled today).
+/// Today's active haggle discount percentage (`0` when no bargain has been rolled today),
+/// plus the player's active Street Epithet trade modifier.
 pub fn active_haggle_discount(world: &World, merchant: Entity) -> i32 {
-    haggle_session_for(world, merchant).discount_pct
+    let base = haggle_session_for(world, merchant).discount_pct;
+    let epi_bonus = world
+        .iter_entities()
+        .find_map(|er| er.contains::<DirectPlayerControl>().then_some(er.id()))
+        .map_or(0, |p| crate::titles_epithets::active_epithet_modifiers(world, p).trade_discount_pct);
+    (base + epi_bonus).clamp(-20, 35)
 }
 
 
@@ -572,11 +578,23 @@ pub fn restock_settlement_merchants(world: &mut World) {
                 to_spawn.push(missing_other.remove(idx));
             }
 
-            for item_id in to_spawn {
-                if let Some(item_e) = spawn_standard_item(world, item_id)
-                    && let Some(mut inv) = world.get_mut::<Inventory>(entity)
-                {
-                    inv.items.push(item_e);
+            for (idx, item_id) in to_spawn.into_iter().enumerate() {
+                if let Some(item_e) = spawn_standard_item(world, item_id) {
+                    // Tag occasional mystery antique (45% secretly counterfeit!) on broker/merchant stalls.
+                    if idx == 0
+                        && matches!(kind.as_str(), "shadow_broker" | "merchant")
+                        && rng.chance(if kind == "shadow_broker" { 50 } else { 25 })
+                        && let Some(mut inst) = world.get_mut::<ItemInstance>(item_e)
+                    {
+                        inst.unappraised = true;
+                        if rng.chance(45) {
+                            inst.counterfeit = true;
+                            inst.counterfeit_exposed = false;
+                        }
+                    }
+                    if let Some(mut inv) = world.get_mut::<Inventory>(entity) {
+                        inv.items.push(item_e);
+                    }
                 }
             }
         }
@@ -676,7 +694,7 @@ impl Simulation {
         let mut h = haggle_session_for(self.world(), merchant);
         if h.patience <= 15 {
             return Err(format!(
-                "{}'s patience is exhausted ({}%) — come back tomorrow.",
+                "{}'s patience is exhausted ({}%), come back tomorrow.",
                 crate::systems::capitalize(&mname),
                 h.patience
             ));
@@ -805,7 +823,16 @@ impl Simulation {
                 };
                 if crate::storage_stacking::item_locked(world, item) {
                     return Err(format!(
-                        "{} is [LOCKED] — unlock it before selling.",
+                        "{} is [LOCKED], unlock it before selling.",
+                        display_name(world, item)
+                    ));
+                }
+                if world.get::<ItemInstance>(item).is_some_and(|i| i.is_stolen())
+                    && !crate::crime_justice::is_underworld_fence(world, merchant)
+                {
+                    return Err(format!(
+                        "{} refuses hot [STOLEN] goods ({}), visit a Shadow Broker or reforge it!",
+                        crate::systems::capitalize(&mname),
                         display_name(world, item)
                     ));
                 }
@@ -824,6 +851,39 @@ impl Simulation {
                     effective_capacity(world, player)
                 ));
             }
+        }
+
+        let mut exposed_fake: Option<(Entity, i32, i32)> = None;
+        for (item, _, _) in &sell_items {
+            let is_fake = self
+                .world()
+                .get::<ItemInstance>(*item)
+                .is_some_and(|i| i.is_unexposed_counterfeit());
+            if is_fake {
+                let dc = crate::crime_justice::scholar_appraisal_dc(self.world(), merchant);
+                let ins = crate::skills::effective_skill_power(crate::skills::skill_level(self.world(), player, crate::skills::SkillId::TalismanInscription));
+                let slv = crate::skills::effective_skill_power(crate::skills::skill_level(self.world(), player, crate::skills::SkillId::SilverTongue));
+                let app = crate::skills::effective_skill_power(crate::skills::skill_level(self.world(), player, crate::skills::SkillId::Appraisal)) / 2;
+                let roll = self.world_mut().resource_mut::<SimRng>().range_inclusive(1, 20);
+                let score = ins + slv + app + roll;
+                if score < dc {
+                    exposed_fake = Some((*item, score, dc));
+                    break;
+                }
+                crate::cultivation::add_heart_demon(self.world_mut(), player, 2, -3);
+            }
+        }
+        if let Some((fake_e, score, dc)) = exposed_fake {
+            if let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(fake_e) {
+                inst.counterfeit_exposed = true;
+            }
+            let mpos = self.world().get::<GridPos>(merchant).copied().unwrap_or(GridPos::new(1, 1));
+            let mfac = self.world().get::<Faction>(merchant).map(|f| f.0.clone()).unwrap_or_default();
+            let _ = crate::crime_justice::report_witnessed_crime(self, &mfac, mpos, "Peddling counterfeit antique", 30, 1);
+            return Err(format!(
+                "FAKE! {} spots fresh ink on the forged stele seal ({score} vs DC {dc}), sale aborted and watchmen alerted!",
+                crate::systems::capitalize(&mname)
+            ));
         }
 
         if buy_total > sell_total {

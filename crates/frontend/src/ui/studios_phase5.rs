@@ -225,8 +225,8 @@ impl Frontend {
         let Some(e) = target else { return Vec::new() };
         self.game
             .sim
-            .portrait_image(e)
-            .and_then(|img| Some(img.to_rgba(&self.game.sim.content().portrait_style.as_ref()?.palette)))
+            .portrait_image_viewed(e)
+            .and_then(|(_, img)| Some(img.to_rgba(&self.game.sim.content().portrait_style.as_ref()?.palette)))
             .unwrap_or_default()
     }
 
@@ -293,8 +293,9 @@ impl Frontend {
         let presence = world.get::<PersonaStats>(player).map_or(50, |ps| ps.presence);
         let restock_days = self.game.sim.restock_days_remaining(m_sid);
 
+        let is_fence = sim_core::crime_justice::is_underworld_fence(world, merchant);
         // Group identical vendor items into clean stacks.
-        let mut v_groups: BTreeMap<(String, String, u64, String), Value> = BTreeMap::new();
+        let mut v_groups: BTreeMap<(String, String, u64, String, bool, bool, bool), Value> = BTreeMap::new();
         if let Some(minv) = world.get::<Inventory>(merchant) {
             for &it in &minv.items {
                 let Some(price) = sim_core::interact::buy_price_copper(world, player, merchant, it) else {
@@ -303,20 +304,45 @@ impl Frontend {
                 let Some(def_id) = world.get::<ItemKind>(it).map(|k| k.0.clone()) else { continue };
                 let Some(def) = reg.items.get(&def_id) else { continue };
                 let Some(sid) = world.get::<StableId>(it).map(|s| s.0) else { continue };
+                let inst_opt = world.get::<ItemInstance>(it);
+                let unappraised = inst_opt.is_some_and(|i| i.unappraised);
+                let counterfeit = inst_opt.is_some_and(|i| i.counterfeit);
+                let counterfeit_exposed = inst_opt.is_some_and(|i| i.counterfeit_exposed);
+                let disp_price = if counterfeit_exposed {
+                    (price / 5).max(1)
+                } else {
+                    price
+                };
                 let name = sim_core::items::display_name(world, it);
                 let qual = quality_str(self, it);
                 let cat = item_cat_bucket(def.category);
-                let key = (def_id.clone(), name.clone(), price, qual.clone());
+                let key = (
+                    def_id.clone(),
+                    name.clone(),
+                    disp_price,
+                    qual.clone(),
+                    unappraised,
+                    counterfeit,
+                    counterfeit_exposed,
+                );
                 let entry = v_groups.entry(key).or_insert_with(|| {
                     json!({
-                        "group_key": format!("v:{def_id}:{qual}:{price}"),
+                        "group_key": format!(
+                            "v:{def_id}:{qual}:{disp_price}:{}{}{}",
+                            if unappraised { "U" } else { "-" },
+                            if counterfeit { "F" } else { "-" },
+                            if counterfeit_exposed { "E" } else { "-" }
+                        ),
                         "def_id": def_id,
                         "name": name,
                         "cat": cat,
-                        "unit_price": price,
+                        "unit_price": disp_price,
                         "weight": (def.weight * 10.0).round() / 10.0,
                         "quality": qual,
                         "delta": delta_label(self, player, it),
+                        "unappraised": unappraised,
+                        "counterfeit": counterfeit,
+                        "counterfeit_exposed": counterfeit_exposed,
                         "sids": [],
                     })
                 });
@@ -326,8 +352,8 @@ impl Frontend {
             }
         }
 
-        // Group player's carried items (including locked items marked clearly).
-        let mut p_groups: BTreeMap<(String, String, u64, String, bool), Value> = BTreeMap::new();
+        // Group player's carried items (including locked & [Stolen] items marked clearly).
+        let mut p_groups: BTreeMap<(String, String, u64, String, bool, bool, bool, bool), Value> = BTreeMap::new();
         if let Some(pinv) = world.get::<Inventory>(player) {
             for &it in &pinv.items {
                 if sim_core::items::currency_kind_of(world, it).is_some() {
@@ -337,15 +363,37 @@ impl Frontend {
                 let Some(def) = reg.items.get(&def_id) else { continue };
                 let Some(sid) = world.get::<StableId>(it).map(|s| s.0) else { continue };
                 let locked = item_locked(world, it);
+                let inst_opt = world.get::<ItemInstance>(it);
+                let stolen = inst_opt.is_some_and(|i| i.is_stolen());
+                let stolen_from = inst_opt.and_then(|i| i.stolen_from.clone()).unwrap_or_default();
+                let counterfeit = inst_opt.is_some_and(|i| i.counterfeit);
+                let counterfeit_exposed = inst_opt.is_some_and(|i| i.counterfeit_exposed);
+                let refused_stolen = stolen && !is_fence;
+                let launder_cost = if stolen { sim_core::crime_justice::launder_fee_copper(world, it) } else { 0 };
                 let sell_price = sim_core::interact::sell_price_copper(world, player, merchant, it).unwrap_or(0);
-                let sellable = !locked && sell_price > 0;
+                let sellable = !locked && !refused_stolen && sell_price > 0;
                 let name = sim_core::items::display_name(world, it);
                 let qual = quality_str(self, it);
                 let cat = item_cat_bucket(def.category);
-                let key = (def_id.clone(), name.clone(), sell_price, qual.clone(), locked);
+                let key = (
+                    def_id.clone(),
+                    name.clone(),
+                    sell_price,
+                    qual.clone(),
+                    locked,
+                    stolen,
+                    counterfeit,
+                    counterfeit_exposed,
+                );
                 let entry = p_groups.entry(key).or_insert_with(|| {
                     json!({
-                        "group_key": format!("p:{def_id}:{qual}:{sell_price}:{}", if locked { "L" } else { "U" }),
+                        "group_key": format!(
+                            "p:{def_id}:{qual}:{sell_price}:{}{}{}{}",
+                            if locked { "L" } else { "U" },
+                            if stolen { "S" } else { "-" },
+                            if counterfeit { "F" } else { "-" },
+                            if counterfeit_exposed { "E" } else { "-" }
+                        ),
                         "def_id": def_id,
                         "name": name,
                         "cat": cat,
@@ -353,6 +401,12 @@ impl Frontend {
                         "weight": (def.weight * 10.0).round() / 10.0,
                         "quality": qual,
                         "locked": locked,
+                        "stolen": stolen,
+                        "stolen_from": stolen_from,
+                        "refused_stolen": refused_stolen,
+                        "launder_cost": launder_cost,
+                        "counterfeit": counterfeit,
+                        "counterfeit_exposed": counterfeit_exposed,
                         "sellable": sellable,
                         "sids": [],
                     })
@@ -372,6 +426,7 @@ impl Frontend {
             "ok": true,
             "has_vendor": true,
             "in_reach": in_reach,
+            "is_fence": is_fence,
             "vendor_sid": m_sid,
             "vendor_name": v_name,
             "vendor_role": v_role,
@@ -440,15 +495,35 @@ impl Frontend {
                 }
                 "appraise" => {
                     let sid = payload.get("sid").and_then(Value::as_u64).unwrap_or(0);
-                    if let Ok(msg) = self.game.sim.appraise_item(sid) {
-                        self.game.revision += 1;
-                        return Ok(msg);
-                    }
-                    let item = find_entity_by_sid(self, sid).ok_or("Item not found.")?;
-                    let name = sim_core::items::display_name(self.game.sim.world(), item);
-                    let qual = quality_str(self, item);
-                    let q_txt = if qual.is_empty() { "Standard".to_string() } else { qual };
-                    Ok(format!("Appraised {name}: {q_txt} craftsmanship."))
+                    let msg = self.game.sim.appraise_any_item(sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "launder_item" => {
+                    let sid = payload.get("sid").and_then(Value::as_u64).unwrap_or(0);
+                    let player = self.game.sim.controlled_creature().ok_or("No active protagonist.")?;
+                    let (_, m_sid) = resolve_vendor_or_nearest(self, vendor_sid, player)
+                        .ok_or("No fence nearby.")?;
+                    let msg = self.game.sim.launder_stolen_items(m_sid, &[sid])?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "launder_all" => {
+                    let player = self.game.sim.controlled_creature().ok_or("No active protagonist.")?;
+                    let (_, m_sid) = resolve_vendor_or_nearest(self, vendor_sid, player)
+                        .ok_or("No fence nearby.")?;
+                    let msg = self.game.sim.launder_stolen_items(m_sid, &[])?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "peddle_stolen" => {
+                    let sid = payload.get("sid").and_then(Value::as_u64).unwrap_or(0);
+                    let player = self.game.sim.controlled_creature().ok_or("No active protagonist.")?;
+                    let (_, m_sid) = resolve_vendor_or_nearest(self, vendor_sid, player)
+                        .ok_or("No vendor nearby.")?;
+                    let msg = self.game.sim.peddle_stolen_to_vendor(m_sid, sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
                 }
                 "auction_open" => {
                     let msg = self.game.sim.open_auction()?;
@@ -534,13 +609,37 @@ impl Frontend {
             return json!({ "ok": false, "message": "No nearby person to speak with." }).to_string();
         };
         let actual_sid = self.game.sim.world().get::<StableId>(npc).map_or(0, |s| s.0);
-        let topics: Vec<Value> = self
+        let mut topics: Vec<Value> = self
             .game
             .sim
             .dialogue_topics_for(npc)
             .into_iter()
-            .map(|t| json!({ "id": t.id, "label": t.label, "tag": t.tag }))
+            .map(|t| json!({ "id": t.id, "label": t.label, "tag": t.tag, "is_whisper": false }))
             .collect();
+        // Phase 7 (`E7`): Intrusive crimson Heart-Demon whisper choices at HD >= 25 or Xinmo tier >= 3.
+        if let Some(p_ent) = self.game.sim.player() {
+            let hd = self.game.sim.world().get::<Cultivation>(p_ent).map_or(0, |c| c.heart_demon);
+            let has_xinmo = self
+                .game
+                .sim
+                .world()
+                .get_resource::<sim_core::ascension_paths::AscensionPathsState>()
+                .is_some_and(|a| a.soul.soul_tier >= 3);
+            if hd >= 25 || has_xinmo {
+                topics.push(json!({
+                    "id": "whisper_0",
+                    "label": "[Heart-Demon Whisper] \"Empty your sleeve before my shadow speaks twice.\"",
+                    "tag": "Xinmo · Extort 18c",
+                    "is_whisper": true,
+                }));
+                topics.push(json!({
+                    "id": "whisper_1",
+                    "label": "[Heart-Demon Whisper] \"I smell the regret curled behind your smile.\"",
+                    "tag": "Xinmo · Probe Heart",
+                    "is_whisper": true,
+                }));
+            }
+        }
 
         let world = self.game.sim.world();
         let reg = self.game.sim.content();
@@ -576,7 +675,7 @@ impl Frontend {
             (false, false) => format!("Traits: {traits_line} · Root: {root_name}"),
             (false, true) => format!("Traits: {traits_line}"),
             (true, false) => format!("Root: {root_name}"),
-            (true, true) => "No hidden traits probed yet — tap Probe Aura.".to_string(),
+            (true, true) => "No hidden traits probed yet, tap Probe Aura.".to_string(),
         };
 
         let mut role_badge = role_label_for(&kind, &name).to_string();
@@ -690,16 +789,28 @@ impl Frontend {
             chips.push(json!({ "id": "learn_skill", "label": "Learn Skill", "accent": false }));
             chips.push(json!({ "id": "give_gift", "label": "Give Gift", "accent": false }));
             chips.push(json!({ "id": "spar", "label": "Friendly Spar", "accent": false }));
-            chips.push(json!({ "id": "pickpocket", "label": "Pickpocket", "accent": false }));
+            chips.push(json!({ "id": "pickpocket", "label": "Case Pockets (Steal)", "accent": false }));
+            if sim_core::crime_justice::is_underworld_fence(world, npc)
+                && !sim_core::crime_justice::carried_stolen_items(world, player).is_empty()
+            {
+                chips.push(json!({ "id": "launder_all", "label": "Launder [Stolen] Goods", "accent": true }));
+            }
+            if sim_core::crime_justice::constable_tier_of(&kind) > 0
+                && sim_core::crime_justice::active_local_heat(world) > 0
+            {
+                chips.push(json!({ "id": "settle_warrant", "label": "Settle Warrant / Surrender", "accent": true }));
+            }
         }
         chips.push(json!({ "id": "probe", "label": "Probe Aura", "accent": false }));
         chips.push(json!({ "id": "quests", "label": "Quests (J)", "accent": false }));
 
+        let title_epithet = sim_core::titles_epithets::format_title_epithet_badge(world, npc);
         json!({
             "ok": true,
             "npc_sid": actual_sid,
             "name": name,
             "role_badge": role_badge,
+            "title_epithet": title_epithet,
             "faction_label": faction_label,
             "realm": realm_name,
             "opinion": op,
@@ -724,10 +835,18 @@ impl Frontend {
         let res: Result<String, String> = (|| {
             match act {
                 "topic" => {
-                    let (pl, reply) = self.game.sim.converse_npc_topic(npc_sid, arg)?;
-                    player_line = pl;
-                    self.game.revision += 1;
-                    Ok(reply)
+                    if let Some(rest) = arg.strip_prefix("whisper_") {
+                        let widx = rest.parse::<u8>().unwrap_or(0);
+                        let (pl, reply) = self.game.sim.dialogue_heart_demon_whisper(npc_sid, widx)?;
+                        player_line = pl;
+                        self.game.revision += 1;
+                        Ok(reply)
+                    } else {
+                        let (pl, reply) = self.game.sim.converse_npc_topic(npc_sid, arg)?;
+                        player_line = pl;
+                        self.game.revision += 1;
+                        Ok(reply)
+                    }
                 }
                 "open_trade" => {
                     open_trade_tab = Some("shop");
@@ -818,9 +937,25 @@ impl Frontend {
                     Ok(msg)
                 }
                 "pickpocket" => {
-                    let msg = self.game.sim.pickpocket_npc(npc)?;
+                    self.game
+                        .sim
+                        .world_mut()
+                        .resource_mut::<sim_core::crime_justice::CrimeJusticeState>()
+                        .pending_ui_request = Some(format!("pocket:{npc_sid}"));
+                    Ok("Opening Pocket-Casing inspector...".to_string())
+                }
+                "launder_all" => {
+                    let msg = self.game.sim.launder_stolen_items(npc_sid, &[])?;
                     self.game.revision += 1;
                     Ok(msg)
+                }
+                "settle_warrant" => {
+                    let skey = sim_core::crime_justice::current_settlement_key(self.game.sim.world());
+                    let fac = sim_core::crime_justice::current_settlement_faction(self.game.sim.world());
+                    let gname = self.game.sim.world().get::<DisplayName>(npc).map_or_else(|| "Constable".to_string(), |d| d.0.clone());
+                    let gtier = self.game.sim.world().get::<CreatureKind>(npc).map_or(2, |k| sim_core::crime_justice::constable_tier_of(&k.0).max(1));
+                    sim_core::crime_justice::queue_arrest_confrontation(&mut self.game.sim, npc_sid, &gname, gtier, &fac, &skey, false);
+                    Ok("Presenting yourself before the law...".to_string())
                 }
                 "trial_cycle_peak"
                 | "trial_start"
@@ -1023,6 +1158,7 @@ impl Frontend {
                     vec![
                         json!({ "cmd": "quicksave", "label": "Quicksave Run (F2)" }),
                         json!({ "cmd": "open_save_manager", "label": "Load & Manage Saves" }),
+                        json!({ "cmd": "open_retire_wizard", "label": "Retire Cultivator (New Char, Same World)" }),
                         json!({ "cmd": "open_settings", "label": "Settings & Touch Controls" }),
                         json!({ "cmd": "open_controls", "label": "Controls & Dao Compendium (?)" }),
                         json!({ "cmd": "open_tutorials", "label": "Tutorial Academy" }),
@@ -1045,14 +1181,14 @@ impl Frontend {
             lines.push(json!({ "text": format!("Overlay Status: {}", if self.ui.feng_shui_overlay { "ACTIVE" } else { "HIDDEN" }), "slot": txt }));
             for r in rooms.iter().take(18) {
                 lines.push(json!({
-                    "text": format!("  • {} — {} ({:+} pts)", r.report.room_role.label(), r.report.grade.label(), r.report.score),
+                    "text": format!("  • {}, {} ({:+} pts)", r.report.room_role.label(), r.report.grade.label(), r.report.score),
                     "slot": txt
                 }));
             }
         } else {
             let hi = self.game.palette_roles().ui_highlight.0;
             let txt = self.game.palette_roles().ui_text.0;
-            lines.push(json!({ "text": "Xianlu v0.5.20 — Unified System Hub", "slot": hi }));
+            lines.push(json!({ "text": "Xianlu v0.5.30, Unified System Hub", "slot": hi }));
             lines.push(json!({ "text": "Manage multi-slot protected [LOCKED] saves, cross-version migrations, display & mobile touch sliders, and the Tutorial Academy.", "slot": txt }));
         }
 
@@ -1139,7 +1275,7 @@ impl Frontend {
                 let msg = self.game.save().unwrap_or_else(|e| format!("Save failed: {e}"));
                 Ok(msg)
             }
-            "open_save_manager" | "open_settings" | "open_controls" | "open_tutorials" | "return_title" => {
+            "open_save_manager" | "open_retire_wizard" | "open_settings" | "open_controls" | "open_tutorials" | "open_dev_sandbox" | "return_title" => {
                 godot_action = Some(cmd.to_string());
                 Ok(String::new())
             }
@@ -1163,6 +1299,146 @@ impl Frontend {
         self.ui.revision = self.ui.revision.saturating_add(1);
         match res {
             Ok(msg) => json!({ "ok": true, "message": msg, "godot_action": godot_action }).to_string(),
+            Err(err) => json!({ "ok": false, "message": err }).to_string(),
+        }
+    }
+
+    /// Split-pane JSON snapshot for the visual Bulletin Board & *Biaoju* Contract Studio (`J`).
+    pub fn bulletin_board_json(&mut self, filter_tab: &str) -> String {
+        if self.game.sim.tutorial_state().active {
+            self.game.sim.tutorial_ui_milestone("social_panel");
+        }
+        // If standing near in-world boards/desks/steles/rumor tables, discover unposted slips cleanly via replay-safe quest_board_action.
+        if let Some(ppos) = self.game.sim.player_pos() {
+            let cur_day = (self.game.sim.world().resource::<sim_core::systems::GameTime>().ticks
+                / sim_core::systems::TICKS_PER_DAY) as u32
+                + 1;
+            let week = cur_day.saturating_sub(1) / 7;
+            let cur_site = self.game.sim.world_state().current_site;
+            let mut to_discover: Vec<&'static str> = Vec::new();
+            for er in self.game.sim.world().iter_entities() {
+                let (Some(pf), Some(gp)) = (
+                    er.get::<sim_core::components::PlacedFurniture>(),
+                    er.get::<GridPos>(),
+                ) else {
+                    continue;
+                };
+                if gp.chebyshev(ppos) > 3 {
+                    continue;
+                }
+                let bk = match pf.def_id.as_str() {
+                    "town_bulletin_board" => "town_board",
+                    "sect_task_stele" => "sect_stele",
+                    "teahouse_rumor_table" => "teahouse_rumor",
+                    "biaoju_escort_desk" => "biaoju_desk",
+                    _ => continue,
+                };
+                let key = format!("{cur_site}:{week}:{bk}");
+                if !self.game.sim.quest_log().posted_keys.contains(&key)
+                    && !to_discover.contains(&bk)
+                {
+                    to_discover.push(bk);
+                }
+            }
+            for bk in to_discover {
+                let _ = self.game.sim.quest_board_action("discover", 0, bk);
+            }
+        }
+
+        let cur_day = (self.game.sim.world().resource::<sim_core::systems::GameTime>().ticks
+            / sim_core::systems::TICKS_PER_DAY) as u32
+            + 1;
+        let bj = self.game.sim.biaoju_state();
+        let rank = bj.rank();
+        let biaoju_json = json!({
+            "rank_label": rank.label(),
+            "tally_merit": bj.tally_merit,
+            "next_threshold": rank.next_threshold(),
+            "escorts_completed": bj.escorts_completed,
+            "escorts_failed": bj.escorts_failed,
+            "active_escort": bj.active_escort.as_ref().map(|e| json!({
+                "quest_id": e.quest_id,
+                "dest_name": e.dest_name,
+                "dest_x": e.dest_xy.0,
+                "dest_y": e.dest_xy.1,
+                "cart_hp": e.cart_hp,
+                "cart_max_hp": e.cart_max_hp,
+                "in_skirmish": e.in_skirmish,
+                "ambush_resolved": e.ambush_resolved,
+                "pristine_bonus": e.pristine_bonus,
+                "wave": e.wave,
+                "total_waves": e.total_waves,
+            })),
+        });
+
+        let ql = self.game.sim.quest_log();
+        let contracts: Vec<Value> = ql
+            .quests
+            .iter()
+            .filter(|q| match filter_tab {
+                "board" => q.status == sim_core::quests::QuestStatus::Available,
+                "active" => q.status == sim_core::quests::QuestStatus::Active,
+                "biaoju" => q.objective == sim_core::quests::QuestObjectiveKind::EscortBiaojuCaravan,
+                "done" => matches!(
+                    q.status,
+                    sim_core::quests::QuestStatus::Completed | sim_core::quests::QuestStatus::Claimed
+                ),
+                _ => true,
+            })
+            .map(|q| {
+                let st_s = match q.status {
+                    sim_core::quests::QuestStatus::Available => "available",
+                    sim_core::quests::QuestStatus::Active => "active",
+                    sim_core::quests::QuestStatus::Completed => "completed",
+                    sim_core::quests::QuestStatus::Claimed => "claimed",
+                };
+                let (has_coords, tx, ty) = match q.target_coords {
+                    Some((x, y)) => (true, x, y),
+                    None => (false, 0, 0),
+                };
+                let days_left = q.deadline_day.map(|d| d.saturating_sub(cur_day));
+                json!({
+                    "id": q.id,
+                    "title": q.title,
+                    "stream_label": q.stream.label(),
+                    "source_board": q.source_board,
+                    "issuer_label": q.issuer_faction.replace('_', " "),
+                    "description": q.description,
+                    "star_rating": q.star_rating,
+                    "progress": q.progress,
+                    "target_count": q.target_count,
+                    "status": st_s,
+                    "has_coords": has_coords,
+                    "target_x": tx,
+                    "target_y": ty,
+                    "target_site_name": q.target_site_name.clone().unwrap_or_default(),
+                    "deadline_day": q.deadline_day,
+                    "days_left": days_left.unwrap_or(0),
+                    "pinned_on_atlas": q.pinned_on_atlas,
+                    "reward_copper": q.reward_copper,
+                    "reward_stones": q.reward_stones,
+                    "reward_merit": q.reward_merit,
+                    "reward_rep": q.reward_rep,
+                    "is_biaoju": q.objective == sim_core::quests::QuestObjectiveKind::EscortBiaojuCaravan,
+                })
+            })
+            .collect();
+
+        json!({
+            "ok": true,
+            "biaoju": biaoju_json,
+            "contracts": contracts,
+        })
+        .to_string()
+    }
+
+    /// Execute an action inside `BulletinBoardUI` (`discover`, `accept`, `claim`, `toggle_pin`, `abandon`).
+    pub fn bulletin_board_action(&mut self, act: &str, quest_id: u32, arg: &str) -> String {
+        let res = self.game.sim.quest_board_action(act, quest_id, arg);
+        self.game.revision += 1;
+        self.ui.revision = self.ui.revision.saturating_add(1);
+        match res {
+            Ok(msg) => json!({ "ok": true, "message": msg }).to_string(),
             Err(err) => json!({ "ok": false, "message": err }).to_string(),
         }
     }

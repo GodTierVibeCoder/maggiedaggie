@@ -300,6 +300,10 @@ impl Frontend {
                     "category": bucket,
                     "locked": st.locked,
                     "unappraised": st.unappraised,
+                    "stolen": st.representative.stolen_from.is_some(),
+                    "stolen_from": st.representative.stolen_from.clone().unwrap_or_default(),
+                    "counterfeit": st.representative.counterfeit,
+                    "counterfeit_exposed": st.representative.counterfeit_exposed,
                     "container_sid": st.container_sid.unwrap_or(0),
                     "container_name": st.container_name.unwrap_or_default(),
                     "is_container": st.is_container,
@@ -354,6 +358,7 @@ impl Frontend {
             "quickbar": quickbar,
             "equipped": equipped,
             "items": item_vals,
+            "has_rubbing": self.game.sim.player_has_stele_rubbing(),
             "total_entities": inv.carried.len(),
         })
         .to_string()
@@ -417,7 +422,12 @@ impl Frontend {
                     Ok(msg)
                 }
                 "appraise" => {
-                    let msg = self.game.sim.appraise_item(sid)?;
+                    let msg = self.game.sim.appraise_any_item(sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "forge_counterfeit" => {
+                    let msg = self.game.sim.forge_counterfeit_relic(sid)?;
                     self.game.revision += 1;
                     Ok(msg)
                 }
@@ -1011,6 +1021,86 @@ impl Frontend {
             })
             .unwrap_or_default();
 
+        let ppos = self.game.sim.player_pos().unwrap_or_default();
+        let has_severed_limb = self
+            .game
+            .sim
+            .world()
+            .get::<sim_core::components::Body>(player)
+            .is_some_and(|b| {
+                b.parts
+                    .iter()
+                    .any(|p| !p.internal && p.condition == sim_core::components::PartCondition::Severed)
+            });
+        let (wild_lava, wild_frost, wild_grav) = {
+            let w_mut = self.game.sim.world_mut();
+            (
+                sim_core::crucible_soul_depth::nearby_crucible_source(
+                    w_mut,
+                    ppos,
+                    sim_core::ascension_paths::CrucibleHazard::LavaCrucible,
+                )
+                .map(|(_, _, lbl)| lbl.to_string())
+                .unwrap_or_default(),
+                sim_core::crucible_soul_depth::nearby_crucible_source(
+                    w_mut,
+                    ppos,
+                    sim_core::ascension_paths::CrucibleHazard::GlacierAbyss,
+                )
+                .map(|(_, _, lbl)| lbl.to_string())
+                .unwrap_or_default(),
+                sim_core::crucible_soul_depth::nearby_crucible_source(
+                    w_mut,
+                    ppos,
+                    sim_core::ascension_paths::CrucibleHazard::TitanGravity,
+                )
+                .map(|(_, _, lbl)| lbl.to_string())
+                .unwrap_or_default(),
+            )
+        };
+        let carried_weapons: Vec<Value> = self
+            .game
+            .sim
+            .inventory(player)
+            .map(|inv| {
+                inv.carried
+                    .iter()
+                    .filter(|it| it.category == ItemCategory::Weapon)
+                    .map(|it| {
+                        json!({
+                            "sid": it.id.0,
+                            "name": it.display_name,
+                            "bound": self.game.sim.ascension_paths().soul.bound_blade_sids.contains(&it.id.0),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let ts = self.game.sim.world().resource::<sim_core::cultivation::TribulationState>();
+        let imm = self.game.sim.world().resource::<sim_core::immortal::ImmortalState>();
+        let ap = self.game.sim.ascension_paths();
+        let trib_phase8_json = json!({
+            "active": ts.active.is_some(),
+            "waves_left": ts.active.as_ref().map_or(0, |a| a.waves_left),
+            "waves_done": ts.active.as_ref().map_or(0, |a| a.waves_done),
+            "ascension_storm": ts.ascension_storm,
+            "fist_shatter_stance": ts.fist_shatter_stance,
+            "bolts_punched": ts.bolts_punched,
+            "bolts_severed": ts.bolts_severed,
+            "celestial_gate_open": imm.celestial_gate_open,
+            "earth_bound_sovereign": imm.earth_bound_sovereign,
+            "steles_count": imm.ascension_steles.len(),
+            "can_summon_ascension": cv.as_ref().is_some_and(|c| c.realm == "tribulation_transcendence")
+                || ap.tixiu.realm == sim_core::ascension_paths::BodyTemperingRealm::ShatterVoidBodyGod
+                || ap.soul.soul_tier >= 6,
+        });
+        let totem_key = match ap.tixiu.dharma_totem {
+            sim_core::ascension_paths::YaoDharmaTotem::None => "none",
+            sim_core::ascension_paths::YaoDharmaTotem::DragonElephant => "dragon_elephant",
+            sim_core::ascension_paths::YaoDharmaTotem::VajraApe => "vajra_ape",
+            sim_core::ascension_paths::YaoDharmaTotem::WhiteTiger => "white_tiger",
+            sim_core::ascension_paths::YaoDharmaTotem::BasaltTortoise => "basalt_tortoise",
+        };
         let tixiu_json = json!({
             "realm": ap.tixiu.realm.label(),
             "tier": ap.tixiu.realm.tier(),
@@ -1033,6 +1123,17 @@ impl Frontend {
             "anti_qi_pct": anti_qi_pct,
             "hybrid_scar": ap.tixiu.hybrid_graft_scar,
             "shattered_vow": ap.tixiu.shattered_dantian_vow,
+            "region_tiers": ap.tixiu.region_tiers,
+            "region_exp": ap.tixiu.region_exp,
+            "over_temper_streak": ap.tixiu.over_temper_streak,
+            "overdrive_turns": ap.tixiu.overdrive_turns,
+            "exhaustion_turns": ap.tixiu.exhaustion_turns,
+            "dharma_totem": totem_key,
+            "dharma_totem_label": ap.tixiu.dharma_totem.label(),
+            "has_severed_limb": has_severed_limb,
+            "nearby_lava": wild_lava,
+            "nearby_frost": wild_frost,
+            "nearby_gravity": wild_grav,
         });
         let dantian_fork_json = json!({
             "shattered": dantian_shattered,
@@ -1054,6 +1155,19 @@ impl Frontend {
             "can_breakthrough": soul_can_bt,
             "refine_cd": if ap.soul.last_refine_tick > 0 { refine_cd } else { 0 },
             "catalyst_count": soul_cats,
+            "severings": ap.soul.severings,
+            "active_severing_trial": ap.soul.active_severing_trial,
+            "severing_choice": match ap.soul.active_severing_choice {
+                Some(sim_core::ascension_paths::SoulSeveringChoice::RuthlessWangQing) => "wang_qing",
+                Some(sim_core::ascension_paths::SoulSeveringChoice::PassionateYouQing) => "you_qing",
+                None => "",
+            },
+            "fenshen_alive": ap.soul.fenshen_sid.is_some(),
+            "fenshen_guard_mode": ap.soul.fenshen_guard_mode,
+            "bound_blade_sids": ap.soul.bound_blade_sids,
+            "carried_weapons": carried_weapons,
+            "yin_soul_turns": ap.soul.yin_soul_turns,
+            "decoy_count": ap.soul.decoy_sids.len(),
         });
         let xinmo_json = json!({
             "host_name": ap.xinmo.host_name,
@@ -1110,6 +1224,7 @@ impl Frontend {
             "dantian_fork": dantian_fork_json,
             "soul": soul_json,
             "xinmo": xinmo_json,
+            "tribulation": trib_phase8_json,
             "hp": hp_cur,
             "max_hp": hp_max,
             "aura_stance": aura_stance_json,
@@ -1210,13 +1325,52 @@ impl Frontend {
                     self.game.revision += 1;
                     Ok(format!("Used {dname} to reconstruct your shattered lower dantian!"))
                 }
+                "phase8_act" => {
+                    use sim_core::crucible_soul_depth::Phase8CultivationAction as P8;
+                    let mapped = match arg_str {
+                        "LavaCrucible" => P8::StudioTemperPhysicalCrucible(CrucibleHazard::LavaCrucible),
+                        "GlacierAbyss" => P8::StudioTemperPhysicalCrucible(CrucibleHazard::GlacierAbyss),
+                        "TitanGravity" => P8::StudioTemperPhysicalCrucible(CrucibleHazard::TitanGravity),
+                        "ToggleBloodFurnaceOverdrive" => P8::ToggleBloodFurnaceOverdrive,
+                        "TotemNone" => P8::ImprintYaoTotem(sim_core::ascension_paths::YaoDharmaTotem::None),
+                        "TotemDragonElephant" => P8::ImprintYaoTotem(sim_core::ascension_paths::YaoDharmaTotem::DragonElephant),
+                        "TotemVajraApe" => P8::ImprintYaoTotem(sim_core::ascension_paths::YaoDharmaTotem::VajraApe),
+                        "TotemWhiteTiger" => P8::ImprintYaoTotem(sim_core::ascension_paths::YaoDharmaTotem::WhiteTiger),
+                        "TotemBasaltTortoise" => P8::ImprintYaoTotem(sim_core::ascension_paths::YaoDharmaTotem::BasaltTortoise),
+                        "RegrowSeveredLimb" => P8::RegrowSeveredLimb,
+                        "BeginSevering" => P8::BeginSoulSeveringTrial(arg_i.clamp(1, 3) as u8),
+                        "ResolveSevering1" => P8::ResolveSoulSeveringTrial { stage: 1, choice: None },
+                        "ResolveSevering2Wang" => P8::ResolveSoulSeveringTrial {
+                            stage: 2,
+                            choice: Some(sim_core::ascension_paths::SoulSeveringChoice::RuthlessWangQing),
+                        },
+                        "ResolveSevering2You" => P8::ResolveSoulSeveringTrial {
+                            stage: 2,
+                            choice: Some(sim_core::ascension_paths::SoulSeveringChoice::PassionateYouQing),
+                        },
+                        "ResolveSevering3" => P8::ResolveSoulSeveringTrial { stage: 3, choice: None },
+                        "ToggleFenshenOrder" => P8::ToggleFenshenOrder,
+                        "BindSpiritBlade" => P8::BindSpiritBlade(arg_i.max(0) as u64),
+                        "UnbindSpiritBlade" => P8::UnbindSpiritBlade(arg_i.max(0) as u64),
+                        "ToggleOutOfBodyYinSoul" => P8::ToggleOutOfBodyYinSoul,
+                        "SpawnMirrorLotusDecoys" => P8::SpawnMirrorLotusDecoys,
+                        "SummonNineHeavensAscension" => P8::SummonNineHeavensAscension,
+                        "ToggleFistShatterThunderStance" => P8::ToggleFistShatterThunderStance,
+                        "StepThroughCelestialGate" => P8::StepThroughCelestialGate,
+                        "DefyCelestialGateEarthBound" => P8::DefyCelestialGateEarthBound,
+                        _ => return Err(format!("Unknown phase8 action '{arg_str}'.")),
+                    };
+                    let msg = self.game.sim.phase8_action(mapped)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
                 "set_aura_stance" => {
                     let player = self.game.sim.player().ok_or("No active protagonist.")?;
                     let stance = sim_core::components::AuraStance::from_key(arg_str)
                         .ok_or_else(|| format!("Unknown aura stance '{arg_str}'."))?;
                     sim_core::weiya::set_aura_stance(self.game.sim.world_mut(), player, stance);
                     self.game.revision += 1;
-                    Ok(format!("Aura Stance: {} — {}", stance.label(), stance.description()))
+                    Ok(format!("Aura Stance: {}, {}", stance.label(), stance.description()))
                 }
                 _ => Err(format!("Unknown cultivation action '{act}'.")),
             }
@@ -1237,19 +1391,138 @@ impl Frontend {
             .world_mut()
             .resource_mut::<ScenePopupQueue>()
             .drain_all();
-        let open_trade = self
+        let mut open_trade = self
             .ui
             .pending_trade_open
             .take()
             .map(|(sid, tab)| json!({ "sid": sid, "tab": tab }));
-        let open_dialogue_sid = self.ui.pending_dialogue_sid.take();
+        let mut open_dialogue_sid = self.ui.pending_dialogue_sid.take();
+        let mut open_poi_finder = false;
+        let mut open_bulletin_board: Option<String> = None;
+        let mut open_vanity_mirror = false;
+        if let Some(trig) = self.game.sim.drain_arrival_ui_trigger() {
+            match trig {
+                sim_core::poi_directory::ArrivalUiTrigger::OpenDialogue(sid) => {
+                    open_dialogue_sid = Some(sid);
+                }
+                sim_core::poi_directory::ArrivalUiTrigger::OpenTrade(sid) => {
+                    open_trade = Some(json!({ "sid": sid, "tab": "shop" }));
+                }
+                sim_core::poi_directory::ArrivalUiTrigger::OpenPoiFinder => {
+                    open_poi_finder = true;
+                }
+                sim_core::poi_directory::ArrivalUiTrigger::OpenBulletinBoard(kind) => {
+                    open_bulletin_board = Some(kind);
+                }
+                sim_core::poi_directory::ArrivalUiTrigger::OpenVanityMirror => {
+                    open_vanity_mirror = true;
+                }
+            }
+        }
         json!({
             "scene": scene,
             "toasts": toasts,
             "floating": floating,
             "open_trade": open_trade,
             "open_dialogue_sid": open_dialogue_sid,
+            "open_poi_finder": open_poi_finder,
+            "open_bulletin_board": open_bulletin_board,
+            "open_vanity_mirror": open_vanity_mirror,
         })
         .to_string()
+    }
+
+    /// JSON snapshot of the fog-gated local POI Directory (`Backspace` / `Find`).
+    pub fn poi_directory_json(&mut self) -> String {
+        let entries = self.game.sim.list_known_pois();
+        let dir = self.game.sim.poi_directory_state();
+        let ds_rad = self.game.sim.active_divine_sense_radius();
+        json!({
+            "revealed": dir.current_floor_revealed,
+            "divine_sense": ds_rad.unwrap_or(0),
+            "zone_name": self.game.sim.zone_name(),
+            "entries": entries,
+        })
+        .to_string()
+    }
+
+    /// Start a local POI auto-walk / dynamic pursuit action from the Finder panel.
+    pub fn poi_directory_action(&mut self, action: &str, sid: u64, x: i32, y: i32) -> String {
+        use sim_core::poi_directory::{PursuitArrivalAction, TravelTarget};
+        use sim_core::GridPos;
+        let target = match action {
+            "go_talk" => TravelTarget::Entity { sid, on_arrival: PursuitArrivalAction::Talk },
+            "go_trade" => {
+                if sid > 0 {
+                    TravelTarget::Entity { sid, on_arrival: PursuitArrivalAction::Trade }
+                } else {
+                    TravelTarget::Tile { pos: GridPos::new(x, y), interact_prop_sid: None, arrival: PursuitArrivalAction::Trade }
+                }
+            }
+            "read_sign" => TravelTarget::Tile {
+                pos: GridPos::new(x, y),
+                interact_prop_sid: (sid > 0).then_some(sid),
+                arrival: PursuitArrivalAction::ReadSignpost,
+            },
+            "open_board" => TravelTarget::Tile {
+                pos: GridPos::new(x, y),
+                interact_prop_sid: (sid > 0).then_some(sid),
+                arrival: PursuitArrivalAction::OpenBoard,
+            },
+            "go_prop" => TravelTarget::Tile {
+                pos: GridPos::new(x, y),
+                interact_prop_sid: (sid > 0).then_some(sid),
+                arrival: PursuitArrivalAction::None,
+            },
+            _ => {
+                if sid > 0 {
+                    // Check if sid matches a living creature vs static prop.
+                    let is_creature = self
+                        .game
+                        .sim
+                        .world()
+                        .iter_entities()
+                        .any(|er| er.get::<sim_core::components::StableId>().is_some_and(|s| s.0 == sid) && er.contains::<sim_core::components::CreatureKind>());
+                    if is_creature {
+                        TravelTarget::Entity { sid, on_arrival: PursuitArrivalAction::None }
+                    } else {
+                        TravelTarget::Tile { pos: GridPos::new(x, y), interact_prop_sid: Some(sid), arrival: PursuitArrivalAction::None }
+                    }
+                } else {
+                    TravelTarget::Tile { pos: GridPos::new(x, y), interact_prop_sid: None, arrival: PursuitArrivalAction::None }
+                }
+            }
+        };
+        let res = self.game.sim.start_poi_pursuit(target);
+        if self.game.sim.is_auto_running() {
+            self.game.outcome = sim_core::AdvanceOutcome::AutoStepping;
+        } else {
+            self.game.outcome = sim_core::AdvanceOutcome::AwaitingInput;
+        }
+        self.game.revision += 1;
+        self.ui.revision = self.ui.revision.saturating_add(1);
+        match res {
+            Ok(msg) => json!({ "ok": true, "message": msg }).to_string(),
+            Err(err) => json!({ "ok": false, "message": err }).to_string(),
+        }
+    }
+
+    /// JSON list of Overworld waypoints for World Atlas "Chart Route".
+    pub fn atlas_waypoints_json(&self) -> String {
+        let pinned = self.game.sim.poi_directory_state().charted_atlas_route;
+        let waypoints = self.game.sim.known_atlas_waypoints();
+        json!({
+            "pinned": pinned.map(|p| json!({ "x": p.x, "y": p.y })),
+            "waypoints": waypoints,
+        })
+        .to_string()
+    }
+
+    /// Pin an Overworld waypoint on the World Atlas.
+    pub fn atlas_chart_route(&mut self, x: i32, y: i32) -> String {
+        let pos = sim_core::GridPos::new(x, y);
+        self.game.sim.set_charted_atlas_route(Some(pos));
+        self.ui.revision = self.ui.revision.saturating_add(1);
+        format!("Pinned route waypoint at [{x},{y}].")
     }
 }

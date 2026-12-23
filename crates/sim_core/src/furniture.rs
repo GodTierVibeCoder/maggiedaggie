@@ -40,6 +40,21 @@ pub enum FurnitureAction {
     CleanseAndRingBell,
     KneelIncenseBrazier,
     SweepStepDebris,
+    ReadDirectorySignpost,
+    InspectBulletinBoard,
+    StrikeBookOfLifeAndDeath,
+    MuffleAlarmGong,
+    RingAlarmGong,
+    UnlockWithKey,
+    RestyleAtMirror,
+    StepThroughCelestialGate,
+    DefyCelestialGate,
+    ComprehendAscensionStele,
+    TemperAtGravityStele,
+    LootYaochiPeachTree,
+    LootBaguaPillFurnace,
+    InspectAscensionPool,
+    OpenFengshenStele,
 }
 
 fn mat_ramp_tag(reg: &ContentRegistry, mat_id: &str) -> Vec<String> {
@@ -229,7 +244,7 @@ pub fn populate_floor_architecture(
     let mut placed_trapdoor = false;
     for (idx, &(room, role)) in layout.buildings.iter().enumerate() {
         if matches!(role, BuildingRole::CaveMouth | BuildingRole::Square) {
-            // Place a welcoming lantern & guardian lion at the square edge.
+            // Place a welcoming lantern, guardian lion, and directory signpost at the square edge.
             if role == BuildingRole::Square && room.w >= 7 && room.h >= 5 {
                 let lantern_p = GridPos::new(room.x, room.y + 1);
                 if is_tile_free_for_furn(sim.world(), lantern_p) {
@@ -238,6 +253,77 @@ pub fn populate_floor_architecture(
                 let lion_p = GridPos::new(room.x + room.w - 1, room.y + 1);
                 if is_tile_free_for_furn(sim.world(), lion_p) {
                     let _ = spawn_furniture(sim.world_mut(), "stone_guardian_lion", Some("limestone"), lion_p, owner_faction, false, None);
+                }
+                // Place one Town & Sect Directory Signpost near the plaza entry without blocking walkways or stairs.
+                let sign_candidates = [
+                    GridPos::new(room.x + 1, room.y + 1),
+                    GridPos::new(room.x + room.w - 2, room.y + 1),
+                    GridPos::new(room.x + 1, room.y + room.h - 2),
+                    GridPos::new(room.x, room.y + room.h - 2),
+                ];
+                for sp in sign_candidates {
+                    if sim.tile_map().in_bounds(sp)
+                        && !matches!(sim.tile_map().get(sp), Tile::StairsDown | Tile::StairsUp | Tile::Wall)
+                        && sim.tile_map().is_walkable(sp)
+                        && is_tile_free_for_furn(sim.world(), sp)
+                    {
+                        if let Some(se) = spawn_furniture(sim.world_mut(), "town_directory_signpost", Some("ironwood"), sp, owner_faction, false, None)
+                            && let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(se)
+                        {
+                            dn.0 = "Town Gate Directory Signpost [ Read to Reveal All ]".to_string();
+                        }
+                        break;
+                    }
+                }
+                // Place a physical Bulletin Board / Sect Task Stele in the plaza, plus a Biaoju Escort Desk in towns/capitals.
+                let active_biome = sim.world().resource::<ActiveBiome>().0.clone();
+                let is_sect = active_biome.contains("sect") || active_biome.contains("stronghold") || active_biome.contains("monastery");
+                let (board_def, board_mat, board_title) = if is_sect {
+                    ("sect_task_stele", "spirit_jade", "Sect Task Stele [ Inspect Contracts ]")
+                } else {
+                    ("town_bulletin_board", "ironwood", "Town Bulletin Board [ Inspect Contracts ]")
+                };
+                let board_candidates = [
+                    GridPos::new(room.x + room.w - 2, room.y + 1),
+                    GridPos::new(room.x + 2, room.y + 1),
+                    GridPos::new(room.x + room.w - 2, room.y + room.h - 2),
+                    GridPos::new(room.x + 1, room.y + room.h - 2),
+                ];
+                for bp in board_candidates {
+                    if sim.tile_map().in_bounds(bp)
+                        && !matches!(sim.tile_map().get(bp), Tile::StairsDown | Tile::StairsUp | Tile::Wall)
+                        && sim.tile_map().is_walkable(bp)
+                        && is_tile_free_for_furn(sim.world(), bp)
+                    {
+                        if let Some(be) = spawn_furniture(sim.world_mut(), board_def, Some(board_mat), bp, owner_faction, false, None)
+                            && let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(be)
+                        {
+                            dn.0 = board_title.to_string();
+                        }
+                        break;
+                    }
+                }
+                if matches!(active_biome.as_str(), "market_town" | "jade_imperial_capital" | "river_village") {
+                    let desk_candidates = [
+                        GridPos::new(room.x + room.w - 2, room.y + room.h - 2),
+                        GridPos::new(room.x + 2, room.y + room.h - 2),
+                        GridPos::new(room.x + room.w - 3, room.y + 1),
+                        GridPos::new(room.x, room.y + room.h - 2),
+                    ];
+                    for dp in desk_candidates {
+                        if sim.tile_map().in_bounds(dp)
+                            && !matches!(sim.tile_map().get(dp), Tile::StairsDown | Tile::StairsUp | Tile::Wall)
+                            && sim.tile_map().is_walkable(dp)
+                            && is_tile_free_for_furn(sim.world(), dp)
+                        {
+                            if let Some(de) = spawn_furniture(sim.world_mut(), "biaoju_escort_desk", Some("ironwood"), dp, owner_faction, false, None)
+                                && let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(de)
+                            {
+                                dn.0 = "Biaoju Escort Bureau Desk [ Caravan Contracts ]".to_string();
+                            }
+                            break;
+                        }
+                    }
                 }
             }
             continue;
@@ -272,7 +358,7 @@ pub fn populate_floor_architecture(
             BuildingRole::Teahouse => {
                 try_place(sim, "cooking_hearth", Some(mat_stone), tl, None);
                 try_place(sim, "spirit_bonsai", None, tr, None);
-                try_place(sim, "tea_table", Some(mat_wood), mid, None);
+                try_place(sim, "teahouse_rumor_table", Some("bamboo"), mid, None);
                 try_place(sim, "street_lantern", None, bl, None);
                 try_place(sim, "folding_screen", Some("spirit_silk"), br, None);
             }
@@ -535,6 +621,29 @@ pub fn populate_floor_architecture(
     // 3. Spawn denser regional harvestable resource nodes along settlement outskirts.
     let node_count = ((layout.map.width() * layout.map.height()) / 210).clamp(24, 48) as usize;
     populate_resource_nodes(sim, province, node_count, &mut rng);
+    // 3.5. Spawn sabotagable alarm gongs/bells and baseline 4-tier guards on an isolated RNG stream.
+    crate::crime_justice::populate_settlement_law_and_gongs(sim, owner_faction, floor);
+    // 3.6. Place a Bronze Cloud-Dragon Vanity Mirror in peaceful settlements for mid-run restyling
+    // (radius 2..=5 so it never occupies the 8 tiles immediately surrounding spawn).
+    if owner_faction.is_some()
+        && sim.content().furniture.contains_key("bronze_vanity_mirror")
+        && let Some(ppos) = sim.player_pos()
+    {
+        let mpos = (2..=5i32).find_map(|r| {
+            [(-r, -1), (r, -1), (-1, -r), (1, r)].into_iter().find_map(|(dx, dy)| {
+                let gp = GridPos::new(ppos.x + dx, ppos.y + dy);
+                (sim.tile_map().in_bounds(gp)
+                    && sim.tile_map().get(gp).is_walkable()
+                    && !sim.world().iter_entities().any(|er| {
+                        er.get::<PlacedFurniture>().is_some() && er.get::<GridPos>() == Some(&gp)
+                    }))
+                .then_some(gp)
+            })
+        });
+        if let Some(gp) = mpos {
+            let _ = spawn_furniture(sim.world_mut(), "bronze_vanity_mirror", Some("bronze"), gp, owner_faction, false, None);
+        }
+    }
     // 4. Bind settlement NPCs to Dawn/Day work stations, Dusk gathering spots, Bed tiles & night watch.
     assign_settlement_schedules(sim);
 }
@@ -755,11 +864,24 @@ pub fn try_bump_open_door(world: &mut World, actor: Entity, pos: GridPos) -> Opt
     let (door_e, locked) = door;
     let is_player = world.get::<DirectPlayerControl>(actor).is_some();
     if locked {
-        return Some(if is_player {
-            "The door is bolted shut. Right-click to pick or smash it.".to_string()
-        } else {
-            String::new()
-        });
+        let has_key = is_player && crate::crime_justice::player_has_item_kind(world, actor, "iron_prison_key");
+        if !has_key {
+            return Some(if is_player {
+                "The door is bolted shut! Find a yamen master key or wait out the Gong Alarm.".to_string()
+            } else {
+                String::new()
+            });
+        }
+        if let Some(mut pf) = world.get_mut::<PlacedFurniture>(door_e) {
+            pf.locked = false;
+            pf.closed = false;
+        }
+        if let Some(mut app) = world.get_mut::<Appearance>(door_e) {
+            app.sprite = Some("furn_door_open".to_string());
+        }
+        world.entity_mut(door_e).remove::<BlocksMovement>();
+        crate::systems::invalidate_all_viewsheds(world);
+        return Some("Your yamen master key silently unbolts the locked shutter!".to_string());
     }
     if let Some(mut pf) = world.get_mut::<PlacedFurniture>(door_e) {
         pf.closed = false;
@@ -852,7 +974,7 @@ fn detonate_chest_trap(world: &mut World, actor: Entity, pos: GridPos, trap: Che
                 turn_nearby_faction_hostile(world, fac, pos);
                 crate::social::add_reputation(world, fac, -15);
             }
-            "CLANG! A Soul-Alarm Bell chimes across the ward — guards rush toward you!".to_string()
+            "CLANG! A Soul-Alarm Bell chimes across the ward, guards rush toward you!".to_string()
         }
     }
 }
@@ -1050,7 +1172,7 @@ impl Simulation {
                 inv.items.push(ie);
             }
             self.world_mut().resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(ppos, format!("+{cname}"), "loot");
-            let method = if has_rod { "Your bamboo rod bends —" } else { "Lunging bare-handed into the ripples —" };
+            let method = if has_rod { "Your bamboo rod bends, " } else { "Lunging bare-handed into the ripples, " };
             format!("{method} you land a {cname}!")
         } else {
             let hint = if has_rod { "" } else { " (Craft a fishing rod to improve odds.)" };
@@ -1088,6 +1210,7 @@ impl Simulation {
             self.world_mut().resource_mut::<WorldState>().basements.insert(bid, basement_snap);
 
             self.restore_site_snapshot(surface_snap, &travellers, return_pos);
+            crate::poi_directory::reset_floor_directory(self.world_mut());
             if record {
                 self.push_replay(ReplayCommand::FurnitureAct { target: target_sid, act });
             }
@@ -1133,10 +1256,12 @@ impl Simulation {
                     return Err("That fixture has no storage compartment.".to_string());
                 }
                 let mut note = String::new();
+                let mut trap_was_alarm = false;
                 if pf.trap_armed && let Some(trap) = pf.trap {
                     if let Some(mut comp) = self.world_mut().get_mut::<PlacedFurniture>(fe) {
                         comp.trap_armed = false;
                     }
+                    trap_was_alarm = trap == ChestTrapKind::SoulAlarmBell;
                     note = format!("{} ", detonate_chest_trap(self.world_mut(), player, fpos, trap, pf.owner_faction.as_deref()));
                 }
                 let items: Vec<Entity> = self
@@ -1148,17 +1273,30 @@ impl Simulation {
                 if let Some(mut cinv) = self.world_mut().get_mut::<Inventory>(fe) {
                     cinv.items.clear();
                 }
+                for &it in &items {
+                    if let Some(fac) = pf.owner_faction.as_deref()
+                        && let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(it)
+                    {
+                        inst.stolen_from = Some(fac.to_string());
+                    }
+                }
                 if let Some(mut pinv) = self.world_mut().get_mut::<Inventory>(player) {
                     pinv.items.extend(items);
                 }
                 if let Some(fac) = pf.owner_faction.as_deref()
-                    && count > 0
-                    && any_faction_witness_sees(self.world_mut(), fac, ppos)
+                    && (trap_was_alarm || (count > 0 && any_faction_witness_sees(self.world_mut(), fac, ppos)))
                 {
-                    turn_nearby_faction_hostile(self.world_mut(), fac, ppos);
+                    let alarm_txt = crate::crime_justice::report_witnessed_crime(
+                        self,
+                        fac,
+                        ppos,
+                        &format!("Looting {}", def.name),
+                        50,
+                        2,
+                    );
                     crate::social::add_reputation(self.world_mut(), fac, -20);
                     crate::cultivation::add_heart_demon(self.world_mut(), player, 5, -8);
-                    note.push_str("Witnesses shout 'Thief!' as guards draw blades! ");
+                    note.push_str(&format!("{alarm_txt} "));
                 }
                 if count == 0 {
                     format!("{note}The {} is empty.", def.name)
@@ -1253,7 +1391,7 @@ impl Simulation {
                     return Err("That fixture is not a soaking tub.".to_string());
                 }
                 crate::swimming::apply_bathhouse_soak(self.world_mut(), player);
-                format!("You soak in the steaming {} — Radiant Spring Glow restores your spirit!", def.name)
+                format!("You soak in the steaming {}, Radiant Spring Glow restores your spirit!", def.name)
             }
             FurnitureAction::EnterTrapdoor => {
                 if def.category != FurnitureCategory::Trapdoor {
@@ -1292,6 +1430,7 @@ impl Simulation {
                         self.build_fresh_basement(bid, &travellers, pf.owner_faction.as_deref());
                     }
                 }
+                crate::poi_directory::reset_floor_directory(self.world_mut());
                 format!("You descend the hidden ladder beneath the {} into Basement Vault #{bid}!", def.name)
             }
             FurnitureAction::ClaimWithTicket => {
@@ -1312,20 +1451,76 @@ impl Simulation {
                 if let Some(fac) = stolen.as_deref()
                     && any_faction_witness_sees(self.world_mut(), fac, ppos)
                 {
-                    turn_nearby_faction_hostile(self.world_mut(), fac, ppos);
-                    crate::social::add_reputation(self.world_mut(), fac, -25);
-                    crate::cultivation::add_heart_demon(self.world_mut(), player, 8, -8);
-                    self.pack_furniture_into_inventory(fe, &def.id, &pf.material, player);
-                    format!("Guards spot you hauling off the {}! (-8 Karma, faction hostile!)", def.name)
+                    // Phase 4 Fix: witnessed theft NEVER auto-pockets the furniture!
+                    crate::social::add_reputation(self.world_mut(), fac, -20);
+                    crate::cultivation::add_heart_demon(self.world_mut(), player, 6, -6);
+                    let alarm_txt = crate::crime_justice::report_witnessed_crime(
+                        self,
+                        fac,
+                        fpos,
+                        &format!("Attempted theft of {}", def.name),
+                        45,
+                        2,
+                    );
+                    format!("STOP, THIEF! Witnesses catch you prying at the {} before you can haul it off! {alarm_txt}", def.name)
                 } else {
+                    let prev_ids: BTreeSet<Entity> = self
+                        .world()
+                        .get::<Inventory>(player)
+                        .map(|i| i.items.iter().copied().collect())
+                        .unwrap_or_default();
                     self.pack_furniture_into_inventory(fe, &def.id, &pf.material, player);
-                    if stolen.is_some() {
+                    if let Some(fac) = stolen.as_deref() {
+                        let new_items: Vec<Entity> = self
+                            .world()
+                            .get::<Inventory>(player)
+                            .map(|i| {
+                                i.items
+                                    .iter()
+                                    .copied()
+                                    .filter(|e| !prev_ids.contains(e))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        for ne in new_items {
+                            if let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(ne) {
+                                inst.stolen_from = Some(fac.to_string());
+                            }
+                        }
                         practice(self.world_mut(), player, SkillId::BreathStealth, 2);
-                        format!("Under cover of shadow you dismantle and pocket the {} unseen!", def.name)
+                        format!("Under cover of shadow you dismantle and pocket the {} unseen (marked [STOLEN])!", def.name)
                     } else {
                         format!("Packed your {} ({}) into your inventory.", def.name, pf.material)
                     }
                 }
+            }
+            FurnitureAction::MuffleAlarmGong | FurnitureAction::RingAlarmGong => {
+                if !crate::crime_justice::is_alarm_gong_def(&def.id) {
+                    return Err("That fixture is not an alarm gong or law bell.".to_string());
+                }
+                self.alarm_gong_action_inner(fe, fpos, &def.id, pf.owner_faction.as_deref(), act)
+            }
+            FurnitureAction::UnlockWithKey => {
+                if def.category != FurnitureCategory::Door {
+                    return Err("That fixture is not a locked door.".to_string());
+                }
+                if !pf.locked {
+                    return Err("That door is not locked.".to_string());
+                }
+                if !crate::crime_justice::player_has_item_kind(self.world(), player, "iron_prison_key") {
+                    return Err("Need a yamen spirit-iron master key to unlock bolted shutters.".to_string());
+                }
+                if let Some(mut comp) = self.world_mut().get_mut::<PlacedFurniture>(fe) {
+                    comp.locked = false;
+                    comp.closed = false;
+                }
+                if let Some(mut app) = self.world_mut().get_mut::<Appearance>(fe) {
+                    app.sprite = Some("furn_door_open".to_string());
+                }
+                self.world_mut().entity_mut(fe).remove::<BlocksMovement>();
+                crate::systems::invalidate_all_viewsheds(self.world_mut());
+                self.refresh_vision();
+                "Your yamen master key unbolts the shutter silently!".to_string()
             }
             FurnitureAction::TrainStoneLock => {
                 if def.id != "stone_training_lock" {
@@ -1382,7 +1577,7 @@ impl Simulation {
                         "devout shrine offerings",
                     );
                 }
-                format!("Blue incense curls above the {} — serene clarity fills your mind (+Shrine Faith, +120 Inspiration, +40% XP buff!).", def.name)
+                format!("Blue incense curls above the {}, serene clarity fills your mind (+Shrine Faith, +120 Inspiration, +40% XP buff!).", def.name)
             }
             FurnitureAction::TouchHeartMirror
             | FurnitureAction::ChannelSpiritPillar
@@ -1390,6 +1585,65 @@ impl Simulation {
             | FurnitureAction::KneelIncenseBrazier
             | FurnitureAction::SweepStepDebris => {
                 crate::sect_trials::handle_trial_furniture(self, player, fe, &def.id, act)?
+            }
+            FurnitureAction::ReadDirectorySignpost => {
+                if def.id != "town_directory_signpost" {
+                    return Err("That fixture is not a town directory signpost.".to_string());
+                }
+                crate::poi_directory::read_directory_signpost_effect(self.world_mut())
+            }
+            FurnitureAction::StrikeBookOfLifeAndDeath => {
+                self.complete_diyu_revival()?
+            }
+            FurnitureAction::RestyleAtMirror => {
+                self.world_mut()
+                    .resource_mut::<crate::poi_directory::PoiDirectoryState>()
+                    .pending_arrival_ui = Some(crate::poi_directory::ArrivalUiTrigger::OpenVanityMirror);
+                "You step before the Bronze Cloud-Dragon Vanity Mirror.".to_string()
+            }
+            FurnitureAction::StepThroughCelestialGate => {
+                self.phase8_action_inner(
+                    crate::crucible_soul_depth::Phase8CultivationAction::StepThroughCelestialGate,
+                    false,
+                )?
+            }
+            FurnitureAction::DefyCelestialGate => {
+                self.phase8_action_inner(
+                    crate::crucible_soul_depth::Phase8CultivationAction::DefyCelestialGateEarthBound,
+                    false,
+                )?
+            }
+            FurnitureAction::ComprehendAscensionStele => {
+                crate::crucible_soul_depth::comprehend_ascension_stele(self.world_mut(), player)
+            }
+            FurnitureAction::TemperAtGravityStele => {
+                crate::crucible_soul_depth::temper_at_gravity_stele(self.world_mut(), player)
+            }
+            FurnitureAction::LootYaochiPeachTree
+            | FurnitureAction::LootBaguaPillFurnace
+            | FurnitureAction::InspectAscensionPool
+            | FurnitureAction::OpenFengshenStele => {
+                crate::heaven_court_depth::handle_heaven_furniture(self, player, fe, &def.id, act)?
+            }
+            FurnitureAction::InspectBulletinBoard => {
+                let board_kind = match def.id.as_str() {
+                    "town_bulletin_board" => "town_board",
+                    "sect_task_stele" => "sect_stele",
+                    "teahouse_rumor_table" => "teahouse_rumor",
+                    "biaoju_escort_desk" => "biaoju_desk",
+                    _ => return Err("That fixture does not post contracts or commissions.".to_string()),
+                };
+                let added = self.discover_board_contracts(board_kind);
+                self.world_mut()
+                    .resource_mut::<crate::poi_directory::PoiDirectoryState>()
+                    .pending_arrival_ui = Some(crate::poi_directory::ArrivalUiTrigger::OpenBulletinBoard(
+                    board_kind.to_string(),
+                ));
+                if added > 0 {
+                    format!("Examined {}, discovered {added} new posted commission(s)!", def.name)
+                } else {
+                    format!("Examined {}, opened posted contract board.", def.name)
+                }
             }
             FurnitureAction::ExitBasement => unreachable!("handled above"),
         };
@@ -1564,6 +1818,9 @@ pub fn floor_layout_for_site(
         crate::mapgen::imperial_capital_metropolis(&biome.map, &mut rng)
     } else {
         match biome.map.style {
+            crate::content::MapStyle::RoomsAndCorridors if floor == 0 && site_span >= 3 && biome.id == "black_wind_stronghold" => {
+                crate::mapgen::sect_peaks_for_tier(&biome.map, site_span, &mut rng)
+            }
             crate::content::MapStyle::RoomsAndCorridors => crate::mapgen::rooms_and_corridors(&biome.map, &mut rng),
             crate::content::MapStyle::Village => crate::mapgen::settlement_for_province(&biome.map, province, crate::content::MapStyle::Village, &mut rng),
             crate::content::MapStyle::Market => crate::mapgen::settlement_for_province(&biome.map, province, crate::content::MapStyle::Market, &mut rng),

@@ -209,6 +209,10 @@ pub struct CustomFamilyMemberSpec {
     pub placement: FamilyStartPlacement,
     #[serde(default)]
     pub tier: FamilyMemberTier,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portrait_seed: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portrait_override: Option<crate::portrait::PortraitOverride>,
 }
 
 impl Default for CustomFamilyMemberSpec {
@@ -222,6 +226,8 @@ impl Default for CustomFamilyMemberSpec {
             obsessive: false,
             placement: FamilyStartPlacement::TravelCompanion,
             tier: FamilyMemberTier::Mortal,
+            portrait_seed: None,
+            portrait_override: None,
         }
     }
 }

@@ -13,6 +13,18 @@ const CultivationStudioScript = preload("res://cultivation_studio_ui.gd")
 const TradeStudioScript = preload("res://trade_studio_ui.gd")
 const DialogueStudioScript = preload("res://dialogue_studio_ui.gd")
 const StudioHubScript = preload("res://studio_hub_ui.gd")
+const PoiFinderScript = preload("res://poi_finder_ui.gd")
+const BulletinBoardScript = preload("res://bulletin_board_ui.gd")
+const DevSandboxScript = preload("res://dev_sandbox_ui.gd")
+const DeathContinuityScript = preload("res://death_continuity_ui.gd")
+const CompanionStudioScript = preload("res://companion_studio_ui.gd")
+const CrimeJusticeScript = preload("res://crime_justice_ui.gd")
+const CharacterProfileScript = preload("res://character_profile_ui.gd")
+const VanityMirrorScript = preload("res://vanity_mirror_ui.gd")
+const JianghuStudiosScript = preload("res://jianghu_studios_ui.gd")
+const WorldSectStudiosScript = preload("res://world_sect_studios_ui.gd")
+const HeavenCourtDiyuScript = preload("res://heaven_court_diyu_ui.gd")
+const ArchitectPaletteScript = preload("res://architect_palette_ui.gd")
 const REPEAT_DELAY := 0.24
 const BASE_DIR_KEYCODES := [
 	KEY_W, KEY_UP, KEY_KP_8,
@@ -28,6 +40,12 @@ const VI_DIR_KEYCODES := [
 	KEY_K, KEY_J, KEY_H, KEY_L,
 	KEY_Y, KEY_U, KEY_B, KEY_N,
 ]
+const DEV_CHEAT_SEQ := [
+	KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN,
+	KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT,
+	KEY_B, KEY_A, KEY_ENTER, KEY_BACKSPACE,
+]
+var _cheat_key_history: Array[int] = []
 
 enum ScreenMode { TITLE, CHAR_CREATE, PLAYING }
 
@@ -46,6 +64,18 @@ var cultivation_studio_ui: Control
 var trade_studio_ui: Control
 var dialogue_studio_ui: Control
 var studio_hub_ui: Control
+var poi_finder_ui: Control
+var bulletin_board_ui: Control
+var dev_sandbox_ui: Control
+var death_continuity_ui: Control
+var companion_studio_ui: Control
+var crime_justice_ui: Control
+var character_profile_ui: Control
+var vanity_mirror_ui: Control
+var jianghu_studios_ui: CanvasLayer
+var world_sect_studios_ui: CanvasLayer
+var heaven_court_diyu_ui: CanvasLayer
+var architect_palette_ui: CanvasLayer
 var sfx: Node
 var ui_layer: CanvasLayer
 
@@ -76,6 +106,35 @@ var _trade_tab_arg := "shop"
 var _trade_demo_cart_arg := false
 var _open_dialogue_arg := false
 var _open_hub_arg := ""
+var _open_poi_arg := false
+var _open_bulletin_arg := false
+var _atlas_mode_arg := -1
+var _atlas_zoom_arg := 1
+var _atlas_demo_arg := false
+var _dev_arena_arg := false
+var _demo_death_arg := false
+var _demo_diyu_arg := false
+var _open_companions_arg := false
+var _select_companion_arg := 0
+var _demo_pockets_arg := false
+var _demo_arrest_arg := false
+var _open_profile_arg := false
+var _profile_tab_arg := -1
+var _demo_profile_swap_arg := false
+var _demo_3state_npc_arg := false
+var _open_mirror_arg := false
+var _open_jianghu_tab_arg := ""
+var _open_tianji_locked_arg := false
+var _open_phase8_tab_arg := ""
+var _open_heaven_tab_arg := ""
+var _enable_dev_sandbox_arg := false
+var _demo_phase9b_sprites_arg := false
+var _demo_phase6_arg := false
+var _open_phase7_tab_arg := ""
+var _open_architect_arg := false
+var _demo_phase7_arg := false
+var _demo_whisper_dialogue_arg := false
+var _demo_yao_king_arg := false
 var _char_stage_arg := 1
 
 var held_dpad_cmd := ""
@@ -201,6 +260,90 @@ func _ready() -> void:
 			_open_dialogue_arg = true
 		elif arg.begins_with("--open-hub="):
 			_open_hub_arg = arg.trim_prefix("--open-hub=")
+		elif arg == "--open-poi":
+			_open_poi_arg = true
+		elif arg == "--open-bulletin":
+			_open_bulletin_arg = true
+		elif arg.begins_with("--atlas-mode="):
+			_atlas_mode_arg = clampi(int(arg.trim_prefix("--atlas-mode=")), 0, 3)
+		elif arg.begins_with("--atlas-zoom="):
+			_atlas_zoom_arg = clampi(int(arg.trim_prefix("--atlas-zoom=")), 1, 4)
+		elif arg == "--atlas-demo":
+			_atlas_demo_arg = true
+		elif arg == "--dev-arena":
+			_dev_arena_arg = true
+		elif arg == "--demo-death":
+			_demo_death_arg = true
+		elif arg == "--demo-diyu":
+			_demo_diyu_arg = true
+		elif arg == "--open-companions":
+			_open_companions_arg = true
+		elif arg.begins_with("--select-companion="):
+			_select_companion_arg = clampi(int(arg.trim_prefix("--select-companion=")), 0, 3)
+		elif arg == "--demo-pockets":
+			_demo_pockets_arg = true
+		elif arg == "--demo-arrest":
+			_demo_arrest_arg = true
+		elif arg == "--open-profile":
+			_open_profile_arg = true
+		elif arg.begins_with("--profile-tab="):
+			_profile_tab_arg = clampi(int(arg.trim_prefix("--profile-tab=")), 0, 5)
+		elif arg == "--demo-profile-swap":
+			_demo_profile_swap_arg = true
+		elif arg == "--demo-3state-npc":
+			_demo_3state_npc_arg = true
+		elif arg == "--open-mirror":
+			_open_mirror_arg = true
+		elif arg == "--open-fabao":
+			_open_jianghu_tab_arg = "natal"
+		elif arg == "--open-physician":
+			_open_jianghu_tab_arg = "physician"
+		elif arg == "--open-nemesis":
+			_open_jianghu_tab_arg = "nemeses"
+		elif arg == "--open-tianji":
+			_open_jianghu_tab_arg = "tianji"
+		elif arg == "--open-tianji-locked":
+			_open_tianji_locked_arg = true
+		elif arg == "--open-body-phase8":
+			_open_phase8_tab_arg = "body"
+		elif arg == "--open-soul-phase8":
+			_open_phase8_tab_arg = "soul"
+		elif arg == "--open-ascension-phase8":
+			_open_phase8_tab_arg = "qi"
+		elif arg == "--open-heaven-planes":
+			_open_heaven_tab_arg = "planes"
+		elif arg == "--open-heaven-court":
+			_open_heaven_tab_arg = "court"
+		elif arg == "--open-heaven-ministries":
+			_open_heaven_tab_arg = "ministries"
+		elif arg == "--open-heaven-fiefs":
+			_open_heaven_tab_arg = "fiefs"
+		elif arg == "--open-heaven-diyu":
+			_open_heaven_tab_arg = "diyu"
+		elif arg == "--dev-sandbox":
+			_enable_dev_sandbox_arg = true
+		elif arg == "--demo-phase9b-sprites":
+			_demo_phase9b_sprites_arg = true
+		elif arg == "--open-clan":
+			_open_jianghu_tab_arg = "clan"
+		elif arg == "--demo-phase6":
+			_demo_phase6_arg = true
+		elif arg == "--open-sect" or arg == "--open-tournament":
+			_open_phase7_tab_arg = "sect"
+		elif arg == "--open-wars":
+			_open_phase7_tab_arg = "wars"
+		elif arg == "--open-empire":
+			_open_phase7_tab_arg = "empire"
+		elif arg == "--open-ecology":
+			_open_phase7_tab_arg = "ecology"
+		elif arg == "--open-architect":
+			_open_architect_arg = true
+		elif arg == "--demo-phase7":
+			_demo_phase7_arg = true
+		elif arg == "--demo-whisper-dialogue":
+			_demo_whisper_dialogue_arg = true
+		elif arg == "--demo-yao-king":
+			_demo_yao_king_arg = true
 		elif arg.begins_with("--ui-scale="):
 			ui_scale_arg = clampi(int(arg.trim_prefix("--ui-scale=")), 100, 200)
 		elif arg.begins_with("--dpad-scale="):
@@ -286,6 +429,30 @@ func _ready() -> void:
 		dialogue_studio_ui.sim = sim
 	if studio_hub_ui != null:
 		studio_hub_ui.sim = sim
+	if poi_finder_ui != null:
+		poi_finder_ui.sim = sim
+	if bulletin_board_ui != null:
+		bulletin_board_ui.sim = sim
+	if dev_sandbox_ui != null:
+		dev_sandbox_ui.sim = sim
+	if death_continuity_ui != null:
+		death_continuity_ui.sim = sim
+	if companion_studio_ui != null:
+		companion_studio_ui.sim = sim
+	if crime_justice_ui != null:
+		crime_justice_ui.sim = sim
+	if character_profile_ui != null:
+		character_profile_ui.sim = sim
+	if vanity_mirror_ui != null:
+		vanity_mirror_ui.sim = sim
+	if jianghu_studios_ui != null:
+		jianghu_studios_ui.sim = sim
+	if world_sect_studios_ui != null:
+		world_sect_studios_ui.sim = sim
+	if heaven_court_diyu_ui != null:
+		heaven_court_diyu_ui.sim = sim
+	if architect_palette_ui != null:
+		architect_palette_ui.sim = sim
 
 	var preload_err := sim.preload_mods(mods_dir)
 	if preload_err != "":
@@ -410,6 +577,155 @@ func _ready() -> void:
 		if _open_hub_arg != "" and studio_hub_ui != null:
 			var hp := _open_hub_arg.split(":", false, 1)
 			studio_hub_ui.open_hub(hp[0], hp[1] if hp.size() > 1 else "")
+		if _dev_arena_arg and dev_sandbox_ui != null:
+			_enter_dev_arena_now(not (_open_poi_arg or _open_bulletin_arg or _atlas_mode_arg >= 0))
+		if _open_poi_arg and poi_finder_ui != null:
+			poi_finder_ui.open_panel()
+		if _open_bulletin_arg and bulletin_board_ui != null:
+			bulletin_board_ui.open_panel()
+		if _atlas_demo_arg:
+			sim.dev_sandbox_action("demo_atlas_rumors", "")
+		if _atlas_mode_arg >= 0 and status_ui != null and status_ui.atlas_comp_ctrl != null:
+			status_ui.atlas_comp_ctrl.world_atlas_overlay_mode = _atlas_mode_arg
+			status_ui.atlas_comp_ctrl.world_atlas_zoom = _atlas_zoom_arg
+			sim.trigger_ui_action("world_atlas")
+			_refresh()
+			if _atlas_demo_arg:
+				status_ui.atlas_comp_ctrl.select_demo_item(_atlas_zoom_arg)
+		if _open_companions_arg and companion_studio_ui != null:
+			sim.dev_sandbox_action("demo_spawn_party", "")
+			var sel_csid := 0
+			if _select_companion_arg > 0:
+				var cdata: Variant = JSON.parse_string(sim.companion_studio_json())
+				if cdata is Dictionary:
+					var carr: Array = cdata.get("party", [])
+					if _select_companion_arg < carr.size() and carr[_select_companion_arg] is Dictionary:
+						sel_csid = int(carr[_select_companion_arg].get("sid", 0))
+			companion_studio_ui.open_panel(sel_csid)
+			_refresh()
+		if _demo_diyu_arg:
+			sim.dev_sandbox_action("demo_enter_diyu", "")
+			drawn_biome = ""
+			drawn_sim_revision = -1
+			_refresh()
+		if _demo_death_arg and death_continuity_ui != null:
+			sim.dev_sandbox_action("demo_trigger_death", "")
+			death_continuity_ui.refresh()
+			_refresh()
+		if _demo_pockets_arg and crime_justice_ui != null:
+			sim.dev_sandbox_action("demo_crime_setup", "")
+			var pois_raw: String = sim.poi_directory_json()
+			var pdata: Variant = JSON.parse_string(pois_raw)
+			var elder_sid := 0
+			if pdata is Dictionary:
+				for pe in pdata.get("entries", []):
+					if pe is Dictionary and str(pe.get("label", "")).contains("Elder Mu"):
+						elder_sid = int(pe.get("sid", 0))
+						break
+			if elder_sid > 0:
+				crime_justice_ui.open_pocket_casing(elder_sid)
+			_refresh()
+		if _demo_arrest_arg and crime_justice_ui != null:
+			sim.dev_sandbox_action("demo_crime_setup", "")
+			sim.dev_sandbox_action("trigger_arrest_demo", "")
+			crime_justice_ui.sync_from_hud()
+			_refresh()
+		if _open_profile_arg and character_profile_ui != null:
+			character_profile_ui.open_self(_profile_tab_arg if _profile_tab_arg >= 0 else 0)
+			_refresh()
+		if _demo_profile_swap_arg and character_profile_ui != null:
+			sim.dev_sandbox_action("demo_phase5_profiles", "")
+			character_profile_ui.open_self(1)
+			character_profile_ui.open_swap_drawer(0)
+			_refresh()
+		if _demo_3state_npc_arg and character_profile_ui != null:
+			var d5_raw: String = sim.dev_sandbox_action("demo_phase5_profiles", "")
+			var d5_res: Variant = JSON.parse_string(d5_raw)
+			var masked_sid := 0
+			if d5_res is Dictionary:
+				var msg5 := str(d5_res.get("message", ""))
+				var rx := RegEx.new()
+				rx.compile("Masked=(\\d+)")
+				var m := rx.search(msg5)
+				if m != null:
+					masked_sid = int(m.get_string(1))
+			if masked_sid == 0:
+				var pois_raw5: String = sim.poi_directory_json()
+				var pd5: Variant = JSON.parse_string(pois_raw5)
+				if pd5 is Dictionary:
+					for pe in pd5.get("entries", []):
+						if pe is Dictionary and (str(pe.get("label", "")).contains("Crimson-Iron") or str(pe.get("label", "")).contains("Shadow") or str(pe.get("label", "")).contains("Masked")):
+							masked_sid = int(pe.get("sid", 0))
+							break
+			if masked_sid > 0:
+				character_profile_ui.open_entity(masked_sid, 0)
+			else:
+				character_profile_ui.open_self(0)
+			_refresh()
+		if _open_mirror_arg and vanity_mirror_ui != null:
+			sim.dev_sandbox_action("demo_phase5_profiles", "")
+			vanity_mirror_ui.open_mirror()
+			_refresh()
+		if _demo_phase6_arg:
+			sim.dev_sandbox_action("demo_phase6_jianghu", "")
+			_refresh()
+		if _open_jianghu_tab_arg != "" and jianghu_studios_ui != null:
+			sim.dev_sandbox_action("demo_phase6_jianghu", "")
+			jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+			jianghu_studios_ui.open_tab(_open_jianghu_tab_arg)
+			_refresh()
+		if _open_tianji_locked_arg and jianghu_studios_ui != null:
+			jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+			jianghu_studios_ui.open_tab("tianji")
+			_refresh()
+		if _open_phase8_tab_arg != "" and cultivation_studio_ui != null:
+			sim.dev_sandbox_action("demo_phase8_ascension", "")
+			cultivation_studio_ui.open_tab(_open_phase8_tab_arg)
+			_refresh()
+		if _demo_phase7_arg:
+			sim.dev_sandbox_action("demo_phase7_studios", "")
+			_refresh()
+		if _open_phase7_tab_arg != "" and world_sect_studios_ui != null:
+			sim.dev_sandbox_action("demo_phase7_studios", "")
+			world_sect_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+			world_sect_studios_ui.open_tab(_open_phase7_tab_arg)
+			_refresh()
+		if _open_heaven_tab_arg != "" and heaven_court_diyu_ui != null:
+			sim.dev_sandbox_action("demo_phase9_heaven", "")
+			heaven_court_diyu_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+			heaven_court_diyu_ui.open_tab(_open_heaven_tab_arg)
+			_refresh()
+		if _demo_phase9b_sprites_arg:
+			sim.dev_sandbox_action("demo_phase9b_sprites", "")
+			_refresh()
+		if _open_architect_arg and architect_palette_ui != null:
+			sim.dev_sandbox_action("demo_phase7_studios", "")
+			architect_palette_ui.open_panel()
+			var p_ents: Array = sim.entities()
+			for pe in p_ents:
+				if bool(pe.get("is_player", false)):
+					var hx := int(pe.get("x", 0)) + 1
+					var hy := int(pe.get("y", 0))
+					architect_palette_ui.set_hover_tile(hx, hy)
+					map_renderer.architect_preview_tile = Vector2i(hx, hy)
+					map_renderer.architect_preview_valid = architect_palette_ui.preview_valid
+					break
+			_refresh()
+		if _demo_yao_king_arg:
+			sim.dev_sandbox_action("demo_phase7_studios", "")
+			sim.world_sect_studio_action("ecology", "spawn_yao_king", 0, "")
+			_refresh()
+		if _demo_whisper_dialogue_arg and dialogue_studio_ui != null:
+			sim.dev_sandbox_action("demo_phase7_studios", "")
+			var sp_sid := 0
+			for en in sim.entities():
+				if bool(en.get("is_creature", false)) and not bool(en.get("is_player", false)) and not bool(en.get("dead", false)):
+					sp_sid = int(en.get("id", 0))
+					break
+			if sp_sid > 0:
+				dialogue_studio_ui.open_for_npc(sp_sid)
+				dialogue_studio_ui._do_action("topic", "whisper_0")
+			_refresh()
 	else:
 		_show_title_screen()
 		if screen_arg == "charcreate":
@@ -442,6 +758,16 @@ func _ready() -> void:
 			_open_save_manager()
 		elif screen_arg == "changelog" or screen_arg == "patchnotes":
 			status_ui.open_title_modal("changelog")
+	call_deferred("_prewarm_font_fallbacks")
+
+
+func _prewarm_font_fallbacks() -> void:
+	var f: Font = ThemeDB.fallback_font
+	if f == null:
+		return
+	var glyphs := "★☆⚔⚖✦✓✕▸▾•·, 🔒🔓⏳🗝💍🪙⚠✝🔍☰⠿"
+	for sz in [11, 14]:
+		f.get_string_size(glyphs, HORIZONTAL_ALIGNMENT_LEFT, -1, sz)
 
 
 func _build_scene_modules() -> void:
@@ -459,6 +785,7 @@ func _build_scene_modules() -> void:
 		"close_modal": func() -> void: status_ui.close_modal(screen_mode == ScreenMode.PLAYING),
 		"mark_tutorial_completed": func(ch: int) -> void: settings_ui.mark_tutorial_completed(ch),
 		"open_tutorials": _open_tutorial_academy,
+		"open_retire_wizard": func() -> void: _open_same_world_wizard(true, 0),
 		"load_save_slot": _load_save_slot,
 		"import_save_clip": _import_save_backup,
 		"refresh_title_if_idle": _refresh_title_if_idle,
@@ -531,19 +858,148 @@ func _build_scene_modules() -> void:
 			"world_atlas": _on_toolbar_action("world_atlas")
 			"crafting_open": _on_toolbar_action("crafting_open")
 			"open_save_manager": _open_save_manager()
+			"open_retire_wizard": _open_same_world_wizard(true, 0)
 			"open_settings": _open_settings()
 			"open_controls": _on_toolbar_action("controls")
 			"open_tutorials": _open_tutorial_academy(1)
+			"open_dev_sandbox":
+				if dev_sandbox_ui != null:
+					dev_sandbox_ui.open_panel()
 			"return_title": _show_title_screen()
 	)
+	poi_finder_ui = PoiFinderScript.new()
+	ui_layer.add_child(poi_finder_ui)
+	poi_finder_ui.setup(theme, sim)
+	poi_finder_ui.pursuit_started.connect(func(msg: String) -> void:
+		if status_ui != null and msg != "":
+			status_ui.show_toast(msg, "info")
+		_refresh()
+	)
+	bulletin_board_ui = BulletinBoardScript.new()
+	ui_layer.add_child(bulletin_board_ui)
+	bulletin_board_ui.setup(theme, sim)
+	bulletin_board_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
+	bulletin_board_ui.atlas_requested.connect(func() -> void: _on_toolbar_action("world_atlas"))
+	dev_sandbox_ui = DevSandboxScript.new()
+	ui_layer.add_child(dev_sandbox_ui)
+	dev_sandbox_ui.setup(theme, sim)
+	dev_sandbox_ui.action_executed.connect(func(res: Dictionary) -> void:
+		if bool(res.get("zone_changed", false)) or (sim != null and sim.in_dev_arena()):
+			drawn_biome = ""
+			drawn_sim_revision = -1
+			if bool(res.get("zone_changed", false)):
+				map_renderer.camera_pan_offset = Vector2.ZERO
+		_refresh()
+	)
+	dev_sandbox_ui.poi_finder_requested.connect(func() -> void:
+		if poi_finder_ui != null:
+			poi_finder_ui.open_panel()
+	)
+	death_continuity_ui = DeathContinuityScript.new()
+	ui_layer.add_child(death_continuity_ui)
+	death_continuity_ui.setup(theme, sim)
+	death_continuity_ui.state_changed.connect(func(_msg: String) -> void:
+		drawn_biome = ""
+		drawn_sim_revision = -1
+		map_renderer.camera_pan_offset = Vector2.ZERO
+		_refresh()
+	)
+	death_continuity_ui.open_same_world_wizard.connect(func(yrs: int) -> void:
+		_open_same_world_wizard(false, yrs)
+	)
+	death_continuity_ui.load_quicksave_requested.connect(func() -> void:
+		if sim != null:
+			sim.trigger_ui_action("load")
+			drawn_biome = ""
+			drawn_sim_revision = -1
+			_refresh()
+	)
+	death_continuity_ui.return_to_title_requested.connect(_show_title_screen)
+
+	companion_studio_ui = CompanionStudioScript.new()
+	ui_layer.add_child(companion_studio_ui)
+	companion_studio_ui.setup(theme, sim)
+	companion_studio_ui.action_performed.connect(func(_m: String) -> void: _refresh())
+
+	crime_justice_ui = CrimeJusticeScript.new()
+	ui_layer.add_child(crime_justice_ui)
+	crime_justice_ui.setup(theme, sim)
+	crime_justice_ui.state_changed.connect(func(_m: String) -> void: _refresh())
+
+	character_profile_ui = CharacterProfileScript.new()
+	ui_layer.add_child(character_profile_ui)
+	character_profile_ui.setup(theme, sim)
+	character_profile_ui.action_executed.connect(func(_m: String) -> void: _refresh())
+	character_profile_ui.vanity_mirror_requested.connect(func() -> void:
+		if vanity_mirror_ui != null:
+			vanity_mirror_ui.open_mirror()
+	)
+
+	vanity_mirror_ui = VanityMirrorScript.new()
+	ui_layer.add_child(vanity_mirror_ui)
+	vanity_mirror_ui.setup(theme, sim)
+	vanity_mirror_ui.restyle_applied.connect(func(_m: String) -> void:
+		if status_ui != null:
+			status_ui._hud_portrait_cache.clear()
+		_refresh()
+	)
+
+	jianghu_studios_ui = JianghuStudiosScript.new()
+	ui_layer.add_child(jianghu_studios_ui)
+	jianghu_studios_ui.setup(theme, sim)
+	jianghu_studios_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
+
+	world_sect_studios_ui = WorldSectStudiosScript.new()
+	ui_layer.add_child(world_sect_studios_ui)
+	world_sect_studios_ui.setup(theme, sim)
+	world_sect_studios_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
+	world_sect_studios_ui.atlas_spotlight_requested.connect(func(sx: int, sy: int, sname: String) -> void:
+		_on_toolbar_action("world_atlas")
+		if status_ui != null:
+			status_ui.show_toast("Spotlighted %s [%d,%d] on Continental Atlas." % [sname, sx, sy], "info")
+		_refresh()
+	)
+
+	heaven_court_diyu_ui = HeavenCourtDiyuScript.new()
+	ui_layer.add_child(heaven_court_diyu_ui)
+	heaven_court_diyu_ui.setup(theme, sim)
+	heaven_court_diyu_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
+
+	architect_palette_ui = ArchitectPaletteScript.new()
+	ui_layer.add_child(architect_palette_ui)
+	architect_palette_ui.setup(theme, sim)
+	architect_palette_ui.brush_painted.connect(func(_r: Dictionary) -> void: _refresh())
+	architect_palette_ui.sect_studio_requested.connect(func() -> void:
+		if world_sect_studios_ui != null:
+			world_sect_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+			world_sect_studios_ui.open_tab("sect")
+	)
+	architect_palette_ui.closed.connect(func() -> void:
+		if map_renderer != null:
+			map_renderer.architect_preview_tile = Vector2i(-1, -1)
+			map_renderer.redraw_overlay()
+	)
+	if studio_hub_ui != null and studio_hub_ui.has_signal("jianghu_tab_requested"):
+		studio_hub_ui.jianghu_tab_requested.connect(func(tid: String) -> void:
+			if jianghu_studios_ui != null:
+				jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+				jianghu_studios_ui.open_tab(tid)
+		)
+	if dialogue_studio_ui != null:
+		dialogue_studio_ui.pocket_casing_requested.connect(func(nsid: int) -> void:
+			if crime_justice_ui != null:
+				crime_justice_ui.open_pocket_casing(nsid)
+		)
 	title_char_ui.build(ui_layer, theme, {
 		"open_char_create": _open_char_create,
 		"open_save_manager": _open_save_manager,
+		"open_dev_arena": _launch_dev_arena_from_title,
 		"open_title_modal": func(k: String) -> void: status_ui.open_title_modal(k),
 		"open_compendium": func(cat: int) -> void: status_ui.open_compendium(cat, ""),
 		"open_settings": _open_settings,
 		"enter_playing": _enter_playing,
 		"show_title": _show_title_screen,
+		"cancel_same_world": _cancel_same_world_wizard,
 		"default_permadeath": func() -> bool: return bool(settings_ui.settings.default_permadeath),
 		"is_tutorial_completed": func(ch: int) -> bool: return settings_ui.is_tutorial_completed(ch),
 		"is_touch_active": func() -> bool: return settings_ui.is_touch_hud_active(),
@@ -562,7 +1018,21 @@ func _build_scene_modules() -> void:
 	settings_ui.set_window_reset_callback(func() -> void:
 		if status_ui != null:
 			status_ui.reset_all_window_positions()
+		for st_ui in [inventory_bar_ui, crafting_studio_ui, cultivation_studio_ui, trade_studio_ui, dialogue_studio_ui, studio_hub_ui, bulletin_board_ui, dev_sandbox_ui, companion_studio_ui, crime_justice_ui, character_profile_ui, vanity_mirror_ui, jianghu_studios_ui, world_sect_studios_ui, architect_palette_ui]:
+			if st_ui != null and "_custom_pos" in st_ui:
+				st_ui._custom_pos = Vector2(-1.0, -1.0)
+		if poi_finder_ui != null:
+			poi_finder_ui._drag_offset = Vector2.ZERO
 	)
+	settings_ui._on_open_dev_sandbox = func() -> void:
+		if _enable_dev_sandbox_arg and dev_sandbox_ui != null:
+			if screen_mode != ScreenMode.PLAYING:
+				_launch_dev_arena_from_title()
+			else:
+				dev_sandbox_ui.open_panel()
+	if _enable_dev_sandbox_arg:
+		title_char_ui.set_dev_sandbox_enabled(true)
+		settings_ui.set_dev_sandbox_enabled(true)
 	ui_layer.move_child(status_ui, 1)
 	ui_layer.move_child(settings_ui, -1)
 
@@ -626,6 +1096,30 @@ func _on_viewport_resized() -> void:
 		dialogue_studio_ui.apply_layout()
 	if studio_hub_ui != null and studio_hub_ui.visible:
 		studio_hub_ui.apply_layout()
+	if poi_finder_ui != null and poi_finder_ui.visible:
+		poi_finder_ui.apply_layout()
+	if bulletin_board_ui != null and bulletin_board_ui.visible:
+		bulletin_board_ui.apply_layout()
+	if dev_sandbox_ui != null and dev_sandbox_ui.visible:
+		dev_sandbox_ui.apply_layout()
+	if companion_studio_ui != null and companion_studio_ui.visible:
+		companion_studio_ui.apply_layout()
+	if crime_justice_ui != null and crime_justice_ui.visible:
+		crime_justice_ui.apply_layout()
+	if character_profile_ui != null and character_profile_ui.visible:
+		character_profile_ui.apply_layout()
+	if vanity_mirror_ui != null and vanity_mirror_ui.visible:
+		vanity_mirror_ui.apply_layout()
+	if jianghu_studios_ui != null and jianghu_studios_ui.visible:
+		jianghu_studios_ui.apply_layout()
+	if world_sect_studios_ui != null and world_sect_studios_ui.visible:
+		world_sect_studios_ui.apply_layout()
+	if heaven_court_diyu_ui != null and heaven_court_diyu_ui.visible:
+		heaven_court_diyu_ui.apply_layout()
+	if architect_palette_ui != null and architect_palette_ui.visible:
+		architect_palette_ui.apply_layout()
+	if death_continuity_ui != null and death_continuity_ui.visible:
+		death_continuity_ui.apply_layout()
 
 
 func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
@@ -647,6 +1141,7 @@ func _apply_settings(reapply_visuals: bool, update_zoom: bool) -> void:
 	map_renderer.show_tile_grid = bool(s.get("show_tile_grid", false))
 	map_renderer.show_combat_flash = bool(s.get("combat_flash_vfx", true))
 	map_renderer.npc_role_label_mode = clampi(int(s.get("npc_role_labels", 1)), 0, 2)
+	map_renderer.hide_overhead_professions = bool(s.get("disable_overhead_professions", false))
 	if update_zoom:
 		map_renderer.set_zoom_index(int(s.get("default_zoom_idx", 2)), true)
 	if status_ui != null:
@@ -691,30 +1186,167 @@ func _retheme_static_panels() -> void:
 	settings_ui.retheme(theme, bg_col, panel_col, hi_col, text_col, dim_col)
 
 
-func _show_title_screen() -> void:
-	screen_mode = ScreenMode.TITLE
-	status_ui.title_modal_kind = ""
-	held_dir_key = -1
-	map_renderer.set_playing(false)
-	status_ui.set_gameplay_visible(false)
-	settings_ui.panel.visible = false
-	status_ui.modal_panel.visible = false
-	if status_ui.compendium_panel != null:
-		status_ui.compendium_panel.visible = false
-	if status_ui.save_mgr_panel != null:
-		status_ui.save_mgr_panel.visible = false
+func _close_all_studios_and_modals() -> void:
+	if status_ui != null:
+		status_ui.visible = true
+		if status_ui.modal_panel != null:
+			status_ui.modal_panel.visible = false
+		if status_ui.compendium_panel != null:
+			status_ui.compendium_panel.visible = false
+		if status_ui.save_mgr_panel != null:
+			status_ui.save_mgr_panel.visible = false
+	if settings_ui != null and settings_ui.panel != null:
+		settings_ui.panel.visible = false
 	if inventory_bar_ui != null:
 		inventory_bar_ui.visible = false
 	if crafting_studio_ui != null:
 		crafting_studio_ui.visible = false
 	if cultivation_studio_ui != null:
-		cultivation_studio_ui.visible = false
+		cultivation_studio_ui.close_all()
 	if trade_studio_ui != null:
 		trade_studio_ui.visible = false
 	if dialogue_studio_ui != null:
 		dialogue_studio_ui.visible = false
 	if studio_hub_ui != null:
 		studio_hub_ui.visible = false
+	if poi_finder_ui != null:
+		poi_finder_ui.visible = false
+	if bulletin_board_ui != null:
+		bulletin_board_ui.visible = false
+	if dev_sandbox_ui != null:
+		dev_sandbox_ui.visible = false
+	if death_continuity_ui != null:
+		death_continuity_ui.visible = false
+	if companion_studio_ui != null:
+		companion_studio_ui.visible = false
+	if crime_justice_ui != null:
+		crime_justice_ui.visible = false
+		crime_justice_ui.mode = ""
+	if character_profile_ui != null:
+		character_profile_ui.visible = false
+	if vanity_mirror_ui != null:
+		vanity_mirror_ui.visible = false
+	if jianghu_studios_ui != null:
+		jianghu_studios_ui.visible = false
+	if world_sect_studios_ui != null:
+		world_sect_studios_ui.visible = false
+	if heaven_court_diyu_ui != null:
+		heaven_court_diyu_ui.visible = false
+	if architect_palette_ui != null:
+		architect_palette_ui.close_panel()
+
+
+func _has_blocking_godot_modal() -> bool:
+	if settings_ui != null and settings_ui.panel != null and settings_ui.panel.visible:
+		return true
+	if status_ui != null and status_ui.save_mgr_panel != null and status_ui.save_mgr_panel.visible:
+		return true
+	if death_continuity_ui != null and death_continuity_ui.visible:
+		return true
+	if cultivation_studio_ui != null and cultivation_studio_ui.scene_panel != null and cultivation_studio_ui.scene_panel.visible:
+		return true
+	if trade_studio_ui != null and trade_studio_ui.visible:
+		return true
+	if dialogue_studio_ui != null and dialogue_studio_ui.visible:
+		return true
+	if studio_hub_ui != null and studio_hub_ui.visible:
+		return true
+	if bulletin_board_ui != null and bulletin_board_ui.visible:
+		return true
+	if companion_studio_ui != null and companion_studio_ui.visible:
+		return true
+	if crime_justice_ui != null and crime_justice_ui.visible:
+		return true
+	if character_profile_ui != null and character_profile_ui.visible:
+		return true
+	if vanity_mirror_ui != null and vanity_mirror_ui.visible:
+		return true
+	if jianghu_studios_ui != null and jianghu_studios_ui.visible:
+		return true
+	if world_sect_studios_ui != null and world_sect_studios_ui.visible:
+		return true
+	if heaven_court_diyu_ui != null and heaven_court_diyu_ui.visible:
+		return true
+	if poi_finder_ui != null and poi_finder_ui.visible:
+		return true
+	return false
+
+
+func _is_dragging_any_window() -> bool:
+	if (status_ui != null and status_ui.is_dragging_window()) or (settings_ui != null and settings_ui._dragging):
+		return true
+	for st_ui in [inventory_bar_ui, crafting_studio_ui, cultivation_studio_ui, trade_studio_ui, dialogue_studio_ui, studio_hub_ui, poi_finder_ui, bulletin_board_ui, dev_sandbox_ui, companion_studio_ui, crime_justice_ui, character_profile_ui, vanity_mirror_ui, jianghu_studios_ui, world_sect_studios_ui, architect_palette_ui]:
+		if st_ui != null and "_dragging" in st_ui and bool(st_ui.get("_dragging")):
+			return true
+	return false
+
+
+func _reset_studio_caches() -> void:
+	if status_ui != null:
+		status_ui._last_phase3_hud_key = ""
+		if status_ui.atlas_comp_ctrl != null:
+			var ac = status_ui.atlas_comp_ctrl
+			ac._last_raster_key = ""
+			ac._last_raster_data = {}
+			if "_last_ticker_key" in ac:
+				ac._last_ticker_key = ""
+			if "_last_factions_key" in ac:
+				ac._last_factions_key = ""
+			if "_last_waypoints_key" in ac:
+				ac._last_waypoints_key = ""
+			if "_last_arrays_key" in ac:
+				ac._last_arrays_key = ""
+	if companion_studio_ui != null:
+		companion_studio_ui._portrait_cache.clear()
+		companion_studio_ui._selected_sid = 0
+		companion_studio_ui._last_raw_key = ""
+	if inventory_bar_ui != null:
+		inventory_bar_ui._last_raw_key = ""
+	if bulletin_board_ui != null:
+		bulletin_board_ui._last_raw = ""
+	if crime_justice_ui != null:
+		crime_justice_ui._last_key = ""
+		crime_justice_ui._last_portrait_sid = -1
+	if death_continuity_ui != null:
+		death_continuity_ui._last_key = ""
+	if character_profile_ui != null:
+		character_profile_ui._last_sig = ""
+	if jianghu_studios_ui != null:
+		jianghu_studios_ui._tex_cache.clear()
+		if "_last_raw_key" in jianghu_studios_ui:
+			jianghu_studios_ui._last_raw_key = ""
+	if world_sect_studios_ui != null:
+		world_sect_studios_ui._last_portrait_slug = ""
+		if "_last_raw_key" in world_sect_studios_ui:
+			world_sect_studios_ui._last_raw_key = ""
+	if heaven_court_diyu_ui != null and "_last_raw_key" in heaven_court_diyu_ui:
+		heaven_court_diyu_ui._last_raw_key = ""
+	for st_ui in [poi_finder_ui, studio_hub_ui, crafting_studio_ui, cultivation_studio_ui, trade_studio_ui, dialogue_studio_ui]:
+		if st_ui != null and "_last_raw_key" in st_ui:
+			st_ui._last_raw_key = ""
+
+
+func _exit_tree() -> void:
+	if status_ui != null and status_ui.has_method("cleanup_refs"):
+		status_ui.cleanup_refs()
+	if cultivation_studio_ui != null and cultivation_studio_ui.has_method("cleanup_refs"):
+		cultivation_studio_ui.cleanup_refs()
+	if jianghu_studios_ui != null:
+		jianghu_studios_ui._tex_cache.clear()
+	if companion_studio_ui != null:
+		companion_studio_ui._portrait_cache.clear()
+	if map_renderer != null:
+		map_renderer.index_textures.clear()
+
+
+func _show_title_screen() -> void:
+	screen_mode = ScreenMode.TITLE
+	status_ui.title_modal_kind = ""
+	held_dir_key = -1
+	map_renderer.set_playing(false)
+	status_ui.set_gameplay_visible(false)
+	_close_all_studios_and_modals()
+	_reset_studio_caches()
 	var info: Dictionary = title_char_ui.show_title()
 	if info.has("palette"):
 		theme.palette = info.palette
@@ -726,18 +1358,7 @@ func _show_title_screen() -> void:
 
 func _open_char_create(sect_mode: bool) -> void:
 	screen_mode = ScreenMode.CHAR_CREATE
-	settings_ui.panel.visible = false
-	status_ui.modal_panel.visible = false
-	if status_ui.compendium_panel != null:
-		status_ui.compendium_panel.visible = false
-	if status_ui.save_mgr_panel != null:
-		status_ui.save_mgr_panel.visible = false
-	if inventory_bar_ui != null:
-		inventory_bar_ui.visible = false
-	if crafting_studio_ui != null:
-		crafting_studio_ui.visible = false
-	if cultivation_studio_ui != null:
-		cultivation_studio_ui.visible = false
+	_close_all_studios_and_modals()
 	title_char_ui.open_char_create(sect_mode, bool(settings_ui.settings.default_permadeath))
 	_retheme_static_panels()
 
@@ -761,22 +1382,14 @@ func _open_settings() -> void:
 func _enter_playing() -> void:
 	screen_mode = ScreenMode.PLAYING
 	title_char_ui.hide_all()
-	settings_ui.panel.visible = false
-	status_ui.modal_panel.visible = false
-	if status_ui.save_mgr_panel != null:
-		status_ui.save_mgr_panel.visible = false
-	if inventory_bar_ui != null:
-		inventory_bar_ui.visible = false
-	if crafting_studio_ui != null:
-		crafting_studio_ui.visible = false
-	if cultivation_studio_ui != null:
-		cultivation_studio_ui.visible = false
-	if trade_studio_ui != null:
-		trade_studio_ui.visible = false
-	if dialogue_studio_ui != null:
-		dialogue_studio_ui.visible = false
-	if studio_hub_ui != null:
-		studio_hub_ui.visible = false
+	_close_all_studios_and_modals()
+	if status_ui != null and status_ui.atlas_comp_ctrl != null:
+		status_ui.atlas_comp_ctrl._sel_kind = "tile"
+		status_ui.atlas_comp_ctrl._sel_id = 0
+		status_ui.atlas_comp_ctrl._sel_x = -1
+		status_ui.atlas_comp_ctrl._sel_y = -1
+		status_ui.atlas_comp_ctrl.world_atlas_spotlight_faction = ""
+	_reset_studio_caches()
 	status_ui.title_modal_kind = ""
 	map_renderer.set_playing(true)
 	status_ui.set_gameplay_visible(true)
@@ -810,15 +1423,15 @@ func _import_save_backup() -> String:
 		return "Simulation not ready."
 	var clip := DisplayServer.clipboard_get().strip_edges()
 	if clip == "":
-		return "Clipboard is empty — copy a Xianlu save JSON first."
+		return "Clipboard is empty, copy a Xianlu save JSON first."
 	var res: Dictionary = sim.import_save_json(mods_dir, clip)
 	var ok := bool(res.get("ok", false))
 	var msg := str(res.get("message", "Import failed."))
 	if ok:
 		if screen_mode == ScreenMode.PLAYING:
-			_refresh()
+			_enter_playing()
 		else:
-			title_char_ui.show_title()
+			_show_title_screen()
 	return msg
 
 
@@ -892,7 +1505,7 @@ func _paste_mod_toml() -> String:
 		return "Simulation not ready."
 	var clip := DisplayServer.clipboard_get().strip_edges()
 	if clip == "":
-		return "Clipboard is empty — copy a Xianlu .toml mod first."
+		return "Clipboard is empty, copy a Xianlu .toml mod first."
 	var res: Dictionary = sim.install_user_mod_toml(mods_dir, "clipboard_mod.toml", clip)
 	_refresh_title_if_idle()
 	return str(res.get("message", "Mod import finished."))
@@ -994,6 +1607,58 @@ func _migrate_legacy_portable_saves(target_saves_dir: String) -> void:
 		d.list_dir_end()
 
 
+func _enter_dev_arena_now(open_drawer: bool) -> void:
+	if sim == null:
+		return
+	var raw: String = sim.dev_sandbox_action("enter_dev_arena", "")
+	var parsed: Variant = JSON.parse_string(raw)
+	drawn_biome = ""
+	drawn_sim_revision = -1
+	map_renderer.camera_pan_offset = Vector2.ZERO
+	_refresh()
+	if dev_sandbox_ui != null:
+		if parsed is Dictionary:
+			dev_sandbox_ui.status_lbl.text = str(parsed.get("message", ""))
+		if open_drawer:
+			dev_sandbox_ui.open_panel()
+
+
+func _launch_dev_arena_from_title() -> void:
+	if sim == null:
+		return
+	var err := sim.configure(mods_dir, 7777, "", false, false, false)
+	if err != "":
+		if title_char_ui != null:
+			title_char_ui.set_startup_error("Dev Arena error: %s" % err)
+		return
+	_enter_playing()
+	_enter_dev_arena_now(true)
+
+
+func _open_same_world_wizard(retire_living: bool, skip_years: int) -> void:
+	if sim == null:
+		return
+	if not sim.has_live_session():
+		if title_char_ui != null and title_char_ui._latest_save_slot_id != "":
+			var lres: Dictionary = sim.load_save_slot(mods_dir, title_char_ui._latest_save_slot_id, bool(settings_ui.settings.default_permadeath))
+			if not bool(lres.get("ok", false)):
+				return
+		else:
+			return
+	_close_all_studios_and_modals()
+	map_renderer.set_playing(false)
+	status_ui.set_gameplay_visible(false)
+	screen_mode = ScreenMode.CHAR_CREATE
+	title_char_ui.open_same_world_char_create(retire_living, skip_years)
+
+
+func _cancel_same_world_wizard() -> void:
+	if sim != null and sim.has_live_session():
+		_enter_playing()
+	else:
+		_show_title_screen()
+
+
 func _on_toolbar_action(action: String) -> void:
 	_suppress_map_tap_until_ms = maxi(_suppress_map_tap_until_ms, Time.get_ticks_msec() + 200)
 	if action == "settings":
@@ -1002,38 +1667,89 @@ func _on_toolbar_action(action: String) -> void:
 	if action == "save_manager":
 		_open_save_manager()
 		return
+	if action == "crime_open" or action == "crime_brig":
+		if crime_justice_ui != null:
+			var hud_d: Dictionary = crime_justice_ui.sync_from_hud()
+			if action == "crime_brig" or bool(hud_d.get("in_brig", false)):
+				crime_justice_ui.open_brig_panel()
+		_refresh()
+		return
+	if action == "companions_open" or action.begins_with("companions_open:"):
+		if companion_studio_ui != null:
+			var csid := int(action.trim_prefix("companions_open:")) if action.contains(":") else 0
+			companion_studio_ui.open_panel(csid)
+		_refresh()
+		return
 	if action == "title":
 		_show_title_screen()
 		return
-	if action == "quests_hub" and studio_hub_ui != null:
-		studio_hub_ui.open_hub("quests", "active")
+	if (action == "quests_hub" or action == "quests") and bulletin_board_ui != null:
+		bulletin_board_ui.open_panel()
 		_refresh()
 		return
 	if action == "map_hub":
 		_on_toolbar_action("world_atlas")
 		return
-	if action == "sect_hub" and studio_hub_ui != null:
-		studio_hub_ui.open_hub("sect", "hall")
+	if action == "sect_hub" and world_sect_studios_ui != null:
+		world_sect_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+		world_sect_studios_ui.toggle_tab("sect")
 		_refresh()
 		return
-	if action == "jianghu_hub" and studio_hub_ui != null:
-		studio_hub_ui.open_hub("jianghu", "tianji")
+	if action == "wars_hub" and world_sect_studios_ui != null:
+		world_sect_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+		world_sect_studios_ui.toggle_tab("wars")
 		_refresh()
 		return
-	if action == "natal_hub" and studio_hub_ui != null:
-		studio_hub_ui.open_hub("jianghu", "natal")
+	if action == "architect" and architect_palette_ui != null:
+		architect_palette_ui.toggle_open()
 		_refresh()
 		return
-	if action == "world_hub" and studio_hub_ui != null:
-		studio_hub_ui.open_hub("world", "empire")
+	if action == "jianghu_hub" and jianghu_studios_ui != null:
+		jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+		jianghu_studios_ui.toggle_tab("tianji")
 		_refresh()
 		return
-	if action == "ecology_hub" and studio_hub_ui != null:
-		studio_hub_ui.open_hub("world", "ecology")
+	if action == "natal_hub" and jianghu_studios_ui != null:
+		jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+		jianghu_studios_ui.toggle_tab("natal")
+		_refresh()
+		return
+	if (action == "clan_hub" or action == "family_tree") and jianghu_studios_ui != null:
+		jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+		jianghu_studios_ui.toggle_tab("clan")
+		_refresh()
+		return
+	if action == "nemesis_board" and jianghu_studios_ui != null:
+		jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+		jianghu_studios_ui.toggle_tab("nemeses")
+		_refresh()
+		return
+	if action == "physician_arts" and jianghu_studios_ui != null:
+		jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+		jianghu_studios_ui.toggle_tab("physician")
+		_refresh()
+		return
+	if action == "world_hub" and world_sect_studios_ui != null:
+		world_sect_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+		world_sect_studios_ui.toggle_tab("empire")
+		_refresh()
+		return
+	if action in ["celestial", "court", "heaven_hub"] and heaven_court_diyu_ui != null:
+		heaven_court_diyu_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+		heaven_court_diyu_ui.toggle_tab("court" if action == "court" else "planes")
+		_refresh()
+		return
+	if action == "ecology_hub" and world_sect_studios_ui != null:
+		world_sect_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+		world_sect_studios_ui.toggle_tab("ecology")
 		_refresh()
 		return
 	if action == "system_hub" and studio_hub_ui != null:
 		studio_hub_ui.open_hub("system", "system")
+		_refresh()
+		return
+	if action == "poi_finder" and poi_finder_ui != null:
+		poi_finder_ui.toggle_open()
 		_refresh()
 		return
 	if action == "inventory" and inventory_bar_ui != null:
@@ -1105,6 +1821,26 @@ func _refresh() -> void:
 		drawn_sim_revision = cur_sim_rev
 		map_renderer.update_world_data()
 
+	if world_sect_studios_ui != null:
+		var p7_tab: String = sim.take_intercepted_phase7_modal()
+		if p7_tab != "":
+			world_sect_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+			world_sect_studios_ui.open_tab(p7_tab)
+	if heaven_court_diyu_ui != null:
+		var p9_tab: String = sim.take_intercepted_phase9_modal()
+		if p9_tab != "":
+			heaven_court_diyu_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+			heaven_court_diyu_ui.open_tab(p9_tab)
+	if jianghu_studios_ui != null:
+		var pre_jtab: String = sim.take_intercepted_jianghu_modal_tab()
+		if pre_jtab != "":
+			jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+			jianghu_studios_ui.open_tab(pre_jtab)
+
+	var crime_raw: String = sim.crime_hud_json()
+	var crime_parsed: Variant = JSON.parse_string(crime_raw)
+	if status_ui.has_method("set_cached_crime_hud_raw"):
+		status_ui.set_cached_crime_hud_raw(crime_raw)
 	status_ui.refresh_gameplay(get_viewport().get_visible_rect().size)
 	map_renderer.tutorial_target = status_ui.get_tutorial_target()
 	map_renderer.pending_tap_tile = status_ui.get_pending_tap()
@@ -1113,6 +1849,75 @@ func _refresh() -> void:
 	_drain_notifications()
 	if inventory_bar_ui != null and inventory_bar_ui.visible:
 		inventory_bar_ui.refresh()
+	if crafting_studio_ui != null and crafting_studio_ui.visible:
+		crafting_studio_ui.refresh()
+	if cultivation_studio_ui != null and cultivation_studio_ui.panel.visible:
+		cultivation_studio_ui.refresh()
+	if trade_studio_ui != null and trade_studio_ui.visible:
+		trade_studio_ui.refresh()
+	if bulletin_board_ui != null and bulletin_board_ui.visible:
+		bulletin_board_ui.refresh()
+	if studio_hub_ui != null and studio_hub_ui.visible:
+		studio_hub_ui.refresh()
+	if poi_finder_ui != null and poi_finder_ui.visible:
+		poi_finder_ui.refresh()
+	if companion_studio_ui != null and companion_studio_ui.visible:
+		companion_studio_ui.refresh()
+	if crime_justice_ui != null:
+		if crime_parsed is Dictionary and crime_justice_ui.has_method("sync_from_hud_data"):
+			crime_justice_ui.sync_from_hud_data(crime_parsed)
+		else:
+			crime_justice_ui.sync_from_hud()
+	if character_profile_ui != null:
+		character_profile_ui.refresh_if_active()
+	if jianghu_studios_ui != null:
+		if jianghu_studios_ui.visible:
+			jianghu_studios_ui.refresh()
+	if world_sect_studios_ui != null and world_sect_studios_ui.visible:
+		world_sect_studios_ui.refresh()
+	if heaven_court_diyu_ui != null and heaven_court_diyu_ui.visible:
+		heaven_court_diyu_ui.refresh()
+	if architect_palette_ui != null:
+		if architect_palette_ui.visible:
+			architect_palette_ui.refresh()
+		elif map_renderer != null and map_renderer.architect_preview_tile.x >= 0:
+			map_renderer.architect_preview_tile = Vector2i(-1, -1)
+	if death_continuity_ui != null:
+		death_continuity_ui.refresh()
+		if death_continuity_ui.visible:
+			if inventory_bar_ui != null:
+				inventory_bar_ui.visible = false
+			if crafting_studio_ui != null:
+				crafting_studio_ui.visible = false
+			if cultivation_studio_ui != null:
+				cultivation_studio_ui.close_all()
+			if trade_studio_ui != null:
+				trade_studio_ui.visible = false
+			if dialogue_studio_ui != null:
+				dialogue_studio_ui.visible = false
+			if studio_hub_ui != null:
+				studio_hub_ui.visible = false
+			if bulletin_board_ui != null:
+				bulletin_board_ui.visible = false
+			if poi_finder_ui != null:
+				poi_finder_ui.visible = false
+			if companion_studio_ui != null:
+				companion_studio_ui.visible = false
+			if jianghu_studios_ui != null:
+				jianghu_studios_ui.visible = false
+			if world_sect_studios_ui != null:
+				world_sect_studios_ui.visible = false
+			if heaven_court_diyu_ui != null:
+				heaven_court_diyu_ui.visible = false
+			if character_profile_ui != null:
+				character_profile_ui.visible = false
+			if vanity_mirror_ui != null:
+				vanity_mirror_ui.visible = false
+			if crime_justice_ui != null:
+				crime_justice_ui.mode = ""
+				crime_justice_ui.visible = false
+			if architect_palette_ui != null:
+				architect_palette_ui.close_panel()
 	if sim != null:
 		var qb_raw: String = sim.item_quickbar_json()
 		if qb_raw != _last_quickbar_raw:
@@ -1145,7 +1950,7 @@ func _drain_notifications() -> void:
 			)
 	var ot: Variant = parsed.get("open_trade", null)
 	if ot is Dictionary and trade_studio_ui != null:
-		if status_ui != null and status_ui.menu_panel != null:
+		if status_ui != null and status_ui.has_open_floating_menu():
 			sim.trigger_ui_action("cancel")
 		trade_studio_ui.is_touch_mode = settings_ui.is_touch_hud_active()
 		trade_studio_ui.open_for_vendor(int(ot.get("sid", 0)), str(ot.get("tab", "shop")))
@@ -1153,15 +1958,32 @@ func _drain_notifications() -> void:
 	if od != null and dialogue_studio_ui != null:
 		var od_sid := int(od)
 		if od_sid > 0:
+			if status_ui != null and status_ui.has_open_floating_menu():
+				sim.trigger_ui_action("cancel")
 			dialogue_studio_ui.open_for_npc(od_sid)
+	if bool(parsed.get("open_poi_finder", false)) and poi_finder_ui != null:
+		if status_ui != null and status_ui.has_open_floating_menu():
+			sim.trigger_ui_action("cancel")
+		poi_finder_ui.open_panel()
+	var obb: Variant = parsed.get("open_bulletin_board", null)
+	if obb is String and obb != "" and bulletin_board_ui != null:
+		if status_ui != null and status_ui.has_open_floating_menu():
+			sim.trigger_ui_action("cancel")
+		bulletin_board_ui.open_panel("board")
+	if bool(parsed.get("open_vanity_mirror", false)) and vanity_mirror_ui != null:
+		if status_ui != null and status_ui.has_open_floating_menu():
+			sim.trigger_ui_action("cancel")
+		vanity_mirror_ui.open_mirror()
 
 
 func _process(delta: float) -> void:
 	if status_ui != null:
 		status_ui.tick_toast()
 	if screen_mode == ScreenMode.PLAYING and sim != null:
-		var interval: float = settings_ui.repeat_interval()
-		if held_dir_key != -1 and not settings_ui.panel.visible and not sim.blocks_movement_repeat():
+		var step_mult: float = sim.overworld_step_delay_mult()
+		var interval: float = settings_ui.repeat_interval() * step_mult
+		var blocked := _has_blocking_godot_modal() or sim.blocks_movement_repeat()
+		if held_dir_key != -1 and not blocked:
 			if Input.is_key_pressed(held_dir_key):
 				hold_timer += delta
 				if hold_timer >= REPEAT_DELAY:
@@ -1178,7 +2000,7 @@ func _process(delta: float) -> void:
 			hold_timer = 0.0
 			repeat_timer = 0.0
 
-		if held_dpad_cmd != "" and not settings_ui.panel.visible:
+		if held_dpad_cmd != "" and not blocked:
 			dpad_hold_timer += delta
 			if dpad_hold_timer >= REPEAT_DELAY:
 				dpad_repeat_timer += delta
@@ -1210,8 +2032,8 @@ func _process(delta: float) -> void:
 			if not map_renderer.long_press_preview.is_empty():
 				map_renderer.long_press_preview = {}
 
-		if not settings_ui.panel.visible and not sim.blocks_movement_repeat() and sim.is_auto_running():
-			var auto_int: float = settings_ui.auto_step_interval()
+		if not blocked and sim.is_auto_running():
+			var auto_int: float = settings_ui.auto_step_interval() * step_mult
 			auto_step_timer += delta
 			if auto_step_timer >= auto_int:
 				auto_step_timer = 0.0
@@ -1240,6 +2062,60 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 
 
+func _cheat_matches_tail(prefix_len: int) -> bool:
+	if _cheat_key_history.size() < prefix_len:
+		return false
+	var start := _cheat_key_history.size() - prefix_len
+	for i in range(prefix_len):
+		if _cheat_key_history[start + i] != DEV_CHEAT_SEQ[i]:
+			return false
+	return true
+
+
+func _unlock_dev_sandbox_via_cheat() -> void:
+	_enable_dev_sandbox_arg = true
+	if title_char_ui != null:
+		title_char_ui.set_dev_sandbox_enabled(true)
+	if settings_ui != null:
+		settings_ui.set_dev_sandbox_enabled(true)
+	if sfx != null:
+		sfx.play_cue("breakthrough")
+	if screen_mode == ScreenMode.PLAYING:
+		if status_ui != null:
+			status_ui.show_toast("Dev Sandbox Unlocked! Press F12 anytime to toggle.", "breakthrough")
+		if dev_sandbox_ui != null:
+			dev_sandbox_ui.open_panel()
+	else:
+		if status_ui != null:
+			status_ui.visible = true
+			status_ui.show_toast("Dev Sandbox Unlocked! Click Dev Playtest Arena or press F12.", "breakthrough")
+		if title_char_ui != null and title_char_ui.title_meta != null:
+			title_char_ui.title_meta.text = "DEV SANDBOX UNLOCKED  |  Press F12 or click Dev Playtest Arena"
+
+
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if event.ctrl_pressed or event.alt_pressed or event.meta_pressed:
+		return
+	var fowner := get_viewport().gui_get_focus_owner()
+	if fowner is LineEdit or fowner is TextEdit:
+		return
+	var k: int = KEY_ENTER if event.keycode == KEY_KP_ENTER else int(event.keycode)
+	if k == KEY_ENTER and _cheat_matches_tail(10):
+		_cheat_key_history.append(KEY_ENTER)
+		get_viewport().set_input_as_handled()
+		return
+	if k == KEY_BACKSPACE and _cheat_matches_tail(11):
+		_cheat_key_history.clear()
+		get_viewport().set_input_as_handled()
+		_unlock_dev_sandbox_via_cheat()
+		return
+	_cheat_key_history.append(k)
+	while _cheat_key_history.size() > 12:
+		_cheat_key_history.pop_front()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _is_desktop_windowed_platform() and event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F11 or (event.keycode == KEY_ENTER and event.alt_pressed):
@@ -1250,6 +2126,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			settings_ui.sync_controls()
 			get_viewport().set_input_as_handled()
 			return
+
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F12 and _enable_dev_sandbox_arg:
+		if screen_mode != ScreenMode.PLAYING:
+			_launch_dev_arena_from_title()
+		elif dev_sandbox_ui != null:
+			dev_sandbox_ui.toggle_open()
+		get_viewport().set_input_as_handled()
+		return
 
 	if settings_ui.panel.visible:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -1277,7 +2161,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif title_char_ui.tutorial_panel != null and title_char_ui.tutorial_panel.visible:
 					_show_title_screen()
 				elif screen_mode == ScreenMode.CHAR_CREATE:
-					_show_title_screen()
+					if title_char_ui.char_wizard != null and title_char_ui.char_wizard.same_world_mode:
+						title_char_ui.char_wizard.same_world_mode = false
+						title_char_ui.char_wizard.same_world_retire = false
+						title_char_ui.char_wizard.same_world_skip_years = 0
+						_cancel_same_world_wizard()
+					else:
+						_show_title_screen()
 			elif (event.keycode == KEY_F1 or (event.keycode == KEY_SLASH and event.shift_pressed)) and screen_mode == ScreenMode.TITLE:
 				if (status_ui.modal_panel.visible or (status_ui.compendium_panel != null and status_ui.compendium_panel.visible)) and status_ui.title_modal_kind == "controls":
 					status_ui.close_modal(false)
@@ -1297,7 +2187,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		_last_touch_ms = Time.get_ticks_msec()
-		if (status_ui != null and status_ui.is_dragging_window()) or (settings_ui != null and settings_ui._dragging):
+		if _is_dragging_any_window():
 			return
 		if event.pressed:
 			touch_points[event.index] = event.position
@@ -1345,7 +2235,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenDrag:
 		_last_touch_ms = Time.get_ticks_msec()
-		if (status_ui != null and status_ui.is_dragging_window()) or (settings_ui != null and settings_ui._dragging):
+		if _is_dragging_any_window():
 			return
 		touch_points[event.index] = event.position
 		if touch_points.size() >= 2:
@@ -1370,6 +2260,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var m := get_viewport().get_mouse_position()
 		var t: Vector2i = map_renderer.world_tile_under_mouse()
+		if architect_palette_ui != null and architect_palette_ui.visible and not _has_blocking_godot_modal():
+			if architect_palette_ui.is_point_over_panel(m):
+				map_renderer.architect_preview_tile = Vector2i(-1, -1)
+			else:
+				architect_palette_ui.set_hover_tile(t.x, t.y)
+				map_renderer.architect_preview_tile = t
+				map_renderer.architect_preview_valid = architect_palette_ui.preview_valid
+			map_renderer.redraw_overlay()
 		sim.mouse_move(m.x, m.y, t.x, t.y)
 		if bool(settings_ui.settings.show_hover_tooltip) and t != last_hover_tile:
 			last_hover_tile = t
@@ -1393,9 +2291,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			if status_ui.has_open_floating_menu():
 				_on_toolbar_action("cancel")
 				return
+			if architect_palette_ui != null and architect_palette_ui.visible and not _has_blocking_godot_modal():
+				if not architect_palette_ui.is_point_over_panel(m):
+					if event.button_index == MOUSE_BUTTON_LEFT:
+						var at: Vector2i = map_renderer.world_tile_under_mouse()
+						architect_palette_ui.paint_at_tile(at.x, at.y)
+						_refresh()
+						return
+					else:
+						architect_palette_ui.close_panel()
+						_refresh()
+						return
 			var t: Vector2i = map_renderer.world_tile_under_mouse()
 			sim.mouse_click(event.button_index == MOUSE_BUTTON_LEFT, m.x, m.y, t.x, t.y, vp.x, vp.y)
 			return
+
+	if death_continuity_ui != null and death_continuity_ui.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3 and not death_continuity_ui.load_btn.disabled:
+			death_continuity_ui.load_quicksave_requested.emit()
+		get_viewport().set_input_as_handled()
+		return
 
 	if event is InputEventKey:
 		if not event.pressed:
@@ -1404,12 +2319,74 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.echo:
 			return
+		if vanity_mirror_ui != null and vanity_mirror_ui.visible:
+			if event.keycode == KEY_ESCAPE:
+				vanity_mirror_ui.close_panel()
+				get_viewport().set_input_as_handled()
+			return
+		if world_sect_studios_ui != null and world_sect_studios_ui.visible:
+			if event.keycode == KEY_ESCAPE:
+				world_sect_studios_ui.close_panel()
+				get_viewport().set_input_as_handled()
+			elif event.keycode == KEY_F6:
+				world_sect_studios_ui.toggle_tab("sect")
+				get_viewport().set_input_as_handled()
+			return
+		if heaven_court_diyu_ui != null and heaven_court_diyu_ui.visible:
+			if event.keycode == KEY_ESCAPE:
+				heaven_court_diyu_ui.close_panel()
+				get_viewport().set_input_as_handled()
+			elif event.keycode == KEY_U:
+				heaven_court_diyu_ui.toggle_tab("court" if event.shift_pressed else "planes")
+				get_viewport().set_input_as_handled()
+			elif event.keycode == KEY_BRACKETRIGHT:
+				heaven_court_diyu_ui.toggle_tab("diyu")
+				get_viewport().set_input_as_handled()
+			return
+		if jianghu_studios_ui != null and jianghu_studios_ui.visible:
+			if event.keycode == KEY_ESCAPE:
+				jianghu_studios_ui.close_panel()
+				get_viewport().set_input_as_handled()
+			elif event.keycode == KEY_F8:
+				jianghu_studios_ui.toggle_tab("nemeses")
+				get_viewport().set_input_as_handled()
+			return
+		if character_profile_ui != null and character_profile_ui.visible:
+			if character_profile_ui.handle_key(event.keycode):
+				get_viewport().set_input_as_handled()
+			return
 		var key: int = event.keycode
+		if key == KEY_ESCAPE and status_ui != null and (
+			(status_ui.world_atlas_panel != null and status_ui.world_atlas_panel.visible)
+			or (status_ui.compendium_panel != null and status_ui.compendium_panel.visible)
+			or (status_ui.profile_panel != null and status_ui.profile_panel.visible)
+			or (status_ui.modal_panel != null and status_ui.modal_panel.visible)
+			or status_ui.has_open_floating_menu()
+		):
+			sim.key_input(KEY_ESCAPE, false)
+			get_viewport().set_input_as_handled()
+			return
 		if event.alt_pressed and key >= KEY_1 and key <= KEY_4:
 			_on_toolbar_action("item_quickbar:%d" % (key - KEY_1))
 			get_viewport().set_input_as_handled()
 			return
 		if key == KEY_ESCAPE:
+			if dev_sandbox_ui != null and dev_sandbox_ui.visible:
+				dev_sandbox_ui.visible = false
+				get_viewport().set_input_as_handled()
+				return
+			if architect_palette_ui != null and architect_palette_ui.visible:
+				architect_palette_ui.close_panel()
+				get_viewport().set_input_as_handled()
+				return
+			if bulletin_board_ui != null and bulletin_board_ui.visible:
+				bulletin_board_ui.close_panel()
+				get_viewport().set_input_as_handled()
+				return
+			if poi_finder_ui != null and poi_finder_ui.visible:
+				poi_finder_ui.close_panel()
+				get_viewport().set_input_as_handled()
+				return
 			if cultivation_studio_ui != null and cultivation_studio_ui.scene_panel != null and cultivation_studio_ui.scene_panel.visible:
 				cultivation_studio_ui.dismiss_scene_popup()
 				get_viewport().set_input_as_handled()
@@ -1424,6 +2401,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			if studio_hub_ui != null and studio_hub_ui.visible:
 				studio_hub_ui.close_panel()
+				get_viewport().set_input_as_handled()
+				return
+			if crime_justice_ui != null and crime_justice_ui.visible:
+				crime_justice_ui.close_panel()
+				get_viewport().set_input_as_handled()
+				return
+			if companion_studio_ui != null and companion_studio_ui.visible:
+				companion_studio_ui.close_panel()
 				get_viewport().set_input_as_handled()
 				return
 			if crafting_studio_ui != null and crafting_studio_ui.visible:
@@ -1441,7 +2426,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
-			if key == KEY_I and inventory_bar_ui != null and not status_ui.has_open_floating_menu():
+			var fowner_hot := get_viewport().gui_get_focus_owner()
+			if fowner_hot is LineEdit or fowner_hot is TextEdit:
+				return
+			if key == KEY_BACKSPACE and poi_finder_ui != null:
+				poi_finder_ui.toggle_open()
+				_refresh()
+				get_viewport().set_input_as_handled()
+				return
+			if key == KEY_I and not event.shift_pressed and inventory_bar_ui != null and not status_ui.has_open_floating_menu():
 				inventory_bar_ui.toggle_open()
 				_refresh()
 				get_viewport().set_input_as_handled()
@@ -1459,47 +2452,81 @@ func _unhandled_input(event: InputEvent) -> void:
 			if studio_hub_ui != null and not status_ui.has_open_floating_menu():
 				var vi_on := bool(settings_ui.settings.get("vi_keys", false))
 				if key == KEY_J and (event.shift_pressed or not vi_on):
-					studio_hub_ui.open_hub("quests", "active")
+					if bulletin_board_ui != null:
+						bulletin_board_ui.toggle_open()
+					else:
+						studio_hub_ui.open_hub("quests", "active")
 					get_viewport().set_input_as_handled()
 					return
-				if key == KEY_F6:
-					studio_hub_ui.open_hub("sect", "hall")
+				if key == KEY_F6 and world_sect_studios_ui != null:
+					world_sect_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+					world_sect_studios_ui.toggle_tab("sect")
 					get_viewport().set_input_as_handled()
 					return
-				if key == KEY_L and event.shift_pressed:
-					studio_hub_ui.open_hub("jianghu", "tianji")
+				if key == KEY_F9 and architect_palette_ui != null:
+					architect_palette_ui.toggle_open()
+					_refresh()
 					get_viewport().set_input_as_handled()
 					return
-				if key == KEY_F8:
-					studio_hub_ui.open_hub("jianghu", "nemeses")
+				if (key == KEY_F4 or (key == KEY_C and event.shift_pressed)) and companion_studio_ui != null:
+					if companion_studio_ui.visible:
+						companion_studio_ui.close_panel()
+					else:
+						companion_studio_ui.open_panel(0)
 					get_viewport().set_input_as_handled()
 					return
-				if key == KEY_W and event.shift_pressed:
-					studio_hub_ui.open_hub("sect", "wars")
+				if key == KEY_L and (event.shift_pressed or not vi_on) and jianghu_studios_ui != null:
+					jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+					jianghu_studios_ui.toggle_tab("tianji")
 					get_viewport().set_input_as_handled()
 					return
-				if key == KEY_I and event.shift_pressed:
-					studio_hub_ui.open_hub("world", "empire")
+				if key == KEY_F8 and jianghu_studios_ui != null:
+					jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+					jianghu_studios_ui.toggle_tab("nemeses")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_W and event.shift_pressed and world_sect_studios_ui != null:
+					world_sect_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+					world_sect_studios_ui.toggle_tab("wars")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_I and event.shift_pressed and world_sect_studios_ui != null:
+					world_sect_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+					world_sect_studios_ui.toggle_tab("empire")
 					get_viewport().set_input_as_handled()
 					return
 				if key == KEY_F7:
 					studio_hub_ui.open_hub("world", "chronicles")
 					get_viewport().set_input_as_handled()
 					return
-				if key == KEY_E and event.shift_pressed:
-					studio_hub_ui.open_hub("world", "ecology")
+				if key == KEY_E and event.shift_pressed and world_sect_studios_ui != null:
+					world_sect_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+					world_sect_studios_ui.toggle_tab("ecology")
 					get_viewport().set_input_as_handled()
 					return
-				if key == KEY_U and event.shift_pressed:
-					studio_hub_ui.open_hub("world", "heaven")
+				if key == KEY_U and heaven_court_diyu_ui != null:
+					heaven_court_diyu_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+					heaven_court_diyu_ui.toggle_tab("court" if event.shift_pressed else "planes")
 					get_viewport().set_input_as_handled()
 					return
-				if key == KEY_N and event.shift_pressed:
-					studio_hub_ui.open_hub("jianghu", "natal")
+				if key == KEY_BRACKETRIGHT and heaven_court_diyu_ui != null:
+					heaven_court_diyu_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+					heaven_court_diyu_ui.toggle_tab("diyu")
 					get_viewport().set_input_as_handled()
 					return
-				if key == KEY_P and event.shift_pressed:
-					studio_hub_ui.open_hub("jianghu", "physician")
+				if key == KEY_N and (event.shift_pressed or (not vi_on and sim.is_normal_input_mode())) and jianghu_studios_ui != null:
+					jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+					jianghu_studios_ui.toggle_tab("natal")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_P and event.shift_pressed and jianghu_studios_ui != null:
+					jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+					jianghu_studios_ui.toggle_tab("physician")
+					get_viewport().set_input_as_handled()
+					return
+				if key == KEY_T and not event.shift_pressed and sim.is_normal_input_mode() and jianghu_studios_ui != null:
+					jianghu_studios_ui.is_touch_mode = settings_ui.is_touch_hud_active()
+					jianghu_studios_ui.toggle_tab("clan")
 					get_viewport().set_input_as_handled()
 					return
 			if key == KEY_B and event.shift_pressed and cultivation_studio_ui != null and not status_ui.has_open_floating_menu():
@@ -1519,6 +2546,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		elif key == KEY_EQUAL or key == KEY_KP_ADD:
 			map_renderer.step_zoom(1)
+			return
+		if _has_blocking_godot_modal():
+			get_viewport().set_input_as_handled()
 			return
 		if _is_dir_keycode(key):
 			held_dir_key = key

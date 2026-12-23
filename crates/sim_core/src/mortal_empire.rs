@@ -180,7 +180,30 @@ pub enum ImperialAction {
     SuppressRebellion,
     UsurpDragonThrone,
     ClearCapitalGate { inner_palace: bool, choice: CapitalGateChoice },
+    /// Phase 7 (`E7`): Interactive 3-question *Jinshi* Imperial Examination.
+    StartJinshiExam,
+    AnswerJinshiQuestion(u8),
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JinshiExamSession {
+    pub question_indices: [u8; 3],
+    pub current_step: u8,
+    pub correct_answers: u8,
+}
+
+/// 9 authentic Imperial *Jinshi* exam questions `(prompt, [choice0, choice1, choice2], correct_idx)`.
+pub const JINSHI_QUESTIONS: [(&str, [&str; 3], u8); 9] = [
+    ("In times of river flood and grain hoarding, what is the First Edict of a worthy Magistrate?", ["Seize merchant children as hostages", "Open state granaries & tax-audit hoarders", "Burn the flood-dike petitions"], 1),
+    ("Which virtue anchors the Six Ministries according to the Great Qian Rites?", ["Unbending Righteousness & Frugality", "Secret Poison Craft", "Endless Conscription"], 0),
+    ("When a rogue cultivator ignores mortal law inside a prefecture, who bears first duty?", ["Close the city gates and flee", "Censorate & Dragon-Guard Seal Array", "Sell the county deed"], 1),
+    ("To preserve the Imperial Dragon Vein (*Longqi*), a Chancellor must curb which corruption?", ["Harvest festivals", "Eunuch cliques selling border posts", "County road paving"], 1),
+    ("What balances the Five Elements in the Jade Luan Hall's annual solstice rite?", ["Mutual generation of Wood-Fire-Earth-Metal-Water", "Slaughtering 100 spirit cranes", "Melting copper cash for swords"], 0),
+    ("A frontier garrison begs for relief grain while winter approaches. How do you route it?", ["Via armored courier barges along post canals", "Wait until spring snowmelt", "Force villagers to forge iron bows"], 0),
+    ("Which scholar's maxim governs fair civil trials in the Seven-Grade Yamen?", ["Judge by silver weight", "Weigh evidence, testimony, and circumstance", "Whip both accuser and accused"], 1),
+    ("If two rival sects feud across a mortal town, what restores Imperial Mandate?", ["Offer the town as spoils", "Enforce a 30-day truce edict & station wardens", "Ally with the bandit fortress"], 1),
+    ("Why does the Golden Palace test classics alongside statecraft (*Ce-Lun*)?", ["To memorize dead ink", "To fuse moral clarity with practical governance", "To stall ambitious generals"], 1),
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImperialPrince {
@@ -213,6 +236,12 @@ pub struct MortalEmpireState {
     pub city_gate_cleared: bool,
     #[serde(default)]
     pub palace_gate_cleared: bool,
+    #[serde(default)]
+    pub active_exam: Option<JinshiExamSession>,
+    #[serde(default)]
+    pub exams_passed: u32,
+    #[serde(default)]
+    pub last_exam_day: u32,
 }
 
 impl Default for MortalEmpireState {
@@ -258,6 +287,9 @@ impl Default for MortalEmpireState {
             ],
             city_gate_cleared: false,
             palace_gate_cleared: false,
+            active_exam: None,
+            exams_passed: 0,
+            last_exam_day: 0,
         }
     }
 }
@@ -375,7 +407,7 @@ pub fn on_imperial_casualty(world: &mut World, killer: Entity, victim: Entity) {
     }
 }
 
-/// Deterministic daily dynastic drift — uses zero RNG to preserve existing simulation hashes.
+/// Deterministic daily dynastic drift, uses zero RNG to preserve existing simulation hashes.
 pub fn tick_dynasty_day(world: &mut World, day: u32) {
     let mut chronicle_note: Option<(u32, String)> = None;
     {
@@ -715,7 +747,7 @@ impl Simulation {
                     && !concealed
                     && (hd >= 60 || karma <= -60)
                 {
-                    return Err("Halt! The Warden's Dragon-Mirror flares crimson at your baleful karma — wear a mask/conceal your aura, prove high Court Rank, or slip a discreet bribe!".to_string());
+                    return Err("Halt! The Warden's Dragon-Mirror flares crimson at your baleful karma, wear a mask/conceal your aura, prove high Court Rank, or slip a discreet bribe!".to_string());
                 }
                 if inner_palace {
                     match choice {
@@ -723,7 +755,7 @@ impl Simulation {
                             let rep = self.world().resource::<Reputation>().get("mortal_imperial_court");
                             let fame = self.world().resource::<crate::tianji_scrolls::TianjiState>().street_fame;
                             if !is_protected && rep < 35 && fame < 60 {
-                                return Err("The Palace Warden bars your halberd: 'Inner Palace passage requires Imperial Court Rank, +35 Imperial Reputation, or +60 Jianghu Fame — or offer 60c Audience Tribute.'".to_string());
+                                return Err("The Palace Warden bars your halberd: 'Inner Palace passage requires Imperial Court Rank, +35 Imperial Reputation, or +60 Jianghu Fame, or offer 60c Audience Tribute.'".to_string());
                             }
                             self.world_mut().resource_mut::<MortalEmpireState>().palace_gate_cleared = true;
                             unlock_capital_gates(self.world_mut(), "Forbidden Palace Dragon Gate");
@@ -756,7 +788,7 @@ impl Simulation {
                             let sect_rank = self.world().resource::<crate::sect_politics::SectPoliticsState>().rank;
                             let orthodox_inner = sect_rank >= crate::sect::SectRank::InnerDisciple;
                             if !is_protected && rep < 10 && fame < 20 && !orthodox_inner {
-                                return Err("The Gate Warden shakes his head: 'Free passage requires Imperial Court Rank, +10 Imperial Reputation, +20 Jianghu Fame, or an Inner Sect Token — otherwise pay the 15c entry toll.'".to_string());
+                                return Err("The Gate Warden shakes his head: 'Free passage requires Imperial Court Rank, +10 Imperial Reputation, +20 Jianghu Fame, or an Inner Sect Token, otherwise pay the 15c entry toll.'".to_string());
                             }
                             self.world_mut().resource_mut::<MortalEmpireState>().city_gate_cleared = true;
                             unlock_capital_gates(self.world_mut(), "Vermilion Imperial City Gate");
@@ -781,6 +813,99 @@ impl Simulation {
                             "You discreetly palm 40c into the Warden's sleeve; he coughs, turns off the Dragon-Mirror, and waves you through the Vermilion Gates.".to_string()
                         }
                     }
+                }
+            }
+            ImperialAction::StartJinshiExam => {
+                let day_u32 = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY) as u32 + 1;
+                let (last_day, civil) = {
+                    let emp = self.world().resource::<MortalEmpireState>();
+                    (emp.last_exam_day, emp.civil_rank)
+                };
+                if last_day > 0 && day_u32 < last_day + 15 {
+                    return Err(format!("Imperial Examinations convene every 15 days ({} day(s) remaining).", (last_day + 15) - day_u32));
+                }
+                if civil >= CivilRank::ProvincialJuren {
+                    let at_hall = self.world_state().sites.get(self.world_state().current_site as usize).is_some_and(|s| {
+                        matches!(s.kind, SiteKind::MarketTown | SiteKind::Sect | SiteKind::ImperialCapital)
+                    });
+                    if !at_hall {
+                        return Err("Provincial and Palace Jinshi exams must be taken at a Market Town, Sect, or the Imperial Capital.".to_string());
+                    }
+                }
+                let day = day_u32.saturating_sub(1) as usize;
+                let base = (day + self.world().resource::<MortalEmpireState>().exams_passed as usize * 3) % JINSHI_QUESTIONS.len();
+                let q0 = base as u8;
+                let q1 = ((base + 3) % JINSHI_QUESTIONS.len()) as u8;
+                let q2 = ((base + 6) % JINSHI_QUESTIONS.len()) as u8;
+                let first_q = JINSHI_QUESTIONS[q0 as usize].0;
+                self.world_mut().resource_mut::<MortalEmpireState>().active_exam = Some(JinshiExamSession {
+                    question_indices: [q0, q1, q2],
+                    current_step: 0,
+                    correct_answers: 0,
+                });
+                format!("Imperial Jinshi Examination convened. Question 1/3: {first_q}")
+            }
+            ImperialAction::AnswerJinshiQuestion(choice_idx) => {
+                let wit = self
+                    .world()
+                    .get::<crate::persona_stats::PersonaStats>(player)
+                    .map_or(50, |s| s.wit);
+                let (finished, correct_total, was_right, q_prompt) = {
+                    let mut emp = self.world_mut().resource_mut::<MortalEmpireState>();
+                    let Some(mut sess) = emp.active_exam.take() else {
+                        return Err("No active Jinshi Imperial Exam session.".to_string());
+                    };
+                    let step = (sess.current_step as usize).min(2);
+                    let qi = sess.question_indices[step] as usize;
+                    let (prompt, _, ans) = JINSHI_QUESTIONS[qi % JINSHI_QUESTIONS.len()];
+                    let right = choice_idx == ans;
+                    if right {
+                        sess.correct_answers += 1;
+                    }
+                    sess.current_step += 1;
+                    if sess.current_step >= 3 {
+                        (true, sess.correct_answers, right, prompt)
+                    } else {
+                        let c = sess.correct_answers;
+                        emp.active_exam = Some(sess);
+                        (false, c, right, prompt)
+                    }
+                };
+                if !finished {
+                    let _ = q_prompt;
+                    return Ok(if was_right {
+                        format!("Examiner nods approvingly! ({correct_total} correct so far, next scroll unrolled.)")
+                    } else {
+                        format!("Examiner frowns over your ink brush. ({correct_total} correct so far, next scroll unrolled.)")
+                    });
+                }
+                let cur_day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY) as u32 + 1;
+                self.world_mut().resource_mut::<MortalEmpireState>().last_exam_day = cur_day;
+                let passed = correct_total >= 3 || (correct_total >= 2 && wit >= 75);
+                if passed {
+                    let promoted = {
+                        let mut emp = self.world_mut().resource_mut::<MortalEmpireState>();
+                        emp.exams_passed += 1;
+                        emp.imperial_merit += 22;
+                        let target_rank = emp.civil_rank.next().unwrap_or(CivilRank::GrandChancellor);
+                        let new_rank = if emp.civil_rank < CivilRank::PalaceJinshi && correct_total >= 3 {
+                            CivilRank::PalaceJinshi
+                        } else {
+                            target_rank
+                        };
+                        emp.civil_rank = new_rank;
+                        emp.push_edict(format!("{player_name} aced the Jinshi Palace Exam ({correct_total}/3) -> {}!", new_rank.label()));
+                        new_rank
+                    };
+                    if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                        w.copper += 45;
+                    }
+                    self.world_mut().resource_mut::<Reputation>().add("mortal_imperial_court", 12);
+                    let grace = if correct_total == 2 { " (Wit >= 75 essay grace!)" } else { "" };
+                    format!("JINSHI PASSED ({correct_total}/3){grace}! Elevated to {} (+22 Imperial Merit, +45c stipend, +12 Rep)!", promoted.label())
+                } else {
+                    self.world_mut().resource_mut::<MortalEmpireState>().imperial_merit += 6;
+                    format!("Exam concluded ({correct_total}/3, need 3/3, or 2/3 with Wit >= 75). Awarded +6 Imperial Merit for participation.")
                 }
             }
         };

@@ -600,7 +600,7 @@ impl Simulation {
                 return Err("Today's auction has already concluded.".to_string());
             }
             if session.high_bidder == Some(BidderId::Player) {
-                return Err("You already hold the highest bid — Pass to close or let rivals act.".to_string());
+                return Err("You already hold the highest bid, Pass to close or let rivals act.".to_string());
             }
             let lot = &session.lots[session.active_lot];
             let (min_raise, jump_bid) = compute_lot_bids(session.high_bid, session.high_bidder.is_some(), lot.reserve_copper);
@@ -630,7 +630,7 @@ impl Simulation {
             msg.push(' ');
             msg.push_str(&rival_line);
         } else {
-            msg.push_str(" The hall falls quiet — Pass to claim the hammer.");
+            msg.push_str(" The hall falls quiet, Pass to claim the hammer.");
         }
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
@@ -883,7 +883,7 @@ impl Simulation {
                     }
                     outcome_note = format!("No bidder met your reserve; {} is returned to you.", lot.title);
                 } else {
-                    outcome_note = format!("{} goes unsold — reserve unmet.", lot.title);
+                    outcome_note = format!("{} goes unsold, reserve unmet.", lot.title);
                 }
             }
         }
@@ -955,7 +955,7 @@ impl Simulation {
         let has_organ = self.world().get::<ItemInstance>(item).is_some_and(|i| i.organ.is_some());
         let base_val = item_base_value(self.world(), item);
         if base_val.unwrap_or(0) == 0 && !has_organ {
-            return Err("The broker turns up his nose — that item has no auction value.".to_string());
+            return Err("The broker turns up his nose, that item has no auction value.".to_string());
         }
         let reserve = ((base_val.unwrap_or(120) * 80) / 100).max(10);
         let title = display_name(self.world(), item);
@@ -1200,7 +1200,7 @@ impl Simulation {
         self.push_replay(ReplayCommand::AuctionStalkWinner(won_idx));
         self.refresh_vision();
         let msg = format!(
-            "You trail {} away from the market lanterns (-10 karma) — they clutch their {lot_label} and draw steel!",
+            "You trail {} away from the market lanterns (-10 karma), they clutch their {lot_label} and draw steel!",
             record.winner_name
         );
         push_log(self.world_mut(), msg.clone());

@@ -170,7 +170,7 @@ fn resolve_ring_takeover_contest(world: &mut World, host: Entity, ring_e: Entity
         push_log(
             world,
             format!(
-                "At 100% erosion, {} lunges for your Soul Sea — your will crushes and refines the remnant soul (+45 soul exp)!",
+                "At 100% erosion, {} lunges for your Soul Sea, your will crushes and refines the remnant soul (+45 soul exp)!",
                 data.mentor_name
             ),
         );

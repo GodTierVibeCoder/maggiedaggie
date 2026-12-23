@@ -340,7 +340,7 @@ fn detect_stolen_qi(world: &mut World) {
             )
         } else {
             format!(
-                "{}'s eyes flash cold — they sense {}'s stolen qi inside {}!",
+                "{}'s eyes flash cold, they sense {}'s stolen qi inside {}!",
                 capitalize(&det.obs_name),
                 det.donor_name,
                 det.bearer_name
@@ -782,10 +782,10 @@ impl Simulation {
             crate::persona_stats::adjust_sanity(self.world_mut(), player, -4, "carving warm organs");
         }
 
-        let drop_note = if can_carry { "" } else { " (pack full — dropped at your feet)" };
+        let drop_note = if can_carry { "" } else { " (pack full, dropped at your feet)" };
         let msg = if fatal_live_rip {
             format!(
-                "You tear {donor_name}'s {} straight from their living dantian — they expire on the spot!{drop_note}",
+                "You tear {donor_name}'s {} straight from their living dantian, they expire on the spot!{drop_note}",
                 kind.label()
             )
         } else if is_captive {
@@ -1005,7 +1005,7 @@ impl Simulation {
         }
 
         let msg = format!(
-            "You slap a cinnabar funeral seal onto {donor_name}'s brow — the corpse lurches upright as your Corpse Puppet!{blood_brother_note}"
+            "You slap a cinnabar funeral seal onto {donor_name}'s brow, the corpse lurches upright as your Corpse Puppet!{blood_brother_note}"
         );
         self.push_replay(ReplayCommand::RefineCorpsePuppet { target: corpse_sid });
         push_log(self.world_mut(), msg.clone());

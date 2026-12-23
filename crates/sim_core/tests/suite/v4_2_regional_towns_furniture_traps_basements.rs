@@ -230,8 +230,16 @@ fn town_sandbox_ticket_vs_witnessed_and_unwitnessed_theft() {
     .unwrap();
     let vault_sid = sim.world().get::<StableId>(vault).unwrap().0;
     let steal_msg = sim.furniture_action(vault_sid, FurnitureAction::StealOrSmash).unwrap();
-    assert!(steal_msg.contains("Guards spot you"), "{steal_msg}");
-    assert!(sim.world().get::<HostileAi>(witness).is_some(), "witnessed furniture theft must aggro faction NPC");
+    assert!(steal_msg.contains("STOP, THIEF!"), "{steal_msg}");
+    assert!(
+        sim.world().get_entity(vault).is_ok(),
+        "witnessed furniture theft must leave furniture in place"
+    );
+    assert_eq!(
+        sim_core::crime_justice::active_alert_level(sim.world()),
+        sim_core::crime_justice::AlertLevel::GongAlarm,
+        "witnessed furniture theft must raise town GongAlarm"
+    );
 
     // Unwitnessed stealth theft (faction owned, no nearby witness) grants BreathStealth XP and stays unseen.
     sim.world_mut().entity_mut(witness).insert(GridPos::new(14, 1));

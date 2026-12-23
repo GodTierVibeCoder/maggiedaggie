@@ -1,88 +1,64 @@
-# Xianlu
+# Xianlu (仙路)
 
-*(working title)* A systemic 2D top-down pixel-art cultivation roguelike in Rust, set in a strange
-original Chinese-inspired world. Temper your body, condense qi, survive qi deviations, make sworn
-siblings and blood enemies, fall in love, raise heirs, found a sect. Inspired by *Caves of Qud*,
-*Dwarf Fortress*, *Elin* and wuxia/xianxia fiction. See the [design spec](docs/DESIGN_SPEC.md).
+A systemic 2D top-down pixel-art cultivation & martial-world roguelike in Rust + Godot 4.8, set in an original Chinese-inspired world. Temper your body, condense qi, survive qi deviations, earn sworn siblings and blood enemies, raise heirs, run playable sect entrance trials, found a sect, and ascend through the Immortal Realm. Inspired by *Caves of Qud*, *Dwarf Fortress*, *Elin*, *Crusader Kings*, and wuxia/xianxia fiction.
 
-## Layout
+- **Latest Release:** **`v0.5.30`** (Windows `x86_64`, Linux / Steam Deck `x86_64`, macOS Universal `.app`, Android `arm64`/`x86_64` `.apk`)
+- **Play / Download:** https://nubyll.itch.io/xianlu
+- **Community Discord:** https://discord.gg/2wW9WBNRtT
+- **Documentation Hub:** [docs/README.md](docs/README.md)
+
+---
+
+## Workspace Layout
 
 | Path | What lives there |
-| --- | --- |
-| `crates/sim_core` | Headless, deterministic simulation (`bevy_ecs` only). All game rules. |
-| `crates/client` | Bevy presentation layer: rendering, keyboard + mouse input, UI. |
-| `mods/core` | Base-game content as TOML, loaded with the same loader mods use. |
-| `docs/` | [Design spec](docs/DESIGN_SPEC.md) and [milestone roadmap](docs/ACTION_ITEMS.md). |
+| :--- | :--- |
+| `crates/sim_core` | Headless, deterministic simulation (`bevy_ecs = "0.20"`, `ChaCha8Rng`). Zero rendering/input/audio imports. |
+| `crates/frontend` | Engine-agnostic UI state, menus, input routing, studio JSON view-models, and biome-palette sprite indexing. |
+| `crates/godot_bridge` | GDExtension (`godot` crate) exposing `frontend` / `sim_core` to Godot 4.8 as the `XianluSim` class. |
+| `godot/xianlu` | Godot 4.8 front-end: 32-color biome palette shader, 10 split-pane studios, HUD, touch controls & SFX. |
+| `crates/sprite_tool` | Palette-indexed sprite & portrait preview generator. |
+| `mods/core` | Base-game content (`28` `.toml` files + `327` embedded pixel-art PNGs), loaded via the player modding pipeline. |
+| `docs/` | Organized guides, roadmap, active plan & architecture docs, see [docs/README.md](docs/README.md). |
 
-## Godot front-end (in progress)
+---
 
-The game is moving to a **Godot 4** front-end. The rules stay in Rust (`sim_core`); the
-`godot_bridge` crate is a GDExtension that exposes them to Godot as the `XianluSim` class.
+## Playing & Packaging
 
-```sh
+- **Download:** Grab the build for your platform from [itch.io](https://nubyll.itch.io/xianlu) or [GitHub Releases](https://github.com/GodTierVibeCoder/maggiedaggie/releases/tag/v0.5.30).
+  *(Note: `xianlu-macos-universal-*.zip` / `Xianlu.app` is for **macOS Desktop** only; iOS cannot run `.app` downloads directly from Files. Mobile play is on Android `.apk`.)*
+- **Local Windows release package:**
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -Itch -FileSuffix v0530
+  ```
+  Builds `godot_bridge.dll`, mirrors `dist\xianlu\`, compresses `dist\xianlu-win64-alpha-v0530.zip`, and refreshes the **Play Xianlu** shortcut. Cross-version saves live in `user://saves/` across all platforms.
+- **Controls & Launch Flags:** See [docs/PLAYING.md](docs/PLAYING.md).
+
+## Running from Source (Godot 4.8)
+
+```powershell
 cargo build -p godot_bridge          # builds target/debug/godot_bridge.dll
 ```
 
-Then open `godot/xianlu/project.godot` in Godot 4.8 and press Play (F5). The extension is
-registered in `godot/xianlu/xianlu.gdextension`; rebuild the crate after Rust changes (the
-editor hot-reloads it). Headless screenshot check:
-`Godot_console.exe --path godot/xianlu -- --seed=1234 --screenshot=target/godot_shot.png`.
+Then open `godot/xianlu/project.godot` in Godot 4.8 and press Play (`F5`). For headless verification:
 
-## Playing a test build
-
-- **Download:** every push to `main` publishes a Windows build as the rolling
-  [latest pre-release](https://github.com/GodTierVibeCoder/maggiedaggie/releases/tag/latest):
-  unzip `xianlu-windows.zip` and run `xianlu.exe`.
-- **Local:** `powershell -ExecutionPolicy Bypass -File scripts\package.ps1` builds a release into
-  `dist\xianlu` and refreshes the **Play Xianlu** shortcut in the project folder.
-  Saves in `dist\xianlu\saves` survive rebuilds.
-- The window title shows the build (commit + date). Controls: [docs/PLAYING.md](docs/PLAYING.md).
-
-## Running from source
-
-```sh
-cargo run -p client                      # random seed
-cargo run -p client -- --seed 1234       # reproducible world
-cargo run -p client -- --biome fallen_immortal_ruins
+```powershell
+.\dist\xianlu\xianlu_console.exe --headless --quit-after 25
 ```
 
-Controls: move with WASD + Q/E/Z/C, arrows, vi-keys (hjklyubn) or numpad; wait with `.` / Space;
-`g` pick up, `i` inventory, `f` character profile, `m` meditate, `v` cultivation menu, `1`-`9`
-techniques, `>` / `<` stairs, `o` auto-explore, `p` auto-collect rules;
-`x` enters look mode (`x` inspect, `t` travel, Enter opens the action menu); right-click any tile for
-its context menu; F2 save, F3 load, Esc system menu, F5 new world.
+## Testing & Linting
 
-Options: `--seed <n>`, `--biome <id>`, `--load` (start from the quicksave), `--permadeath` (the save
-is deleted when you die), `--profile` (open the profile screen), `--screenshot <png>` (render, save a
-screenshot, exit).
-
-## Testing
-
-```sh
+```powershell
 cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-All simulation tests use fixed seeds, so runs are bit-for-bit reproducible.
+All simulation tests use fixed `ChaCha8Rng` seeds for 100% deterministic reproduction (`335` integration + `50` unit tests passing in `v0.5.30`).
 
-## Modding
+## Modding & Sprites
 
-Drop a folder into `mods/` containing any number of `.toml` files. Each file may define
-`[[item]]`, `[[creature]]`, `[[mutation]]`, `[[material]]`, `[[biome]]`, `[[body_plan]]`,
-`[[name_pool]]` and `[[palette]]` tables (see `mods/core` for every field). `core` loads first,
-other mods alphabetically; reusing an `id` overrides it. Load errors list the file and the
-problem, and all problems are reported at once.
+Drop a folder into `mods/` (Desktop) or `Android/data/com.nubyll.xianlu/files/mods` / **Settings -> Mods & Saves -> Import `.toml`** (Android). Every pixel in `mods/<mod>/sprites/*.png` (`48x48` standard, `96x96` `2x2` apex bosses, transparent corners for overworld landmarks) snaps to the active biome's 32-color palette automatically. See [docs/MODDING.md](docs/MODDING.md).
 
-### Sprites
+## License
 
-Put PNGs in `mods/<mod>/sprites/`. A sprite's key is its file name (`lantern_moth.png` is used by
-the creature `lantern_moth`; terrain uses `<biome>_floor`, `<biome>_wall`, `stairs_down`). Any
-colors work: every pixel is snapped to the nearest slot of the `reference` palette and drawn with
-the active biome's color for that slot, so sprites recolor per biome and never break the 32-color
-rule. Missing sprites fall back to glyphs.
-
-The base art is authored as text grids in `art/sprites/*.txt` (one character per pixel: `.` is
-transparent, `0`-`9`/`a`-`v` are palette slots 0-31). Rebuild the PNGs and preview sheets with:
-
-```sh
-cargo run -p sprite_tool
-```
+MIT License - see [LICENSE](LICENSE).

@@ -30,6 +30,7 @@ fn log_text(sim: &Simulation) -> String {
 }
 
 #[test]
+#[ignore = "95s full-settlement soak audit; run in CI via --include-ignored"]
 fn playtest_exploration_settlement_doors_and_feng_shui() {
     let reg = content();
 

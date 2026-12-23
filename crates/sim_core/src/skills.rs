@@ -991,7 +991,7 @@ pub fn record_unique_combat_witness(world: &mut World, observer: Entity, _user: 
         if world.get::<DirectPlayerControl>(observer).is_some() {
             push_log(
                 world,
-                format!("Your Divine Sense dissects {sname} after {count} bouts — you awaken it (Lv 1)!"),
+                format!("Your Divine Sense dissects {sname} after {count} bouts, you awaken it (Lv 1)!"),
             );
         }
     } else if count == 1 && world.get::<DirectPlayerControl>(observer).is_some() {
@@ -1241,53 +1241,17 @@ impl crate::sim::Simulation {
     }
 
     pub(crate) fn pickpocket_npc_inner(&mut self, target: Entity, record: bool) -> Result<String, String> {
-        let player = self.player().ok_or("No active protagonist.")?;
-        if self.world().get::<Dead>(target).is_some() {
-            return Err("The dead carry nothing worth lifting in secret.".to_string());
-        }
-        let ppos = self.player_pos().ok_or("Nowhere to stand.")?;
-        let npos = self.world().get::<GridPos>(target).copied().ok_or("Target is not here.")?;
-        if ppos.chebyshev(npos) > 1 {
-            return Err("Brush directly beside them to pick their sleeve pocket.".to_string());
-        }
         let t_sid = self.world().get::<StableId>(target).map_or(0, |s| s.0);
-        let t_name = label(self.world(), target).0;
-        let t_fac = self.world().get::<Faction>(target).map(|f| f.0.clone()).unwrap_or_default();
-        let pp_lv = skill_level(self.world(), player, SkillId::Pickpocketing) as i32;
-        let st_lv = skill_level(self.world(), player, SkillId::BreathStealth) as i32;
-        let wit = self.world().get::<crate::persona_stats::PersonaStats>(player).map_or(50, |p| p.wit as i32);
-        let t_realm = self
-            .world()
-            .get::<Cultivation>(target)
-            .and_then(|c| self.content().realms.get(&c.realm))
-            .map_or(0, |r| r.order as i32);
-        let t_vig = skill_level(self.world(), target, SkillId::DivineVigilance) as i32;
-        let roll = self.world_mut().resource_mut::<SimRng>().range_inclusive(1, 20);
-        let score = roll + pp_lv * 3 + st_lv * 2 + wit / 4;
-        let dc = 14 + t_realm * 4 + t_vig * 3;
-        let msg = if score >= dc {
-            let loot_copper = (10 + t_realm * 12 + self.world_mut().resource_mut::<SimRng>().range_inclusive(0, 28)) as u64;
-            if let Some(mut pw) = self.world_mut().get_mut::<Wallet>(player) {
-                pw.receive_copper_value(loot_copper);
-            }
-            practice(self.world_mut(), player, SkillId::Pickpocketing, 4);
-            practice(self.world_mut(), player, SkillId::BreathStealth, 2);
-            crate::cultivation::add_heart_demon(self.world_mut(), player, 2, -2);
-            format!("Two fingers slip cleanly through {t_name}'s sleeve — +{loot_copper}c lifted unseen! ({score} vs DC {dc})")
-        } else {
-            practice(self.world_mut(), player, SkillId::Pickpocketing, 1);
-            crate::cultivation::add_heart_demon(self.world_mut(), player, 5, -6);
-            if !t_fac.is_empty() {
-                crate::social::add_reputation(self.world_mut(), &t_fac, -12);
-            }
-            self.world_mut().entity_mut(target).remove::<NeutralAi>().insert(HostileAi);
-            format!("CAUGHT! {t_name} clamps onto your wrist and cries 'Thief!' ({score} vs DC {dc}, -12 rep)")
-        };
-        if record {
-            self.push_replay(crate::save::ReplayCommand::PickpocketNpc(t_sid));
+        if t_sid == 0 {
+            return Err("Target is not here.".to_string());
         }
-        push_log(self.world_mut(), msg.clone());
-        Ok(msg)
+        self.ensure_pockets_seeded_pub(t_sid);
+        let item_sid = self
+            .pocket_casing_view(t_sid)
+            .ok()
+            .and_then(|v| v.entries.first().map(|e| e.item_sid))
+            .unwrap_or(0);
+        self.pickpocket_target_inner(t_sid, item_sid, record)
     }
 }
 

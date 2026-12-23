@@ -11,6 +11,18 @@ use crate::systems::{GameTime, TICKS_PER_DAY, push_log};
 use crate::world_sim::WorldState;
 use bevy_ecs::prelude::{Resource, World};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Active combat acupoint debuffs and latent needle flaws on a living entity.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TargetAcupointState {
+    pub mute_turns: u8,
+    pub root_turns: u8,
+    pub weaken_turns: u8,
+    pub rupture_turns: u8,
+    pub latent_flaw: bool,
+    pub treated_day: u32,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -68,6 +80,13 @@ pub enum MartialMedicineAction {
     CastBloodlineSecretArt,
     TemperAndBreedBloodline,
     EntombInSpiritIce(u32),
+    StrikeAcupointTarget { target_sid: u64, kind: AcupointKind },
+    SilverNeedleTarget { target_sid: u64 },
+    ImplantThreeCorpseTarget { target_sid: u64 },
+    GrantThreeCorpseAntidote(usize),
+    /// Phase 7.5: Covert sabotage needle flaw & material-fed bloodline tempering.
+    PlantCovertNeedleFlaw { target_sid: u64 },
+    StudioTemperBloodline(u64),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Resource, Serialize, Deserialize)]
@@ -85,6 +104,12 @@ pub struct MartialMedicineState {
     pub dual_physique_bred: bool,
     pub five_decays_stage: u8,
     pub entombed_years_total: u32,
+    #[serde(default)]
+    pub last_hibernation_report: Option<String>,
+    #[serde(default)]
+    pub crisis_wakeup_alert: Option<String>,
+    #[serde(default)]
+    pub target_states: BTreeMap<u64, TargetAcupointState>,
 }
 
 impl Default for MartialMedicineState {
@@ -102,6 +127,9 @@ impl Default for MartialMedicineState {
             dual_physique_bred: false,
             five_decays_stage: 0,
             entombed_years_total: 0,
+            last_hibernation_report: None,
+            crisis_wakeup_alert: None,
+            target_states: BTreeMap::new(),
         }
     }
 }
@@ -213,7 +241,8 @@ impl Simulation {
                         days_remaining: 30,
                         obedient: true,
                     });
-                format!("Forced Three-Corpse Brain Pill upon [{victim_name}] — 30-day antidote leash locked!")
+                crate::titles_epithets::award_player_epithet(self.world_mut(), "three_corpse_poisoner");
+                format!("Forced Three-Corpse Brain Pill upon [{victim_name}], 30-day antidote leash locked!")
             }
             MartialMedicineAction::PhysicianAcupuncture(plant_flaw) => {
                 if plant_flaw {
@@ -236,6 +265,7 @@ impl Simulation {
                     if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
                         w.copper += 15;
                     }
+                    crate::titles_epithets::award_player_epithet(self.world_mut(), "silver_needle_bodhisattva");
                     format!("Diagnosed & extracted elder's lurking Gu-curse via Silver-Needle Acupuncture (#{cured}: +10 rep, +15c)!")
                 }
             }
@@ -270,7 +300,7 @@ impl Simulation {
                 if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
                     q.current -= qcost;
                 }
-                format!("Burned {purity}% [{clan}] Bloodline Essence — unleashed Bloodline-Locked Ancestral Secret Art!")
+                format!("Burned {purity}% [{clan}] Bloodline Essence, unleashed Bloodline-Locked Ancestral Secret Art!")
             }
             MartialMedicineAction::TemperAndBreedBloodline => {
                 let (pur, atavism, dual) = {
@@ -300,14 +330,83 @@ impl Simulation {
                 )
             }
             MartialMedicineAction::EntombInSpiritIce(years) => {
-                let yrs = years.clamp(1, 200);
+                let target_yrs = years.clamp(1, 200);
+                let mut elapsed = 0u32;
+                let mut crisis_reason: Option<String> = None;
+                let enrolled_fac = self
+                    .world()
+                    .get_resource::<crate::sect_politics::SectPoliticsState>()
+                    .and_then(|sp| sp.enrolled_faction.clone());
+                let has_high_nemesis = self
+                    .world()
+                    .resource::<crate::nemesis::NemesisBoard>()
+                    .records
+                    .iter()
+                    .any(|r| r.is_active() && r.rank >= 3 && r.knows_player);
+                let has_active_siege = self
+                    .world()
+                    .get_resource::<crate::faction_wars::FactionDiplomacyState>()
+                    .is_some_and(|fd| {
+                        fd.active_siege.is_some()
+                            || fd.pacts.iter().any(|p| {
+                                p.kind == crate::faction_wars::TreatyKind::War
+                                    && enrolled_fac
+                                        .as_deref()
+                                        .is_some_and(|ef| p.faction_a == ef || p.faction_b == ef)
+                            })
+                    });
+                let has_heirs = self.world().resource::<ClanState>().generation >= 1
+                    && self
+                        .world()
+                        .resource::<crate::social::SocialGraph>()
+                        .relations
+                        .values()
+                        .any(|m| {
+                            m.values().any(|r| {
+                                r.bonds.contains(&crate::social::Bond::Child)
+                                    || r.bonds.contains(&crate::social::Bond::Spouse)
+                            })
+                        });
+
+                while elapsed < target_yrs {
+                    elapsed += 1;
+                    // E6 Crisis Wakeup checks during long Spirit-Ice hibernation.
+                    if has_active_siege && elapsed >= 2 {
+                        crisis_reason = Some(format!(
+                            "CRISIS WAKEUP (Year {elapsed}/{target_yrs}): Mountain-Gate Siege erupts against your sect!"
+                        ));
+                        break;
+                    }
+                    if has_high_nemesis && elapsed >= 6 {
+                        crisis_reason = Some(format!(
+                            "CRISIS WAKEUP (Year {elapsed}/{target_yrs}): A Warlord-tier Nemesis approaches your Spirit-Ice chamber!"
+                        ));
+                        break;
+                    }
+                    if has_heirs && target_yrs >= 20 && elapsed == 12 {
+                        crisis_reason = Some(format!(
+                            "CRISIS WAKEUP (Year {elapsed}/{target_yrs}): Your bloodline clan sends an urgent jade talisman, your heir faces peril!"
+                        ));
+                        break;
+                    }
+                }
+
                 let total_ice = {
                     let mut mm = self.world_mut().resource_mut::<MartialMedicineState>();
-                    mm.entombed_years_total += yrs;
+                    mm.entombed_years_total += elapsed;
                     mm.five_decays_stage = mm.five_decays_stage.min(1);
+                    mm.crisis_wakeup_alert = crisis_reason.clone();
+                    let report = if let Some(cr) = &crisis_reason {
+                        format!("{cr} (Total hibernated: {}yr)", mm.entombed_years_total)
+                    } else {
+                        format!(
+                            "Peaceful Spirit-Ice hibernation completed: {elapsed}yr elapsed (Total: {}yr; Five Decays halted).",
+                            mm.entombed_years_total
+                        )
+                    };
+                    mm.last_hibernation_report = Some(report);
                     mm.entombed_years_total
                 };
-                // Keep aging twilight frozen during Ancient Spirit-Ice self-entombment!
                 if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
                     h.current = h.max;
                 }
@@ -315,13 +414,322 @@ impl Simulation {
                     q.current = q.max;
                 }
                 let age_now = self.world().get::<Persona>(player).map_or(20, |p| p.age);
-                self.world_mut().resource_mut::<WorldState>().push_chronicle(
-                    day,
-                    "Spirit-Ice Tomb",
-                    format!("{player_name} sealed Five Decays inside Ancient Spirit-Ice for {yrs}yr (awakening at vital age {age_now})."),
-                );
+                if let Some(cr) = crisis_reason {
+                    self.world_mut()
+                        .resource_mut::<WorldState>()
+                        .push_chronicle(day, "Crisis Wakeup", format!("{player_name}: {cr}"));
+                    self.world_mut()
+                        .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+                        .push_toast(cr.clone(), "danger");
+                    format!("{cr} (Awakened early at vital age {age_now}, total frozen {total_ice}yr!)")
+                } else {
+                    self.world_mut().resource_mut::<WorldState>().push_chronicle(
+                        day,
+                        "Spirit-Ice Tomb",
+                        format!("{player_name} sealed Five Decays inside Ancient Spirit-Ice for {elapsed}yr (awakening at vital age {age_now})."),
+                    );
+                    format!(
+                        "Sealed yourself inside Ten-Thousand-Year Ancient Spirit-Ice for {elapsed} years (Total hibernated: {total_ice}yr; Five Decays halted)!"
+                    )
+                }
+            }
+            MartialMedicineAction::StrikeAcupointTarget { target_sid, kind } => {
+                let target_e = self
+                    .world()
+                    .iter_entities()
+                    .find(|e| {
+                        e.id() != player
+                            && e.get::<Health>().is_some()
+                            && e.get::<Dead>().is_none()
+                            && (if target_sid == 0 {
+                                e.get::<GridPos>().is_some_and(|gp| gp.chebyshev(ppos) <= 4)
+                            } else {
+                                e.get::<crate::components::StableId>().is_some_and(|s| s.0 == target_sid)
+                            })
+                    })
+                    .map(|e| e.id())
+                    .ok_or("Select a living target within 4 tiles for Dianxue.")?;
+                let tpos = self.world().get::<GridPos>(target_e).copied().ok_or("Target has no position.")?;
+                let tsid = self.world().get::<crate::components::StableId>(target_e).map_or(0, |s| s.0);
+                let tname = self.world().get::<DisplayName>(target_e).map_or_else(|| "foe".to_string(), |n| n.0.clone());
+                let dist = ppos.chebyshev(tpos);
+                if dist > 4 {
+                    return Err("Target is beyond Dianxue striking range (max 4 tiles with a flying needle).".to_string());
+                }
+                if self.world().get::<Qi>(player).is_none_or(|q| q.current < 2) {
+                    return Err("Need 2 Qi to channel a Dianxue strike.".to_string());
+                }
+                if dist >= 2 {
+                    let needle = self
+                        .world()
+                        .get::<crate::components::Inventory>(player)
+                        .and_then(|inv| {
+                            inv.items.iter().copied().find(|&e| {
+                                !crate::storage_stacking::item_locked(self.world(), e)
+                                    && self.world().get::<crate::components::ItemKind>(e).is_some_and(|k| k.0 == "flying_needle")
+                            })
+                        })
+                        .ok_or("Step adjacent (1 tile) for palm Dianxue or carry a flying needle for range 2 to 4.")?;
+                    if let Some(mut inv) = self.world_mut().get_mut::<crate::components::Inventory>(player) {
+                        inv.items.retain(|&x| x != needle);
+                    }
+                    self.world_mut().despawn(needle);
+                }
+                if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
+                    q.current -= 2;
+                }
+                let p_ord = self
+                    .world()
+                    .get::<Cultivation>(player)
+                    .and_then(|c| self.content().realms.get(&c.realm))
+                    .map_or(0, |r| r.order);
+                let t_ord = self
+                    .world()
+                    .get::<Cultivation>(target_e)
+                    .and_then(|c| self.content().realms.get(&c.realm))
+                    .map_or(0, |r| r.order);
+                let med_lv = crate::skills::skill_level(self.world(), player, crate::skills::SkillId::MeridianTempering);
+                if t_ord >= p_ord + 2 && med_lv < 25 {
+                    return Err(format!("{tname}'s protective Zhenqi repels your acupoint strike!"));
+                }
+                let detonated = {
+                    let mut mm = self.world_mut().resource_mut::<MartialMedicineState>();
+                    if !mm.sealed_acupoints.contains(&kind) {
+                        mm.sealed_acupoints.push(kind);
+                    }
+                    let st = mm.target_states.entry(tsid).or_default();
+                    let mut det = false;
+                    match kind {
+                        AcupointKind::MuteMeridian => st.mute_turns = 4,
+                        AcupointKind::RootLegs => st.root_turns = 3,
+                        AcupointKind::NumbWristDisarm => st.weaken_turns = 4,
+                        AcupointKind::DelayedInternalRupture => {
+                            if st.rupture_turns > 0 {
+                                st.rupture_turns = 0;
+                                mm.delayed_rupture_pending = false;
+                                mm.delayed_rupture_detonations += 1;
+                                det = true;
+                            } else {
+                                st.rupture_turns = 3;
+                                mm.delayed_rupture_pending = true;
+                            }
+                        }
+                    }
+                    det
+                };
+                crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::MeridianTempering, 6);
+                let dmg = if detonated { 14 + p_ord as i32 * 6 } else { 6 };
+                if let Some(mut hp) = self.world_mut().get_mut::<Health>(target_e) {
+                    hp.current = (hp.current - dmg).max(1);
+                }
+                if detonated {
+                    format!("Detonated Dantian rupture inside {tname} for {dmg} internal damage!")
+                } else {
+                    format!("Struck {} on {tname} ({dmg} internal shock).", kind.label())
+                }
+            }
+            MartialMedicineAction::SilverNeedleTarget { target_sid } => {
+                let has_roll = self.world().get::<crate::components::Inventory>(player).is_some_and(|inv| {
+                    inv.items.iter().any(|&e| self.world().get::<crate::components::ItemKind>(e).is_some_and(|k| k.0 == "silver_needle_roll"))
+                });
+                if !has_roll {
+                    return Err("Carry a silver needle roll (forge at an anvil or buy from a physician) before performing acupuncture.".to_string());
+                }
+                let target_e = if target_sid == 0 {
+                    player
+                } else {
+                    self.world()
+                        .iter_entities()
+                        .find(|e| e.get::<crate::components::StableId>().is_some_and(|s| s.0 == target_sid))
+                        .map(|e| e.id())
+                        .ok_or("Target patient is no longer nearby.")?
+                };
+                let tsid = self.world().get::<crate::components::StableId>(target_e).map_or(0, |s| s.0);
+                let tname = self.world().get::<DisplayName>(target_e).map_or_else(|| "patient".to_string(), |n| n.0.clone());
+                let injured = self.world().get::<Health>(target_e).is_some_and(|h| h.current < h.max);
+                let has_state = self.martial_medicine().target_states.get(&tsid).is_some_and(|s| {
+                    s.mute_turns > 0 || s.root_turns > 0 || s.weaken_turns > 0 || s.rupture_turns > 0 || s.latent_flaw
+                });
+                let already_today = self.martial_medicine().target_states.get(&tsid).is_some_and(|s| s.treated_day == day);
+                if (!injured && !has_state) || already_today {
+                    return Err(format!("{tname} has no untreated wound, toxin, or meridian blockage requiring needles."));
+                }
+                let cured = {
+                    let mut mm = self.world_mut().resource_mut::<MartialMedicineState>();
+                    mm.diagnoses_cured += 1;
+                    let st = mm.target_states.entry(tsid).or_default();
+                    st.mute_turns = 0;
+                    st.root_turns = 0;
+                    st.weaken_turns = 0;
+                    st.rupture_turns = 0;
+                    st.latent_flaw = false;
+                    st.treated_day = day;
+                    mm.diagnoses_cured
+                };
+                crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::MeridianTempering, 6);
+                if target_e == player {
+                    if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                        h.current = (h.current + 18).min(h.max);
+                    }
+                    crate::titles_epithets::award_player_epithet(self.world_mut(), "silver_needle_bodhisattva");
+                    format!("Self administered Silver Needle Acupuncture (+18 HP, cures #{cured}).")
+                } else {
+                    if let Some(mut h) = self.world_mut().get_mut::<Health>(target_e) {
+                        h.current = (h.current + 22).min(h.max);
+                    }
+                    if crate::social::has_memory(self.world(), target_e) {
+                        crate::social::remember(self.world_mut(), target_e, player, "cured my meridians with silver needles", 20, true);
+                    }
+                    if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                        w.copper += 15;
+                    }
+                    crate::titles_epithets::award_player_epithet(self.world_mut(), "silver_needle_bodhisattva");
+                    format!("Cured {tname} with Silver Needle Acupuncture (+20 opinion, +15c, cures #{cured}).")
+                }
+            }
+            MartialMedicineAction::ImplantThreeCorpseTarget { target_sid } => {
+                let pill = self
+                    .world()
+                    .get::<crate::components::Inventory>(player)
+                    .and_then(|inv| {
+                        inv.items.iter().copied().find(|&e| {
+                            !crate::storage_stacking::item_locked(self.world(), e)
+                                && self.world().get::<crate::components::ItemKind>(e).is_some_and(|k| k.0 == "three_corpse_brain_pill")
+                        })
+                    })
+                    .ok_or("Refine a three corpse brain pill in the cauldron first before implanting a leash.")?;
+                let target_e = if target_sid == 0 {
+                    self.world()
+                        .iter_entities()
+                        .find(|e| e.id() != player && e.get::<DisplayName>().is_some() && e.get::<Dead>().is_none() && e.get::<GridPos>().is_some_and(|gp| gp.chebyshev(ppos) <= 2))
+                        .map(|e| e.id())
+                        .ok_or("Stand within 2 tiles of a target.")?
+                } else {
+                    self.world()
+                        .iter_entities()
+                        .find(|e| e.get::<crate::components::StableId>().is_some_and(|s| s.0 == target_sid))
+                        .map(|e| e.id())
+                        .ok_or("Target is no longer present.")?
+                };
+                if self.world().get::<GridPos>(target_e).is_none_or(|gp| gp.chebyshev(ppos) > 2) {
+                    return Err("Step within 2 tiles of your victim to force down the Three Corpse pill.".to_string());
+                }
+                let caged = self.world().get::<crate::components::CagedCaptive>(target_e).is_some();
+                let weakened = self.world().get::<Health>(target_e).is_some_and(|h| h.current * 100 <= h.max.max(1) * 45);
+                if !caged && !weakened {
+                    return Err("Weaken the target below 45% HP or shackle them before implanting a Three Corpse pill.".to_string());
+                }
+                let victim_name = self.world().get::<DisplayName>(target_e).map_or_else(|| "Captive".to_string(), |n| n.0.clone());
+                if let Some(mut inv) = self.world_mut().get_mut::<crate::components::Inventory>(player) {
+                    inv.items.retain(|&x| x != pill);
+                }
+                self.world_mut().despawn(pill);
+                self.world_mut()
+                    .resource_mut::<MartialMedicineState>()
+                    .leashed_servants
+                    .push(ThreeCorpseLeash {
+                        victim_name: victim_name.clone(),
+                        days_remaining: 30,
+                        obedient: true,
+                    });
+                crate::titles_epithets::award_player_epithet(self.world_mut(), "three_corpse_poisoner");
+                format!("Forced a Three Corpse Brain Pill upon {victim_name}. 30 day antidote leash locked.")
+            }
+            MartialMedicineAction::GrantThreeCorpseAntidote(idx) => {
+                let herb = self
+                    .world()
+                    .get::<crate::components::Inventory>(player)
+                    .and_then(|inv| {
+                        inv.items.iter().copied().find(|&e| {
+                            !crate::storage_stacking::item_locked(self.world(), e)
+                                && self.world().get::<crate::components::ItemKind>(e).is_some_and(|k| {
+                                    matches!(k.0.as_str(), "wild_spirit_moss" | "lingzhi" | "qi_gathering_pill" | "meridian_mending_pill")
+                                })
+                        })
+                    })
+                    .ok_or("Need 1x herb or healing pill to mix a Three Corpse antidote dose.")?;
+                let name = {
+                    let mut mm = self.world_mut().resource_mut::<MartialMedicineState>();
+                    let Some(leash) = mm.leashed_servants.get_mut(idx) else {
+                        return Err("No leashed servant at that index.".to_string());
+                    };
+                    leash.days_remaining = (leash.days_remaining.saturating_add(30)).min(90);
+                    leash.obedient = true;
+                    leash.victim_name.clone()
+                };
+                if let Some(mut inv) = self.world_mut().get_mut::<crate::components::Inventory>(player) {
+                    inv.items.retain(|&x| x != herb);
+                }
+                self.world_mut().despawn(herb);
+                format!("Granted antidote pill to {name}. Three Corpse leash renewed (+30 days).")
+            }
+            MartialMedicineAction::PlantCovertNeedleFlaw { target_sid } => {
+                let has_roll = self.world().get::<crate::components::Inventory>(player).is_some_and(|inv| {
+                    inv.items.iter().any(|&e| self.world().get::<crate::components::ItemKind>(e).is_some_and(|k| k.0 == "silver_needle_roll"))
+                });
+                if !has_roll {
+                    return Err("Carry a silver needle roll to slip a covert meridian flaw.".to_string());
+                }
+                let target_e = self
+                    .world()
+                    .iter_entities()
+                    .find(|e| e.get::<crate::components::StableId>().is_some_and(|s| s.0 == target_sid))
+                    .map(|e| e.id())
+                    .ok_or("Target is no longer nearby.")?;
+                if self.world().get::<GridPos>(target_e).is_none_or(|gp| gp.chebyshev(ppos) > 2) {
+                    return Err("Step within 2 tiles of your patient to plant a covert needle flaw.".to_string());
+                }
+                let tname = self.world().get::<DisplayName>(target_e).map_or_else(|| "patient".to_string(), |n| n.0.clone());
+                let flaws = {
+                    let mut mm = self.world_mut().resource_mut::<MartialMedicineState>();
+                    mm.covert_flaws_planted += 1;
+                    mm.target_states.entry(target_sid).or_default().latent_flaw = true;
+                    mm.covert_flaws_planted
+                };
+                if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
+                    c.karma = (c.karma - 8).clamp(-100, 100);
+                }
+                format!("Slipped a covert meridian flaw into {tname} (#{flaws}, -8 Karma). It will misfire on their next strike.")
+            }
+            MartialMedicineAction::StudioTemperBloodline(essence_sid) => {
+                if self.world().get::<Qi>(player).is_none_or(|q| q.current < 4) {
+                    return Err("Need 4 Qi to refine bloodline purity.".to_string());
+                }
+                let mat_e = self
+                    .world()
+                    .get::<crate::components::Inventory>(player)
+                    .and_then(|inv| {
+                        inv.items.iter().copied().find(|&e| {
+                            !crate::storage_stacking::item_locked(self.world(), e)
+                                && self.world().get::<crate::components::ItemKind>(e).is_some_and(|k| k.0 == "bloodline_essence")
+                                && (essence_sid == 0 || self.world().get::<crate::components::StableId>(e).is_some_and(|s| s.0 == essence_sid))
+                        })
+                    })
+                    .ok_or("Need 1x harvested bloodline essence in your pack to temper purity.")?;
+                if let Some(mut inv) = self.world_mut().get_mut::<crate::components::Inventory>(player) {
+                    inv.items.retain(|&x| x != mat_e);
+                }
+                self.world_mut().despawn(mat_e);
+                if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
+                    q.current -= 4;
+                }
+                if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
+                    c.heart_demon = c.heart_demon.saturating_add(6).min(120);
+                }
+                let (pur, atavism, dual) = {
+                    let mut mm = self.world_mut().resource_mut::<MartialMedicineState>();
+                    mm.bloodline_purity_pct = (mm.bloodline_purity_pct + 25).min(100);
+                    if mm.bloodline_purity_pct >= 100 {
+                        mm.atavism_awakened = true;
+                        mm.dual_physique_bred = true;
+                    }
+                    (mm.bloodline_purity_pct, mm.atavism_awakened, mm.dual_physique_bred)
+                };
+                crate::cultivation::recompute_stats(self.world_mut(), player);
                 format!(
-                    "Sealed yourself inside Ten-Thousand-Year Ancient Spirit-Ice for {yrs} years (Total hibernated: {total_ice}yr; Five Decays halted)!"
+                    "Refined bloodline essence to {pur}% purity (+6 Heart Demon){}{}.",
+                    if atavism { " [Atavism Awakened]" } else { "" },
+                    if dual { " [Dual Physique]" } else { "" }
                 )
             }
         };

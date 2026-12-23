@@ -264,6 +264,89 @@ fn learn_zero_qi_arts(world: &mut World, actor: Entity) -> usize {
     learned
 }
 
+/// 5 anatomical regions forged independently on the *Ti Xiu* scroll.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BodyRegion {
+    Crown,
+    Arms,
+    Spine,
+    BloodFurnace,
+    Legs,
+}
+
+impl BodyRegion {
+    pub const ALL: [Self; 5] = [
+        Self::Crown,
+        Self::Arms,
+        Self::Spine,
+        Self::BloodFurnace,
+        Self::Legs,
+    ];
+
+    pub const fn idx(self) -> usize {
+        match self {
+            Self::Crown => 0,
+            Self::Arms => 1,
+            Self::Spine => 2,
+            Self::BloodFurnace => 3,
+            Self::Legs => 4,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Crown => "Crown (Will)",
+            Self::Arms => "Arms (Smash)",
+            Self::Spine => "Spine (Balance)",
+            Self::BloodFurnace => "Blood-Furnace (Core)",
+            Self::Legs => "Legs (Unroot)",
+        }
+    }
+
+    pub const fn short(self) -> &'static str {
+        match self {
+            Self::Crown => "Crown",
+            Self::Arms => "Arms",
+            Self::Spine => "Spine",
+            Self::BloodFurnace => "Furnace",
+            Self::Legs => "Legs",
+        }
+    }
+}
+
+/// Yao-King Dharma Totem imprinted into a Body-Tempering cultivator's bloodline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum YaoDharmaTotem {
+    #[default]
+    None,
+    DragonElephant,
+    VajraApe,
+    WhiteTiger,
+    BasaltTortoise,
+}
+
+impl YaoDharmaTotem {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::DragonElephant => "Dragon-Elephant (Titan Might)",
+            Self::VajraApe => "Vajra Ape (Leap & Shock)",
+            Self::WhiteTiger => "White Tiger (Rend & Crit)",
+            Self::BasaltTortoise => "Basalt Tortoise (Thunder Bastion)",
+        }
+    }
+}
+
+/// Second Soul-Severing Dao choice: ruthless severing vs defiant passionate preservation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SoulSeveringChoice {
+    RuthlessWangQing,
+    PassionateYouQing,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TiXiuTrack {
@@ -283,6 +366,19 @@ pub struct TiXiuTrack {
     pub shattered_dantian_vow: bool,
     #[serde(default)]
     pub vajra_bell_turns: u16,
+    // Phase 8 anatomical forging, overdrive & Yao-King totem:
+    #[serde(default)]
+    pub region_tiers: [u8; 5],
+    #[serde(default)]
+    pub region_exp: [i32; 5],
+    #[serde(default)]
+    pub over_temper_streak: u8,
+    #[serde(default)]
+    pub overdrive_turns: u16,
+    #[serde(default)]
+    pub exhaustion_turns: u16,
+    #[serde(default)]
+    pub dharma_totem: YaoDharmaTotem,
 }
 
 impl Default for TiXiuTrack {
@@ -299,6 +395,12 @@ impl Default for TiXiuTrack {
             hybrid_graft_scar: false,
             shattered_dantian_vow: false,
             vajra_bell_turns: 0,
+            region_tiers: [0; 5],
+            region_exp: [0; 5],
+            over_temper_streak: 0,
+            overdrive_turns: 0,
+            exhaustion_turns: 0,
+            dharma_totem: YaoDharmaTotem::None,
         }
     }
 }
@@ -326,6 +428,29 @@ pub struct SoulSovereignTrack {
     pub soul_exp: i32,
     #[serde(default)]
     pub last_refine_tick: u64,
+    // Phase 8 Three Soul-Severings (San Zhan) & Grid-Real Soul Arts:
+    #[serde(default)]
+    pub severings: [bool; 3],
+    #[serde(default)]
+    pub active_severing_trial: Option<u8>,
+    #[serde(default)]
+    pub active_severing_choice: Option<SoulSeveringChoice>,
+    #[serde(default)]
+    pub severed_bond_sid: Option<u64>,
+    #[serde(default)]
+    pub fenshen_sid: Option<u64>,
+    #[serde(default)]
+    pub fenshen_guard_mode: bool,
+    #[serde(default)]
+    pub bound_blade_sids: Vec<u64>,
+    #[serde(default)]
+    pub yin_soul_anchor_sid: Option<u64>,
+    #[serde(default)]
+    pub yin_soul_anchor_pos: Option<GridPos>,
+    #[serde(default)]
+    pub yin_soul_turns: u16,
+    #[serde(default)]
+    pub decoy_sids: Vec<u64>,
 }
 
 impl Default for SoulSovereignTrack {
@@ -339,6 +464,17 @@ impl Default for SoulSovereignTrack {
             telekinetic_blades: 0,
             soul_exp: 0,
             last_refine_tick: 0,
+            severings: [false; 3],
+            active_severing_trial: None,
+            active_severing_choice: None,
+            severed_bond_sid: None,
+            fenshen_sid: None,
+            fenshen_guard_mode: false,
+            bound_blade_sids: Vec::new(),
+            yin_soul_anchor_sid: None,
+            yin_soul_anchor_pos: None,
+            yin_soul_turns: 0,
+            decoy_sids: Vec::new(),
         }
     }
 }
@@ -424,19 +560,62 @@ pub fn tixiu_and_soul_bonuses(world: &World, actor: Entity) -> (i32, i32, i32, i
     } else {
         0
     };
-    let hp_bonus = TIXIU_HP[tier].saturating_add(add_hp);
-    let dmg_bonus = TIXIU_DMG[tier]
+    let region_sum: i32 = ap.tixiu.region_tiers.iter().map(|t| *t as i32).sum();
+    let totem_hp = match ap.tixiu.dharma_totem {
+        YaoDharmaTotem::DragonElephant => 35,
+        YaoDharmaTotem::BasaltTortoise => 25,
+        _ => 0,
+    };
+    let totem_dmg = match ap.tixiu.dharma_totem {
+        YaoDharmaTotem::DragonElephant => 12,
+        YaoDharmaTotem::WhiteTiger => 16,
+        YaoDharmaTotem::VajraApe => 8,
+        _ => 0,
+    };
+    let totem_arm = match ap.tixiu.dharma_totem {
+        YaoDharmaTotem::BasaltTortoise => 18,
+        YaoDharmaTotem::DragonElephant => 6,
+        _ => 0,
+    };
+    let hp_bonus = TIXIU_HP[tier]
+        .saturating_add(add_hp)
+        .saturating_add(ap.tixiu.region_tiers[BodyRegion::BloodFurnace.idx()] as i32 * 18)
+        .saturating_add(totem_hp);
+    let mut dmg_bonus = TIXIU_DMG[tier]
         .saturating_add(add_dmg)
         .saturating_add(burst)
+        .saturating_add(ap.tixiu.region_tiers[BodyRegion::Arms.idx()] as i32 * 5)
+        .saturating_add(totem_dmg)
         .saturating_add((ap.soul.telekinetic_blades as i32) * SOUL_BLADE_DMG[soul_tier]);
-    let armor_bonus = TIXIU_ARM[tier].saturating_add(add_arm);
+    if ap.tixiu.overdrive_turns > 0 {
+        dmg_bonus = dmg_bonus.saturating_add((dmg_bonus * 45 / 100).max(12));
+    } else if ap.tixiu.exhaustion_turns > 0 {
+        dmg_bonus = (dmg_bonus * 80 / 100).max(0);
+    }
+    let armor_bonus = TIXIU_ARM[tier]
+        .saturating_add(add_arm)
+        .saturating_add(region_sum * 2)
+        .saturating_add(ap.tixiu.region_tiers[BodyRegion::Spine.idx()] as i32 * 4)
+        .saturating_add(totem_arm);
+    let od_spd = if ap.tixiu.overdrive_turns > 0 {
+        20
+    } else if ap.tixiu.exhaustion_turns > 0 {
+        -15
+    } else {
+        0
+    };
+    let totem_spd = if ap.tixiu.dharma_totem == YaoDharmaTotem::VajraApe { 10 } else { 0 };
     let speed_delta = if ap.tixiu.shackles_worn {
         -20
     } else if burst > 0 {
         25
     } else {
         0
-    } + add_spd + (ap.soul.soul_tier as i32) * 2;
+    } + add_spd
+        + od_spd
+        + totem_spd
+        + (ap.tixiu.region_tiers[BodyRegion::Legs.idx()] as i32 * 3)
+        + (ap.soul.soul_tier as i32) * 2;
     (hp_bonus, dmg_bonus, armor_bonus, speed_delta)
 }
 
@@ -488,15 +667,25 @@ pub fn apply_xinmo_counter_exposure(world: &mut World, target: Entity, is_thunde
     }
 }
 
-/// Per-turn duration countdown for shackles burst, astral projection, and illusion domain.
+/// Per-turn duration countdown for shackles burst, overdrive, exhaustion, astral projection, and illusion domain.
 pub fn tick_ascension_paths(world: &mut World) {
     {
         let Some(mut ap) = world.get_resource_mut::<AscensionPathsState>() else { return };
         ap.tixiu.unlatched_burst_turns = ap.tixiu.unlatched_burst_turns.saturating_sub(1);
         ap.tixiu.vajra_bell_turns = ap.tixiu.vajra_bell_turns.saturating_sub(1);
+        if ap.tixiu.overdrive_turns > 0 {
+            ap.tixiu.overdrive_turns -= 1;
+            if ap.tixiu.overdrive_turns == 0 {
+                ap.tixiu.exhaustion_turns = ap.tixiu.exhaustion_turns.max(12);
+            }
+        } else {
+            ap.tixiu.exhaustion_turns = ap.tixiu.exhaustion_turns.saturating_sub(1);
+        }
         ap.soul.astral_projection_turns = ap.soul.astral_projection_turns.saturating_sub(1);
         ap.soul.illusion_domain_turns = ap.soul.illusion_domain_turns.saturating_sub(1);
     }
+    crate::crucible_soul_depth::tick_crucible_and_soul_depth(world);
+    crate::heaven_court_depth::tick_heaven_planar_laws(world);
     crate::skills::tick_skill_buffs(world);
 }
 
@@ -626,7 +815,7 @@ impl Simulation {
                 if worn {
                     "Locked 500 kg Black-Iron Shackles onto ankles and wrists (-20 Speed, gains Crucible on combat!).".to_string()
                 } else {
-                    "Unlatched the 500 kg Shackles — explosive kinetic lightness surges (+25 Speed, +4 Dmg for 12 turns)!".to_string()
+                    "Unlatched the 500 kg Shackles, explosive kinetic lightness surges (+25 Speed, +4 Dmg for 12 turns)!".to_string()
                 }
             }
             AscensionPathAction::TemperInHazard(hazard) => {
@@ -637,7 +826,7 @@ impl Simulation {
                 };
                 if last_tick > 0 && now_tick < last_tick.saturating_add(80) {
                     let wait = last_tick.saturating_add(80) - now_tick;
-                    return Err(format!("Sinews still smolder from crucible tempering — recover for {wait} more ticks first."));
+                    return Err(format!("Sinews still smolder from crucible tempering, recover for {wait} more ticks first."));
                 }
                 let (hp_cur, hp_max) = self
                     .world()
@@ -703,8 +892,7 @@ impl Simulation {
                                 next_realm.label(),
                                 next_realm.tier()
                             )
-                        })?,
-                    )
+                        })? )
                 } else {
                     None
                 };
@@ -766,7 +954,7 @@ impl Simulation {
                     return Err("Reach 9. Shatter-Void Body God before shattering the mortal limit-break ceiling.".to_string());
                 }
                 if !is_pure_rootless(self.world(), player) {
-                    return Err("Spiritual roots bind flesh to Heaven's Qi framework — only a pure Rootless mortal without spiritual roots can shatter past the 9th Body-God ceiling!".to_string());
+                    return Err("Spiritual roots bind flesh to Heaven's Qi framework, only a pure Rootless mortal without spiritual roots can shatter past the 9th Body-God ceiling!".to_string());
                 }
                 if cur_ut >= UNBOUND_MAX_TIER {
                     return Err("You have already shattered all four shackles of the Eternal World-Breaker Titan!".to_string());
@@ -861,12 +1049,13 @@ impl Simulation {
                         ],
                         badges: vec!["Rootless Limit-Break".to_string(), format!("Unbound Flesh {roman}")],
                     });
+                crate::titles_epithets::award_player_epithet(self.world_mut(), "fist_without_roots");
                 crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_BODY_LIMIT_BREAK);
                 format!("MORTAL LIMIT SHATTERED! Ascended to {new_lbl} (Max HP {hp_max_before}->{hp_max_after}, -{anti_qi}% Qi-Spell Damage)!")
             }
             AscensionPathAction::EmbraceShatteredDantianTiXiu => {
                 if !crate::meridians::is_dantian_shattered(self.world(), player) {
-                    return Err("Your lower dantian is intact — this vow is reserved for shattered-dantian cultivators.".to_string());
+                    return Err("Your lower dantian is intact, this vow is reserved for shattered-dantian cultivators.".to_string());
                 }
                 {
                     let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
@@ -990,7 +1179,7 @@ impl Simulation {
                 }
                 if last_tick > 0 && now_tick < last_tick.saturating_add(120) {
                     let wait = last_tick.saturating_add(120) - now_tick;
-                    return Err(format!("Divine Sense still trembles — rest {wait} more ticks before refining again."));
+                    return Err(format!("Divine Sense still trembles, rest {wait} more ticks before refining again."));
                 }
                 let cat = consume_one_inventory_item(
                     self.world_mut(),
@@ -1386,7 +1575,7 @@ impl Simulation {
                     h.current = h.max;
                 }
                 crate::cultivation::recompute_stats(self.world_mut(), player);
-                "Your victorious Heart Demon takes over the vessel — continue the Dao path as an awakened Xinmo!".to_string()
+                "Your victorious Heart Demon takes over the vessel, continue the Dao path as an awakened Xinmo!".to_string()
             }
         };
 
@@ -1447,7 +1636,7 @@ impl Simulation {
         }
         if req > 0 && cp_start >= req {
             return Err(format!(
-                "Crucible bottleneck reached ({cp_start}/{req}) — click {}!",
+                "Crucible bottleneck reached ({cp_start}/{req}), click {}!",
                 if in_unbound_stage { "🔥 Shatter Mortal Body-God Ceiling" } else { "★ Body Realm Breakthrough" }
             ));
         }
@@ -1501,7 +1690,7 @@ impl Simulation {
             }
             let cur_cp = self.world().resource::<AscensionPathsState>().tixiu.crucible_progress;
             if steps > 1 && cur_cp >= req {
-                stop_reason = "crucible bottleneck reached — ready for Body Breakthrough!";
+                stop_reason = "crucible bottleneck reached, ready for Body Breakthrough!";
                 break;
             }
             let hp_low = self
@@ -1509,7 +1698,7 @@ impl Simulation {
                 .get::<Health>(p)
                 .is_some_and(|h| h.current * 100 / h.max.max(1) <= 30);
             if steps > 1 && hp_low {
-                stop_reason = "flesh exhausted (<=30% HP) — rest or feast";
+                stop_reason = "flesh exhausted (<=30% HP), rest or feast";
                 break;
             }
 
@@ -1601,7 +1790,7 @@ impl Simulation {
         let req = soul_tier_required_exp(tier);
         if exp_start >= req {
             return Err(format!(
-                "Soul Tier bottleneck reached ({exp_start}/{req}) — click ★ Soul Sovereign Breakthrough!"
+                "Soul Tier bottleneck reached ({exp_start}/{req}), click ★ Soul Sovereign Breakthrough!"
             ));
         }
 
@@ -1651,7 +1840,7 @@ impl Simulation {
             }
             let cur_exp = self.world().resource::<AscensionPathsState>().soul.soul_exp;
             if steps > 1 && cur_exp >= req {
-                stop_reason = "Soul bottleneck reached — ready for Soul Sovereign Breakthrough!";
+                stop_reason = "Soul bottleneck reached, ready for Soul Sovereign Breakthrough!";
                 break;
             }
             let low_san = self

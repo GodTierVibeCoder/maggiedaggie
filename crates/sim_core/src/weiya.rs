@@ -256,13 +256,15 @@ pub fn is_intimidated_by(world: &World, subject: Entity, overlord: Entity) -> bo
     let presence = world
         .get::<crate::persona_stats::PersonaStats>(overlord)
         .map_or(50, |s| s.presence);
-    let max_rad = if presence >= 85 { 7 } else { 6 };
+    let weiya_bonus = crate::titles_epithets::active_epithet_modifiers(world, overlord).weiya_bonus;
+    let max_rad = if presence >= 85 || weiya_bonus >= 3 { 7 } else { 6 };
     if sp.chebyshev(*op) > max_rad {
         return false;
     }
     let o_tier = effective_major_realm_tier(world, overlord);
     let s_tier = effective_major_realm_tier(world, subject);
-    o_tier >= s_tier + 2
+    let req_gap = if weiya_bonus >= 3 { 1 } else { 2 };
+    o_tier >= s_tier + req_gap
 }
 
 /// Rate-limited floating popup & log when a hostile creature cowers before an unleashed aura.

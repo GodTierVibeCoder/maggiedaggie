@@ -590,20 +590,32 @@ fn validate_portraits(reg: &ContentRegistry, err: &mut impl FnMut(&str, String))
         return;
     };
     let origin = style.source.as_str();
-    if style.palette.len() != PALETTE_SIZE {
-        err(origin, format!("portrait_style defines {} colors; exactly {PALETTE_SIZE} are required", style.palette.len()));
+    let pal_len = style.palette.len();
+    if !matches!(pal_len, 32 | 64) {
+        err(origin, format!("portrait_style defines {pal_len} colors; exactly 32 or 64 are required"));
     }
     if style.size == 0 || style.size > 128 {
         err(origin, "portrait_style.size must be 1-128".to_string());
     }
     let mut slots: Vec<u8> = vec![style.outline, style.eye_white, style.lips];
-    slots.extend(style.elder_hair);
+    slots.extend(style.elder_hair.iter().copied());
     slots.extend(style.eye_colors.iter().copied());
-    for ramp in style.skin_tones.iter().chain(&style.hair_colors).chain(&style.cloth_colors) {
-        slots.extend(ramp);
+    for ramp in style
+        .skin_tones
+        .iter()
+        .chain(&style.hair_colors)
+        .chain(&style.hair_secondary_colors)
+        .chain(&style.cloth_colors)
+        .chain(&style.trim_colors)
+        .chain(&style.ornament_colors)
+    {
+        if !matches!(ramp.len(), 3 | 4) {
+            err(origin, format!("portrait_style ramp has length {}; expected 3 or 4", ramp.len()));
+        }
+        slots.extend(ramp.iter().copied());
     }
-    if slots.iter().any(|s| *s as usize >= PALETTE_SIZE) {
-        err(origin, format!("portrait_style uses a palette slot outside 0-{}", PALETTE_SIZE - 1));
+    if slots.iter().any(|s| *s as usize >= pal_len) {
+        err(origin, format!("portrait_style uses a palette slot outside 0-{}", pal_len.saturating_sub(1)));
     }
     if style.skin_tones.is_empty() || style.hair_colors.is_empty() || style.eye_colors.is_empty() || style.cloth_colors.is_empty() {
         err(origin, "portrait_style needs at least one skin tone, hair color, eye color and cloth color".to_string());
@@ -632,7 +644,7 @@ fn validate_portraits(reg: &ContentRegistry, err: &mut impl FnMut(&str, String))
             if PORTRAIT_ROLES.contains(*c) || *c == '.' {
                 err(&part.source, format!("{what} legend redefines reserved character `{c}`"));
             }
-            if *slot as usize >= PALETTE_SIZE {
+            if *slot as usize >= pal_len {
                 err(&part.source, format!("{what} legend maps `{c}` outside the palette"));
             }
         }

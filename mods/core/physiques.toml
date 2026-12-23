@@ -181,7 +181,7 @@ weight = 2
 id = "ghost_meridian_veil"
 name = "Hollow Yin Constitution"
 kind = "physique"
-description = "Half-masked vitality that lets you slip past watchful elders—though flesh heals slowly."
+description = "Half-masked vitality that lets you slip past watchful elders, though flesh heals slowly."
 element = "water"
 modifiers = { max_hp = -4, speed = 12 }
 qi_percent = 125

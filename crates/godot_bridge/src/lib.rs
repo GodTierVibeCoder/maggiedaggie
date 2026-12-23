@@ -6,7 +6,10 @@
 
 #![allow(clippy::result_large_err)]
 
+mod atlas_overlay;
 mod char_weaver;
+mod continuity_companions;
+mod crime_justice;
 mod saves_mods;
 mod snapshots_atlas;
 mod view_models;
@@ -52,6 +55,17 @@ pub(crate) struct HistoryWeaverPreview {
     pub(crate) ledger: sim_core::world_history::WorldHistoryLedger,
 }
 
+pub(crate) struct TerritoryGridCache {
+    pub(crate) sim_rev: u64,
+    pub(crate) world_id: String,
+    pub(crate) world_seed: u64,
+    pub(crate) grid_dims: (i32, i32),
+    pub(crate) fac_ids: Vec<String>,
+    pub(crate) fac_hq: std::collections::BTreeMap<String, (i32, i32, String, usize)>,
+    pub(crate) war_pairs: std::collections::BTreeSet<(usize, usize)>,
+    pub(crate) owner_grid: Vec<Option<usize>>,
+}
+
 #[derive(GodotClass)]
 #[class(base = RefCounted)]
 pub struct XianluSim {
@@ -64,6 +78,8 @@ pub struct XianluSim {
     pub(crate) touch_tap_mode_override: u8,
     pub(crate) stop_explore_harvest_override: bool,
     pub(crate) stop_explore_npc_override: bool,
+    pub(crate) save_summary_cache: std::collections::HashMap<PathBuf, (u64, u64, sim_core::save::SaveSummary)>,
+    pub(crate) territory_cache: Option<TerritoryGridCache>,
     #[base]
     base: Base<RefCounted>,
 }
@@ -81,6 +97,8 @@ impl IRefCounted for XianluSim {
             touch_tap_mode_override: 0,
             stop_explore_harvest_override: false,
             stop_explore_npc_override: false,
+            save_summary_cache: std::collections::HashMap::new(),
+            territory_cache: None,
             base,
         }
     }
@@ -477,6 +495,50 @@ impl XianluSim {
     }
 
     #[func]
+    fn has_live_session(&self) -> bool {
+        self.fe.is_some()
+    }
+
+    #[func]
+    fn in_dev_arena(&self) -> bool {
+        self.fe.as_ref().is_some_and(|fe| fe.game.sim.in_dev_arena())
+    }
+
+    #[func]
+    fn overworld_step_delay_mult(&self) -> f64 {
+        let Some(fe) = self.fe.as_ref() else {
+            return 1.0;
+        };
+        let sim = &fe.game.sim;
+        if !sim.in_overworld_map() {
+            return 1.0;
+        }
+        let ws = sim.world_state();
+        if ws.sword_flight {
+            return 0.55;
+        }
+        let (px, py) = ws.player_overworld_pos();
+        let terrain = ws.grid.get(px, py);
+        let mounted = sim.player_has_mount();
+        match terrain {
+            sim_core::worldgen::OverworldTerrain::Road => {
+                if mounted { 0.56 } else { 0.64 }
+            }
+            sim_core::worldgen::OverworldTerrain::Plains
+            | sim_core::worldgen::OverworldTerrain::SpiritValley => {
+                if mounted { 0.82 } else { 1.0 }
+            }
+            sim_core::worldgen::OverworldTerrain::BambooForest => 1.10,
+            sim_core::worldgen::OverworldTerrain::Hills
+            | sim_core::worldgen::OverworldTerrain::SpiritMarsh
+            | sim_core::worldgen::OverworldTerrain::River => 1.20,
+            sim_core::worldgen::OverworldTerrain::DeepWater
+            | sim_core::worldgen::OverworldTerrain::HighPeaks
+            | sim_core::worldgen::OverworldTerrain::SnowPeaks => 1.0,
+        }
+    }
+
+    #[func]
     fn key_input(&mut self, keycode: i64, shift: bool) {
         let Some(fe) = self.fe.as_mut() else { return };
         if let Some(key) = map_godot_key(keycode) {
@@ -682,8 +744,82 @@ impl XianluSim {
     }
 
     #[func]
-    fn world_atlas_data(&mut self, overlay_mode: i32) -> Dictionary {
-        self.world_atlas_data_impl(overlay_mode)
+    fn world_atlas_data(&mut self, overlay_mode: i32, spotlight_faction: GString) -> Dictionary {
+        self.world_atlas_render_impl(overlay_mode, spotlight_faction, true, true)
+    }
+
+    #[func]
+    fn world_atlas_render(
+        &mut self,
+        overlay_mode: i32,
+        spotlight_faction: GString,
+        show_roads: bool,
+        show_fog: bool,
+    ) -> Dictionary {
+        self.world_atlas_render_impl(overlay_mode, spotlight_faction, show_roads, show_fog)
+    }
+
+    #[func]
+    fn sprite_colored_rgba(&self, key: GString) -> Dictionary {
+        self.sprite_colored_rgba_impl(key)
+    }
+
+    #[func]
+    fn atlas_overlay_json(
+        &self,
+        overlay_mode: i32,
+        spotlight_faction: GString,
+        sel_kind: GString,
+        sel_id: i64,
+        sel_x: i32,
+        sel_y: i32,
+    ) -> GString {
+        self.atlas_overlay_json_impl(overlay_mode, spotlight_faction, sel_kind, sel_id, sel_x, sel_y)
+    }
+
+    #[func]
+    fn atlas_intel_act(&mut self, act: GString, rumor_id: i64) -> GString {
+        self.atlas_intel_act_impl(act, rumor_id)
+    }
+
+    #[func]
+    fn atlas_establish_outpost(&mut self, x: i32, y: i32) -> GString {
+        self.atlas_establish_outpost_impl(x, y)
+    }
+
+    #[func]
+    fn death_continuity_json(&mut self) -> GString {
+        self.death_continuity_json_impl()
+    }
+
+    #[func]
+    fn death_continuity_act(&mut self, act: GString, arg: GString) -> GString {
+        self.death_continuity_act_impl(act, arg)
+    }
+
+    #[func]
+    fn embark_same_world_custom(&mut self, spec: Dictionary, skip_years: i32, retire_living: bool) -> GString {
+        self.embark_same_world_custom_impl(spec, skip_years, retire_living)
+    }
+
+    #[func]
+    fn hud_phase3_status_json(&self) -> GString {
+        self.hud_phase3_status_json_impl()
+    }
+
+    #[func]
+    fn companion_studio_json(&self) -> GString {
+        self.companion_studio_json_impl()
+    }
+
+    #[func]
+    fn companion_studio_act(&mut self, comp_sid: i64, act: GString, arg_sid: i64) -> GString {
+        self.companion_studio_act_impl(comp_sid, act, arg_sid)
+    }
+
+    #[func]
+    fn companion_portrait_rgba(&self, comp_sid: i64) -> Dictionary {
+        self.companion_portrait_rgba_impl(comp_sid)
     }
 
     #[func]
@@ -815,5 +951,284 @@ impl XianluSim {
     #[func]
     fn hub_studio_action(&mut self, hub_id: GString, tab_id: GString, cmd: GString) -> GString {
         self.hub_studio_action_impl(hub_id, tab_id, cmd)
+    }
+
+    #[func]
+    fn poi_directory_json(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.poi_directory_json().as_str())
+    }
+
+    #[func]
+    fn poi_directory_action(&mut self, action: GString, sid: i64, x: i32, y: i32) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        let out = fe.poi_directory_action(&action.to_string(), sid.max(0) as u64, x, y);
+        GString::from(out.as_str())
+    }
+
+    #[func]
+    fn pursuit_path_points(&self) -> PackedVector2Array {
+        let mut arr = PackedVector2Array::new();
+        let Some(fe) = self.fe.as_ref() else {
+            return arr;
+        };
+        for p in fe.game.sim.active_pursuit_path() {
+            arr.push(Vector2::new(p.x as f32, p.y as f32));
+        }
+        arr
+    }
+
+    #[func]
+    fn atlas_waypoints_json(&self) -> GString {
+        let Some(fe) = self.fe.as_ref() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.atlas_waypoints_json().as_str())
+    }
+
+    #[func]
+    fn atlas_chart_route(&mut self, x: i32, y: i32, travel_now: bool) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("No active game.");
+        };
+        let pin_msg = fe.atlas_chart_route(x, y);
+        if travel_now {
+            self.atlas_travel_to_impl(x, y)
+        } else {
+            GString::from(pin_msg.as_str())
+        }
+    }
+
+    #[func]
+    fn bulletin_board_json(&mut self, filter_tab: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.bulletin_board_json(&filter_tab.to_string()).as_str())
+    }
+
+    #[func]
+    fn bulletin_board_action(&mut self, act: GString, quest_id: i64, arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        let out = fe.bulletin_board_action(&act.to_string(), quest_id.max(0) as u32, &arg.to_string());
+        GString::from(out.as_str())
+    }
+
+    #[func]
+    fn crime_hud_json(&mut self) -> GString {
+        self.crime_hud_json_impl()
+    }
+
+    #[func]
+    fn take_crime_ui_request(&mut self) -> GString {
+        self.take_crime_ui_request_impl()
+    }
+
+    #[func]
+    fn open_pocket_casing_json(&mut self, npc_sid: i64) -> GString {
+        self.open_pocket_casing_json_impl(npc_sid)
+    }
+
+    #[func]
+    fn pocket_casing_json(&self, npc_sid: i64) -> GString {
+        self.pocket_casing_json_impl(npc_sid)
+    }
+
+    #[func]
+    fn crime_action_json(&mut self, act: GString, target_sid: i64, item_sid: i64) -> GString {
+        self.crime_action_json_impl(act, target_sid, item_sid)
+    }
+
+    #[func]
+    fn encode_portrait_share_code(&self, spec: Dictionary) -> GString {
+        self.encode_portrait_share_code_impl(spec)
+    }
+
+    #[func]
+    fn decode_portrait_share_code(&self, code: GString) -> Dictionary {
+        self.decode_portrait_share_code_impl(code)
+    }
+
+    #[func]
+    fn preview_family_member_portrait(
+        &self,
+        world_seed: i64,
+        member: Dictionary,
+        clan_skin: i32,
+        clan_hair: i32,
+    ) -> Dictionary {
+        self.preview_family_member_portrait_impl(world_seed, member, clan_skin, clan_hair)
+    }
+
+    #[func]
+    fn vanity_mirror_json(&mut self) -> GString {
+        self.vanity_mirror_json_impl()
+    }
+
+    #[func]
+    fn apply_vanity_mirror_restyle(&mut self, spec: Dictionary) -> GString {
+        self.apply_vanity_mirror_restyle_impl(spec)
+    }
+
+    #[func]
+    fn character_profile_studio_json(&mut self, skill_filter: GString, swap_slot_idx: i32) -> GString {
+        self.character_profile_studio_json_impl(skill_filter, swap_slot_idx)
+    }
+
+    #[func]
+    fn character_profile_studio_action(&mut self, act: GString, arg_idx: i32, item_sid: i64) -> GString {
+        self.character_profile_studio_action_impl(act, arg_idx, item_sid)
+    }
+
+    #[func]
+    fn character_profile_portrait_rgba(&mut self) -> PackedByteArray {
+        self.character_profile_portrait_rgba_impl()
+    }
+
+    #[func]
+    fn is_normal_input_mode(&self) -> bool {
+        self.fe.as_ref().is_some_and(Frontend::is_normal_input_mode)
+    }
+
+    #[func]
+    fn take_intercepted_jianghu_modal_tab(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("");
+        };
+        GString::from(fe.take_intercepted_jianghu_modal_tab().unwrap_or(""))
+    }
+
+    #[func]
+    fn jianghu_studio_json(&mut self, tab: GString, sub_arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false}");
+        };
+        GString::from(fe.jianghu_studio_json(&tab.to_string(), &sub_arg.to_string()))
+    }
+
+    #[func]
+    fn jianghu_studio_action(&mut self, tab: GString, act: GString, arg1: i64, arg2: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.jianghu_studio_action(&tab.to_string(), &act.to_string(), arg1, &arg2.to_string()))
+    }
+
+    #[func]
+    fn jianghu_portrait_rgba(&mut self, kind: GString, id: i64) -> PackedByteArray {
+        let Some(fe) = self.fe.as_mut() else {
+            return PackedByteArray::new();
+        };
+        let bytes = fe.jianghu_portrait_rgba(&kind.to_string(), id);
+        PackedByteArray::from(bytes.as_slice())
+    }
+
+    // --- Phase 7 (`v0.5.30`): Sect/Tournament, War-Table, Imperial Exam, Ecology & Architect Palette ---
+
+    #[func]
+    fn take_intercepted_phase7_modal(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("");
+        };
+        GString::from(fe.take_intercepted_phase7_modal())
+    }
+
+    #[func]
+    fn world_sect_studio_json(&mut self, tab: GString, sub_arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false}");
+        };
+        GString::from(fe.world_sect_studio_json(&tab.to_string(), &sub_arg.to_string()))
+    }
+
+    #[func]
+    fn world_sect_studio_action(&mut self, tab: GString, act: GString, arg1: i64, arg2: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.world_sect_studio_action(&tab.to_string(), &act.to_string(), arg1, &arg2.to_string()))
+    }
+
+    #[func]
+    fn world_sect_portrait_rgba(&mut self, faction_slug: GString) -> PackedByteArray {
+        let Some(fe) = self.fe.as_mut() else {
+            return PackedByteArray::new();
+        };
+        let (_w, _h, bytes) = fe.world_sect_portrait_rgba(&faction_slug.to_string());
+        PackedByteArray::from(bytes.as_slice())
+    }
+
+    #[func]
+    fn architect_palette_json(&mut self, category: GString, arg: GString, hover_x: i32, hover_y: i32) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false}");
+        };
+        GString::from(fe.architect_palette_json(&category.to_string(), &arg.to_string(), hover_x, hover_y))
+    }
+
+    #[func]
+    fn architect_palette_action(&mut self, act: GString, category: GString, arg: GString, tx: i32, ty: i32) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.architect_palette_action(&act.to_string(), &category.to_string(), &arg.to_string(), tx, ty))
+    }
+
+    // --- Phase 9A (`v0.5.30`): Heaven, Empyrean Court & Diyu Split-Pane Studio ---
+
+    #[func]
+    fn take_intercepted_phase9_modal(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("");
+        };
+        GString::from(fe.take_intercepted_phase9_modal())
+    }
+
+    #[func]
+    fn heaven_court_studio_json(&mut self, tab: GString, sub_arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false}");
+        };
+        GString::from(fe.heaven_court_studio_json(&tab.to_string(), &sub_arg.to_string()))
+    }
+
+    #[func]
+    fn heaven_court_studio_action(&mut self, tab: GString, act: GString, arg1: i64, arg2: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.heaven_court_studio_action(&tab.to_string(), &act.to_string(), arg1, &arg2.to_string()))
+    }
+
+    #[func]
+    fn dev_sandbox_action(&mut self, cmd: GString, arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        let c = cmd.to_string();
+        let a = arg.to_string();
+        let zone_before = fe.game.sim.zone_name().to_string();
+        let out = match fe.game.sim.dev_sandbox_action(&c, &a) {
+            Ok(msg) => {
+                fe.game.revision += 1;
+                fe.ui.revision = fe.ui.revision.saturating_add(1);
+                let zone_changed = fe.game.sim.zone_name() != zone_before;
+                if zone_changed
+                    || matches!(c.as_str(), "enter_dev_arena" | "leave_dev_arena" | "generate_mythic_atlas")
+                    || c.starts_with("warp_")
+                {
+                    fe.game.generation += 1;
+                }
+                serde_json::json!({ "ok": true, "message": msg, "zone_changed": zone_changed })
+            }
+            Err(err) => serde_json::json!({ "ok": false, "message": err, "zone_changed": false }),
+        };
+        GString::from(out.to_string().as_str())
     }
 }

@@ -544,6 +544,214 @@ impl Simulation {
         self.refresh_vision();
     }
 
+    /// Haul a player arrested by local constables into a deterministic 5x5 Yamen / Law-Hall brig
+    /// **on the current settlement floor** (never warps away to a distant Bandit Fortress).
+    pub(crate) fn imprison_player_in_settlement_brig(
+        &mut self,
+        captor_sid: u64,
+        faction: &str,
+        sentence_days: u8,
+        fine_copper: u64,
+    ) -> String {
+        let Some((player, player_sid)) = embodied_player(self.world_mut()) else {
+            return "No embodied cultivator.".to_string();
+        };
+        let zone_name = self.zone_name().to_string();
+        let settlement_key = crate::crime_justice::current_settlement_key(self.world());
+
+        let mut map = self.tile_map().clone();
+        let brig = choose_brig_site(&map);
+        for yy in brig.by..brig.by + 5 {
+            for xx in brig.bx..brig.bx + 5 {
+                let p = GridPos::new(xx, yy);
+                let inner = xx > brig.bx && xx < brig.bx + 4 && yy > brig.by && yy < brig.by + 4;
+                if inner || p == brig.door_pos {
+                    map.set(p, Tile::Floor);
+                } else if !matches!(map.get(p), Tile::StairsUp | Tile::StairsDown) {
+                    map.set(p, Tile::Wall);
+                }
+            }
+        }
+        if !matches!(map.get(brig.guard_pos), Tile::StairsUp | Tile::StairsDown) {
+            map.set(brig.guard_pos, Tile::Floor);
+        }
+        if !matches!(map.get(brig.chest_pos), Tile::StairsUp | Tile::StairsDown) {
+            map.set(brig.chest_pos, Tile::Floor);
+        }
+        if brig.tier == 3 {
+            connect_brig_corridor(&mut map, brig.guard_pos, brig);
+        }
+        self.world_mut().insert_resource(map.clone());
+
+        let cell_center = GridPos::new(brig.bx + 2, brig.by + 2);
+        let in_brig = |p: GridPos| p.x >= brig.bx && p.x < brig.bx + 5 && p.y >= brig.by && p.y < brig.by + 5;
+        let gate = stronghold_exit_cell(&map, cell_center, Some((brig.bx, brig.by)));
+
+        // Displace non-player entities inside the carved brig box.
+        let displaced: Vec<Entity> = {
+            let world = self.world_mut();
+            let mut q = world.query::<(Entity, &StableId, &GridPos)>();
+            let mut list: Vec<(u64, Entity)> = q
+                .iter(world)
+                .filter(|(e, _, pos)| *e != player && (in_brig(**pos) || **pos == brig.guard_pos))
+                .map(|(e, sid, _)| (sid.0, e))
+                .collect();
+            list.sort_by_key(|(sid, _)| *sid);
+            list.into_iter().map(|(_, e)| e).collect()
+        };
+        for ent in displaced {
+            let is_comp = self.world().get::<Companion>(ent).is_some_and(|c| c.leader == player_sid);
+            let target = if is_comp { gate } else { brig.chest_pos };
+            let spot = self
+                .nearest_free_cell_except(target, &[])
+                .filter(|p| !in_brig(*p) && *p != brig.guard_pos)
+                .unwrap_or(gate);
+            if let Ok(mut em) = self.world_mut().get_entity_mut(ent) {
+                em.insert(spot);
+            }
+        }
+
+        // Confiscate equipped + carried items to chest_pos (keeping Wallet so bribes/ransom still work).
+        let mut confiscated = Vec::new();
+        let mut forfeited_stolen = std::collections::BTreeSet::new();
+        {
+            let world = self.world_mut();
+            if let Some(mut body) = world.get_mut::<Body>(player) {
+                for part in &mut body.parts {
+                    if let Some(item) = part.equipped.take() {
+                        confiscated.push(item);
+                    }
+                }
+            }
+            if let Some(mut inv) = world.get_mut::<Inventory>(player) {
+                confiscated.append(&mut inv.items);
+            }
+            for item in confiscated {
+                if world.get::<ItemInstance>(item).is_some_and(|i| i.is_stolen())
+                    && let Some(sid) = world.get::<StableId>(item).map(|s| s.0)
+                {
+                    forfeited_stolen.insert(sid);
+                }
+                if let Ok(mut em) = world.get_entity_mut(item) {
+                    em.insert(brig.chest_pos);
+                }
+            }
+        }
+
+        let layers = (2 + sentence_days / 3).min(4);
+        {
+            let world = self.world_mut();
+            if let Ok(mut em) = world.get_entity_mut(player) {
+                em.insert((
+                    cell_center,
+                    AutoTravel(None),
+                    Intent(None),
+                    MeridianSeal {
+                        layers,
+                        captor_id: (captor_sid != 0).then_some(captor_sid),
+                        faction: faction.to_string(),
+                        ransom_copper: fine_copper.max(30),
+                        chest_pos: brig.chest_pos,
+                    },
+                ));
+                em.remove::<Meditating>();
+                em.remove::<crate::explore::AutoExplore>();
+            }
+            if let Some(mut qi) = world.get_mut::<Qi>(player) {
+                qi.current = 0;
+            }
+            if let Some(mut hp) = world.get_mut::<Health>(player) {
+                hp.current = hp.current.max((hp.max / 2).max(1));
+            }
+        }
+
+        // Remove any prior PrisonDoor on this floor before spawning a fresh one.
+        let old_doors: Vec<Entity> = self
+            .world()
+            .iter_entities()
+            .filter(|er| er.get::<PrisonDoor>().is_some())
+            .map(|er| er.id())
+            .collect();
+        for d in old_doors {
+            if self.world().get_entity(d).is_ok() {
+                self.world_mut().despawn(d);
+            }
+        }
+
+        let door_sid = self.alloc_stable_id_pub();
+        self.world_mut().spawn((
+            door_sid,
+            brig.door_pos,
+            DisplayName("yamen spirit-iron cell bars".to_string()),
+            Appearance { glyph: '+', palette_index: 14, sprite: None },
+            PrisonDoor {
+                hp: 30,
+                lock_dc: 18,
+                faction: faction.to_string(),
+                ransom_copper: fine_copper.max(30),
+            },
+        ));
+
+        let warden_cid = if self.content().creatures.contains_key("iron_badge_constable") {
+            "iron_badge_constable"
+        } else if self.content().creatures.contains_key("imperial_guard") {
+            "imperial_guard"
+        } else {
+            "militia_watchman"
+        };
+        if self.content().creatures.contains_key(warden_cid)
+            && let Ok(warden) = self.spawn_creature(warden_cid, brig.guard_pos, false)
+        {
+            let mut em = self.world_mut().entity_mut(warden);
+            em.remove::<HostileAi>();
+            em.insert((
+                NeutralAi,
+                Home(brig.guard_pos),
+                DisplayName("Yamen Brig Jailer".to_string()),
+                ProperName,
+                Faction(faction.to_string()),
+                PrisonWarden {
+                    faction: faction.to_string(),
+                    ransom_copper: fine_copper.max(30),
+                    chest_pos: brig.chest_pos,
+                },
+            ));
+        }
+
+        // Calm hostile town guards outside the cell and record the active sentence.
+        let guards: Vec<Entity> = self
+            .world()
+            .iter_entities()
+            .filter(|er| {
+                er.get::<Dead>().is_none()
+                    && er.get::<HostileAi>().is_some()
+                    && er.get::<Faction>().is_some_and(|f| f.0 == faction)
+            })
+            .map(|er| er.id())
+            .collect();
+        for g in guards {
+            if let Ok(mut em) = self.world_mut().get_entity_mut(g) {
+                em.remove::<HostileAi>();
+                em.insert(NeutralAi);
+            }
+        }
+        self.world_mut()
+            .resource_mut::<crate::crime_justice::CrimeJusticeState>()
+            .active_sentence = Some(crate::crime_justice::ActiveBrigSentence {
+                settlement_key,
+                faction: faction.to_string(),
+                remaining_days: sentence_days.max(1),
+                chest_pos: brig.chest_pos,
+                forfeited_stolen_sids: forfeited_stolen,
+            });
+        self.refresh_vision();
+        let msg = format!(
+            "Locked inside the {zone_name} yamen brig ({sentence_days}-day sentence, {layers} seal needle(s)). Your gear lies piled outside the bars."
+        );
+        push_log(self.world_mut(), msg.clone());
+        msg
+    }
+
     /// Perform an action inside or adjacent to a stronghold prison cell (`PickLock`, `SmashDoor`,
     /// `BribeWarden`, or `PayRansom`).
     pub fn prison_action(&mut self, act: PrisonAction) -> Result<String, String> {
@@ -932,7 +1140,7 @@ impl Simulation {
                             let idx = r.revealed as usize;
                             if let Some(tr) = r.traits.get(idx).copied() {
                                 r.revealed += 1;
-                                intel.push(format!("{} — {}", r.title(), tr.label()));
+                                intel.push(format!("{}, {}", r.title(), tr.label()));
                             }
                         }
                     }

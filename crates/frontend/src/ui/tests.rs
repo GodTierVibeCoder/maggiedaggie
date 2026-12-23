@@ -442,8 +442,11 @@
         fe.handle_mouse_click(true, (10.0, 10.0), (0, 0), (1280.0, 800.0));
         assert_eq!(fe.ui.mode, InputMode::Normal);
 
-        // 3. Lowercase `j` opens/toggles QuestLog by default (`vi_keys == false`) without moving South;
+        // 3. Turn-1 starts empty; discovering a town board posts contracts, then lowercase `j`
+        //    opens/toggles QuestLog by default (`vi_keys == false`) without moving South;
         //    accepting a quest via `[1]` surfaces inline feedback, and opting into `vi_keys` restores South walk + Shift+J.
+        assert!(fe.game.sim.quest_log().quests.is_empty());
+        fe.game.sim.discover_board_contracts("town_board");
         let pos_before_j = fe.game.sim.player_pos();
         fe.handle_key(Key::J, false);
         assert_eq!(fe.ui.mode, InputMode::Modal(PanelKind::QuestLog));

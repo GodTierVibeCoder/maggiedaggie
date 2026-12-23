@@ -36,6 +36,9 @@ pub struct ItemView {
     pub durability: Option<(u32, u32)>,
     pub refinement: u8,
     pub broken: bool,
+    pub stolen_from: Option<String>,
+    pub counterfeit: bool,
+    pub counterfeit_exposed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -91,6 +94,9 @@ impl Simulation {
             durability: instance.and_then(|i| i.durability).map(|d| (d.current, d.max)),
             refinement: instance.map_or(0, |i| i.refinement),
             broken: instance.is_some_and(|i| i.is_broken()),
+            stolen_from: instance.and_then(|i| i.stolen_from.clone()),
+            counterfeit: instance.is_some_and(|i| i.counterfeit),
+            counterfeit_exposed: instance.is_some_and(|i| i.counterfeit_exposed),
         })
     }
 
@@ -205,6 +211,16 @@ impl Simulation {
             }
             if inst.bound_to.is_some() {
                 make.push("blood-bound".to_string());
+            }
+            if let Some(ref fac) = inst.stolen_from {
+                make.push(format!("STOLEN ({fac})"));
+            }
+            if inst.counterfeit {
+                make.push(if inst.counterfeit_exposed {
+                    "EXPOSED COUNTERFEIT".to_string()
+                } else {
+                    "FORGED ANTIQUE (unexposed)".to_string()
+                });
             }
             if let Some(sp) = inst.spirit_id
                 && let Some(sname) = self.known_name(StableId(sp))

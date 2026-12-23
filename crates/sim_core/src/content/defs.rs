@@ -1585,12 +1585,17 @@ fn default_max_anchor_dist() -> i32 {
 pub enum PortraitSlot {
     Aura,
     HairBack,
+    ShoulderProp,
     Body,
     Neck,
+    RobeTrim,
     Ears,
     Face,
     FaceShade,
+    AgeLines,
     Blush,
+    Scar,
+    Mark,
     Mouth,
     Nose,
     Sclera,
@@ -1598,24 +1603,31 @@ pub enum PortraitSlot {
     Lashes,
     Brows,
     Beard,
-    Mark,
+    HairCrown,
     HairFront,
     Headwear,
+    FaceMask,
     /// Drawn on top when the person has the part's `mutation` (sprite modifier for deviations).
     Overlay,
 }
 
 impl PortraitSlot {
-    /// Slots every portrait picks a part for, in drawing order (overlays are added from mutations).
-    pub const GENERATED: [PortraitSlot; 18] = [
+    /// All 24 generated portrait slots in painter's order (back to front).
+    /// Overlays are added dynamically from mutations.
+    pub const GENERATED: [PortraitSlot; 24] = [
         PortraitSlot::Aura,
         PortraitSlot::HairBack,
+        PortraitSlot::ShoulderProp,
         PortraitSlot::Body,
         PortraitSlot::Neck,
+        PortraitSlot::RobeTrim,
         PortraitSlot::Ears,
         PortraitSlot::Face,
         PortraitSlot::FaceShade,
+        PortraitSlot::AgeLines,
         PortraitSlot::Blush,
+        PortraitSlot::Scar,
+        PortraitSlot::Mark,
         PortraitSlot::Mouth,
         PortraitSlot::Nose,
         PortraitSlot::Sclera,
@@ -1623,10 +1635,74 @@ impl PortraitSlot {
         PortraitSlot::Lashes,
         PortraitSlot::Brows,
         PortraitSlot::Beard,
-        PortraitSlot::Mark,
+        PortraitSlot::HairCrown,
         PortraitSlot::HairFront,
         PortraitSlot::Headwear,
+        PortraitSlot::FaceMask,
     ];
+
+    /// Studio tab index (`0..=4`) in the 5-tab Portrait Creator / Vanity Mirror.
+    pub fn studio_tab(self) -> u8 {
+        match self {
+            Self::Ears | Self::Face | Self::FaceShade | Self::AgeLines | Self::Nose => 0,
+            Self::Sclera | Self::Eyes | Self::Lashes | Self::Brows | Self::Mouth | Self::Blush => 1,
+            Self::HairBack | Self::HairCrown | Self::HairFront | Self::Beard => 2,
+            Self::Body | Self::Neck | Self::RobeTrim | Self::ShoulderProp | Self::Headwear | Self::FaceMask => 3,
+            Self::Scar | Self::Mark | Self::Aura | Self::Overlay => 4,
+        }
+    }
+
+    /// Whether players can apply `±6px` X/Y nudges and horizontal flip to this slot.
+    pub fn can_transform(self) -> bool {
+        matches!(
+            self,
+            Self::ShoulderProp
+                | Self::Ears
+                | Self::Blush
+                | Self::Scar
+                | Self::Mark
+                | Self::Mouth
+                | Self::Nose
+                | Self::Eyes
+                | Self::Brows
+                | Self::Beard
+                | Self::HairCrown
+                | Self::HairFront
+                | Self::Headwear
+                | Self::FaceMask
+        )
+    }
+
+    /// Stable snake_case identifier for UI & JSON serialization.
+    pub fn id_str(self) -> &'static str {
+        match self {
+            Self::Aura => "aura",
+            Self::HairBack => "hair_back",
+            Self::ShoulderProp => "shoulder_prop",
+            Self::Body => "body",
+            Self::Neck => "neck",
+            Self::RobeTrim => "robe_trim",
+            Self::Ears => "ears",
+            Self::Face => "face",
+            Self::FaceShade => "face_shade",
+            Self::AgeLines => "age_lines",
+            Self::Blush => "blush",
+            Self::Scar => "scar",
+            Self::Mark => "mark",
+            Self::Mouth => "mouth",
+            Self::Nose => "nose",
+            Self::Sclera => "sclera",
+            Self::Eyes => "eyes",
+            Self::Lashes => "lashes",
+            Self::Brows => "brows",
+            Self::Beard => "beard",
+            Self::HairCrown => "hair_crown",
+            Self::HairFront => "hair_front",
+            Self::Headwear => "headwear",
+            Self::FaceMask => "face_mask",
+            Self::Overlay => "overlay",
+        }
+    }
 }
 
 /// Which sexes a portrait part suits.
@@ -1639,9 +1715,7 @@ pub enum SexFilter {
     Female,
 }
 
-/// Portrait palette (32 colors) plus the color ramps people are drawn with. Part pixels use
-/// role letters that are replaced per person: `K` outline, `S`/`s`/`H` skin base/shadow/highlight,
-/// `R`/`r`/`h` hair, `E` iris, `W` eye white, `M` lips, `C`/`c`/`A` clothing base/shadow/accent.
+/// Portrait palette (32 or 64 colors) plus the shaded color ramps people are drawn with.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PortraitStyleDef {
@@ -1652,15 +1726,21 @@ pub struct PortraitStyleDef {
     pub outline: u8,
     pub eye_white: u8,
     pub lips: u8,
-    /// [base, shadow, highlight] palette slots.
-    pub skin_tones: Vec<[u8; 3]>,
-    pub hair_colors: Vec<[u8; 3]>,
+    /// `[base, shadow, highlight(, deep_shadow)]` palette slots.
+    pub skin_tones: Vec<Vec<u8>>,
+    pub hair_colors: Vec<Vec<u8>>,
+    #[serde(default)]
+    pub hair_secondary_colors: Vec<Vec<u8>>,
     /// Hair ramp used from `elder_age` on.
-    pub elder_hair: [u8; 3],
+    pub elder_hair: Vec<u8>,
     pub elder_age: u32,
     pub eye_colors: Vec<u8>,
-    /// [base, shadow, accent] palette slots.
-    pub cloth_colors: Vec<[u8; 3]>,
+    /// `[base, shadow, accent(, deep_shadow)]` palette slots.
+    pub cloth_colors: Vec<Vec<u8>>,
+    #[serde(default)]
+    pub trim_colors: Vec<Vec<u8>>,
+    #[serde(default)]
+    pub ornament_colors: Vec<Vec<u8>>,
     /// Number of leading `skin_tones` reserved for random human NPCs (`None` = all).
     #[serde(default)]
     pub human_skin_count: Option<usize>,
@@ -1674,11 +1754,13 @@ fn default_portrait_size() -> u32 {
 
 /// One layer option for a portrait slot. `pixels` is a text grid placed at (`x`, `y`); `.` is
 /// transparent, role letters are recolored per person, and `legend` maps extra characters to
-/// fixed palette slots. An empty grid is a valid "nothing here" option (e.g. no beard).
+/// fixed palette slots. External `.png` layers may also be referenced via `png`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PortraitPartDef {
     pub id: String,
+    #[serde(default)]
+    pub label: Option<String>,
     pub slot: PortraitSlot,
     #[serde(default = "default_weight")]
     pub weight: u32,
@@ -1693,6 +1775,10 @@ pub struct PortraitPartDef {
     #[serde(default)]
     pub pixels: String,
     #[serde(default)]
+    pub png: Option<String>,
+    #[serde(skip)]
+    pub png_pixels: Option<(u32, u32, Vec<Option<u8>>)>,
+    #[serde(default)]
     pub legend: BTreeMap<char, u8>,
     /// Overlay parts: the mutation that shows this layer.
     #[serde(default)]
@@ -1701,8 +1787,8 @@ pub struct PortraitPartDef {
     pub source: String,
 }
 
-/// Role letters usable in portrait part pixels (`E` = left iris, `e` = right iris).
-pub const PORTRAIT_ROLES: &str = "KSsHRrhEWMCcAe";
+/// Role letters usable in portrait part pixels (`E` = left iris, `e` = right iris, `G` = ornament highlight).
+pub const PORTRAIT_ROLES: &str = "KSsHDRrhUFfLEWMCcAXTvVOoGe";
 
 impl PortraitPartDef {
     /// Non-empty pixel rows (leading/trailing blank lines and indentation removed).

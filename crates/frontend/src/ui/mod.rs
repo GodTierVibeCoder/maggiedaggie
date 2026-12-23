@@ -231,6 +231,10 @@ pub enum MenuCommand {
     SectTrialRivalFate(u64, bool),
     PlayGuqin,
     PickpocketNpc(Entity),
+    OpenPocketCasing(u64),
+    TakeSteleRubbing(u64),
+    ServeBrigSentence,
+    UsePrisonMasterKey,
     BegForAlms,
     EavesdropCrowd,
     SectPoliticsAct(sim_core::sect_politics::SectPoliticsAction),
@@ -787,11 +791,15 @@ pub const HELP_PROFILE: &str = "STATUS  1-6 or Tab: switch tabs   p: Probe aura 
 pub const HELP_MODAL: &str = "PANEL  Esc or click: close";
 
 
+pub mod heaven_court_studio;
+pub mod jianghu_studios;
 mod menus;
 mod modals;
+pub mod profile_studio;
 mod status;
 pub mod studios;
 pub mod studios_phase5;
+pub mod world_sect_studios;
 #[cfg(test)]
 mod tests;
 

@@ -5,6 +5,7 @@ class_name StudioHubUI
 
 signal action_performed(res: Dictionary)
 signal godot_action_requested(act: String)
+signal jianghu_tab_requested(tab_id: String)
 signal closed()
 
 var ui_theme
@@ -38,7 +39,6 @@ func _build_ui() -> void:
 	panel = ui_theme.make_fixed_panel(10, true)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
-	panel.z_index = 40
 	add_child(panel)
 
 	var root := VBoxContainer.new()
@@ -120,6 +120,10 @@ func _build_ui() -> void:
 
 
 func open_hub(hub_id: String, tab_id: String = "") -> void:
+	if hub_id == "jianghu":
+		close_panel()
+		jianghu_tab_requested.emit(tab_id if tab_id != "" else "tianji")
+		return
 	if visible and active_hub == hub_id and (tab_id == "" or active_tab == tab_id):
 		close_panel()
 		return
@@ -152,13 +156,20 @@ func apply_layout() -> void:
 		panel.position = Vector2(clampf(_custom_pos.x, 2.0, maxf(2.0, vp.x - w)), clampf(_custom_pos.y, 2.0, maxf(2.0, vp.y - h)))
 
 
+var _last_raw_key := ""
+
+
 func refresh() -> void:
 	if sim == null or not visible:
 		return
 	var raw: String = sim.hub_studio_json(active_hub, active_tab)
+	var rk := "%s|%s|%s" % [active_hub, active_tab, raw]
+	if rk == _last_raw_key:
+		return
 	var parsed: Variant = JSON.parse_string(raw)
 	if not (parsed is Dictionary) or not bool(parsed.get("ok", false)):
 		return
+	_last_raw_key = rk
 	active_tab = str(parsed.get("active_tab", active_tab))
 	title_lbl.text = ui_theme.with_drag_grip(str(parsed.get("title", "Studio Hub")))
 
@@ -221,6 +232,22 @@ func _run_action(cmd: String) -> void:
 			feedback_lbl.text = msg
 			feedback_lbl.add_theme_color_override("font_color", Color.html("#8ee8c8") if ok else Color.html("#ff9e96"))
 		action_performed.emit(parsed)
+		if cmd == "open_sect_politics":
+			visible = false
+			godot_action_requested.emit("sect_hub")
+			return
+		if cmd == "open_architect":
+			visible = false
+			godot_action_requested.emit("architect")
+			return
+		if cmd == "war_refresh":
+			visible = false
+			godot_action_requested.emit("wars_hub")
+			return
+		if cmd in ["open_court_menu", "open_heaven_panel"]:
+			visible = false
+			godot_action_requested.emit("heaven_hub")
+			return
 		var gact: Variant = parsed.get("godot_action", null)
 		if gact is String and gact != "":
 			visible = false

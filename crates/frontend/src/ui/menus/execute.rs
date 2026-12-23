@@ -76,7 +76,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 .into_iter()
                 .map(|(idx, name, desc)| {
                     MenuItem::new(
-                        format!("{name} — {desc}"),
+                        format!("{name}, {desc}"),
                         MenuCommand::Act(Action::ChooseTechniqueEvolution(slot, idx)),
                     )
                 })
@@ -215,19 +215,19 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             use sim_core::oaths::OathKind;
             let mut entries = vec![
                 MenuItem::new(
-                    format!("Swear {} — {}", OathKind::NonAggression.label(), OathKind::NonAggression.clause_summary()),
+                    format!("Swear {}, {}", OathKind::NonAggression.label(), OathKind::NonAggression.clause_summary()),
                     MenuCommand::Act(Action::SwearOath(target, OathKind::NonAggression)),
                 ),
                 MenuItem::new(
-                    format!("Swear {} — {}", OathKind::SpareOnSurrender.label(), OathKind::SpareOnSurrender.clause_summary()),
+                    format!("Swear {}, {}", OathKind::SpareOnSurrender.label(), OathKind::SpareOnSurrender.clause_summary()),
                     MenuCommand::Act(Action::SwearOath(target, OathKind::SpareOnSurrender)),
                 ),
                 MenuItem::new(
-                    format!("Swear {} — {}", OathKind::BloodTradePact.label(), OathKind::BloodTradePact.clause_summary()),
+                    format!("Swear {}, {}", OathKind::BloodTradePact.label(), OathKind::BloodTradePact.clause_summary()),
                     MenuCommand::Act(Action::SwearOath(target, OathKind::BloodTradePact)),
                 ),
                 MenuItem::new(
-                    format!("Swear {} — {}", OathKind::FidelityVow.label(), OathKind::FidelityVow.clause_summary()),
+                    format!("Swear {}, {}", OathKind::FidelityVow.label(), OathKind::FidelityVow.clause_summary()),
                     MenuCommand::Act(Action::SwearOath(target, OathKind::FidelityVow)),
                 ),
             ];
@@ -291,7 +291,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                         MenuCommand::Act(Action::Craft(r.index)),
                     ),
                     Some(why) => MenuItem::new(
-                        short_label(&format!("[{}] {} — {why}", r.discipline, r.name), 54),
+                        short_label(&format!("[{}] {}, {why}", r.discipline, r.name), 54),
                         MenuCommand::Close,
                     ),
                 })
@@ -310,7 +310,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 .map(|e| {
                     let cmd = if e.ready { MenuCommand::Act(Action::InscribeItem(item, e.index)) } else { MenuCommand::Close };
                     let tag = if e.ready { "" } else { " (missing catalyst)" };
-                    MenuItem::new(format!("{} — {}{tag}", e.name, e.summary), cmd)
+                    MenuItem::new(format!("{}, {}{tag}", e.name, e.summary), cmd)
                 })
                 .collect();
             entries.push(MenuItem::new("← Back", MenuCommand::OpenItemSubmenu(item)));
@@ -446,7 +446,6 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         }
         MenuCommand::NemesisVerdict(target, verdict) => match game.sim.nemesis_verdict(target, verdict) {
             Ok(msg) => {
-                game.generation += 1;
                 game.revision += 1;
                 ui.reset_with_info(vec![msg]);
             }
@@ -506,7 +505,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             if pol.enrolled_faction.is_none() {
                 if let Some(ref at) = pol.active_trial {
                     entries.push(MenuItem::new(
-                        format!("{} — {}", at.sect_name, at.stage_instruction()),
+                        format!("{}, {}", at.sect_name, at.stage_instruction()),
                         MenuCommand::Close,
                     ));
                     let in_combat = matches!(
@@ -651,6 +650,35 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             Err(e) => ui.info = vec![e],
         },
         MenuCommand::PickpocketNpc(npc) => match game.sim.pickpocket_npc(npc) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::OpenPocketCasing(nsid) => {
+            game.sim
+                .world_mut()
+                .resource_mut::<sim_core::crime_justice::CrimeJusticeState>()
+                .pending_ui_request = Some(format!("pocket:{nsid}"));
+            game.revision += 1;
+            ui.reset_with_info(vec!["Casing pockets...".to_string()]);
+        }
+        MenuCommand::TakeSteleRubbing(tsid) => match game.sim.take_stele_rubbing(tsid) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ServeBrigSentence => match game.sim.serve_brig_sentence() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::UsePrisonMasterKey => match game.sim.use_prison_master_key() {
             Ok(msg) => {
                 game.revision += 1;
                 ui.reset_with_info(vec![msg]);

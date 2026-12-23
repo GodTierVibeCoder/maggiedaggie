@@ -524,7 +524,7 @@ furnace_bonus = 15
 id = "mid_spirit_stone"
 name = "middle-grade spirit stone"
 sprite = "mid_spirit_stone"
-description = "Clear azure crystal packed with dense qi — worth five low-grade stones."
+description = "Clear azure crystal packed with dense qi, worth five low-grade stones."
 category = "trinket"
 glyph = "*"
 palette_index = 30
@@ -1034,7 +1034,7 @@ deploys_formation = "nine_chain_suppression_seal"
 id = "ancient_soul_ring"
 name = "weathered soul-housing ring"
 sprite = "ancient_soul_ring"
-description = "An unassuming antique ring inside which an ancient remnant soul slumbers — part sly mentor, part lurking predator."
+description = "An unassuming antique ring inside which an ancient remnant soul slumbers, part sly mentor, part lurking predator."
 category = "trinket"
 grade = "earth"
 glyph = "="
@@ -1872,4 +1872,304 @@ palette_index = 28
 weight = 0.4
 value = 5
 material = "stone"
+
+# --- Phase 3: Spectral Ten-Hall Diyu Starter Weapons (dissolve upon revival) ---
+
+[[item]]
+id = "spectral_jian"
+name = "spectral Nether-Jian"
+sprite = "rusted_jian"
+description = "A condensed soul-blade lent for the Yellow Springs trial. Dissolves into mist upon returning to the living world."
+category = "weapon"
+glyph = "/"
+palette_index = 30
+weight = 0.5
+value = 0
+material = "iron"
+equip = "hand"
+damage = [5, 8]
+tags = ["spectral_diyu"]
+
+[[item]]
+id = "spectral_dao"
+name = "spectral Ghost-Cleaver Dao"
+sprite = "notched_dao"
+description = "A wide spectral saber forged from Yin-iron vapor. Dissolves into mist upon returning to the living world."
+category = "weapon"
+glyph = "\\"
+palette_index = 30
+weight = 0.5
+value = 0
+material = "iron"
+equip = "hand"
+damage = [6, 9]
+tags = ["spectral_diyu"]
+
+[[item]]
+id = "spectral_staff"
+name = "spectral Bodhi Staff"
+sprite = "heavy_iron_halberd"
+description = "A weightless monastic staff glowing with pale lantern-light. Dissolves into mist upon returning to the living world."
+category = "weapon"
+glyph = "/"
+palette_index = 29
+weight = 0.5
+value = 0
+material = "wood"
+equip = "hand"
+damage = [5, 8]
+tags = ["spectral_diyu"]
+
+[[item]]
+id = "spectral_halberd"
+name = "spectral Soul-Hook Halberd"
+sprite = "heavy_iron_halberd"
+description = "A sweeping two-handed soul halberd echoing the Bailiffs of Hell. Dissolves into mist upon returning to the living world."
+category = "weapon"
+glyph = "/"
+palette_index = 27
+weight = 0.5
+value = 0
+material = "iron"
+equip = "hand"
+hands_required = 2
+damage = [7, 11]
+tags = ["spectral_diyu"]
+
+[[item]]
+id = "spectral_needles"
+name = "spectral Yin-Frost Needles"
+sprite = "flying_needle"
+description = "A cold handful of soul-piercing needles condensed from Naihe Bridge frost. Dissolves into mist upon returning to the living world."
+category = "weapon"
+glyph = "-"
+palette_index = 23
+weight = 0.5
+value = 0
+material = "iron"
+equip = "hand"
+damage = [4, 7]
+tags = ["spectral_diyu"]
+
+[[item]]
+id = "spectral_fist_wraps"
+name = "spectral Iron-Soul Fist Wraps"
+sprite = "black_iron_shackles"
+description = "Pale bandings wound across a ghost's knuckles for unyielding bare-hand defiance. Dissolves into mist upon returning to the living world."
+category = "weapon"
+glyph = "%"
+palette_index = 30
+weight = 0.5
+value = 0
+material = "cloth"
+equip = "hand"
+damage = [5, 9]
+tags = ["spectral_diyu"]
+
+# --- Phase 4: Jianghu Crime, Yamen Keys, Sect Tokens & Counterfeit Rubbings ---
+
+[[item]]
+id = "iron_prison_key"
+name = "yamen spirit-iron master key"
+sprite = "sealing_chains"
+description = "A notched black-iron key carried by watchmen, constables, and jailers. Silently unbolts locked shutters, vault chests, and prison cell bars."
+category = "tool"
+grade = "mortal"
+glyph = "?"
+palette_index = 29
+weight = 0.2
+value = 45
+material = "iron"
+tags = ["key", "crime"]
+
+[[item]]
+id = "sect_identity_token"
+name = "engraved sect waist-token"
+sprite = "tribulation_ward_jade"
+description = "A warm jade badge proving standing within a sect or yamen hall. Valuable to brokers, impersonators, and infiltrators alike."
+category = "trinket"
+grade = "spirit"
+glyph = "*"
+palette_index = 30
+weight = 0.2
+value = 65
+material = "spirit_jade"
+tags = ["token", "crime"]
+
+[[item]]
+id = "stone_stele_rubbing"
+name = "ancient stele ink-rubbing"
+sprite = "jade_slip_manual"
+description = "Lampblack rice-paper lifted off an ancient stele or altar inscription. Forgers press its authentic seal onto mundane relics to craft counterfeit antiques."
+category = "tool"
+grade = "mortal"
+glyph = "?"
+palette_index = 15
+weight = 0.2
+value = 28
+material = "bamboo"
+tags = ["rubbing", "crime"]
+
+# --- Phase 7.5: Grounded Alchemy, Gu Worms, Acupuncture & Disguises ---
+
+[[item]]
+id = "wild_spirit_moss"
+name = "wild spirit moss"
+sprite = "lingzhi"
+description = "Common damp cavern moss carrying mild Wood qi. Used as a filler catalyst in alchemy cauldrons and food for low-rank Gu worms."
+category = "material"
+grade = "mortal"
+glyph = ","
+palette_index = 18
+weight = 0.2
+value = 4
+material = "spirit_fungus"
+tags = ["herb", "reagent", "alchemy"]
+
+[[item]]
+id = "silver_needle_roll"
+name = "silver needle roll"
+sprite = "flying_needle"
+description = "A sterile silk roll of silver and gold acupuncture needles for healing blocked meridians or planting covert flaws."
+category = "tool"
+grade = "mortal"
+glyph = "/"
+palette_index = 30
+weight = 0.3
+value = 28
+material = "iron"
+tags = ["medicine", "tool"]
+
+[[item]]
+id = "three_corpse_brain_pill"
+name = "three corpse brain pill"
+sprite = "hallucinogenic_pill_slag"
+description = "A crimson parasite pill refined from venom and blood. Forces a weakened or caged victim onto a 30 day antidote leash."
+category = "pill"
+grade = "spirit"
+glyph = "!"
+palette_index = 26
+weight = 0.1
+value = 55
+material = "foul_ichor"
+tags = ["poison", "pill", "demonic"]
+
+[[item]]
+id = "venom_insect_larva"
+name = "venom insect larva"
+sprite = "hundred_venom_gu_jar"
+description = "Live brood of cavern centipedes and scorpions kept in damp ash. Used to refine new Gu worms and feed venomous strains."
+category = "material"
+grade = "mortal"
+glyph = ","
+palette_index = 22
+weight = 0.2
+value = 16
+material = "foul_ichor"
+tags = ["gu", "venom", "reagent"]
+
+[[item]]
+id = "face_changing_mirage_silk"
+name = "face changing mirage silk"
+sprite = "silk_face_veil"
+description = "Shimmering phantom silk pulled from Mirage Cities and Ghost Markets. Essential for crafting a true Thousand Faces Mask."
+category = "material"
+grade = "earth"
+glyph = "~"
+palette_index = 24
+weight = 0.1
+value = 90
+material = "spirit_silk"
+tags = ["disguise", "rare", "material"]
+
+# --- Phase 9A: Yaochi Peaches, Nine-Turn Elixir & Apex Beast Cores ---
+
+[[item]]
+id = "yaochi_peach_3k"
+name = "Three-Millennium Yaochi Peach"
+sprite = "blood_tempering_pill"
+description = "A fragrant jade peach from the Queen Mother's outer orchard. Restores vitality and tempers mortal marrow."
+category = "pill"
+grade = "spirit"
+glyph = "o"
+palette_index = 28
+weight = 0.2
+value = 180
+material = "spirit_jade"
+on_use = { verb = "eat", heal = 40, body_exp = 45, message = "Honeyed immortal nectar warms every meridian." }
+
+[[item]]
+id = "yaochi_peach_6k"
+name = "Six-Millennium Yaochi Peach"
+sprite = "blood_tempering_pill"
+description = "A radiant crimson peach of the middle Yaochi grove. Purges inner demons and deepens Dao enlightenment."
+category = "pill"
+grade = "earth"
+glyph = "o"
+palette_index = 27
+weight = 0.2
+value = 420
+material = "spirit_jade"
+on_use = { verb = "eat", heal = 90, qi = 80, soul_exp = 70, clear_heart_demon = 25, message = "Six thousand years of orchard qi surge through your soul." }
+
+[[item]]
+id = "yaochi_peach_9k"
+name = "Nine-Millennium Yaochi Peach"
+sprite = "heaven_opening_pill"
+description = "A peerless celestial peach glowing with violet-gold veins. Shatters major realm bottlenecks on a single bite."
+category = "pill"
+grade = "immortal"
+glyph = "o"
+palette_index = 29
+weight = 0.2
+value = 950
+material = "spirit_jade"
+on_use = { verb = "eat", heal = 160, qi = 150, breakthrough_bonus = 35, body_exp = 100, soul_exp = 100, message = "Golden orchard light crowns your sea of consciousness." }
+
+[[item]]
+id = "nine_turn_celestial_elixir"
+name = "Nine-Turn Celestial Elixir"
+sprite = "heaven_opening_pill"
+description = "A golden pill refined inside Laozi's Eight-Trigram Furnace. Grants immense breakthrough fortune and primal qi."
+category = "pill"
+grade = "immortal"
+glyph = "*"
+palette_index = 29
+weight = 0.1
+value = 1200
+material = "spirit_jade"
+on_use = { verb = "swallow", heal = 200, qi = 200, breakthrough_bonus = 45, message = "Nine rings of furnace starlight unlock your immortal aperture." }
+
+[[item]]
+id = "phoenix_nirvana_ash_core"
+name = "Phoenix Nirvana Ash Core"
+sprite = "earth_fire_essence"
+description = "A glowing ember pearl born from a Vermilion Phoenix's rebirth fire. Anchors flame tempering and supreme relics."
+category = "material"
+grade = "immortal"
+glyph = "*"
+palette_index = 27
+weight = 0.2
+value = 900
+material = "spirit_jade"
+furnace_bonus = 35
+socket_bonus_damage = 6
+tags = ["apex", "phoenix", "fire"]
+
+[[item]]
+id = "primordial_dragon_pearl"
+name = "Primordial Jade-Horn Dragon Pearl"
+sprite = "high_spirit_stone"
+description = "The condensed essence of a sovereign sky dragon. Emits imperial pressure and empowers supreme artifacts."
+category = "trinket"
+grade = "immortal"
+glyph = "o"
+palette_index = 31
+weight = 0.3
+value = 1400
+material = "spirit_jade"
+socket_bonus_damage = 8
+socket_bonus_armor = 5
+tags = ["apex", "dragon", "immortal"]
+
 

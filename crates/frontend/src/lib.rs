@@ -10,7 +10,7 @@ pub mod ui;
 
 pub use game::{Game, default_save_path};
 pub use input::{Frontend, Key, TouchContextSnapshot};
-pub use sprites::SpriteIndexLibrary;
+pub use sprites::{SpriteIndexLibrary, hydrate_external_portrait_pngs};
 pub use ui::{EndScreenSnapshot, HudSnapshot, InventorySnapshot, MenuSnapshot, ModalSnapshot, ProfileGauge, ProfileSnapshot};
 
 #[cfg(test)]
@@ -367,5 +367,82 @@ mod tests {
         let pruned_qb: serde_json::Value = serde_json::from_str(&fe.item_quickbar_json()).unwrap();
         assert_eq!(pruned_qb[1]["def_id"], "");
         assert_eq!(pruned_qb[1]["count"], 0);
+    }
+
+    #[test]
+    fn bulletin_board_inspect_skips_autosave_but_site_travel_writes_compact_save() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "xianlu_autosave_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let save_path = tmp_dir.join("quicksave.json");
+        let autosave_path = tmp_dir.join("autosave.json");
+
+        let (content, mod_report) =
+            sim_core::content::load_mods_dir_or_embedded(&mods_dir()).unwrap();
+        let sprites = SpriteIndexLibrary::default();
+        let mut fe = Frontend::from_preloaded(
+            content,
+            mod_report,
+            sprites,
+            save_path,
+            sim_core::WorldConfig { seed: 9012, ..Default::default() },
+            false,
+            false,
+            false,
+        )
+        .unwrap();
+        fe.game.autosave_enabled = true;
+
+        // Triggering InspectBulletinBoard via FurnitureAct must NOT bump generation or write autosave.json.
+        let gen_before = fe.game.generation;
+        crate::ui::execute(
+            &mut fe.game,
+            &mut fe.ui,
+            crate::ui::MenuCommand::FurnitureAct(
+                0,
+                sim_core::furniture::FurnitureAction::InspectBulletinBoard,
+            ),
+        );
+        fe.maybe_autosave_on_travel();
+        assert_eq!(fe.game.generation, gen_before, "InspectBulletinBoard must not bump generation");
+        assert!(
+            !autosave_path.exists(),
+            "InspectBulletinBoard must not trigger disk autosave"
+        );
+
+        // Actual site travel MUST write a compact autosave.json that roundtrips cleanly.
+        let cur_site = fe.game.sim.world_state().current_site;
+        let dest_site = fe
+            .game
+            .sim
+            .world_state()
+            .sites
+            .iter()
+            .find(|s| s.id != cur_site)
+            .expect("expected at least two sites")
+            .id;
+        crate::ui::execute(
+            &mut fe.game,
+            &mut fe.ui,
+            crate::ui::MenuCommand::TravelSite(dest_site),
+        );
+        fe.maybe_autosave_on_travel();
+        assert!(
+            autosave_path.exists(),
+            "TravelSite must write autosave.json when autosave_enabled is true"
+        );
+        let raw = std::fs::read_to_string(&autosave_path).unwrap();
+        assert!(
+            !raw.contains('\n'),
+            "autosave.json should be written as compact single-line JSON"
+        );
+        let parsed = sim_core::SaveGame::read_from(&autosave_path)
+            .expect("compact autosave.json must roundtrip via SaveGame::read_from");
+        assert_eq!(parsed.seed, 9012);
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

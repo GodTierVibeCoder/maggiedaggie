@@ -36,6 +36,9 @@ pub struct StackKey {
     pub locked: bool,
     pub container_sid: Option<u64>,
     pub unappraised: bool,
+    pub stolen_from: Option<String>,
+    pub counterfeit: bool,
+    pub counterfeit_exposed: bool,
 }
 
 impl StackKey {
@@ -62,6 +65,9 @@ impl StackKey {
             locked,
             container_sid,
             unappraised,
+            stolen_from,
+            counterfeit,
+            counterfeit_exposed,
         ) = match inst {
             Some(i) => {
                 // Only full-durability unbroken items stack; worn/broken items stay separate.
@@ -90,6 +96,9 @@ impl StackKey {
                     i.locked,
                     i.container_sid,
                     i.unappraised,
+                    i.stolen_from.clone(),
+                    i.counterfeit,
+                    i.counterfeit_exposed,
                 )
             }
             None => (
@@ -109,6 +118,9 @@ impl StackKey {
                 None,
                 false,
                 None,
+                false,
+                None,
+                false,
                 false,
             ),
         };
@@ -138,6 +150,9 @@ impl StackKey {
             locked,
             container_sid,
             unappraised,
+            stolen_from,
+            counterfeit,
+            counterfeit_exposed,
         }
     }
 }
@@ -311,16 +326,27 @@ pub fn gear_delta_for(world: &World, actor: Entity, item: Entity) -> Option<Gear
 
 /// Seed a lootable Storage Ring (with 2–3 internal treasures) onto high-tier NPCs or Guardians.
 pub fn seed_elder_storage_ring(world: &mut World, npc: Entity, tier: u8, rng: &mut SimRng) {
+    seed_elder_storage_ring_inner(world, npc, tier, rng, false);
+}
+
+/// Guaranteed variant for pocket-casing high-tier Sect Elders / Abbots so they always carry a spatial ring.
+pub fn seed_elder_storage_ring_guaranteed(world: &mut World, npc: Entity, tier: u8, rng: &mut SimRng) {
+    seed_elder_storage_ring_inner(world, npc, tier, rng, true);
+}
+
+fn seed_elder_storage_ring_inner(world: &mut World, npc: Entity, tier: u8, rng: &mut SimRng, guaranteed: bool) {
     if world.get::<Inventory>(npc).is_none() || world.get::<DirectPlayerControl>(npc).is_some() {
         return;
     }
-    let chance = if tier >= 2 { 50 } else { 30 };
-    if !rng.chance(chance) {
-        return;
+    if !guaranteed {
+        let chance = if tier >= 2 { 50 } else { 30 };
+        if !rng.chance(chance) {
+            return;
+        }
     }
     let ring_id = if tier >= 3 {
         "cosmos_storage_ring"
-    } else if tier >= 2 {
+    } else if tier >= 2 || guaranteed {
         "jade_storage_ring"
     } else {
         "storage_pouch"
@@ -634,7 +660,7 @@ impl Simulation {
         } else {
             ""
         };
-        let msg = format!("{prefix}{} — est. {est_val}c ({pct}% potency){hist}.", capitalize(&nm));
+        let msg = format!("{prefix}{}, est. {est_val}c ({pct}% potency){hist}.", capitalize(&nm));
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

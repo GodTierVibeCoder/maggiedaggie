@@ -81,7 +81,7 @@ pub fn technique_usable(world: &mut World, actor: Entity, slot: u8, target: Grid
         return Err("Silver meridian-sealing needles lock your dantian!".to_string());
     }
     if !is_physical_art && crate::sealing::is_suppressed_by_sealing_array(world, actor) {
-        return Err("Sealing Array runes crush your dantian qi — techniques cannot form!".to_string());
+        return Err("Sealing Array runes crush your dantian qi, techniques cannot form!".to_string());
     }
     if let Some(min) = &tech.min_realm {
         let reg = world.resource::<ContentRegistry>();

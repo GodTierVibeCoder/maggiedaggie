@@ -1014,3 +1014,509 @@ realm = "foundation_establishment"
 method = "azure_cloud_sutra"
 inventory = [{ item = "blank_jade_slip" }]
 insight = 12
+
+[[creature]]
+id = "spirit_ox_caravan_cart"
+name = "Biaoju Spirit-Ox Caravan Cart"
+sprite = "spirit_ox_cart"
+description = "A heavy ironwood cargo wagon hauling sealed Biaoju crates and spirit-stone chests behind a horned spirit-ox."
+glyph = "C"
+palette_index = 29
+max_hp = 150
+speed = 60
+damage = [1, 2]
+accuracy = 50
+sight_radius = 6
+faction = "emerald_market"
+ai = "neutral"
+body = "humanoid"
+age = [1, 1]
+carry_capacity = 200.0
+realm = "qi_condensation"
+insight = 1
+
+# --- Phase 3: Ten-Hall Diyu Underworld Wardens ---
+
+[[creature]]
+id = "diyu_yin_wraith"
+name = "Yellow Springs Yin-Wraith"
+sprite = "moss_jiangshi"
+description = "A hollow lantern-lit shade drifting along the banks of Naihe Bridge, grasping at unmoored souls."
+glyph = "w"
+palette_index = 22
+max_hp = 22
+speed = 95
+damage = [3, 6]
+accuracy = 75
+sight_radius = 12
+faction = "undead"
+ai = "hostile"
+body = "humanoid"
+realm = "body_tempering"
+insight = 4
+
+[[creature]]
+id = "diyu_ox_head_warden"
+name = "Ox-Head Hell Warden (Niutou)"
+sprite = "corpse_king"
+description = "A towering iron-horned bailiff of the Ten Halls wielding cold soul-shackling force."
+glyph = "O"
+palette_index = 28
+max_hp = 46
+speed = 95
+damage = [5, 9]
+accuracy = 82
+sight_radius = 12
+faction = "undead"
+ai = "hostile"
+body = "humanoid"
+armor = 2
+realm = "qi_condensation"
+insight = 10
+
+[[creature]]
+id = "diyu_horse_face_warden"
+name = "Horse-Face Hell Bailiff (Mamian)"
+sprite = "sword_spirit_sentinel"
+description = "A tireless spectral warden patrolling the Terrace of the Karmic Sin-Mirror with iron chains."
+glyph = "M"
+palette_index = 30
+max_hp = 42
+speed = 110
+damage = [5, 9]
+accuracy = 84
+sight_radius = 12
+faction = "undead"
+ai = "hostile"
+body = "humanoid"
+armor = 1
+realm = "qi_condensation"
+insight = 10
+
+[[creature]]
+id = "diyu_heibai_wuchang"
+name = "Impermanence Envoy (Heibai Wuchang)"
+sprite = "masked_elder_assassin"
+description = "An eerie Underworld constable sent to hook the souls of repeat Diyu escapees."
+glyph = "W"
+palette_index = 27
+max_hp = 68
+speed = 115
+damage = [7, 12]
+accuracy = 88
+sight_radius = 14
+faction = "undead"
+ai = "hostile"
+body = "humanoid"
+armor = 2
+realm = "foundation_establishment"
+insight = 16
+
+[[creature]]
+id = "diyu_yama_judge"
+name = "Ten-Hall Yama Judge"
+sprite = "heavenly_enforcer"
+description = "A grim crimson-robed magistrate of the Ten Halls whose iron brush crosses out defiant names."
+glyph = "Y"
+palette_index = 27
+max_hp = 96
+speed = 115
+damage = [9, 15]
+accuracy = 90
+sight_radius = 14
+faction = "undead"
+ai = "hostile"
+body = "humanoid"
+armor = 3
+realm = "core_formation"
+insight = 25
+
+# --- Phase 4: 4-Tier Jianghu Constables & Law-Enforcement Enforcers ---
+
+[[creature]]
+id = "militia_watchman"
+name = "Militia Watchman"
+sprite = "imperial_guard"
+description = "A village night-watchman carrying a brass whistle, bamboo lantern, and iron ring of gate keys."
+glyph = "w"
+palette_index = 14
+max_hp = 38
+speed = 100
+damage = [4, 7]
+accuracy = 74
+armor = 2
+sight_radius = 8
+faction = "villagers"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [20, 52]
+carry_capacity = 35.0
+realm = "mortal"
+inventory = [{ item = "iron_prison_key", chance = 100 }, { item = "copper_cash", chance = 80 }]
+insight = 5
+
+[[creature]]
+id = "iron_badge_constable"
+name = "Iron-Badge Constable"
+sprite = "imperial_guard"
+description = "A sworn yamen bailiff armed with a heavy dao sabre and weighted rooting chain-bolas."
+glyph = "c"
+palette_index = 28
+max_hp = 78
+speed = 105
+damage = [8, 13]
+accuracy = 80
+armor = 5
+sight_radius = 9
+faction = "emerald_market"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [24, 48]
+carry_capacity = 44.0
+realm = "qi_condensation"
+method = "rustic_breathing"
+techniques = ["iron_palm"]
+equipment = [{ item = "notched_dao" }, { item = "padded_robe" }]
+inventory = [{ item = "iron_prison_key", chance = 100 }, { item = "meridian_sealing_chains", chance = 100 }]
+insight = 9
+
+[[creature]]
+id = "six_doors_catcher"
+name = "Golden-Seal Six-Doors Catcher"
+sprite = "constable_catcher"
+description = "An elite imperial bounty hunter bearing a Truth-Seeing Brass Compass that pierces cheap disguises and meridian-sealing silver needles."
+glyph = "S"
+palette_index = 29
+max_hp = 165
+speed = 115
+damage = [15, 23]
+accuracy = 86
+armor = 9
+sight_radius = 11
+faction = "mortal_imperial_court"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [28, 56]
+carry_capacity = 52.0
+realm = "foundation_establishment"
+method = "rustic_breathing"
+techniques = ["sword_qi", "cloud_step"]
+equipment = [{ item = "spirit_iron_jian" }, { item = "padded_robe" }]
+inventory = [{ item = "iron_prison_key", chance = 100 }, { item = "flying_needle", chance = 100 }]
+insight = 14
+
+[[creature]]
+id = "law_enforcement_elder"
+name = "Sect Law-Enforcement Elder"
+sprite = "censorate_inquisitor"
+description = "A stern Golden-Core magistrate of the Law Hall whose Flying-Sword Lockdown Array cuts down thieves and apostates."
+glyph = "E"
+palette_index = 27
+max_hp = 340
+speed = 120
+damage = [26, 38]
+accuracy = 90
+armor = 14
+sight_radius = 12
+faction = "azure_cloud_sect"
+ai = "neutral"
+body = "humanoid"
+name_pool = "jianghu_person"
+age = [65, 190]
+carry_capacity = 60.0
+realm = "core_formation"
+method = "azure_cloud_sutra"
+techniques = ["sword_qi", "cloud_step"]
+equipment = [{ item = "spirit_iron_jian" }, { item = "padded_robe" }]
+inventory = [{ item = "sealing_cage_flag", chance = 100 }, { item = "sect_identity_token", chance = 100 }]
+insight = 22
+
+# --- Phase 8: Soul-Severing Phantoms, Decoys, Vessels & Fenshen Clone ---
+
+[[creature]]
+id = "mirror_lotus_decoy"
+name = "Mirror Lotus Decoy"
+sprite = "natal_soul_avatar"
+description = "A shimmering soul-silk lotus reflection that draws enemy strikes and detonates in mental shock when struck."
+glyph = "*"
+palette_index = 31
+max_hp = 12
+speed = 80
+damage = [1, 2]
+accuracy = 60
+sight_radius = 6
+faction = "jianghu"
+ai = "neutral"
+body = "humanoid"
+realm = "qi_condensation"
+insight = 0
+
+[[creature]]
+id = "yin_soul_vessel"
+name = "Resting Mortal Vessel"
+sprite = "wanderer"
+description = "Your empty breathing shell anchored in meditation while your Yin-Soul roams out of body."
+glyph = "@"
+palette_index = 23
+max_hp = 30
+speed = 10
+damage = [0, 0]
+accuracy = 0
+sight_radius = 4
+faction = "jianghu"
+ai = "none"
+body = "humanoid"
+realm = "mortal"
+insight = 0
+
+[[creature]]
+id = "soul_fenshen_clone"
+name = "Severed-Self Fenshen Clone"
+sprite = "natal_soul_avatar"
+description = "An autonomous physical incarnation carved from your Third Soul-Severing. Stands guard and anchors your soul against fatal blows."
+glyph = "F"
+palette_index = 30
+max_hp = 90
+speed = 115
+damage = [10, 16]
+accuracy = 90
+armor = 6
+sight_radius = 12
+faction = "jianghu"
+ai = "neutral"
+body = "humanoid"
+realm = "nascent_soul"
+techniques = ["sword_qi"]
+insight = 20
+
+[[creature]]
+id = "three_corpse_phantom"
+name = "Three-Corpse Mortal Phantom"
+sprite = "heart_demon_shadow"
+description = "A craving shade born from mortal comfort and hidden dread during the First Soul-Severing."
+glyph = "P"
+palette_index = 27
+max_hp = 85
+speed = 105
+damage = [8, 14]
+accuracy = 84
+armor = 4
+sight_radius = 12
+faction = "undead"
+ai = "hostile"
+body = "humanoid"
+realm = "core_formation"
+insight = 16
+
+[[creature]]
+id = "weeping_memory_phantom"
+name = "Weeping Memory Phantom"
+sprite = "heart_demon_shadow"
+description = "A sorrowful mirage wearing the voice of your closest bond during the Second Soul-Severing."
+glyph = "M"
+palette_index = 22
+max_hp = 140
+speed = 110
+damage = [12, 20]
+accuracy = 88
+armor = 6
+sight_radius = 12
+faction = "undead"
+ai = "hostile"
+body = "humanoid"
+realm = "nascent_soul"
+insight = 20
+
+[[creature]]
+id = "karma_chain_enforcer"
+name = "Karmic Chain Enforcer"
+sprite = "heavenly_enforcer"
+description = "An iron-eyed sentinel of Heaven's regret sent to punish passionate defiance during the Second Soul-Severing."
+glyph = "K"
+palette_index = 27
+max_hp = 165
+speed = 112
+damage = [14, 22]
+accuracy = 90
+armor = 8
+sight_radius = 12
+faction = "undead"
+ai = "hostile"
+body = "humanoid"
+realm = "nascent_soul"
+insight = 22
+
+[[creature]]
+id = "past_self_dao_shadow"
+name = "Past-Self Dao Shadow"
+sprite = "natal_soul_avatar"
+description = "A cold mirror of who you were before stepping onto the Immortal road, defending your final severing."
+glyph = "D"
+palette_index = 31
+max_hp = 220
+speed = 118
+damage = [18, 28]
+accuracy = 92
+armor = 10
+sight_radius = 14
+faction = "undead"
+ai = "hostile"
+body = "humanoid"
+realm = "soul_transformation"
+techniques = ["sword_qi"]
+insight = 26
+
+# --- Phase 9A: 2x2 Planar Apex Immortal Bosses & Heavenly Court Defenders ---
+
+[[creature]]
+id = "nine_plume_astral_roc"
+name = "Nine-Plume Astral Roc"
+sprite = "nine_plume_astral_roc"
+description = "A colossal golden-feathered sky sovereign whose wings part storm clouds across Jade Cloud Lower Heaven."
+glyph = "R"
+palette_index = 29
+max_hp = 520
+speed = 128
+damage = [26, 40]
+accuracy = 94
+armor = 14
+sight_radius = 14
+faction = "void_rebel_host"
+ai = "hostile"
+body = "humanoid"
+tags = ["guardian", "apex_boss"]
+realm = "mystic_immortal"
+inventory = [{ item = "phoenix_nirvana_ash_core" }, { item = "immortal_spirit_jade" }]
+insight = 120
+
+[[creature]]
+id = "star_iron_void_behemoth"
+name = "Star-Iron Void Behemoth"
+sprite = "star_iron_void_behemoth"
+description = "A ten-zhang armored titan feeding upon shattered asteroids under crushing gravity."
+glyph = "B"
+palette_index = 28
+max_hp = 680
+speed = 108
+damage = [32, 48]
+accuracy = 92
+armor = 22
+sight_radius = 13
+faction = "void_rebel_host"
+ai = "hostile"
+body = "humanoid"
+tags = ["guardian", "apex_boss"]
+realm = "golden_immortal"
+inventory = [{ item = "immortal_spirit_jade" }, { item = "high_spirit_stone" }]
+insight = 140
+
+[[creature]]
+id = "abyssal_nether_qilin"
+name = "Abyssal Nether Qilin"
+sprite = "abyssal_nether_qilin"
+description = "A horned eclipse beast walking over black starlight, breathing cold nether-flame."
+glyph = "Q"
+palette_index = 26
+max_hp = 740
+speed = 122
+damage = [34, 52]
+accuracy = 94
+armor = 18
+sight_radius = 14
+faction = "void_rebel_host"
+ai = "hostile"
+body = "humanoid"
+tags = ["guardian", "apex_boss"]
+realm = "taiyi_golden_immortal"
+inventory = [{ item = "phoenix_nirvana_ash_core" }, { item = "immortal_spirit_jade" }]
+insight = 160
+
+[[creature]]
+id = "primordial_jade_horn_dragon"
+name = "Primordial Jade-Horn Dragon"
+sprite = "primordial_jade_horn_dragon"
+description = "The ancient azure dragon coiling beneath the Thirty-Third Empyrean cloud pillars."
+glyph = "D"
+palette_index = 31
+max_hp = 920
+speed = 130
+damage = [40, 62]
+accuracy = 96
+armor = 24
+sight_radius = 15
+faction = "void_rebel_host"
+ai = "hostile"
+body = "humanoid"
+tags = ["guardian", "apex_boss"]
+realm = "daluo_golden_immortal"
+inventory = [{ item = "primordial_dragon_pearl" }, { item = "empyrean_canon_manual", chance = 75 }]
+insight = 220
+
+[[creature]]
+id = "tianbing_guard"
+name = "Tianbing Celestial Halberdier"
+sprite = "tianbing_soldier"
+description = "A gilded heavenly soldier standing watch along the Southern Heavenly Gate with a rune halberd."
+glyph = "T"
+palette_index = 29
+max_hp = 240
+speed = 112
+damage = [18, 28]
+accuracy = 88
+armor = 10
+sight_radius = 12
+faction = "orthodox_court"
+ai = "hostile"
+body = "humanoid"
+realm = "earth_immortal"
+techniques = ["sword_qi"]
+inventory = [{ item = "immortal_spirit_jade", chance = 45 }]
+insight = 50
+
+[[creature]]
+id = "heavenly_marshal_warden"
+name = "Heavenly Marshal Warden"
+sprite = "tianbing_soldier"
+description = "A star-armored general commanding one of the four approaches to Lingxiao Palace."
+glyph = "W"
+palette_index = 30
+max_hp = 460
+speed = 120
+damage = [28, 42]
+accuracy = 92
+armor = 16
+sight_radius = 14
+faction = "orthodox_court"
+ai = "hostile"
+body = "humanoid"
+tags = ["guardian"]
+realm = "golden_immortal"
+techniques = ["sword_qi", "thunder_palm"]
+inventory = [{ item = "immortal_spirit_jade" }, { item = "yaochi_peach_6k", chance = 55 }]
+insight = 110
+
+[[creature]]
+id = "jade_sovereign_haotian"
+name = "Jade Sovereign Haotian"
+sprite = "jade_sovereign_haotian"
+description = "Lord of the Thirty-Third Empyrean Court, clad in twelve-strand dragon robes and decree-thunder."
+glyph = "J"
+palette_index = 29
+max_hp = 880
+speed = 132
+damage = [38, 58]
+accuracy = 96
+armor = 22
+sight_radius = 16
+faction = "orthodox_court"
+ai = "hostile"
+body = "humanoid"
+tags = ["guardian", "apex_boss"]
+realm = "immortal_monarch"
+method = "empyrean_monarch_canon"
+techniques = ["sword_qi", "thunder_palm"]
+inventory = [{ item = "primordial_dragon_pearl" }, { item = "yaochi_peach_9k" }, { item = "nine_turn_celestial_elixir" }]
+insight = 300

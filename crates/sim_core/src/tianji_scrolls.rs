@@ -71,6 +71,9 @@ pub enum TianjiAction {
     LaunchCrusadeCoalition,
     ChallengeRankedTianjiao(u8),
     EnterContinentalGrandTournament,
+    ReadCarriedJadeBooklet,
+    /// `0` picks deterministically from `FRESH_ALIAS_POOL`; `1..=8` selects a specific alias slot.
+    EraseCompromisedAlias(u8),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Resource, Serialize, Deserialize)]
@@ -374,18 +377,124 @@ pub fn on_day_tick(world: &mut World, day: u32) {
 }
 
 fn has_mask_access(world: &World, actor: bevy_ecs::prelude::Entity) -> bool {
-    if let Some(inv) = world.get::<Inventory>(actor) {
-        let has_item = inv.items.iter().any(|it| {
-            world
-                .get::<ItemKind>(*it)
-                .is_some_and(|k| matches!(k.0.as_str(), "thousand_faces_mask" | "porcelain_fox_mask"))
-        });
-        if has_item {
-            return true;
+    disguise_tier_for(world, actor) != DisguiseTier::None
+}
+
+/// Three earned disguise tiers (Silk Veil -> Porcelain Fox Mask -> Thousand Faces Mask).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DisguiseTier {
+    None,
+    Veil,
+    FoxMask,
+    ThousandFaces,
+}
+
+impl DisguiseTier {
+    pub const fn as_key(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Veil => "veil",
+            Self::FoxMask => "fox_mask",
+            Self::ThousandFaces => "thousand_faces",
         }
     }
-    crate::species::is_socially_disguised(world, actor)
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::None => "No Disguise Owned",
+            Self::Veil => "Tier 1: Silk Veil",
+            Self::FoxMask => "Tier 2: Porcelain Fox Mask",
+            Self::ThousandFaces => "Tier 3: Thousand Faces Mask",
+        }
+    }
 }
+
+pub fn disguise_tier_for(world: &World, actor: bevy_ecs::prelude::Entity) -> DisguiseTier {
+    let mut best = DisguiseTier::None;
+    let check_item = |it: bevy_ecs::prelude::Entity, cur: &mut DisguiseTier| {
+        if world.get::<crate::components::ItemInstance>(it).is_some_and(|i| i.cracked) {
+            return;
+        }
+        let Some(k) = world.get::<ItemKind>(it) else { return };
+        let t = match k.0.as_str() {
+            "thousand_faces_mask" => DisguiseTier::ThousandFaces,
+            "porcelain_fox_mask" => DisguiseTier::FoxMask,
+            "silk_face_veil" | "veil_cloak_talisman" => DisguiseTier::Veil,
+            _ => DisguiseTier::None,
+        };
+        if t > *cur {
+            *cur = t;
+        }
+    };
+    if let Some(inv) = world.get::<Inventory>(actor) {
+        for &it in &inv.items {
+            check_item(it, &mut best);
+        }
+    }
+    if let Some(body) = world.get::<crate::components::Body>(actor) {
+        for it in body.equipped() {
+            check_item(it, &mut best);
+        }
+    }
+    if best == DisguiseTier::None
+        && world
+            .get::<crate::species::NonHumanState>(actor)
+            .is_some_and(|st| st.species != crate::species::PlayableSpecies::Human && st.disguise_turns > 0)
+    {
+        best = DisguiseTier::Veil;
+    }
+    best
+}
+
+/// Crack a Tier 2 Porcelain Fox Mask when the wearer takes a heavy hit (`>= 25%` Max HP).
+pub fn on_wearer_heavy_hit(world: &mut World, victim: bevy_ecs::prelude::Entity, dmg: i32, max_hp: i32) {
+    if world.get::<DirectPlayerControl>(victim).is_none() || max_hp <= 0 || dmg * 4 < max_hp {
+        return;
+    }
+    if !world.get_resource::<TianjiState>().is_some_and(|t| t.mask_active) {
+        return;
+    }
+    if disguise_tier_for(world, victim) == DisguiseTier::FoxMask {
+        let mut mask_ent = world.get::<Inventory>(victim).and_then(|inv| {
+            inv.items.iter().copied().find(|&it| {
+                world.get::<ItemKind>(it).is_some_and(|k| k.0 == "porcelain_fox_mask")
+                    && !world.get::<crate::components::ItemInstance>(it).is_some_and(|i| i.cracked)
+            })
+        });
+        if mask_ent.is_none() {
+            mask_ent = world.get::<crate::components::Body>(victim).and_then(|body| {
+                body.equipped().find(|&it| {
+                    world.get::<ItemKind>(it).is_some_and(|k| k.0 == "porcelain_fox_mask")
+                        && !world.get::<crate::components::ItemInstance>(it).is_some_and(|i| i.cracked)
+                })
+            });
+        }
+        if let Some(me) = mask_ent
+            && let Some(mut inst) = world.get_mut::<crate::components::ItemInstance>(me)
+        {
+            inst.cracked = true;
+        }
+        world.resource_mut::<TianjiState>().mask_active = false;
+        push_log(world, "Your Porcelain Fox Mask cracks under pressure, exposing your true face!");
+    }
+}
+
+/// Decrypt 6 hidden Tianji Roll entries when unrolling a physical `tianji_jade_scroll` (`E4`).
+pub fn decrypt_with_jade_booklet(world: &mut World) -> usize {
+    uncover_batch(world, 6)
+}
+
+const FRESH_ALIAS_POOL: [&str; 8] = [
+    "Bamboo-Rain Phantom",
+    "Grey-Cloak Scholar",
+    "Pale-Lantern Fox",
+    "Silent-Reed Blade",
+    "Frost-Ink Guest",
+    "Broken-Bell Shadow",
+    "Night-Ferry Monk",
+    "Red-Tassel Stranger",
+];
 
 impl Simulation {
     pub fn tianji(&self) -> &TianjiState {
@@ -424,32 +533,20 @@ impl Simulation {
             }
             TianjiAction::ToggleThousandFacesMask => {
                 let turning_on = !self.tianji().mask_active;
+                let tier = disguise_tier_for(self.world(), player);
                 if turning_on && !has_mask_access(self.world(), player) {
-                    // Allow wearing innate spiritual veil if equipped/owned; otherwise require mask.
-                    let has_mask_in_world = self
-                        .world()
-                        .get::<crate::components::Body>(player)
-                        .is_some_and(|b| {
-                            b.equipped().any(|it| {
-                                self.world()
-                                    .get::<ItemKind>(it)
-                                    .is_some_and(|k| matches!(k.0.as_str(), "thousand_faces_mask" | "porcelain_fox_mask"))
-                            })
-                        });
-                    if !has_mask_in_world {
-                        return Err("Acquire a Thousand-Faces Mask (or Porcelain Fox Mask) first to split your Jianghu identity!".to_string());
-                    }
+                    return Err("You do not own a disguise yet. Weave a Silk Veil, acquire a Porcelain Fox Mask at the Ghost Market, or craft the Thousand Faces Mask.".to_string());
                 }
                 let mut tj = self.world_mut().resource_mut::<TianjiState>();
                 tj.mask_active = turning_on;
                 if turning_on {
                     format!(
-                        "Fitted your Thousand-Faces Mask -> operating cleanly as [{} · \"{}\"] (Masked Bounty {}c; True Bounty {}c stays clean).",
-                        tj.masked_alias, tj.masked_epithet, tj.masked_bounty, tj.unmasked_bounty
+                        "Fitted {} and shifted to alias {} (Masked Bounty {}c; True Bounty {}c).",
+                        tier.label(), tj.masked_alias, tj.masked_bounty, tj.unmasked_bounty
                     )
                 } else {
                     format!(
-                        "Removed Thousand-Faces Mask -> walking openly as [{player_name}] (True Bounty {}c).",
+                        "Removed disguise and returned openly as {player_name} (True Bounty {}c).",
                         tj.unmasked_bounty
                     )
                 }
@@ -488,7 +585,7 @@ impl Simulation {
                 self.world_mut()
                     .resource_mut::<WorldState>()
                     .push_chronicle(day, "Rumors", chronicle.clone());
-                format!("Planted false relic rumor pinning [{target_name}] (-20c) — rival NPC factions mobilize against them!")
+                format!("Planted false relic rumor pinning [{target_name}] (-20c), rival NPC factions mobilize against them!")
             }
             TianjiAction::HireShadowPavilion(target_idx) => {
                 let paid = self
@@ -560,7 +657,9 @@ impl Simulation {
                     tj.entries[slot].power_score = (tj.entries[slot].power_score - 60).max(200);
                     tj.entries[slot].name.clone()
                 };
+                let mask_on = self.tianji().mask_active;
                 on_witnessed_feat(self.world_mut(), 22, false);
+                crate::titles_epithets::clear_sticky_epithet_locks(self.world_mut(), mask_on);
                 format!("Best-of-three Tianjiao spar against ranked prodigy [{tname}] won (+22 Street Fame)!")
             }
             TianjiAction::EnterContinentalGrandTournament => {
@@ -574,7 +673,13 @@ impl Simulation {
                     return Err("Reach Qi Condensation+ (or build 15+ Street Fame) to qualify for the Continental Heavenly Pride Grand Tournament!".to_string());
                 }
                 let champion_alias = self.tianji().active_identity(&player_name);
+                let mask_on = self.tianji().mask_active;
                 on_witnessed_feat(self.world_mut(), 35, false);
+                crate::titles_epithets::clear_sticky_epithet_locks(self.world_mut(), mask_on);
+                crate::titles_epithets::award_player_epithet(
+                    self.world_mut(),
+                    "first_pride_under_heaven",
+                );
                 {
                     let mut tj = self.world_mut().resource_mut::<TianjiState>();
                     tj.player_epithet = Some("First Pride Under Heaven".to_string());
@@ -600,6 +705,67 @@ impl Simulation {
                     .push_chronicle(day, "Grand Tournament", note.clone());
                 format!("{note} (+5 Spirit Stones, +80c, Epithet [First Pride Under Heaven])!")
             }
+            TianjiAction::ReadCarriedJadeBooklet => {
+                let booklet_ent = self
+                    .world()
+                    .get::<Inventory>(player)
+                    .and_then(|inv| {
+                        inv.items.iter().copied().find(|&it| {
+                            self.world()
+                                .get::<ItemKind>(it)
+                                .is_some_and(|k| k.0 == "tianji_jade_scroll")
+                        })
+                    })
+                    .ok_or("No Tianji Jade Booklet carried in your pack.")?;
+                if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                    inv.items.retain(|&x| x != booklet_ent);
+                }
+                if self.world().get_entity(booklet_ent).is_ok() {
+                    self.world_mut().despawn(booklet_ent);
+                }
+                let rev = decrypt_with_jade_booklet(self.world_mut());
+                let left = self.tianji().hidden_count();
+                format!("Unrolled physical Tianji Jade Booklet: decrypted {rev} hidden roll entries ({left} mysteries remain).")
+            }
+            TianjiAction::EraseCompromisedAlias(alias_idx) => {
+                let paid = self
+                    .world_mut()
+                    .get_mut::<Wallet>(player)
+                    .is_some_and(|mut w| {
+                        if w.total_copper_value() >= 60 {
+                            w.pay_copper_value(60)
+                        } else if w.low_stones >= 2 {
+                            w.low_stones -= 2;
+                            true
+                        } else {
+                            false
+                        }
+                    });
+                if !paid {
+                    return Err("Shadow Broker alias erasure requires 60c or 2 Low Spirit Stones.".to_string());
+                }
+                let old_alias = self.tianji().masked_alias.clone();
+                let seed = self.seed() ^ (day as u64).wrapping_mul(0x9E37_79B9) ^ (old_alias.len() as u64);
+                let fresh = if alias_idx > 0 {
+                    FRESH_ALIAS_POOL[((alias_idx - 1) as usize) % FRESH_ALIAS_POOL.len()].to_string()
+                } else {
+                    FRESH_ALIAS_POOL[(crate::rng::splitmix64(seed) as usize) % FRESH_ALIAS_POOL.len()].to_string()
+                };
+                {
+                    let mut tj = self.world_mut().resource_mut::<TianjiState>();
+                    tj.masked_alias = fresh.clone();
+                    tj.masked_bounty = 0;
+                    tj.masked_epithet = "Unmarked Shadow".to_string();
+                }
+                // Clear masked heat across settlement ledgers & unlock masked sticky nicknames.
+                if let Some(mut cj) = self.world_mut().get_resource_mut::<crate::crime_justice::CrimeJusticeState>() {
+                    for ledger in cj.ledgers.values_mut() {
+                        ledger.masked_heat_copper = 0;
+                    }
+                }
+                crate::titles_epithets::clear_sticky_epithet_locks(self.world_mut(), true);
+                format!("Shadow Broker burned compromised alias [{old_alias}], wanted heat wiped to 0c! Fresh alias: [{fresh}].")
+            }
         };
 
         if record {
@@ -608,5 +774,94 @@ impl Simulation {
         crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_TIANJI_MASK_OR_RUMOR);
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
+    }
+
+    /// 3-state `96×96` portrait for a Tianji Roll entry (`KnownFace`, `MaskedFigure`, or `UnknownSilhouette`).
+    pub fn tianji_entry_portrait_rgba(&self, board: RankingBoard, rank: u8) -> Vec<u8> {
+        let Some(style) = self.content().portrait_style.as_ref() else {
+            return Vec::new();
+        };
+        let entry = self
+            .tianji()
+            .entries
+            .iter()
+            .find(|e| e.board == board && e.rank == rank);
+        let Some(entry) = entry else {
+            return Vec::new();
+        };
+        if entry.is_player {
+            let (true_img, masked_img) = self.player_dual_identity_portraits();
+            let chosen = if self.tianji().mask_active { masked_img } else { true_img };
+            return chosen.map(|img| img.to_rgba(&style.palette)).unwrap_or_default();
+        }
+        let hash = entry.name.bytes().fold(0u64, |acc, b| acc.wrapping_mul(131).wrapping_add(b as u64));
+        let mut rng = crate::rng::SimRng::derive(
+            self.seed() ^ hash ^ ((board as u64) << 12) ^ (rank as u64),
+            crate::rng::streams::PERSONA,
+        );
+        let sex = if rng.chance(50) { crate::components::Sex::Male } else { crate::components::Sex::Female };
+        let age = if board == RankingBoard::HeavenRoll { 55 } else { 24 };
+        let Some(mut portrait) = crate::portrait::generate(self.content(), crate::components::Persona { sex, age }, &mut rng) else {
+            return Vec::new();
+        };
+        if board == RankingBoard::ScarletBountyRoll && entry.revealed {
+            let m_id = if self.content().portrait_parts.contains_key("mask_iron_demon") {
+                "mask_iron_demon"
+            } else {
+                "mask_silk_veil"
+            };
+            if let Some(pos) = portrait.parts.iter().position(|pid| {
+                self.content().portrait_parts.get(pid).is_some_and(|d| d.slot == crate::content::PortraitSlot::FaceMask)
+            }) {
+                portrait.parts[pos] = m_id.to_string();
+            } else {
+                portrait.parts.push(m_id.to_string());
+            }
+        }
+        let Some(base) = crate::portrait::compose(self.content(), &portrait, Some(crate::components::Persona { sex, age }), &[]) else {
+            return Vec::new();
+        };
+        let final_img = if !entry.revealed {
+            crate::portrait::to_unknown_silhouette(self.content(), &base)
+        } else {
+            base
+        };
+        final_img.to_rgba(&style.palette)
+    }
+
+    /// Dual `96×96` portrait images for the protagonist's True Face & Masked Alias desk.
+    pub fn player_dual_identity_portraits(&self) -> (Option<crate::portrait::PortraitImage>, Option<crate::portrait::PortraitImage>) {
+        let Some(player) = self.world().iter_entities().find_map(|er| {
+            er.contains::<DirectPlayerControl>().then_some(er.id())
+        }) else {
+            return (None, None);
+        };
+        let Some(portrait) = self.world().get::<crate::components::Portrait>(player).cloned() else {
+            return (None, None);
+        };
+        let persona = self.world().get::<crate::components::Persona>(player).copied();
+        let muts = self
+            .world()
+            .get::<crate::components::Mutations>(player)
+            .map(|m| m.0.clone())
+            .unwrap_or_default();
+        let true_img = crate::portrait::compose(self.content(), &portrait, persona, &muts);
+        let mut masked_portrait = portrait;
+        let m_id = if self.content().portrait_parts.contains_key("mask_porcelain_fox") {
+            "mask_porcelain_fox"
+        } else if self.content().portrait_parts.contains_key("mask_iron_demon") {
+            "mask_iron_demon"
+        } else {
+            "mask_silk_veil"
+        };
+        if let Some(pos) = masked_portrait.parts.iter().position(|pid| {
+            self.content().portrait_parts.get(pid).is_some_and(|d| d.slot == crate::content::PortraitSlot::FaceMask)
+        }) {
+            masked_portrait.parts[pos] = m_id.to_string();
+        } else {
+            masked_portrait.parts.push(m_id.to_string());
+        }
+        let masked_img = crate::portrait::compose(self.content(), &masked_portrait, persona, &muts);
+        (true_img, masked_img)
     }
 }

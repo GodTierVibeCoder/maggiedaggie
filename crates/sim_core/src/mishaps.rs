@@ -19,7 +19,7 @@ pub fn maybe_spawn_sentient_pill_on_alchemy(world: &mut World, actor: Entity, _c
     let pos = world.get::<GridPos>(actor).copied()?;
     if crate::sealing::has_active_sealing_array_at(world, pos) {
         let bonus = crate::crafts::spawn_crafted_item(world, actor, "captured_sentient_pill", 40);
-        let msg = "Pill-thunder crackles, but your Sealing Array cages the fleeing elixir — you claim a Sealed Heaven-Grade Spirit Elixir!".to_string();
+        let msg = "Pill-thunder crackles, but your Sealing Array cages the fleeing elixir, you claim a Sealed Heaven-Grade Spirit Elixir!".to_string();
         push_log_seen(world, &[actor], msg.clone());
         return bonus.or(Some(msg));
     }
@@ -66,7 +66,7 @@ pub fn maybe_spawn_sentient_pill_on_alchemy(world: &mut World, actor: Entity, _c
 pub fn apply_mishap_from_strain(world: &mut World, actor: Entity) {
     let roll = world.resource_mut::<SimRng>().below(2);
     let (rev_add, leak_add, text) = if roll == 0 {
-        (10, 0, "Your meridians spin backward — left is right and north is south (+35% technique power)!")
+        (10, 0, "Your meridians spin backward, left is right and north is south (+35% technique power)!")
     } else {
         (0, 12, "Stray sword-qi leaks endlessly from your sleeves whenever you speak or step!")
     };

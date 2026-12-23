@@ -168,6 +168,10 @@ pub(crate) fn spawn_crafted_item_opts(
                 locked: false,
                 container_sid: None,
                 unappraised: false,
+                stolen_from: None,
+                counterfeit: false,
+                counterfeit_exposed: false,
+                cracked: false,
             }
         })
     };
@@ -515,8 +519,12 @@ fn refine_item(world: &mut World, actor: Entity, item: Entity) -> Result<(), Str
             || (1, "Age of Dawning Meridians".to_string()),
             |ws| (ws.history.current_year, ws.history.active_era_name().to_string()),
         );
+    let mut cleared_stolen = false;
     if let Some(mut inst) = world.get_mut::<ItemInstance>(item) {
         inst.refinement += 1;
+        if inst.stolen_from.take().is_some() {
+            cleared_stolen = true;
+        }
         let new_ref = inst.refinement;
         if new_ref >= 3 {
             let h = inst.history.get_or_insert_with(|| crate::world_history::ItemHistory {
@@ -534,7 +542,12 @@ fn refine_item(world: &mut World, actor: Entity, item: Entity) -> Result<(), Str
     crate::cultivation::gain_soul_exp(world, actor, 5);
     crate::skills::practice(world, actor, crate::skills::SkillId::FurnaceTamer, 1);
     let name = crate::items::display_name(world, item);
-    push_log_seen(world, &[actor], format!("Qi hammers impurities free: {name}!"));
+    let extra = if cleared_stolen {
+        " (Forge heat burns off old guild marks, [STOLEN] cleared!)"
+    } else {
+        ""
+    };
+    push_log_seen(world, &[actor], format!("Qi hammers impurities free: {name}!{extra}"));
     Ok(())
 }
 
@@ -560,7 +573,7 @@ fn inscribe_item(world: &mut World, actor: Entity, item: Entity, enc_idx: u16) -
     }
     crate::cultivation::gain_soul_exp(world, actor, 6);
     let name = crate::items::display_name(world, item);
-    push_log_seen(world, &[actor], format!("Runes flare across the metal — {} is complete ({name})!", enc.name));
+    push_log_seen(world, &[actor], format!("Runes flare across the metal, {} is complete ({name})!", enc.name));
     Ok(())
 }
 
@@ -715,7 +728,7 @@ pub fn use_teleport_array_public(world: &mut World, actor: Entity) -> Result<(),
 
 fn use_teleport_array(world: &mut World, actor: Entity) -> Result<(), String> {
     if crate::sealing::is_suppressed_by_sealing_array(world, actor) {
-        return Err("Sealing Array chains lock surrounding space — Teleportation fails!".to_string());
+        return Err("Sealing Array chains lock surrounding space, Teleportation fails!".to_string());
     }
     let apos = world.get::<GridPos>(actor).copied().ok_or("Nowhere to stand.")?;
     let beacons_raw: Vec<(GridPos, String)> = {
@@ -746,7 +759,7 @@ fn use_teleport_array(world: &mut World, actor: Entity) -> Result<(), String> {
     if let Some(mut p) = world.get_mut::<GridPos>(actor) {
         *p = landing;
     }
-    push_log_seen(world, &[actor], "Silver array lines flash — space folds around you!");
+    push_log_seen(world, &[actor], "Silver array lines flash, space folds around you!");
     Ok(())
 }
 
@@ -895,7 +908,7 @@ pub fn try_tame_beast(world: &mut World, thrower: Entity, victim: Entity) -> boo
         return false;
     }
     if !weak {
-        push_log_seen(world, &[thrower, victim], format!("{} resists the seal — weaken it below 45% HP first!", capitalize(&v_name)));
+        push_log_seen(world, &[thrower, victim], format!("{} resists the seal, weaken it below 45% HP first!", capitalize(&v_name)));
         return false;
     }
     let faction = world.get::<Faction>(thrower).map_or_else(|| "jianghu".to_string(), |f| f.0.clone());
@@ -903,7 +916,7 @@ pub fn try_tame_beast(world: &mut World, thrower: Entity, victim: Entity) -> boo
         .entity_mut(victim)
         .remove::<(HostileAi, NeutralAi)>()
         .insert((Faction(faction), Companion { leader: t_id }));
-    push_log_seen(world, &[thrower, victim], format!("Crimson script sinks into {}'s brow — it bows as your bonded spirit beast!", v_name));
+    push_log_seen(world, &[thrower, victim], format!("Crimson script sinks into {}'s brow, it bows as your bonded spirit beast!", v_name));
     true
 }
 

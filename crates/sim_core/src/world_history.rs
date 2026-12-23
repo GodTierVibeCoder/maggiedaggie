@@ -435,6 +435,13 @@ impl WorldHistoryLedger {
             self.custom_sects.push(entry);
         }
         if !self.custom_sects.is_empty() {
+            if self.target_years == 0 {
+                for cs in &mut self.custom_sects {
+                    if cs.founded && !cs.fallen_ruin && cs.spec.fate_policy == CustomSectFatePolicy::ProtectedAnchor {
+                        cs.power = cs.power.max(155);
+                    }
+                }
+            }
             let pwr_map = self.custom_sect_faction_map();
             crate::worldgen::refresh_site_footprints(grid, sites, Some(&pwr_map), size, Some(reg));
             self.sync_custom_sect_spans(sites);
@@ -462,7 +469,7 @@ impl WorldHistoryLedger {
         m
     }
 
-    fn sync_custom_sect_spans(&mut self, sites: &[OverworldSite]) {
+    pub(crate) fn sync_custom_sect_spans(&mut self, sites: &[OverworldSite]) {
         for cs in &mut self.custom_sects {
             if cs.fallen_ruin {
                 cs.tile_span = 1;
@@ -516,7 +523,7 @@ impl WorldHistoryLedger {
             x: spot.0,
             y: spot.1,
             danger: if entry.spec.tradition == CustomSectTradition::Demonic { 4 } else { 2 },
-            prosperity: 65,
+            prosperity: 82,
             cleared: false,
             active_event: None,
             snapshot: None,
@@ -525,6 +532,19 @@ impl WorldHistoryLedger {
             gate_rung_cleared: 0,
             footprint: Vec::new(),
         });
+        let max_cs_road = (grid.width().max(grid.height()) / 2).max(75);
+        if entry.spec.tradition != CustomSectTradition::Demonic
+            && let Some(nearest_xy) = sites
+                .iter()
+                .filter(|s| s.id != sid && s.kind != SiteKind::BanditFortress && s.kind != SiteKind::SecretRealm)
+                .map(|s| ((s.x - spot.0).abs() + (s.y - spot.1).abs(), (s.x, s.y)))
+                .filter(|(dist, _)| *dist <= max_cs_road)
+                .min_by_key(|(dist, _)| *dist)
+                .map(|(_, xy)| xy)
+        {
+            let mut scratch = crate::worldgen::RoadPathScratch::new(grid.width(), grid.height());
+            crate::worldgen::carve_overworld_road(grid, spot, nearest_xy, &mut scratch);
+        }
         entry.founded = true;
         entry.site_id = Some(sid);
         entry.power = 72;
@@ -1064,6 +1084,13 @@ impl WorldHistoryLedger {
         }
 
         if !self.custom_sects.is_empty() && !grid.is_empty() {
+            if self.current_year >= self.target_years || self.target_years == 0 {
+                for cs in &mut self.custom_sects {
+                    if cs.founded && !cs.fallen_ruin && cs.spec.fate_policy == CustomSectFatePolicy::ProtectedAnchor {
+                        cs.power = cs.power.max(155);
+                    }
+                }
+            }
             let sz = match grid.width() {
                 0..=120 => crate::worldgen::ContinentSize::Compact,
                 121..=250 => crate::worldgen::ContinentSize::Continental,
@@ -1089,9 +1116,9 @@ impl WorldHistoryLedger {
         let mut lines = Vec::new();
         match category % 5 {
             0 => {
-                lines.push((format!("World Chronicle — Year {} (Era: {})", self.current_year, self.active_era_name()), true));
+                lines.push((format!("World Chronicle, Year {} (Era: {})", self.current_year, self.active_era_name()), true));
                 for era in &self.eras {
-                    lines.push((format!("  [Yr {}..{}] {} — {}", era.start_year, era.end_year, era.name, era.theme), false));
+                    lines.push((format!("  [Yr {}..{}] {}, {}", era.start_year, era.end_year, era.name, era.theme), false));
                 }
                 lines.push((String::new(), false));
                 lines.push(("Landmark Historical Events:".to_string(), true));
@@ -1121,7 +1148,7 @@ impl WorldHistoryLedger {
             2 => {
                 lines.push((format!("Wars, Calamities & Etched Terrain Scars ({} conflicts):", self.conflicts.len()), true));
                 if self.conflicts.is_empty() {
-                    lines.push(("  No major calamities etched yet — advance past Year 72.".to_string(), false));
+                    lines.push(("  No major calamities etched yet, advance past Year 72.".to_string(), false));
                 }
                 for c in self.conflicts.iter().rev() {
                     let scar = c.scar.map_or("No scar", TerrainScarKind::label);
@@ -1132,10 +1159,10 @@ impl WorldHistoryLedger {
             3 => {
                 lines.push((format!("Fallen Sects, Dynasties & Explorable Ruins ({} razed):", self.fallen_sects.len()), true));
                 if self.fallen_sects.is_empty() {
-                    lines.push(("  No sects razed yet — advance past Year 85.".to_string(), false));
+                    lines.push(("  No sects razed yet, advance past Year 85.".to_string(), false));
                 }
                 for fs in self.fallen_sects.iter().rev() {
-                    lines.push((format!("  Ruins of {} [{},{}] — Founded Yr {}, Razed Yr {} by {}", fs.sect_name, fs.x, fs.y, fs.founded_year, fs.fall_year, fs.destroyer_faction), true));
+                    lines.push((format!("  Ruins of {} [{},{}], Founded Yr {}, Razed Yr {} by {}", fs.sect_name, fs.x, fs.y, fs.founded_year, fs.fall_year, fs.destroyer_faction), true));
                     lines.push((format!("    Slain Patriarch: {} ({} Dao) | Lost Manual: {} | Relic: {}", fs.patriarch_name, fs.dao, fs.lost_manual_name, fs.relic_name), false));
                 }
             }

@@ -1,11 +1,11 @@
 # Xianlu — Developer Feature & Depth Encyclopedia (Internal Reference)
 
 > **Audience:** Solo Developer only (do **not** publish verbatim as player-facing notes unless edited). Keep untracked locally unless you want it versioned in Git.
-> **Snapshot Baseline:** `v0.5.20` (`SAVE_VERSION = 11`, `324/324` workspace tests green, `320` embedded core pixel-art sprites, `38` skills capped at `Lv.100`, `27` scenarios, `22` Boons / `22` Flaws, modularized `cultivation/`, `sim/`, and `commerce/` submodules).
+> **Snapshot Baseline:** `v0.5.20` (`2b203ee`, `SAVE_VERSION = 11`, `326/326` workspace tests green, `327` embedded core pixel-art sprites, `38` skills capped at `Lv.100`, `27` scenarios, `22` Boons / `22` Flaws, modularized `cultivation/`, `sim/`, `commerce/` submodules & playable `sect_trials.rs`).
 > **Legend:**
 > - **`[DEEP]`** — Multi-layered systemic loop, integrated into simulation ticks/AI/UI, with concrete costs, rewards, and failure states.
 > - **`[MEDIUM-DEEP]`** — Functional gameplay loop with real mechanics and progression, usually backed by text modal or partial UI rather than a bespoke graphical studio.
-> - **`[FOUNDATION / READY TO EXPAND]`** — Core data model and initial actions wired cleanly; primed for deeper balance, dedicated UI studio, or physical map choreography in `v0.5.13+`.
+> - **`[FOUNDATION / READY TO EXPAND]`** — Core data model and initial actions wired cleanly; primed for deeper balance, dedicated UI studio, or physical map choreography in **`v0.5.30`**.
 
 ---
 
@@ -13,22 +13,24 @@
 
 | Domain | Modules (`sim_core`) | TOML Data | Overall Depth | Dedicated Graphical UI? |
 | :--- | :---: | :---: | :---: | :--- |
-| 1. Core ECS, Turn Loop & Cross-Version Saves | 10 | — | `[DEEP]` | Save Manager (`save_manager_ui.gd`) |
-| 2. Worldgen, Biomes & History Weaver | 6 | `biomes`, `worldgen`, `worlds` | `[DEEP]` | World Atlas (`atlas_compendium_ui.gd`) |
-| 3. Qi Cultivation, Meridians & Tribulations | 3 | `realms`, `cultivation`, `daos`, `spirit_roots`, `physiques` | `[DEEP]` *(needs exp curve!)* | Three-Paths Studio (`cultivation_studio_ui.gd`) |
-| 4. Alternate Paths (*Ti Xiu*, Soul, Species, *Xinmo*) | 3 | `bodies`, `scenarios` | `[MEDIUM-DEEP]` | Shared Three-Paths Studio |
-| 5. 38 Skills (`Lv.1..100`), 8 XP Boosters & Custom Arts | 3 | `daos`, `cultivation` | `[DEEP]` | Profile / Studio Hubs |
-| 6. Inventory, Storage Rings, Crafting & Alchemy | 5 | `items`, `materials`, `recipes`, `grades`, `enchantments`, `autocollect` | `[DEEP]` | Keep-Open Drawer + Crafting Studio |
-| 7. Dongfu Architect, Traps, Basements & Feng Shui | 4 | `furniture`, `formations` | `[MEDIUM-DEEP]` | Map overlay (`Shift+F`) + Architect popup |
-| 8. Combat, Five-Phase Chemistry & Acupoints | 3 | `formations`, `mutations` | `[MEDIUM-DEEP]` | Map SFX/overlays + Text Modal (`P`) |
-| 9. Persona Stats, Beauty & Psychosis | 1 | `traits`, `portraits` | `[MEDIUM-DEEP]` | Profile HUD tab |
-| 10. Social, Romance, Oaths & Clan Bloodlines | 5 | `dialogue`, `names`, `portraits`, `traits` | `[DEEP]` | Profile tabs + Context menus |
-| 11. Sects, Trials, Peak Politics & Faction Wars | 3 | `factions`, `offices` | `[MEDIUM-DEEP]` | Option B Induction + Popup/Text Modals |
-| 12. Quests, Tianji, Auctions, Nemesis, Sealing & Organs | 7 | `items`, `grades` | `[MEDIUM-DEEP]` | Text Modals + Context menus |
-| 13. Ecology, Beast Tides, Mounts, Herbs & Mijing | 1 | `creatures` | `[MEDIUM-DEEP]` | Text Modal (`E`) |
-| 14. Mortal Emperor & Jade Capital (*Longqi*) | 1 | `offices`, `factions` | `[FOUNDATION / MEDIUM-DEEP]` | Text Modal (`I`) |
-| 15. 4-Plane Immortal Realms, Court & Diyu | 2 | `worlds`, `offices`, `realms` | `[FOUNDATION / MEDIUM-DEEP]` | Text Modals (`U` / `]`) |
-| 16. Frontend, Godot 4.8 & Mobile Touch HUD | `frontend` + `godot_bridge` | `palettes` | `[DEEP]` | 32-color shader + Touch/Desktop HUD |
+| [1. Core ECS, Turn Loop & Saves](#1-core-ecs-architecture-turn-energy-scheduler--determinism) | 10 | — | `[DEEP]` | Save Manager (`save_manager_ui.gd`) |
+| [2. Worldgen, Biomes & World Forge](#2-continental-worldgen-regional-biomes--historical-world-weaver) | 6 | `biomes`, `worldgen`, `worlds` | `[DEEP]` | World Atlas + Stage-5 World Forge |
+| [3. Qi Cultivation, Meridians & Tribulations](#3-qi-cultivation-ladder-14-meridians-tribulations--mishaps) | 3 | `realms`, `cultivation`, `daos`, `spirit_roots`, `physiques` | `[DEEP]` *(v0.5.30 tribulation scaling)* | Three-Paths Studio (`cultivation_studio_ui.gd`) |
+| [4. Alternate Paths (*Ti Xiu*, Soul, Species, *Xinmo*)](#4-alternate-ascension-paths--playable-non-human-species) | 3 | `bodies`, `scenarios` | `[DEEP]` | Shared Three-Paths Studio |
+| [5. 38 Skills (`Lv.1..100`), 8 XP Boosters & Custom Arts](#5-38-skills-lv1100-8-xp-boosters-custom-dao-art-synthesis--steles) | 3 | `daos`, `cultivation` | `[DEEP]` | Profile / Studio Hubs |
+| [6. Inventory, Storage Rings, Crafting & Alchemy](#6-inventory-stacking-spatial-storage-rings-two-stage-crafting--emergent-alchemy) | 5 | `items`, `materials`, `recipes`, `grades`, `enchantments`, `autocollect` | `[DEEP]` | Keep-Open Drawer + Crafting Studio |
+| [7. Dongfu Architect, Traps, Basements & Feng Shui](#7-dongfu-architect-mode-furniture-traps-secret-basements-swimming--feng-shui) | 4 | `furniture`, `formations` | `[MEDIUM-DEEP]` | Map overlay (`Shift+F`) + Architect popup |
+| [8. Combat, Five-Phase Chemistry & Acupoints](#8-tactical-combat-five-phase-tile-chemistry-acupoints--spirit-ice) | 3 | `formations`, `mutations` | `[MEDIUM-DEEP]` | Range highlights + SFX/overlays |
+| [9. Persona Stats, Beauty & Psychosis](#9-persona-stats-beauty-reactions-bone-sculpting--mad-daoist-psychosis) | 1 | `traits`, `portraits` | `[DEEP]` | Profile HUD tab + Floating Popups |
+| [10. Social, Dialogue, Romance, Oaths & Clan Bloodlines](#10-social-bonds-romance-oaths-clan-bloodlines--npc-schedules) | 5 | `dialogue`, `names`, `portraits`, `traits` | `[DEEP]` | Dialogue Studio (`dialogue_studio_ui.gd`) |
+| [11. Sects, Playable Trials, Monks/Beggars & Wars](#11-sects-colony-mode-vs-disciple-career-entrance-trials-peak-politics--faction-wars) | 4 | `factions`, `offices` | `[DEEP]` | Examiner Dialogue + Sect Hub |
+| [12. Quests, Trade Cart, Auctions, *Tianji*, Nemesis & Organs](#12-4-stream-quests-tianji-pavilion-scrolls-auctions-nemesis-sealing--organ-alchemy) | 7 | `items`, `grades` | `[MEDIUM-DEEP]` *(v0.5.30 boards/Biaoju)* | Trade Studio + Quests/Jianghu Hubs |
+| [13. Ecology, Beast Tides, Mounts, Herbs & Mijing](#13-beast-ecology-yao-king-tides-mounts-herb-breeding-heavenly-flames--mijing) | 1 | `creatures` | `[MEDIUM-DEEP]` | World Hub (`E`) |
+| [14. Mortal Emperor & Jade Capital (*Longqi*)](#14-mortal-emperor-jade-capital-politics--imperial-longqi) | 1 | `offices`, `factions` | `[MEDIUM-DEEP]` | World Hub (`E` / `I`) |
+| [15. 4-Plane Immortal Realms, Court & Diyu](#15-4-plane-immortal-overworlds-33-heaven-celestial-court--ten-hall-diyu) | 2 | `worlds`, `offices`, `realms` | `[FOUNDATION / MEDIUM-DEEP]` *(v0.5.30 studio + pixel maps)* | Legacy `]` / World Hub (`U`) |
+| [16. Frontend, Godot 4.8 & Mobile Touch HUD](#16-frontend--godot-48-multi-platform-ui-architecture) | `frontend` + `godot_bridge` | `palettes` | `[DEEP]` | 10 Consolidated Studios + Touch HUD |
+
+**Sections:** [1](#1-core-ecs-architecture-turn-energy-scheduler--determinism) · [2](#2-continental-worldgen-regional-biomes--historical-world-weaver) · [3](#3-qi-cultivation-ladder-14-meridians-tribulations--mishaps) · [4](#4-alternate-ascension-paths--playable-non-human-species) · [5](#5-38-skills-lv1100-8-xp-boosters-custom-dao-art-synthesis--steles) · [6](#6-inventory-stacking-spatial-storage-rings-two-stage-crafting--emergent-alchemy) · [7](#7-dongfu-architect-mode-furniture-traps-secret-basements-swimming--feng-shui) · [8](#8-tactical-combat-five-phase-tile-chemistry-acupoints--spirit-ice) · [9](#9-persona-stats-beauty-reactions-bone-sculpting--mad-daoist-psychosis) · [10](#10-social-bonds-romance-oaths-clan-bloodlines--npc-schedules) · [11](#11-sects-colony-mode-vs-disciple-career-entrance-trials-peak-politics--faction-wars) · [12](#12-4-stream-quests-tianji-pavilion-scrolls-auctions-nemesis-sealing--organ-alchemy) · [13](#13-beast-ecology-yao-king-tides-mounts-herb-breeding-heavenly-flames--mijing) · [14](#14-mortal-emperor-jade-capital-politics--imperial-longqi) · [15](#15-4-plane-immortal-overworlds-33-heaven-celestial-court--ten-hall-diyu) · [16](#16-frontend--godot-48-multi-platform-ui-architecture) · [Modules](#complete-module-inventory-createssim_coresrc) · [Data Files](#complete-data-inventory-modscore--28-files)
 
 ---
 
@@ -62,17 +64,18 @@
   - **Pre-Embark History Weaver (`world_history.rs`):** Generates `150–1,000` years of wars, sect rises/falls, betrayals, patriarch deaths, and relic losses before spawn. Fallen sects leave physical **Causal Fallen Ruins** (`fallen_immortal_ruins` / era ruins) housing patriarch remnants/lost manuals. Players can step `+10 Yrs`, `+50 Yrs`, `Play`, or `Reset History` back to Year 0 without rerolling their customized portrait.
   - **Dungeon Refresh (`dungeon.rs`):** Village/local dungeons repopulate once their boss monster is cleared or after a set turn cooldown so players don't permanently exhaust local content.
   - **Interactive World Atlas (`atlas_compendium_ui.gd`):** 4 overlays (*Terrain & Provinces*, *Faction Territory*, *Spirit-Vein Density*, *Landmarks & Fog*), `1x/2x/3x` zoom, Provincial Teleport Arrays, and Safe 2-Tap travel confirmation on touch.
-- **Limitations / Expansion Hooks:**
-  - **Custom Year-0 Sect Designer** not yet implemented (planned in `v0.5.13+` prototype!).
-  - **Mythic `420×260` continent size** option, weather-driven Spirit-Skiff sailing speeds, cartographer fog-scroll merchants, animated caravan icons on the Atlas, and custom era-stratified tilesets remain roadmap items.
+- **Shipped in `v0.5.20`:**
+  - **Custom Year-0 / Scheduled Sect Architect**, **Mythic `420×260` continent size**, **3 World Density sliders (`60%–220%`)**, and vibrant province atlas colors are all live inside Stage 5 of `char_wizard_ui.gd` (`ProtectedAnchor` vs. `OrganicHistory` causal ruins).
+- **Limitations / Next Targets:**
+  - Weather-driven Spirit-Skiff sailing speeds, cartographer fog-scroll merchants, animated caravan icons on the Atlas, and custom era-stratified tilesets remain roadmap items.
   - World map movement still uses discrete tile-enter transitions rather than seamless infinite chunk streaming.
 
 ---
 
 ## 3. Qi Cultivation Ladder, 14 Meridians, Tribulations & Mishaps
 
-- **Depth Rating:** `[DEEP]` *(balance curve needs exponential pass!)*
-- **Primary Files:** `crates/sim_core/src/cultivation.rs`, `meridians.rs`, `mishaps.rs`, `scene_popups.rs`, `mods/core/realms.toml`, `cultivation.toml`, `daos.toml`, `spirit_roots.toml`, `physiques.toml`, `godot/xianlu/cultivation_studio_ui.gd`
+- **Depth Rating:** `[DEEP]` *(v0.5.30: exponential tribulation scaling + 9-wave Celestial Gate)*
+- **Primary Files:** `crates/sim_core/src/cultivation/{mod,tribulation,techniques,views}.rs`, `weiya.rs`, `meridians.rs`, `mishaps.rs`, `scene_popups.rs`, `mods/core/realms.toml`, `cultivation.toml`, `daos.toml`, `spirit_roots.toml`, `physiques.toml`, `godot/xianlu/cultivation_studio_ui.gd`
 - **What Exists & Exact Mechanics Today:**
   - **19 Realms (`realms.toml`):** Mortal (`order 0`) → Body Tempering (`1`, 9 layers) → Qi Condensation (`2`, 9 layers) → Foundation Establishment (`3`, 4 stages) → Core Formation (`4`) → Nascent Soul (`5`) → Soul Transformation (`6`) → Void Refinement (`7`) → Body Integration (`8`) → Mahayana (`9`) → Tribulation Transcendence (`10`) → **8 Immortal Realms** (`True Immortal` → `Earth` → `Heaven` → `Mystic` → `Golden` → `Taiyi` → `Daluo` → `Immortal Monarch`).
   - **21 Spirit Roots (`spirit_roots.toml`):** `no_root` (`0%`), pseudo/quad/triple/dual, mutated (`thunder`, `ice`, `wind`, `storm`, `void`), and 6 pure Heavenly roots (`160%`). Note: `heavenly_root` & `metal_heavenly_root` share display name `"Heavenly Metal Root"` (deduplicated in UI, both kept in TOML for save compatibility).
@@ -82,42 +85,41 @@
   - **Weather Elemental Resonance:** Current province weather modifies meditation rates for matching affinities.
   - **Chunked Meditation & Option B Split-Seal Breakthrough Ceremony:** `1 Turn / 1 Day / 7 Days / Until Bottleneck` stops cleanly on hostile threat or bottleneck (`validate_breakthrough().is_ok()` check fixed in `v0.5.12`). Breakthroughs launch a landscape Split-Seal ceremony popup with `48×48` pixel medallion emblem, flavor prose, and stat diff readout.
   - **Multi-Wave Heavenly Tribulations & Qi Mishaps (`mishaps.rs`):** Lightning/demon waves scaled by realm (`1..5` waves); failed breakthroughs drain Qi, wound HP, halve stage progress, and roll `deviation_chance` into permanent mutations (`extra_arm`, `bronze_skin`, `cracked_meridians`, `qi_leak`, `heaven_glimpse`, etc.).
-- **Current Balance Flaw / Urgent `v0.5.13` Fix:**
-  - **Flat/Overlapping Realm Stats in `realms.toml`:** `Qi Condensation 9th Layer` grants `+16 (base) + 8*2 (stage) = +32 Max HP`, whereas `Foundation Establishment Early` only grants `+30 Max HP` (**literally `-2 HP` on a major breakthrough!**). Also `StatModifiers` currently has no `attack` or `defense/armor` fields, so Attack/Defense barely budge across realms (`+0` shown in Breakthrough popup!).
-  - **No *Weiya* Realm Suppression Multiplier** in baseline damage resolution (currently used mostly for aura probing).
+- **Shipped in `v0.5.20`:** Exponential `1.8×–2.4×` major realm leaps up to *Immortal Monarch* (with natural Qi-armor `DEF` & `ATK`) and ***Weiya*** aura suppression/pierce stances (`weiya.rs`).
+- **Remaining `v0.5.30` Balance Gap:**
+  - `tribulation.rs` bolt damage is still flat (`6 + (order-3)*4 + wave*3`), `ascend_to_immortal_realm` uses flat `180` damage, and `heart_demon_shadow` / `tribulation_lightning_spirit` don't scale to exponential realms. Phase 4 replaces this with realm-scaled bolts (`~32%–52%` baseline Max HP), stat-mirroring Heart-Demon clones, and a unified **9-Wave Nine-Heavens Ascension Storm** opening a physical `golden_celestial_gate`.
 
 ---
 
 ## 4. Alternate Ascension Paths & Playable Non-Human Species
 
-- **Depth Rating:** `[MEDIUM-DEEP]`
-- **Primary Files:** `crates/sim_core/src/ascension_paths.rs`, `species.rs`, `possession.rs`, `mods/core/bodies.toml`, `scenarios.toml`, `godot/xianlu/cultivation_studio_ui.gd`
+- **Depth Rating:** `[DEEP]`
 - **What Exists & Exact Mechanics Today:**
   - **Body-Tempering (*Ti Xiu*) Track (`TiXiuTrack`):** 9 realms (`Sinew & Skin` → `Bronze Bones` → `Iron-Clad Viscera` → `Visceral Blood-Furnace` → `Golden Jade Marrow` → `Diamond Vajra Sovereign` → `Dragon-Elephant Body Saint` → `Undying Martial Saint` → `Shatter-Void Body God`), `blood_vitality`, `crucible_progress`, weighted iron shackles, `FeastBeastMeat`, `BoilingYaoBloodBath`, `Lava/Glacier/Gravity` crucible tempering, and `PunchAscensionThunder`.
   - **Pure Soul Sovereign Track (`PureSoulTrack`):** 6 tiers, `RefineSoulSense`, `AstralNightProjection`, `CastIllusionDomain`, and `FormTelekineticBladeArray`.
   - **Unified Three-Paths Studio (`cultivation_studio_ui.gd`):** Dynamic `88×104` pixel-art scrolls for Qi, Body (*Ti Xiu*), and Soul, chunked cultivation buttons on all 3 paths, inline alert boxes inside panels (no hidden floating toast behind modals), and Option B Split-Seal ceremonies (`qi`, `body`, `soul`, `sect` emblems).
   - **6 Playable Non-Human Species (`species.rs`):** `Human`, `Spirit Beast` (*Huaxing* disguise/pills), `Sword Spirit` (devour metals, fly early, companion wielder), `Plant Spirit` (lotus deity rooting into spirit soil), `Yin Ghost / Jiangshi` (wall phasing, sunlight hazard), `Four-Arm Bronze Automaton` (stone-fueled, poison immune), plus **`Heart Demon (Xinmo)`**.
   - **Parasitic *Xinmo* Possession (`possession.rs`, `ascension_paths.rs`):** Whisper host flaws, enter Mind-Sea, duel host's Natal Soul, masquerade, plant Demon Seeds, and body-hop into new vessels.
+- **Shipped in `v0.5.20`:** Exclusive **`no_root` / abandoned shattered-dantian** gate on post-9th-Layer **Unbound Body-God** limit-break, Zero-Qi Fist martial arts (`Star-Plucking Suplex`, `Indestructible Vajra Bell`), Limit-Break Ceremony popup, and mid-run Dantian Reconstruction fork.
 - **Limitations / Expansion Hooks:**
-  - **Rootless-Only Limit-Break Gate NOT yet enforced:** Currently any character can push `TiXiuTrack` tiers inside the Body tab. The user requested locking post-9th-Layer Body-God progression strictly behind **`no_root` (0% Spirit Root, or shattered Dantian)** so rootless mortals earn an exclusive Immortal-tier Flesh Sovereign path!
+  - `PunchAscensionThunder` still ascends instantly without a storm (`v0.5.30` Phase 4 upgrades it to the unified 9-Wave Celestial Gate Ascension!).
   - `Xinmo` lacks an interactive NPC day-cycle puppet dialogue view where you whisper mid-conversation with the host's lovers/elders.
   - Environmental lava/glacier/gravity tiles on local cavern floors aren't all directly interactive tempering stations yet.
 
 ---
 
-## 5. 32 Learn-by-Doing Skills (`Lv.1..999`), Custom Dao Art Synthesis & Steles
+## 5. 38 Skills (`Lv.1..100`), 8 XP Boosters, Custom Dao Art Synthesis & Steles
 
-- **Depth Rating:** `[MEDIUM-DEEP]`
+- **Depth Rating:** `[DEEP]`
 - **Primary Files:** `crates/sim_core/src/skills.rs`, `dao_creation.rs`, `knowledge.rs`, `mods/core/daos.toml`, `cultivation.toml`
 - **What Exists & Exact Mechanics Today:**
-  - **32 Core Proficiencies (`SkillId::ALL`):** Split across `Martial` (Swordplay, Sabre, Spear, Iron Fist, Heavy Impact, Dual Wield, One-Armed Balance, Hidden Weapons, Drunken Sway), `Footwork` (Qinggong, Seven-Star Evasion, Breath Stealth, Thunder Marrow), `Cultivation` (Qi Control, Meridian Tempering, Heart Calm, Divine Vigilance, Scar Body, Array Comprehension, Poison Stomach), and `Crafts` (Furnace Tamer, Spirit Forging, Talisman Inscription, Organ Butchery, Beast Whispering, Herbalism, Mining, Logging, Fishing, Cooking, Appraisal, Silver Tongue).
-  - **Exponential `Lv.1..999` Cap:** `MAX_SKILL_LEVEL = 999`. Legacy `0..=10` stays `1:1`; `11..=999` soft-scales potency via `10 + sqrt(level - 10) * 2.5` (up to ~`88`) with steep exponential XP requirements so NPCs rarely exceed low tiers while players can grind endlessly.
-  - **Skill Acquisition:** Slow organic awakening (`45–90` uses), NPC tuition (pay silver, befriend/romance, or extort), Divine-Sense observation of enemies fighting, and *Qiyu* fortuitous encounters. Plus procedural unique NPC signature styles (`SkillRegistry`).
-  - **Custom Dao Art Synthesis (`dao_creation.rs`):** Starting at Foundation+, players design original martial techniques and cultivation methods whose power/traits depend on accumulated `DaoMastery`. Jade-slip transcription shares custom techniques across runs/saves (`CustomArtsRegistry` preserved during save sanitization).
+  - **38 Core Proficiencies (`SkillId::ALL`):** Split across `Martial`, `Footwork`, `Cultivation`, and `Crafts` — including all **12 Life & Gathering skills** (*Herbalism, Mining, Logging, Fishing, Cooking, Appraisal, Farming & Herb Gardening, Guqin Music, Pickpocketing, Weightlifting, Shrine Faith, & Dream-Cultivation*).
+  - **Reachable `Lv.1..100` Cap & 8 Stackable XP Boosters:** `MAX_SKILL_LEVEL = 100` with milestone perks (`Lv.25` Expert / `Lv.50` Master / `Lv.75` Grandmaster / `Lv.100` Peerless Dao Saint) boosted by Wit, Affinity, Tool Grade, Tea/Wine/Incense, Feng Shui/Peak, Mentor Guided Insight, Manuals/Dreams, and Boons.
+  - **Skill Acquisition:** Organic awakening, NPC tuition (silver, bond, or extortion), Divine-Sense combat observation, and *Qiyu* encounters. Plus procedural unique NPC signature styles (`SkillRegistry`).
+  - **Custom Dao Art Synthesis (`dao_creation.rs`):** Foundation+ custom martial arts & cultivation methods (`CustomArtsRegistry` preserved across save sanitization).
   - **Knowledge & Sword-Scar Steles (`knowledge.rs`):** Ancient steles grant technique enlightenment and Dao points.
 - **Limitations / Expansion Hooks:**
-  - Additional cozy/life skills on the roadmap (**Farming & Gardening**, **Guqin Music**, **Pickpocketing**, **Weightlifting**, **Shrine Faith/Offerings**, **Dream-Cultivation**) are not yet distinct `SkillId` entries.
-  - Skill UI lives inside a text Profile tab rather than a dedicated graphical skill tree / mastery radar.
+  - Skill UI lives inside a Profile tab rather than a dedicated graphical skill tree / mastery radar.
   - Fishing/Cooking currently use quick interactions rather than minigame/recipe synergy windows.
 
 ---
@@ -179,8 +181,7 @@
   - **Beauty System:** Extreme ugliness provokes nausea, insults, or hostile mob beatings unless concealed behind a mask/veil (`silk_face_veil`, `bamboo_hat`, `veil_cloak_talisman`); Immortal Realm residents treat beauty as mundane since nearly everyone there is beautiful.
   - **Bone-Sculpting:** Starting at Foundation Establishment, cultivators can reshape their face (risking botch scars!).
   - **Sanity & Psychosis:** Low sanity triggers hallucinations and risks the `"Mad Daoist"` psychotic state (dangerous social penalties paired with weird insight sparks).
-- **Limitations / Expansion Hooks:**
-  - **Organic Stat Growth:** Most persona stats are still mostly static after character creation! Wiring dynamic in-world growth triggers (Shrine offerings/fishing for `Fortune`, Crucibles for `Willpower`, Steles/Guqin for `Wit`, Baths/Shackles for `Constitution`, Duels/Offices for `Presence`) is a top `v0.5.13` brainstorm priority.
+- **Shipped in `v0.5.20`:** Deed-based organic **Persona Stat Growth** (`grow_persona_stat`) wired into breakthroughs, tribulations, crucibles, baths, duels, and social deeds.
 
 ---
 
@@ -201,11 +202,11 @@
 
 ## 11. Sects (Colony Mode vs. Disciple Career), Entrance Trials, Peak Politics & Faction Wars
 
-- **Depth Rating:** `[MEDIUM-DEEP]`
-- **Primary Files:** `crates/sim_core/src/sect.rs`, `sect_politics.rs`, `faction_wars.rs`, `mods/core/factions.toml`, `offices.toml`
+- **Depth Rating:** `[DEEP]`
+- **Primary Files:** `crates/sim_core/src/sect.rs`, `sect_politics.rs`, `sect_trials.rs`, `faction_wars.rs`, `mods/core/factions.toml`, `offices.toml`
 - **What Exists & Exact Mechanics Today:**
-  - **Dual Playstyle:** Founding a sect unlocks Colony Commander mode (`CommanderCursor` + `SettlementJobBoard` + `ColonistAI`), OR players can join existing sects as Disciples (`Sweeper` → `Outer` → `Inner` → `Core` → `Elder` → `Peak Master` → `Sect Master`).
-  - **Earned Gate Entrance Trials (`sect_politics.rs:280-448`):** Physical presence check (`<= 6` tiles of recruiter or on sect map), expulsion & karma/veil checks, choice of `35c` Sweeper tribute vs. 3-exchange Outer-Gate Proctor spar (`>= 50% HP` req, `25% Max HP` bruised cost), Peak assignment, starter robe/jade slip, `+15 Merit`, and Option B Split-Seal **Sect Induction Ceremony**.
+  - **Dual Playstyle:** Founding a sect unlocks Colony Commander mode (`CommanderCursor` + `SettlementJobBoard` + `ColonistAI`), OR players can join existing sects across **4 Traditions** (*Orthodox*, *Unorthodox / Demonic*, *Golden Bell Monastery / Fomen*, *Nine-Knot Beggars' Sect / Gaibang*).
+  - **Playable Quest-Based Sect Entrance Trials (`sect_trials.rs`):** Registered and turned in through badged **Gate Examiners** (plus **Town Envoy Recruiters** handing out Trial Invitation Writs pinned to the Atlas & `Quests (J)`), with live gold tile pulses across physical courtyard stages: Orthodox 3-Gate (*Heart-Mirror, Spirit Pillar, 1v1 Spar*), Demonic Blood-Pit (*2 Initiates, 1 HP haul-out retry, Iron Tally & rival fate*), Golden Bell Monastery (*Lotus Basin & Bell, Arhat Spar, 3 Incense Vows*), Beggars' Sect (*Beg 2 passersby, Eavesdrop, Three-Stick Bout*), and `35c` Sweeper Chores (3 debris tiles). Prodigies earn direct **Inner Disciple** rank (or **2-Knot Pouch**), with full World Forge Custom Sect support.
   - **Sect Founding & Breakaway Balance Gates:** Both `found_sect_midrun` and `Defect & Found Breakaway Sect` enforce Foundation+ realm (or Body/Soul Tier 2+), non-HQ parcel, `+15` Jianghu Fame or Land Deed, and silver cost (`100c`). Facility designations cost Spirit Stones/silver on valid dry tiles.
   - **Peak Politics & Faction Wars (`faction_wars.rs`):** 6 Peaks, Elder Council voting, Merit Hall tasks, dynamic off-screen Faction Wars, Supply Caravans, and 3-wave Sect Gate Sieges.
 - **Limitations / Expansion Hooks:**
@@ -227,9 +228,10 @@
   - **Sealing Arrays (`sealing.rs`):** 4-pillar containment formations to seal powerful cultivators/beasts in place.
   - **Captivity & Prisons (`captivity.rs`):** Subdue, imprison in dungeon cells, interrogate, ransom, enslave, or mind-wipe captives.
   - **Organ Alchemy & Corpse Harvesting (`organs.rs`):** Harvest organs/beast cores from fallen bodies for alchemy or chimera grafting with mutation/sanity trade-offs.
-- **Limitations / Expansion Hooks:**
+- **Shipped in `v0.5.20`:** Split-pane **`TradeStudioUI`** (cart + haggle + 3-round Auctions), **`DialogueStudioUI`**, and consolidated **`Quests / Jianghu` Hub Studios** are live.
+- **Limitations / `v0.5.30` Targets:**
+  - `QuestLog::default()` still pre-seeds Turn-1 commissions; `v0.5.30` Phase 2 removes thin-air quests in favor of physical **Town Bulletin Boards**, **Sect Task Steles**, **Teahouse Rumor Tables**, and tactical ***Biaoju* caravan skirmishes**.
   - Printable physical `tianji_jade_scroll` pamphlets decrypting `???` slots on read & broker alias-erasing fees are planned polish.
-  - All 3 buttons (`Quests`, `Scrolls`, `Rivals`) currently open plain text modals — strong candidates to merge into one graphical **Jianghu Pavilion & Bounty Board** studio.
 
 ---
 
@@ -266,9 +268,9 @@
   - **Time Dilation:** `1:12` up to `1:60` mortal-to-immortal time gap; mortal clans age decades while you spend months upstairs.
   - **Heavenly Court Offices (`diyu_celestial.rs`):** Official seats (e.g., *Thunder Patrol Envoy*), mortal shrine faith/incense economy, Censorate corruption audits & Lightning-Whip punishments.
   - **Endgame Heists & Underworld:** *Yaochi Peach Orchard & Pill Furnace* heist triggers, *Ten-Hall Diyu* Yellow Springs soul rescue, and Samsara reincarnation cycling with `awakened_memory_pct`.
-- **Limitations / Expansion Hooks:**
-  - Physical navigable Diyu map (Naihe Bridge, Three-Lives Stone, Yama's Hall), stealth patrol map for Yaochi Peach Heist, cross-world shrine decree broadcasting on descent, and auto-restoring 1 past-life signature Dao art at `50%/100%` reincarnation memory are planned V5+ upgrades.
-  - Currently surfaced via separate `Heaven (U)` & `Court (])` modals.
+- **Limitations / `v0.5.30` Targets:**
+  - **Phase 5 Studio Upgrade:** Replace legacy `]` / `U` text popups with a **Native Heavenly Court & Immortal Planes Studio UI** featuring **left-pane pixel-art layout diagrams (`heavenly_court_map_ui.gd`)** vaguely depicting the **4 Immortal Planes cosmology above the Mortal Jianghu & *Diyu***, the **Heavenly Court palace layout** (*Nantianmen*, Six Ministries, Censorate Audit Tower & *Lingxiao* Hall), and a **Ten-Hall *Diyu* sketch**.
+  - Physical navigable Diyu floor map, stealth patrol map for Yaochi Peach Heist, cross-world shrine decree broadcasting on descent, and auto-restoring 1 past-life signature Dao art at `50%/100%` reincarnation memory remain future V5+ expansions.
 
 ---
 

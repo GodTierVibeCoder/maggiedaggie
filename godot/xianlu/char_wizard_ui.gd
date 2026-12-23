@@ -40,7 +40,18 @@ var char_selected_physique_id := "none"
 var char_selected_boons: Array[String] = []
 var char_selected_flaws: Array[String] = []
 var char_portrait_part_idx: Array[int] = []
-var char_color_idx: Dictionary = {"skin": -1, "hair": -1, "eyes": -1, "eyes_right": -1, "cloth": -1}
+var _portrait_pinned: Array[bool] = []
+var _portrait_transforms: Dictionary = {}
+var _portrait_layer_tab := 0
+var _portrait_tab_btns: Array[Button] = []
+var _portrait_preset_opt: OptionButton
+var _portrait_share_edit: LineEdit
+var _portrait_share_status: Label
+var _family_thumb_caches: Array = []
+var char_color_idx: Dictionary = {
+	"skin": -1, "hair": -1, "hair_sub": -1, "eyes": -1,
+	"eyes_right": -1, "cloth": -1, "trim": -1, "ornament": -1,
+}
 var char_family_entries: Array[Dictionary] = []
 
 # World Forge & Custom Sects state
@@ -57,6 +68,11 @@ var weaver_category := 0
 var weaver_initialized_key := ""
 var _weaver_map_cache := []
 var _last_weaver_sects_status: Array = []
+
+# Phase 3 Same-World / One-Way Retirement mode (never mutates Title-Screen flow!)
+var same_world_mode := false
+var same_world_retire := false
+var same_world_skip_years := 0
 
 # Header & Footer nodes
 var _step_btns: Array[Button] = []
@@ -124,6 +140,10 @@ var _family_scroll: ScrollContainer
 var _family_count_lbl: Label
 
 # Stage 5 nodes
+var _s5_new_world_split: HBoxContainer
+var _s5_same_world_card: PanelContainer
+var _s5_same_world_lbl: Label
+var _s5_skip_btns: Array[Button] = []
 var _s5_left_scroll: ScrollContainer
 var _s5_right_scroll: ScrollContainer
 var _size_btns_row: HFlowContainer
@@ -247,7 +267,15 @@ func _build_footer(parent: VBoxContainer) -> void:
 	_btn_title = _theme.make_button("Title (Esc)", 12, false)
 	_btn_title.custom_minimum_size = Vector2(0, 34)
 	_btn_title.pressed.connect(func() -> void:
-		if _callbacks.has("show_title"):
+		if same_world_mode:
+			same_world_mode = false
+			same_world_retire = false
+			same_world_skip_years = 0
+			if _callbacks.has("cancel_same_world"):
+				_callbacks.cancel_same_world.call()
+			elif _callbacks.has("show_title"):
+				_callbacks.show_title.call()
+		elif _callbacks.has("show_title"):
 			_callbacks.show_title.call()
 	)
 	foot.add_child(_btn_title)
@@ -294,12 +322,12 @@ func _build_footer(parent: VBoxContainer) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Stage 1 — Origin & Fate Scenario
+# Stage 1, Origin & Fate Scenario
 # ---------------------------------------------------------------------------
 func _build_stage1(root: VBoxContainer) -> void:
 	var heading := _make_stage_heading(
 		"Stage 1 · Origin & Fate Scenario",
-		"Base Destiny Budget: 5 pts — balance heavenly gifts with Karmic Flaws!"
+		"Base Destiny Budget: 5 pts, balance heavenly gifts with Karmic Flaws!"
 	)
 	root.add_child(heading)
 
@@ -451,11 +479,11 @@ func _select_scenario(sid: String) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Stage 2 — Vessel, Species & 19-Layer Pixel Portrait Studio
+# Stage 2, Vessel, Species & 24-Layer Pixel Portrait Studio
 # ---------------------------------------------------------------------------
 func _build_stage2(root: VBoxContainer) -> void:
 	root.add_child(_make_stage_heading(
-		"Stage 2 · Vessel, Species & 19-Layer Pixel Portrait Studio",
+		"Stage 2 · Vessel, Species & 24-Layer Pixel Portrait Studio",
 		"Reroll World never overwrites your portrait seed!"
 	))
 
@@ -654,9 +682,61 @@ func _build_stage2(root: VBoxContainer) -> void:
 	tr_row.add_child(_trait2_opt)
 
 	var p_hdr: Label = _theme.make_label(11)
-	p_hdr.text = "18-Layer Pixel Portrait & Heterochromia Swatches (0 = Auto)"
+	p_hdr.text = "24-Layer Pixel Portrait Studio · 8 Color Channels · 96×96 (XLP5)"
 	p_hdr.add_theme_color_override("font_color", _col_hi)
 	rvb.add_child(p_hdr)
+
+	var pr_row := HFlowContainer.new()
+	pr_row.add_theme_constant_override("h_separation", 4)
+	pr_row.add_theme_constant_override("v_separation", 3)
+	rvb.add_child(pr_row)
+	_portrait_preset_opt = OptionButton.new()
+	_portrait_preset_opt.focus_mode = Control.FOCUS_NONE
+	_portrait_preset_opt.custom_minimum_size = Vector2(170, 26)
+	pr_row.add_child(_portrait_preset_opt)
+	var pr_apply: Button = _theme.make_button("Apply Preset", 10, false)
+	pr_apply.pressed.connect(_apply_wizard_portrait_preset)
+	pr_row.add_child(pr_apply)
+	var pr_reroll: Button = _theme.make_button("🎲 Reroll Unpinned", 10, false)
+	pr_reroll.pressed.connect(_reroll_unpinned_portrait_layers)
+	pr_row.add_child(pr_reroll)
+
+	var sc_row := HBoxContainer.new()
+	sc_row.add_theme_constant_override("separation", 4)
+	rvb.add_child(sc_row)
+	_portrait_share_edit = LineEdit.new()
+	_portrait_share_edit.placeholder_text = "XLP5:... Portrait Share Code"
+	_portrait_share_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc_row.add_child(_portrait_share_edit)
+	var sc_copy: Button = _theme.make_button("Copy Code", 10, false)
+	sc_copy.pressed.connect(_copy_wizard_share_code)
+	sc_row.add_child(sc_copy)
+	var sc_load: Button = _theme.make_button("Import", 10, false)
+	sc_load.pressed.connect(_import_wizard_share_code)
+	sc_row.add_child(sc_load)
+
+	_portrait_share_status = _theme.make_label(10)
+	_portrait_share_status.add_theme_color_override("font_color", _col_teal)
+	_portrait_share_status.visible = false
+	rvb.add_child(_portrait_share_status)
+
+	var p_tabs := HFlowContainer.new()
+	p_tabs.add_theme_constant_override("h_separation", 4)
+	p_tabs.add_theme_constant_override("v_separation", 3)
+	rvb.add_child(p_tabs)
+	_portrait_tab_btns.clear()
+	var pt_labels := ["1. Face", "2. Eyes", "3. Hair", "4. Attire", "5. Marks & Aura"]
+	for ti in pt_labels.size():
+		var t_idx: int = ti
+		var tb: Button = _theme.make_button(pt_labels[ti], 10, ti == _portrait_layer_tab)
+		tb.custom_minimum_size = Vector2(0, 26)
+		tb.pressed.connect(func() -> void:
+			_portrait_layer_tab = t_idx
+			_render_portrait_layers_page()
+		)
+		p_tabs.add_child(tb)
+		_portrait_tab_btns.append(tb)
+
 	_portrait_slots_vbox = VBoxContainer.new()
 	_portrait_slots_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_portrait_slots_vbox.add_theme_constant_override("separation", 3)
@@ -698,79 +778,295 @@ func _refresh_stage2_species() -> void:
 func _rebuild_portrait_layers() -> void:
 	if _portrait_slots_vbox == null:
 		return
+	var slots: Array = char_options_data.get("portrait_slots", [])
+	char_portrait_part_idx.clear()
+	_portrait_pinned.clear()
+	for _i in slots.size():
+		char_portrait_part_idx.append(0)
+		_portrait_pinned.append(false)
+	if _portrait_preset_opt != null:
+		_portrait_preset_opt.clear()
+		for pr in char_options_data.get("portrait_presets", []):
+			if pr is Dictionary:
+				_portrait_preset_opt.add_item(str(pr.get("label", pr.get("id", "Preset"))))
+	_render_portrait_layers_page()
+
+
+func _render_portrait_layers_page() -> void:
+	if _portrait_slots_vbox == null:
+		return
 	for c in _portrait_slots_vbox.get_children():
 		_portrait_slots_vbox.remove_child(c)
 		c.queue_free()
-	char_portrait_part_idx.clear()
 	_portrait_slot_lbls.clear()
 	_color_lbls.clear()
 	_color_swatches.clear()
 
+	for ti in _portrait_tab_btns.size():
+		var active := (ti == _portrait_layer_tab)
+		_portrait_tab_btns[ti].add_theme_color_override("font_color", _col_hi if active else _col_text)
+
 	var slots: Array = char_options_data.get("portrait_slots", [])
 	for idx in slots.size():
 		var si: int = idx
-		char_portrait_part_idx.append(0)
 		var sdict: Dictionary = slots[si]
 		var parts: Array = sdict.get("parts", [])
-		var row := _make_form_row(_portrait_slots_vbox, str(sdict.get("slot", "Layer")), 152.0)
+		if si >= char_portrait_part_idx.size():
+			char_portrait_part_idx.append(0)
+		if si >= _portrait_pinned.size():
+			_portrait_pinned.append(false)
+		var placeholder_lbl := Label.new()
+		_portrait_slot_lbls.append(placeholder_lbl)
+		if int(sdict.get("tab_idx", 0)) != _portrait_layer_tab:
+			continue
+		var slot_id := str(sdict.get("slot_id", ""))
+		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 4)
+		_portrait_slots_vbox.add_child(row)
+
+		var pin_b: Button = _theme.make_button("📌" if _portrait_pinned[si] else "○", 10, _portrait_pinned[si])
+		pin_b.custom_minimum_size = Vector2(26, 24)
+		pin_b.tooltip_text = "Pin layer (locks during Reroll / Preset)"
+		pin_b.pressed.connect(func() -> void:
+			_portrait_pinned[si] = not _portrait_pinned[si]
+			_render_portrait_layers_page()
+		)
+		row.add_child(pin_b)
+
+		var sl: Label = _theme.make_label(11)
+		sl.custom_minimum_size = Vector2(126, 0)
+		sl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		sl.clip_text = true
+		sl.text = str(sdict.get("slot", "Layer"))
+		row.add_child(sl)
+
 		var prev_b: Button = _theme.make_button("<", 11, false)
+		prev_b.custom_minimum_size = Vector2(24, 24)
 		prev_b.pressed.connect(func() -> void: _step_portrait_slot(si, -1))
 		row.add_child(prev_b)
+
 		var vl: Label = _theme.make_label(11)
 		vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		vl.text = "(Auto)" if parts.is_empty() else str(parts[0].name)
+		vl.clip_text = true
+		var cur_i := clampi(char_portrait_part_idx[si], 0, maxi(0, parts.size() - 1))
+		vl.text = "(Auto)" if parts.is_empty() else str(parts[cur_i].name)
 		row.add_child(vl)
-		_portrait_slot_lbls.append(vl)
+		_portrait_slot_lbls[si] = vl
+
 		var next_b: Button = _theme.make_button(">", 11, false)
+		next_b.custom_minimum_size = Vector2(24, 24)
 		next_b.pressed.connect(func() -> void: _step_portrait_slot(si, 1))
 		row.add_child(next_b)
 
-	var counts: Dictionary = char_options_data.get("color_counts", {})
+		if bool(sdict.get("can_transform", false)):
+			var tr_row := HBoxContainer.new()
+			tr_row.add_theme_constant_override("separation", 3)
+			var pad := Control.new()
+			pad.custom_minimum_size = Vector2(156, 0)
+			tr_row.add_child(pad)
+			var cur_tr: Dictionary = _portrait_transforms.get(slot_id, {"dx": 0, "dy": 0, "flip_x": false})
+			for btn_spec in [["←", -1, 0], ["→", 1, 0], ["↑", 0, -1], ["↓", 0, 1]]:
+				var dx_d: int = int(btn_spec[1])
+				var dy_d: int = int(btn_spec[2])
+				var nb: Button = _theme.make_button(str(btn_spec[0]), 9, false)
+				nb.custom_minimum_size = Vector2(22, 20)
+				nb.pressed.connect(func() -> void: _nudge_wizard_slot(slot_id, dx_d, dy_d, false))
+				tr_row.add_child(nb)
+			var fl_b: Button = _theme.make_button("⇄", 9, bool(cur_tr.get("flip_x", false)))
+			fl_b.custom_minimum_size = Vector2(24, 20)
+			fl_b.pressed.connect(func() -> void: _nudge_wizard_slot(slot_id, 0, 0, true))
+			tr_row.add_child(fl_b)
+			var rs_b: Button = _theme.make_button("0", 9, false)
+			rs_b.custom_minimum_size = Vector2(20, 20)
+			rs_b.pressed.connect(func() -> void:
+				_portrait_transforms.erase(slot_id)
+				_render_portrait_layers_page()
+				update_preview()
+			)
+			tr_row.add_child(rs_b)
+			var tl: Label = _theme.make_label(9)
+			tl.autowrap_mode = TextServer.AUTOWRAP_OFF
+			tl.add_theme_color_override("font_color", _col_dim)
+			tl.text = "(%+d,%+d)%s" % [int(cur_tr.get("dx", 0)), int(cur_tr.get("dy", 0)), " Flip" if bool(cur_tr.get("flip_x", false)) else ""]
+			tr_row.add_child(tl)
+			_portrait_slots_vbox.add_child(tr_row)
+
+	var sep_l: Label = _theme.make_label(10)
+	sep_l.text = "8-Channel Color Ramps (A = Auto)"
+	sep_l.add_theme_color_override("font_color", _col_hi)
+	_portrait_slots_vbox.add_child(sep_l)
+
+	var sw_dict: Dictionary = char_options_data.get("color_swatches", {})
 	for pair in [
 		["skin", "Skin / Tone", "skin"],
 		["hair", "Hair Color", "hair"],
+		["hair_sub", "2nd Hair", "hair_sub"],
 		["eyes", "Left Iris", "eyes"],
-		["eyes_right", "Right Iris", "eyes"],
-		["cloth", "Clothing", "cloth"],
+		["eyes_right", "Right Iris", "eyes_right"],
+		["cloth", "Robes", "cloth"],
+		["trim", "Robe Trim", "trim"],
+		["ornament", "Ornament", "ornament"],
 	]:
 		var key: String = str(pair[0])
 		var cap: String = str(pair[1])
 		var ck: String = str(pair[2])
-		var total: int = int(counts.get(ck, 0))
-		var row := _make_form_row(_portrait_slots_vbox, cap, 152.0)
-		var prev_b: Button = _theme.make_button("<", 11, false)
-		prev_b.pressed.connect(func() -> void: _step_color_ramp(key, -1, total, ck))
-		row.add_child(prev_b)
-		var sw := ColorRect.new()
-		sw.custom_minimum_size = Vector2(18, 18)
-		sw.color = Color(0.2, 0.2, 0.25, 0.4)
-		row.add_child(sw)
-		_color_swatches[key] = sw
-		var cl: Label = _theme.make_label(11)
-		cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		cl.text = "(Auto)"
-		row.add_child(cl)
-		_color_lbls[key] = cl
-		var next_b: Button = _theme.make_button(">", 11, false)
-		next_b.pressed.connect(func() -> void: _step_color_ramp(key, 1, total, ck))
-		row.add_child(next_b)
+		var arr: PackedColorArray = sw_dict.get(ck, PackedColorArray())
+		if arr.is_empty():
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 3)
+		_portrait_slots_vbox.add_child(row)
+		var kl: Label = _theme.make_label(10)
+		kl.custom_minimum_size = Vector2(78, 0)
+		kl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		kl.text = cap
+		row.add_child(kl)
+		var cur_c := int(char_color_idx.get(key, -1))
+		var ab: Button = _theme.make_button("A", 9, cur_c < 0)
+		ab.custom_minimum_size = Vector2(20, 18)
+		ab.pressed.connect(func() -> void:
+			char_color_idx[key] = -1
+			_render_portrait_layers_page()
+			update_preview()
+		)
+		row.add_child(ab)
+		for ci in arr.size():
+			var c_idx: int = ci
+			var sw := Button.new()
+			sw.focus_mode = Control.FOCUS_NONE
+			sw.custom_minimum_size = Vector2(16, 16)
+			var st := StyleBoxFlat.new()
+			st.bg_color = arr[c_idx]
+			st.border_color = Color.html("#ffffff") if cur_c == c_idx else Color(0.15, 0.18, 0.22, 0.9)
+			st.set_border_width_all(2 if cur_c == c_idx else 1)
+			st.set_corner_radius_all(2)
+			sw.add_theme_stylebox_override("normal", st)
+			sw.add_theme_stylebox_override("hover", st)
+			sw.pressed.connect(func() -> void:
+				char_color_idx[key] = c_idx
+				_render_portrait_layers_page()
+				update_preview()
+			)
+			row.add_child(sw)
+
+
+func _nudge_wizard_slot(slot_id: String, ddx: int, ddy: int, toggle_flip: bool) -> void:
+	var tr: Dictionary = _portrait_transforms.get(slot_id, {"dx": 0, "dy": 0, "flip_x": false}).duplicate()
+	tr["dx"] = clampi(int(tr.get("dx", 0)) + ddx, -6, 6)
+	tr["dy"] = clampi(int(tr.get("dy", 0)) + ddy, -6, 6)
+	if toggle_flip:
+		tr["flip_x"] = not bool(tr.get("flip_x", false))
+	if int(tr["dx"]) == 0 and int(tr["dy"]) == 0 and not bool(tr["flip_x"]):
+		_portrait_transforms.erase(slot_id)
+	else:
+		_portrait_transforms[slot_id] = tr
+	_render_portrait_layers_page()
+	update_preview()
+
+
+func _apply_wizard_portrait_preset() -> void:
+	if _portrait_preset_opt == null:
+		return
+	var presets: Array = char_options_data.get("portrait_presets", [])
+	var idx := _portrait_preset_opt.selected
+	if idx < 0 or idx >= presets.size():
+		return
+	var pr: Dictionary = presets[idx]
+	var pmap: Dictionary = pr.get("parts_map", {})
+	var slots: Array = char_options_data.get("portrait_slots", [])
+	for i in slots.size():
+		if i < _portrait_pinned.size() and _portrait_pinned[i]:
+			continue
+		var sid := str(slots[i].get("slot_id", ""))
+		if pmap.has(sid):
+			var want := str(pmap[sid])
+			var parts: Array = slots[i].get("parts", [])
+			for j in parts.size():
+				if str(parts[j].get("id", "")) == want:
+					char_portrait_part_idx[i] = j
+					break
+	for ck in ["skin", "hair", "hair_sub", "eyes", "eyes_right", "cloth", "trim", "ornament"]:
+		if pr.has(ck):
+			char_color_idx[ck] = int(pr[ck])
+	_portrait_transforms.clear()
+	_render_portrait_layers_page()
+	update_preview()
+	if _portrait_share_status != null:
+		_portrait_share_status.text = "Applied preset: %s" % str(pr.get("label", ""))
+		_portrait_share_status.visible = true
+
+
+func _reroll_unpinned_portrait_layers() -> void:
+	char_portrait_seed = (char_portrait_seed + randi_range(17, 997)) % 100000 + 1
+	var slots: Array = char_options_data.get("portrait_slots", [])
+	for i in slots.size():
+		if i < _portrait_pinned.size() and _portrait_pinned[i]:
+			continue
+		var parts: Array = slots[i].get("parts", [])
+		if parts.size() > 1:
+			char_portrait_part_idx[i] = randi_range(1, parts.size() - 1)
+	_render_portrait_layers_page()
+	update_preview()
+
+
+func _copy_wizard_share_code() -> void:
+	if sim == null or _portrait_share_edit == null:
+		return
+	var code: String = sim.encode_portrait_share_code(collect_spec())
+	_portrait_share_edit.text = code
+	DisplayServer.clipboard_set(code)
+	if _portrait_share_status != null:
+		_portrait_share_status.text = "Copied XLP5: Share Code!"
+		_portrait_share_status.add_theme_color_override("font_color", _col_teal)
+		_portrait_share_status.visible = true
+
+
+func _import_wizard_share_code() -> void:
+	if sim == null or _portrait_share_edit == null:
+		return
+	var res: Dictionary = sim.decode_portrait_share_code(_portrait_share_edit.text.strip_edges())
+	if not bool(res.get("ok", false)):
+		if _portrait_share_status != null:
+			_portrait_share_status.text = str(res.get("message", "Invalid share code."))
+			_portrait_share_status.add_theme_color_override("font_color", _col_danger)
+			_portrait_share_status.visible = true
+		return
+	var parts_arr := str(res.get("portrait_parts", "")).split(",")
+	var slots: Array = char_options_data.get("portrait_slots", [])
+	for i in slots.size():
+		var want := parts_arr[i] if i < parts_arr.size() else ""
+		var found := 0
+		var parts: Array = slots[i].get("parts", [])
+		for j in parts.size():
+			if str(parts[j].get("id", "")) == want:
+				found = j
+				break
+		if i < char_portrait_part_idx.size():
+			char_portrait_part_idx[i] = found
+	for ck in ["skin", "hair", "hair_sub", "eyes", "eyes_right", "cloth", "trim", "ornament"]:
+		char_color_idx[ck] = int(res.get("portrait_" + ck, -1))
+	var tr_parsed = JSON.parse_string(str(res.get("portrait_transforms", "{}")))
+	_portrait_transforms = tr_parsed if tr_parsed is Dictionary else {}
+	_render_portrait_layers_page()
+	update_preview()
+	if _portrait_share_status != null:
+		_portrait_share_status.text = "Imported XLP5: portrait code!"
+		_portrait_share_status.add_theme_color_override("font_color", _col_good)
+		_portrait_share_status.visible = true
 
 
 func _reset_portrait_layers() -> void:
 	for i in char_portrait_part_idx.size():
 		char_portrait_part_idx[i] = 0
-		if i < _portrait_slot_lbls.size():
-			_portrait_slot_lbls[i].text = "(Auto)"
-	for k in ["skin", "hair", "eyes", "eyes_right", "cloth"]:
+		if i < _portrait_pinned.size():
+			_portrait_pinned[i] = false
+	for k in ["skin", "hair", "hair_sub", "eyes", "eyes_right", "cloth", "trim", "ornament"]:
 		char_color_idx[k] = -1
-		if _color_lbls.has(k):
-			(_color_lbls[k] as Label).text = "(Auto)"
-		if _color_swatches.has(k):
-			(_color_swatches[k] as ColorRect).color = Color(0.2, 0.2, 0.25, 0.4)
+	_portrait_transforms.clear()
+	_render_portrait_layers_page()
 	update_preview()
 
 
@@ -803,7 +1099,7 @@ func _step_color_ramp(key: String, delta: int, total: int, ck: String) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Stage 3 — Spirit Root, Physique & Strict 5-pt Boons / Karmic Flaws Board
+# Stage 3, Spirit Root, Physique & Strict 5-pt Boons / Karmic Flaws Board
 # ---------------------------------------------------------------------------
 func _build_stage3(root: VBoxContainer) -> void:
 	root.add_child(_make_stage_heading(
@@ -932,7 +1228,7 @@ func _rebuild_stage3_lists() -> void:
 
 	# Column 1: Spirit Roots + Physiques
 	var rh: Label = _theme.make_label(11)
-	rh.text = "— Spirit Root%s —" % (" (Locked by Origin)" if lock_root != "" else "")
+	rh.text = ", Spirit Root%s, " % (" (Locked by Origin)" if lock_root != "" else "")
 	rh.add_theme_color_override("font_color", _col_hi)
 	_s3_root_vbox.add_child(rh)
 
@@ -951,7 +1247,7 @@ func _rebuild_stage3_lists() -> void:
 		)
 
 	var ph: Label = _theme.make_label(11)
-	ph.text = "— Innate Physique / Bloodline —"
+	ph.text = ", Innate Physique / Bloodline, "
 	ph.add_theme_color_override("font_color", _col_hi)
 	_s3_root_vbox.add_child(ph)
 
@@ -1089,6 +1385,12 @@ func _on_full_randomize() -> void:
 	_sex_opt.selected = 1 if str(rolled.get("sex", "male")) == "female" else 0
 	char_age = clampi(int(rolled.get("age", 19)), 16, 45)
 	char_portrait_seed = maxi(1, int(rolled.get("portrait_seed", randi_range(1, 99999))))
+	char_portrait_part_idx.fill(0)
+	_portrait_transforms.clear()
+	char_color_idx = {
+		"skin": -1, "hair": -1, "hair_sub": -1, "eyes": -1,
+		"eyes_right": -1, "cloth": -1, "trim": -1, "ornament": -1,
+	}
 	_chk_tutorial.button_pressed = bool(rolled.get("tutorial", false))
 	var bgs: Array = char_options_data.get("backgrounds", [])
 	var target_bg := str(rolled.get("background", ""))
@@ -1126,7 +1428,7 @@ func _on_full_randomize() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Stage 4 — Clan & Bloodline Family Designer
+# Stage 4, Clan & Bloodline Family Designer
 # ---------------------------------------------------------------------------
 func _build_stage4(root: VBoxContainer) -> void:
 	root.add_child(_make_stage_heading(
@@ -1245,7 +1547,7 @@ func _rebuild_family_rows() -> void:
 		_family_count_lbl.text = "Current Lineage (%d / 6)" % char_family_entries.size()
 	if char_family_entries.is_empty():
 		var el: Label = _theme.make_label(12)
-		el.text = "No custom relatives yet — embark as a lone orphan, or add kin on the left."
+		el.text = "No custom relatives yet, embark as a lone orphan, or add kin on the left."
 		el.add_theme_color_override("font_color", _col_dim)
 		_family_rows_vbox.add_child(el)
 		return
@@ -1259,13 +1561,43 @@ func _rebuild_family_rows() -> void:
 		["Distant Sect", "distant_sect"], ["Ancestor Tablet", "ancestral_tablet"],
 	]
 	var tiers: Array = char_options_data.get("family_tiers", [])
+	_family_thumb_caches.clear()
 	for idx in char_family_entries.size():
 		var ridx: int = idx
 		var entry: Dictionary = char_family_entries[ridx]
+		if not entry.has("portrait_seed"):
+			entry["portrait_seed"] = (char_world_seed * 31 + ridx * 137 + 17) % 99999 + 1
 		var card := _make_card_panel(Color(0.06, 0.09, 0.12, 1.0), _col_dim * 0.55, 6, 4)
+		var outer_h := HBoxContainer.new()
+		outer_h.add_theme_constant_override("separation", 8)
+		card.add_child(outer_h)
+
+		var tframe := _make_card_panel(Color(0.035, 0.045, 0.06, 1.0), _col_hi * 0.8, 2, 2)
+		var t_rect := TextureRect.new()
+		t_rect.custom_minimum_size = Vector2(48, 48)
+		t_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		t_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tframe.add_child(t_rect)
+		outer_h.add_child(tframe)
+		var tcache := []
+		_family_thumb_caches.append(tcache)
+		if sim != null:
+			var fp: Dictionary = sim.preview_family_member_portrait(
+				char_world_seed,
+				entry,
+				int(char_color_idx.get("skin", -1)),
+				int(char_color_idx.get("hair", -1))
+			)
+			var fsz := int(fp.get("size", 0))
+			var frgba: PackedByteArray = fp.get("rgba", PackedByteArray())
+			if fsz > 0 and frgba.size() == fsz * fsz * 4:
+				_theme.update_rgba_texture(t_rect, tcache, fsz, fsz, frgba)
+
 		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.add_theme_constant_override("separation", 4)
-		card.add_child(v)
+		outer_h.add_child(v)
 
 		var r1 := HBoxContainer.new()
 		r1.add_theme_constant_override("separation", 5)
@@ -1276,6 +1608,7 @@ func _rebuild_family_rows() -> void:
 		ne.text_changed.connect(func(t: String) -> void: char_family_entries[ridx]["name"] = t)
 		r1.add_child(ne)
 		var rb: Button = _theme.make_button("🎲", 11, false)
+		rb.tooltip_text = "Roll Name"
 		rb.pressed.connect(func() -> void:
 			if sim != null:
 				var nm := sim.roll_random_name(randi())
@@ -1283,11 +1616,19 @@ func _rebuild_family_rows() -> void:
 				ne.text = nm
 		)
 		r1.add_child(rb)
+		var fb: Button = _theme.make_button("🎲 Face", 10, false)
+		fb.tooltip_text = "Reroll relative's face (blood kin inherit clan hair/skin tones)"
+		fb.pressed.connect(func() -> void:
+			char_family_entries[ridx]["portrait_seed"] = (int(char_family_entries[ridx].get("portrait_seed", 1)) + randi_range(19, 433)) % 99999 + 1
+			_rebuild_family_rows()
+		)
+		r1.add_child(fb)
 		var sb: Button = _theme.make_button("F" if str(entry.get("sex", "female")) == "female" else "M", 11, false)
 		sb.pressed.connect(func() -> void:
 			var nxt := "male" if str(char_family_entries[ridx].get("sex", "female")) == "female" else "female"
 			char_family_entries[ridx]["sex"] = nxt
 			sb.text = "F" if nxt == "female" else "M"
+			_rebuild_family_rows()
 		)
 		r1.add_child(sb)
 		var al: Label = _theme.make_label(11)
@@ -1355,7 +1696,7 @@ func _rebuild_family_rows() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Stage 5 — World Forge, Density Sliders, Custom Sects & History Weaver
+# Stage 5, World Forge, Density Sliders, Custom Sects & History Weaver
 # ---------------------------------------------------------------------------
 func _build_stage5(root: VBoxContainer) -> void:
 	root.add_child(_make_stage_heading(
@@ -1363,7 +1704,41 @@ func _build_stage5(root: VBoxContainer) -> void:
 		"Reroll World keeps your portrait & Destiny choices untouched!"
 	))
 
+	_s5_same_world_card = _make_card_panel(_col_panel, _col_teal, 14, 12)
+	_s5_same_world_card.visible = false
+	_s5_same_world_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_s5_same_world_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(_s5_same_world_card)
+	var sw_vb := VBoxContainer.new()
+	sw_vb.add_theme_constant_override("separation", 10)
+	_s5_same_world_card.add_child(sw_vb)
+	var sw_hdr: Label = _theme.make_label(16)
+	sw_hdr.text = "Continuing in Existing Living World"
+	sw_hdr.add_theme_color_override("font_color", _col_hi)
+	sw_vb.add_child(sw_hdr)
+	_s5_same_world_lbl = _theme.make_label(12)
+	_s5_same_world_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_s5_same_world_lbl.text = "All existing factions, borders, towns, history, graves, and retired NPCs remain intact. Choose how many years pass before your new character steps onto the Dao:"
+	sw_vb.add_child(_s5_same_world_lbl)
+	var sw_row := HBoxContainer.new()
+	sw_row.add_theme_constant_override("separation", 8)
+	sw_vb.add_child(sw_row)
+	for yrs in [0, 5, 20]:
+		var yv: int = yrs
+		var sb: Button = _theme.make_button("+%d Yr Skip" % yv, 12, yv == same_world_skip_years)
+		sb.pressed.connect(func() -> void:
+			same_world_skip_years = yv
+			for bi in _s5_skip_btns.size():
+				var skip_vals: Array[int] = [0, 5, 20]
+				var match_y: bool = (skip_vals[bi] == same_world_skip_years)
+				_theme.restyle_button(_s5_skip_btns[bi], _col_bg, _col_panel, _col_hi, _col_text, _col_dim, match_y, 12)
+			update_preview()
+		)
+		sw_row.add_child(sb)
+		_s5_skip_btns.append(sb)
+
 	var split := HBoxContainer.new()
+	_s5_new_world_split = split
 	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.add_theme_constant_override("separation", 10)
@@ -1399,6 +1774,13 @@ func _build_stage5(root: VBoxContainer) -> void:
 	_seed_edit = LineEdit.new()
 	_seed_edit.custom_minimum_size = Vector2(90, 28)
 	_seed_edit.text = str(char_world_seed)
+	var apply_seed := func(txt: String) -> void:
+		if txt.strip_edges().is_valid_int():
+			char_world_seed = maxi(1, int(txt.strip_edges()))
+			_reconfigure_weaver(true)
+			update_preview()
+	_seed_edit.text_submitted.connect(apply_seed)
+	_seed_edit.focus_exited.connect(func() -> void: apply_seed.call(_seed_edit.text))
 	seed_row.add_child(_seed_edit)
 	var b_reroll_w: Button = _theme.make_button("Reroll World (Keeps Face!)", 11, false)
 	b_reroll_w.pressed.connect(func() -> void:
@@ -1685,7 +2067,7 @@ func _rebuild_custom_sects_list() -> void:
 		_sect_count_lbl.text = "Custom Sects in World History (%d / 8)" % custom_sects.size()
 	if custom_sects.is_empty():
 		var el: Label = _theme.make_label(11)
-		el.text = "Add custom Year-0 or scheduled sects above and watch history grow them into 4-tile Grand Sects — or crumble them into explorable ruins!"
+		el.text = "Add custom Year-0 or scheduled sects above and watch history grow them into 4-tile Grand Sects, or crumble them into explorable ruins!"
 		el.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		el.add_theme_color_override("font_color", _col_dim)
 		_sect_list_vbox.add_child(el)
@@ -1771,7 +2153,7 @@ func _apply_weaver_snapshot(snap: Dictionary) -> void:
 		weaver_playing = false
 		if _weaver_play_btn != null:
 			_weaver_play_btn.text = "Play"
-	_weaver_status_lbl.text = "Year %d / %d — %s (%s)" % [
+	_weaver_status_lbl.text = "Year %d / %d, %s (%s)" % [
 		weaver_current_year, weaver_target_years, str(snap.era_name), str(snap.era_theme)
 	]
 	_weaver_counts_lbl.text = "Sites: %d · Figures: %d · Scars: %d · Ruins: %d · Relics: %d" % [
@@ -1850,9 +2232,20 @@ func _refresh_trait2_choices() -> void:
 		_trait2_opt.set_item_metadata(ii, tid)
 
 
+func open_same_world(retire_living: bool, skip_years: int = 0) -> void:
+	same_world_mode = true
+	same_world_retire = retire_living
+	same_world_skip_years = maxi(0, skip_years)
+	open_wizard(false, false, 0)
+	if _btn_embark != null:
+		_btn_embark.text = "Retire & Embark (+%d Yr)" % same_world_skip_years if retire_living else "Embark Same World (+%d Yr)" % same_world_skip_years
+
+
 func open_wizard(sect_mode: bool, default_permadeath: bool, start_stage := 0) -> void:
 	visible = true
 	weaver_playing = false
+	if not same_world_mode:
+		_btn_embark.text = "Embark on the Dao"
 	_char_mode_opt.selected = 1 if sect_mode else 0
 	_char_death_opt.selected = 1 if default_permadeath else 0
 	if sect_mode:
@@ -1878,7 +2271,29 @@ func set_stage(stage_idx: int) -> void:
 	_btn_prev.disabled = (_stage == 0)
 	_btn_next.visible = (_stage < 4)
 	_btn_embark.visible = (_stage == 4)
+	if _btn_title != null:
+		_btn_title.text = ("✕ Cancel (Resume)" if same_world_retire else "← Back") if same_world_mode else "Title (Esc)"
+	if _char_mode_opt != null:
+		_char_mode_opt.disabled = same_world_mode
+	if _char_death_opt != null:
+		_char_death_opt.disabled = same_world_mode
+	if _s5_new_world_split != null:
+		_s5_new_world_split.visible = not same_world_mode
+	if _s5_same_world_card != null:
+		_s5_same_world_card.visible = same_world_mode
+	for bi in _s5_skip_btns.size():
+		var skip_vals: Array[int] = [0, 5, 20]
+		var match_y: bool = (skip_vals[bi] == same_world_skip_years)
+		_theme.restyle_button(_s5_skip_btns[bi], _col_bg, _col_panel, _col_hi, _col_text, _col_dim, match_y, 12)
 	if _stage == 4:
+		if same_world_mode:
+			if _summary_lbl != null:
+				_summary_lbl.add_theme_color_override("font_color", _col_teal)
+				_summary_lbl.text = "Locked: %s in Existing Living World (+%d Yr skip)" % [
+					"Retiring Current Cultivator" if same_world_retire else "New Wanderer",
+					same_world_skip_years,
+				]
+			return
 		_reconfigure_weaver(false)
 		if weaver_current_year == 0:
 			_step_weaver(weaver_target_years)
@@ -1935,14 +2350,34 @@ func collect_spec() -> Dictionary:
 		var parts: Array = slots[i].get("parts", [])
 		var sel := char_portrait_part_idx[i] if i < char_portrait_part_idx.size() else 0
 		part_ids.append(str(parts[sel].id) if sel >= 0 and sel < parts.size() else "")
+	var sects_out: Array = custom_sects.duplicate(true)
+	if _sect_name_edit != null:
+		var typed_sect := _sect_name_edit.text.strip_edges()
+		if typed_sect != "" and sects_out.size() < 8:
+			var dup := false
+			for s in sects_out:
+				if s is Dictionary and str(s.get("name", "")).strip_edges().to_lower() == typed_sect.to_lower():
+					dup = true
+					break
+			if not dup:
+				var tr_id := str(_sect_trad_opt.get_item_metadata(_sect_trad_opt.selected)) if _sect_trad_opt != null and _sect_trad_opt.selected >= 0 else "orthodox"
+				var el_id := _sect_elem_opt.get_item_text(_sect_elem_opt.selected).to_lower() if _sect_elem_opt != null and _sect_elem_opt.selected >= 0 else "wood"
+				var yr := int(_sect_yr_opt.get_item_metadata(_sect_yr_opt.selected)) if _sect_yr_opt != null and _sect_yr_opt.selected >= 0 else 0
+				sects_out.append({
+					"name": typed_sect,
+					"tradition": tr_id,
+					"element": el_id,
+					"emergence_year": yr,
+					"fate_policy": "protected_anchor" if custom_sect_fate_anchor else "organic_history",
+				})
 	return {
 		"seed": wseed,
 		"continent_size": _size_id,
-		"history_years": weaver_current_year if _stage == 4 and weaver_current_year > 0 else weaver_target_years,
+		"history_years": maxi(weaver_current_year, weaver_target_years),
 		"settlement_density": density_settlement,
 		"liveliness_density": density_liveliness,
 		"realms_density": density_realms,
-		"custom_sects": custom_sects.duplicate(true),
+		"custom_sects": sects_out,
 		"scenario": char_selected_scenario_id,
 		"species": char_selected_species_id,
 		"unbound_sandbox": _chk_sandbox.button_pressed,
@@ -1960,9 +2395,13 @@ func collect_spec() -> Dictionary:
 		"portrait_parts": ",".join(part_ids),
 		"portrait_skin": int(char_color_idx.get("skin", -1)),
 		"portrait_hair": int(char_color_idx.get("hair", -1)),
+		"portrait_hair_sub": int(char_color_idx.get("hair_sub", -1)),
 		"portrait_eyes": int(char_color_idx.get("eyes", -1)),
 		"portrait_eyes_right": int(char_color_idx.get("eyes_right", -1)),
 		"portrait_cloth": int(char_color_idx.get("cloth", -1)),
+		"portrait_trim": int(char_color_idx.get("trim", -1)),
+		"portrait_ornament": int(char_color_idx.get("ornament", -1)),
+		"portrait_transforms": JSON.stringify(_portrait_transforms),
 		"sect_mode": _char_mode_opt.selected == 1,
 		"permadeath": _char_death_opt.selected == 1,
 		"clan_name": _clan_edit.text.strip_edges() if _clan_edit != null else "",
@@ -2008,7 +2447,12 @@ func update_preview() -> void:
 		_destiny_lbl.text = "Destiny: %+d pts" % rem
 		_destiny_lbl.add_theme_color_override("font_color", _col_teal if rem >= 1 else _col_hi)
 	_btn_embark.disabled = over
-	_btn_embark.text = ("Destiny Overdrawn (%d pts)" % rem) if over else "Embark Into the Jianghu"
+	if over:
+		_btn_embark.text = "Destiny Overdrawn (%d pts)" % rem
+	elif same_world_mode:
+		_btn_embark.text = ("Retire & Embark (+%d Yr)" if same_world_retire else "Embark Same World (+%d Yr)") % same_world_skip_years
+	else:
+		_btn_embark.text = "Embark Into the Jianghu"
 	_update_footer_summary()
 
 
@@ -2020,6 +2464,12 @@ func _update_footer_summary() -> void:
 	if over:
 		_summary_lbl.add_theme_color_override("font_color", _col_danger)
 		_summary_lbl.text = "Balance %d pt(s) with Karmic Flaws or lower gifts." % absi(rem)
+	elif same_world_mode:
+		_summary_lbl.add_theme_color_override("font_color", _col_teal)
+		_summary_lbl.text = "Locked: %s in Existing Living World (+%d Yr skip)" % [
+			"Retiring Current Cultivator" if same_world_retire else "New Wanderer",
+			same_world_skip_years,
+		]
 	else:
 		_summary_lbl.add_theme_color_override("font_color", _col_dim)
 		var nm := _name_edit.text.strip_edges() if _name_edit != null else ""
@@ -2034,7 +2484,15 @@ func _on_embark() -> void:
 	if sim == null:
 		return
 	var spec := collect_spec()
-	var err := sim.start_custom_game(mods_dir, spec)
+	var err := ""
+	if same_world_mode:
+		err = sim.embark_same_world_custom(spec, same_world_skip_years, same_world_retire)
+		if err == "":
+			same_world_mode = false
+			same_world_retire = false
+			same_world_skip_years = 0
+	else:
+		err = sim.start_custom_game(mods_dir, spec)
 	if err != "":
 		_summary_lbl.add_theme_color_override("font_color", _col_danger)
 		_summary_lbl.text = err

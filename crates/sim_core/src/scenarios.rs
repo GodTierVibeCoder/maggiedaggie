@@ -179,6 +179,14 @@ pub fn resolve_species_and_template(reg: &ContentRegistry, spec: Option<&Charact
 
 /// Apply `[[scenario]]` starting site relocation, gear, karma, companions, Nemeses & Tutorial state.
 pub fn apply_scenario_setup(sim: &mut crate::sim::Simulation, spec: Option<&CharacterSpec>) {
+    apply_scenario_setup_with_mode(sim, spec, false);
+}
+
+pub fn apply_scenario_setup_with_mode(
+    sim: &mut crate::sim::Simulation,
+    spec: Option<&CharacterSpec>,
+    preserve_world_clock: bool,
+) {
     let Some(spec) = spec else { return };
     let (species, _) = resolve_species_and_template(sim.content(), Some(spec));
 
@@ -214,9 +222,11 @@ pub fn apply_scenario_setup(sim: &mut crate::sim::Simulation, spec: Option<&Char
             && sid != sim.world_state().current_site
         {
             let _ = sim.travel_to_site_with(sid, false, false);
-            // Reset world time to Day 1 Dawn so scenario starts feel like Turn 0 origins.
-            sim.world_mut().resource_mut::<crate::systems::GameTime>().ticks = 0;
-            sim.world_mut().resource_mut::<WorldState>().last_simulated_day = 0;
+            if !preserve_world_clock {
+                // Reset world time to Day 1 Dawn so scenario starts feel like Turn 0 origins.
+                sim.world_mut().resource_mut::<crate::systems::GameTime>().ticks = 0;
+                sim.world_mut().resource_mut::<WorldState>().last_simulated_day = 0;
+            }
         }
     }
 
@@ -372,6 +382,7 @@ pub fn apply_scenario_setup(sim: &mut crate::sim::Simulation, spec: Option<&Char
                 realm: "True Immortal".to_string(),
                 age: p_age,
                 cause: "Ascended through Nine-Heavens Tribulation".to_string(),
+                epithet: String::new(),
             });
         }
         {
@@ -480,6 +491,9 @@ pub fn apply_scenario_setup(sim: &mut crate::sim::Simulation, spec: Option<&Char
         }
         "gaibang_street_urchin" => {
             let _ = sim.enroll_in_sect_inner("beggars_sect", crate::sect::SectRank::Sweeper, crate::sect_politics::SectPeak::ShadowIntelligenceHall, false);
+        }
+        "biaoju_escort_guard" => {
+            sim.world_mut().resource_mut::<crate::biaoju_caravan::BiaojuState>().tally_merit = 10;
         }
         _ => {}
     }

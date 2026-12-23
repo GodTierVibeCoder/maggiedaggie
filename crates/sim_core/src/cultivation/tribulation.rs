@@ -28,6 +28,22 @@ pub struct ActiveTribulation {
 #[serde(default)]
 pub struct TribulationState {
     pub active: Option<ActiveTribulation>,
+    /// True when the active storm is the 9-wave Ascension Tribulation.
+    #[serde(default)]
+    pub ascension_storm: bool,
+    /// *Ti Xiu* bare-handed `[Fist-Shatter Sky-Thunder]` stance active during storm.
+    #[serde(default)]
+    pub fist_shatter_stance: bool,
+    #[serde(default)]
+    pub bolts_punched: u8,
+    #[serde(default)]
+    pub bolts_severed: u8,
+    #[serde(default)]
+    pub saboteur_spawned: bool,
+    #[serde(default)]
+    pub gate_pos: Option<GridPos>,
+    #[serde(default)]
+    pub last_bolt_report: String,
 }
 
 /// Coordinates and creature id queued for spawning during tribulation settlement.
@@ -161,7 +177,7 @@ pub fn start_tribulation(
     push_log_seen(
         world,
         &[actor],
-        format!("{cloud_desc} gather overhead — {total_waves} waves of Heavenly Tribulation descend!"),
+        format!("{cloud_desc} gather overhead, {total_waves} waves of Heavenly Tribulation descend!"),
     );
 }
 
@@ -174,7 +190,20 @@ pub fn tick_tribulation(world: &mut World) {
         return;
     }
     let strikes = active.strikes.clone();
+    let (is_ascension_storm, fist_shatter) = {
+        let ts = world.resource::<TribulationState>();
+        (ts.ascension_storm, ts.fist_shatter_stance)
+    };
     let mut base_dmg = 6 + active.realm_order.saturating_sub(3) as i32 * 4 + active.waves_done as i32 * 3;
+    if is_ascension_storm {
+        let target_max_hp = world
+            .resource::<crate::social::StableIndex>()
+            .get(StableId(active.target_id))
+            .and_then(|e| world.get::<Health>(e))
+            .map_or(100, |h| h.max.max(20));
+        let pct = (30 + (active.waves_done as i32) * 35 / 10).min(58);
+        base_dmg = base_dmg.max(target_max_hp * pct / 100);
+    }
     if active.scarlet_karma {
         base_dmg = base_dmg * 125 / 100;
     }
@@ -204,8 +233,8 @@ pub fn tick_tribulation(world: &mut World) {
             notes.push("Lightning Rod grounded".to_string());
         }
         let source = if is_trespasser {
-            eff_dmg = (eff_dmg * 135 / 100).max(1);
-            notes.push("Trespasser Wrath!".to_string());
+            eff_dmg = (eff_dmg * 145 / 100).max(1);
+            notes.push("Trespasser Wrath 145%!".to_string());
             if let (Some(te), Some(vic_sid)) = (target_entity, world.get::<StableId>(*victim).map(|s| s.0))
                 && let Some(te_sid) = world.get::<StableId>(te).map(|s| s.0)
                 && world
@@ -232,6 +261,38 @@ pub fn tick_tribulation(world: &mut World) {
                 eff_dmg = (eff_dmg / 4).max(1);
                 notes.push(format!("{ward_name} shattered"));
             }
+            if world.get::<DirectPlayerControl>(*victim).is_some() {
+                let ap = world.resource::<crate::ascension_paths::AscensionPathsState>();
+                if ap.tixiu.dharma_totem == crate::ascension_paths::YaoDharmaTotem::BasaltTortoise {
+                    eff_dmg = (eff_dmg * 78 / 100).max(1);
+                    notes.push("Basalt Tortoise -22%".to_string());
+                }
+                let bound_blades = ap.soul.bound_blade_sids.len();
+                let is_fist = fist_shatter;
+                let has_fabao = world
+                    .get::<Body>(*victim)
+                    .is_some_and(|b| b.equipped().next().is_some());
+                if is_fist {
+                    eff_dmg = (eff_dmg * 55 / 100).max(1);
+                    notes.push("Fist-Shatter Sky-Thunder!".to_string());
+                    let mut ts = world.resource_mut::<TribulationState>();
+                    ts.bolts_punched = ts.bolts_punched.saturating_add(1);
+                    world.resource_mut::<crate::ascension_paths::AscensionPathsState>().tixiu.crucible_progress += 35;
+                    crate::crucible_soul_depth::gain_region_exp(
+                        world,
+                        crate::ascension_paths::BodyRegion::Arms,
+                        18,
+                    );
+                } else if bound_blades >= 2 {
+                    eff_dmg = (eff_dmg * 72 / 100).max(1);
+                    notes.push("Spirit-Blades Sever Bolt!".to_string());
+                    let mut ts = world.resource_mut::<TribulationState>();
+                    ts.bolts_severed = ts.bolts_severed.saturating_add(1);
+                } else if has_fabao && is_ascension_storm {
+                    eff_dmg = (eff_dmg * 85 / 100).max(1);
+                    notes.push("Fabao Baptism -15%".to_string());
+                }
+            }
             None
         };
         let (who, is_player) = label(world, *victim);
@@ -250,9 +311,41 @@ pub fn tick_tribulation(world: &mut World) {
     }
 
     if active.waves_left <= 1 {
+        let was_ascension = {
+            let mut ts = world.resource_mut::<TribulationState>();
+            let a = ts.ascension_storm;
+            ts.ascension_storm = false;
+            ts.fist_shatter_stance = false;
+            a
+        };
         if let Some(te) = target_entity {
             if let Some(next_id) = active.pending_realm.take() {
                 complete_realm_promotion(world, te, &next_id);
+            }
+            if was_ascension && let Some(pos) = world.get::<GridPos>(te).copied() {
+                let gpos = Direction::ALL
+                    .iter()
+                    .map(|d| pos.step(*d))
+                    .find(|p| world.resource::<TileMap>().is_walkable(*p))
+                    .unwrap_or(pos);
+                if world.resource::<ContentRegistry>().furniture.contains_key("golden_celestial_gate") {
+                    let _ = crate::furniture::spawn_furniture(
+                        world,
+                        "golden_celestial_gate",
+                        Some("spirit_jade"),
+                        gpos,
+                        None,
+                        false,
+                        None,
+                    );
+                }
+                world.resource_mut::<TribulationState>().gate_pos = Some(gpos);
+                world.resource_mut::<crate::immortal::ImmortalState>().celestial_gate_open = true;
+                push_log_seen(
+                    world,
+                    &[te],
+                    "The Nine-Heavens storm breaks! A radiant Golden Celestial Gate descends before you (step through or defy it!).",
+                );
             }
             if active.spawn_avatar
                 && !active.spawned_heart_clone
@@ -270,7 +363,7 @@ pub fn tick_tribulation(world: &mut World) {
             if let Some(mut cult) = world.get_mut::<Cultivation>(te) {
                 cult.heart_demon = cult.heart_demon.saturating_sub(10);
             }
-            push_log_seen(world, &[te], "The thunderclouds part — Heaven's lightning tempers your body and soul!");
+            push_log_seen(world, &[te], "The thunderclouds part, Heaven's lightning tempers your body and soul!");
             if world.get::<DirectPlayerControl>(te).is_some() {
                 crate::duels::record_deed(world, "defied Heaven's Tribulation lightning");
                 crate::persona_stats::grow_persona_stat(
@@ -283,6 +376,23 @@ pub fn tick_tribulation(world: &mut World) {
             }
         }
         return;
+    }
+
+    // Phase 8: Wave 2 open-air saboteur ambusher during Ascension Tribulation.
+    if is_ascension_storm
+        && active.waves_done == 1
+        && !world.resource::<TribulationState>().saboteur_spawned
+        && let Some(te) = target_entity
+        && let Some(pos) = world.get::<GridPos>(te).copied()
+    {
+        world.resource_mut::<TribulationState>().saboteur_spawned = true;
+        let spot = Direction::ALL
+            .iter()
+            .map(|d| pos.step(*d))
+            .find(|p| world.resource::<TileMap>().is_walkable(*p))
+            .unwrap_or(pos);
+        world.resource_mut::<PendingTribulationSpawn>().0 = Some((spot, "karma_chain_enforcer".to_string()));
+        push_log_seen(world, &[te], "A hidden rival slips into the storm edge to ambush you mid-tribulation!");
     }
 
     if !active.spawned_heart_clone

@@ -85,7 +85,7 @@ func _emit_active() -> void:
 			dot = "◆"
 		elif cond == "damaged" or cond == "severed":
 			dot = "✖"
-		node_focused.emit("%s %s — %s" % [dot, nm, detail], cond)
+		node_focused.emit("%s %s, %s" % [dot, nm, detail], cond)
 	else:
 		node_focused.emit(idle_hint(), "idle")
 
@@ -701,16 +701,18 @@ func _draw_body_scroll() -> void:
 	_line_px(44, 41, 33, 71, v_col)
 	_line_px(44, 41, 55, 71, v_col)
 
+	var r_tiers: Array = body_data.get("region_tiers", [0, 0, 0, 0, 0])
+	var od_turns: int = int(body_data.get("overdrive_turns", 0))
 	var defs: Array = [
-		[44, 15, "Martial Crown", 9, false],
-		[30, 29, "L. Dragon-Elephant Shoulder", 7, false],
-		[58, 29, "R. Dragon-Elephant Shoulder", 7, false],
-		[44, 31, "Vajra Chest", 6, false],
-		[44, 41, "Heart Blood-Furnace", 4, true],
-		[44, 51, "Golden Spine Marrow", 5, false],
+		[44, 15, "Crown (Will)", 0, false],
+		[30, 29, "L. Arm (Smash)", 1, false],
+		[58, 29, "R. Arm (Smash)", 1, false],
+		[44, 31, "Vajra Chest", 3, false],
+		[44, 41, "Heart Blood-Furnace", 3, true],
+		[44, 51, "Golden Spine Marrow", 2, false],
 		[44, 60, "Iron Viscera", 3, false],
-		[33, 71, "L. Bronze Femur", 2, false],
-		[55, 71, "R. Bronze Femur", 2, false],
+		[33, 71, "L. Femur (Unroot)", 4, false],
+		[55, 71, "R. Femur (Unroot)", 4, false],
 	]
 	_node_pts.clear()
 	for i in defs.size():
@@ -718,18 +720,19 @@ func _draw_body_scroll() -> void:
 		var nx: int = int(d[0])
 		var ny: int = int(d[1])
 		var nm: String = str(d[2])
-		var req_t: int = int(d[3])
+		var r_idx: int = int(d[3])
+		var r_lv: int = int(r_tiers[r_idx]) if r_idx < r_tiers.size() else 0
 		var is_heart: bool = bool(d[4])
-		var lit_node: bool = tier >= req_t or (tier == 0 and is_heart)
+		var lit_node: bool = r_lv > 0 or tier >= 1 or (is_heart and od_turns > 0)
 		var cond_s: String = "healthy" if lit_node else "dormant"
 		_node_pts.append({
 			"x": nx,
 			"y": ny,
 			"name": nm,
 			"condition": cond_s,
-			"detail": "Forged (Tier %d+)" % req_t if tier >= req_t else "Unlocks at Body Tier %d/9" % req_t,
+			"detail": "Region Tier %d/9%s" % [r_lv, " · OVERDRIVE" if is_heart and od_turns > 0 else ""],
 		})
-		var jcol: Color = (Color.html("#ff7c3b") if is_heart else Color.html("#f2c14e")) if lit_node else Color.html("#594238")
+		var jcol: Color = (Color.html("#ff4a2b") if is_heart and od_turns > 0 else (Color.html("#ff7c3b") if is_heart else Color.html("#f2c14e"))) if lit_node else Color.html("#594238")
 		var core: Color = Color.html("#fff4cc") if lit_node else Color.html("#856558")
 		_draw_jewel(nx, ny, jcol, core, is_heart, i == active_idx)
 
@@ -850,7 +853,16 @@ func _draw_soul_scroll() -> void:
 	_line_px(cx - 10, 50, cx - 18, 63, Color(0.55, 0.89, 0.98, 0.65))
 	_line_px(cx + 10, 50, cx + 18, 63, Color(0.55, 0.89, 0.98, 0.65))
 
-	# Orbiting Telekinetic Spirit-Blades (bright for active count, faint phantom slots if 0)
+	# Three Soul-Severing (San Zhan) Seal Marks above the Niwan Crown
+	var sevs: Array = soul_data.get("severings", [false, false, false])
+	for si in 3:
+		var sx: int = cx - 10 + si * 10
+		var lit_s: bool = si < sevs.size() and bool(sevs[si])
+		_draw_jewel(sx, 8, Color.html("#ffd97d") if lit_s else Color.html("#3c305c"), Color.html("#ffffff") if lit_s else Color.html("#6e5d94"), false, false)
+
+	# Orbiting Telekinetic Spirit-Blades (bright for real bound/active count, faint phantom slots if 0)
+	var bound_sids: Array = soul_data.get("bound_blade_sids", [])
+	var show_blades: int = maxi(blades, bound_sids.size())
 	var blade_slots: Array = [
 		[16, 28, 1],
 		[72, 28, 1],
@@ -859,10 +871,10 @@ func _draw_soul_scroll() -> void:
 		[11, 41, 1],
 		[77, 41, 1],
 	]
-	var show_count: int = blades if blades > 0 else 2
+	var show_count: int = clampi(show_blades, 0, 6) if show_blades > 0 else 2
 	for bi in show_count:
 		var bs: Array = blade_slots[bi]
-		_draw_spirit_blade(int(bs[0]), int(bs[1]), int(bs[2]), blades == 0)
+		_draw_spirit_blade(int(bs[0]), int(bs[1]), int(bs[2]), show_blades == 0)
 
 	var s_defs: Array = [
 		[44, 16, "Upper Niwan Crown", Color.html("#cbb3ff"), false, "Tier %d/6 Resonance" % tier],

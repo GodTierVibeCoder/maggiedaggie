@@ -277,7 +277,7 @@ fn orthodox_settlement_veil_gating_warns_then_aggros_when_undisguised() {
 fn all_nine_scenarios_point_buy_and_11_layer_portrait_override_work() {
     let reg = content();
     let scenarios = sorted_scenarios(&reg);
-    assert_eq!(scenarios.len(), 27, "expected 27 curated scenarios across 4 difficulty tiers");
+    assert_eq!(scenarios.len(), 28, "expected 28 curated scenarios across 4 difficulty tiers");
 
     for sc in &scenarios {
         let sim = Simulation::new(
@@ -313,6 +313,7 @@ fn all_nine_scenarios_point_buy_and_11_layer_portrait_override_work() {
         eyes: Some(2),
         eyes_right: Some(5),
         cloth: Some(3),
+        ..Default::default()
     };
     ovr.slot_parts[17] = "head_fox_ears".to_string();
     let preview = preview_custom_rgba(

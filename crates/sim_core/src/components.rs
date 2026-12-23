@@ -90,6 +90,18 @@ pub struct ItemInstance {
     /// Mystery item awaiting Appraisal to reveal full quality/value.
     #[serde(default)]
     pub unappraised: bool,
+    /// Faction owning this item before it was stolen (hot goods until fenced or reforged).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stolen_from: Option<String>,
+    /// Forged antique bearing fabricated stele `ItemHistory`.
+    #[serde(default)]
+    pub counterfeit: bool,
+    /// Whether a sharp appraiser/scholar has exposed this counterfeit antique.
+    #[serde(default)]
+    pub counterfeit_exposed: bool,
+    /// Cracked by a failed high-tier quench: halves stats until repaired with ore at a forge.
+    #[serde(default)]
+    pub cracked: bool,
 }
 
 pub const HARVEST_ROOT: u8 = 1 << 0;
@@ -148,6 +160,14 @@ pub struct OrganSpecimen {
 impl ItemInstance {
     pub fn is_broken(&self) -> bool {
         self.durability.is_some_and(|d| d.current == 0)
+    }
+
+    pub fn is_stolen(&self) -> bool {
+        self.stolen_from.is_some()
+    }
+
+    pub fn is_unexposed_counterfeit(&self) -> bool {
+        self.counterfeit && !self.counterfeit_exposed
     }
 }
 
@@ -965,17 +985,41 @@ pub struct Persona {
     pub age: u32,
 }
 
+/// Per-layer pixel nudge (`-6..=6`) and horizontal flip applied during portrait composition.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PortraitTransform {
+    pub dx: i8,
+    pub dy: i8,
+    pub flip_x: bool,
+}
+
+impl PortraitTransform {
+    pub fn is_identity(&self) -> bool {
+        self.dx == 0 && self.dy == 0 && !self.flip_x
+    }
+}
+
 /// A person's face: one portrait part id per slot plus their color ramps (indices into the
-/// portrait style's lists). Pixels are composed on demand by [`crate::portrait::compose`].
-#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// portrait style's lists) and optional per-layer transforms. Pixels are composed on demand by
+/// [`crate::portrait::compose`].
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Portrait {
     pub parts: Vec<String>,
     pub skin: u8,
     pub hair: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hair_sub: Option<u8>,
     pub eyes: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eyes_right: Option<u8>,
     pub cloth: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trim: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ornament: Option<u8>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub transforms: std::collections::BTreeMap<crate::content::PortraitSlot, PortraitTransform>,
 }
 
 /// Peaceful AI: lives near [`Home`], never starts fights. Replaced by [`HostileAi`] if attacked.
@@ -1330,9 +1374,9 @@ impl AuraStance {
 
     pub fn description(self) -> &'static str {
         match self {
-            AuraStance::Unleashed => "Projects full Weiya pressure — weaker hostiles hesitate or flee on sight.",
-            AuraStance::Restrained => "Politely leashes your pressure — peaceful coexistence without intimidating creatures.",
-            AuraStance::Concealed => "Hides your cultivation behind a mortal veil — resists passive probes & intimidation.",
+            AuraStance::Unleashed => "Projects full Weiya pressure, weaker hostiles hesitate or flee on sight.",
+            AuraStance::Restrained => "Politely leashes your pressure, peaceful coexistence without intimidating creatures.",
+            AuraStance::Concealed => "Hides your cultivation behind a mortal veil, resists passive probes & intimidation.",
         }
     }
 
@@ -1350,6 +1394,42 @@ impl AuraStance {
             "restrained" | "peaceful" => Some(AuraStance::Restrained),
             "concealed" | "incognito" => Some(AuraStance::Concealed),
             _ => None,
+        }
+    }
+}
+
+/// Phase 7 (`E3`): Multi-tile occupancy footprint anchored at top-left [`GridPos`]
+/// (e.g. `width: 2, height: 2` for giant Yao-King Herald Bosses).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MultiTileFootprint {
+    pub width: u8,
+    pub height: u8,
+}
+
+impl MultiTileFootprint {
+    pub const TWO_BY_TWO: Self = Self { width: 2, height: 2 };
+
+    pub fn covers(self, anchor: GridPos, tile: GridPos) -> bool {
+        let w = self.width.max(1) as i32;
+        let h = self.height.max(1) as i32;
+        tile.x >= anchor.x && tile.x < anchor.x + w && tile.y >= anchor.y && tile.y < anchor.y + h
+    }
+
+    pub fn chebyshev_to(self, anchor: GridPos, other: GridPos) -> i32 {
+        let w = self.width.max(1) as i32;
+        let h = self.height.max(1) as i32;
+        let cx = other.x.clamp(anchor.x, anchor.x + w - 1);
+        let cy = other.y.clamp(anchor.y, anchor.y + h - 1);
+        (other.x - cx).abs().max((other.y - cy).abs())
+    }
+
+    pub fn for_each_tile(self, anchor: GridPos, mut f: impl FnMut(GridPos)) {
+        let w = self.width.max(1) as i32;
+        let h = self.height.max(1) as i32;
+        for dy in 0..h {
+            for dx in 0..w {
+                f(GridPos::new(anchor.x + dx, anchor.y + dy));
+            }
         }
     }
 }

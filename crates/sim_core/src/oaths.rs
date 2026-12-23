@@ -220,7 +220,7 @@ pub fn swear_oath(world: &mut World, actor: Entity, target: Entity, kind: OathKi
         }
         OathKind::SpareOnSurrender => {
             if is_hostile && hp_pct > 55 {
-                return Err(format!("{} refuses to surrender at {hp_pct}% HP — press them below 55% first!", capitalize(&tname)));
+                return Err(format!("{} refuses to surrender at {hp_pct}% HP, press them below 55% first!", capitalize(&tname)));
             }
             if !is_hostile && combat_score(world, actor) < combat_score(world, target) {
                 return Err(format!("{} is not cowed by your aura.", capitalize(&tname)));
@@ -1030,6 +1030,7 @@ pub fn record_fallen_elder_ancestor(world: &mut World, entity: Entity) {
         realm,
         age,
         cause: "Fell on the Dao path (enshrineable)".to_string(),
+        epithet: String::new(),
     });
 }
 
@@ -1206,7 +1207,7 @@ pub fn offer_incense(world: &mut World, actor: Entity, tablet: Entity) -> Result
             push_log_seen(
                 world,
                 &[actor],
-                format!("{anc_name}'s spirit whispers: \"Beware {sname} — veiled intent lurks behind their smile.\""),
+                format!("{anc_name}'s spirit whispers: \"Beware {sname}, veiled intent lurks behind their smile.\""),
             );
         }
     }
@@ -1346,5 +1347,78 @@ pub fn tick_obsession_and_tablets(world: &mut World) {
                 );
             }
         }
+    }
+}
+
+impl crate::sim::Simulation {
+    /// Phase 7 (`E7`): Execute an intrusive crimson `[Heart-Demon Whisper]` choice during NPC dialogue.
+    /// Available when `heart_demon >= 25` or the player has awakened their *Xinmo* Demon-Heart.
+    pub fn dialogue_heart_demon_whisper(
+        &mut self,
+        npc_sid: u64,
+        whisper_idx: u8,
+    ) -> Result<(String, String), String> {
+        self.dialogue_heart_demon_whisper_inner(npc_sid, whisper_idx, true)
+    }
+
+    pub(crate) fn dialogue_heart_demon_whisper_inner(
+        &mut self,
+        npc_sid: u64,
+        whisper_idx: u8,
+        record: bool,
+    ) -> Result<(String, String), String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let hd = self.world().get::<Cultivation>(player).map_or(0, |c| c.heart_demon);
+        let has_xinmo = self
+            .world()
+            .get_resource::<crate::ascension_paths::AscensionPathsState>()
+            .is_some_and(|a| a.soul.soul_tier >= 3);
+        if hd < 25 && !has_xinmo {
+            return Err("Heart-Demon must reach 25+ before intrusive Xinmo whispers speak.".to_string());
+        }
+        let npc_e = self
+            .world_mut()
+            .query::<(Entity, &StableId)>()
+            .iter(self.world())
+            .find(|(_, s)| s.0 == npc_sid)
+            .map(|(e, _)| e)
+            .ok_or("NPC is no longer present.")?;
+        let npc_name = self
+            .world()
+            .get::<DisplayName>(npc_e)
+            .map_or_else(|| "Stranger".to_string(), |d| d.0.clone());
+
+        let (player_line, reply) = match whisper_idx {
+            0 => {
+                // Intimidating dark threat: extort copper & gain Heart-Demon + Presence edge.
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.copper += 18;
+                }
+                crate::cultivation::add_heart_demon(self.world_mut(), player, 6, 0);
+                remember(self.world_mut(), npc_e, player, "whispered chilling demonic threats", -18, true);
+                (
+                    "\"Your pulse trembles like dry paper. Empty your sleeve before my shadow speaks twice.\"".to_string(),
+                    format!("{npc_name} recoils, eyes wide beneath the killing intent, and presses 18c into your palm with shaking fingers. (+6 Heart-Demon)"),
+                )
+            }
+            _ => {
+                // Seductive/manipulative probe: unveil hidden affinity & shake Sanity.
+                reveal_to_player(self.world_mut(), npc_e, KNOW_INNER_HEART);
+                crate::cultivation::add_heart_demon(self.world_mut(), player, 4, 0);
+                if let Some(mut ps) = self.world_mut().get_mut::<crate::persona_stats::PersonaStats>(player) {
+                    ps.sanity = ps.sanity.saturating_sub(5);
+                }
+                remember(self.world_mut(), npc_e, player, "peered through their hidden fears", 8, true);
+                (
+                    "\"Stop pretending. I can smell the greed and regret curled behind your smile.\"".to_string(),
+                    format!("{npc_name} freezes mid-breath, their mask slips completely, exposing their Inner Heart! (+4 Heart-Demon, -5 Sanity)"),
+                )
+            }
+        };
+        if record {
+            self.push_replay(crate::save::ReplayCommand::DialogueHeartDemonWhisper { npc_sid, whisper_idx });
+        }
+        crate::systems::push_log(self.world_mut(), format!("[Heart-Demon Whisper] {reply}"));
+        Ok((player_line, reply))
     }
 }

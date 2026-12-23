@@ -525,7 +525,7 @@ impl crate::sim::Simulation {
         } else {
             format!("{} flaw(s): {}", flaws.len(), flaws.iter().map(|f| f.label()).collect::<Vec<_>>().join(", "))
         };
-        let msg = format!("You forge [{title}] ({grade}-grade, {perfection}% perfection — {flaw_note})!");
+        let msg = format!("You forge [{title}] ({grade}-grade, {perfection}% perfection, {flaw_note})!");
         crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_CUSTOM_ART);
         push_log(self.world_mut(), msg.clone());
         Ok(msg)

@@ -71,6 +71,8 @@ pub struct RovingParty {
     pub x: i32,
     pub y: i32,
     pub goal: (i32, i32),
+    #[serde(default)]
+    pub cooldown_until_tick: u64,
 }
 
 pub fn seed_roving_parties(grid: &OverworldGrid, sites: &[OverworldSite], rng: &mut SimRng) -> Vec<RovingParty> {
@@ -109,7 +111,47 @@ pub fn seed_roving_parties(grid: &OverworldGrid, sites: &[OverworldSite], rng: &
             x,
             y,
             goal,
+            cooldown_until_tick: 0,
         });
+    }
+    // Seed deterministic regional minor-faction patrols without perturbing the base RNG stream.
+    let mut added_reg = 0usize;
+    let mut seen_fac = BTreeSet::new();
+    for (i, s) in sites.iter().enumerate() {
+        if added_reg >= 6 {
+            break;
+        }
+        if !crate::regional_factions::is_regional_minor_faction(&s.faction)
+            || !seen_fac.insert(s.faction.clone())
+        {
+            continue;
+        }
+        let (kind, suffix) = match s.kind {
+            crate::world_sim::SiteKind::BanditFortress => (RovingKind::BanditRaiders, "Road Raiders"),
+            crate::world_sim::SiteKind::MarketTown => (RovingKind::Caravan, "Trade Wagon"),
+            _ => (RovingKind::SectPatrol, "Border Patrol"),
+        };
+        let (mut x, mut y) = (s.x, s.y);
+        for d in Direction::ALL {
+            let p = GridPos::new(x, y).step(d);
+            if grid.in_bounds(p.x, p.y) && grid.get(p.x, p.y).walkable_on_foot() {
+                x = p.x;
+                y = p.y;
+                break;
+            }
+        }
+        let g_idx = (i + 3) % sites.len();
+        parties.push(RovingParty {
+            id: 100 + added_reg as u64,
+            kind,
+            name: format!("{} {suffix}", s.name),
+            faction: s.faction.clone(),
+            x,
+            y,
+            goal: (sites[g_idx].x, sites[g_idx].y),
+            cooldown_until_tick: 0,
+        });
+        added_reg += 1;
     }
     parties
 }
@@ -191,6 +233,35 @@ pub fn seed_procedural_site_bonuses(sim: &mut Simulation, site_idx: usize) {
     match tag.as_str() {
         "qiyu_stele" => {
             let _ = sim.spawn_item("sword_scar_stele", spot);
+        }
+        "heavenfall_crater" => {
+            crate::surfaces::place_surface(sim.world_mut(), spot, SurfaceKind::Fire, None);
+            let _ = sim.spawn_item("heavenfall_star_iron", spot);
+            let _ = sim.spawn_item("heavenfall_star_iron", center.step(Direction::E));
+            let _ = sim.spawn_creature("bandit_chief", center.step(Direction::W), true);
+            let _ = sim.spawn_creature("sect_disciple", center.step(Direction::N), true);
+        }
+        "mirage_city" => {
+            crate::surfaces::place_surface(sim.world_mut(), spot, SurfaceKind::SpiritSpring, None);
+            let _ = sim.spawn_item("face_changing_mirage_silk", spot);
+            let _ = sim.spawn_item("tianji_jade_scroll", center.step(Direction::E));
+            let _ = sim.spawn_creature("astral_fiend", center.step(Direction::W), true);
+        }
+        "sundering_anomaly" => {
+            crate::surfaces::place_surface(sim.world_mut(), spot, SurfaceKind::SpiritVein, None);
+            let _ = sim.spawn_item("sentient_beast_flame_seed", spot);
+            let _ = sim.spawn_creature("tribulation_lightning_spirit", center.step(Direction::E), true);
+        }
+        "mijing_palace" => {
+            let _ = sim.spawn_item("golden_mutant_spirit_herb", spot);
+            let _ = sim.spawn_item("mid_spirit_stone", center.step(Direction::E));
+            let names: Vec<String> = sim.ecology().mijing.prodigy_roster.iter().take(3).cloned().collect();
+            let dirs = [Direction::N, Direction::W, Direction::S];
+            for (i, rname) in names.into_iter().enumerate() {
+                if let Ok(re) = sim.spawn_creature("sect_disciple", center.step(dirs[i % dirs.len()]), true) {
+                    sim.world_mut().entity_mut(re).insert((DisplayName(rname), crate::components::ProperName));
+                }
+            }
         }
         "herb_valley" => {
             let _ = sim.spawn_item("lingzhi", spot);
@@ -511,7 +582,7 @@ pub fn on_overworld_player_turn(sim: &mut Simulation, prev_pos: GridPos, spent: 
         {
             push_log(
                 sim.world_mut(),
-                format!("You arrive at {} ({}) — press > (or click yourself -> Enter) to step inside!", s.name, s.kind.label()),
+                format!("You arrive at {} ({}), press > (or click yourself -> Enter) to step inside!", s.name, s.kind.label()),
             );
         }
     }
@@ -542,67 +613,347 @@ pub fn on_overworld_player_turn(sim: &mut Simulation, prev_pos: GridPos, spent: 
         }
     }
 
-    // 3. Persist Overworld fog-of-war.
+    // 3. Persist Overworld fog-of-war incrementally (dirty rows around player, zero 109k-cell clone!).
     {
-        let map = sim.tile_map().clone();
-        let rows = tileset_rows(&sim.player_vision().explored, &map);
-        sim.world_mut().resource_mut::<WorldState>().overworld_explored = rows;
+        let (w, h) = {
+            let m = sim.tile_map();
+            (m.width(), m.height())
+        };
+        let needs_init = sim.world_state().overworld_explored.len() != h as usize;
+        if needs_init {
+            let map = sim.tile_map().clone();
+            let rows = tileset_rows(&sim.player_vision().explored, &map);
+            sim.world_mut().resource_mut::<WorldState>().overworld_explored = rows;
+        } else if w > 0 && h > 0 {
+            let y0 = (now_pos.y - 12).max(0);
+            let y1 = (now_pos.y + 12).min(h - 1);
+            let x0 = (now_pos.x - 12).max(0);
+            let x1 = (now_pos.x + 12).min(w - 1);
+            sim.world_mut().resource_scope(|world, mut ws: Mut<WorldState>| {
+                let vis = world.resource::<PlayerVision>();
+                for y in y0..=y1 {
+                    if let Some(row) = ws.overworld_explored.get_mut(y as usize) {
+                        let mut bytes = std::mem::take(row).into_bytes();
+                        if bytes.len() == w as usize {
+                            for x in x0..=x1 {
+                                if vis.explored.contains(GridPos::new(x, y)) {
+                                    bytes[x as usize] = b'1';
+                                }
+                            }
+                        }
+                        *row = String::from_utf8(bytes).unwrap_or_default();
+                    }
+                }
+            });
+        }
     }
 
-    // 4. Advance roving parties & check ambush/interception!
+    // 4. Advance roving parties (road-preferring, reputation-reactive) & roll road/reputation ambushes!
     let player_fac = sim
         .world()
         .get::<Faction>(player)
         .map_or_else(|| "jianghu".to_string(), |f| f.0.clone());
-    let mut trigger_skirmish: Option<RovingParty> = None;
+    let cur_ticks = sim.time().ticks;
+    let karma = sim.world().get::<Cultivation>(player).map_or(0, |c| c.karma);
+    let mask_active = sim
+        .world()
+        .get_resource::<crate::tianji_scrolls::TianjiState>()
+        .is_some_and(|t| t.mask_active);
+    let realm_order = sim
+        .world()
+        .get::<Cultivation>(player)
+        .and_then(|c| sim.content().realms.get(&c.realm))
+        .map_or(0, |r| r.order);
+    let unleashed_high_realm = realm_order >= 4
+        && sim
+            .world()
+            .get::<AuraStance>(player)
+            .is_some_and(|a| *a == AuraStance::Unleashed);
+    let rep_map = sim
+        .world()
+        .get_resource::<crate::social::Reputation>()
+        .map(|r| r.0.clone())
+        .unwrap_or_default();
+    let rep_of = |fac: &str| -> i32 { rep_map.get(fac).copied().unwrap_or(0) };
+
+    let mut trigger_skirmish: Option<(RovingParty, String)> = None;
     {
         let mut ws = sim.world_mut().resource_mut::<WorldState>();
-        let grid = ws.grid.clone();
-        let war_facs: BTreeSet<String> = ws
-            .factions
+        let WorldState {
+            ref grid,
+            ref sites,
+            ref factions,
+            ref mut roving_parties,
+            ref mut rng,
+            ref mut ambush_cooldown_steps,
+            ..
+        } = *ws;
+        let war_facs: BTreeSet<&str> = factions
             .values()
             .filter(|f| f.wars.contains(&player_fac))
-            .map(|f| f.id.clone())
+            .map(|f| f.id.as_str())
             .collect();
-        let sites_xy: Vec<(i32, i32)> = ws.sites.iter().map(|s| (s.x, s.y)).collect();
-        let mut rng = SimRng::from_state(ws.rng);
-        for party in &mut ws.roving_parties {
-            let (gx, gy) = match party.kind {
-                RovingKind::NemesisHunter(_) => (now_pos.x, now_pos.y),
-                _ => {
-                    if (party.x, party.y) == party.goal && !sites_xy.is_empty() {
-                        party.goal = sites_xy[rng.below(sites_xy.len().min(8) as u32) as usize];
+        let (gw, gh) = (grid.width().max(4), grid.height().max(4));
+        let on_road = terrain == OverworldTerrain::Road;
+        let mut rng_state = SimRng::from_state(*rng);
+
+        for party in roving_parties.iter_mut() {
+            let on_cd = cur_ticks < party.cooldown_until_tick;
+            let party_rep = rep_of(&party.faction);
+            let fac_goal = factions
+                .get(&party.faction)
+                .map_or(crate::content::FactionGoal::RighteousOrder, |f| f.goal);
+            let hostile_reason: Option<&'static str> = if on_cd {
+                None
+            } else {
+                match party.kind {
+                    RovingKind::NemesisHunter(_) => Some("A sworn nemesis hunter closes in for blood!"),
+                    RovingKind::BanditRaiders => {
+                        if party_rep >= 25 || unleashed_high_realm {
+                            None
+                        } else {
+                            Some("Highway raiders leap from ambush across your path!")
+                        }
                     }
-                    party.goal
+                    RovingKind::SectPatrol => {
+                        if war_facs.contains(party.faction.as_str()) {
+                            Some("A warring sect patrol intercepts you on sight!")
+                        } else if !mask_active && party_rep <= -25 {
+                            Some("A hostile patrol recognizes your ill reputation and strikes!")
+                        } else if !mask_active
+                            && fac_goal == crate::content::FactionGoal::RighteousOrder
+                            && (karma <= -35 || rep_of("jianghu") <= -30 || rep_of("mortal_imperial_court") <= -30)
+                        {
+                            Some("Righteous enforcers spot your demonic aura and move to apprehend you!")
+                        } else {
+                            None
+                        }
+                    }
+                    RovingKind::Caravan => {
+                        if !mask_active && party_rep <= -35 {
+                            Some("Armed caravan guards draw blades on a notorious highway thief!")
+                        } else {
+                            None
+                        }
+                    }
                 }
             };
-            let dx = (gx - party.x).signum();
-            let dy = (gy - party.y).signum();
-            let (gw, gh) = (grid.width().max(4), grid.height().max(4));
-            let (nx, ny) = ((party.x + dx).clamp(1, gw - 2), (party.y + dy).clamp(1, gh - 2));
-            if grid.get(nx, ny).walkable_on_foot() {
-                party.x = nx;
-                party.y = ny;
+
+            let chase_rad = if on_road { 6 } else { 4 };
+            let (gx, gy) = if hostile_reason.is_some()
+                && (party.x - now_pos.x).abs().max((party.y - now_pos.y).abs()) <= chase_rad
+            {
+                (now_pos.x, now_pos.y)
+            } else {
+                if (party.x, party.y) == party.goal && !sites.is_empty() {
+                    let pick = rng_state.below(sites.len().min(12) as u32) as usize;
+                    party.goal = (sites[pick].x, sites[pick].y);
+                }
+                party.goal
+            };
+
+            // Pick best passable step toward (gx, gy), preferring Road tiles when traveling.
+            let cur_dist = (gx - party.x).abs() + (gy - party.y).abs();
+            let mut best = (party.x, party.y);
+            let mut best_score = i32::MAX;
+            for dy in -1i32..=1 {
+                for dx in -1i32..=1 {
+                    if dx == 0 && dy == 0 {
+                        continue;
+                    }
+                    let (nx, ny) = ((party.x + dx).clamp(1, gw - 2), (party.y + dy).clamp(1, gh - 2));
+                    if !grid.get(nx, ny).walkable_on_foot() {
+                        continue;
+                    }
+                    let nd = (gx - nx).abs() + (gy - ny).abs();
+                    if nd > cur_dist {
+                        continue;
+                    }
+                    let road_bonus = if grid.get(nx, ny) == OverworldTerrain::Road { 0 } else { 1 };
+                    let score = nd * 2 + road_bonus;
+                    if score < best_score {
+                        best_score = score;
+                        best = (nx, ny);
+                    }
+                }
             }
-            let hostile = matches!(party.kind, RovingKind::BanditRaiders | RovingKind::NemesisHunter(_))
-                || war_facs.contains(&party.faction);
-            if hostile && (party.x - now_pos.x).abs().max((party.y - now_pos.y).abs()) <= 1 {
-                trigger_skirmish = Some(party.clone());
+            party.x = best.0;
+            party.y = best.1;
+
+            if let Some(reason) = hostile_reason
+                && trigger_skirmish.is_none()
+                && (party.x - now_pos.x).abs().max((party.y - now_pos.y).abs()) <= 1
+            {
+                let snap_party = party.clone();
+                // Push party to furthest site anchor + set cooldown so winning never re-triggers a loop.
+                party.cooldown_until_tick = cur_ticks + TICKS_PER_DAY * 2;
+                if let Some(far) = sites
+                    .iter()
+                    .max_by_key(|s| (s.x - now_pos.x).abs() + (s.y - now_pos.y).abs())
+                {
+                    party.x = far.x;
+                    party.y = far.y;
+                    party.goal = (far.x, far.y);
+                }
+                *ambush_cooldown_steps = 18;
+                trigger_skirmish = Some((snap_party, reason.to_string()));
             }
         }
-        ws.rng = rng.state();
+
+        // Dynamic Reputation- & Road-Scaled Highway Ambush Roll (isolated on ws.rng!).
+        if moved && !flight_on && trigger_skirmish.is_none() {
+            if *ambush_cooldown_steps > 0 {
+                *ambush_cooldown_steps -= 1;
+            } else {
+                let in_town = sites
+                    .iter()
+                    .any(|s| s.discovered && s.occupies(now_pos.x, now_pos.y));
+                if !in_town {
+                    let (min_town_dist, local_fac) = sites
+                        .iter()
+                        .filter(|s| {
+                            !matches!(
+                                s.kind,
+                                crate::world_sim::SiteKind::BanditFortress | crate::world_sim::SiteKind::SecretRealm
+                            )
+                        })
+                        .map(|s| ((s.x - now_pos.x).abs() + (s.y - now_pos.y).abs(), s.faction.as_str()))
+                        .min_by_key(|(d, _)| *d)
+                        .unwrap_or((99, "jianghu"));
+                    let local_rep = if mask_active { 0 } else { rep_of(local_fac) };
+                    let (worst_fac, worst_rep) = if mask_active {
+                        ("jianghu", 0)
+                    } else {
+                        rep_map
+                            .iter()
+                            .min_by_key(|(_, v)| **v)
+                            .map_or(("jianghu", 0), |(k, v)| (k.as_str(), *v))
+                    };
+                    let best_rep = if mask_active {
+                        0
+                    } else {
+                        rep_map.values().copied().max().unwrap_or(0)
+                    };
+                    let eff_karma = if mask_active { 0 } else { karma };
+
+                    let ambush_spec: Option<(u32, String, String, String)> =
+                        if local_rep <= -20 || worst_rep <= -25 || eff_karma <= -30 {
+                            let sev = ((-local_rep).max(-worst_rep).max(-eff_karma)).clamp(20, 100) as u32;
+                            let chance_bp = if on_road {
+                                28 + (sev - 20) * 110 / 80
+                            } else {
+                                10 + (sev - 20) * 35 / 80
+                            };
+                            let hunter_fac = if local_rep <= -20 {
+                                local_fac
+                            } else if worst_rep <= -25 {
+                                worst_fac
+                            } else {
+                                "jianghu"
+                            };
+                            let label = if on_road {
+                                "Bounty-Hunter Roadblock"
+                            } else {
+                                "Tracked Pursuit Squad"
+                            };
+                            let msg = if on_road {
+                                "Your notoriety echoes along the highway, bounty enforcers spring an ambush!"
+                            } else {
+                                "Pursuers track your scent off the beaten trail and attack!"
+                            };
+                            Some((chance_bp, hunter_fac.to_string(), label.to_string(), msg.to_string()))
+                        } else if (best_rep >= 35 || eff_karma >= 40)
+                            && min_town_dist > 3
+                            && !unleashed_high_realm
+                        {
+                            let fame = best_rep.max(eff_karma).clamp(35, 100) as u32;
+                            let chance_bp = if on_road {
+                                24 + (fame - 35) * 46 / 65
+                            } else {
+                                12
+                            };
+                            let label = if on_road {
+                                "Highway Brigand Ambush"
+                            } else {
+                                "Jealous Jianghu Challengers"
+                            };
+                            let msg = if on_road {
+                                "Your fame travels faster than your boots, brigands lie in wait along the road!"
+                            } else {
+                                "Rivals seek to claim your renown in a sudden wilds ambush!"
+                            };
+                            Some((chance_bp, "black_wind_bandits".to_string(), label.to_string(), msg.to_string()))
+                        } else if min_town_dist > 4 && !unleashed_high_realm {
+                            let chance_bp = match terrain {
+                                OverworldTerrain::Road => 10,
+                                OverworldTerrain::Hills
+                                | OverworldTerrain::BambooForest
+                                | OverworldTerrain::SpiritMarsh => 14,
+                                _ => 7,
+                            };
+                            let msg = if on_road {
+                                "Outlaws step out from the roadside brush!"
+                            } else {
+                                "A lurking danger ambushes you in the wilds!"
+                            };
+                            Some((chance_bp, "black_wind_bandits".to_string(), "Roadside Outlaws".to_string(), msg.to_string()))
+                        } else {
+                            None
+                        };
+
+                    if let Some((chance_bp, fac, pname, reason)) = ambush_spec
+                        && rng_state.below(1000) < chance_bp
+                    {
+                        *ambush_cooldown_steps = 18;
+                        trigger_skirmish = Some((
+                            RovingParty {
+                                id: 9000 + (cur_ticks % 997),
+                                kind: RovingKind::BanditRaiders,
+                                name: pname,
+                                faction: fac,
+                                x: now_pos.x,
+                                y: now_pos.y,
+                                goal: (now_pos.x, now_pos.y),
+                                cooldown_until_tick: cur_ticks + TICKS_PER_DAY * 2,
+                            },
+                            reason,
+                        ));
+                    }
+                }
+            }
+        }
+        *rng = rng_state.state();
     }
     sync_roving_markers(sim);
 
-    if let Some(party) = trigger_skirmish {
+    if let Some((party, reason)) = trigger_skirmish {
         if let Some(mut travel) = sim.world_mut().get_mut::<AutoTravel>(player) {
             travel.0 = None;
         }
-        let _ = drop_into_skirmish(sim, &party);
+        let _ = drop_into_skirmish_with_reason(sim, &party, Some(&reason));
+        return;
     }
+
+    if crate::biaoju_caravan::maybe_trigger_biaoju_ambush(sim, (now_pos.x, now_pos.y))
+        && let Some(mut travel) = sim.world_mut().get_mut::<AutoTravel>(player)
+    {
+        travel.0 = None;
+    }
+    sim.refresh_sensed_atlas_intel();
 }
 
 pub fn drop_into_skirmish(sim: &mut Simulation, party: &RovingParty) -> Result<(), String> {
+    drop_into_skirmish_with_reason(sim, party, None)
+}
+
+pub fn drop_into_skirmish_with_reason(
+    sim: &mut Simulation,
+    party: &RovingParty,
+    reason: Option<&str>,
+) -> Result<(), String> {
+    if sim.in_overworld_map() {
+        let _ = freeze_current_chunk(sim, false);
+    }
     let player = sim.player().ok_or("No active protagonist.")?;
     let (ox, oy) = sim.world_state().player_overworld_pos();
     let is_imm = sim.immortal_state().current_world != "mortal_jianghu";
@@ -620,11 +971,21 @@ pub fn drop_into_skirmish(sim: &mut Simulation, party: &RovingParty) -> Result<(
     let mut biome = reg.biomes.get(biome_id).cloned().ok_or("Biome missing.")?;
     biome.floors = 1;
     biome.guardian = None;
-    let layout = crate::mapgen::wilderness(
+    let mut layout = crate::mapgen::wilderness(
         &biome.map,
         &mut SimRng::derive(sim.seed() ^ party.id ^ 0x51C1_7777, streams::MAPGEN + 50),
     );
     let landing = GridPos::new(layout.map.width() / 2, layout.map.height() / 2);
+    // Road ambushes feature a visible 3-tile-wide PavedRoad highway running through the skirmish.
+    if terrain == OverworldTerrain::Road {
+        let mw = layout.map.width();
+        let mh = layout.map.height();
+        for y in (landing.y - 1).max(1)..=(landing.y + 1).min(mh - 2) {
+            for x in 1..(mw - 1) {
+                layout.map.set(GridPos::new(x, y), Tile::PavedRoad);
+            }
+        }
+    }
     {
         let w = sim.world_mut();
         w.insert_resource(ActiveBiome(biome.id.clone()));
@@ -650,18 +1011,39 @@ pub fn drop_into_skirmish(sim: &mut Simulation, party: &RovingParty) -> Result<(
         w.insert_resource(PlayerVision::default());
         w.insert_resource(SurfaceMap::default());
     }
-    let raider_kind = if party.faction.contains("azure") { "sect_disciple" } else { "jackal_bandit" };
-    for dx in [3, -3] {
+    let is_bounty_pursuit = party.name.contains("Six-Doors") && reg.creatures.contains_key("six_doors_catcher");
+    let raider_kind = if is_bounty_pursuit {
+        "six_doors_catcher"
+    } else if (party.faction.contains("azure")
+        || party.faction.contains("sect")
+        || party.faction == "jianghu"
+        || party.faction == "mortal_imperial_court")
+        && reg.creatures.contains_key("sect_disciple")
+    {
+        "sect_disciple"
+    } else if reg.creatures.contains_key("jackal_bandit") {
+        "jackal_bandit"
+    } else {
+        "bandit"
+    };
+    for (idx, dx) in [3, -3].into_iter().enumerate() {
+        let kind_id = if is_bounty_pursuit && idx == 1 && reg.creatures.contains_key("iron_badge_constable") {
+            "iron_badge_constable"
+        } else {
+            raider_kind
+        };
         let spot = sim.nearest_free_cell_except(GridPos::new(landing.x + dx, landing.y), &[]).unwrap_or(landing);
-        if let Ok(e) = sim.spawn_creature(raider_kind, spot, false) {
+        if let Ok(e) = sim.spawn_creature(kind_id, spot, false) {
             sim.world_mut().entity_mut(e).insert((Faction(faction.clone()), HostileAi)).remove::<NeutralAi>();
         }
     }
     sim.refresh_vision();
-    push_log(
-        sim.world_mut(),
-        format!("Ambush! {} blocks the {} trail — draw your blade!", capitalize(&party.name), terrain.label()),
-    );
+    let msg = if let Some(r) = reason {
+        format!("Ambush! {r} ({})", capitalize(&party.name))
+    } else {
+        format!("Ambush! {} blocks the {} trail, draw your blade!", capitalize(&party.name), terrain.label())
+    };
+    push_log(sim.world_mut(), msg);
     Ok(())
 }
 
@@ -709,7 +1091,7 @@ impl Simulation {
         }
         self.push_replay(crate::save::ReplayCommand::ToggleSwordFlight);
         let msg = if next {
-            "You leap atop your spirit sword — peaks and rivers open beneath you!".to_string()
+            "You leap atop your spirit sword, peaks and rivers open beneath you!".to_string()
         } else {
             "You recall your flying sword beneath your robe and walk on foot.".to_string()
         };
@@ -729,6 +1111,14 @@ impl Simulation {
         if self.in_overworld_map() {
             return Err("You are already walking the Overworld map.".to_string());
         }
+        if self
+            .world()
+            .get_resource::<crate::biaoju_caravan::BiaojuState>()
+            .and_then(|b| b.active_escort.as_ref())
+            .is_some_and(|e| e.in_skirmish)
+        {
+            return Err("Protect the Spirit-Ox Caravan Cart and defeat the ambushers before returning to the Overworld!".to_string());
+        }
         if self.is_sect_mode() {
             return Err("Return to embodied control (F6) before stepping onto the Overworld.".to_string());
         }
@@ -737,6 +1127,9 @@ impl Simulation {
         }
         if let Some(hostile) = self.player().and_then(|p| crate::cultivation::hostile_in_view(self.world_mut(), p)) {
             return Err(format!("Cannot retreat to the Overworld while {hostile} is in sight!"));
+        }
+        if let Some(reason) = crate::crime_justice::check_border_escape_blocked(self) {
+            return Err(reason);
         }
         if self.world_state().grid.is_empty() {
             return Err("This scenario has no 80x50 Overworld grid.".to_string());
@@ -786,6 +1179,7 @@ impl Simulation {
             e.remove::<crate::explore::AutoExplore>();
         }
         sync_roving_markers(self);
+        crate::poi_directory::reset_floor_directory(self.world_mut());
         self.refresh_vision();
         if dx != 0 || dy != 0 {
             self.world_mut().resource_mut::<GameTime>().ticks += TICKS_PER_DAY / 2;
@@ -868,6 +1262,7 @@ impl Simulation {
                     w.insert_resource(snap.dungeon);
                     w.insert_resource(map.clone());
                     w.insert_resource(snap.active_surfaces);
+                    crate::poi_directory::reset_floor_directory(w);
                     spawn_entities(w, &snap.active_entities);
                     (map, explored, None)
                 }
@@ -907,6 +1302,7 @@ impl Simulation {
                         refresh_cycle: 0,
                     });
                     w.insert_resource(layout.map.clone());
+                    crate::poi_directory::reset_floor_directory(w);
                     self.populate_floor(&biome, &layout, 0, total).map_err(|e| format!("{e}"))?;
                     if first_visit {
                         seed_procedural_site_bonuses(self, sidx);
@@ -966,6 +1362,7 @@ impl Simulation {
                     w.insert_resource(snap.dungeon);
                     w.insert_resource(map.clone());
                     w.insert_resource(snap.active_surfaces);
+                    crate::poi_directory::reset_floor_directory(w);
                     spawn_entities(w, &snap.active_entities);
                     (map, explored, zname)
                 }

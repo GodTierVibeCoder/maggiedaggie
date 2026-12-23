@@ -26,6 +26,9 @@ pub struct EntityView {
     pub role_badge: Option<String>,
     /// Short readable role nameplate shown near player, on hover, or when Alt/labels enabled.
     pub role_title: Option<String>,
+    /// Multi-tile footprint dimensions (1x1 for normal entities, 2x2 for Yao-King Herald bosses).
+    pub footprint_w: u8,
+    pub footprint_h: u8,
 }
 
 /// Overlay cue on the map: elemental surfaces, tribulation bolts, or Overworld landmarks/banners.
@@ -71,16 +74,16 @@ impl Simulation {
             (Option<&CreatureKind>, Option<&ItemKind>),
             (Option<&Mutations>, Option<&InnatePhysiques>, Has<CorpsePuppet>),
             (Option<&Portrait>, Option<&Body>, Option<&crate::persona_stats::PersonaStats>, Option<&Cultivation>),
-            (Option<&PlacedFurniture>, Option<&HarvestableNode>, Option<&ItemInstance>, Has<crate::dungeon::RealmGuardian>, Has<crate::nemesis::NemesisMark>),
+            (Option<&PlacedFurniture>, Option<&HarvestableNode>, Option<&ItemInstance>, Has<crate::dungeon::RealmGuardian>, Has<crate::nemesis::NemesisMark>, Option<&MultiTileFootprint>),
         )>();
         let reg = self.world.resource::<ContentRegistry>();
         let vision = self.world.resource::<PlayerVision>();
         let social_ref = self.world.resource::<crate::social::SocialGraph>();
         let mut views: Vec<EntityView> = query
             .iter(&self.world)
-            .filter(|(.., (pf_opt, _, _, _, _))| !pf_opt.is_some_and(|pf| pf.concealed))
+            .filter(|(.., (pf_opt, _, _, _, _, _))| !pf_opt.is_some_and(|pf| pf.concealed))
             .map(
-                |(entity, id, pos, name, look, health, faction, (is_player, is_creature, dead, hostile_ai), (ckind, ikind), (mutations, physiques, is_puppet), (portrait_opt, body_opt, pstats_opt, cult_opt), (pf_opt, hn_opt, inst_opt, is_guardian, is_nemesis))| {
+                |(entity, id, pos, name, look, health, faction, (is_player, is_creature, dead, hostile_ai), (ckind, ikind), (mutations, physiques, is_puppet), (portrait_opt, body_opt, pstats_opt, cult_opt), (pf_opt, hn_opt, inst_opt, is_guardian, is_nemesis, fp_opt))| {
                     let mut sprite_tags: Vec<String> = mutations
                         .map(|m| {
                             m.0.iter()
@@ -235,6 +238,26 @@ impl Simulation {
                                 Some("village_elder") => (Some("mentor".to_string()), Some("Elder · Mentor & Quests".to_string())),
                                 Some("sect_elder") => (Some("recruiter".to_string()), Some("Sect Elder · Trials & Merit".to_string())),
                                 Some("bandit_chief") if !is_hostile => (Some("recruiter".to_string()), Some("Stronghold Lord · Trial".to_string())),
+                                Some("militia_watchman") => {
+                                    let b = crate::crime_justice::active_alert_level(self.world()).badge();
+                                    let s = if b.is_empty() { "Watchman · Tier 1".to_string() } else { format!("Watchman · Tier 1 [{b}]") };
+                                    (Some("guard".to_string()), Some(s))
+                                }
+                                Some("iron_badge_constable") => {
+                                    let b = crate::crime_justice::active_alert_level(self.world()).badge();
+                                    let s = if b.is_empty() { "Constable · Tier 2".to_string() } else { format!("Constable · Tier 2 [{b}]") };
+                                    (Some("guard".to_string()), Some(s))
+                                }
+                                Some("six_doors_catcher") => {
+                                    let b = crate::crime_justice::active_alert_level(self.world()).badge();
+                                    let s = if b.is_empty() { "Six-Doors · Tier 3".to_string() } else { format!("Six-Doors · Tier 3 [{b}]") };
+                                    (Some("guard".to_string()), Some(s))
+                                }
+                                Some("law_enforcement_elder") => {
+                                    let b = crate::crime_justice::active_alert_level(self.world()).badge();
+                                    let s = if b.is_empty() { "Law Elder · Tier 4".to_string() } else { format!("Law Elder · Tier 4 [{b}]") };
+                                    (Some("guard".to_string()), Some(s))
+                                }
                                 Some("censorate_inquisitor" | "imperial_guard") if !is_hostile => (Some("imperial".to_string()), Some("Imperial Court".to_string())),
                                 _ => (None, None),
                             }
@@ -262,6 +285,8 @@ impl Simulation {
                         sprite_tags,
                         role_badge,
                         role_title,
+                        footprint_w: fp_opt.map_or(1, |f| f.width.max(1)),
+                        footprint_h: fp_opt.map_or(1, |f| f.height.max(1)),
                     }
                 },
             )
@@ -362,15 +387,26 @@ impl Simulation {
                             let label = if dist_lbl.is_empty() {
                                 s.name.clone()
                             } else {
-                                format!("{} — {}", s.name, dist_lbl)
+                                format!("{}, {}", s.name, dist_lbl)
                             };
+                            let banner = is_center.then(|| {
+                                if crate::regional_factions::is_custom_sect_faction(&s.faction) {
+                                    format!("{} [Custom · {}T]", s.name, s.tile_span())
+                                } else if s.tile_span() > 1 {
+                                    format!("{} [{}T]", s.name, s.tile_span())
+                                } else if crate::regional_factions::is_regional_minor_faction(&s.faction) {
+                                    format!("{} [Minor]", s.name)
+                                } else {
+                                    s.name.clone()
+                                }
+                            });
                             out.push(OverlayCellView {
                                 pos,
                                 glyph: s.kind.symbol(),
                                 palette_index: 29,
                                 label,
                                 sprite: Some(sprite_key.to_string()),
-                                banner: is_center.then(|| s.name.clone()),
+                                banner,
                             });
                         }
                     }
@@ -427,9 +463,9 @@ impl Simulation {
                 let is_imm = self.immortal_state().current_world != "mortal_jianghu";
                 let dist = s.district_info(pos.x, pos.y, is_imm).map_or("", |(_, l)| l);
                 if dist.is_empty() {
-                    parts.push(format!("{} ({}) — press > to enter", s.name, s.kind.label()));
+                    parts.push(format!("{} ({}), press > to enter", s.name, s.kind.label()));
                 } else {
-                    parts.push(format!("{} · {} ({}) — press > to enter", s.name, dist, s.kind.label()));
+                    parts.push(format!("{} · {} ({}), press > to enter", s.name, dist, s.kind.label()));
                 }
             }
         }
@@ -573,7 +609,7 @@ impl Simulation {
         let biome_name = self.biome().name.clone();
         let tile_label = capitalize_first(map.get(pos).label());
         if !self.is_visible(pos) {
-            return vec![format!("{tile_label} ({biome_name}) — remembered; you can't see it right now.")];
+            return vec![format!("{tile_label} ({biome_name}), remembered; you can't see it right now.")];
         }
         let mut lines = vec![format!("{tile_label} ({biome_name})")];
         if self.in_overworld_map() {
@@ -585,9 +621,9 @@ impl Simulation {
                 let is_imm = self.immortal_state().current_world != "mortal_jianghu";
                 let dist = s.district_info(pos.x, pos.y, is_imm).map_or("", |(_, l)| l);
                 if dist.is_empty() {
-                    lines.push(format!("Site: {} ({}) — press > to enter", s.name, s.kind.label()));
+                    lines.push(format!("Site: {} ({}), press > to enter", s.name, s.kind.label()));
                 } else {
-                    lines.push(format!("Site: {} · {} ({}) — press > to enter", s.name, dist, s.kind.label()));
+                    lines.push(format!("Site: {} · {} ({}), press > to enter", s.name, dist, s.kind.label()));
                 }
             }
         }
@@ -611,6 +647,10 @@ impl Simulation {
             let content = self.world.resource::<ContentRegistry>();
             let mut line = view.name.clone();
             let entity = view.entity;
+            let title_badge = crate::titles_epithets::format_title_epithet_badge(&self.world, entity);
+            if !title_badge.is_empty() && !view.dead {
+                line.push_str(&format!(" [{title_badge}]"));
+            }
             if self.world.get::<ProperName>(entity).is_some()
                 && let Some(kind) = self.world.get::<CreatureKind>(entity)
                 && let Some(species) = content.creatures.get(&kind.0)
@@ -637,7 +677,7 @@ impl Simulation {
             let description = if let Some(kind) = self.world.get::<CreatureKind>(entity) {
                 content.creatures.get(&kind.0).map(|d| d.description.clone())
             } else if let Some(kind) = self.world.get::<ItemKind>(entity) {
-                content.items.get(&kind.0).map(|d| format!("{} — {}", d.category.label(), d.description))
+                content.items.get(&kind.0).map(|d| format!("{}, {}", d.category.label(), d.description))
             } else {
                 None
             };

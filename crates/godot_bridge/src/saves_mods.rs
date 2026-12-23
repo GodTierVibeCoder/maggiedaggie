@@ -10,8 +10,9 @@ impl XianluSim {
         let needs_load = self.preloaded.as_ref().is_none_or(|p| p.mods_dir != mods_dir);
         if needs_load {
             let path = Path::new(mods_dir);
-            let (content, mod_report) =
+            let (mut content, mod_report) =
                 sim_core::content::load_mods_dir_or_embedded(path).map_err(|e| e.to_string())?;
+            frontend::hydrate_external_portrait_pngs(path, &mut content);
             let sprites = match content.palettes.get(REFERENCE_PALETTE) {
                 Some(reference) => SpriteIndexLibrary::load(path, &reference.colors),
                 None => SpriteIndexLibrary::default(),
@@ -85,19 +86,15 @@ impl XianluSim {
         format!("{year:04}-{m:02}-{d:02} {hour:02}:{minute:02} UTC")
     }
 
-    pub(crate) fn file_unix_mtime(path: &Path) -> u64 {
-        std::fs::metadata(path)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_secs())
-    }
-
-    pub(crate) fn collect_save_slots(&self, mods_str: &str) -> Vec<(String, PathBuf, SaveGame, u64)> {
+    pub(crate) fn collect_save_summaries(
+        &mut self,
+        mods_str: &str,
+    ) -> Vec<(String, PathBuf, sim_core::save::SaveSummary, u64)> {
         let dir = self.saves_dir_for(mods_str);
         let Ok(entries) = std::fs::read_dir(&dir) else {
             return Vec::new();
         };
+        let content_ref = self.preloaded.as_ref().map(|p| &p.content);
         let mut found = Vec::new();
         for entry in entries.flatten() {
             let path = entry.path();
@@ -110,14 +107,31 @@ impl XianluSim {
             if stem == "xianlu_backup" {
                 continue;
             }
-            if let Ok(save) = SaveGame::read_from(&path) {
-                let ts = if save.saved_unix_sec > 0 {
-                    save.saved_unix_sec
-                } else {
-                    Self::file_unix_mtime(&path)
-                };
-                found.push((stem.to_string(), path, save, ts));
-            }
+            let meta = std::fs::metadata(&path).ok();
+            let mtime = meta
+                .as_ref()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs());
+            let flen = meta.as_ref().map_or(0, |m| m.len());
+            let sum = if let Some((cm, cl, cached)) = self.save_summary_cache.get(&path)
+                && *cm == mtime
+                && *cl == flen
+            {
+                cached.clone()
+            } else if let Ok(save) = SaveGame::read_from(&path) {
+                let s = save.summary_with_content(content_ref);
+                self.save_summary_cache.insert(path.clone(), (mtime, flen, s.clone()));
+                s
+            } else {
+                continue;
+            };
+            let ts = if sum.saved_unix_sec > 0 {
+                sum.saved_unix_sec
+            } else {
+                mtime
+            };
+            found.push((stem.to_string(), path, sum, ts));
         }
         found.sort_by(|a, b| {
             let rank = |id: &str| match id {
@@ -248,6 +262,7 @@ impl XianluSim {
             fe.game.save_path = save_path;
             match fe.game.import_save_json(&raw) {
                 Ok(msg) => {
+                    self.territory_cache = None;
                     fe.reset_to_gameplay();
                     out.set("ok", true);
                     out.set("message", GString::from(msg.as_str()));
@@ -323,11 +338,9 @@ impl XianluSim {
     pub(crate) fn list_saves_impl(&mut self, mods_dir: GString) -> Array<Dictionary> {
         let mods_str = mods_dir.to_string();
         let _ = self.ensure_preloaded(&mods_str);
-        let content_ref = self.preloaded.as_ref().map(|p| &p.content);
-        let slots = self.collect_save_slots(&mods_str);
+        let slots = self.collect_save_summaries(&mods_str);
         let mut out = Array::new();
-        for (slot_id, _path, save, ts) in slots {
-            let sum = save.summary_with_content(content_ref);
+        for (slot_id, _path, sum, ts) in slots {
             let kind = match slot_id.as_str() {
                 "quicksave" => "quicksave",
                 "autosave" => "autosave",
@@ -389,18 +402,23 @@ impl XianluSim {
         };
         let target_path = dir.join(format!("{clean_id}.json"));
         let is_system_slot = clean_id == "quicksave" || clean_id == "autosave";
-        if target_path.exists()
-            && let Ok(existing) = SaveGame::read_from(&target_path)
-            && existing.locked
-            && !allow_overwrite_locked
-        {
-            out.set("ok", false);
-            out.set("slot_id", GString::from(clean_id.as_str()));
-            out.set(
-                "message",
-                GString::from("Save slot is LOCKED (Protected). Unlock it first or create a new copy."),
-            );
-            return out;
+        if !is_system_slot && !allow_overwrite_locked && target_path.exists() {
+            #[derive(serde::Deserialize)]
+            struct LockPeek {
+                #[serde(default)]
+                locked: bool,
+            }
+            if let Ok(raw) = std::fs::read_to_string(&target_path)
+                && serde_json::from_str::<LockPeek>(&raw).is_ok_and(|p| p.locked)
+            {
+                out.set("ok", false);
+                out.set("slot_id", GString::from(clean_id.as_str()));
+                out.set(
+                    "message",
+                    GString::from("Save slot is LOCKED (Protected). Unlock it first or create a new copy."),
+                );
+                return out;
+            }
         }
         let Some(fe) = self.fe.as_mut() else {
             out.set("ok", false);
@@ -499,7 +517,7 @@ impl XianluSim {
             out.set("ok", false);
             out.set(
                 "message",
-                GString::from("System Quicksave & Autosave stay writable — click 'Copy & Lock' to make a protected backup copy!"),
+                GString::from("System Quicksave & Autosave stay writable, click 'Copy & Lock' to make a protected backup copy!"),
             );
             return out;
         }
@@ -599,6 +617,7 @@ impl XianluSim {
                 fe.set_touch_options(self.touch_mode_override, self.touch_tap_mode_override);
                 fe.set_explore_stop_prefs(self.stop_explore_harvest_override, self.stop_explore_npc_override);
                 fe.game.autosave_enabled = true;
+                self.territory_cache = None;
                 self.fe = Some(fe);
                 out.set("ok", true);
                 out.set("migrated", sum.is_legacy);
@@ -618,7 +637,7 @@ impl XianluSim {
         if self.ensure_preloaded(&mods_str).is_err() {
             return d;
         }
-        let slots = self.collect_save_slots(&mods_str);
+        let slots = self.collect_save_summaries(&mods_str);
         let pre = self.preloaded.as_ref().expect("loaded");
         if let Some((colors, roles, biome_name)) = title_palette_and_roles(&pre.content) {
             let pcols: Vec<Color> = colors.iter().map(|c| color(*c)).collect();
@@ -636,10 +655,9 @@ impl XianluSim {
         let mut has_quicksave = false;
         let mut quicksave_summary = String::new();
         let mut latest_slot_id = String::new();
-        if let Some((sid, _path, save, _ts)) = latest {
+        if let Some((sid, _path, sum, _ts)) = latest {
             has_quicksave = true;
             latest_slot_id = sid.clone();
-            let sum = save.summary_with_content(Some(&pre.content));
             let lock_tag = if sum.locked && sid != "quicksave" && sid != "autosave" {
                 " [LOCKED]"
             } else {
@@ -683,7 +701,7 @@ impl XianluSim {
             } else {
                 format!(" [requires: {}]", m.dependencies.join(", "))
             };
-            let desc = if m.description.is_empty() { String::new() } else { format!(" — {}", m.description) };
+            let desc = if m.description.is_empty() { String::new() } else { format!(", {}", m.description) };
             push_line(&mut lines, format!("  {} v{} ({}){deps}{desc}", m.name, m.version, m.id), text);
         }
         if !r.quarantined_mods.is_empty() {

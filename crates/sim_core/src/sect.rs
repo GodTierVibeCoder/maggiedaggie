@@ -752,13 +752,30 @@ impl Simulation {
     /// Found a cultivation sect on the current floor/settlement, converting companions or
     /// welcoming starting outer disciples under `ColonistAi`.
     pub fn found_sect(&mut self, custom_name: Option<String>) -> Result<String, String> {
+        self.found_sect_inner(custom_name, true)
+    }
+
+    pub(crate) fn found_sect_inner(&mut self, custom_name: Option<String>, record: bool) -> Result<String, String> {
         if self.sect_founded() {
             return Err(format!("{} is already founded.", self.world().resource::<SectState>().name));
         }
         let founder = self.patriarch_entity().or_else(|| self.player()).ok_or("No founder available.")?;
         let founder_id = self.world().get::<StableId>(founder).ok_or("No founder id.")?.0;
         let founder_pos = self.world().get::<GridPos>(founder).copied().unwrap_or(GridPos::new(2, 2));
-        let faction = self.world().get::<Faction>(founder).map_or_else(|| "jianghu".to_string(), |f| f.0.clone());
+        let cur_fac = self.world().get::<Faction>(founder).map_or_else(|| "jianghu".to_string(), |f| f.0.clone());
+        let enrolled_pat = self
+            .world()
+            .get_resource::<crate::sect_politics::SectPoliticsState>()
+            .is_some_and(|p| p.enrolled_faction.as_deref() == Some(cur_fac.as_str()) && p.rank == SectRank::Patriarch);
+        let faction = if enrolled_pat
+            && crate::regional_factions::is_political_faction(&cur_fac)
+            && self.world_state().factions.contains_key(&cur_fac)
+        {
+            cur_fac
+        } else {
+            "player_sect".to_string()
+        };
+        self.world_mut().entity_mut(founder).insert(Faction(faction.clone()));
         let clan_name = self.world().resource::<crate::family::ClanState>().name.clone();
         let sect_name = custom_name.unwrap_or_else(|| {
             if clan_name.is_empty() || clan_name == "Wandering Lineage" {
@@ -807,13 +824,86 @@ impl Simulation {
             let mut st = self.world_mut().resource_mut::<SectState>();
             st.founded = true;
             st.name = sect_name.clone();
-            st.faction = faction;
+            st.faction = faction.clone();
             st.spirit_stones = st.spirit_stones.max(85);
             st.herb_stock = st.herb_stock.max(8);
             st.ore_stock = st.ore_stock.max(6);
             st.array_integrity = st.array_integrity.max(50);
             st.prestige += 10;
             st.patriarch_id = Some(founder_id);
+        }
+        // Register the player's sect on the continental Faction Territory Atlas and stamp its HQ site.
+        {
+            let mut ws = self.world_mut().resource_mut::<WorldState>();
+            ws.factions
+                .entry(faction.clone())
+                .and_modify(|f| {
+                    if faction == "player_sect" {
+                        f.name = sect_name.clone();
+                    }
+                    f.power = f.power.max(58);
+                    f.wealth = f.wealth.max(75);
+                })
+                .or_insert_with(|| crate::world_sim::FactionState {
+                    id: faction.clone(),
+                    name: sect_name.clone(),
+                    goal: crate::content::FactionGoal::SecludedDao,
+                    power: 58,
+                    wealth: 75,
+                    grudges: BTreeMap::new(),
+                    wars: BTreeSet::new(),
+                });
+            if faction == "player_sect" && !ws.grid.is_empty() {
+                let (ox, oy) = ws.player_overworld_pos();
+                let mut stamped = false;
+                if let Some(site) = ws.sites.iter_mut().find(|s| s.x == ox && s.y == oy)
+                    && !matches!(site.kind, crate::world_sim::SiteKind::ImperialCapital)
+                    && !(matches!(site.kind, crate::world_sim::SiteKind::Sect)
+                        && site.faction != "jianghu"
+                        && site.faction != "willow_ford"
+                        && site.faction != "player_sect")
+                {
+                    site.kind = crate::world_sim::SiteKind::Sect;
+                    site.faction = faction.clone();
+                    site.name = sect_name.clone();
+                    site.discovered = true;
+                    site.prosperity = site.prosperity.max(62);
+                    stamped = true;
+                }
+                if !stamped && ws.sites.iter().all(|s| s.x != ox || s.y != oy) {
+                    let sid = ws.sites.len() as u16;
+                    ws.sites.push(crate::world_sim::OverworldSite {
+                        id: sid,
+                        name: sect_name.clone(),
+                        kind: crate::world_sim::SiteKind::Sect,
+                        faction: faction.clone(),
+                        biome_id: "azure_cloud_sect".to_string(),
+                        realm_biome: None,
+                        x: ox,
+                        y: oy,
+                        danger: 2,
+                        prosperity: 62,
+                        cleared: false,
+                        active_event: Some("Newly Founded Gate".to_string()),
+                        snapshot: None,
+                        discovered: true,
+                        procedural_tag: Some("player_sect_hq".to_string()),
+                        gate_rung_cleared: 0,
+                        footprint: Vec::new(),
+                    });
+                    ws.current_site = sid;
+                }
+                let size = match ws.grid.width() {
+                    ..=100 => crate::worldgen::ContinentSize::Compact,
+                    101..=250 => crate::worldgen::ContinentSize::Continental,
+                    251..=350 => crate::worldgen::ContinentSize::Grand,
+                    _ => crate::worldgen::ContinentSize::Mythic,
+                };
+                let fac_snap = ws.factions.clone();
+                let mut sites_tmp = std::mem::take(&mut ws.sites);
+                crate::worldgen::refresh_site_footprints(&mut ws.grid, &mut sites_tmp, Some(&fac_snap), size, None);
+                ws.sites = sites_tmp;
+            }
         }
         // Seed an initial Spirit Field & Scripture Hall near the mountain gate.
         {
@@ -831,13 +921,126 @@ impl Simulation {
             .resource_mut::<WorldState>()
             .push_chronicle(day, "Sect Founded", format!("{sect_name} opened its mountain gates!"));
         push_log(self.world_mut(), format!("You proclaim the founding of {sect_name}! Press F6 to govern your disciples."));
-        self.push_replay(ReplayCommand::FoundSect);
+        if record {
+            self.push_replay(ReplayCommand::FoundSect);
+        }
         Ok(format!("{sect_name} founded!"))
+    }
+
+    /// Live effective faction power used by natural border projection (scales `"player_sect"`
+    /// borders organically with prestige, disciples, and built facilities).
+    pub fn effective_faction_power(&self, fid: &str) -> i32 {
+        let base = self.world_state().factions.get(fid).map_or(40, |f| f.power);
+        if fid == "player_sect" {
+            let st = self.world().resource::<SectState>();
+            let facilities = self.world().resource::<SettlementJobBoard>().facilities.len() as i32;
+            let disciples = self
+                .world()
+                .iter_entities()
+                .filter(|e| !e.contains::<Dead>() && e.contains::<ColonistAi>())
+                .count() as i32;
+            return (base + st.prestige / 2 + disciples * 4 + facilities * 5).clamp(25, 220);
+        }
+        base.max(10)
+    }
+
+    /// Charter a road-linked branch outpost / market town for your founded sect on the Overworld.
+    pub fn establish_sect_outpost(&mut self, tx: i32, ty: i32) -> Result<String, String> {
+        self.establish_sect_outpost_inner(tx, ty, true)
+    }
+
+    pub(crate) fn establish_sect_outpost_inner(&mut self, tx: i32, ty: i32, record: bool) -> Result<String, String> {
+        if !self.sect_founded() {
+            return Err("Found a Sect before chartering branch outposts.".to_string());
+        }
+        let founder = self.patriarch_entity().or_else(|| self.player()).ok_or("No patriarch available.")?;
+        let (pfac, sname) = {
+            let st = self.world().resource::<SectState>();
+            (st.faction.clone(), st.name.clone())
+        };
+        let (w, h) = self.world_state().ow_dims();
+        if tx <= 2 || ty <= 2 || tx >= w - 3 || ty >= h - 3 {
+            return Err("Outpost site is too close to the continental edge.".to_string());
+        }
+        if !self.world_state().grid.get(tx, ty).walkable_on_foot() {
+            return Err("Branch outpost must be placed on walkable land.".to_string());
+        }
+        if self.world_state().sites.iter().any(|s| (s.x - tx).abs().max((s.y - ty).abs()) < 5) {
+            return Err("Too close to an existing settlement (need 5+ tiles clearance).".to_string());
+        }
+        let nearest_owned = self
+            .world_state()
+            .sites
+            .iter()
+            .filter(|s| s.faction == pfac)
+            .map(|s| ((s.x - tx).abs().max((s.y - ty).abs()), (s.x, s.y)))
+            .min_by_key(|(d, _)| *d);
+        let Some((dist, parent_xy)) = nearest_owned else {
+            return Err("Your sect has no home site anchored on the Overworld yet.".to_string());
+        };
+        if dist > 22 {
+            return Err("Outpost must be within 22 tiles of an existing sect territory anchor.".to_string());
+        }
+        // Pay 80c silver OR 4 Sect Spirit Stones.
+        let paid_coin = self
+            .world_mut()
+            .get_mut::<Wallet>(founder)
+            .is_some_and(|mut w| w.pay_copper_value(80));
+        if !paid_coin {
+            let has_stones = self.world().resource::<SectState>().spirit_stones >= 4;
+            if !has_stones {
+                return Err("Establishing a Branch Outpost costs 80c or 4 Sect Spirit Stones.".to_string());
+            }
+            self.world_mut().resource_mut::<SectState>().spirit_stones -= 4;
+        }
+        let day = (self.world().resource::<crate::systems::GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
+        let out_name = {
+            let mut ws = self.world_mut().resource_mut::<WorldState>();
+            let branch_num = ws.sites.iter().filter(|s| s.faction == pfac).count();
+            let nm = format!("{sname} Branch #{branch_num}");
+            let sid = ws.sites.len() as u16;
+            ws.sites.push(crate::world_sim::OverworldSite {
+                id: sid,
+                name: nm.clone(),
+                kind: crate::world_sim::SiteKind::MarketTown,
+                faction: pfac.clone(),
+                biome_id: "market_town".to_string(),
+                realm_biome: None,
+                x: tx,
+                y: ty,
+                danger: 2,
+                prosperity: 52,
+                cleared: false,
+                active_event: Some("Newly Chartered Outpost".to_string()),
+                snapshot: None,
+                discovered: true,
+                procedural_tag: Some("player_sect_outpost".to_string()),
+                gate_rung_cleared: 0,
+                footprint: Vec::new(),
+            });
+            let mut sc = crate::worldgen::RoadPathScratch::new(w, h);
+            crate::worldgen::carve_overworld_road(&mut ws.grid, parent_xy, (tx, ty), &mut sc);
+            if let Some(f) = ws.factions.get_mut(&pfac) {
+                f.power += 8;
+            }
+            ws.push_chronicle(day, "Expansion", format!("{sname} chartered branch outpost {nm} at [{tx},{ty}]!"));
+            nm
+        };
+        if record {
+            self.push_replay(ReplayCommand::EstablishSectOutpost { x: tx, y: ty });
+        }
+        let msg = format!("Chartered {out_name} at [{tx},{ty}] (+8 Faction Power, borders expanded)!");
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
     }
 
     /// Mid-run Sect founding from protagonist play: requires Foundation Establishment (or Body/Soul Tier 2+),
     /// +15 Jianghu Reputation/Fame or a Crimson Land Deed on unclaimed ground, and 100c (5 spirit stones).
     pub fn found_sect_midrun(&mut self, custom_name: Option<String>) -> Result<String, String> {
+        self.found_sect_midrun_inner(custom_name, true)
+    }
+
+    pub(crate) fn found_sect_midrun_inner(&mut self, custom_name: Option<String>, record: bool) -> Result<String, String> {
         if self.sect_founded() {
             return Err(format!("{} is already founded.", self.world().resource::<SectState>().name));
         }
@@ -849,7 +1052,7 @@ impl Simulation {
             .map_or(0, |r| r.order);
         let paths = self.ascension_paths();
         if realm_order < 3 && paths.tixiu.realm.tier() < 2 && paths.soul.soul_tier < 2 {
-            return Err("Founding a Sect requires Foundation Establishment (or Body/Soul Tier 2+) — train further first.".to_string());
+            return Err("Founding a Sect requires Foundation Establishment (or Body/Soul Tier 2+), train further first.".to_string());
         }
         let (ox, oy) = self.world_state().player_overworld_pos();
         let in_major_hq = self.world_state().sites.iter().any(|s| {
@@ -873,7 +1076,11 @@ impl Simulation {
         if !paid {
             return Err("Need 100c (1 Silver / 5 Spirit Stones) to erect your Sect Mountain Gate & treasury.".to_string());
         }
-        self.found_sect(custom_name)
+        let res = self.found_sect_inner(custom_name.clone(), false)?;
+        if record {
+            self.push_replay(ReplayCommand::FoundSectMidrun { custom_name });
+        }
+        Ok(res)
     }
 
     /// Swap control cleanly between `DirectPlayerControl` (protagonist) and
@@ -1100,7 +1307,7 @@ impl Simulation {
         self.world_mut().resource_mut::<SectState>().war_active = spawned > 0;
         self.world_mut().resource_mut::<SettlementJobBoard>().alert_raid = spawned > 0;
         self.push_replay(ReplayCommand::TriggerSectWar);
-        push_log(self.world_mut(), "Warning bells toll at the mountain gate — rival raiders storm the sect!");
+        push_log(self.world_mut(), "Warning bells toll at the mountain gate, rival raiders storm the sect!");
         Ok(format!("{spawned} raiders spotted on the perimeter!"))
     }
 

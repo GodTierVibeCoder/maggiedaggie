@@ -27,17 +27,18 @@ fn eighteen_slot_96x96_portrait_heterochromia_and_palette_preview_work() {
     let reg = load_core_mods();
     let style = reg.portrait_style.as_ref().expect("portrait style loaded");
     assert_eq!(style.size, 96);
-    assert_eq!(PortraitSlot::GENERATED.len(), 18);
+    assert_eq!(PortraitSlot::GENERATED.len(), 24);
 
     let mut ovr = PortraitOverride {
-        slot_parts: vec![String::new(); 18],
+        slot_parts: vec![String::new(); 24],
         skin: Some(1),
         hair: Some(2),
         eyes: Some(2),
         eyes_right: Some(5),
         cloth: Some(1),
+        ..Default::default()
     };
-    ovr.slot_parts[17] = "head_jade_hairpin".to_string();
+    ovr.slot_parts[22] = "head_jade_hairpin".to_string();
 
     let (sz, preview_rgba) = preview_custom_rgba(
         &reg,

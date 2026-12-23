@@ -27,7 +27,7 @@ fn expanded_roots_physiques_backgrounds_and_scenarios_validate_and_spawn() {
     assert_eq!(character_backgrounds().len(), 10, "expected 10 character backgrounds");
 
     let scenarios = sorted_scenarios(&reg);
-    assert_eq!(scenarios.len(), 27, "expected 27 curated scenarios");
+    assert_eq!(scenarios.len(), 28, "expected 28 curated scenarios");
 
     // Verify new roots, physiques, and a newly added scenario spawn cleanly together.
     let mut sim = Simulation::new(

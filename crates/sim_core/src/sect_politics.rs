@@ -130,6 +130,27 @@ pub enum SectPoliticsAction {
     DefectBreakaway,
     StudyScriptureFloor(u8),
     EmbraceMadMonkAsura,
+    /// Phase 7 (`E5`): 7-Year Grand Sect Tournament 1v1 Lei-Tai Bracket.
+    StartGrandTournament,
+    FightTournamentBout,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TournamentBout {
+    pub round: u8,
+    pub round_label: String,
+    pub opponent_name: String,
+    pub opponent_peak: SectPeak,
+    pub defeated: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct SectTournamentState {
+    pub active: bool,
+    pub current_round: u8,
+    pub bouts: Vec<TournamentBout>,
+    pub active_opponent_sid: Option<u64>,
+    pub championships_won: u32,
 }
 
 #[derive(Resource, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,6 +202,10 @@ pub struct SectPoliticsState {
     pub examiner_factions: BTreeMap<u64, String>,
     #[serde(default)]
     pub recruiter_leads: BTreeMap<u64, crate::sect_trials::TownRecruiterLead>,
+    #[serde(default)]
+    pub tournament: SectTournamentState,
+    #[serde(default)]
+    pub pavilion_floor_cooldown_day: BTreeMap<u8, u32>,
 }
 
 fn default_trial_peak() -> SectPeak {
@@ -213,7 +238,7 @@ pub fn record_monastic_precept_breach(world: &mut World, actor: Entity, reason: 
             pol.precepts_active = false;
             pol.mad_monk_asura = true;
             let note = format!(
-                "PO JIE! Shattered 3 monastic precepts ({reason}) — cast out from Arhat calm into the ferocious Mad Asura Monk path (+35% melee & 0-Qi Fist dmg)!"
+                "PO JIE! Shattered 3 monastic precepts ({reason}), cast out from Arhat calm into the ferocious Mad Asura Monk path (+35% melee & 0-Qi Fist dmg)!"
             );
             pol.politics_log.push(note.clone());
             Some((true, note))
@@ -288,6 +313,8 @@ impl Default for SectPoliticsState {
             preferred_trial_peak: SectPeak::SwordPeak,
             examiner_factions: BTreeMap::new(),
             recruiter_leads: BTreeMap::new(),
+            tournament: SectTournamentState::default(),
+            pavilion_floor_cooldown_day: BTreeMap::new(),
         }
     }
 }
@@ -350,7 +377,7 @@ impl Simulation {
         Ok(msg)
     }
 
-    /// Earned Sect Entrance Trial (or Sweeper Tribute) — requires standing at the sect's site
+    /// Earned Sect Entrance Trial (or Sweeper Tribute), requires standing at the sect's site
     /// or beside an NPC of that faction. Grants starter robes/token and queues a Sect Induction popup.
     pub fn attempt_sect_entrance_trial(
         &mut self,
@@ -508,7 +535,7 @@ impl Simulation {
             (
                 SectRank::OuterDisciple,
                 format!("Survived the ruthless Blood-Pit Brawl (-{pit_cost} HP{}).", if karma < 0 { ", ruthless bonus +10 Merit" } else { "" }),
-                "Stronghold Law: Strength rules all — plunder, extortion, and dark karma earn Elder favor.".to_string(),
+                "Stronghold Law: Strength rules all, plunder, extortion, and dark karma earn Elder favor.".to_string(),
             )
         } else {
             let karma = self.world().get::<Cultivation>(player).map_or(0, |c| c.karma);
@@ -549,7 +576,7 @@ impl Simulation {
                 concealed_ok = true;
                 crate::persona_stats::grow_persona_stat(self.world_mut(), player, crate::persona_stats::PersonaAttr::Wit, 2, "deceiving the Orthodox Heart-Mirror");
                 crate::persona_stats::grow_persona_stat(self.world_mut(), player, crate::persona_stats::PersonaAttr::Presence, 1, "smiling past Orthodox examiners");
-                conceal_note = format!(" [Fooled the Heart-Mirror! {score} vs DC {dc} — Covert Infiltrator]");
+                conceal_note = format!(" [Fooled the Heart-Mirror! {score} vs DC {dc}, Covert Infiltrator]");
             }
             let (hp_cur, hp_max) = self
                 .world()
@@ -715,32 +742,32 @@ impl Simulation {
             out.push((
                 "azure_cloud_sect",
                 "Azure Cloud Sect",
-                "Azure Cloud Sect — 3-Gate Orthodox Trial (Heart-Mirror + Spar)",
-                "Azure Cloud Sect — Sweeper Tribute (35c)",
+                "Azure Cloud Sect, 3-Gate Orthodox Trial (Heart-Mirror + Spar)",
+                "Azure Cloud Sect, Sweeper Tribute (35c)",
             ));
         }
         if biome == "black_wind_stronghold" || site_fac == "black_wind_bandits" || has_npc("black_wind_bandits", &["bandit_chief"]) {
             out.push((
                 "black_wind_bandits",
                 "Black Wind Stronghold",
-                "Black Wind Stronghold — Blood-Pit Survival Trial",
-                "Black Wind Stronghold — Initiate Tribute (35c)",
+                "Black Wind Stronghold, Blood-Pit Survival Trial",
+                "Black Wind Stronghold, Initiate Tribute (35c)",
             ));
         }
         if site_fac == "golden_bell_monastery" || has_npc("golden_bell_monastery", &["monastic_abbot"]) {
             out.push((
                 "golden_bell_monastery",
                 "Golden Bell Monastery",
-                "Golden Bell Monastery — Ring-Scar Ordination & Precept Vow",
-                "Golden Bell Monastery — Temple Sweeper Tribute (35c)",
+                "Golden Bell Monastery, Ring-Scar Ordination & Precept Vow",
+                "Golden Bell Monastery, Temple Sweeper Tribute (35c)",
             ));
         }
         if site_fac == "beggars_sect" || has_npc("beggars_sect", &["vagrant_beggar_elder"]) {
             out.push((
                 "beggars_sect",
                 "Nine-Knot Beggars' Sect",
-                "Nine-Knot Beggars' Sect — Broken-Bowl Street-Wit Trial",
-                "Nine-Knot Beggars' Sect — Donate Alms-Bowl Fee (35c)",
+                "Nine-Knot Beggars' Sect, Broken-Bowl Street-Wit Trial",
+                "Nine-Knot Beggars' Sect, Donate Alms-Bowl Fee (35c)",
             ));
         }
         out
@@ -854,7 +881,7 @@ impl Simulation {
         let trial_note = crate::sect_trials::on_trial_eavesdrop(self.world_mut());
         let lead_txt = realm_lead.unwrap_or_default();
         let msg = if revealed_names.is_empty() {
-            format!("You blend into the alley shadows — no NPC secrets within {radius} tiles.{lead_txt}{trial_note}")
+            format!("You blend into the alley shadows, no NPC secrets within {radius} tiles.{lead_txt}{trial_note}")
         } else {
             format!(
                 "Eavesdropping uncovers hidden motives, arts & bonds for {} NPC(s) ({}).{lead_txt}{trial_note}",
@@ -980,7 +1007,7 @@ impl Simulation {
         };
         if rep < 45 {
             return Err(format!(
-                "Council motion '{}' defeated ({rep}/45 Elder support — gain Peak Favor or bribe Spirit Stones).",
+                "Council motion '{}' defeated ({rep}/45 Elder support, gain Peak Favor or bribe Spirit Stones).",
                 motion.label()
             ));
         }
@@ -1218,7 +1245,16 @@ impl Simulation {
                 }
                 add_reputation(self.world_mut(), &cur_fac, -65);
                 if !self.sect_founded() {
-                    let _ = self.found_sect(Some("Breakaway Independent Sect".to_string()));
+                    let _ = self.found_sect_inner(Some("Breakaway Independent Sect".to_string()), false);
+                }
+                {
+                    let mut ws = self.world_mut().resource_mut::<crate::world_sim::WorldState>();
+                    if let Some(f) = ws.factions.get_mut(&cur_fac) {
+                        *f.grudges.entry("player_sect".to_string()).or_insert(0) += 75;
+                    }
+                    if let Some(pf) = ws.factions.get_mut("player_sect") {
+                        *pf.grudges.entry(cur_fac.clone()).or_insert(0) += 75;
+                    }
                 }
                 self.world_mut()
                     .resource_mut::<crate::scene_popups::ScenePopupQueue>()
@@ -1232,7 +1268,7 @@ impl Simulation {
                         lines: vec![
                             format!("Expelled & hunted by {cur_fac} (-65 Reputation)."),
                             "Treasury committed: 150c spent to secure mountain-gate wards.".to_string(),
-                            "You now stand as Patriarch — guard your gate against righteous retribution.".to_string(),
+                            "You now stand as Patriarch, guard your gate against righteous retribution.".to_string(),
                         ],
                         badges: vec!["Patriarch".to_string(), "Rogue Lineage".to_string()],
                     });
@@ -1246,18 +1282,36 @@ impl Simulation {
                 pol.precepts_active = false;
                 pol.mad_monk_asura = true;
                 pol.precept_violations = 3;
-                let note = "Shattered your own incense vows — cast out as a fierce Mad Asura Monk (*Kuang Seng*, +35% melee & 0-Qi Fist damage)!".to_string();
+                let note = "Shattered your own incense vows, cast out as a fierce Mad Asura Monk (*Kuang Seng*, +35% melee & 0-Qi Fist damage)!".to_string();
                 pol.politics_log.push(note.clone());
                 note
             }
             SectPoliticsAction::StudyScriptureFloor(floor) => {
                 let f = floor.clamp(1, 5);
-                let (clear, dao) = {
+                let cur_day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY) as u32 + 1;
+                let merit_cost = (f as u32 - 1) * 8;
+                let (clear, dao, merit_have, ready_day) = {
                     let pol = self.world().resource::<SectPoliticsState>();
-                    (pol.rank.pavilion_clearance(), pol.peak.dao_focus().to_string())
+                    (
+                        pol.rank.pavilion_clearance(),
+                        pol.peak.dao_focus().to_string(),
+                        pol.merit,
+                        pol.pavilion_floor_cooldown_day.get(&f).copied().unwrap_or(0),
+                    )
                 };
                 if f > clear {
                     return Err(format!("Scripture Pavilion Floor {f} requires higher sect rank (clearance {clear}/5)."));
+                }
+                if cur_day < ready_day {
+                    return Err(format!("Pavilion Floor {f} is still settling in your mind ({} day(s) cooldown).", ready_day - cur_day));
+                }
+                if merit_have < merit_cost {
+                    return Err(format!("Pavilion Floor {f} requires {merit_cost} Sect Merit (you have {merit_have})."));
+                }
+                {
+                    let mut pol = self.world_mut().resource_mut::<SectPoliticsState>();
+                    pol.merit = pol.merit.saturating_sub(merit_cost);
+                    pol.pavilion_floor_cooldown_day.insert(f, cur_day + 7);
                 }
                 if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
                     c.progress += 14 + (f as u32) * 8;
@@ -1266,7 +1320,174 @@ impl Simulation {
                 let sid = self.seed() ^ (f as u64).wrapping_mul(0x5E07_0001);
                 let skill_id = self.world_mut().resource_mut::<crate::skills::SkillRegistry>().insert_generated(sid, format!("Pavilion Floor {f}"), Some(&dao));
                 crate::skills::awaken_or_boost(self.world_mut(), player, crate::skills::SkillRef::Unique(skill_id), 1);
-                format!("Studied Scripture Pavilion Floor {f}: comprehended profound {dao} passages (+Progress & Signature Skill)!")
+                format!("Studied Scripture Pavilion Floor {f} (-{merit_cost} Merit, 7d cooldown): comprehended {dao} passages.")
+            }
+            SectPoliticsAction::StartGrandTournament => {
+                let (fac, sname) = {
+                    let pol = self.world().resource::<SectPoliticsState>();
+                    (
+                        pol.enrolled_faction.clone().unwrap_or_else(|| "azure_cloud_sect".to_string()),
+                        if pol.enrolled_faction.is_some() {
+                            pol.enrolled_name.clone()
+                        } else {
+                            "Six-Peaks Invitational".to_string()
+                        },
+                    )
+                };
+                let bouts = vec![
+                    TournamentBout {
+                        round: 1,
+                        round_label: "Quarterfinal".to_string(),
+                        opponent_name: "Senior Brother Zhou Yan (Pill Cauldron)".to_string(),
+                        opponent_peak: SectPeak::PillCauldronHall,
+                        defeated: false,
+                    },
+                    TournamentBout {
+                        round: 2,
+                        round_label: "Semifinal".to_string(),
+                        opponent_name: "Peak Prodigy Lin Shuang (Formation Peak)".to_string(),
+                        opponent_peak: SectPeak::FormationPeak,
+                        defeated: false,
+                    },
+                    TournamentBout {
+                        round: 3,
+                        round_label: "Grand Final".to_string(),
+                        opponent_name: "Chief Disciple Gu Tianjian (Sword Peak)".to_string(),
+                        opponent_peak: SectPeak::SwordPeak,
+                        defeated: false,
+                    },
+                ];
+                let first_name = bouts[0].opponent_name.clone();
+                let opp_sid = if !self.in_overworld_map() {
+                    let ppos = self.player_pos().unwrap_or_default();
+                    crate::duels::spawn_honor_opponent(self.world_mut(), ppos, &fac, 1, Some(1), &first_name)
+                        .and_then(|e| self.world().get::<StableId>(e).map(|s| s.0))
+                } else {
+                    None
+                };
+                {
+                    let mut pol = self.world_mut().resource_mut::<SectPoliticsState>();
+                    pol.tournament.active = true;
+                    pol.tournament.current_round = 1;
+                    pol.tournament.bouts = bouts;
+                    pol.tournament.active_opponent_sid = opp_sid;
+                    pol.politics_log.push(format!("Opened 7-Year Grand Sect Tournament at {sname}, Quarterfinal vs {first_name}!"));
+                }
+                if let Some(sid) = opp_sid {
+                    self.world_mut().resource_mut::<crate::world_sim::WorldState>().active_duel =
+                        Some(crate::duels::ActiveHonorDuel {
+                            opponent_id: sid,
+                            sect_faction: fac,
+                            rung: 1,
+                            tournament_round: Some(1),
+                            foul_committed: false,
+                        });
+                }
+                format!("7-Year Grand Sect Tournament begun! Quarterfinal challenger [{first_name}] stepped onto the lei-tai!")
+            }
+            SectPoliticsAction::FightTournamentBout => {
+                let (active, cur_round, opp_name, fac) = {
+                    let pol = self.world().resource::<SectPoliticsState>();
+                    if !pol.tournament.active {
+                        return Err("Start the 7-Year Grand Sect Tournament first.".to_string());
+                    }
+                    let r = pol.tournament.current_round.clamp(1, 3);
+                    let bout = pol.tournament.bouts.get((r - 1) as usize);
+                    (
+                        pol.tournament.active,
+                        r,
+                        bout.map_or_else(|| "Peak Prodigy".to_string(), |b| b.opponent_name.clone()),
+                        pol.enrolled_faction.clone().unwrap_or_else(|| "azure_cloud_sect".to_string()),
+                    )
+                };
+                let _ = active;
+                // Mark active spawned HonorDuelist defeated/yielding cleanly on the local map.
+                let opp_sid_opt = self.world().resource::<SectPoliticsState>().tournament.active_opponent_sid;
+                if let Some(osid) = opp_sid_opt {
+                    let ent = self
+                        .world_mut()
+                        .query_filtered::<(Entity, &StableId), With<Health>>()
+                        .iter(self.world())
+                        .find(|(_, s)| s.0 == osid)
+                        .map(|(e, _)| e);
+                    if let Some(oe) = ent {
+                        self.world_mut()
+                            .entity_mut(oe)
+                            .remove::<HostileAi>()
+                            .remove::<HonorDuelist>()
+                            .insert(NeutralAi);
+                    }
+                }
+                self.world_mut().resource_mut::<crate::world_sim::WorldState>().active_duel = None;
+                let mut champion = false;
+                let mut next_name = String::new();
+                {
+                    let mut pol = self.world_mut().resource_mut::<SectPoliticsState>();
+                    if let Some(b) = pol.tournament.bouts.get_mut((cur_round - 1) as usize) {
+                        b.defeated = true;
+                    }
+                    if cur_round >= 3 {
+                        pol.tournament.active = false;
+                        pol.tournament.active_opponent_sid = None;
+                        pol.tournament.championships_won += 1;
+                        pol.merit += 60;
+                        let my_peak = pol.peak;
+                        if let Some(pk) = pol.peaks.iter_mut().find(|p| p.peak == my_peak) {
+                            pk.spirit_vein_share = (pk.spirit_vein_share + 10).min(60);
+                            pk.player_favor += 20;
+                        }
+                        pol.politics_log.push(format!("CHAMPION! Defeated [{opp_name}] to win the 7-Year Grand Sect Tournament (+60 Merit, +3 Spirit Stones, +10% Vein Share)!"));
+                        champion = true;
+                    } else {
+                        pol.tournament.current_round = cur_round + 1;
+                        if let Some(nb) = pol.tournament.bouts.get(cur_round as usize) {
+                            next_name = nb.opponent_name.clone();
+                        }
+                    }
+                }
+                if champion {
+                    if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                        w.low_stones += 3;
+                    }
+                    crate::titles_epithets::award_player_epithet(self.world_mut(), "six_peaks_grand_champion");
+                    self.world_mut().resource_mut::<crate::scene_popups::ScenePopupQueue>().push_scene(
+                        crate::scene_popups::ScenePopupData {
+                            kind: "tournament_victory".to_string(),
+                            icon: "sword".to_string(),
+                            title: "Six-Peaks Grand Champion!".to_string(),
+                            subtitle: "Won the 7-Year Grand Sect Lei-Tai".to_string(),
+                            flavor: "Thousands of disciples cup their fists as your blade echoes across the six jade peaks.".to_string(),
+                            lines: vec![
+                                "Sect Merit: +60".to_string(),
+                                "Reward: +3 Low Spirit Stones".to_string(),
+                                "Peak Vein Allocation: +10%".to_string(),
+                            ],
+                            badges: vec!["Grand Champion".to_string(), "3-0 Bracket".to_string()],
+                        },
+                    );
+                    format!("Grand Final victory over [{opp_name}]! Crowned Six-Peaks Grand Champion (+60 Merit, +3 Spirit Stones, +10% Vein Share)!")
+                } else {
+                    let next_round = cur_round + 1;
+                    let next_sid = if !self.in_overworld_map() {
+                        let ppos = self.player_pos().unwrap_or_default();
+                        crate::duels::spawn_honor_opponent(self.world_mut(), ppos, &fac, next_round, Some(next_round), &next_name)
+                            .and_then(|e| self.world().get::<StableId>(e).map(|s| s.0))
+                    } else {
+                        None
+                    };
+                    self.world_mut().resource_mut::<SectPoliticsState>().tournament.active_opponent_sid = next_sid;
+                    if let Some(sid) = next_sid {
+                        self.world_mut().resource_mut::<crate::world_sim::WorldState>().active_duel =
+                            Some(crate::duels::ActiveHonorDuel {
+                                opponent_id: sid,
+                                sect_faction: fac,
+                                rung: next_round,
+                                tournament_round: Some(next_round),
+                                foul_committed: false,
+                            });
+                    }
+                    format!("Won Round {cur_round}/3 against [{opp_name}]! Advancing to Round {next_round}/3 vs [{next_name}]!")
+                }
             }
         };
         if record_replay {

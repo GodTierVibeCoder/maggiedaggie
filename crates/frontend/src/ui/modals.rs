@@ -38,7 +38,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             lines.push((String::new(), text));
             lines.push(("Heirlooms:".to_string(), highlight));
             if tree.heirlooms.is_empty() {
-                lines.push(("  (None marked — toggle via inventory item menu.)".to_string(), dim));
+                lines.push(("  (None marked, toggle via inventory item menu.)".to_string(), dim));
             } else {
                 for h in &tree.heirlooms {
                     lines.push((format!("  * {h}"), highlight));
@@ -48,7 +48,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 lines.push((String::new(), text));
                 lines.push(("Ancestral Hall:".to_string(), highlight));
                 for a in &tree.ancestors {
-                    lines.push((format!("  {} — {}, age {} ({})", a.name, a.realm, a.age, a.cause), dim));
+                    lines.push((format!("  {}, {}, age {} ({})", a.name, a.realm, a.age, a.cause), dim));
                 }
             }
             ModalSnapshot { title, lines, footer: HELP_MODAL.to_string() }
@@ -73,7 +73,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 .collect::<Vec<_>>()
                 .join("  ");
             let title = format!(
-                "Legends Encyclopedia & Jianghu — Year {} / Day {} (1-5 / Tab / Esc)",
+                "Legends Encyclopedia & Jianghu, Year {} / Day {} (1-5 / Tab / Esc)",
                 ws.history.current_year,
                 ws.last_simulated_day + 1
             );
@@ -107,7 +107,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                         format!(" [WAR: {}]", f.wars.iter().cloned().collect::<Vec<_>>().join(", "))
                     };
                     let slot = if f.wars.is_empty() { text } else { danger };
-                    lines.push((format!("  {} — Power {}, Wealth {}{wars}", f.name, f.power, f.wealth), slot));
+                    lines.push((format!("  {}, Power {}, Wealth {}{wars}", f.name, f.power, f.wealth), slot));
                 }
                 lines.push((String::new(), text));
                 for (l, hi) in ws.history.encyclopedia_lines(0) {
@@ -132,7 +132,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
         PanelKind::NemesisBoard => {
             let board = game.sim.nemesis_board().clone();
             let reg = game.sim.content().clone();
-            let title = "Hierarchy Board — Nemeses of the Jianghu (F8 / Esc to close)".to_string();
+            let title = "Hierarchy Board, Nemeses of the Jianghu (F8 / Esc to close)".to_string();
             let hunting = board.records.iter().filter(|r| r.is_active() && r.knows_player && r.grudge >= 20).count();
             let mut lines = vec![
                 (
@@ -162,7 +162,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                     sim_core::nemesis::NemesisStatus::Turned | sim_core::nemesis::NemesisStatus::Reconciled => highlight,
                     _ => dim,
                 };
-                lines.push((format!("  {} — Lv {}  Grudge [{grudge}]  ({})", r.title(), r.level, r.status_label()), slot));
+                lines.push((format!("  {}, Lv {}  Grudge [{grudge}]  ({})", r.title(), r.level, r.status_label()), slot));
                 let mut strengths: Vec<String> = Vec::new();
                 let mut weaknesses: Vec<String> = Vec::new();
                 for t in r.known_traits() {
@@ -203,11 +203,11 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             let ov = game.sim.sect_overview();
             let pol = game.sim.sect_politics().clone();
             let title = if ov.state.founded {
-                format!("{} — Sect Hall & Politics (F6 / Esc to close)", ov.state.name)
+                format!("{}, Sect Hall & Politics (F6 / Esc to close)", ov.state.name)
             } else if pol.enrolled_faction.is_some() {
-                format!("{} — Sect Membership & Peak Politics (F6 / Esc)", pol.enrolled_name)
+                format!("{}, Sect Membership & Peak Politics (F6 / Esc)", pol.enrolled_name)
             } else {
-                format!("Sect Hall ({}) — press F6", pol.enrolled_name)
+                format!("Sect Hall ({}), press F6", pol.enrolled_name)
             };
             let mut lines = vec![
                 (
@@ -256,7 +256,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             for ps in &pol.peaks {
                 lines.push((
                     format!(
-                        "  {} ({}) — Vein {}%  |  Influence {}  |  Your Favor {:+}",
+                        "  {} ({}), Vein {}%  |  Influence {}  |  Your Favor {:+}",
                         ps.peak.label(),
                         ps.master_name,
                         ps.spirit_vein_share,
@@ -269,7 +269,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             lines.push((String::new(), text));
             lines.push(("Facilities Designated:".to_string(), highlight));
             if ov.facility_counts.is_empty() {
-                lines.push(("  (None yet — right-click a tile or press Enter in Look mode.)".to_string(), dim));
+                lines.push(("  (None yet, right-click a tile or press Enter in Look mode.)".to_string(), dim));
             } else {
                 for (fname, cnt) in &ov.facility_counts {
                     lines.push((format!("  {fname}: {cnt}"), text));
@@ -281,7 +281,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 let slot = if d.loyalty < 30 { danger } else { text };
                 lines.push((
                     format!(
-                        "  {} [{}] — Job: {}, Loyalty {}, Realm {}, HP {}/{}",
+                        "  {} [{}], Job: {}, Loyalty {}, Realm {}, HP {}/{}",
                         d.name,
                         d.rank,
                         d.job.label(),
@@ -297,7 +297,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
         }
         PanelKind::HeavenlyCourt => {
             let ov = game.sim.immortal_overview();
-            let title = format!("Heavenly Court & Planes — {} (] / Esc to close)", ov.current_world_name);
+            let title = format!("Heavenly Court & Planes, {} (] / Esc to close)", ov.current_world_name);
             let mut lines = vec![
                 (
                     format!(
@@ -340,7 +340,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             lines.push((String::new(), text));
             lines.push(("Cosmological Worlds:".to_string(), highlight));
             for (_, name, ratio, qi) in &ov.available_worlds {
-                lines.push((format!("  {name} — Time {ratio}x, Qi Density {qi}%"), text));
+                lines.push((format!("  {name}, Time {ratio}x, Qi Density {qi}%"), text));
             }
             lines.push((String::new(), text));
             lines.push(("Court Ministries & Offices:".to_string(), highlight));
@@ -373,7 +373,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 } else {
                     format!(" [requires: {}]", m.dependencies.join(", "))
                 };
-                let desc = if m.description.is_empty() { String::new() } else { format!(" — {}", m.description) };
+                let desc = if m.description.is_empty() { String::new() } else { format!(", {}", m.description) };
                 lines.push((format!("  {} v{} ({}){deps}{desc}", m.name, m.version, m.id), text));
             }
             if !r.quarantined_mods.is_empty() {
@@ -407,7 +407,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             let terrain = ws.grid.get(pos.0, pos.1);
             let has_skiff = game.sim.player_has_skiff();
             let has_mount = game.sim.player_has_mount();
-            let title = format!("Continental World Atlas — {}x{} (Shift+M / Esc to close)", ow, oh);
+            let title = format!("Continental World Atlas, {}x{} (Shift+M / Esc to close)", ow, oh);
             let mut lines = vec![
                 (format!("Position: [{},{}]   Province: {}   Terrain: {}", pos.0, pos.1, prov.name(), terrain.label()), highlight),
                 (format!(
@@ -437,7 +437,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
         PanelKind::QuestLog => {
             let qlog = game.sim.quest_log();
             let pol = game.sim.sect_politics();
-            let title = format!("Jianghu Quest Log & Reputation Tiers — {} (Shift+J / Esc)", pol.enrolled_name);
+            let title = format!("Jianghu Quest Log & Reputation Tiers, {} (Shift+J / Esc)", pol.enrolled_name);
             let mut lines = vec![
                 ("Reputation Privilege Tiers across Jianghu Factions:".to_string(), highlight),
             ];
@@ -445,10 +445,10 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 let sc = game.sim.world().resource::<sim_core::social::Reputation>().get(&f.id);
                 let tier = sim_core::quests::ReputationTier::from_score(sc);
                 let slot = if sc <= -15 { danger } else if sc >= 20 { highlight } else { text };
-                lines.push((format!("  {} — Standing {:+} [{}]", f.name, sc, tier.label()), slot));
+                lines.push((format!("  {}, Standing {:+} [{}]", f.name, sc, tier.label()), slot));
             }
             lines.push((String::new(), text));
-            lines.push(("Four-Stream Commissions & Vows (Press 1-9 to Accept / Claim):".to_string(), highlight));
+            lines.push(("Four-Stream Commissions & Vows:".to_string(), highlight));
             for (idx, q) in qlog.quests.iter().enumerate() {
                 let st_lbl = match q.status {
                     sim_core::quests::QuestStatus::Available => "Available",
@@ -460,7 +460,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 let hotkey = if idx < 9 { format!("[{}] ", idx + 1) } else { String::new() };
                 lines.push((
                     format!(
-                        "  {hotkey}[{}] {} ({}/{}) — {} [Reward: {}c + {}S + {} Merit +{} Rep]",
+                        "  {hotkey}[{}] {} ({}/{}), {} [Reward: {}c + {}S + {} Merit +{} Rep]",
                         q.stream.label(),
                         q.title,
                         q.progress,
@@ -480,7 +480,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
         PanelKind::ImperialCourt => {
             let emp = game.sim.mortal_empire();
             let crown_lbl = if emp.player_is_emperor { "PLAYER EMPIRE" } else { "Imperial Regency" };
-            let title = format!("Jade Imperial Capital — {} [{crown_lbl}] (Shift+I / Esc)", emp.dynasty_name);
+            let title = format!("Jade Imperial Capital, {} [{crown_lbl}] (Shift+I / Esc)", emp.dynasty_name);
             let dq_slot = if emp.dragon_qi >= 65 { highlight } else if emp.dragon_qi >= 35 { text } else { danger };
             let mut lines = vec![
                 (format!("Reigning Sovereign : {}   |   Dragon-Qi (Longqi): {}%", emp.emperor_name, emp.dragon_qi), dq_slot),
@@ -496,7 +496,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 (
                     format!(
                         "State Preceptor    : {}   |   Throne Status: {}",
-                        if emp.is_state_preceptor { "Yes (Guoshi — Longqi Exempt)" } else { "No" },
+                        if emp.is_state_preceptor { "Yes (Guoshi, Longqi Exempt)" } else { "No" },
                         if emp.player_is_emperor { "Dragon Throne Held" } else { "Vassal / Challenger" }
                     ),
                     highlight,
@@ -514,12 +514,12 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             for p in &emp.princes {
                 let tag = if p.backed_by_player { " [BACKED]" } else { "" };
                 lines.push((
-                    format!("  * {} ({}) — Influence {}%{}", p.name, p.clique, p.influence, tag),
+                    format!("  * {} ({}), Influence {}%{}", p.name, p.clique, p.influence, tag),
                     if p.backed_by_player { highlight } else { text },
                 ));
             }
             lines.push((String::new(), text));
-            lines.push(("Palace Actions (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("Palace Actions:".to_string(), highlight));
             lines.push(("  [1] Sit Imperial Civil Exam (Promote Scholarly -> Chancellor)".to_string(), text));
             lines.push(("  [2] Drill / Enlist Military (Border Soldier -> Enfeoffed Duke)".to_string(), text));
             lines.push(("  [3] Engage/Furl Army War-Formation   [4] Dragon-Guard Police Rogues".to_string(), text));
@@ -538,7 +538,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             let req = ap.tixiu.realm.required_crucible();
             let title = format!("Rootless Ti Xiu, Pure Soul Sovereign & Xinmo Mind-Sea [{}] (Shift+B / Esc)", sp.label());
             let lines = vec![
-                ("1. Rootless Body-Tempering Ascension (Ti Xiu — works with 0 Spirit Root):".to_string(), highlight),
+                ("1. Rootless Body-Tempering Ascension (Ti Xiu, works with 0 Spirit Root):".to_string(), highlight),
                 (
                     format!(
                         "  Body Realm: {}   |   Crucible Progress: {}/{}",
@@ -593,7 +593,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                     text,
                 ),
                 (String::new(), text),
-                ("Path Actions (Press 1-9 while open):".to_string(), highlight),
+                ("Path Actions:".to_string(), highlight),
                 ("  [1] Beast-Meat Feast (+Blood-Vitality)   [2] Boiling Yao-Blood Bath (+36 Crucible)".to_string(), text),
                 ("  [3] Toggle 500 kg Black-Iron Shackles    [4] Lava Crucible Bone-Tempering".to_string(), text),
                 ("  [5] Body-Tempering Breakthrough (1..9)   [6] Punch Ascension Sky-Thunder (Saint+)".to_string(), highlight),
@@ -611,7 +611,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             } else {
                 "Open Identity".to_string()
             };
-            let title = format!("Tianji Pavilion Continental Scrolls — \"{epithet}\" (Shift+L / Esc)");
+            let title = format!("Tianji Pavilion Continental Scrolls, \"{epithet}\" (Shift+L / Esc)");
             let mut lines = vec![
                 (
                     format!(
@@ -641,7 +641,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                     let ptag = if e.is_player { " <YOU>" } else { "" };
                     lines.push((
                         format!(
-                            "  #{} {} — {} ({}, {} · Power {}){stat_tag}{ptag}",
+                            "  #{} {}, {} ({}, {} · Power {}){stat_tag}{ptag}",
                             e.rank,
                             e.display_name(),
                             e.display_title(),
@@ -654,7 +654,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 }
             }
             lines.push((String::new(), text));
-            lines.push(("Scroll Actions (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("Scroll Actions:".to_string(), highlight));
             lines.push(("  [1] Buy Tianji Booklet (12c -> Reveal 4 ???)   [2] Inspect Notice Boards".to_string(), text));
             lines.push(("  [3] Toggle Thousand-Faces Dual Mask           [4] Proclaim Witnessed Epithet".to_string(), text));
             lines.push(("  [5] Plant False Relic Rumor (20c -> Coalition)  [6] Shadow Pavilion Contract (35c)".to_string(), text));
@@ -727,7 +727,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 ));
             }
             lines.push((String::new(), text));
-            lines.push(("War & Diplomacy Actions (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("War & Diplomacy Actions:".to_string(), highlight));
             lines.push(("  [1] Sign Formal Alliance (Azure Cloud)   [2] Sign Non-Aggression Pact".to_string(), text));
             lines.push(("  [3] Broker Marriage Treaty Alliance      [4] Collect Territory Tax & Tribute".to_string(), text));
             lines.push(("  [5] Declare War & Post Bounty            [6] Escort / Dispatch Supply Caravan".to_string(), text));
@@ -767,14 +767,14 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 ("Memory-Keeping Corpse Puppets:".to_string(), highlight),
             ];
             if na.puppets.is_empty() {
-                lines.push(("  (None refined yet — bind slain Nemeses' lifetime techniques & memories!)".to_string(), dim));
+                lines.push(("  (None refined yet, bind slain Nemeses' lifetime techniques & memories!)".to_string(), dim));
             } else {
                 for p in &na.puppets {
-                    lines.push((format!("  * {} [Art: {}] — \"{}\"", p.original_name, p.retained_technique, p.haunting_memory), text));
+                    lines.push((format!("  * {} [Art: {}], \"{}\"", p.original_name, p.retained_technique, p.haunting_memory), text));
                 }
             }
             lines.push((String::new(), text));
-            lines.push(("Workshop Actions (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("Workshop Actions:".to_string(), highlight));
             lines.push(("  [1] Emergent Cauldron (Fierce Fire)   [2] Cauldron Overdrive (Explosion Risk!)".to_string(), text));
             lines.push(("  [3] Quench Gear in Yao Blood          [4] Forge / Nurture Natal Benming Fabao".to_string(), highlight));
             lines.push(("  [5] Project / Tame Artifact Spirit    [6] Refine Memory-Keeping Corpse Puppet".to_string(), text));
@@ -817,7 +817,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 }
             }
             lines.push((String::new(), text));
-            lines.push(("Combat, Chemistry & Medical Arts (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("Combat, Chemistry & Medical Arts:".to_string(), highlight));
             lines.push(("  [1] Arc Conductive Lightning Over Water   [2] Steam Fog / Spirit-Ice & Wine Blast".to_string(), text));
             lines.push(("  [3] Shatter Cavern Pillar / Midnight Raise  [4] Wuxia Dianxue Acupoint Strike".to_string(), text));
             lines.push(("  [5] Delayed Internal Rupture Trigger        [6] Administer 30-Day Three-Corpse Leash".to_string(), text));
@@ -896,7 +896,7 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
                 ));
             }
             lines.push((String::new(), text));
-            lines.push(("Ecology, Phenomena & Divination Actions (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("Ecology, Phenomena & Divination Actions:".to_string(), highlight));
             lines.push(("  [1] Trigger / Repel Yao-King Beast Tide   [2] Hatch / Evolve Spirit-Beast Mount".to_string(), text));
             lines.push(("  [3] Cross-Breed Mutant Spirit Herbs       [4] Hunt Sentient Heavenly/Beast Flame".to_string(), text));
             lines.push(("  [5] Enter Midnight Ghost Market           [6] Explore Mirage City / Sundering Anomaly".to_string(), text));
@@ -948,12 +948,12 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             ];
             for pl in &cd.polities {
                 lines.push((
-                    format!("  * [{}] {} — {} (Standing {:+})", pl.kind.label(), pl.name, pl.leader_name, pl.standing),
+                    format!("  * [{}] {}, {} (Standing {:+})", pl.kind.label(), pl.name, pl.leader_name, pl.standing),
                     text,
                 ));
             }
             lines.push((String::new(), text));
-            lines.push(("Celestial, Faith & Underworld Actions (Press 1-9 while open):".to_string(), highlight));
+            lines.push(("Celestial, Faith & Underworld Actions:".to_string(), highlight));
             lines.push(("  [1] Survey Immortal Plane Overworld & Physics   [2] Parley / Provoke Celestial Polity".to_string(), text));
             lines.push(("  [3] Establish Lower-World Faith/Incense Fiefdom [4] Materialize Kin/Rival at Ascension Pool".to_string(), text));
             lines.push(("  [5] Attend Millennial Peach Banquet             [6] Stage Great Sage Peach & Pill Vault Heist".to_string(), text));
@@ -988,7 +988,8 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  r                                          : Crafting & Alchemy (pills, forging, arrays, herbs, puppets, beast taming)".to_string(), text),
         (String::new(), text),
         ("4. Character, Romance & Clan Lineage".to_string(), highlight),
-        ("  f                                          : Character Profile (32x32 portrait, roots, meridians, physics, wounds)".to_string(), text),
+        ("  Backspace                                  : POI & NPC Finder (search & auto-walk to spotted elders, shops, boards & stairs)".to_string(), text),
+        ("  f                                          : Character Profile (96x96 portrait, titles/epithets, gear swap, roots, meridians, wounds)".to_string(), text),
         ("  Right-click adjacent NPC / Look -> Enter   : Chat, Trade, Gift, Spar, Train, Recruit, Bonds, Court, Marry".to_string(), text),
         ("  t                                          : Clan & Family Tree (heirs, heirlooms, ancestral hall & succession on death)".to_string(), text),
         (String::new(), text),
@@ -997,7 +998,8 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  Walk into N/S/E/W map border               : Hike tile-by-tile onto neighboring overland wilderness & towns".to_string(), text),
         ("  F8                                         : Nemesis Hierarchy Board (ranks, grudges, scars, blood brothers)".to_string(), text),
         ("  Right-click Corpse / Captive / Broker      : Organ Alchemy & Puppets / Prison Breaks & Cages / Auctions".to_string(), text),
-        ("  F6                                         : Sect Hall & Colony Mode (Commander Cursor, Jobs, Facilities, Sect War)".to_string(), text),
+        ("  F4 / Shift+C                               : Party & Companions Studio (doctrines, auto-pill, gear & breakthroughs)".to_string(), text),
+        ("  F6 / F9                                    : Sect Hall & Grand Tournament / Dockable Dongfu Architect Brush Palette".to_string(), text),
         ("  j (or Shift+J)                             : Open Quest Journal & Commissions (Esc or j closes)".to_string(), text),
         ("  Shift+I / Shift+M                          : Jade Imperial Palace (Longqi & Throne) / World Atlas".to_string(), text),
         ("  Shift+B                                    : Ti Xiu Body-Tempering, Pure Soul Sovereign & Xinmo Mind-Sea".to_string(), text),
@@ -1006,8 +1008,7 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  Shift+N                                    : Emergent Alchemy, Natal Benming Fabao, Puppets & Gu Jars".to_string(), text),
         ("  Shift+P                                    : Five-Phase Chemistry, Dianxue, Physician, Bloodline & Spirit-Ice".to_string(), text),
         ("  Shift+E                                    : Beast Ecology, Tides, Mounts, Flames, Mijing & Hexagram Divination".to_string(), text),
-        ("  Shift+U                                    : 4-Plane Immortal Overworlds, Polities, Peach Heist & Diyu Underworld".to_string(), text),
-        ("  ]                                          : Heavenly Court & Ascension Tribulation (33 Heavens, Exams, Merit, Edicts)".to_string(), text),
+        ("  U / ] (Shift+U for Court tab)              : Pixel-Map Immortal Planes, Empyrean Court & Ten-Hall Diyu Studio (16 Clans, Raids, Shrines)".to_string(), text),
         (String::new(), text),
         ("6. Camera, System & Modding".to_string(), highlight),
         ("  Mouse Wheel or - / +                       : Zoom camera out / in".to_string(), text),

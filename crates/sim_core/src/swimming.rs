@@ -69,7 +69,7 @@ pub fn apply_bathhouse_soak(world: &mut World, actor: Entity) {
     if is_player && !had_long_buff {
         push_log(
             world,
-            "Warm mineral steam swirls around your limbs — Radiant Spring Glow! (+20% Meditation, +25% Body Tempering, +12 Beauty, +10 Speed)",
+            "Warm mineral steam swirls around your limbs, Radiant Spring Glow! (+20% Meditation, +25% Body Tempering, +12 Beauty, +10 Speed)",
         );
     }
 }
@@ -196,7 +196,7 @@ pub fn on_actor_turn_spent(world: &mut World, actor: Entity) {
     } else if is_player && breath_after <= 2 {
         push_log(
             world,
-            format!("You tread water hard — breath running short ({breath_after}/{max_breath})!"),
+            format!("You tread water hard, breath running short ({breath_after}/{max_breath})!"),
         );
     }
 

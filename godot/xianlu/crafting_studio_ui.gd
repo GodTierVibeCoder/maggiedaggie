@@ -25,6 +25,7 @@ var active_cat := "all"
 var selected_id := ""
 var selected_material := ""
 var _last_data: Dictionary = {}
+var _last_raw_key := ""
 var _tab_buttons: Dictionary = {}
 var _dragging := false
 var _drag_offset := Vector2.ZERO
@@ -45,7 +46,6 @@ func _build_ui() -> void:
 	panel = ui_theme.make_fixed_panel(10, true)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
-	panel.z_index = 40
 	add_child(panel)
 
 	var root := VBoxContainer.new()
@@ -271,9 +271,13 @@ func refresh() -> void:
 	if sim == null or !visible:
 		return
 	var raw: String = sim.crafting_studio_json()
+	var rk := "%s|%s|%s|%d|%s" % [active_cat, selected_id, selected_material, int(ui_theme.font_scale_idx), raw]
+	if rk == _last_raw_key:
+		return
 	var parsed = JSON.parse_string(raw)
 	if !(parsed is Dictionary) or !parsed.get("ok", false):
 		return
+	_last_raw_key = rk
 	_last_data = parsed
 
 	for ch in station_row.get_children():

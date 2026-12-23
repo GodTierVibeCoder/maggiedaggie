@@ -522,3 +522,81 @@ description = "Carve a seasoned paulownia soundboard strung with spirit-silk for
 inputs = [{ item = "timber_plank", count = 2 }, { item = "raw_spirit_silk", count = 1 }]
 output = "jade_guqin_zither"
 station = "carpentry_bench"
+
+# --- Phase 5: Personal Restyling Fixture ---------------------------------------
+
+[[recipe]]
+id = "craft_bronze_vanity_mirror"
+name = "Craft Bronze Cloud-Dragon Vanity Mirror"
+discipline = "carpentry"
+description = "Assemble a carved rosewood vanity table with a mirror-smooth bronze disk for restyling your portrait and attire."
+inputs = [{ item = "timber_plank", count = 2 }, { item = "spirit_iron_ore", count = 1 }]
+output = "furniture_kit"
+furniture_output = "bronze_vanity_mirror"
+station = "carpentry_bench"
+inherit_material = true
+
+# --- Phase 7.5: Physician Needles, Gu Refining & Thousand Faces Mask ---
+
+[[recipe]]
+id = "forge_silver_needle_roll"
+name = "Forge Silver Needle Roll"
+discipline = "forging"
+description = "Draw spirit iron into hair-fine acupuncture needles wrapped in clean linen."
+inputs = [{ item = "spirit_iron_ore", count = 1 }, { item = "raw_spirit_silk", count = 1 }]
+output = "silver_needle_roll"
+station = "smithing_anvil"
+
+[[recipe]]
+id = "craft_hundred_venom_gu_jar"
+name = "Seal Hundred Venom Gu Jar"
+discipline = "alchemy"
+description = "Glaze a stone vessel and line it with damp moss and venom brood to hatch and fuse Gu worms."
+inputs = [{ item = "cut_stone_block", count = 1 }, { item = "venom_insect_larva", count = 1 }]
+output = "hundred_venom_gu_jar"
+station = "alchemy_tripod"
+
+[[recipe]]
+id = "forge_thousand_faces_mask"
+name = "Refine Thousand Faces Mask"
+discipline = "talisman"
+description = "Bind Mirage Silk and a beast core into a Porcelain Fox Mask to forge a true split-identity artifact."
+inputs = [{ item = "porcelain_fox_mask", count = 1 }, { item = "face_changing_mirage_silk", count = 1 }, { item = "beast_core", count = 1 }]
+output = "thousand_faces_mask"
+station = "carpentry_bench"
+
+# --- Phase 8: Dongfu Crucible Arrays ---
+
+[[recipe]]
+id = "craft_dongfu_lava_crucible"
+name = "Build Dongfu Lava Crucible"
+discipline = "masonry"
+description = "Carve a basalt heat-containment basin to temper Body-path bones safely at home (1x rate)."
+inputs = [{ item = "cut_stone_block", count = 3 }, { item = "beast_core", count = 1 }]
+output = "furniture_kit"
+furniture_output = "dongfu_lava_crucible"
+station = "stonecutter_table"
+inherit_material = true
+
+[[recipe]]
+id = "craft_dongfu_frost_crucible"
+name = "Build Dongfu Frost Crucible"
+discipline = "masonry"
+description = "Shape a spirit-jade cooling basin to temper meridians and calm heart demons at home (1x rate)."
+inputs = [{ item = "cut_stone_block", count = 3 }, { item = "spirit_stone", count = 1 }]
+output = "furniture_kit"
+furniture_output = "dongfu_frost_crucible"
+station = "stonecutter_table"
+inherit_material = true
+
+[[recipe]]
+id = "craft_dongfu_gravity_crucible"
+name = "Build Dongfu Gravity Array Stele"
+discipline = "masonry"
+description = "Inscribe heavy earth-vein glyphs onto cut stone to forge legs and spine inside your cave abode (1x rate)."
+inputs = [{ item = "cut_stone_block", count = 4 }, { item = "spirit_iron_ore", count = 1 }]
+output = "furniture_kit"
+furniture_output = "dongfu_gravity_crucible"
+station = "stonecutter_table"
+inherit_material = true
+

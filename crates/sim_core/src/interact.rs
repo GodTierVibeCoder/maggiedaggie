@@ -255,9 +255,15 @@ fn recruit(world: &mut World, actor: Entity, target: Entity) -> Result<(), Strin
     }
     say(world, target, actor, "recruit_yes");
     let leader = world.get::<StableId>(actor).map_or(0, |id| id.0);
+    let (cap, breakdown) = crate::companions::max_companion_party_cap(world, actor);
+    let cur = crate::companions::active_companion_count(world, leader);
+    if cur >= cap {
+        return Err(format!("Party full ({cur}/{cap}: {breakdown}). Raise Presence, Sect Rank, or Realm to lead more companions."));
+    }
     let faction = world.get::<Faction>(actor).cloned();
     let mut e = world.entity_mut(target);
-    e.remove::<(NeutralAi, Home)>().insert(Companion { leader });
+    e.remove::<(NeutralAi, Home)>()
+        .insert((Companion { leader }, crate::companions::CompanionOrder::default()));
     if let Some(faction) = faction {
         e.insert(faction);
     }
@@ -340,7 +346,7 @@ fn give(world: &mut World, actor: Entity, item: Entity, target: Entity) -> Resul
         }
         if world.get::<HostileAi>(target).is_none() {
             text.push_str(if rescued {
-                " They swallow it in relief — you saved their life."
+                " They swallow it in relief, you saved their life."
             } else {
                 match opinion {
                     0 => " They don't seem to want it.",
@@ -442,7 +448,7 @@ fn spar(world: &mut World, actor: Entity, target: Entity) -> Result<(), String> 
         crate::social::remember(world, target, actor, "sparred with me", 6, true);
     }
     let note = if already_sparred {
-        " (0 insight — spar again tomorrow)".to_string()
+        " (0 insight, spar again tomorrow)".to_string()
     } else {
         format!(" (+{insight} insight)")
     };
@@ -755,7 +761,7 @@ fn trade_item_base_value(world: &World, item: Entity) -> Option<u64> {
     Some(val.max(2))
 }
 
-/// Whether `actor` can trade with `merchant` — either standing directly adjacent (`<= 1`)
+/// Whether `actor` can trade with `merchant`, either standing directly adjacent (`<= 1`)
 /// or standing beside a `market_stall_counter` / `shop_signboard` serving that vendor (`<= 7`).
 pub fn in_trade_reach(world: &World, actor: Entity, merchant: Entity) -> bool {
     if adjacent(world, actor, merchant) {
@@ -804,22 +810,37 @@ pub fn buy_price_copper(world: &World, buyer: Entity, merchant: Entity, item: En
 
 pub fn sell_price_copper(world: &World, seller: Entity, merchant: Entity, item: Entity) -> Option<u64> {
     let base = trade_item_base_value(world, item)?;
+    let inst = world.get::<ItemInstance>(item);
+    let is_fence = crate::crime_justice::is_underworld_fence(world, merchant);
+    if inst.is_some_and(|i| i.is_stolen()) && !is_fence {
+        return None;
+    }
+    let mut adjusted_base = base;
+    if inst.is_some_and(|i| i.is_unexposed_counterfeit()) {
+        adjusted_base = (adjusted_base.saturating_mul(240)) / 100;
+    } else if inst.is_some_and(|i| i.counterfeit && i.counterfeit_exposed) {
+        adjusted_base = (adjusted_base / 5).max(1);
+    }
     if let (Some(sid), Some(mid)) = (world.get::<StableId>(seller).map(|s| s.0), world.get::<StableId>(merchant).map(|s| s.0))
         && world
             .resource::<crate::oaths::OathLedger>()
             .has_trade_pact(sid, mid, world.resource::<crate::systems::GameTime>().day() as u32)
     {
-        return Some(base.max(1));
+        return Some(adjusted_base.max(1));
     }
     let silver = world
         .get::<crate::skills::LearnedSkills>(seller)
         .map_or(0, |s| s.level(crate::skills::SkillId::SilverTongue)) as i64;
     let op = opinion(world, merchant, seller).clamp(-30, 40) as i64;
-    let offer = (55 + silver * 3 + op / 3).clamp(35, 90) as u64;
-    let mut offer_price = ((base * offer) / 100).max(1).min(base);
+    let offer = if inst.is_some_and(|i| i.is_stolen()) && is_fence {
+        (65 + silver / 2 + op / 6).clamp(55, 82) as u64
+    } else {
+        (55 + silver * 3 + op / 3).clamp(35, 90) as u64
+    };
+    let mut offer_price = ((adjusted_base * offer) / 100).max(1).min(adjusted_base);
     let h = crate::commerce::active_haggle_discount(world, merchant);
     if h > 0 {
-        offer_price = ((offer_price * (100 + (h as u64) / 2)) / 100).max(1).min(base);
+        offer_price = ((offer_price * (100 + (h as u64) / 2)) / 100).max(1).min(adjusted_base);
     } else if h < 0 {
         offer_price = ((offer_price * 90) / 100).max(1);
     }
@@ -938,6 +959,35 @@ fn sell_item(world: &mut World, actor: Entity, merchant: Entity, item: Entity) -
     if crate::storage_stacking::item_locked(world, item) {
         return Err("That item is [LOCKED]. Unlock it before selling.".to_string());
     }
+    if world.get::<ItemInstance>(item).is_some_and(|i| i.is_stolen())
+        && !crate::crime_justice::is_underworld_fence(world, merchant)
+    {
+        return Err(format!(
+            "{} refuses hot [STOLEN] goods! Find a Shadow Broker or Beggars' Sect fence, or reforge it at an anvil.",
+            capitalize(&mname)
+        ));
+    }
+    if world.get::<ItemInstance>(item).is_some_and(|i| i.is_unexposed_counterfeit()) {
+        let dc = crate::crime_justice::scholar_appraisal_dc(world, merchant);
+        let ins = crate::skills::effective_skill_power(crate::skills::skill_level(world, actor, crate::skills::SkillId::TalismanInscription));
+        let slv = crate::skills::effective_skill_power(crate::skills::skill_level(world, actor, crate::skills::SkillId::SilverTongue));
+        let app = crate::skills::effective_skill_power(crate::skills::skill_level(world, actor, crate::skills::SkillId::Appraisal)) / 2;
+        let roll = world.resource_mut::<SimRng>().range_inclusive(1, 20);
+        let score = ins + slv + app + roll;
+        if score < dc {
+            if let Some(mut inst) = world.get_mut::<ItemInstance>(item) {
+                inst.counterfeit_exposed = true;
+            }
+            if crate::social::has_memory(world, merchant) {
+                crate::social::remember(world, merchant, actor, "tried to pawn a counterfeit antique", -15, true);
+            }
+            return Err(format!(
+                "FAKE! {} spots fresh lampblack on the forged seal ({score} vs DC {dc}), item exposed as counterfeit!",
+                capitalize(&mname)
+            ));
+        }
+        crate::cultivation::add_heart_demon(world, actor, 2, -3);
+    }
     let def = item_def(world, item).cloned().ok_or("That cannot be sold.")?;
     let price = sell_price_copper(world, actor, merchant, item).ok_or("They have no interest in buying that.")?;
     let m_have = world.get::<Wallet>(merchant).map_or(0, |w| w.total_copper_value());
@@ -999,6 +1049,7 @@ impl crate::sim::Simulation {
             DialogueTopicEntry { id: "rumors".into(), label: "Ask about Local Rumors & Sites".into(), tag: "Lore".into() },
             DialogueTopicEntry { id: "dao_insight".into(), label: "Discuss Cultivation & the Dao".into(), tag: "Dao".into() },
             DialogueTopicEntry { id: "flatter".into(), label: "Compliment Bearing & Craft".into(), tag: "Mood".into() },
+            DialogueTopicEntry { id: "local_troubles".into(), label: "Ask about Local Troubles & Work".into(), tag: "Quest".into() },
         ];
         if is_warden {
             out.push(DialogueTopicEntry {
@@ -1109,7 +1160,7 @@ impl crate::sim::Simulation {
                                 .sites
                                 .iter()
                                 .find(|s| s.discovered && matches!(s.kind, crate::world_sim::SiteKind::SecretRealm | crate::world_sim::SiteKind::BanditFortress))
-                                .map(|s| format!("Travelers speak of {} [{},{}] — danger and relics wait inside.", s.name, s.x, s.y))
+                                .map(|s| format!("Travelers speak of {} [{},{}], danger and relics wait inside.", s.name, s.x, s.y))
                         })
                         .unwrap_or_else(|| "Old lanterns whisper of beast tides gathering near the Salt Desert.".to_string());
                     if crate::social::has_memory(self.world(), npc) {
@@ -1167,7 +1218,7 @@ impl crate::sim::Simulation {
                     {
                         h.patience = (h.patience + 10).min(100);
                     }
-                    format!("{dname}'s expression softens noticeably (+4 opinion): \"Sharp eyes and courteous words — you speak well!\"")
+                    format!("{dname}'s expression softens noticeably (+4 opinion): \"Sharp eyes and courteous words, you speak well!\"")
                 } else {
                     format!("{dname} arches a brow: \"Honeyed words won't buy favor here.\"")
                 };
@@ -1175,7 +1226,7 @@ impl crate::sim::Simulation {
             }
             "ask_palace" => (
                 "What lies past the inner moat toward the Forbidden Palace?".to_string(),
-                "\"Beyond the Vermilion avenue wait the Golden Moat and three White-Jade Bridges. Inner Palace admission demands +35 Imperial Court Rep, +60 Fame, Court Rank, or a 60c audience tribute — and beware the Dragon Mirror if your karma runs dark.\"".to_string(),
+                "\"Beyond the Vermilion avenue wait the Golden Moat and three White-Jade Bridges. Inner Palace admission demands +35 Imperial Court Rep, +60 Fame, Court Rank, or a 60c audience tribute, and beware the Dragon Mirror if your karma runs dark.\"".to_string(),
             ),
             "stall_wares" => {
                 let days = self.restock_days_remaining(npc_sid);
@@ -1188,7 +1239,7 @@ impl crate::sim::Simulation {
                 };
                 (
                     "What wares do you keep stocked, and when do fresh shipments arrive?".to_string(),
-                    format!("\"Today I carry {count} stocked lot(s) — mostly {role_note}. Next caravan restock arrives in {days} day(s).\""),
+                    format!("\"Today I carry {count} stocked lot(s), mostly {role_note}. Next caravan restock arrives in {days} day(s).\""),
                 )
             }
             "auction_whisper" => {
@@ -1202,7 +1253,7 @@ impl crate::sim::Simulation {
                     if active_lots > 0 {
                         format!("\"Today's slate holds {active_lots} rare lot(s). Bring deep coin or terrifying Weiya if you want rivals to fold.\"")
                     } else {
-                        "\"Tap the Auction chip to pull back the curtain — fresh sealed lots await!\"".to_string()
+                        "\"Tap the Auction chip to pull back the curtain, fresh sealed lots await!\"".to_string()
                     },
                 )
             }
@@ -1224,7 +1275,7 @@ impl crate::sim::Simulation {
                     .get::<Cultivation>(player)
                     .map_or((0, 0), |c| (c.karma, c.heart_demon));
                 let warn = if trad == crate::sect_trials::SectTrialTradition::Orthodox && (karma < -15 || demon >= 45) {
-                    format!(" WARNING: Your dark Dao-heart (Karma {karma}, Heart Demon {demon}) will trip the Mirror — choose 'Begin (Conceal Evil Heart)'!")
+                    format!(" WARNING: Your dark Dao-heart (Karma {karma}, Heart Demon {demon}) will trip the Mirror, choose 'Begin (Conceal Evil Heart)'!")
                 } else {
                     String::new()
                 };
@@ -1233,7 +1284,7 @@ impl crate::sim::Simulation {
                         "\"Stage 1: Jasper Heart-Mirror. Stage 2: Five-Phase Resonance Pillar (Qi or Ti Xiu force!). Stage 3: Non-lethal 1v1 spar against a Senior Disciple. Excel at both Pillar & Spar for direct Inner Disciple rank!\""
                     }
                     crate::sect_trials::SectTrialTradition::Demonic => {
-                        "\"Enter the sunken Blood-Pit and down both Initiates, decide the rival's fate, and bring me the Blood-Pit Iron Tally. Knockdowns haul you out at 1 HP — heal and re-enter!\""
+                        "\"Enter the sunken Blood-Pit and down both Initiates, decide the rival's fate, and bring me the Blood-Pit Iron Tally. Knockdowns haul you out at 1 HP, heal and re-enter!\""
                     }
                     crate::sect_trials::SectTrialTradition::Monastic => {
                         "\"Cleanse at the Lotus Basin & strike the Bronze Bell, clear the wooden-staff Arhat spar, then kneel through 3 unbroken Nine-Incense vows beside the brazier.\""
@@ -1257,7 +1308,7 @@ impl crate::sim::Simulation {
                     .is_some_and(|mut w| w.pay_copper_value(10));
                 if !paid {
                     (
-                        "Here's ten copper — spill a real secret.".to_string(),
+                        "Here's ten copper, spill a real secret.".to_string(),
                         "\"Ten copper first, friend! Even a ragged bowl doesn't ring on air.\"".to_string(),
                     )
                 } else {
@@ -1270,9 +1321,9 @@ impl crate::sim::Simulation {
                         .npcs
                         .iter()
                         .find(|n| n.alive)
-                        .map(|n| format!("\"{} of {} quietly travels near site #{} — watch their moods carefully.\"", n.name, n.faction, n.site_id))
+                        .map(|n| format!("\"{} of {} quietly travels near site #{}, watch their moods carefully.\"", n.name, n.faction, n.site_id))
                         .unwrap_or_else(|| "\"A hidden cellar trapdoor sits beneath the wealthiest manor in this town!\"".to_string());
-                    ("Here's ten copper — spill a real secret.".to_string(), secret)
+                    ("Here's ten copper, spill a real secret.".to_string(), secret)
                 }
             }
             "court_warmly" => {
@@ -1287,11 +1338,20 @@ impl crate::sim::Simulation {
                     .map_or_else(|| "They flush slightly and look away.".to_string(), |e| e.text.clone());
                 ("Perhaps we might walk beneath the lanterns once duties quiet.".to_string(), latest)
             }
+            "local_troubles" => {
+                let fac = self
+                    .world()
+                    .get::<Faction>(npc)
+                    .map_or_else(|| "willow_ford".to_string(), |f| f.0.clone());
+                let reply = self.post_npc_trouble_commission(npc_sid, &dname, &fac)?;
+                ("Any local troubles or errands a capable cultivator could handle?".to_string(), reply)
+            }
             _ => return Err(format!("Unknown dialogue topic '{topic_id}'.")),
         };
 
         if matches!(topic_id, "rumors" | "buy_gossip") {
             crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_TIANJI_MASK_OR_RUMOR);
+            let _ = self.seed_local_atlas_rumors(&format!("{dname} (Gossip)"));
         }
         push_log(self.world_mut(), format!("{dname}: {reply}"));
         Ok((player_line, reply))

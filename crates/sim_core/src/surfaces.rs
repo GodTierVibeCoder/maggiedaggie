@@ -23,6 +23,8 @@ pub enum SurfaceKind {
     IceSheet,
     BloodPuddle,
     AlcoholSpill,
+    MagmaPool,
+    FrostVent,
 }
 
 impl SurfaceKind {
@@ -37,6 +39,8 @@ impl SurfaceKind {
             SurfaceKind::IceSheet => "ancient spirit-ice sheet",
             SurfaceKind::BloodPuddle => "crimson blood puddle",
             SurfaceKind::AlcoholSpill => "flammable spirit wine spill",
+            SurfaceKind::MagmaPool => "earth-fire magma pool",
+            SurfaceKind::FrostVent => "extreme-yin frost vent",
         }
     }
 
@@ -51,6 +55,8 @@ impl SurfaceKind {
             SurfaceKind::IceSheet => '=',
             SurfaceKind::BloodPuddle => '~',
             SurfaceKind::AlcoholSpill => '~',
+            SurfaceKind::MagmaPool => '&',
+            SurfaceKind::FrostVent => '#',
         }
     }
 
@@ -65,6 +71,8 @@ impl SurfaceKind {
             SurfaceKind::IceSheet => 30,
             SurfaceKind::BloodPuddle => 26,
             SurfaceKind::AlcoholSpill => 29,
+            SurfaceKind::MagmaPool => 27,
+            SurfaceKind::FrostVent => 31,
         }
     }
 }
@@ -109,8 +117,8 @@ pub fn place_surface(world: &mut World, pos: GridPos, kind: SurfaceKind, ttl: Op
         (Some(SurfaceKind::Fire), SurfaceKind::Water) => {
             world.resource_mut::<SurfaceMap>().0.insert(pos, SurfaceCell { kind: SurfaceKind::Water, ttl });
         }
-        // Permanent spirit springs and dragon veins aren't overwritten by temporary surfaces.
-        (Some(SurfaceKind::SpiritSpring | SurfaceKind::SpiritVein), _) => {}
+        // Permanent spirit springs, dragon veins, and primordial crucibles aren't overwritten by temporary surfaces.
+        (Some(SurfaceKind::SpiritSpring | SurfaceKind::SpiritVein | SurfaceKind::MagmaPool | SurfaceKind::FrostVent), _) => {}
         _ => {
             world.resource_mut::<SurfaceMap>().0.insert(pos, SurfaceCell { kind, ttl });
         }
@@ -181,6 +189,20 @@ pub fn seed_floor_surfaces(world: &mut World, biome: &BiomeDef, layout: &Generat
         let vp = layout.rooms[layout.rooms.len() - 1].center();
         if !matches!(layout.map.get(vp), Tile::StairsDown | Tile::StairsUp) && !occupied.contains(&vp) {
             surfaces.0.insert(vp, SurfaceCell { kind: SurfaceKind::SpiritVein, ttl: None });
+        }
+        // Phase 8: Wild 2.5x primordial crucible patches in dungeon rooms.
+        let r2 = &layout.rooms[2];
+        let cp = r2.random_cell(&mut rng);
+        if !matches!(layout.map.get(cp), Tile::StairsDown | Tile::StairsUp)
+            && !occupied.contains(&cp)
+            && !surfaces.0.contains_key(&cp)
+        {
+            let kind = if biome.id == "frost_peaks" || biome.id == "glacial_abyss" || floor.is_multiple_of(2) {
+                SurfaceKind::FrostVent
+            } else {
+                SurfaceKind::MagmaPool
+            };
+            surfaces.0.insert(cp, SurfaceCell { kind, ttl: None });
         }
     }
     world.insert_resource(surfaces);
@@ -270,7 +292,7 @@ pub fn trigger_five_phase_reaction(world: &mut World, origin: GridPos, reaction:
                     break;
                 }
             }
-            format!("Crushing palm shattered {shattered} load-bearing cavern pillar(s) — ceiling rubble rains down!")
+            format!("Crushing palm shattered {shattered} load-bearing cavern pillar(s), ceiling rubble rains down!")
         }
         FivePhaseReaction::RaiseMidnightJiangshi => {
             let corpses: Vec<Entity> = world
@@ -383,4 +405,5 @@ pub fn tick_surfaces_and_tribulation(world: &mut World) {
     }
 
     crate::cultivation::tick_tribulation(world);
+    crate::crucible_soul_depth::on_crucible_surface_tick(world);
 }

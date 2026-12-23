@@ -49,6 +49,10 @@ pub(crate) fn build_standard_instance(reg: &ContentRegistry, def: &ItemDef) -> O
         locked: false,
         container_sid: None,
         unappraised: false,
+        stolen_from: None,
+        counterfeit: false,
+        counterfeit_exposed: false,
+        cracked: false,
     })
 }
 
@@ -143,6 +147,9 @@ pub fn display_name(world: &World, item: Entity) -> String {
     if inst.refinement > 0 {
         name.push_str(&format!(" +{}", inst.refinement));
     }
+    if inst.cracked {
+        name.push_str(" [Cracked]");
+    }
     if inst.spirit_id.is_some() {
         name.push_str(" [Spirit]");
     } else if inst.bound_to.is_some() {
@@ -190,6 +197,9 @@ pub fn stat_percent(world: &World, item: Entity, wielder: Option<Entity>) -> u32
         if op >= 25 {
             pct += 10;
         }
+    }
+    if inst.cracked {
+        pct = (pct / 2).max(10);
     }
     pct.max(0) as u32
 }
@@ -514,6 +524,31 @@ pub fn handle_picked_up(world: &mut World, actor: Entity, item: Entity) {
     if world.get::<GridPos>(item).is_none() {
         return;
     }
+    if let Some(remains) = world.get::<crate::continuity::FallenRemainsWallet>(item).copied()
+        && world.get::<DirectPlayerControl>(actor).is_some()
+    {
+        if let Some(mut w) = world.get_mut::<Wallet>(actor) {
+            w.copper = w.copper.saturating_add(remains.0.copper);
+            w.low_stones = w.low_stones.saturating_add(remains.0.low_stones);
+            w.mid_stones = w.mid_stones.saturating_add(remains.0.mid_stones);
+            w.high_stones = w.high_stones.saturating_add(remains.0.high_stones);
+            w.immortal_jade = w.immortal_jade.saturating_add(remains.0.immortal_jade);
+        }
+        let ow_xy = world.resource::<crate::world_sim::WorldState>().player_overworld_pos();
+        if let Some(mut intel) = world.get_resource_mut::<crate::atlas_intel::AtlasIntelState>() {
+            intel.corpse_pins.retain(|p| (p.x, p.y) != ow_xy);
+        }
+        let rname = item_name(world, item);
+        if let Ok(ent) = world.get_entity_mut(item) {
+            ent.despawn();
+        }
+        let msg = format!("Recovered {rname}, all fallen coin & spirit stones restored!");
+        if let Some(mut pq) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>() {
+            pq.push_toast(msg.clone(), "gold");
+        }
+        push_log(world, msg);
+        return;
+    }
     if let Some(ck) = currency_kind_of(world, item)
         && world.get::<Wallet>(actor).is_some()
     {
@@ -648,6 +683,10 @@ pub fn handle_unequipped(world: &mut World, actor: Entity, item: Entity) {
 /// Drop everything a creature carries or wears onto its cell (used on death).
 pub fn drop_everything(world: &mut World, actor: Entity) {
     let Some(pos) = world.get::<GridPos>(actor).copied() else { return };
+    let is_player = world.get::<DirectPlayerControl>(actor).is_some();
+    let in_diyu = world
+        .get_resource::<crate::continuity::DiyuContinuityState>()
+        .is_some_and(|d| d.in_diyu_trial);
     let mut items = Vec::new();
     if let Some(mut inv) = world.get_mut::<Inventory>(actor) {
         items.append(&mut inv.items);
@@ -660,12 +699,38 @@ pub fn drop_everything(world: &mut World, actor: Entity) {
         }
     }
     for item in items {
+        if is_player && in_diyu && crate::continuity::is_spectral_diyu_item(world, item) {
+            if let Ok(ent) = world.get_entity_mut(item) {
+                ent.despawn();
+            }
+            continue;
+        }
         place_on_ground(world, item, pos);
-    if world.get::<DirectPlayerControl>(actor).is_some() {
-        world.resource_mut::<crate::world_sim::WorldState>().mark_wilderness_dirty();
+        if is_player {
+            world.resource_mut::<crate::world_sim::WorldState>().mark_wilderness_dirty();
+        }
     }
+    if is_player && in_diyu {
+        return;
     }
-    if let Some(mut wallet) = world.get_mut::<Wallet>(actor) {
+    if is_player {
+        let taken = world
+            .get_mut::<Wallet>(actor)
+            .map(|mut w| std::mem::take(&mut *w))
+            .unwrap_or_default();
+        let pname = world
+            .get::<DisplayName>(actor)
+            .map_or_else(|| "Fallen Wanderer".to_string(), |d| d.0.clone());
+        if let Some(marker) = spawn_standard_item(world, "ancestral_spirit_tablet") {
+            world.entity_mut(marker).insert((
+                DisplayName(format!("{pname}'s Fallen Remains & Coin Pouch")),
+                ProperName,
+                crate::continuity::FallenRemainsWallet(taken),
+            ));
+            place_on_ground(world, marker, pos);
+            world.resource_mut::<crate::world_sim::WorldState>().mark_wilderness_dirty();
+        }
+    } else if let Some(mut wallet) = world.get_mut::<Wallet>(actor) {
         let taken = *wallet;
         *wallet = Wallet::default();
         if !taken.is_empty() {
@@ -715,6 +780,9 @@ pub fn use_verb(world: &World, item: Entity) -> Option<String> {
     }
     if def.grafts_organ {
         return Some("graft".to_string());
+    }
+    if def.id == "tianji_jade_scroll" {
+        return Some("unroll".to_string());
     }
     let liquid = def.liquid.as_ref()?;
     let drinkable = world.resource::<ContentRegistry>().materials.get(liquid).is_some_and(|m| m.drink.is_some());
@@ -809,6 +877,7 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
         && def.talisman_technique.is_none()
         && !def.enshrines_tablet
         && !def.grafts_organ
+        && def.id != "tianji_jade_scroll"
         && world.get::<ItemInstance>(item).is_none_or(|i| i.inscribed_art.is_none() && i.furniture_def.is_none())
         && world.get::<Charges>(item).is_none_or(|c| c.0 == 0)
     {
@@ -1124,6 +1193,21 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         return;
     }
     if def.grafts_organ && crate::organs::apply_graft_organ(world, actor, item) {
+        consume(world, actor, item);
+        return;
+    }
+    if def.id == "tianji_jade_scroll" {
+        let rev = crate::tianji_scrolls::decrypt_with_jade_booklet(world);
+        push_log_seen(
+            world,
+            &[actor],
+            format!("{} unrolls the Tianji Jade Booklet, {rev} hidden roll entries decrypted!", capitalize(&who)),
+        );
+        if world.get::<DirectPlayerControl>(actor).is_some()
+            && let Some(mut pq) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>()
+        {
+            pq.push_toast(format!("Tianji Scroll decrypted {rev} entries!"), "gold");
+        }
         consume(world, actor, item);
         return;
     }

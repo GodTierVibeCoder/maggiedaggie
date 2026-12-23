@@ -1,9 +1,9 @@
-//! V2.5 Nemesis System — *Shadow of War*-style rivals for the Jianghu.
+//! V2.5 Nemesis System, *Shadow of War*-style rivals for the Jianghu.
 //!
 //! Hostile *people* who survive the player (escape talismans, being left for dead), defeat them
 //! (capture, ransom, trophies), or slay their companions are promoted onto a ranked,
 //! faction-sorted [`NemesisBoard`]. Off-screen they train, duel each other for rank, return
-//! scarred from "death", and occasionally ambush the player — more often the deeper their grudge.
+//! scarred from "death", and occasionally ambush the player, more often the deeper their grudge.
 //!
 //! Every roll uses a per-event `streams::NEMESIS` RNG derived from the world seed, an event salt
 //! and the current tick, so the gameplay RNG stream is never consumed by nemesis bookkeeping.
@@ -661,7 +661,7 @@ pub(crate) fn try_flee(world: &mut World, target: Entity, source: Option<Entity>
         push_log_seen(
             world,
             &[target],
-            "Sealing Array chains lock space — the foe's escape talisman shatters uselessly!",
+            "Sealing Array chains lock space, the foe's escape talisman shatters uselessly!",
         );
         return false;
     }
@@ -740,7 +740,7 @@ pub(crate) fn try_capture_player(world: &mut World, victim: Entity, killer: Opti
     world.resource_mut::<NemesisBoard>().last_capture_day = Some(day);
     world.resource_mut::<PendingCapture>().0 = Some(killer);
     let (kname, _) = label(world, killer);
-    push_log(world, format!("{} strikes you down — but stays the killing blow. Darkness takes you...", capitalize(&kname)));
+    push_log(world, format!("{} strikes you down, but stays the killing blow. Darkness takes you...", capitalize(&kname)));
     true
 }
 
@@ -1189,7 +1189,7 @@ fn apply_record_stats(world: &mut World, e: Entity, rec: &NemesisRecord) {
 
 fn taunt(rec: &NemesisRecord, pname: &str) -> String {
     if rec.cheated_death > 0 && rec.encounters % 2 == 1 {
-        format!("\"You left me for dead, {pname}. This {} remembers — and so do I!\"", rec.scars.last().map_or("scar", String::as_str))
+        format!("\"You left me for dead, {pname}. This {} remembers, and so do I!\"", rec.scars.last().map_or("scar", String::as_str))
     } else if let Some(t) = rec.trophies.first().and_then(|t| t.name.clone()) {
         format!("\"Still mourning your {t}, {pname}? It drinks blood well in my hands.\"")
     } else if rec.times_beat_player > 0 {
@@ -1770,7 +1770,7 @@ impl Simulation {
                         r.grudge = 0;
                         r.remember(day, "Turned", format!("Soul-branded into the service of {pname}."));
                     }
-                    format!("You sear a soul-brand into {name}'s sea of consciousness. They kneel — your follower now. (-5 karma)")
+                    format!("You sear a soul-brand into {name}'s sea of consciousness. They kneel, your follower now. (-5 karma)")
                 } else {
                     let world = self.world_mut();
                     if let Some(mut hp) = world.get_mut::<Health>(target) {
@@ -1825,6 +1825,175 @@ impl Simulation {
         self.push_replay(ReplayCommand::NemesisVerdict { target: sid, verdict });
         push_log(self.world_mut(), msg.clone());
         self.refresh_vision();
+        Ok(msg)
+    }
+
+    /// 3-State `96×96` RGBA portrait classification & bytes for a `NemesisRecord`.
+    pub fn nemesis_portrait_viewed(&self, nemesis_id: u64) -> Option<(crate::portrait::PortraitIdentityState, Vec<u8>)> {
+        let style = self.content().portrait_style.as_ref()?;
+        // If spawned on active floor, reuse the live 3-state identity renderer.
+        if let Some(er) = self.world().iter_entities().find(|er| {
+            er.get::<NemesisMark>().is_some_and(|m| m.0 == nemesis_id) && er.get::<Dead>().is_none()
+        }) && let Some((state, img)) = self.portrait_image_viewed(er.id())
+        {
+            return Some((state, img.to_rgba(&style.palette)));
+        }
+        let rec = self.world().resource::<NemesisBoard>().get(nemesis_id)?;
+        let mut portrait = match rec.portrait.clone() {
+            Some(p) => p,
+            None => {
+                let mut rng = SimRng::derive(
+                    self.seed() ^ nemesis_id.wrapping_mul(0x9E37_79B9_7F4A_7C15),
+                    streams::NEMESIS,
+                );
+                let persona = rec.persona.unwrap_or(Persona {
+                    sex: if rng.chance(70) { Sex::Male } else { Sex::Female },
+                    age: 26 + (rec.rank as u32) * 7,
+                });
+                crate::portrait::generate(self.content(), persona, &mut rng)?
+            }
+        };
+        let masked_kind = rec.creature.contains("masked")
+            || rec.creature.contains("cutthroat")
+            || rec.creature.contains("assassin");
+        let state = if !rec.knows_player && rec.encounters == 0 {
+            crate::portrait::PortraitIdentityState::UnknownSilhouette
+        } else if masked_kind && rec.revealed < 2 {
+            crate::portrait::PortraitIdentityState::MaskedFigure
+        } else {
+            crate::portrait::PortraitIdentityState::KnownFace
+        };
+        if state == crate::portrait::PortraitIdentityState::MaskedFigure {
+            let m_id = if self.content().portrait_parts.contains_key("mask_iron_demon") {
+                "mask_iron_demon"
+            } else {
+                "mask_silk_veil"
+            };
+            if let Some(pos) = portrait.parts.iter().position(|pid| {
+                self.content()
+                    .portrait_parts
+                    .get(pid)
+                    .is_some_and(|d| d.slot == crate::content::PortraitSlot::FaceMask)
+            }) {
+                portrait.parts[pos] = m_id.to_string();
+            } else {
+                portrait.parts.push(m_id.to_string());
+            }
+        }
+        let base = crate::portrait::compose(self.content(), &portrait, rec.persona, &[])?;
+        let final_img = match state {
+            crate::portrait::PortraitIdentityState::UnknownSilhouette => {
+                crate::portrait::to_unknown_silhouette(self.content(), &base)
+            }
+            _ => base,
+        };
+        Some((state, final_img.to_rgba(&style.palette)))
+    }
+
+    /// Pin a rival Nemesis's rumored whereabouts onto the World Atlas (`AtlasIntelState`).
+    pub fn pin_nemesis_on_atlas(&mut self, nemesis_id: u64) -> Result<String, String> {
+        self.pin_nemesis_on_atlas_inner(nemesis_id, true)
+    }
+
+    pub(crate) fn pin_nemesis_on_atlas_inner(&mut self, nemesis_id: u64, record: bool) -> Result<String, String> {
+        let (title, faction) = {
+            let rec = self
+                .world()
+                .resource::<NemesisBoard>()
+                .get(nemesis_id)
+                .ok_or("No rival with that id on the board.")?;
+            (rec.title(), rec.faction.clone())
+        };
+        let (ow_w, ow_h, anchor_xy) = {
+            let ws = self.world().resource::<WorldState>();
+            let site = ws.sites.iter().find(|s| s.faction == faction).or_else(|| ws.sites.first());
+            let xy = site.map_or((ws.player_overworld_pos().0, ws.player_overworld_pos().1), |s| (s.x, s.y));
+            (ws.grid.width().max(20), ws.grid.height().max(20), xy)
+        };
+        let day = current_day(self.world());
+        let subject_key = format!("nemesis_pin_{nemesis_id}");
+        let cx = anchor_xy.0.clamp(1, ow_w - 2);
+        let cy = anchor_xy.1.clamp(1, ow_h - 2);
+        {
+            let mut intel = self.world_mut().resource_mut::<crate::atlas_intel::AtlasIntelState>();
+            if let Some(existing) = intel.rumors.iter_mut().find(|r| r.subject_key == subject_key) {
+                existing.center_x = cx;
+                existing.center_y = cy;
+                existing.heard_day = day;
+                existing.pinpointed = true;
+            } else {
+                let rid = intel.next_rumor_id.max(1);
+                intel.next_rumor_id = rid + 1;
+                intel.rumors.push(crate::atlas_intel::AtlasRumor {
+                    id: rid,
+                    subject_key,
+                    kind: "nemesis".to_string(),
+                    title: format!("Rival Sighting: {title}"),
+                    source: "Nemesis Ledger".to_string(),
+                    quote: format!("{title} was tracked near [{cx},{cy}]."),
+                    heard_day: day,
+                    center_x: cx,
+                    center_y: cy,
+                    base_radius: 4,
+                    pinpointed: true,
+                });
+            }
+        }
+        if record {
+            self.push_replay(ReplayCommand::PinNemesisAtlas(nemesis_id));
+        }
+        let msg = format!("Pinned [{title}] near [{cx},{cy}] on the Continental World Atlas!");
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Hire a Shadow Pavilion assassination contract directly against a `NemesisRecord` (`85c`).
+    pub fn contract_nemesis_shadow_pavilion(&mut self, nemesis_id: u64) -> Result<String, String> {
+        self.contract_nemesis_shadow_pavilion_inner(nemesis_id, true)
+    }
+
+    pub(crate) fn contract_nemesis_shadow_pavilion_inner(&mut self, nemesis_id: u64, record: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let cost = 85u64;
+        let paid = self
+            .world_mut()
+            .get_mut::<Wallet>(player)
+            .is_some_and(|mut w| w.pay_copper_value(cost));
+        if !paid {
+            return Err("Shadow Pavilion contract on a named Nemesis costs 85c.".to_string());
+        }
+        let day = current_day(self.world());
+        let (title, killed) = {
+            let mut board = self.world_mut().resource_mut::<NemesisBoard>();
+            let Some(rec) = board.get_mut(nemesis_id) else {
+                return Err("No rival found with that id.".to_string());
+            };
+            if !rec.is_active() {
+                return Err(format!("{} is not currently active on the board.", rec.title()));
+            }
+            rec.knows_player = true;
+            rec.grudge = (rec.grudge + 35).min(100);
+            rec.revealed = rec.traits.len() as u8;
+            let slain = rec.rank <= 1;
+            if slain {
+                rec.status = NemesisStatus::Slain;
+                rec.remember(day, "Contract", "Slain in the dark by Shadow Pavilion blades.");
+            } else {
+                rec.scars.push("shadow-needle scar across the ribs".to_string());
+                rec.remember(day, "Contract", "Survived a Shadow Pavilion assassination attempt!");
+            }
+            (rec.title(), slain)
+        };
+        let msg = if killed {
+            format!("Shadow Pavilion executed [{title}] (-85c), contract fulfilled!")
+        } else {
+            format!("Shadow Pavilion ambushed and scarred [{title}] (-85c, all traits revealed, +35 grudge)!")
+        };
+        if record {
+            self.push_replay(ReplayCommand::ContractNemesisShadow(nemesis_id));
+        }
+        push_world_chronicle(self.world_mut(), day, msg.clone());
+        push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }
 }

@@ -422,7 +422,7 @@ pub fn react_social_visage(world: &mut World, actor: Entity, target: Entity) {
             push_log_seen(
                 world,
                 &[actor, target],
-                format!("{tname}'s breath hitches — their gaze lingers a touch too long on your face."),
+                format!("{tname}'s breath hitches, their gaze lingers a touch too long on your face."),
             );
         }
     }
@@ -625,7 +625,7 @@ impl Simulation {
         let msg = if success {
             format!("Pale bone reforms beneath calm qi needles; your jawline sets cleanly!{salve_note}")
         } else {
-            format!("CRACK — your qi trembles mid-carve! Jagged bone splinters heal twisted and agony floods your mind!{salve_note}")
+            format!("CRACK, your qi trembles mid-carve! Jagged bone splinters heal twisted and agony floods your mind!{salve_note}")
         };
         if record_replay {
             self.push_replay(crate::save::ReplayCommand::SculptVisage);
@@ -678,7 +678,7 @@ impl Simulation {
         let msg = if imm {
             format!("You unleash your scarred Sundering Dread across {} nearby foe(s) (-{dread_dmg} spirit shock, stunned)!", targets.len())
         } else {
-            format!("You throw back your collar and bare your grotesque visage — {} foe(s) gag and recoil in horror!", targets.len())
+            format!("You throw back your collar and bare your grotesque visage, {} foe(s) gag and recoil in horror!", targets.len())
         };
         if record_replay {
             self.push_replay(crate::save::ReplayCommand::UnmaskHorrify);
@@ -816,7 +816,7 @@ pub fn grow_persona_stat(world: &mut World, who: Entity, attr: PersonaAttr, raw_
         push_log(
             world,
             format!(
-                "★ Persona Milestone Unlocked: [{title}] ({} {new_val} — {})!",
+                "★ Persona Milestone Unlocked: [{title}] ({} {new_val}, {})!",
                 attr.label(),
                 attr.milestone_perk_desc()
             ),

@@ -184,7 +184,7 @@ impl Default for CelestialDiyuState {
 }
 
 /// Deterministic daily tick for Lower-World Faith/Incense Fiefdoms and Past-Life Memory awakening.
-pub fn step_celestial_diyu_day(world: &mut World, _next_day: u32) {
+pub fn step_celestial_diyu_day(world: &mut World, next_day: u32) {
     let fief_bonus = {
         let Some(mut cd) = world.get_resource_mut::<CelestialDiyuState>() else { return };
         if cd.faith_fiefdoms > 0 {
@@ -196,6 +196,7 @@ pub fn step_celestial_diyu_day(world: &mut World, _next_day: u32) {
         }
     };
     let _ = fief_bonus;
+    crate::heaven_court_depth::tick_faith_shrines_and_rejection_day(world, next_day);
 }
 
 impl Simulation {
@@ -237,7 +238,7 @@ impl Simulation {
                     cult.progress += 12;
                 }
                 format!(
-                    "Attuned to [{}] — Law: [{}] | Apex Beast: [{}] (+12 Dao insight)!",
+                    "Attuned to [{}], Law: [{}] | Apex Beast: [{}] (+12 Dao insight)!",
                     law.label(),
                     law.physics_rule(),
                     law.apex_beast()
@@ -308,7 +309,7 @@ impl Simulation {
                             blood_brother: None,
                         });
                     }
-                    format!("Provoked {kind_lbl} [{polity_name}] (Standing {standing}) — {leader} inscribed onto the Nemesis Hierarchy!")
+                    format!("Provoked {kind_lbl} [{polity_name}] (Standing {standing}), {leader} inscribed onto the Nemesis Hierarchy!")
                 } else {
                     self.world_mut().resource_mut::<ImmortalState>().merit += 10;
                     format!("Parleyed smoothly with {kind_lbl} [{polity_name}] led by {leader} (Standing {standing}, +10 Merit)!")
@@ -321,7 +322,7 @@ impl Simulation {
                     cd.incense_power += 15;
                     (cd.faith_fiefdoms, cd.incense_power)
                 };
-                format!("Consecrated Lower-World Incense Shrine #{fiefs} — mortals offer prayers (+15 Faith/Incense -> {incense} total)!")
+                format!("Consecrated Lower-World Incense Shrine #{fiefs}, mortals offer prayers (+15 Faith/Incense -> {incense} total)!")
             }
             CelestialDiyuAction::MaterializeAtAscensionPool => {
                 let kin_entry = self.world().resource::<ImmortalState>().ascended_kin.first().cloned();
@@ -349,7 +350,7 @@ impl Simulation {
                     cd.ascension_pool_spawns += 1;
                     cd.ascension_pool_spawns
                 };
-                format!("Golden light erupted from the Ascension Pool — [{spawn_name}] materialized physically nearby (Spawn #{total_spawns})!")
+                format!("Golden light erupted from the Ascension Pool, [{spawn_name}] materialized physically nearby (Spawn #{total_spawns})!")
             }
             CelestialDiyuAction::AttendMillennialPeachBanquet => {
                 let banquets = {
@@ -462,7 +463,7 @@ impl Simulation {
                     (cd.reincarnation_cycle, cd.awakened_memory_pct)
                 };
                 crate::cultivation::recompute_stats(self.world_mut(), player);
-                format!("Stepped into Six-Paths Reincarnation Cycle #{cycle} in the same persistent world — reborn at age 16 with Sealed Past-Life Memories ({pct}% awakened)!")
+                format!("Stepped into Six-Paths Reincarnation Cycle #{cycle} in the same persistent world, reborn at age 16 with Sealed Past-Life Memories ({pct}% awakened)!")
             }
         };
 

@@ -104,6 +104,32 @@ mod v5_10_tutorials_and_compendium;
 mod v0_5_12_studios_stacking_skills_and_balance;
 #[path = "suite/v0_5_20_phase7_char_wizard_and_world_forge.rs"]
 mod v0_5_20_phase7_char_wizard_and_world_forge;
+#[path = "suite/v0_5_30_phase1_poi_and_pursuit.rs"]
+mod v0_5_30_phase1_poi_and_pursuit;
+#[path = "suite/v0_5_30_phase2_boards_biaoju_and_atlas.rs"]
+mod v0_5_30_phase2_boards_biaoju_and_atlas;
+#[path = "suite/v0_5_30_phase2_5_atlas_intel.rs"]
+mod v0_5_30_phase2_5_atlas_intel;
+#[path = "suite/v0_5_30_phase2_6_natural_borders_and_factions.rs"]
+mod v0_5_30_phase2_6_natural_borders_and_factions;
+#[path = "suite/v0_5_30_phase3_continuity_diyu_and_companions.rs"]
+mod v0_5_30_phase3_continuity_diyu_and_companions;
+#[path = "suite/v0_5_30_phase4_crime_alarms_and_fencing.rs"]
+mod v0_5_30_phase4_crime_alarms_and_fencing;
+#[path = "suite/v0_5_30_phase5_portraits_and_profile.rs"]
+mod v0_5_30_phase5_portraits_and_profile;
+#[path = "suite/v0_5_30_phase6_jianghu_studios_and_titles.rs"]
+mod v0_5_30_phase6_jianghu_studios_and_titles;
+#[path = "suite/v0_5_30_phase7_sect_arch_war_empire_ecology.rs"]
+mod v0_5_30_phase7_sect_arch_war_empire_ecology;
+#[path = "suite/v0_5_30_phase7_5_deep_jianghu_and_gu.rs"]
+mod v0_5_30_phase7_5_deep_jianghu_and_gu;
+#[path = "suite/v0_5_30_phase8_crucibles_severing_and_ascension.rs"]
+mod v0_5_30_phase8_crucibles_severing_and_ascension;
+#[path = "suite/v0_5_30_phase9a_heaven_continents_clans_and_raids.rs"]
+mod v0_5_30_phase9a_heaven_continents_clans_and_raids;
+#[path = "suite/v0_5_30_phase9b_sprites_release_and_compendium.rs"]
+mod v0_5_30_phase9b_sprites_release_and_compendium;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

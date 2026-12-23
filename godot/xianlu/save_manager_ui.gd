@@ -13,6 +13,7 @@ var quicksave_btn: Button
 var new_locked_btn: Button
 var new_slot_btn: Button
 var import_btn: Button
+var retire_btn: Button
 var list_scroll: ScrollContainer
 var list_vbox: VBoxContainer
 var mods_dir := ""
@@ -40,7 +41,7 @@ func build(host, theme) -> PanelContainer:
 	host._bind_panel_drag(hdr, panel, "save_mgr")
 	vbox.add_child(hdr)
 	title_lbl = theme.make_label(20)
-	title_lbl.text = theme.with_drag_grip("Save Manager — Cross-Version Saves & Protected Copies")
+	title_lbl.text = theme.with_drag_grip("Save Manager, Cross-Version Saves & Protected Copies")
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title_lbl)
 
@@ -55,6 +56,11 @@ func build(host, theme) -> PanelContainer:
 	label_edit = LineEdit.new()
 	label_edit.placeholder_text = "Optional slot label (e.g. Before Foundation Tribulation)"
 	label_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_edit.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_ESCAPE:
+			close_modal()
+			label_edit.accept_event()
+	)
 	label_row.add_child(label_edit)
 
 	var actions_flow := HFlowContainer.new()
@@ -110,6 +116,17 @@ func build(host, theme) -> PanelContainer:
 	)
 	actions_flow.add_child(import_btn)
 
+	retire_btn = theme.make_button("Retire Cultivator (New Char)", 13, false)
+	retire_btn.focus_mode = Control.FOCUS_NONE
+	retire_btn.pressed.connect(func() -> void:
+		if not is_playing:
+			return
+		close_modal()
+		if _host._callbacks.has("open_retire_wizard"):
+			_host._callbacks.open_retire_wizard.call()
+	)
+	actions_flow.add_child(retire_btn)
+
 	status_lbl = theme.make_label(12)
 	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_lbl.text = "Protected [LOCKED] copies are never overwritten by Quicksave (F2) or Region-Travel Autosave."
@@ -139,6 +156,8 @@ func open_modal(p_mods_dir: String, p_is_playing: bool) -> void:
 		return
 	mods_dir = p_mods_dir
 	is_playing = p_is_playing
+	if status_lbl != null:
+		status_lbl.text = "Protected [LOCKED] copies are never overwritten by Quicksave (F2) or Region-Travel Autosave."
 	panel.visible = true
 	panel.move_to_front()
 	_host.apply_layout(_host.get_viewport_rect().size)
@@ -178,6 +197,9 @@ func refresh() -> void:
 	quicksave_btn.visible = can_save_live
 	new_locked_btn.visible = can_save_live
 	new_slot_btn.visible = can_save_live
+	if retire_btn != null:
+		retire_btn.visible = can_save_live
+		theme.restyle_button(retire_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
 	theme.restyle_button(quicksave_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
 	theme.restyle_button(new_locked_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 13)
 	theme.restyle_button(new_slot_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
@@ -262,6 +284,23 @@ func refresh() -> void:
 		)
 		theme.restyle_button(load_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 12)
 		brow.add_child(load_btn)
+
+		if not is_playing:
+			var ret_slot_btn: Button = theme.make_button("Retire Into World", 12, false)
+			ret_slot_btn.focus_mode = Control.FOCUS_NONE
+			ret_slot_btn.tooltip_text = "Load this save and retire its protagonist into the living world to start a new character."
+			ret_slot_btn.pressed.connect(func() -> void:
+				if _host._callbacks.has("load_save_slot"):
+					var lres: Dictionary = _host._callbacks.load_save_slot.call(sid)
+					if bool(lres.get("ok", false)):
+						close_modal()
+						if _host._callbacks.has("open_retire_wizard"):
+							_host._callbacks.open_retire_wizard.call()
+					else:
+						status_lbl.text = str(lres.get("message", "Load failed."))
+			)
+			theme.restyle_button(ret_slot_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
+			brow.add_child(ret_slot_btn)
 
 		if is_playing and kind != "autosave" and not is_locked:
 			var cur_lbl := str(sdict.get("label", sid))

@@ -257,7 +257,7 @@ pub fn evaluate_feng_shui_with_cells(world: &World, origin: GridPos) -> (FengShu
             score += 20;
             notes.push("Open-air Spirit Vein (+20)".to_string());
         } else {
-            notes.push("Unenclosed ground — build walls & doors to gather chamber qi".to_string());
+            notes.push("Unenclosed ground, build walls & doors to gather chamber qi".to_string());
         }
     } else {
         score += 15;
@@ -287,7 +287,7 @@ pub fn evaluate_feng_shui_with_cells(world: &World, origin: GridPos) -> (FengShu
         // Doorway Feng Shui aspect.
         if doors.is_empty() {
             score -= 10;
-            notes.push("No Door — stagnant tomb qi (-10)".to_string());
+            notes.push("No Door, stagnant tomb qi (-10)".to_string());
         } else if doors.len() >= 4 {
             score -= 20;
             notes.push("Too many doors scatter chamber qi (-20)".to_string());
@@ -368,7 +368,7 @@ pub fn evaluate_feng_shui_with_cells(world: &World, origin: GridPos) -> (FengShu
         if has_furnace && dom_elem == Element::Metal {
             score -= 20;
             molten_slag_clash = true;
-            notes.push("CLASH: Fire melts Metal walls — scorching slag qi (-20)".to_string());
+            notes.push("CLASH: Fire melts Metal walls, scorching slag qi (-20)".to_string());
         }
         if has_furnace && has_well {
             for (fp, fk) in &interior_kinds {
@@ -660,7 +660,7 @@ pub fn tick_dongfu(world: &mut World) {
                     (BlocksMovement, HostileAi, Intent::default(), AutoTravel::default(), Viewshed::default()),
                 ))
                 .id();
-            push_log_seen(world, &[ghost, player], "Foul Baleful Feng Shui gathers dark mist — a Yin corpse-haunt rises in the corner!");
+            push_log_seen(world, &[ghost, player], "Foul Baleful Feng Shui gathers dark mist, a Yin corpse-haunt rises in the corner!");
         }
         }
     }
@@ -1209,6 +1209,183 @@ impl crate::sim::Simulation {
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }
+
+    /// Phase 7 (`E1`): Preview validity, cost, and Feng Shui delta for placing a brush at `pos`.
+    pub fn preview_architect_brush(
+        &mut self,
+        category: &str,
+        arg: &str,
+        pos: GridPos,
+    ) -> ArchitectPreview {
+        let cur_report = evaluate_feng_shui(self.world(), pos);
+        let cur_grade = cur_report.grade.label().to_string();
+        let cur_role = cur_report.room_role.label().to_string();
+        let cur_score = cur_report.score;
+
+        let Some(player) = self.player() else {
+            return ArchitectPreview {
+                valid: false,
+                reason: "No active protagonist.".into(),
+                cost_label: "--".into(),
+                cur_grade,
+                cur_role,
+                cur_score,
+                delta_score: 0,
+                delta_note: String::new(),
+            };
+        };
+        if self.in_overworld_map() {
+            return ArchitectPreview {
+                valid: false,
+                reason: "Enter a local parcel first.".into(),
+                cost_label: "--".into(),
+                cur_grade,
+                cur_role,
+                cur_score,
+                delta_score: 0,
+                delta_note: String::new(),
+            };
+        }
+        let ppos = self.player_pos().unwrap_or(pos);
+        let in_reach = ppos.chebyshev(pos) <= 2;
+        let tile = self.tile_map().get(pos);
+
+        let (valid, reason, cost_label, delta_score, delta_note) = match category {
+            "floor" => {
+                let (target, mat, cnt) = match arg {
+                    "wood" => (Tile::WoodFloor, "timber_plank", 1u32),
+                    "paved" => (Tile::PavedRoad, "cut_stone_block", 1u32),
+                    "jade" => (Tile::JadeFloor, "polished_jade_slab", 1u32),
+                    "bridge" => (Tile::Bridge, "timber_plank", 2u32),
+                    _ => (Tile::WoodFloor, "timber_plank", 1u32),
+                };
+                let have = crate::crafts::count_inventory_item(self.world(), player, mat);
+                let ok_tile = if target == Tile::Bridge {
+                    tile.is_water()
+                } else {
+                    tile.is_walkable() && !tile.is_water() && tile != target
+                };
+                let d = match target {
+                    Tile::JadeFloor => 6,
+                    Tile::WoodFloor => 2,
+                    Tile::PavedRoad => 1,
+                    _ => 0,
+                };
+                let v = in_reach && ok_tile && have >= cnt;
+                let r = if !in_reach {
+                    "Too far (move within 2 tiles)."
+                } else if !ok_tile {
+                    "Terrain incompatible or already paved."
+                } else if have < cnt {
+                    "Missing floor materials."
+                } else {
+                    "Ready to lay floor."
+                };
+                (v, r.to_string(), format!("{cnt}x {mat} (have {have})"), d, if d > 0 { format!("Spirit floor harmony +{d}") } else { "Walkway link".into() })
+            }
+            "wall" => {
+                if arg == "dig" {
+                    let v = in_reach && tile == Tile::Wall;
+                    (v, if v { "Dig wall open." } else { "Target must be an adjacent Wall." }.into(), "Free".into(), -2, "Opens enclosure".into())
+                } else {
+                    let is_win = arg == "window";
+                    let planks = crate::crafts::count_inventory_item(self.world(), player, "timber_plank");
+                    let stones = crate::crafts::count_inventory_item(self.world(), player, "cut_stone_block");
+                    let have = if is_win { planks } else { planks + stones };
+                    let ok_tile = tile.is_walkable() && !tile.is_water() && pos != ppos;
+                    let v = in_reach && ok_tile && have >= 1;
+                    let d = if is_win { 4 } else { 3 };
+                    (
+                        v,
+                        if !in_reach { "Too far (within 2 tiles)." } else if !ok_tile { "Requires dry empty tile." } else if have < 1 { "Need Timber Plank or Cut Stone." } else { "Ready to enclose." }.into(),
+                        if is_win { format!("1x timber_plank (have {planks})") } else { format!("1x stone/plank (have {have})") },
+                        d,
+                        if is_win { "Ventilation & light +4" } else { "Seals chamber +3" }.into(),
+                    )
+                }
+            }
+            "station" => {
+                let idx = arg.parse::<usize>().unwrap_or(0);
+                let bk = BuildKind::ALL.get(idx).copied().unwrap_or(BuildKind::MeditationDais);
+                let cost = bk.cost_copper();
+                let cop = self.world().get::<Wallet>(player).map_or(0, |w| w.copper);
+                let v = in_reach && tile.is_walkable() && !tile.is_water() && cop >= cost;
+                let d = match bk {
+                    BuildKind::MeditationDais | BuildKind::SpiritWell => 8,
+                    BuildKind::PillFurnace | BuildKind::ForgeAnvil => 5,
+                    _ => 3,
+                };
+                (
+                    v,
+                    if !in_reach { "Move within 2 tiles." } else if cop < cost { "Insufficient copper." } else { "Ready to construct." }.into(),
+                    format!("{cost}c (have {cop}c)"),
+                    d,
+                    format!("{} Qi resonance +{d}", bk.element().label()),
+                )
+            }
+            "kit" => {
+                let sid = arg.parse::<u64>().unwrap_or(0);
+                let v = in_reach && sid > 0 && tile.is_walkable() && !tile.is_water();
+                (v, if v { "Place carried kit." } else { "Select kit & dry tile within 2 tiles." }.into(), "1x Kit".into(), 6, "Improves Room Role & Grade".into())
+            }
+            _ => (false, "Select a brush tool.".into(), "--".into(), 0, String::new()),
+        };
+
+        ArchitectPreview {
+            valid,
+            reason,
+            cost_label,
+            cur_grade,
+            cur_role,
+            cur_score,
+            delta_score,
+            delta_note,
+        }
+    }
+
+    /// Phase 7 (`E1`): Unified brush paint entry point for the dockable Architect Palette.
+    pub fn apply_architect_brush(&mut self, category: &str, arg: &str, pos: GridPos) -> Result<String, String> {
+        match category {
+            "floor" => {
+                let tile = match arg {
+                    "wood" => Tile::WoodFloor,
+                    "paved" => Tile::PavedRoad,
+                    "jade" => Tile::JadeFloor,
+                    "bridge" => Tile::Bridge,
+                    _ => return Err(format!("Unknown floor brush: {arg}")),
+                };
+                self.lay_architect_floor(pos, tile)
+            }
+            "wall" => match arg {
+                "dig" => self.dig_wall(pos),
+                "window" => self.build_architect_wall(pos, true),
+                _ => self.build_architect_wall(pos, false),
+            },
+            "station" => {
+                let idx = arg.parse::<usize>().unwrap_or(0);
+                let bk = BuildKind::ALL.get(idx).copied().ok_or("Invalid station brush.")?;
+                self.construct_dongfu(pos, bk)
+            }
+            "kit" => {
+                let sid = arg.parse::<u64>().map_err(|_| "Invalid kit ID.".to_string())?;
+                self.place_furniture_kit_inner(sid, pos, true)
+            }
+            _ => Err(format!("Unknown architect category: {category}")),
+        }
+    }
+}
+
+/// Live Architect hover preview returned to the dockable brush palette.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchitectPreview {
+    pub valid: bool,
+    pub reason: String,
+    pub cost_label: String,
+    pub cur_grade: String,
+    pub cur_role: String,
+    pub cur_score: i32,
+    pub delta_score: i32,
+    pub delta_note: String,
 }
 
 /// Apply chronic Feng Shui room-aura consequences on `actor` (Baleful clash exposure vs Auspicious nurture).

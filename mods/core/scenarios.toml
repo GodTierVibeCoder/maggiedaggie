@@ -402,7 +402,7 @@ id = "gaibang_street_urchin"
 name = "Nine-Knot Beggar Urchin"
 difficulty = "Challenging"
 difficulty_order = 2
-description = "Start in market alleys with a bamboo pole, warm bun, and gourd of cheap wine among the Nine-Knot Beggars' Sect — eavesdrop on rumors and rise through 1-9 knots."
+description = "Start in market alleys with a bamboo pole, warm bun, and gourd of cheap wine among the Nine-Knot Beggars' Sect, eavesdrop on rumors and rise through 1-9 knots."
 species = "human"
 locked_species = false
 destiny_points = 6
@@ -410,3 +410,19 @@ start_site_biome = "market_town"
 items = ["bamboo_fishing_rod", "meat_bun", "aged_spirit_wine"]
 copper = 15
 reputation = { beggars_sect = 30 }
+
+[[scenario]]
+id = "biaoju_escort_guard"
+name = "Biaoju Armed Escort Guard"
+difficulty = "Normal"
+difficulty_order = 2
+description = "Accredited Iron-Tally caravan guard of the Green Bamboo Escort Bureau: notched saber, whetstone, starter escort pay, and Guild standing."
+species = "human"
+locked_species = false
+destiny_points = 5
+start_site_biome = "market_town"
+equipment = ["notched_dao", "padded_robe"]
+items = ["minor_healing_pill", "whetstone"]
+copper = 45
+spirit_stones = 1
+reputation = { emerald_market = 20 }

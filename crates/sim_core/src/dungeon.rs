@@ -274,6 +274,24 @@ impl Simulation {
             crate::furniture::populate_floor_architecture(self, layout, floor, prov, fac.as_deref());
         }
         crate::surfaces::seed_floor_surfaces(self.world_mut(), biome, layout, seed, floor);
+        if biome.kind != crate::content::BiomeKind::Settlement
+            && floor >= 2
+            && layout.rooms.len() >= 4
+            && self.content().furniture.contains_key("nine_earth_gravity_stele")
+        {
+            let g_room = &layout.rooms[layout.rooms.len() / 2];
+            if let Some(spot) = self.find_free_cell_in(g_room, &mut rng) {
+                let _ = crate::furniture::spawn_furniture(
+                    self.world_mut(),
+                    "nine_earth_gravity_stele",
+                    Some("basalt"),
+                    spot,
+                    None,
+                    false,
+                    None,
+                );
+            }
+        }
         if biome.kind == crate::content::BiomeKind::Realm {
             let prov = {
                 let ws = self.world().resource::<crate::world_sim::WorldState>();
@@ -567,6 +585,7 @@ impl Simulation {
             (false, false) => format!("You climb back up to floor {} of {total}.", target + 1),
         };
         push_log(world, text);
+        crate::poi_directory::reset_floor_directory(world);
         if target > 0 {
             self.maybe_trigger_auction_robbery();
         }
@@ -626,5 +645,6 @@ impl Simulation {
             vision.explored = explored;
             vision.visible = TileSet::for_map(&map);
         }
+        crate::poi_directory::reset_floor_directory(self.world_mut());
     }
 }

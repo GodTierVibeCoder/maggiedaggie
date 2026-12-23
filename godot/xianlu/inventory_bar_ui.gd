@@ -48,7 +48,6 @@ func _build_ui() -> void:
 	panel = ui_theme.make_panel(8, true)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
-	panel.z_index = 26
 	add_child(panel)
 
 	var root := VBoxContainer.new()
@@ -256,16 +255,22 @@ func _do_action(act: String, sid: int, arg: String) -> void:
 	refresh()
 
 
+var _last_raw_key := ""
+
+
 func refresh() -> void:
 	if sim == null or !visible:
 		return
+	var bg_col: Color = ui_theme.role("ui_background")
 	var raw: String = sim.inventory_studio_json(active_tab, active_sort)
+	var key := "%s|%d|%s" % [raw, int(ui_theme.font_scale_idx), str(bg_col)]
+	if key == _last_raw_key:
+		return
 	var parsed = JSON.parse_string(raw)
 	if !(parsed is Dictionary) or !parsed.get("ok", false):
 		return
+	_last_raw_key = key
 	_last_json_data = parsed
-
-	var bg_col: Color = ui_theme.role("ui_background")
 	var hi_col: Color = ui_theme.role("ui_highlight")
 	ui_theme.set_panel_bg(panel, Color(bg_col.r, bg_col.g, bg_col.b, 0.96), hi_col)
 	if title_lbl != null:
@@ -298,13 +303,13 @@ func refresh() -> void:
 		var nm := str(entry.get("name", ""))
 		var cnt := int(entry.get("count", 0))
 		if nm.is_empty():
-			_q_buttons[i].text = "Q%d: —" % (i + 1)
+			_q_buttons[i].text = "Q%d:, " % (i + 1)
 			_q_buttons[i].tooltip_text = "Pin an item here for Alt+%d quick-use" % (i + 1)
 			if i < _q_clear_buttons.size():
 				_q_clear_buttons[i].visible = false
 		else:
 			_q_buttons[i].text = "Q%d: %s ×%d" % [i + 1, nm.left(7), cnt]
-			_q_buttons[i].tooltip_text = "%s (×%d) — Click / Alt+%d: Use · Right-Click / ✕: Remove" % [nm, cnt, i + 1]
+			_q_buttons[i].tooltip_text = "%s (×%d), Click / Alt+%d: Use · Right-Click / ✕: Remove" % [nm, cnt, i + 1]
 			if i < _q_clear_buttons.size():
 				_q_clear_buttons[i].visible = true
 
@@ -377,6 +382,9 @@ func _add_item_row(it: Dictionary) -> void:
 	var cnt := int(it.get("count", 1))
 	var locked := bool(it.get("locked", false))
 	var unapp := bool(it.get("unappraised", false))
+	var stolen := bool(it.get("stolen", false))
+	var is_fake := bool(it.get("counterfeit", false))
+	var is_fake_exp := bool(it.get("counterfeit_exposed", false))
 	var cname := str(it.get("container_name", ""))
 	var wt := float(it.get("total_weight", 0.0))
 	var pin := int(it.get("pinned_slot", -1))
@@ -384,6 +392,12 @@ func _add_item_row(it: Dictionary) -> void:
 	var prefixes := ""
 	if locked:
 		prefixes += "🔒"
+	if stolen:
+		prefixes += "[STOLEN]"
+	if is_fake_exp:
+		prefixes += "[FAKE]"
+	elif is_fake:
+		prefixes += "[FORGED]"
 	if unapp:
 		prefixes += "?"
 	if pin >= 0:
@@ -448,6 +462,11 @@ func _add_item_row(it: Dictionary) -> void:
 			var abtn: Button = ui_theme.make_button("Appraise", 9, true)
 			abtn.pressed.connect(func() -> void: _do_action("appraise", sid, ""))
 			acts.add_child(abtn)
+
+		if bool(_last_json_data.get("has_rubbing", false)) and str(it.get("def_id", "")) != "stone_stele_rubbing" and not is_fake:
+			var fbtn: Button = ui_theme.make_button("Forge Fake", 9, false)
+			fbtn.pressed.connect(func() -> void: _do_action("forge_counterfeit", sid, ""))
+			acts.add_child(fbtn)
 
 		var mbtn: Button = ui_theme.make_button("More ▸", 9, false)
 		mbtn.pressed.connect(func() -> void: _do_action("open_item_menu", sid, ""))

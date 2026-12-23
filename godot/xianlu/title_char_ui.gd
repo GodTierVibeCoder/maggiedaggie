@@ -1,7 +1,7 @@
 extends Control
 ## Title Screen and Character Creation UI.
 
-const XIANLU_VERSION := "v0.5.20"
+const XIANLU_VERSION := "v0.5.30"
 const CharWizardUiScript = preload("res://char_wizard_ui.gd")
 
 var sim: XianluSim:
@@ -34,6 +34,7 @@ var title_btn_saves: Button
 var title_btn_new: Button
 var title_btn_sect: Button
 var title_btn_tutorials: Button
+var title_btn_dev_arena: Button
 var title_btn_controls: Button
 var title_btn_settings: Button
 var title_btn_mods: Button
@@ -144,23 +145,31 @@ func _build_title_screen() -> void:
 	)
 	tvbox.add_child(title_btn_saves)
 
-	title_btn_new = _theme.make_button("New Journey  —  Character Creation", 16, true)
+	title_btn_new = _theme.make_button("New Journey ,  Character Creation", 16, true)
 	title_btn_new.pressed.connect(func() -> void: _callbacks.open_char_create.call(false))
 	tvbox.add_child(title_btn_new)
 
-	title_btn_sect = _theme.make_button("Found a Sect  —  Colony Focus Mode", 16, false)
+	title_btn_sect = _theme.make_button("Found a Sect ,  Colony Focus Mode", 16, false)
 	title_btn_sect.pressed.connect(func() -> void: _callbacks.open_char_create.call(true))
 	tvbox.add_child(title_btn_sect)
 
-	title_btn_tutorials = _theme.make_button("Tutorials  —  12-Chapter Academy", 16, true)
+	title_btn_tutorials = _theme.make_button("Tutorials ,  12-Chapter Academy", 16, true)
 	title_btn_tutorials.pressed.connect(func() -> void: open_tutorial_academy(selected_tutorial_chapter))
 	tvbox.add_child(title_btn_tutorials)
+
+	title_btn_dev_arena = _theme.make_button("Dev Playtest Arena (F12)", 15, false)
+	title_btn_dev_arena.visible = false
+	title_btn_dev_arena.pressed.connect(func() -> void:
+		if _callbacks.has("open_dev_arena"):
+			_callbacks.open_dev_arena.call()
+	)
+	tvbox.add_child(title_btn_dev_arena)
 
 	title_btn_controls = _theme.make_button("Dao Compendium & Controls (?)", 15, false)
 	title_btn_controls.pressed.connect(func() -> void: _callbacks.open_title_modal.call("controls"))
 	tvbox.add_child(title_btn_controls)
 
-	title_btn_settings = _theme.make_button("Settings  —  UI Scale, Touch & Mods", 15, false)
+	title_btn_settings = _theme.make_button("Settings ,  UI Scale, Touch & Mods", 15, false)
 	title_btn_settings.pressed.connect(func() -> void: _callbacks.open_settings.call())
 	tvbox.add_child(title_btn_settings)
 
@@ -244,7 +253,7 @@ func show_title() -> Dictionary:
 	var save_cnt := int(info.get("save_count", 0))
 	_latest_save_slot_id = str(info.get("latest_slot_id", "quicksave"))
 	title_btn_continue.disabled = not has_save
-	title_save_lbl.text = str(info.get("quicksave_summary", "")) if has_save else "(No saves found yet — start a New Journey or Import Save)"
+	title_save_lbl.text = str(info.get("quicksave_summary", "")) if has_save else "(No saves found yet, start a New Journey or Import Save)"
 	if title_btn_saves != null:
 		title_btn_saves.text = "Load & Manage Saves (%d)" % save_cnt if save_cnt > 0 else "Load & Manage Saves (Import)"
 	var m_cnt := int(info.get("mod_count", 0))
@@ -259,10 +268,23 @@ func open_char_create(sect_mode: bool, default_permadeath: bool) -> void:
 	if tutorial_panel != null:
 		tutorial_panel.visible = false
 	if char_wizard != null:
+		char_wizard.same_world_mode = false
+		char_wizard.same_world_retire = false
 		char_wizard.sim = sim
 		char_wizard.mods_dir = mods_dir
 		char_wizard.char_world_seed = char_world_seed
 		char_wizard.open_wizard(sect_mode, default_permadeath, 0)
+
+
+func open_same_world_char_create(retire_living: bool, skip_years: int = 0) -> void:
+	title_backdrop.visible = false
+	if tutorial_panel != null:
+		tutorial_panel.visible = false
+	if char_wizard != null:
+		char_wizard.sim = sim
+		char_wizard.mods_dir = mods_dir
+		char_wizard.char_world_seed = char_world_seed
+		char_wizard.open_same_world(retire_living, skip_years)
 
 
 func hide_all() -> void:
@@ -347,6 +369,7 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 		[title_btn_new, true],
 		[title_btn_sect, false],
 		[title_btn_tutorials, true],
+		[title_btn_dev_arena, false],
 		[title_btn_controls, true],
 		[title_btn_settings, false],
 		[title_btn_mods, false],
@@ -400,7 +423,7 @@ func _build_tutorial_screen() -> void:
 	tut_heading_lbl = _theme.make_label(22)
 	tut_heading_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tut_heading_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tut_heading_lbl.text = "Xianlu Tutorial Academy — 12 Hands-On Chapters (Zero-Reward Sandbox)"
+	tut_heading_lbl.text = "Xianlu Tutorial Academy, 12 Hands-On Chapters (Zero-Reward Sandbox)"
 	outer.add_child(tut_heading_lbl)
 
 	var tier_row := HBoxContainer.new()
@@ -517,7 +540,17 @@ func _build_tutorial_screen() -> void:
 	tut_comp_btn = _theme.make_button("Search Dao Compendium (?)", 14, false)
 	tut_comp_btn.pressed.connect(func() -> void:
 		if _callbacks.has("open_compendium"):
-			_callbacks.open_compendium.call(selected_tutorial_chapter)
+			var ch_cat := selected_tutorial_chapter
+			if ch_cat >= 7:
+				match ch_cat:
+					7: ch_cat = 3
+					8: ch_cat = 4
+					9: ch_cat = 5
+					10: ch_cat = 1
+					11: ch_cat = 2
+					12: ch_cat = 6
+					_: ch_cat = 0
+			_callbacks.open_compendium.call(ch_cat)
 		else:
 			_callbacks.open_title_modal.call("controls")
 	)
@@ -618,3 +651,8 @@ func _start_selected_tutorial() -> void:
 		tut_chap_diff_lbl.text = "Startup error: %s" % err
 		return
 	_callbacks.enter_playing.call()
+
+
+func set_dev_sandbox_enabled(on: bool) -> void:
+	if title_btn_dev_arena != null:
+		title_btn_dev_arena.visible = on

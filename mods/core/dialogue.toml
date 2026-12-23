@@ -1,5 +1,5 @@
 # What people say when you talk to them (`[[dialogue]]`).
-# `mood`: how the speaker feels about you — warm (opinion >= 20), neutral, cold (<= -20, or
+# `mood`: how the speaker feels about you, warm (opinion >= 20), neutral, cold (<= -20, or
 # hostile). `speakers` limits lines to creature ids (empty = anyone with a persona).
 # Placeholders: {player} your name, {name} the speaker, {village}, {realm}.
 
@@ -153,7 +153,7 @@ topic = "train"
 lines = [
   "Breathe through the dantian, let the meridians carry the strike without forcing it.",
   "Focus your mind, {player}. Qi follows intent like water follows a ditch.",
-  "Again — slower this time, until the stance remembers itself.",
+  "Again, slower this time, until the stance remembers itself.",
 ]
 
 [[dialogue]]
@@ -210,7 +210,7 @@ lines = [
 id = "confess_yes_anyone"
 topic = "confess_yes"
 lines = [
-  "My heart beat ahead of my tongue — yes, {player}, I feel the same.",
+  "My heart beat ahead of my tongue, yes, {player}, I feel the same.",
   "Then let both of us walk the road ahead together.",
 ]
 
@@ -249,7 +249,7 @@ lines = [
   "Don't smile at anyone else in {village} like that, {player}. Only my gaze belongs beside yours.",
   "Where are you running? Even down in {realm}, my footsteps stay three paces behind your shadow.",
   "If a rival reaches for your sleeve again, I'll sever the hand before you have to frown.",
-  "Everything of mine is yours — so why won't all of you belong to me alone?",
+  "Everything of mine is yours, so why won't all of you belong to me alone?",
 ]
 
 [[dialogue]]
@@ -258,7 +258,7 @@ topic = "oath_blood"
 lines = [
   "Let a drop of blood seal our Heart-Demon Oath. May sky-thunder split whichever tongue bends first.",
   "Heaven hears every word spoken cleanly. Beware what your own hand pledges, {player}.",
-  "Word for word, clause for clause — the Dao answers the letter of the vow.",
+  "Word for word, clause for clause, the Dao answers the letter of the vow.",
 ]
 
 [[dialogue]]
@@ -267,5 +267,5 @@ topic = "impart_dao"
 lines = [
   "Steady your dantian, disciple. Listen to where my qi turns before the meridian narrows.",
   "Today I pass this verse cleanly; tomorrow your own sword must carry it further than mine.",
-  "Do not waste this breath of Dao illumination — strike through your bottleneck now!",
+  "Do not waste this breath of Dao illumination, strike through your bottleneck now!",
 ]

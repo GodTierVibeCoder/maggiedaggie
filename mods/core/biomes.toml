@@ -670,3 +670,45 @@ height = 26
 max_rooms = 5
 room_min_size = 4
 room_max_size = 7
+
+[[biome]]
+id = "yellow_springs_diyu"
+name = "Ten-Hall Diyu & Yellow Springs"
+description = "Chilled banks of the Yellow Springs leading across Naihe Bridge, past the Karmic Sin-Mirror, into Yama's Judgment Hall."
+palette = [
+  "#07090d", "#0e121a", "#171d26", "#212a36", "#2d3847", "#3a4759", "#4b5a6e", "#61728a",
+  "#1c191f", "#2b262e", "#3c3540", "#4f4654", "#635869", "#786c80", "#918599", "#b0a4b8",
+  "#123338", "#1a4a52", "#23636e", "#2e7f8c", "#42a1ad", "#65c2cc", "#96e3e8", "#d8fafc",
+  "#47121c", "#6e1c2b", "#96293d", "#c23b52", "#db7a3d", "#e8be59", "#76f2d8", "#f0f7fa",
+]
+spawn_weight = 0
+creatures_per_room = [1, 1]
+items_per_room = [0, 0]
+place_name_pool = "ruin_zone"
+floors = 1
+spawns = [
+  { creature = "diyu_yin_wraith", weight = 4 },
+]
+loot = []
+
+[biome.roles]
+floor = 2
+floor_alt = 3
+wall = 25
+floor_remembered = 1
+wall_remembered = 4
+stairs_down = 29
+ui_background = 0
+ui_panel = 1
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 30
+ui_danger = 27
+
+[biome.map]
+# yellow_springs_diyu -> 52x24 (3 sequential gauntlet chambers)
+width = 52
+height = 24
+max_rooms = 3
+room_min_size = 5
+room_max_size = 8

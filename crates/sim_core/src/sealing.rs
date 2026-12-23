@@ -232,7 +232,7 @@ pub fn tick_sealing_arrays(world: &mut World) {
                 push_log_seen(
                     world,
                     &[arr_e],
-                    "A Sealing Array runs dry of spirit stones and shatters — captives break free in fury!",
+                    "A Sealing Array runs dry of spirit stones and shatters, captives break free in fury!",
                 );
                 if world.get_entity(arr_e).is_ok() {
                     world.despawn(arr_e);
@@ -355,7 +355,7 @@ impl crate::sim::Simulation {
                     false
                 };
                 if on {
-                    "You invert the inner runes — captive qi now bleeds into nearby furnaces and meditation (-Karma).".to_string()
+                    "You invert the inner runes, captive qi now bleeds into nearby furnaces and meditation (-Karma).".to_string()
                 } else {
                     "You halt captive qi siphoning; the Sealing Array holds passively.".to_string()
                 }
@@ -447,7 +447,7 @@ impl crate::sim::Simulation {
                 } else {
                     crate::cultivation::add_heart_demon(self.world_mut(), player, 5, -10);
                     self.world_mut().entity_mut(prisoner).remove::<NeutralAi>().insert(HostileAi);
-                    format!("Nine spirit chains shatter — demonic old monster {pname} bursts free in crimson laughter!")
+                    format!("Nine spirit chains shatter, demonic old monster {pname} bursts free in crimson laughter!")
                 }
             }
         };

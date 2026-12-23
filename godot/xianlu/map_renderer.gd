@@ -11,6 +11,7 @@ var show_health_bars := true
 var show_tile_grid := false
 var show_combat_flash := true
 var npc_role_label_mode := 1  # 0=Hover/Look only, 1=Nearby (<=7 tiles)+Alt, 2=Always
+var hide_overhead_professions := false
 var hovered_tile := Vector2i(-999, -999)
 var zoom_idx := 2
 var _role_badge_cache := {}
@@ -40,7 +41,10 @@ var cursor_dict := {}
 var targeting_dict := {}
 var tutorial_target := {}
 var pending_tap_tile := {}
+var architect_preview_tile := Vector2i(-1, -1)
+var architect_preview_valid := false
 var long_press_preview := {}
+var pursuit_path := PackedVector2Array()
 
 var camera_pan_offset := Vector2.ZERO
 var _player_world_pos := Vector2.ZERO
@@ -108,9 +112,11 @@ func _process(delta: float) -> void:
 		for v in combat_vfx:
 			if now - int(v.start_ms) <= 320:
 				kept.append(v)
+		var had_vfx := not combat_vfx.is_empty()
 		combat_vfx = kept
 		overlay_layer.queue_redraw()
-		sprites_layer.queue_redraw()
+		if had_vfx:
+			sprites_layer.queue_redraw()
 		return
 	_idle_accum += delta
 	if bool(tutorial_target.get("active", false)) or bool(pending_tap_tile.get("active", false)) or bool(long_press_preview.get("active", false)) or bool(targeting_dict.get("active", false)):
@@ -267,6 +273,7 @@ func update_world_data() -> void:
 func update_cursor_and_redraw(sim_changed: bool) -> void:
 	cursor_dict = sim.cursor()
 	targeting_dict = sim.targeting_overlay()
+	pursuit_path = sim.pursuit_path_points() if sim != null and sim.has_method("pursuit_path_points") else PackedVector2Array()
 	if sim_changed:
 		terrain_layer.queue_redraw()
 		sprites_layer.queue_redraw()
@@ -446,13 +453,14 @@ func _draw_sprites(canvas: CanvasItem) -> void:
 		if tex == null:
 			continue
 		var eid := int(e.get("id", i))
+		var fp := maxi(1, int(e.get("footprint", 1)))
 		var p_ord := 0 if dead else (2 if bool(e.is_creature) else 1)
 		var bob := 0.0
 		if not dead and bool(e.is_creature):
 			bob = round(sin(now_s + float(eid % 19)) * 0.9)
 		draw_list.append({
-			"y": ey, "pass": p_ord, "id": eid, "x": ex, "tex": tex,
-			"mod": Color.WHITE, "bob": bob,
+			"y": ey + fp - 1, "pass": p_ord, "id": eid, "x": ex, "tex": tex,
+			"mod": Color.WHITE, "bob": bob, "fp": fp,
 		})
 
 	draw_list.sort_custom(func(a: Dictionary, b_it: Dictionary) -> bool:
@@ -465,9 +473,12 @@ func _draw_sprites(canvas: CanvasItem) -> void:
 
 	for item in draw_list:
 		var tex: Texture2D = item.tex
-		var dw := float(TILE) * (float(tex.get_width()) / 48.0)
-		var dh := float(TILE) * (float(tex.get_height()) / 48.0)
-		var px := (float(item.x) + 0.5) * float(TILE) - dw * 0.5
+		var fp := maxi(1, int(item.get("fp", 1)))
+		var fp_w := 1.0 if (fp >= 2 and tex.get_width() >= 48 * fp) else float(fp)
+		var fp_h := 1.0 if (fp >= 2 and tex.get_height() >= 48 * fp) else float(fp)
+		var dw := float(TILE) * (float(tex.get_width()) / 48.0) * fp_w
+		var dh := float(TILE) * (float(tex.get_height()) / 48.0) * fp_h
+		var px := (float(item.x) + float(fp) * 0.5) * float(TILE) - dw * 0.5
 		var py := float(int(item.y) + 1) * float(TILE) - dh + float(item.bob)
 		canvas.draw_texture_rect(tex, Rect2(px, py, dw, dh), false, item.mod)
 
@@ -551,8 +562,14 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 				continue
 			var is_dead := bool(e.dead)
 			var tex := corpse_tex if is_dead else entity_textures[i]
-			if bool(e.is_creature) and not is_dead and tex != null:
-				canvas.draw_rect(Rect2(ex * TILE + 11.0, (ey + 1) * TILE - 5.0, float(TILE - 22), 4.0), Color(0.0, 0.0, 0.0, 0.38), true)
+			var fp := maxi(1, int(e.get("footprint", 1)))
+			if bool(e.is_creature) and not is_dead:
+				if fp >= 2:
+					var frect := Rect2(float(ex * TILE) + 2.0, float(ey * TILE) + 2.0, float(fp * TILE) - 4.0, float(fp * TILE) - 4.0)
+					canvas.draw_rect(frect, Color(0.75, 0.16, 0.18, 0.16), true)
+					canvas.draw_rect(frect, Color(0.95, 0.72, 0.28, 0.85), false, 2.0)
+				if tex != null:
+					canvas.draw_rect(Rect2(float(ex * TILE) + 11.0 * float(fp), float((ey + fp) * TILE) - 5.0, float(fp * TILE) - 22.0 * float(fp), 4.0), Color(0.0, 0.0, 0.0, 0.38), true)
 			if tex == null:
 				var rect := Rect2(ex * TILE, ey * TILE, TILE, TILE)
 				var glyph := "%" if is_dead else str(e.glyph)
@@ -563,9 +580,9 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 				var max_hp := int(e.get("max_hp", -1))
 				if max_hp > 0 and hp >= 0 and hp < max_hp:
 					var ratio := clampf(float(hp) / float(max_hp), 0.0, 1.0)
-					var bar_w := float(TILE - 12)
-					var bx := ex * TILE + 6.0
-					var by := ey * TILE + float(TILE) - 5.0
+					var bar_w := float(fp * TILE - 12)
+					var bx := float(ex * TILE) + 6.0
+					var by := float((ey + fp) * TILE) - 5.0
 					canvas.draw_rect(Rect2(bx, by, bar_w, 3.0), Color(0, 0, 0, 0.78), true)
 					var fill_col := danger_col if bool(e.get("hostile", false)) else hi_col
 					canvas.draw_rect(Rect2(bx, by, bar_w * ratio, 3.0), fill_col, true)
@@ -590,7 +607,7 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 			canvas.draw_string(font, Vector2(vx + TILE * 0.3, vy + 10.0 - rise), "-%d" % dmg, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, pcol)
 
 	# Phase 1B: Overhead pixel-art NPC profession badges & readable role pills
-	if camera.zoom.x >= 0.58:
+	if not hide_overhead_professions and camera.zoom.x >= 0.58:
 		var alt_held := Input.is_key_pressed(KEY_ALT)
 		var tut_active := bool(tutorial_target.get("active", false))
 		var tut_pos := Vector2i(int(tutorial_target.get("x", -999)), int(tutorial_target.get("y", -999)))
@@ -726,6 +743,13 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 			canvas.draw_rect(Rect2(bx, by, bw, 17.0), Color(1.0, 0.86, 0.34, 0.92), false, 1.5)
 			canvas.draw_string(font, Vector2(bx + 6.0, by + 13.0), tlabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.93, 0.62, 1.0))
 
+	if architect_preview_tile.x >= 0 and architect_preview_tile.y >= 0:
+		var ap_rect := Rect2(architect_preview_tile.x * TILE, architect_preview_tile.y * TILE, TILE, TILE)
+		var ap_fill := Color(0.35, 0.86, 0.65, 0.28) if architect_preview_valid else Color(0.92, 0.32, 0.32, 0.28)
+		var ap_edge := Color(0.35, 0.86, 0.65, 0.90) if architect_preview_valid else Color(0.92, 0.32, 0.32, 0.90)
+		canvas.draw_rect(ap_rect, ap_fill, true)
+		canvas.draw_rect(ap_rect, ap_edge, false, 2.0)
+
 	if bool(pending_tap_tile.get("active", false)):
 		var px := float(int(pending_tap_tile.get("x", 0)) * TILE)
 		var py := float(int(pending_tap_tile.get("y", 0)) * TILE)
@@ -742,6 +766,21 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 		canvas.draw_rect(Rect2(bx, by, bw, 16.0), Color(0.05, 0.08, 0.12, 0.90), true)
 		canvas.draw_rect(Rect2(bx, by, bw, 16.0), edge_p, false, 1.0)
 		canvas.draw_string(font, Vector2(bx + 6.0, by + 12.0), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, edge_p)
+
+	if pursuit_path.size() > 0:
+		var dot_col := Color(0.55, 0.96, 0.84, 0.88)
+		var ring_col := Color(0.98, 0.86, 0.36, 0.94)
+		for pi in pursuit_path.size():
+			var pp: Vector2 = pursuit_path[pi]
+			var cx := (pp.x + 0.5) * float(TILE)
+			var cy := (pp.y + 0.5) * float(TILE)
+			if pi == pursuit_path.size() - 1:
+				var dr := Rect2(pp.x * float(TILE) + 4.0, pp.y * float(TILE) + 4.0, float(TILE - 8), float(TILE - 8))
+				canvas.draw_rect(dr, Color(0.32, 0.85, 0.72, 0.14), true)
+				canvas.draw_rect(dr, ring_col, false, 2.0)
+			else:
+				canvas.draw_circle(Vector2(cx, cy), 4.5, dot_col)
+				canvas.draw_circle(Vector2(cx, cy), 6.0, Color(0.05, 0.08, 0.12, 0.55), false, 1.0)
 
 	if bool(long_press_preview.get("active", false)):
 		var lx := float(int(long_press_preview.get("x", 0)) * TILE) + float(TILE) * 0.5

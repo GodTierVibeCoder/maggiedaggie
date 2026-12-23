@@ -37,7 +37,7 @@ var _dragging := false
 var _drag_offset := Vector2.ZERO
 var _custom_pos := Vector2(-1, -1)
 
-# Option B — Landscape Split-Seal Plaque Ceremony Popup (`z_index = 48`)
+# Option B, Landscape Split-Seal Plaque Ceremony Popup (`z_index = 48`)
 var scene_popup: RefCounted
 var scene_overlay: ColorRect
 var scene_panel: PanelContainer
@@ -63,7 +63,6 @@ func _build_ui() -> void:
 	panel = ui_theme.make_fixed_panel(10, true)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
-	panel.z_index = 40
 	panel.visible = false
 	add_child(panel)
 
@@ -237,6 +236,13 @@ func dismiss_scene_popup() -> void:
 		scene_popup.dismiss()
 
 
+func close_all() -> void:
+	if panel != null:
+		panel.visible = false
+	dismiss_scene_popup()
+	visible = false
+
+
 func _layout_scene_popup() -> void:
 	if scene_popup != null:
 		scene_popup.layout()
@@ -370,13 +376,25 @@ func _set_bar_color(bar: ProgressBar, col: Color) -> void:
 		fill_sb.bg_color = col
 
 
+var _last_raw_key := ""
+
+
+func cleanup_refs() -> void:
+	if scene_popup != null:
+		scene_popup.host_ctrl = null
+
+
 func refresh() -> void:
 	if sim == null or !panel.visible:
 		return
 	var raw: String = sim.cultivation_studio_json()
+	var rk := "%s|%d|%s" % [active_tab, int(ui_theme.font_scale_idx), raw]
+	if rk == _last_raw_key:
+		return
 	var parsed = JSON.parse_string(raw)
 	if !(parsed is Dictionary) or !bool(parsed.get("ok", false)):
 		return
+	_last_raw_key = rk
 	_last_data = parsed
 
 	var bg_col: Color = ui_theme.role("ui_background")
@@ -442,6 +460,7 @@ func refresh() -> void:
 	for ch in right_vbox.get_children():
 		ch.queue_free()
 
+	_append_ascension_gate_card(parsed)
 	if active_tab == "qi":
 		_build_qi_tab(parsed)
 	elif active_tab == "body":
@@ -585,7 +604,7 @@ func _append_dantian_fork_card(d: Dictionary) -> void:
 
 	var desc: Label = ui_theme.make_label(10)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.text = "Qi cannot accumulate in a ruined dantian — either pivot wholly to Unbound Flesh (Ti Xiu & 0-Qi Martial Arts) or pursue one of 3 viable reconstruction routes:"
+	desc.text = "Qi cannot accumulate in a ruined dantian, either pivot wholly to Unbound Flesh (Ti Xiu & 0-Qi Martial Arts) or pursue one of 3 viable reconstruction routes:"
 	desc.add_theme_color_override("font_color", Color.html("#f0c8be"))
 	cv.add_child(desc)
 
@@ -628,6 +647,63 @@ func _append_dantian_fork_card(d: Dictionary) -> void:
 	r3_btn.pressed.connect(func() -> void: _do_act("use_dantian_item", str(u_sid), 0))
 	cv.add_child(r3_btn)
 
+	right_vbox.add_child(card)
+
+
+func _append_ascension_gate_card(d: Dictionary) -> void:
+	var trib_d: Dictionary = d.get("tribulation", {})
+	var active: bool = bool(trib_d.get("active", false))
+	var gate_open: bool = bool(trib_d.get("celestial_gate_open", false))
+	var earth_bound: bool = bool(trib_d.get("earth_bound_sovereign", false))
+	var can_summon: bool = bool(trib_d.get("can_summon_ascension", false))
+	if !active and !gate_open and !earth_bound and !can_summon:
+		return
+	var card: PanelContainer = ui_theme.make_panel(8, true)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ui_theme.set_panel_bg(card, Color.html("#1a160c") if gate_open else Color.html("#141926"), Color.html("#f2c14e") if gate_open else Color.html("#5bd2eb"))
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 4)
+	card.add_child(cv)
+
+	var hd: Label = ui_theme.make_label(11)
+	if gate_open:
+		hd.text = "Golden Celestial Ascension Gate Open!"
+		hd.add_theme_color_override("font_color", Color.html("#ffd97d"))
+	elif active:
+		hd.text = "Heavenly Tribulation Storm: Wave %d (%d left)" % [int(trib_d.get("waves_done", 0)) + 1, int(trib_d.get("waves_left", 0))]
+		hd.add_theme_color_override("font_color", Color.html("#8be4fa"))
+	elif earth_bound:
+		hd.text = "Earth-Bound Sovereign (Defied the Gate) · Steles: %d" % int(trib_d.get("steles_count", 0))
+		hd.add_theme_color_override("font_color", Color.html("#ffad85"))
+	else:
+		hd.text = "Nine-Heavens Ascension Ready · Steles: %d" % int(trib_d.get("steles_count", 0))
+		hd.add_theme_color_override("font_color", Color.html("#dec8ff"))
+	cv.add_child(hd)
+
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 4)
+	row.add_theme_constant_override("v_separation", 4)
+	if gate_open:
+		var g1: Button = ui_theme.make_button("Step Through Celestial Gate (Ascend)", 10, true)
+		g1.pressed.connect(func() -> void: _do_act("phase8_act", "StepThroughCelestialGate", 0))
+		row.add_child(g1)
+		var g2: Button = ui_theme.make_button("Defy Gate (Earth-Bound Sovereign)", 10, false)
+		g2.pressed.connect(func() -> void: _do_act("phase8_act", "DefyCelestialGateEarthBound", 0))
+		row.add_child(g2)
+	elif active:
+		var fs_on: bool = bool(trib_d.get("fist_shatter_stance", false))
+		var fb: Button = ui_theme.make_button("Fist-Shatter Sky-Thunder: %s" % ("ON" if fs_on else "OFF"), 10, fs_on)
+		fb.pressed.connect(func() -> void: _do_act("phase8_act", "ToggleFistShatterThunderStance", 0))
+		row.add_child(fb)
+		var sl: Label = ui_theme.make_label(9)
+		sl.text = "Punched: %d · Severed: %d" % [int(trib_d.get("bolts_punched", 0)), int(trib_d.get("bolts_severed", 0))]
+		sl.add_theme_color_override("font_color", Color.html("#a7bcc2"))
+		row.add_child(sl)
+	elif can_summon:
+		var sb: Button = ui_theme.make_button("Summon Nine-Heavens Ascension (9 Waves)", 10, true)
+		sb.pressed.connect(func() -> void: _do_act("phase8_act", "SummonNineHeavensAscension", 0))
+		row.add_child(sb)
+	cv.add_child(row)
 	right_vbox.add_child(card)
 
 
@@ -708,27 +784,82 @@ func _build_body_tab(d: Dictionary) -> void:
 	right_vbox.add_child(brow)
 
 	var rhdr: Label = ui_theme.make_label(11)
-	rhdr.text = "Tempering Rituals & Primordial Crucibles:"
+	rhdr.text = "Anatomical Regions (5-Part Forging):"
 	rhdr.add_theme_color_override("font_color", Color.html("#f2da8c"))
 	right_vbox.add_child(rhdr)
 
+	var rtiers: Array = tx.get("region_tiers", [0, 0, 0, 0, 0])
+	var rrow := HFlowContainer.new()
+	rrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rrow.add_theme_constant_override("h_separation", 8)
+	rrow.add_theme_constant_override("v_separation", 2)
+	var rnames := ["Crown", "Arms", "Spine", "Furnace", "Legs"]
+	for ri in 5:
+		var rlv: int = int(rtiers[ri]) if ri < rtiers.size() else 0
+		var rl: Label = ui_theme.make_label(9)
+		rl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		rl.text = "[%s T%d]" % [rnames[ri], rlv]
+		rl.add_theme_color_override("font_color", Color.html("#ffd97d") if rlv >= 3 else Color.html("#d4b4a0"))
+		rrow.add_child(rl)
+	right_vbox.add_child(rrow)
+
+	var cinfo: Label = ui_theme.make_label(9)
+	cinfo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var cparts: Array[String] = []
+	for pair in [["nearby_lava", "Lava"], ["nearby_frost", "Frost"], ["nearby_gravity", "Gravity"]]:
+		var nv: String = str(tx.get(str(pair[0]), ""))
+		if !nv.is_empty():
+			cparts.append(nv)
+	cinfo.text = ("Nearby Crucibles: " + ", ".join(cparts)) if !cparts.is_empty() else "Nearby Crucibles: None (seek Magma/Frost/Gravity Stele or build Dongfu array)"
+	cinfo.add_theme_color_override("font_color", Color.html("#8ee8c8") if !cparts.is_empty() else Color.html("#8da6ad"))
+	right_vbox.add_child(cinfo)
+
+	var od_turns: int = int(tx.get("overdrive_turns", 0))
+	var exh_turns: int = int(tx.get("exhaustion_turns", 0))
 	var tf := HFlowContainer.new()
 	tf.add_theme_constant_override("h_separation", 4)
 	tf.add_theme_constant_override("v_separation", 4)
 	var sh_lbl: String = "Unlatch Shackles" if shackles else "Lock 500kg Shackles"
 	for pair in [
-		["Feast Beast Meat", "FeastBeastMeat"],
-		["Boiling Blood Bath", "BoilingYaoBloodBath"],
-		[sh_lbl, "ToggleWeightedShackles"],
-		["Lava Crucible", "LavaCrucible"],
-		["Glacier Abyss", "GlacierAbyss"],
-		["Titan Gravity", "TitanGravity"],
+		["Feast Beast Meat", "FeastBeastMeat", "ascension_act"],
+		["Boiling Blood Bath", "BoilingYaoBloodBath", "ascension_act"],
+		[sh_lbl, "ToggleWeightedShackles", "ascension_act"],
+		["Overdrive (%dt)" % od_turns if od_turns > 0 else ("Exhausted %dt" % exh_turns if exh_turns > 0 else "Blood Overdrive"), "ToggleBloodFurnaceOverdrive", "phase8_act"],
+		["Lava Crucible", "LavaCrucible", "phase8_act"],
+		["Glacier Abyss", "GlacierAbyss", "phase8_act"],
+		["Titan Gravity", "TitanGravity", "phase8_act"],
 	]:
 		var act_id: String = str(pair[1])
-		var b: Button = ui_theme.make_button(str(pair[0]), 10, act_id == "ToggleWeightedShackles" and shackles)
-		b.pressed.connect(func() -> void: _do_act("ascension_act", act_id, 0))
+		var route_cmd: String = str(pair[2])
+		var b: Button = ui_theme.make_button(str(pair[0]), 10, (act_id == "ToggleWeightedShackles" and shackles) or (act_id == "ToggleBloodFurnaceOverdrive" and od_turns > 0))
+		b.pressed.connect(func() -> void: _do_act(route_cmd, act_id, 0))
 		tf.add_child(b)
 	right_vbox.add_child(tf)
+
+	var t_hdr: Label = ui_theme.make_label(10)
+	t_hdr.text = "Yao-King Dharma Totem: %s  ·  Streak: %d/5" % [str(tx.get("dharma_totem_label", "None")), int(tx.get("over_temper_streak", 0))]
+	t_hdr.add_theme_color_override("font_color", Color.html("#f0a888"))
+	right_vbox.add_child(t_hdr)
+
+	var tot_row := HFlowContainer.new()
+	tot_row.add_theme_constant_override("h_separation", 4)
+	tot_row.add_theme_constant_override("v_separation", 4)
+	var cur_tot: String = str(tx.get("dharma_totem", "none"))
+	for tp in [
+		["Dragon-Elephant", "TotemDragonElephant", "dragon_elephant"],
+		["Vajra Ape", "TotemVajraApe", "vajra_ape"],
+		["White Tiger", "TotemWhiteTiger", "white_tiger"],
+		["Basalt Tortoise", "TotemBasaltTortoise", "basalt_tortoise"],
+	]:
+		var act_t: String = str(tp[1])
+		var tb: Button = ui_theme.make_button(str(tp[0]), 9, cur_tot == str(tp[2]))
+		tb.pressed.connect(func() -> void: _do_act("phase8_act", act_t, 0))
+		tot_row.add_child(tb)
+	if bool(tx.get("has_severed_limb", false)) and tier >= 7:
+		var rg: Button = ui_theme.make_button("Regrow Severed Limb (30 BV)", 9, true)
+		rg.pressed.connect(func() -> void: _do_act("phase8_act", "RegrowSeveredLimb", 0))
+		tot_row.add_child(rg)
+	right_vbox.add_child(tot_row)
 
 	if tier < 9:
 		var can_bt: bool = bool(tx.get("can_breakthrough", false))
@@ -821,26 +952,89 @@ func _build_soul_tab(d: Dictionary) -> void:
 		bts.pressed.connect(func() -> void: _do_act("ascension_act", "BreakthroughSoulTier", 0))
 		right_vbox.add_child(bts)
 
+	var sevs: Array = sl.get("severings", [false, false, false])
+	var act_trial: int = int(sl.get("active_severing_trial", 0))
+	var s_done_cnt: int = int(bool(sevs[0])) + int(bool(sevs[1])) + int(bool(sevs[2]))
+	var sv_hdr: Label = ui_theme.make_label(11)
+	sv_hdr.text = "Three Soul-Severings (San Zhan): %d / 3 · Choice: %s" % [
+		s_done_cnt,
+		"Wang Qing (Ruthless)" if str(sl.get("severing_choice", "")) == "wang_qing" else ("You Qing (Passionate)" if str(sl.get("severing_choice", "")) == "you_qing" else "Pending"),
+	]
+	sv_hdr.add_theme_color_override("font_color", Color.html("#dec8ff"))
+	right_vbox.add_child(sv_hdr)
+
+	var sv_row := HFlowContainer.new()
+	sv_row.add_theme_constant_override("h_separation", 4)
+	sv_row.add_theme_constant_override("v_separation", 4)
+	for stg in [1, 2, 3]:
+		var done_s: bool = stg - 1 < sevs.size() and bool(sevs[stg - 1])
+		var sb_lbl: String = "Severing %d: Done" % stg if done_s else ("Resolve S%d" % stg if act_trial == stg else "Begin Severing %d (T%d)" % [stg, stg + 3])
+		var sb: Button = ui_theme.make_button(sb_lbl, 9, act_trial == stg)
+		if done_s:
+			sb.disabled = true
+		elif act_trial == stg:
+			if stg == 1:
+				sb.pressed.connect(func() -> void: _do_act("phase8_act", "ResolveSevering1", 1))
+			elif stg == 2:
+				sb.pressed.connect(func() -> void: _do_act("phase8_act", "ResolveSevering2You", 2))
+			else:
+				sb.pressed.connect(func() -> void: _do_act("phase8_act", "ResolveSevering3", 3))
+		else:
+			var s_arg: int = stg
+			sb.pressed.connect(func() -> void: _do_act("phase8_act", "BeginSevering", s_arg))
+		sv_row.add_child(sb)
+	if act_trial == 2:
+		var wq: Button = ui_theme.make_button("S2: Wang Qing (Ruthless)", 9, false)
+		wq.pressed.connect(func() -> void: _do_act("phase8_act", "ResolveSevering2Wang", 2))
+		sv_row.add_child(wq)
+	if bool(sl.get("fenshen_alive", false)):
+		var gmode: bool = bool(sl.get("fenshen_guard_mode", false))
+		var fg: Button = ui_theme.make_button("Fenshen: %s" % ("Meditate" if gmode else "Follow"), 9, true)
+		fg.pressed.connect(func() -> void: _do_act("phase8_act", "ToggleFenshenOrder", 0))
+		sv_row.add_child(fg)
+	right_vbox.add_child(sv_row)
+
 	var ahdr: Label = ui_theme.make_label(11)
-	ahdr.text = "Divine-Sense & Mind-Sea Arts:"
+	ahdr.text = "Grid-Real Soul Arts · Yin-Soul: %dt · Decoys: %d" % [int(sl.get("yin_soul_turns", 0)), int(sl.get("decoy_count", 0))]
 	ahdr.add_theme_color_override("font_color", Color.html("#f2da8c"))
 	right_vbox.add_child(ahdr)
 
 	var sf := HFlowContainer.new()
 	sf.add_theme_constant_override("h_separation", 4)
 	sf.add_theme_constant_override("v_separation", 4)
+	var yin_on: bool = int(sl.get("yin_soul_turns", 0)) > 0
 	for pair in [
-		["Refine Soul Sense", "RefineSoulSense"],
-		["Astral Projection", "AstralNightProjection"],
-		["Illusion Domain", "CastIllusionDomain"],
-		["Telekinetic Blades", "FormTelekineticBladeArray"],
-		["Conquer / Exit Mind-Sea" if in_ms else "Enter Mind-Sea Arena", "ConquerOrExitMindSea" if in_ms else "EnterMindSea"],
+		["Refine Soul Sense", "RefineSoulSense", "ascension_act"],
+		["Recall Yin-Soul" if yin_on else "Out-of-Body Yin-Soul", "ToggleOutOfBodyYinSoul", "phase8_act"],
+		["Mirror Lotus Decoys", "SpawnMirrorLotusDecoys", "phase8_act"],
+		["Illusion Domain", "CastIllusionDomain", "ascension_act"],
+		["Conquer / Exit Mind-Sea" if in_ms else "Enter Mind-Sea Arena", "ConquerOrExitMindSea" if in_ms else "EnterMindSea", "ascension_act"],
 	]:
 		var act_id: String = str(pair[1])
-		var b: Button = ui_theme.make_button(str(pair[0]), 10, act_id == "RefineSoulSense" or in_ms and act_id == "ConquerOrExitMindSea")
-		b.pressed.connect(func() -> void: _do_act("ascension_act", act_id, 0))
+		var route_cmd: String = str(pair[2])
+		var b: Button = ui_theme.make_button(str(pair[0]), 10, act_id == "RefineSoulSense" or (yin_on and act_id == "ToggleOutOfBodyYinSoul") or (in_ms and act_id == "ConquerOrExitMindSea"))
+		b.pressed.connect(func() -> void: _do_act(route_cmd, act_id, 0))
 		sf.add_child(b)
 	right_vbox.add_child(sf)
+
+	var weps: Array = sl.get("carried_weapons", [])
+	if !weps.is_empty():
+		var whdr: Label = ui_theme.make_label(10)
+		whdr.text = "Orbiting Spirit-Blade Ring (slot real carried weapons):"
+		whdr.add_theme_color_override("font_color", Color.html("#8be4fa"))
+		right_vbox.add_child(whdr)
+		var wrow := HFlowContainer.new()
+		wrow.add_theme_constant_override("h_separation", 4)
+		wrow.add_theme_constant_override("v_separation", 4)
+		for wv in weps:
+			if wv is Dictionary:
+				var wdict: Dictionary = wv
+				var wsid: int = int(wdict.get("sid", 0))
+				var is_b: bool = bool(wdict.get("bound", false))
+				var wb: Button = ui_theme.make_button(("Unbind: " if is_b else "Bind: ") + str(wdict.get("name", "blade")), 9, is_b)
+				wb.pressed.connect(func() -> void: _do_act("phase8_act", "UnbindSpiritBlade" if is_b else "BindSpiritBlade", wsid))
+				wrow.add_child(wb)
+		right_vbox.add_child(wrow)
 
 	if is_xm or in_ms or hd >= 25:
 		var xhdr: Label = ui_theme.make_label(11)
@@ -904,8 +1098,8 @@ func _build_arts_tab(d: Dictionary) -> void:
 			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			var is_zero_qi: bool = bool(t.get("zero_qi", false))
 			var is_ub: bool = bool(t.get("unbound_enhanced", false))
-			var cost_tag: String = "0 Qi · Physical Art — World-Breaker!" if is_ub else ("0 Qi · Physical Martial Art" if is_zero_qi else "%d Qi" % int(t.get("qi_cost", 0)))
-			tl.text = "[%d] %s (%s · %s) — %s" % [
+			var cost_tag: String = "0 Qi · Physical Art, World-Breaker!" if is_ub else ("0 Qi · Physical Martial Art" if is_zero_qi else "%d Qi" % int(t.get("qi_cost", 0)))
+			tl.text = "[%d] %s (%s · %s), %s" % [
 				int(t.get("slot", 0)) + 1,
 				str(t.get("name", "")),
 				cost_tag,

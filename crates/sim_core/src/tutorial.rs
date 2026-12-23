@@ -277,7 +277,7 @@ const CH12_STEPS_MOBILE: [&str; 4] = [
 const CHAPTERS: [TutorialChapterInfo; 12] = [
     TutorialChapterInfo {
         chapter: 1,
-        title: "Ch. 1 — Mortal Survival & Tactical Combat",
+        title: "Ch. 1, Mortal Survival & Tactical Combat",
         difficulty: "Beginner · Sandbox Bridge",
         summary: "Learn movement, Mentor dialogue, meditation, cavern diving, aimed/technique combat, looting, and stepping onto the living Jianghu Overworld. Graduates can keep playing cleanly in the live sandbox!",
         live_example: "Playable Willow Ford village & Floor-2 Cavern with Safe Practice shield enabled by default.",
@@ -286,7 +286,7 @@ const CHAPTERS: [TutorialChapterInfo; 12] = [
     },
     TutorialChapterInfo {
         chapter: 2,
-        title: "Ch. 2 — Qi Cultivation, Meridians & Breakthroughs",
+        title: "Ch. 2, Qi Cultivation, Meridians & Breakthroughs",
         difficulty: "Core Systems",
         summary: "Use the Three-Paths Cultivation Studio ('v') with its 14-Meridian Pixel Scroll, Chunked Meditation (1t / 1d / 7d / Until Bottleneck), and the Split-Seal Breakthrough Ceremony while seeing how Spirit Veins accelerate Qi.",
         live_example: "Side-by-side Chambers: Left Spirit-Vein Jade Sanctuary (+Qi/Progress surge) vs. Right Barren Stone Room.",
@@ -295,7 +295,7 @@ const CHAPTERS: [TutorialChapterInfo; 12] = [
     },
     TutorialChapterInfo {
         chapter: 3,
-        title: "Ch. 3 — Foraging, Tools, Split-Pane Crafting & Alchemy",
+        title: "Ch. 3, Foraging, Tools, Split-Pane Crafting & Alchemy",
         difficulty: "Economy & Craft",
         summary: "Train Gathering skills (cap Lv.999) and use the Split-Pane Crafting Studio ('r') with live green Workstation badges, wrapped recipes, Five-Element material choices, batch crafting, and Steady Flame alchemy.",
         live_example: "Side-by-side Workshop & Dual Cauldrons: Steady Tripod vs. Ash-scorched Overdrive Explosion Demo.",
@@ -304,7 +304,7 @@ const CHAPTERS: [TutorialChapterInfo; 12] = [
     },
     TutorialChapterInfo {
         chapter: 4,
-        title: "Ch. 4 — Dongfu Building, Architect Mode & Living Feng Shui",
+        title: "Ch. 4, Dongfu Building, Architect Mode & Living Feng Shui",
         difficulty: "Estate & Geomancy",
         summary: "Read live Five-Element room Feng Shui with Shift+F, identify why Water bathtubs clash next to Fire furnaces, repair a Baleful room hands-on, and build with Architect tools.",
         live_example: "Side-by-side Chambers: Left Supreme Grotto-Heaven (Jade + Bookshelf) vs. Right Baleful Clash (Furnace + Bath Tub).",
@@ -313,7 +313,7 @@ const CHAPTERS: [TutorialChapterInfo; 12] = [
     },
     TutorialChapterInfo {
         chapter: 5,
-        title: "Ch. 5 — Living Jianghu, Sects, Aura Probe & World Atlas",
+        title: "Ch. 5, Living Jianghu, Sects, Aura Probe & World Atlas",
         difficulty: "Politics & Exploration",
         summary: "Pierce NPC Aura Fog with Divine Sense Probing (p), check commissions & standing (j), traverse the Continental Overworld (Tab), and inspect trade/terrain overlays on the Atlas (Shift+M).",
         live_example: "Envoy Pavilion with an obscured Wanderer (hidden motives revealed on Probe) + full Continental Atlas access.",
@@ -322,16 +322,16 @@ const CHAPTERS: [TutorialChapterInfo; 12] = [
     },
     TutorialChapterInfo {
         chapter: 6,
-        title: "Ch. 6 — Three-Paths Studio: Ti Xiu, Pure Soul & Xinmo",
+        title: "Ch. 6, Three-Paths Studio: Ti Xiu, Pure Soul & Xinmo",
         difficulty: "Advanced / Wacky",
-        summary: "Master Body Tempering (Ti Xiu) & Pure Soul / Mind-Sea inside the unified Three-Paths Cultivation Studio ('v' / 'Shift+B') — complete with dedicated pixel-art scrolls, chunked training, 500 kg Shackles, Telekinetic Blades, and Xinmo arts.",
+        summary: "Master Body Tempering (Ti Xiu) & Pure Soul / Mind-Sea inside the unified Three-Paths Cultivation Studio ('v' / 'Shift+B'), complete with dedicated pixel-art scrolls, chunked training, 500 kg Shackles, Telekinetic Blades, and Xinmo arts.",
         live_example: "Three-Path Sovereign Hall with Ti Xiu crucible hearth, Soul sword rack, and Xinmo ancestral altar.",
         can_continue_sandbox: false,
         steps: &CH6_STEPS,
     },
     TutorialChapterInfo {
         chapter: 7,
-        title: "Ch. 7 — Five-Element Resonance, Tile Chemistry & Dianxue",
+        title: "Ch. 7, Five-Element Resonance, Tile Chemistry & Dianxue",
         difficulty: "Masterclass · Zero-Reward",
         summary: "Test conductive Lightning/Water and Fire/Ice -> Steam-Fog tile chemistry, take cover from ranged locks inside billowing steam, and practice Physician Acupuncture & Dianxue acupoint strikes.",
         live_example: "Dual Elemental Arena with conductive puddles, billowing Steam-Fog cover, sparring construct, and Physician Hua.",
@@ -340,7 +340,7 @@ const CHAPTERS: [TutorialChapterInfo; 12] = [
     },
     TutorialChapterInfo {
         chapter: 8,
-        title: "Ch. 8 — Market Stalls, Batch Haggling, Rings & Farming",
+        title: "Ch. 8, Market Stalls, Batch Haggling, Rings & Farming",
         difficulty: "Masterclass · Zero-Reward",
         summary: "Master the split-pane Trade & Haggle Studio with net-settled Buy+Sell carts, auto-sort loot into Spatial Storage Rings & Herb Satchels with Item Locks, and cultivate a Spirit-Herb garden.",
         live_example: "Market Bazaar Stall counter with Merchant Shen, packed Storage Rings, and an East Spirit Garden.",
@@ -349,7 +349,7 @@ const CHAPTERS: [TutorialChapterInfo; 12] = [
     },
     TutorialChapterInfo {
         chapter: 9,
-        title: "Ch. 9 — Playable Sect Trials, Multi-Peak Sects & Arrays",
+        title: "Ch. 9, Playable Sect Trials, Multi-Peak Sects & Arrays",
         difficulty: "Masterclass · Zero-Reward",
         summary: "Meet Orthodox, Demonic, Golden Bell Monastic, and Nine-Knot Beggar Examiners side by side beside their physical courtyard props, play through a full multi-step Entrance Trial quest, turn it in for Induction, and anchor Gate Arrays.",
         live_example: "Four-Traditions Trial Plaza featuring all 4 badged Examiners, Heart-Mirror, Spirit Pillar, Blood-Pit Initiates, Lotus Basin, Incense Brazier & passersby.",
@@ -358,7 +358,7 @@ const CHAPTERS: [TutorialChapterInfo; 12] = [
     },
     TutorialChapterInfo {
         chapter: 10,
-        title: "Ch. 10 — Custom Dao Arts, Natal Fabao & 5-Element Alchemy",
+        title: "Ch. 10, Custom Dao Arts, Natal Fabao & 5-Element Alchemy",
         difficulty: "Masterclass · Zero-Reward",
         summary: "Ponder Sword-Scar Steles to synthesize bespoke Custom Dao Arts, bond & temper your Benming Natal Fabao, and brew emergent Five-Element pills over a live Alchemy Tripod.",
         live_example: "Grandmaster Scripture & Pill Hall with Sword-Scar Stele, Sword-Sage Yan, and Steady Alchemy Tripod.",
@@ -367,7 +367,7 @@ const CHAPTERS: [TutorialChapterInfo; 12] = [
     },
     TutorialChapterInfo {
         chapter: 11,
-        title: "Ch. 11 — Tianji Masks, Eavesdropping, Auctions & Sealing",
+        title: "Ch. 11, Tianji Masks, Eavesdropping, Auctions & Sealing",
         difficulty: "Masterclass · Zero-Reward",
         summary: "Conceal your karma behind a Thousand-Faces Mask, buy or eavesdrop street secrets with Gaibang elders, bid in a 3-Round Black-Market Auction, and anchor a Four-Pillar Sealing Array.",
         live_example: "Shadow Pavilion Night Bazaar with Nine-Knot Elder Qi, Veiled Shadow Broker, and Sealing Array kit.",
@@ -376,7 +376,7 @@ const CHAPTERS: [TutorialChapterInfo; 12] = [
     },
     TutorialChapterInfo {
         chapter: 12,
-        title: "Ch. 12 — Rootless Body-God Limit-Break & Imperial Gates",
+        title: "Ch. 12, Rootless Body-God Limit-Break & Imperial Gates",
         difficulty: "Masterclass · Zero-Reward",
         summary: "Walk the exclusive Rootless (no_root) Body-God ladder past Body Tempering 9th Layer, test Zero-Qi Martial Arts (Star-Plucking Suplex & Vajra Bell), and inspect Clan Lineage & Imperial Gates.",
         live_example: "Sovereign Limit-Break Sanctuary pre-seeded as a Rootless Body Tempering (9th Layer) vessel facing Abbot Vajra-Fist.",
@@ -532,7 +532,7 @@ const COMPENDIUM_ENTRIES: [CompendiumEntry; 24] = [
         title: "Heavenly Tribulations, Karma & Lightning Surfing",
         hotkeys: "v · ]",
         summary: "Core Formation and higher breakthroughs summon multi-wave Sky Thunder plus Heart-Demon manifestations. Virtuous Merit shields strikes; Scarlet Karma draws fiercer bolts.",
-        worked_example: "Equip Lightning-Ward Jades before tribulation—or kite hostile enemies beneath incoming lightning arcs for Trespasser Wrath!",
+        worked_example: "Equip Lightning-Ward Jades before tribulation, or kite hostile enemies beneath incoming lightning arcs for Trespasser Wrath!",
         keywords: "tribulation lightning karma ward jade heart demon wave",
     },
     CompendiumEntry {
@@ -594,26 +594,26 @@ const COMPENDIUM_ENTRIES: [CompendiumEntry; 24] = [
     CompendiumEntry {
         category: 5,
         title: "Continental Overworld & Zoomable World Atlas",
-        hotkeys: "Tab · Shift+M · Walk Map Border",
-        summary: "Walk off any local border tile or press Tab to hike across provinces, hail Spirit-Skiffs across rivers, warp via Ancient Teleport Arrays, and inspect overlays on Shift+M.",
-        worked_example: "Switch World Atlas tabs between Terrain, Faction Territory, Spirit-Vein Heatmap, and Discovered Landmarks.",
-        keywords: "overworld atlas map province skiff teleport array travel",
+        hotkeys: "Tab · M · Backspace · Walk Map Border",
+        summary: "Walk off any local border tile or press Tab to hike across provinces with Natural Geodesic Faction Borders, 24 Regional Minor Factions, and a 3-Tier Fog-of-Intel World Atlas (M). Read Town Directory Signposts and press Backspace to auto-walk to spotted elders, shops, boards, and stairs.",
+        worked_example: "Switch World Atlas tabs between Terrain, Faction Territory, Spirit-Vein Heatmap, and Discovered Landmarks; use Informants or Divination to uncover rumor rings.",
+        keywords: "overworld atlas map province skiff teleport array travel poi finder signpost rumor",
     },
     CompendiumEntry {
         category: 6,
         title: "Rootless Body-Tempering Ascension (Ti Xiu)",
         hotkeys: "Cult ('v' -> Body tab) · Shift+B",
-        summary: "Cultivators with 0 Spirit Root—or shattered Dantians—forge 9 Ti Xiu Body Realms via the Three-Paths Cultivation Studio's Body (Ti Xiu) scroll: Chunked Body Stance training, Beast-Meat Feasts, Yao-Blood Baths, and 500 kg Shackles.",
-        worked_example: "Wear 500 kg Shackles in combat or stance drills for bonus Crucible progress, then unlatch them for a 12-turn kinetic burst.",
-        keywords: "ti xiu body tempering shackles yao blood meat feast crucible",
+        summary: "Cultivators with 0 Spirit Root, or shattered Dantians, forge 5 anatomical regions and 9 Ti Xiu Body Realms via Wild and Dongfu Crucibles (Magma, Frost, Gravity), Overdrive bursts, Yao-King Dharma Totems, Beast-Meat Feasts, and 500 kg Shackles.",
+        worked_example: "Wear 500 kg Shackles in combat or stance drills for bonus Crucible progress, temper at a Nine-Earth Gravity Stele, then breach the 9-Wave Golden Celestial Gate.",
+        keywords: "ti xiu body tempering shackles yao blood meat feast crucible overdrive totem",
     },
     CompendiumEntry {
         category: 6,
         title: "Pure Soul Sovereign & Telekinetic Blade Arrays",
         hotkeys: "Cult ('v' -> Soul tab) · Shift+B",
-        summary: "Develop Soul-Force independently inside the Three-Paths Cultivation Studio's Soul & Mind-Sea scroll: Chunked Soul Contemplation, Mind-Maze Illusion Domains, Astral Yin-Soul projection, and orbiting Telekinetic Spirit-Blades.",
-        worked_example: "Ch. 6 Stage 4: Open 'Cult' -> Soul & Mind-Sea tab and cultivate or invoke Refine Soul Sense & Telekinetic Blades.",
-        keywords: "pure soul telekinetic sword array astral projection illusion domain",
+        summary: "Develop Soul-Force in the Soul & Mind-Sea scroll: Three Soul-Severings (San Zhan), WangQing vs YouQing vows, autonomous Fenshen clone revival, out-of-body Yin-Soul roaming, Mirror Lotus Decoys, and orbiting bound Spirit-Blades.",
+        worked_example: "Sever your third attachment to anchor a physical Fenshen clone that intercepts fatal blows, then face the 9-Wave Golden Celestial Gate.",
+        keywords: "pure soul telekinetic sword array astral projection illusion domain severing san zhan fenshen",
     },
     CompendiumEntry {
         category: 6,
@@ -658,10 +658,10 @@ const COMPENDIUM_ENTRIES: [CompendiumEntry; 24] = [
     CompendiumEntry {
         category: 5,
         title: "Imperial Court, Heavenly Court & Ten-Hall Diyu",
-        hotkeys: "Shift+I · ] · Shift+U",
-        summary: "Climb Mortal Empire Civil/Military ranks (Shift+I) or ascend into the 33-Heaven Celestial Court (]) where officials rig tribulations, dodge Censor audits, and raid Immortal Peach Vaults (Shift+U).",
-        worked_example: "Time flows 12x–60x faster down in the Mortal Realm whenever you linger inside the Immortal Planes.",
-        keywords: "empire throne longqi heavenly court censorate diyu celestial",
+        hotkeys: "U · ] · Shift+I",
+        summary: "Climb Mortal Empire ranks (Shift+I) or open the Pixel-Map Heaven, Empyrean Court & Diyu Studio (U / ]) to explore full-scale Immortal Continents, 16 Mystical Bloodline Clans, 2-Stage Celestial Exams, Censorate dossiers, Fengshen appointments, Faith Shrines (Xianghuo), Avatar vs True-Body Descent, and Yaochi/Lingxiao Raids.",
+        worked_example: "Time flows 12x to 60x faster in the Mortal Realm below while you walk the four Immortal planes or raid the Yaochi Peach Orchard.",
+        keywords: "empire throne longqi heavenly court empyrean censorate diyu celestial yaochi lingxiao fengshen xianghuo",
     },
     CompendiumEntry {
         category: 0,
@@ -763,7 +763,7 @@ impl TutorialState {
                 return Some(if mobile {
                     "Stand on '<', tap 'Ascend', then '☰ Menus -> Map' for the Overworld"
                 } else {
-                    "Climb back to surface & press Tab to enter the 80x50 Overworld"
+                    "Climb back to surface & press Tab to enter the Continental Overworld"
                 });
             }
         }
@@ -781,9 +781,9 @@ impl TutorialState {
             (1, Some(0)) => "Mentor Elder Song adjusts hints live as you finish steps.",
             (1, Some(2)) => {
                 if mobile {
-                    "Caverns hold ore, herbs, and beasts — tap 'Ascend' on '<' anytime if wounded."
+                    "Caverns hold ore, herbs, and beasts, tap 'Ascend' on '<' anytime if wounded."
                 } else {
-                    "Caverns hold ore, herbs, and beasts—climb '<' anytime if wounded."
+                    "Caverns hold ore, herbs, and beasts, climb '<' anytime if wounded."
                 }
             }
             (2, Some(2)) => "Compare the Left Jade Spirit Vein (+double Qi rate) against the Right bare stone cell.",
@@ -801,13 +801,13 @@ impl TutorialState {
             (7, Some(1)) => "Lightning explodes across Water puddles; Fire + Ice billows Steam-Fog for stealth cover.",
             (7, Some(2)) => "Dianxue strikes acupoints to seal enemy Qi or soothe your own damaged meridians.",
             (7, Some(3)) => "Steam-Fog blocks True-Sight and ranged Sword-Qi locks across narrow corridors.",
-            (8, Some(1)) => "Cart trades settle by NET difference — sell herbs to offset buy costs even with low copper!",
+            (8, Some(1)) => "Cart trades settle by NET difference, sell herbs to offset buy costs even with low copper!",
             (8, Some(2)) => "Lock ('🔒') keepsakes so batch sells & Auto-Bag never accidentally move or vend them.",
             (9, Some(0)) => "Talk to any badged Examiner to pick your Peak and launch a playable Entrance Trial (or 35c Sweeper Chores).",
-            (9, Some(1)) => "Follow the pulsing gold tile marker on the map — Orthodox uses Mirror/Pillar/Spar; Monks use Basin/Spar/Brazier; Beggars beg/eavesdrop/spar; Blood-Pit downs 2 initiates!",
+            (9, Some(1)) => "Follow the pulsing gold tile marker on the map, Orthodox uses Mirror/Pillar/Spar; Monks use Basin/Spar/Brazier; Beggars beg/eavesdrop/spar; Blood-Pit downs 2 initiates!",
             (9, Some(2)) => "Report back to your Examiner to receive your starter robes & Split-Seal Induction Ceremony (prodigies earn direct Inner Disciple!).",
             (10, Some(1)) => "Custom Dao Arts scale with your comprehension & unlocked elemental affinity.",
-            (10, Some(2)) => "Natal Fabao bonds directly to your soul — upgrade it alongside your realm breakthroughs.",
+            (10, Some(2)) => "Natal Fabao bonds directly to your soul, upgrade it alongside your realm breakthroughs.",
             (11, Some(1)) => "A Thousand-Faces Mask hides your wanted bounty & sectarian face during risky errands.",
             (11, Some(2)) => "3-Round Auctions let you bid, pass, or intimidate rivals over rare contraband lots.",
             (12, Some(1)) => "Only Rootless (no_root) or abandoned Shattered-Dantian vessels break into the 9-Realm Body-God ladder.",
@@ -885,7 +885,7 @@ pub fn safe_practice_guard_hazard(world: &mut World, actor: Entity, cause: &str)
         }
         push_log(
             world,
-            format!("[Safe Practice] {cause} would normally maim/kill an unprepared cultivator—HP stabilized!"),
+            format!("[Safe Practice] {cause} would normally maim/kill an unprepared cultivator, HP stabilized!"),
         );
     }
 }
@@ -951,12 +951,12 @@ pub fn mark_step(world: &mut World, bit: u8) {
         if grant_keepsake {
             push_log(
                 world,
-                "Willow Ford Tutorial complete! (+1 Spirit Stone, +1 Qi-Gathering Pill, +15 Soul exp — your Dao road lies wide open!)",
+                "Willow Ford Tutorial complete! (+1 Spirit Stone, +1 Qi-Gathering Pill, +15 Soul exp, your Dao road lies wide open!)",
             );
         } else {
             push_log(
                 world,
-                format!("{ch_name} complete! (Zero-reward practice sandbox — try another Academy chapter or start a real run.)"),
+                format!("{ch_name} complete! (Zero-reward practice sandbox, try another Academy chapter or start a real run.)"),
             );
         }
     }
@@ -2113,7 +2113,7 @@ pub fn setup_tutorial_chapter(sim: &mut Simulation, chapter: u8, safe_practice: 
     let shield_note = if safe_practice { "Safe Practice: ON" } else { "Safe Practice: OFF" };
     push_log(
         sim.world_mut(),
-        format!("Entered {} ({shield_note} — follow the top Tutorial objective).", chapter_info(ch).title),
+        format!("Entered {} ({shield_note}, follow the top Tutorial objective).", chapter_info(ch).title),
     );
 }
 
@@ -2163,7 +2163,7 @@ impl Simulation {
         }
         push_log(
             self.world_mut(),
-            "Graduated from Tutorial Academy into the open Jianghu sandbox! Safe Practice shield removed — walk your Dao freely.",
+            "Graduated from Tutorial Academy into the open Jianghu sandbox! Safe Practice shield removed, walk your Dao freely.",
         );
     }
 

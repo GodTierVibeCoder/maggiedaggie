@@ -32,6 +32,7 @@ var settings := {
 	"log_height_mode": 1,  # 0 = Compact, 1 = Standard, 2 = Tall, 3 = Hidden
 	"show_minimap": true,
 	"npc_role_labels": 1,
+	"disable_overhead_professions": false,
 	"show_tile_grid": false,
 	"combat_flash_vfx": true,
 	"default_zoom_idx": 2,
@@ -94,6 +95,7 @@ var hud_opacity_slider: HSlider
 var hud_opacity_val_lbl: Label
 var log_height_opt: OptionButton
 var minimap_chk: CheckButton
+var disable_overhead_roles_chk: CheckButton
 var npc_role_opt: OptionButton
 var bar_chk: CheckButton
 var drawer_chk: CheckButton
@@ -111,8 +113,10 @@ var safe_tut_chk: CheckButton
 var perma_chk: CheckButton
 var vi_chk: CheckButton
 var reset_tut_btn: Button
+var dev_sandbox_btn: Button
 var reset_all_btn: Button
 var gameplay_status_lbl: Label
+var _on_open_dev_sandbox: Callable = Callable()
 
 # Tab 4: Mods & Saves
 var open_save_mgr_btn: Button
@@ -167,6 +171,7 @@ func _default_settings_copy() -> Dictionary:
 		"log_height_mode": 1,
 		"show_minimap": true,
 		"npc_role_labels": 1,
+		"disable_overhead_professions": false,
 		"show_tile_grid": false,
 		"combat_flash_vfx": true,
 		"default_zoom_idx": 2,
@@ -334,6 +339,7 @@ func build(_ui_layer: CanvasLayer, theme, zoom_steps: Array, on_changed: Callabl
 	_zoom_count = zoom_steps.size()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	z_index = 95
 	panel = theme.make_panel(14, true)
 	panel.visible = false
 	panel.anchor_left = 0.18
@@ -917,6 +923,17 @@ func _build_tab_windows_hud(parent: VBoxContainer, theme) -> void:
 	)
 	parent.add_child(minimap_chk)
 
+	disable_overhead_roles_chk = CheckButton.new()
+	disable_overhead_roles_chk.text = "Disable overhead NPC profession & role displays"
+	disable_overhead_roles_chk.toggled.connect(func(on: bool) -> void:
+		settings.disable_overhead_professions = on
+		if npc_role_opt != null:
+			npc_role_opt.disabled = on
+		save_to_disk()
+		_on_changed.call(false)
+	)
+	parent.add_child(disable_overhead_roles_chk)
+
 	var r_role := _make_row(parent, theme, "NPC Profession Labels:")
 	npc_role_opt = OptionButton.new()
 	npc_role_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1064,6 +1081,15 @@ func _build_tab_gameplay_audio(parent: VBoxContainer, theme) -> void:
 			gameplay_status_lbl.text = "Cleared all [OK] Tutorial Academy completion badges."
 	)
 	rhbox.add_child(reset_tut_btn)
+
+	dev_sandbox_btn = theme.make_button("Open Playtest Sandbox (F12)", 13, false)
+	dev_sandbox_btn.visible = false
+	dev_sandbox_btn.pressed.connect(func() -> void:
+		panel.visible = false
+		if _on_open_dev_sandbox.is_valid():
+			_on_open_dev_sandbox.call()
+	)
+	rhbox.add_child(dev_sandbox_btn)
 
 	reset_all_btn = theme.make_button("Reset All Settings", 13, false)
 	reset_all_btn.pressed.connect(func() -> void:
@@ -1282,8 +1308,12 @@ func sync_controls() -> void:
 		log_height_opt.selected = clampi(int(settings.get("log_height_mode", 1)), 0, 3)
 	if minimap_chk != null:
 		minimap_chk.set_pressed_no_signal(bool(settings.get("show_minimap", true)))
+	var hide_prof := bool(settings.get("disable_overhead_professions", false))
+	if disable_overhead_roles_chk != null:
+		disable_overhead_roles_chk.set_pressed_no_signal(hide_prof)
 	if npc_role_opt != null:
 		npc_role_opt.selected = clampi(int(settings.get("npc_role_labels", 1)), 0, 2)
+		npc_role_opt.disabled = hide_prof
 	if bar_chk != null:
 		bar_chk.set_pressed_no_signal(bool(settings.get("show_toolbar", true)))
 	if drawer_chk != null:
@@ -1348,3 +1378,8 @@ func retheme(theme, bg_col: Color, panel_col: Color, hi_col: Color, text_col: Co
 		var close_lbl: String = theme.strip_keybind("Done (Esc)")
 		close_btn.text = close_lbl
 		theme.restyle_button(close_btn, bg_col, panel_col, hi_col, text_col, dim_col, true)
+
+
+func set_dev_sandbox_enabled(on: bool) -> void:
+	if dev_sandbox_btn != null:
+		dev_sandbox_btn.visible = on

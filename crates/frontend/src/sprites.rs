@@ -294,6 +294,46 @@ pub fn quantize(rgba: [u8; 4], reference: &[Rgb8]) -> Option<u8> {
     reference.iter().enumerate().min_by_key(|(_, c)| dist(c)).map(|(i, _)| i as u8)
 }
 
+/// Hydrate any `PortraitPartDef.png` external `96x96` pixel-art PNG layers against the active
+/// portrait palette (`content.portrait_style.palette`). Missing files are skipped gracefully.
+pub fn hydrate_external_portrait_pngs(mods_dir: &Path, content: &mut sim_core::content::ContentRegistry) {
+    if mods_dir.as_os_str().is_empty() {
+        return;
+    }
+    let Some(palette) = content.portrait_style.as_ref().map(|s| s.palette.clone()) else {
+        return;
+    };
+    if palette.is_empty() {
+        return;
+    }
+    for part in content.portrait_parts.values_mut() {
+        if part.png_pixels.is_some() {
+            continue;
+        }
+        let Some(rel) = part.png.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let candidates = [
+            mods_dir.join(&part.source).join(rel),
+            mods_dir.join(CORE_MOD).join(rel),
+            mods_dir.join(rel),
+        ];
+        let Some(path) = candidates.into_iter().find(|p| p.is_file()) else {
+            continue;
+        };
+        let Ok(img) = image::open(&path) else {
+            continue;
+        };
+        let rgba = img.to_rgba8();
+        let rgba96 = if rgba.width() == 96 && rgba.height() == 96 {
+            rgba
+        } else {
+            image::imageops::resize(&rgba, 96, 96, image::imageops::FilterType::Nearest)
+        };
+        part.png_pixels = Some((rgba96.width(), rgba96.height(), quantize_rgba_image(&rgba96, &palette)));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -426,6 +466,9 @@ mod tests {
             "ow_bandit_raiders",
             "ow_sect_patrol",
             "ow_nemesis_hunter",
+            "furn_alarm_gong",
+            "constable_catcher",
+            "furn_vanity_mirror",
         ] {
             assert!(embedded.has(phase6_sp), "missing embedded revamped sprite `{phase6_sp}`");
         }

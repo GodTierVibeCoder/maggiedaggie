@@ -296,8 +296,8 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
 
     let (portrait_size, portrait_rgba) = game
         .sim
-        .portrait_image(target)
-        .and_then(|img| Some((img.size, img.to_rgba(&game.sim.content().portrait_style.as_ref()?.palette))))
+        .portrait_image_viewed(target)
+        .and_then(|(_, img)| Some((img.size, img.to_rgba(&game.sim.content().portrait_style.as_ref()?.palette))))
         .unwrap_or((0, Vec::new()));
 
     let tab = active_tab.min(PROFILE_TABS.len() - 1);
@@ -404,7 +404,7 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                     lines.push((format!("Health: {hp}/{max}   Armor: {}   Speed: {}", profile.armor, profile.speed.unwrap_or(100)), text));
                 }
             } else {
-                lines.push(("Cultivation & vitality: ??? (unfathomable aura — spar or Probe)".to_string(), dim));
+                lines.push(("Cultivation & vitality: ??? (unfathomable aura, spar or Probe)".to_string(), dim));
             }
             if (known & KNOW_GEAR_WALLET) != 0 {
                 lines.push((format!("Weapon: {}   Pouch: {}", profile.weapon.clone().unwrap_or_else(|| "bare hands".to_string()), profile.wallet_short), text));
@@ -595,7 +595,7 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                         lines.push((format!("Spirit Root: {root} ({pct}% cultivation speed)"), text));
                     }
                     for (pname, pdesc) in &profile.physiques {
-                        lines.push((format!("Physique: {pname} — {pdesc}"), highlight));
+                        lines.push((format!("Physique: {pname}, {pdesc}"), highlight));
                     }
                 }
                 lines.push((format!("Pill Toxicity: {} (>=50 dulls healing/qi pills)", profile.pill_toxicity), if profile.pill_toxicity >= 50 { danger } else { dim }));
@@ -659,12 +659,12 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                 }
                 lines.push(("SKILLS:".to_string(), highlight));
                 if profile.skills.is_empty() {
-                    lines.push((format!("  None awakened yet — {} hidden skills awaken naturally through repeated practice!", profile.unawakened_skills), dim));
+                    lines.push((format!("  None awakened yet, {} hidden skills awaken naturally through repeated practice!", profile.unawakened_skills), dim));
                 } else {
                     for (sname, lv, xp, next_xp, desc) in &profile.skills {
                         let m_tag = sim_core::skills::skill_milestone_tag(*lv)
                             .map_or(String::new(), |t| format!(" [{t}]"));
-                        lines.push((format!("  {sname} Lv {lv}/{}{m_tag} ({xp}/{next_xp} xp) — {desc}", sim_core::skills::MAX_SKILL_LEVEL), text));
+                        lines.push((format!("  {sname} Lv {lv}/{}{m_tag} ({xp}/{next_xp} xp), {desc}", sim_core::skills::MAX_SKILL_LEVEL), text));
                     }
                     if profile.unawakened_skills > 0 {
                         lines.push((format!("  ({} dormant skills still undiscovered through practice)", profile.unawakened_skills), dim));
@@ -676,7 +676,7 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                     lines.push(("  (none)".to_string(), dim));
                 } else {
                     for (tname, qcost, note) in &profile.techniques {
-                        lines.push((format!("  {tname} ({qcost} qi) — {note}"), text));
+                        lines.push((format!("  {tname} ({qcost} qi), {note}"), text));
                     }
                 }
                 if profile.is_player {
@@ -684,10 +684,10 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                     lines.push(("ORIGINAL DAO ARTS & SCRIPTURES:".to_string(), highlight));
                     let custom = game.sim.custom_arts_view();
                     if custom.is_empty() {
-                        lines.push(("  (none founded yet — open Cultivate [v] at Foundation+)".to_string(), dim));
+                        lines.push(("  (none founded yet, open Cultivate [v] at Foundation+)".to_string(), dim));
                     } else {
                         for art in &custom {
-                            lines.push((format!("  {} [{}] — {}", art.name, art.kind_label, art.summary), text));
+                            lines.push((format!("  {} [{}], {}", art.name, art.kind_label, art.summary), text));
                             if !art.flaws.is_empty() {
                                 lines.push((format!("    Flaws: {}", art.flaws.join(", ")), danger));
                             }
@@ -773,7 +773,7 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                     highlight,
                 ));
                 if profile.personal_disciples.is_empty() {
-                    lines.push(("  (none — mentor up to 3 disciples via Propose Bond)".to_string(), dim));
+                    lines.push(("  (none, mentor up to 3 disciples via Propose Bond)".to_string(), dim));
                 } else {
                     for (dname, dstage) in &profile.personal_disciples {
                         lines.push((format!("  * {dname} ({dstage})"), text));

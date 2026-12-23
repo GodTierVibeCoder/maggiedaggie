@@ -127,9 +127,13 @@ pub fn try_resolve_honor_duel_yield(world: &mut World, target: Entity, _source: 
         let mut ws = world.resource_mut::<WorldState>();
         ws.active_duel = None;
         ws.active_tournament = None;
+        if let Some(mut pol) = world.get_resource_mut::<crate::sect_politics::SectPoliticsState>() {
+            pol.tournament.active = false;
+            pol.tournament.active_opponent_sid = None;
+        }
         push_log(
             world,
-            "You stagger at 15% qi and cup your fists in defeat — your opponent halts their blade cleanly under Jianghu honor!",
+            "You stagger at 15% qi and cup your fists in defeat, your opponent halts their blade cleanly under Jianghu honor!",
         );
         return true;
     }
@@ -150,21 +154,42 @@ pub fn try_resolve_honor_duel_yield(world: &mut World, target: Entity, _source: 
     );
 
     if let Some(round) = duelist_info.as_ref().and_then(|d| d.tournament_round) {
+        let pol_tourn_active = world
+            .get_resource::<crate::sect_politics::SectPoliticsState>()
+            .is_some_and(|p| p.tournament.active);
         // Tournament bracket progression (`1 -> 2 -> 3`).
         if round < 3 {
             let next_round = round + 1;
-            let next_name = world
-                .resource::<WorldState>()
-                .active_tournament
-                .as_ref()
-                .and_then(|t| t.bracket_names.get(next_round as usize).cloned())
-                .unwrap_or_else(|| "Seeded Master".to_string());
+            let next_name = if pol_tourn_active {
+                let mut pol = world.resource_mut::<crate::sect_politics::SectPoliticsState>();
+                if let Some(b) = pol.tournament.bouts.get_mut((round - 1) as usize) {
+                    b.defeated = true;
+                }
+                pol.tournament.current_round = next_round;
+                pol.tournament
+                    .bouts
+                    .get(round as usize)
+                    .map(|b| b.opponent_name.clone())
+                    .unwrap_or_else(|| "Seeded Master".to_string())
+            } else {
+                world
+                    .resource::<WorldState>()
+                    .active_tournament
+                    .as_ref()
+                    .and_then(|t| t.bracket_names.get(next_round as usize).cloned())
+                    .unwrap_or_else(|| "Seeded Master".to_string())
+            };
             if let Some(ref mut t) = world.resource_mut::<WorldState>().active_tournament {
                 t.round = next_round;
             }
             let ppos = world.get::<GridPos>(player).copied().unwrap_or_default();
             if let Some(next_e) = spawn_honor_opponent(world, ppos, &duel.sect_faction, next_round, Some(next_round), &next_name) {
                 let nsid = world.get::<StableId>(next_e).map_or(0, |s| s.0);
+                if pol_tourn_active
+                    && let Some(mut pol) = world.get_resource_mut::<crate::sect_politics::SectPoliticsState>()
+                {
+                    pol.tournament.active_opponent_sid = Some(nsid);
+                }
                 world.resource_mut::<WorldState>().active_duel = Some(ActiveHonorDuel {
                     opponent_id: nsid,
                     sect_faction: duel.sect_faction,
@@ -181,16 +206,42 @@ pub fn try_resolve_honor_duel_yield(world: &mut World, target: Entity, _source: 
             // Grand Tournament Champion!
             world.resource_mut::<WorldState>().active_duel = None;
             world.resource_mut::<WorldState>().active_tournament = None;
-            if let Some(mut w) = world.get_mut::<Wallet>(player) {
-                w.receive_copper_value(120);
+            if pol_tourn_active {
+                {
+                    let mut pol = world.resource_mut::<crate::sect_politics::SectPoliticsState>();
+                    if let Some(b) = pol.tournament.bouts.get_mut(2) {
+                        b.defeated = true;
+                    }
+                    pol.tournament.active = false;
+                    pol.tournament.active_opponent_sid = None;
+                    pol.tournament.championships_won += 1;
+                    pol.merit += 60;
+                    let my_peak = pol.peak;
+                    if let Some(pk) = pol.peaks.iter_mut().find(|p| p.peak == my_peak) {
+                        pk.spirit_vein_share = (pk.spirit_vein_share + 10).min(60);
+                        pk.player_favor += 20;
+                    }
+                }
+                if let Some(mut w) = world.get_mut::<Wallet>(player) {
+                    w.low_stones += 3;
+                }
+                crate::titles_epithets::award_player_epithet(world, "six_peaks_grand_champion");
+                push_log(
+                    world,
+                    "Six-Peaks Grand Champion! Swept the 7-Year Grand Sect Lei-Tai (+60 Merit, +3 Spirit Stones, +10% Vein Share)!",
+                );
+            } else {
+                if let Some(mut w) = world.get_mut::<Wallet>(player) {
+                    w.receive_copper_value(120);
+                }
+                crate::cultivation::gain_soul_exp(world, player, 25);
+                crate::skills::practice(world, player, crate::skills::SkillId::SilverTongue, 2);
+                record_deed(world, "swept the 8-fighter Jianghu Tournament Crown");
+                push_log(
+                    world,
+                    "Grand Champion! You sweep the 8-fighter Tournament Lei-Tai (+120c prize, +25 Soul exp, Jianghu fame)!",
+                );
             }
-            crate::cultivation::gain_soul_exp(world, player, 25);
-            crate::skills::practice(world, player, crate::skills::SkillId::SilverTongue, 2);
-            record_deed(world, "swept the 8-fighter Jianghu Tournament Crown");
-            push_log(
-                world,
-                "Grand Champion! You sweep the 8-fighter Tournament Lei-Tai (+120c prize, +25 Soul exp, Jianghu fame)!",
-            );
         }
         return true;
     }
@@ -248,11 +299,11 @@ pub fn breach_honor_duel(world: &mut World, reason: &str) {
     }
     push_log(
         world,
-        format!("Disgrace at the Mountain Gate! ({reason}) — you broke the 1v1 honor compact (-20 rep, guards rush in)!"),
+        format!("Disgrace at the Mountain Gate! ({reason}), you broke the 1v1 honor compact (-20 rep, guards rush in)!"),
     );
 }
 
-fn spawn_honor_opponent(
+pub(crate) fn spawn_honor_opponent(
     world: &mut World,
     near: GridPos,
     faction: &str,
@@ -361,7 +412,7 @@ pub fn maybe_trigger_sore_loser_ambush(sim: &mut crate::sim::Simulation) -> bool
     push_log(
         sim.world_mut(),
         format!(
-            "Shadow figures leap from the brush wearing silk masks — suspiciously using {} sword-qi! ('The Elder sends his regards!')",
+            "Shadow figures leap from the brush wearing silk masks, suspiciously using {} sword-qi! ('The Elder sends his regards!')",
             fac.replace('_', " ")
         ),
     );
@@ -418,7 +469,7 @@ impl crate::sim::Simulation {
         });
         self.refresh_vision();
         self.push_replay(crate::save::ReplayCommand::StartGateChallenge);
-        let msg = format!("Gong! You salute the {sname} gate — {title} (Rung {rung}/4) steps out for a legal 1v1 duel!");
+        let msg = format!("Gong! You salute the {sname} gate, {title} (Rung {rung}/4) steps out for a legal 1v1 duel!");
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }
@@ -600,7 +651,7 @@ impl crate::sim::Simulation {
             }
             ImpostorAction::RecruitDecoy => {
                 self.world_mut().resource_mut::<WorldState>().has_impostor_decoy = true;
-                "You toss the terrified fraud a spare cloak — they will soak the next sect ambush as your decoy!".to_string()
+                "You toss the terrified fraud a spare cloak, they will soak the next sect ambush as your decoy!".to_string()
             }
         };
         self.push_replay(crate::save::ReplayCommand::ImpostorAction { target: isid, act });

@@ -246,6 +246,10 @@ impl Simulation {
         world.insert_resource(crate::ecology_phenomena::EcologyPhenomenaState::default());
         world.insert_resource(crate::diyu_celestial::CelestialDiyuState::default());
         world.insert_resource(crate::immortal::ImmortalState::default());
+        world.insert_resource(crate::heaven_court_depth::HeavenCourtDepthState {
+            mortal_continent_size: continent_size,
+            ..Default::default()
+        });
         let world_state = crate::world_sim::WorldState::seeded_full_configured(
             seed,
             biome_id,
@@ -265,6 +269,12 @@ impl Simulation {
         world.insert_resource(crate::dao_creation::CustomArtsRegistry::default());
         world.insert_resource(crate::tutorial::TutorialState::default());
         world.insert_resource(crate::scene_popups::ScenePopupQueue::default());
+        world.insert_resource(crate::poi_directory::PoiDirectoryState::default());
+        world.insert_resource(crate::biaoju_caravan::BiaojuState::default());
+        world.insert_resource(crate::atlas_intel::AtlasIntelState::default());
+        world.insert_resource(crate::continuity::DiyuContinuityState::default());
+        world.insert_resource(crate::crime_justice::CrimeJusticeState::default());
+        world.insert_resource(crate::dev_sandbox::DevArenaReturnState::default());
         let rules = world.resource::<ContentRegistry>().auto_collect.clone().unwrap_or_default();
         world.insert_resource(rules);
 
@@ -293,6 +303,7 @@ impl Simulation {
             (
                 begin_turn,
                 decide_auto_travel,
+                crate::poi_directory::decide_active_pursuit,
                 cultivation::decide_auto_meditation,
                 crate::explore::decide_auto_explore,
                 decide_ai_action,
@@ -330,7 +341,7 @@ impl Simulation {
     }
 
     /// Apply deterministic character-creation choices to the protagonist without touching `SimRng`.
-    fn apply_character_spec(&mut self, player: Entity, world_seed: u64, spec: &CharacterSpec) {
+    pub(crate) fn apply_character_spec(&mut self, player: Entity, world_seed: u64, spec: &CharacterSpec) {
         if let Some(raw_name) = &spec.name {
             let trimmed = raw_name.trim();
             if !trimmed.is_empty() {
@@ -552,6 +563,7 @@ impl Simulation {
                             realm: "Foundation".to_string(),
                             age: m.age.max(40),
                             cause: format!("Venerated {} Tablet", m.relation.label()),
+                            epithet: String::new(),
                         },
                     );
                     if self.content().items.contains_key("ancestral_spirit_tablet")
@@ -623,13 +635,25 @@ impl Simulation {
                     let Ok(npc) = self.spawn_creature(kind, spawn_pos, false) else { continue };
                     let Some(rel_sid) = self.world().get::<StableId>(npc).copied() else { continue };
                     let persona = Persona { sex: m.sex, age: m.age.max(12) };
+                    let mut p_ovr = m.portrait_override.clone();
+                    let is_blood_kin = matches!(
+                        m.relation,
+                        CustomFamilyRelation::Parent | CustomFamilyRelation::Sibling | CustomFamilyRelation::Child
+                    );
+                    if is_blood_kin
+                        && let Some(pp) = self.world().get::<Portrait>(player).cloned()
+                    {
+                        let ov = p_ovr.get_or_insert_with(Default::default);
+                        ov.skin.get_or_insert(pp.skin);
+                        ov.hair.get_or_insert(pp.hair);
+                    }
                     let portrait = crate::portrait::build_custom_portrait(
                         self.content(),
                         seed ^ rel_sid.0,
-                        rel_sid.0,
+                        m.portrait_seed.unwrap_or(rel_sid.0),
                         persona,
                         crate::species::PlayableSpecies::Human,
-                        None,
+                        p_ovr.as_ref(),
                     );
                     let valid_root = m
                         .spirit_root
@@ -973,6 +997,9 @@ impl Simulation {
 
         cultivation::recompute_stats(&mut self.world, creature);
         crate::skills::seed_npc_skills_and_signature(&mut self.world, creature, creature_id);
+        if !player_controlled {
+            crate::titles_epithets::seed_npc_titles_if_absent(&mut self.world, creature);
+        }
         Ok(creature)
     }
 
@@ -1066,6 +1093,10 @@ impl Simulation {
             locked: false,
             container_sid: None,
             unappraised: false,
+            stolen_from: None,
+            counterfeit: false,
+            counterfeit_exposed: false,
+            cracked: false,
         })
     }
 
@@ -1200,6 +1231,7 @@ impl Simulation {
         let Some(p) = self.player() else { return false };
         let w = self.world();
         w.get::<AutoTravel>(p).is_some_and(|t| t.0.is_some())
+            || w.get::<crate::poi_directory::ActivePursuit>(p).is_some()
             || w.get::<Meditating>(p).is_some()
             || w.get::<crate::explore::AutoExplore>(p).is_some()
     }
@@ -1311,6 +1343,7 @@ impl Simulation {
                         {
                             travel.0 = None;
                         }
+                        self.world.entity_mut(actor).remove::<crate::poi_directory::ActivePursuit>();
                         if !matches!(action, Action::Meditate) {
                             self.world.entity_mut(actor).remove::<Meditating>();
                         }
@@ -1322,7 +1355,8 @@ impl Simulation {
                         }
                     }
                     None => {
-                        let travelling = self.world.get::<AutoTravel>(actor).is_some_and(|t| t.0.is_some());
+                        let travelling = self.world.get::<AutoTravel>(actor).is_some_and(|t| t.0.is_some())
+                            || self.world.get::<crate::poi_directory::ActivePursuit>(actor).is_some();
                         let meditating = self.world.get::<Meditating>(actor).is_some();
                         let exploring = self.world.get::<crate::explore::AutoExplore>(actor).is_some();
                         if !travelling && !meditating && !exploring {
@@ -1343,6 +1377,14 @@ impl Simulation {
             if let Some((traveller, delta)) = self.world.resource_mut::<dungeon::PendingFloorChange>().0.take() {
                 if delta < 0 && self.world.resource::<crate::world_sim::WorldState>().basement_return.is_some() {
                     let _ = self.furniture_action_inner(0, crate::furniture::FurnitureAction::ExitBasement, false);
+                } else if delta < 0 && self.world.resource::<crate::heaven_court_depth::HeavenCourtDepthState>().active_raid.is_some() {
+                    let _ = self.exit_celestial_raid_map();
+                } else if delta < 0 && self.in_dev_arena() {
+                    let tick = self.world.resource::<GameTime>().ticks;
+                    self.world.resource_mut::<MessageLog>().push(
+                        tick,
+                        "Use Dev Sandbox (F12) -> Return to Previous Map to leave the Proving Grounds.",
+                    );
                 } else if delta > 0 && self.in_overworld_map() {
                     let _ = self.enter_local_tile();
                 } else {
@@ -1388,6 +1430,16 @@ impl Simulation {
                         crate::swimming::on_actor_turn_spent(&mut self.world, actor);
                         process_events(&mut self.world);
                     }
+                    crate::crime_justice::tick_crime_and_guards(self);
+                    if let Some(gsid) = self
+                        .world_mut()
+                        .resource_mut::<crate::crime_justice::CrimeJusticeState>()
+                        .pending_capture_guard
+                        .take()
+                    {
+                        let fac = crate::crime_justice::current_settlement_faction(self.world());
+                        let _ = self.imprison_player_in_settlement_brig(gsid, &fac, 3, 90);
+                    }
                     let _ = crate::duels::maybe_trigger_sore_loser_ambush(self);
                 }
             } else if spent && !self.in_overworld_map() {
@@ -1415,6 +1467,7 @@ impl Simulation {
             }
             e.remove::<Meditating>();
             e.remove::<crate::explore::AutoExplore>();
+            e.remove::<crate::poi_directory::ActivePursuit>();
         }
     }
 

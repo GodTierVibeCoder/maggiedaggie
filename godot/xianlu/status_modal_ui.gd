@@ -21,6 +21,9 @@ var hud_qi_lbl: Label
 var hud_dao_bar: ProgressBar
 var hud_san_bar: ProgressBar
 var hud_meta_lbl: Label
+var hud_companions_row: HFlowContainer
+var _last_phase3_hud_key := ""
+var _cached_crime_hud_raw := ""
 var hud_label: Label
 var help_label: Label
 var info_label: Label
@@ -31,6 +34,7 @@ var atlas_rect: TextureRect
 var _atlas_cache := []
 var atlas_loc_lbl: Label
 var atlas_day_lbl: Label
+var atlas_find_btn: Button
 
 var bottom_panel: PanelContainer
 var log_drag_hdr: HBoxContainer
@@ -66,6 +70,7 @@ var touch_btn_pickup: Button
 var touch_btn_stairs: Button
 var touch_btn_here: Button
 var touch_btn_look: Button
+var touch_btn_find: Button
 var touch_btn_center: Button
 var touch_btn_cancel: Button
 var touch_btn_log: Button
@@ -191,6 +196,7 @@ var _last_layout_vp := Vector2.ZERO
 var _last_profile_key := ""
 var _last_end_key := ""
 var _last_tut_key := ""
+var _last_log_bbcode := ""
 
 var _theme
 var _callbacks := {}
@@ -295,6 +301,11 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	hud_meta_lbl = theme.make_label(11)
 	p_stats.add_child(hud_meta_lbl)
 
+	hud_companions_row = HFlowContainer.new()
+	hud_companions_row.add_theme_constant_override("h_separation", 4)
+	hud_companions_row.add_theme_constant_override("v_separation", 2)
+	p_outer.add_child(hud_companions_row)
+
 	hud_label = theme.make_label(12)
 	hud_label.visible = false
 	help_label = theme.make_label(11)
@@ -345,6 +356,11 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	atlas_day_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	atlas_day_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	avbox.add_child(atlas_day_lbl)
+	atlas_find_btn = theme.make_button("Find (Bksp)", 11, false)
+	atlas_find_btn.focus_mode = Control.FOCUS_NONE
+	atlas_find_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	atlas_find_btn.pressed.connect(func() -> void: _callbacks.toolbar_action.call("poi_finder"))
+	avbox.add_child(atlas_find_btn)
 	_bind_panel_drag(atlas_loc_lbl, atlas_panel, "hud_atlas", false)
 	_bind_panel_drag(atlas_day_lbl, atlas_panel, "hud_atlas", false)
 
@@ -412,7 +428,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	hvbox.add_theme_constant_override("separation", 3)
 	hotbar_panel.add_child(hvbox)
 
-	# Row 1: Pinned Item Quickbar (Q1..Q4, Alt+1..4) — shown when any item pinned
+	# Row 1: Pinned Item Quickbar (Q1..Q4, Alt+1..4), shown when any item pinned
 	item_qbar_row = HBoxContainer.new()
 	item_qbar_row.add_theme_constant_override("separation", 3)
 	item_qbar_row.visible = false
@@ -478,9 +494,9 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		top_row.add_child(qb)
 		pinned_quick_btns.append({"btn": qb, "full": qfull, "short": qshort, "action": qact})
 
-	# Non-blocking top-center Toast Banner (`z_index = 50`)
+	# Non-blocking top-center Toast Banner (`z_index = 92`)
 	toast_panel = theme.make_panel(8, true)
-	toast_panel.z_index = 50
+	toast_panel.z_index = 92
 	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_panel.anchor_left = 0.5
 	toast_panel.anchor_right = 0.5
@@ -579,6 +595,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 		["Status (f)", "Status", "profile", false, 0],
 		["Quests (j)", "Quests", "quests_hub", false, 0],
 		["Map (M)", "Map", "map_hub", true, 0],
+		["Party (F4)", "Party", "companions_open", false, 0],
 		["Sect (F6)", "Sect", "sect_hub", false, 0],
 		["Jianghu (L)", "Jianghu", "jianghu_hub", true, 0],
 		["World (E)", "World", "world_hub", false, 0],
@@ -714,6 +731,12 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	touch_btn_look.focus_mode = Control.FOCUS_NONE
 	touch_btn_look.pressed.connect(func() -> void: _callbacks.toolbar_action.call("look"))
 	touch_actions_grid.add_child(touch_btn_look)
+
+	touch_btn_find = theme.make_button("Find", 12, false)
+	touch_btn_find.custom_minimum_size = Vector2(78, 38)
+	touch_btn_find.focus_mode = Control.FOCUS_NONE
+	touch_btn_find.pressed.connect(func() -> void: _callbacks.toolbar_action.call("poi_finder"))
+	touch_actions_grid.add_child(touch_btn_find)
 
 	touch_btn_cancel = theme.make_button("✕ Back", 12, true)
 	touch_btn_cancel.custom_minimum_size = Vector2(78, 38)
@@ -1090,7 +1113,7 @@ func refresh_item_quickbar(qb: Array) -> void:
 			any_pinned = true
 			item_qbar_btns[i].visible = true
 			item_qbar_btns[i].text = "Q%d %s ×%d" % [i + 1, nm.left(8), cnt]
-			item_qbar_btns[i].tooltip_text = "%s (×%d) — Click / Alt+%d: Use · Right-Click: Remove" % [nm, cnt, i + 1]
+			item_qbar_btns[i].tooltip_text = "%s (×%d), Click / Alt+%d: Use · Right-Click: Remove" % [nm, cnt, i + 1]
 	item_qbar_row.visible = any_pinned
 
 
@@ -1209,7 +1232,7 @@ func apply_layout(vp: Vector2) -> void:
 		var abtn_w := (72.0 if _is_compact_vp else 80.0) * act_scale
 		var abtn_h := (32.0 if _is_compact_vp else 38.0) * act_scale
 		var af_sz := clampi(int(round(12.0 * act_scale)), 10, 17)
-		for ab in [touch_btn_proceed, touch_btn_talk, touch_btn_npc_menu, touch_btn_pickup, touch_btn_stairs, touch_btn_here, touch_btn_look, touch_btn_center, touch_btn_cancel, touch_btn_log]:
+		for ab in [touch_btn_proceed, touch_btn_talk, touch_btn_npc_menu, touch_btn_pickup, touch_btn_stairs, touch_btn_here, touch_btn_look, touch_btn_find, touch_btn_center, touch_btn_cancel, touch_btn_log]:
 			if ab != null:
 				ab.custom_minimum_size = Vector2(abtn_w, abtn_h)
 				ab.add_theme_font_size_override("font_size", _theme.scaled_font(af_sz))
@@ -1432,27 +1455,28 @@ func open_title_modal(kind: String) -> void:
 		var txt_slot := int(_theme.roles.get("ui_text", 31))
 		display_modal_dict({
 			"active": true,
-			"title": "Xianlu Patch Notes — v0.5.20 (Latest)",
-			"footer": "See CHANGELOG.md & ROADMAP.md in the release folder for full history & upcoming plans.",
+			"title": "Xianlu Patch Notes, v0.5.30 (Latest)",
+			"footer": "See CHANGELOG.md & ROADMAP_PUBLIC.md in the release folder for full history & upcoming plans.",
 			"lines": [
-				{"text": "10 Split-Pane Studios, Keep-Open Inventory & Storage Rings (v0.5.20):", "slot": hi_slot},
-				{"text": "  • Keep-Open Inventory Drawer (i) with stacking (×N), Item Lock, gear deltas, Auto-Bag, Cosmos Storage Rings, specialty bags, & lootable Elder rings", "slot": txt_slot},
-				{"text": "  • Split-Pane Crafting Studio (r) & Unified Three-Paths Cultivation Studio (v) with 88×104 pixel-art scrolls, chunked training, & Split-Seal Breakthrough/Limit-Break/Induction ceremonies", "slot": txt_slot},
-				{"text": "  • Adaptive Split-Pane Stall Trade & Haggle Cart (with Broker Auctions), Mood-Reactive Dialogue Window, & Consolidated Quests/Sect/Jianghu/World/System Hub Studios", "slot": txt_slot},
+				{"text": "Immortal Continents, Pixel-Map Court Studio & 96x96 Bosses (v0.5.30):", "slot": hi_slot},
+				{"text": "  • Full-Scale Immortal Continents matching your chosen ContinentSize, 16 Mystical Bloodline Clans (Phoenix, Taiyi Sword, Titan, Kunpeng, Azure Dragon, Golden-Crow & more) with claimable Heritages & Phoenix Nirvana auto-revive", "slot": txt_slot},
+				{"text": "  • Split-Pane Pixel-Map Heaven, Empyrean Court & Diyu Studio (U / ]) with detailed 136x152 nearest-neighbor Cosmology, Palace & Ten-Hall Diyu scrolls, clickable gemstone hotspots, 2-Stage Celestial Exam, Censorate dossiers, Fengshen kin posts, Faith Shrines (Xianghuo), Avatar vs True-Body Descent, Yaochi/Bagua Heist & Lingxiao Gauntlet", "slot": txt_slot},
+				{"text": "  • 11 new 32-color sprites compiled into core (6x 48x48 fixtures/characters + 5x 96x96 2x2 apex bosses: Jade-Horn Dragon, Astral Roc, Void Behemoth, Nether Qilin & Yao-King Herald)", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
-				{"text": "5-Stage Character Creation & World Forge Wizard:", "slot": hi_slot},
-				{"text": "  • Strict 5-pt base Destiny budget (Unbound Sandbox opt-in), 22 Auspicious Boons & 22 Karmic Flaws, Roll Random Fate, Randomize All, & 27 origins (incl. Golden Bell Novice Monk & Nine-Knot Beggar Urchin)", "slot": txt_slot},
-				{"text": "  • Clan Family fate tiers, 420×260 Mythic Continent, 3 World Density sliders (60%–220%), vibrant province atlas colors, & Custom Sect Architect (Protected 4T Grand Sects vs. Organic explorable ruins)", "slot": txt_slot},
+				{"text": "POI Finder, Bulletin Boards, 3-Tier Atlas & Natural Borders:", "slot": hi_slot},
+				{"text": "  • Fog-gated Backspace POI & NPC Finder with Town Directory Signposts and dynamic moving-NPC pursuit across doors and dry bridges", "slot": txt_slot},
+				{"text": "  • Zero thin-air Turn-1 quests: physical Town Bulletin Boards, Sect Task Steles, Biaoju Escort Bureaus (Iron to Heaven Tally) & tactical Spirit-Ox Caravan skirmishes", "slot": txt_slot},
+				{"text": "  • 3-Tier Fog-of-Intel World Atlas (M) with terrain-hugging geodesic borders, 24 regional minor factions across 6 climate provinces, player-sect HQ & outposts, Zoom LOD, rumor rings, Informants & Divination", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
-				{"text": "Exponential Realms, Weiya, Rootless Body-God & Lv.100 Life Skills:", "slot": hi_slot},
-				{"text": "  • Brutal 1.8×–2.4× major realm leaps up to Immortal Monarch, Weiya aura suppression & pierce trump cards, & deed-based Persona stat growth", "slot": txt_slot},
-				{"text": "  • Exclusive Rootless 9-Realm Unbound Body-God Limit-Break, Zero-Qi Fist arts (Star-Plucking Suplex, Vajra Bell), & Shattered-Dantian Mid-Run Fork", "slot": txt_slot},
-				{"text": "  • Reachable Lv.100 skill cap with 8 stackable XP boosters, 12 Life & Gathering skills (38 total), & 1★–9★ refreshing dungeons", "slot": txt_slot},
+				{"text": "Living-World Continuity, Diyu Trial, Crime & Companions:", "slot": hi_slot},
+				{"text": "  • Death Continuity (Heir, Meng Po, New Wanderer w/ time skip) + playable Ten-Hall Diyu corpse-run revival (even in Permadeath) + one-way living cultivator retirement", "slot": txt_slot},
+				{"text": "  • Party & Companions Studio (F4 / Shift+C): Presence/Leadership-scaled cap (1..4), 4 Tactical Doctrines, auto-pill healing & Tribulation evasion", "slot": txt_slot},
+				{"text": "  • Jianghu Crime & Justice: NPC pocket casing & pickpocketing, 4-stage town alerts, sabotagable alarm gongs, 4 constable tiers, arrest/brig/prison break & fencing/counterfeit relics", "slot": txt_slot},
 				{"text": "", "slot": txt_slot},
-				{"text": "Sects, 320-Sprite Revamp, 12-Chapter Academy & Polish:", "slot": hi_slot},
-				{"text": "  • Playable Quest-Based Sect Trials: talk to badged Gate Examiners (or claim Town Recruiter Invitation Writs) to play physical courtyard stages across Orthodox 3-Gate (Mirror, Pillar, 1v1 Spar), Demonic Blood-Pit (2 Initiates + Iron Tally + Rival Fate), Golden Bell Monastery (Basin, Spar, 3 Incense Vows), Beggars' Sect (Beg 2 NPCs, Eavesdrop, Stick Bout), & 35c Sweeper Chores — prodigies earn direct Inner Disciple!", "slot": txt_slot},
-				{"text": "  • Overhead NPC profession & Examiner/Recruiter badges, Market Stall Counters, full 320-sprite pixel-art revamp + revamped Black Wind Scouting Pack & Azure Cloud Sword Patrol roving sprites, Tabbed 12-Chapter Tutorial Academy (Ch. 5 & 9 revamped, all tutorial NPCs stay stationary), & tactical skill-range highlights", "slot": txt_slot},
-				{"text": "  • 3-row quickbars, Pick Up All, decoupled Context Pills slider, resizable Chronicle, PC zoom/fullscreen fix, & performance/modularization pass", "slot": txt_slot},
+				{"text": "96x96 Portraits, Visual Studios, Titles, Gu Worms & Ascension:", "slot": hi_slot},
+				{"text": "  • 96x96 24-layer true-pixel Portrait Studio (8 ramps, nudge/flip, presets, share codes, Vanity Mirror) & 3-state Face / Mask / Silhouette identity rendering", "slot": txt_slot},
+				{"text": "  • Visual studios replacing numbered popups: Fabao/Cauldron/Gu (N), Physician/Dianxue (P), Nemesis Pyramid (F8), Tianji Scrolls (L), Clan Tree (t), Sect/Tournament (F6), Architect Brush (F9), War-Table (W), Imperial/Jinshi (I) & Ecology (E)", "slot": txt_slot},
+				{"text": "  • 2-Tier Earned Titles & sticky Street Epithets, 8-species Gu worm ecosystem (incl. Spring Autumn Cicada), 5-Region Ti Xiu forging + Wild/Dongfu Crucibles, Three Soul-Severings (San Zhan), Fenshen clone revival & 9-Wave Golden Celestial Gate", "slot": txt_slot},
 			],
 		})
 		return
@@ -1513,9 +1537,11 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 		_refresh_save_manager()
 	for db in touch_dpad_btns:
 		_theme.restyle_button(db, bg_col, panel_col, hi_col, text_col, dim_col, db.text == "●" or db.text == "✓", 14)
+	if atlas_find_btn != null:
+		_theme.restyle_button(atlas_find_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
 	for ab_t in [
 		[touch_btn_proceed, true], [touch_btn_talk, true], [touch_btn_npc_menu, true], [touch_btn_pickup, true],
-		[touch_btn_stairs, true], [touch_btn_here, false], [touch_btn_look, _look_mode_active],
+		[touch_btn_stairs, true], [touch_btn_here, false], [touch_btn_look, _look_mode_active], [touch_btn_find, false],
 		[touch_btn_center, true], [touch_btn_cancel, true], [touch_btn_log, false],
 	]:
 		if ab_t[0] != null:
@@ -1711,17 +1737,21 @@ func refresh_gameplay(vp: Vector2) -> void:
 		bb_lines.append("[color=%s]%s[/color]" % [tag_col, s])
 	if bb_lines.is_empty():
 		var start_tip := (
-			"Your journey begins — use the D-Pad, tap Talk/Get, or long-press any tile."
+			"Your journey begins, use the D-Pad, tap Talk/Get, or long-press any tile."
 			if touch_hud_active
-			else "Your journey begins — move, talk to villagers, or right-click any tile."
+			else "Your journey begins, move, talk to villagers, or right-click any tile."
 		)
 		bb_lines.append("[color=#7f93a6]%s[/color]" % start_tip)
-	log_rich.text = "\n".join(bb_lines)
+	var new_bb := "\n".join(bb_lines)
+	if new_bb != _last_log_bbcode:
+		_last_log_bbcode = new_bb
+		log_rich.text = new_bb
 
 	_refresh_menu(bg_col, panel_col, text_col, dim_col)
 	_refresh_inventory(vp, bg_col, hi_col)
 	_refresh_profile(bg_col, panel_col, text_col, hi_col, dim_col)
 	_refresh_end_screen(bg_col, text_col, dim_col)
+	_refresh_phase3_hud_badges()
 	var modal_raw: String = sim.modal_panel_json()
 	var m_key := "%s|%s|%s" % [modal_raw, str(bg_col), str(hi_col)]
 	if m_key != _last_modal_key:
@@ -1734,7 +1764,7 @@ func refresh_gameplay(vp: Vector2) -> void:
 		"x": int(h.get("pending_tap_x", 0)),
 		"y": int(h.get("pending_tap_y", 0)),
 	}
-	var heavy_overlay: bool = modal_panel.visible or profile_panel.visible or end_panel.visible or (world_atlas_panel != null and world_atlas_panel.visible) or (compendium_panel != null and compendium_panel.visible)
+	var heavy_overlay: bool = modal_panel.visible or profile_panel.visible or end_panel.visible or (world_atlas_panel != null and world_atlas_panel.visible) or (compendium_panel != null and compendium_panel.visible) or (save_mgr_panel != null and save_mgr_panel.visible)
 	top_panel.modulate.a = 0.25 if heavy_overlay else 1.0
 	atlas_panel.visible = show_minimap_pref
 	atlas_panel.modulate.a = 0.25 if heavy_overlay else 1.0
@@ -1888,7 +1918,7 @@ func _on_menu_row_activated(idx: int) -> void:
 
 
 func _refresh_inventory(vp: Vector2, _bg_col: Color, _hi_col: Color) -> void:
-	# Legacy floating text inventory window retired — always redirect into the Keep-Open Inventory Drawer.
+	# Legacy floating text inventory window retired, always redirect into the Keep-Open Inventory Drawer.
 	if inv_panel != null:
 		inv_panel.visible = false
 	if inv_drag_bar != null:
@@ -1915,113 +1945,74 @@ func _on_inv_row_activated(row_idx: int) -> void:
 		_callbacks.refresh_now.call()
 
 
-func _refresh_profile(bg_col: Color, panel_col: Color, text_col: Color, hi_col: Color, dim_col: Color) -> void:
-	var profile_raw: String = sim.profile_panel_json()
-	var is_active_raw := profile_raw.find("\"active\":true") >= 0
-	var p_key := "%s|%s|%s|%s|%s|%s" % [profile_raw, str(bg_col), str(panel_col), str(text_col), str(hi_col), str(sim.sim_revision()) if is_active_raw else "0"]
-	if p_key == _last_profile_key:
+func _refresh_profile(_bg_col: Color, _panel_col: Color, _text_col: Color, _hi_col: Color, _dim_col: Color) -> void:
+	# Phase 5 (`v0.5.30`): CharacterProfileUI replaces the legacy text profile_panel.
+	profile_panel.visible = false
+	last_profile_title = ""
+	last_profile_tab = -1
+
+
+func set_cached_crime_hud_raw(raw: String) -> void:
+	_cached_crime_hud_raw = raw
+
+
+func cleanup_refs() -> void:
+	if atlas_comp_ctrl != null:
+		if atlas_comp_ctrl.world_atlas_overlay != null:
+			atlas_comp_ctrl.world_atlas_overlay.owner_ctrl = null
+		atlas_comp_ctrl._host = null
+	if save_mgr_ctrl != null:
+		save_mgr_ctrl._host = null
+
+
+func _refresh_phase3_hud_badges() -> void:
+	if sim == null or hud_companions_row == null:
 		return
-	_last_profile_key = p_key
-	var p: Dictionary = _parse_json_dict(profile_raw)
-	if not bool(p.get("active", false)):
-		profile_panel.visible = false
-		last_profile_title = ""
-		last_profile_tab = -1
+	var raw: String = sim.hud_phase3_status_json()
+	var craw: String = _cached_crime_hud_raw if _cached_crime_hud_raw != "" else sim.crime_hud_json()
+	_cached_crime_hud_raw = ""
+	var combo_key := raw + "|" + craw
+	if combo_key == _last_phase3_hud_key:
 		return
-	profile_panel.visible = true
-	profile_panel.move_to_front()
-	_theme.set_panel_bg(profile_panel, bg_col, hi_col)
-	_theme.set_panel_bg(profile_frame, panel_col, dim_col)
-	var title_s := str(p.title)
-	var active_tab := int(p.get("active_tab", 0))
-	if title_s != last_profile_title or active_tab != last_profile_tab:
-		last_profile_title = title_s
-		last_profile_tab = active_tab
-		profile_scroll.scroll_vertical = 0
-	profile_title.text = _theme.with_drag_grip(title_s)
-	profile_title.add_theme_font_size_override("font_size", _theme.scaled_font(20))
-	profile_title.add_theme_color_override("font_color", hi_col)
-
-	var can_probe := bool(p.get("can_probe", false))
-	profile_probe_btn.visible = can_probe
-	_theme.restyle_button(profile_probe_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 13)
-	_theme.restyle_button(profile_close_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 13)
-
-	var tabs_raw: Array = p.get("tabs", [])
-	var tabs := PackedStringArray()
-	for t in tabs_raw:
-		tabs.append(str(t))
-	while profile_tab_btns.size() < tabs.size():
-		var idx := profile_tab_btns.size()
-		var tb: Button = _theme.make_button("", 12, false)
-		tb.focus_mode = Control.FOCUS_NONE
-		tb.pressed.connect(func() -> void:
-			if sim != null:
-				sim.trigger_ui_action("profile_tab:%d" % idx)
-		)
-		profile_tabs_box.add_child(tb)
-		profile_tab_btns.append(tb)
-	for i in profile_tab_btns.size():
-		var tb := profile_tab_btns[i]
-		tb.visible = i < tabs.size()
-		if tb.visible:
-			tb.text = tabs[i]
-			_theme.restyle_button(tb, bg_col, panel_col, hi_col, text_col, dim_col, i == active_tab, 12)
-
-	var gauges: Array = p.get("gauges", [])
-	profile_gauges_box.visible = not gauges.is_empty()
-	while profile_gauge_cells.size() < gauges.size():
-		var cell := VBoxContainer.new()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_theme_constant_override("separation", 2)
-		var hdr := HBoxContainer.new()
-		cell.add_child(hdr)
-		var lbl: Label = _theme.make_label(12)
-		lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hdr.add_child(lbl)
-		var vlbl: Label = _theme.make_label(12)
-		vlbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		hdr.add_child(vlbl)
-		var bar: ProgressBar = _theme.make_bar(hi_col, 7)
-		cell.add_child(bar)
-		profile_gauges_box.add_child(cell)
-		profile_gauge_cells.append({"cell": cell, "lbl": lbl, "vlbl": vlbl, "bar": bar})
-
-	for i in profile_gauge_cells.size():
-		var gd: Dictionary = profile_gauge_cells[i]
-		gd.cell.visible = i < gauges.size()
-		if not gd.cell.visible:
+	_last_phase3_hud_key = combo_key
+	for c in hud_companions_row.get_children():
+		hud_companions_row.remove_child(c)
+		c.queue_free()
+	var cd: Dictionary = _parse_json_dict(craw)
+	var alv := int(cd.get("alert_level", 0))
+	if alv > 0:
+		var ab: Button = _theme.make_button("%s Lv.%d %s" % [str(cd.get("alert_badge", "?")), alv, str(cd.get("alert_label", ""))], 9, alv >= 2)
+		ab.focus_mode = Control.FOCUS_NONE
+		ab.add_theme_color_override("font_color", Color("#f07f73") if alv >= 2 else Color("#e6c36a"))
+		ab.pressed.connect(func() -> void: _callbacks.toolbar_action.call("crime_open"))
+		hud_companions_row.add_child(ab)
+	if bool(cd.get("in_brig", false)):
+		var bb: Button = _theme.make_button("[Brig] (%dd)" % int(cd.get("sentence_days", 2)), 9, true)
+		bb.focus_mode = Control.FOCUS_NONE
+		bb.pressed.connect(func() -> void: _callbacks.toolbar_action.call("crime_brig"))
+		hud_companions_row.add_child(bb)
+	var d: Dictionary = _parse_json_dict(raw)
+	if bool(d.get("in_diyu_trial", false)):
+		var db: Button = _theme.make_button("⚔ DIYU HALL %d/3" % int(d.get("diyu_stage", 1)), 9, true)
+		db.focus_mode = Control.FOCUS_NONE
+		db.pressed.connect(func() -> void: _callbacks.toolbar_action.call("companions_open"))
+		hud_companions_row.add_child(db)
+	var chill := int(d.get("yin_chilled_turns", 0))
+	if chill > 0:
+		var cl: Label = _theme.make_label(9)
+		cl.text = "❄ Yin-Chilled (%dt)" % chill
+		cl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		cl.add_theme_color_override("font_color", Color("#76f2d8"))
+		hud_companions_row.add_child(cl)
+	for raw_c in d.get("companions", []):
+		if not (raw_c is Dictionary):
 			continue
-		var g: Dictionary = gauges[i]
-		var col: Color = _theme.slot_color(int(g.slot))
-		gd.lbl.text = str(g.label)
-		gd.lbl.add_theme_color_override("font_color", dim_col)
-		gd.vlbl.text = str(g.value_text)
-		gd.vlbl.add_theme_color_override("font_color", col)
-		var fill_sb := gd.bar.get_theme_stylebox("fill") as StyleBoxFlat
-		if fill_sb != null:
-			fill_sb.bg_color = col
-		gd.bar.max_value = 100.0
-		gd.bar.value = float(g.ratio) * 100.0
-
-	var psize := int(p.portrait_size)
-	var rgba := sim.profile_portrait_rgba()
-	var ok: bool = _theme.update_rgba_texture(profile_portrait, _profile_portrait_cache, psize, psize, rgba)
-	profile_portrait.visible = ok
-	profile_no_portrait.visible = not ok
-	profile_no_portrait.add_theme_color_override("font_color", dim_col)
-
-	var lines: Array = p.lines
-	_theme.ensure_label_pool(profile_lines_box, lines.size(), 14)
-	for i in lines.size():
-		var line: Dictionary = lines[i]
-		var lbl := profile_lines_box.get_child(i) as Label
-		lbl.text = str(line.text)
-		lbl.add_theme_color_override("font_color", _theme.slot_color(int(line.slot)))
-	profile_footer.text = str(p.footer)
-	profile_footer.add_theme_font_size_override("font_size", _theme.scaled_font(13))
-	profile_footer.add_theme_color_override("font_color", dim_col)
+		var cinfo: Dictionary = raw_c
+		var csid := int(cinfo.get("sid", 0))
+		var cb: Button = _theme.make_button("%s %d/%d [%s]" % [str(cinfo.get("name", "")), int(cinfo.get("hp", 0)), int(cinfo.get("max_hp", 1)), str(cinfo.get("doc", "Guard"))], 9, false)
+		cb.focus_mode = Control.FOCUS_NONE
+		cb.pressed.connect(func() -> void: _callbacks.toolbar_action.call("companions_open:%d" % csid))
+		hud_companions_row.add_child(cb)
 
 
 func _refresh_end_screen(bg_col: Color, text_col: Color, dim_col: Color) -> void:
@@ -2031,7 +2022,8 @@ func _refresh_end_screen(bg_col: Color, text_col: Color, dim_col: Color) -> void
 		return
 	_last_end_key = e_key
 	var e: Dictionary = _parse_json_dict(end_raw)
-	if not bool(e.get("active", false)):
+	# Death Continuity UI replaces legacy YOU HAVE DIED panel; keep end_panel strictly for victory!
+	if not bool(e.get("active", false)) or str(e.get("title", "")) == "YOU HAVE DIED":
 		end_panel.visible = false
 		return
 	end_panel.visible = true
@@ -2268,7 +2260,17 @@ func _build_tutorial_banner(theme) -> void:
 		var ch := 0
 		if sim != null:
 			ch = int(_parse_json_dict(sim.tutorial_ui_json()).get("chapter", 0))
-		open_compendium(ch, "")
+		var ch_cat := ch
+		if ch >= 7:
+			match ch:
+				7: ch_cat = 3
+				8: ch_cat = 4
+				9: ch_cat = 5
+				10: ch_cat = 1
+				11: ch_cat = 2
+				12: ch_cat = 6
+				_: ch_cat = 0
+		open_compendium(ch_cat, "")
 	)
 	tut_brow.add_child(tut_comp_btn)
 

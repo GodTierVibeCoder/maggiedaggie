@@ -118,6 +118,17 @@ impl ClimateProvince {
         Self::EasternDragonSea,
     ];
 
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::CentralJadePlains => "central_jade_plains",
+            Self::WesternSaltDesert => "western_salt_desert",
+            Self::NorthernFrozenPeaks => "northern_frozen_peaks",
+            Self::SouthernMiasmaRainforest => "southern_miasma_rainforest",
+            Self::SunderedHeavenfallBadlands => "sundered_heavenfall_badlands",
+            Self::EasternDragonSea => "eastern_dragon_sea",
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::CentralJadePlains => "Central Jade Plains",
@@ -323,10 +334,10 @@ impl OverworldTerrain {
         }
     }
 
-    /// Extra Overworld travel ticks when stepping onto this terrain on foot (`80..=180`).
+    /// Extra Overworld travel ticks when stepping onto this terrain on foot (`55..=180`).
     pub fn move_ticks(self) -> u64 {
         match self {
-            Self::Road => 80,
+            Self::Road => 55,
             Self::Plains | Self::SpiritValley => 120,
             Self::BambooForest => 150,
             Self::SpiritMarsh | Self::Hills => 180,
@@ -374,6 +385,104 @@ impl OverworldGrid {
             *b = terrain.code() as u8;
         }
         self.rows[y as usize] = String::from_utf8(bytes).expect("overworld terrain codes are ascii");
+    }
+
+    /// 8-way road-preferring A* path across the Overworld grid, excluding `start`, including `goal`.
+    pub fn find_road_preferred_path(
+        &self,
+        start: GridPos,
+        goal: GridPos,
+        passable_map: &TileMap,
+        is_blocked: impl Fn(GridPos) -> bool,
+    ) -> Option<Vec<GridPos>> {
+        use std::cmp::Reverse;
+        use std::collections::BinaryHeap;
+
+        if start == goal {
+            return Some(Vec::new());
+        }
+        let (w, h) = (self.width(), self.height());
+        if w <= 0 || h <= 0 || !self.in_bounds(start.x, start.y) || !self.in_bounds(goal.x, goal.y) {
+            return None;
+        }
+        if !passable_map.in_bounds(start) || !passable_map.is_walkable(goal) {
+            return None;
+        }
+        let n = (w * h) as usize;
+        let mut dist = vec![i32::MAX; n];
+        let mut prev = vec![-1i32; n];
+        let s_idx = (start.y * w + start.x) as usize;
+        let g_idx = (goal.y * w + goal.x) as usize;
+        dist[s_idx] = 0;
+
+        let octile = |ax: i32, ay: i32, bx: i32, by: i32| -> i32 {
+            let dx = (ax - bx).abs();
+            let dy = (ay - by).abs();
+            dx.max(dy) * 10 + dx.min(dy) * 4
+        };
+
+        let mut heap = BinaryHeap::new();
+        heap.push((Reverse(octile(start.x, start.y, goal.x, goal.y)), 0i32, start.x, start.y));
+        let mut found = false;
+
+        while let Some((_, g, x, y)) = heap.pop() {
+            let ci = (y * w + x) as usize;
+            if g > dist[ci] {
+                continue;
+            }
+            if ci == g_idx {
+                found = true;
+                break;
+            }
+            for dy in -1i32..=1 {
+                for dx in -1i32..=1 {
+                    if dx == 0 && dy == 0 {
+                        continue;
+                    }
+                    let (nx, ny) = (x + dx, y + dy);
+                    if nx < 0 || ny < 0 || nx >= w || ny >= h {
+                        continue;
+                    }
+                    let np = GridPos::new(nx, ny);
+                    if !passable_map.is_walkable(np) || (np != goal && is_blocked(np)) {
+                        continue;
+                    }
+                    let diag = dx != 0 && dy != 0;
+                    let step_cost = match (self.get(nx, ny), diag) {
+                        (OverworldTerrain::Road, false) => 10,
+                        (OverworldTerrain::Road, true) => 14,
+                        (OverworldTerrain::Plains | OverworldTerrain::SpiritValley, false) => 22,
+                        (OverworldTerrain::Plains | OverworldTerrain::SpiritValley, true) => 31,
+                        (OverworldTerrain::BambooForest, false) => 28,
+                        (OverworldTerrain::BambooForest, true) => 39,
+                        (OverworldTerrain::Hills | OverworldTerrain::SpiritMarsh, false) => 36,
+                        (OverworldTerrain::Hills | OverworldTerrain::SpiritMarsh, true) => 50,
+                        (OverworldTerrain::River, false) => 52,
+                        (OverworldTerrain::River, true) => 73,
+                        (OverworldTerrain::DeepWater | OverworldTerrain::HighPeaks | OverworldTerrain::SnowPeaks, false) => 65,
+                        (OverworldTerrain::DeepWater | OverworldTerrain::HighPeaks | OverworldTerrain::SnowPeaks, true) => 91,
+                    };
+                    let ni = (ny * w + nx) as usize;
+                    let ng = g + step_cost;
+                    if ng < dist[ni] {
+                        dist[ni] = ng;
+                        prev[ni] = ci as i32;
+                        heap.push((Reverse(ng + octile(nx, ny, goal.x, goal.y)), ng, nx, ny));
+                    }
+                }
+            }
+        }
+        if !found {
+            return None;
+        }
+        let mut path = Vec::new();
+        let mut cur = g_idx as i32;
+        while cur >= 0 && cur != s_idx as i32 {
+            path.push(GridPos::new(cur % w, cur / w));
+            cur = prev[cur as usize];
+        }
+        path.reverse();
+        Some(path)
     }
 
     /// Classify any continental coordinate into one of 6 organic Climate Macro-Provinces.
@@ -459,11 +568,13 @@ impl OverworldGrid {
         let mut set = TileSet::for_map(&map);
         for s in sites.iter().filter(|s| s.discovered) {
             let rad = if s.id == 0 { 6 } else { 2 };
-            for dy in -rad..=rad {
-                for dx in -rad..=rad {
-                    let p = GridPos::new(s.x + dx, s.y + dy);
-                    if map.in_bounds(p) && dx * dx + dy * dy <= rad * rad + 2 {
-                        set.insert(p);
+            for &(cx, cy) in std::iter::once(&(s.x, s.y)).chain(s.footprint.iter()) {
+                for dy in -rad..=rad {
+                    for dx in -rad..=rad {
+                        let p = GridPos::new(cx + dx, cy + dy);
+                        if map.in_bounds(p) && dx * dx + dy * dy <= rad * rad + 2 {
+                            set.insert(p);
+                        }
                     }
                 }
             }
@@ -1091,6 +1202,14 @@ pub fn generate_world_map_configured(
         }
     }
 
+    crate::regional_factions::place_regional_minor_faction_sites(
+        seed,
+        &mut grid,
+        &mut sites,
+        reg,
+        size,
+        density,
+    );
     refresh_site_footprints(&mut grid, &mut sites, None, size, Some(reg));
     (grid, sites)
 }
@@ -1125,31 +1244,41 @@ pub fn refresh_site_footprints(
                     .map(|f| f.power)
                     .or_else(|| reg.and_then(|r| r.factions.get(&s.faction)).map(|f| f.initial_power))
                     .unwrap_or(s.prosperity);
+                let is_custom = crate::regional_factions::is_custom_sect_faction(&s.faction);
                 match size {
                     ContinentSize::Compact => if pwr >= 110 { 2 } else { 1 },
-                    ContinentSize::Continental => match pwr {
-                        150.. => 4,
-                        105..=149 => 3,
-                        65..=104 => 2,
-                        _ => 1,
-                    },
-                    ContinentSize::Grand | ContinentSize::Mythic => match pwr {
-                        110.. => 4,
-                        80..=109 => 3,
-                        55..=79 => 2,
-                        _ => 1,
-                    },
+                    ContinentSize::Continental => {
+                        if is_custom && pwr >= 115 {
+                            4
+                        } else {
+                            match pwr {
+                                150.. => 4,
+                                105..=149 => 3,
+                                65..=104 => 2,
+                                _ => 1,
+                            }
+                        }
+                    }
+                    ContinentSize::Grand | ContinentSize::Mythic => {
+                        if is_custom && pwr >= 115 {
+                            4
+                        } else {
+                            match pwr {
+                                110.. => 4,
+                                80..=109 => 3,
+                                55..=79 => 2,
+                                _ => 1,
+                            }
+                        }
+                    }
                 }
             }
             _ => 1,
         };
         if target_total > 1 {
             grid.set(s.x, s.y, OverworldTerrain::Road);
-            let offsets: &[(i32, i32)] = if target_total >= 9 {
-                &[(1, 0), (0, 1), (1, 1), (-1, 0), (0, -1), (-1, -1), (1, -1), (-1, 1)]
-            } else {
-                &[(1, 0), (0, 1), (1, 1), (-1, 0), (0, -1)]
-            };
+            let offsets: &[(i32, i32)] =
+                &[(1, 0), (0, 1), (1, 1), (-1, 0), (0, -1), (-1, -1), (1, -1), (-1, 1)];
             for &(dx, dy) in offsets {
                 if 1 + extra.len() >= target_total {
                     break;
@@ -1170,7 +1299,7 @@ pub fn refresh_site_footprints(
     }
 }
 
-struct RoadPathScratch {
+pub(crate) struct RoadPathScratch {
     w: i32,
     h: i32,
     dist: Vec<i32>,
@@ -1180,18 +1309,18 @@ struct RoadPathScratch {
 }
 
 impl RoadPathScratch {
-    fn new(w: i32, h: i32) -> Self {
+    pub(crate) fn new(w: i32, h: i32) -> Self {
         let n = (w * h) as usize;
         Self { w, h, dist: vec![i32::MAX; n], prev: vec![-1; n], stamp: vec![0; n], cur_stamp: 0 }
     }
 }
 
-fn carve_overworld_road(grid: &mut OverworldGrid, from: (i32, i32), to: (i32, i32), sc: &mut RoadPathScratch) {
+pub(crate) fn carve_overworld_road(grid: &mut OverworldGrid, from: (i32, i32), to: (i32, i32), sc: &mut RoadPathScratch) {
     use std::cmp::Reverse;
     use std::collections::BinaryHeap;
 
     let (w, h) = (sc.w, sc.h);
-    let pad = 30;
+    let pad = 45;
     let bx0 = (from.0.min(to.0) - pad).max(1);
     let bx1 = (from.0.max(to.0) + pad).min(w - 2);
     let by0 = (from.1.min(to.1) - pad).max(1);
@@ -1206,7 +1335,7 @@ fn carve_overworld_road(grid: &mut OverworldGrid, from: (i32, i32), to: (i32, i3
     sc.prev[start_idx as usize] = -1;
 
     let mut heap = BinaryHeap::new();
-    let h0 = ((from.0 - to.0).abs() + (from.1 - to.1).abs()) * 2;
+    let h0 = (from.0 - to.0).abs() + (from.1 - to.1).abs();
     heap.push((Reverse(h0), 0i32, from.0, from.1));
     let mut found = false;
 
@@ -1226,11 +1355,12 @@ fn carve_overworld_road(grid: &mut OverworldGrid, from: (i32, i32), to: (i32, i3
             }
             let step_cost = match grid.get(nx, ny) {
                 OverworldTerrain::Road => 1,
-                OverworldTerrain::Plains | OverworldTerrain::SpiritValley => 2,
-                OverworldTerrain::BambooForest => 3,
-                OverworldTerrain::Hills | OverworldTerrain::SpiritMarsh => 4,
-                OverworldTerrain::River => 8,
-                OverworldTerrain::DeepWater | OverworldTerrain::HighPeaks | OverworldTerrain::SnowPeaks => 40,
+                OverworldTerrain::Plains | OverworldTerrain::SpiritValley => 3,
+                OverworldTerrain::BambooForest => 5,
+                OverworldTerrain::Hills | OverworldTerrain::SpiritMarsh => 7,
+                OverworldTerrain::River => 15,
+                OverworldTerrain::HighPeaks | OverworldTerrain::SnowPeaks => 28,
+                OverworldTerrain::DeepWater => 260,
             };
             let nidx = (ny * w + nx) as usize;
             let ng = g + step_cost;
@@ -1239,7 +1369,7 @@ fn carve_overworld_road(grid: &mut OverworldGrid, from: (i32, i32), to: (i32, i3
                 sc.stamp[nidx] = st;
                 sc.dist[nidx] = ng;
                 sc.prev[nidx] = y * w + x;
-                let h_est = ((nx - to.0).abs() + (ny - to.1).abs()) * 2;
+                let h_est = (nx - to.0).abs() + (ny - to.1).abs();
                 heap.push((Reverse(ng + h_est), ng, nx, ny));
             }
         }
@@ -1256,9 +1386,169 @@ fn carve_overworld_road(grid: &mut OverworldGrid, from: (i32, i32), to: (i32, i3
         }
         let cx = cur % w;
         let cy = cur / w;
-        grid.set(cx, cy, OverworldTerrain::Road);
+        if grid.get(cx, cy) != OverworldTerrain::DeepWater {
+            grid.set(cx, cy, OverworldTerrain::Road);
+        }
         cur = sc.prev[cur as usize];
     }
-    grid.set(from.0, from.1, OverworldTerrain::Road);
-    grid.set(to.0, to.1, OverworldTerrain::Road);
+    if grid.get(from.0, from.1) != OverworldTerrain::DeepWater {
+        grid.set(from.0, from.1, OverworldTerrain::Road);
+    }
+    if grid.get(to.0, to.1) != OverworldTerrain::DeepWater {
+        grid.set(to.0, to.1, OverworldTerrain::Road);
+    }
+}
+
+/// Bounded land-only A* road carver (`DeepWater` is impassable; bridges/fords `River` at cost `15`).
+/// Returns `true` iff a path was found and at least one non-`Road` cell was converted to `Road`.
+pub(crate) fn carve_land_road(
+    grid: &mut OverworldGrid,
+    from: (i32, i32),
+    to: (i32, i32),
+    sc: &mut RoadPathScratch,
+) -> bool {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+
+    let (w, h) = (sc.w, sc.h);
+    if w <= 0 || h <= 0 || !grid.in_bounds(from.0, from.1) || !grid.in_bounds(to.0, to.1) {
+        return false;
+    }
+    let pad = 45;
+    let bx0 = (from.0.min(to.0) - pad).max(1);
+    let bx1 = (from.0.max(to.0) + pad).min(w - 2);
+    let by0 = (from.1.min(to.1) - pad).max(1);
+    let by1 = (from.1.max(to.1) + pad).min(h - 2);
+
+    sc.cur_stamp += 1;
+    let st = sc.cur_stamp;
+    let start_idx = from.1 * w + from.0;
+    let goal_idx = to.1 * w + to.0;
+    sc.stamp[start_idx as usize] = st;
+    sc.dist[start_idx as usize] = 0;
+    sc.prev[start_idx as usize] = -1;
+
+    let mut heap = BinaryHeap::new();
+    let h0 = (from.0 - to.0).abs() + (from.1 - to.1).abs();
+    heap.push((Reverse(h0), 0i32, from.0, from.1));
+    let mut found = false;
+
+    while let Some((_, g, x, y)) = heap.pop() {
+        let cur_idx = (y * w + x) as usize;
+        if sc.stamp[cur_idx] == st && g > sc.dist[cur_idx] {
+            continue;
+        }
+        if x == to.0 && y == to.1 {
+            found = true;
+            break;
+        }
+        for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+            let (nx, ny) = (x + dx, y + dy);
+            if nx < bx0 || ny < by0 || nx > bx1 || ny > by1 {
+                continue;
+            }
+            let step_cost = match grid.get(nx, ny) {
+                OverworldTerrain::Road => 1,
+                OverworldTerrain::Plains | OverworldTerrain::SpiritValley => 3,
+                OverworldTerrain::BambooForest => 5,
+                OverworldTerrain::Hills | OverworldTerrain::SpiritMarsh => 7,
+                OverworldTerrain::River => 15,
+                OverworldTerrain::HighPeaks | OverworldTerrain::SnowPeaks => 28,
+                OverworldTerrain::DeepWater => continue,
+            };
+            let nidx = (ny * w + nx) as usize;
+            let ng = g + step_cost;
+            let old_g = if sc.stamp[nidx] == st { sc.dist[nidx] } else { i32::MAX };
+            if ng < old_g {
+                sc.stamp[nidx] = st;
+                sc.dist[nidx] = ng;
+                sc.prev[nidx] = y * w + x;
+                let h_est = (nx - to.0).abs() + (ny - to.1).abs();
+                heap.push((Reverse(ng + h_est), ng, nx, ny));
+            }
+        }
+    }
+
+    if !found {
+        return false;
+    }
+    let mut changed = false;
+    let mut cur = goal_idx;
+    let max_steps = (w + h) * 4;
+    for _ in 0..max_steps {
+        if cur < 0 || cur == start_idx {
+            break;
+        }
+        let cx = cur % w;
+        let cy = cur / w;
+        let t = grid.get(cx, cy);
+        if t != OverworldTerrain::DeepWater && t != OverworldTerrain::Road {
+            grid.set(cx, cy, OverworldTerrain::Road);
+            changed = true;
+        }
+        cur = sc.prev[cur as usize];
+    }
+    for (ex, ey) in [from, to] {
+        let t = grid.get(ex, ey);
+        if t != OverworldTerrain::DeepWater && t != OverworldTerrain::Road {
+            grid.set(ex, ey, OverworldTerrain::Road);
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// 4-way BFS strictly over `OverworldTerrain::Road` tiles within a padded bounding box.
+pub(crate) fn is_road_connected_in_box(
+    grid: &OverworldGrid,
+    from: (i32, i32),
+    to: (i32, i32),
+    pad: i32,
+) -> bool {
+    use std::collections::VecDeque;
+
+    let (w, h) = (grid.width(), grid.height());
+    if w <= 0 || h <= 0 || !grid.in_bounds(from.0, from.1) || !grid.in_bounds(to.0, to.1) {
+        return false;
+    }
+    if from == to {
+        return true;
+    }
+    if grid.get(from.0, from.1) != OverworldTerrain::Road
+        || grid.get(to.0, to.1) != OverworldTerrain::Road
+    {
+        return false;
+    }
+    let bx0 = (from.0.min(to.0) - pad).max(0);
+    let bx1 = (from.0.max(to.0) + pad).min(w - 1);
+    let by0 = (from.1.min(to.1) - pad).max(0);
+    let by1 = (from.1.max(to.1) + pad).min(h - 1);
+    let bw = (bx1 - bx0 + 1) as usize;
+    let bh = (by1 - by0 + 1) as usize;
+    let mut visited = vec![false; bw * bh];
+    let idx = |x: i32, y: i32| (y - by0) as usize * bw + (x - bx0) as usize;
+    let mut q = VecDeque::new();
+    visited[idx(from.0, from.1)] = true;
+    q.push_back(from);
+    while let Some((cx, cy)) = q.pop_front() {
+        for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+            let (nx, ny) = (cx + dx, cy + dy);
+            if nx < bx0 || ny < by0 || nx > bx1 || ny > by1 {
+                continue;
+            }
+            if grid.get(nx, ny) != OverworldTerrain::Road {
+                continue;
+            }
+            let ni = idx(nx, ny);
+            if visited[ni] {
+                continue;
+            }
+            if (nx, ny) == to {
+                return true;
+            }
+            visited[ni] = true;
+            q.push_back((nx, ny));
+        }
+    }
+    false
 }

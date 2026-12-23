@@ -5,6 +5,7 @@ class_name DialogueStudioUI
 
 signal trade_requested(vendor_sid: int, tab: String)
 signal hub_requested(hub_id: String, tab_id: String)
+signal pocket_casing_requested(npc_sid: int)
 signal action_performed(res: Dictionary)
 signal closed()
 
@@ -48,7 +49,6 @@ func _build_ui() -> void:
 	panel = ui_theme.make_fixed_panel(10, true)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
-	panel.z_index = 41
 	add_child(panel)
 
 	var root := VBoxContainer.new()
@@ -160,7 +160,7 @@ func _build_ui() -> void:
 	rv.add_child(top_sep)
 
 	var topics_scr := ScrollContainer.new()
-	topics_scr.custom_minimum_size = Vector2(0, 76)
+	topics_scr.custom_minimum_size = Vector2(0, 112)
 	topics_scr.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	ui_theme.configure_touch_scroll(topics_scr)
 	rv.add_child(topics_scr)
@@ -216,13 +216,20 @@ func apply_layout() -> void:
 		panel.position = Vector2(clampf(_custom_pos.x, 2.0, maxf(2.0, vp.x - w)), clampf(_custom_pos.y, 2.0, maxf(2.0, vp.y - h)))
 
 
+var _last_raw_key := ""
+
+
 func refresh() -> void:
 	if sim == null or not visible:
 		return
 	var raw: String = sim.dialogue_studio_json(npc_sid)
+	var rk := "%d|%d|%s" % [npc_sid, _thread_entries.size(), raw]
+	if rk == _last_raw_key:
+		return
 	var parsed: Variant = JSON.parse_string(raw)
 	if not (parsed is Dictionary):
 		return
+	_last_raw_key = rk
 	_last_data = parsed
 	if not bool(parsed.get("ok", false)):
 		npc_name_lbl.text = str(parsed.get("message", "No one nearby."))
@@ -246,13 +253,25 @@ func refresh() -> void:
 	for c in topics_vbox.get_children():
 		topics_vbox.remove_child(c)
 		c.queue_free()
+	var ordered_topics: Array = []
 	for t in parsed.get("topics", []):
+		if bool(t.get("is_whisper", false)):
+			ordered_topics.append(t)
+	for t in parsed.get("topics", []):
+		if not bool(t.get("is_whisper", false)):
+			ordered_topics.append(t)
+	for t in ordered_topics:
 		var tid := str(t.get("id", ""))
-		var b: Button = ui_theme.make_button("▸ [%s] %s" % [str(t.get("tag", "")), str(t.get("label", ""))], 11, false)
+		var is_whisper := bool(t.get("is_whisper", false))
+		var prefix := "❖ " if is_whisper else "▸ "
+		var b: Button = ui_theme.make_button("%s[%s] %s" % [prefix, str(t.get("tag", "")), str(t.get("label", ""))], 11, false)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 26)
+		if is_whisper:
+			b.modulate = Color(1.0, 0.72, 0.75)
+			b.add_theme_color_override("font_color", Color.html("#ff6b7a"))
 		b.pressed.connect(func() -> void: _do_action("topic", tid))
 		topics_vbox.add_child(b)
 
@@ -276,13 +295,17 @@ func _render_thread() -> void:
 		c.queue_free()
 	for entry in _thread_entries:
 		var is_player := str(entry.get("who", "")) == "player"
+		var is_whisper := bool(entry.get("whisper", false))
 		var bub: PanelContainer = ui_theme.make_panel(6, is_player)
+		if is_whisper:
+			bub.modulate = Color(1.0, 0.80, 0.82)
 		thread_vbox.add_child(bub)
 		var lbl: Label = ui_theme.make_label(11)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.text = ("%s: " % ("You" if is_player else npc_name_lbl.text)) + str(entry.get("text", ""))
-		lbl.add_theme_color_override("font_color", Color.html("#8ee8c8") if is_player else ui_theme.role("ui_text"))
+		var col: Color = Color.html("#ff7b88") if is_whisper else (Color.html("#8ee8c8") if is_player else ui_theme.role("ui_text"))
+		lbl.add_theme_color_override("font_color", col)
 		bub.add_child(lbl)
 	thread_scroll.call_deferred("set_v_scroll", 999999)
 
@@ -296,7 +319,7 @@ func _do_action(act: String, arg: String) -> void:
 		var pl := str(parsed.get("player_line", ""))
 		var msg := str(parsed.get("message", ""))
 		if pl != "":
-			_thread_entries.append({"who": "player", "text": pl})
+			_thread_entries.append({"who": "player", "text": pl, "whisper": act == "topic" and arg.begins_with("whisper_")})
 		if msg != "":
 			_thread_entries.append({"who": "npc", "text": msg})
 		action_performed.emit(parsed)
@@ -310,7 +333,11 @@ func _do_action(act: String, arg: String) -> void:
 			visible = false
 			hub_requested.emit(str(hub_req.get("hub", "")), str(hub_req.get("tab", "")))
 			return
-		if act in ["sect_merit", "learn_skill", "give_gift"]:
+		if act == "pickpocket":
+			visible = false
+			pocket_casing_requested.emit(npc_sid)
+			return
+		if act in ["sect_merit", "learn_skill", "give_gift", "settle_warrant"]:
 			visible = false
 			closed.emit()
 			return

@@ -2,6 +2,8 @@
 
 Every piece of game content in **Xianlu**—items, creatures, realms, cultivation methods, techniques, crafts, formations, factions, worlds, Heavenly Court offices, and 32-color palettes—is loaded from TOML files under `mods/`. The base game itself is `mods/core/`, loaded with the exact same pipeline available to community mods.
 
+**Contents:** [1. Mod Folder Layout & `mod.toml`](#1-mod-folder-layout--modtoml) · [2. Validation & Mod Report](#2-validation--in-game-mod-report---esc) · [3. Content Tables (`ModFile`)](#3-content-tables-modfile) · [4. Installing Mods (Desktop & Android)](#4-installing-mods-on-desktop--android)
+
 ---
 
 ## 1. Mod Folder Layout & `mod.toml`
@@ -10,7 +12,7 @@ Place each mod in its own folder under `mods/<folder>/`:
 
 ```text
 mods/
-  core/                  # Always loads first
+  core/                  # Always loads first (28 TOMLs + 327 embedded PNG sprites)
     mod.toml
     biomes.toml
     ...
@@ -18,7 +20,7 @@ mods/
     mod.toml             # Manifest (optional, recommended)
     my_content.toml      # Any number of .toml content files (sorted alphabetically)
     sprites/
-      my_item.png        # Optional 24x24 PNG sprites mapped to the reference palette
+      my_item.png        # Optional 48x48 PNG (72x72 large bosses, transparent corners for ow_*)
 ```
 
 ### Manifest Format (`mod.toml`)
@@ -66,3 +68,10 @@ Any `.toml` content file (other than `mod.toml`) may combine any of these tables
 - `[[office]]`: Heavenly Court ministries, required realm/merit, stipends, and edicts.
 
 See [`mods_examples/crimson_gourd_sect/`](../mods_examples/crimson_gourd_sect/) for a complete ready-to-copy example mod.
+
+---
+
+## 4. Installing Mods on Desktop & Android
+- **Desktop (Windows / Linux / macOS):** Place your mod folder inside `mods/` beside the game executable (or pass `--mods=<path>` via CLI).
+- **Android:** Place mod folders inside `Android/data/com.nubyll.xianlu/files/mods/` (auto-synced on startup), **or** open **Settings → Mods & Saves → Import `.toml`** (file picker or clipboard paste) to install directly into `user://mods/`.
+- **Sprite Recoloring:** Every pixel in `sprites/*.png` automatically snaps to the nearest slot in `palettes.toml` (`reference`) and renders in the active biome's 32-color palette. Use transparent corners (`alpha = 0`) on overworld landmark (`ow_*`) sprites so roads and terrain show cleanly underneath.

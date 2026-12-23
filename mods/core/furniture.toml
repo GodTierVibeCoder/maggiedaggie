@@ -553,3 +553,235 @@ element = "earth"
 base_hp = 15
 value_copper = 0
 sprite = "furn_step_debris"
+
+[[furniture]]
+id = "town_directory_signpost"
+name = "Town & Sect Directory Signpost"
+category = "decor"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 3
+element = "wood"
+base_hp = 120
+value_copper = 30
+sprite = "furn_town_signpost"
+
+[[furniture]]
+id = "town_bulletin_board"
+name = "town bulletin board"
+category = "decor"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 1
+element = "wood"
+base_hp = 120
+value_copper = 35
+sprite = "furn_bulletin_board"
+
+[[furniture]]
+id = "sect_task_stele"
+name = "sect task stele"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 5
+element = "earth"
+base_hp = 220
+value_copper = 120
+sprite = "furn_sect_task_stele"
+
+[[furniture]]
+id = "teahouse_rumor_table"
+name = "teahouse rumor table"
+category = "decor"
+default_material = "bamboo"
+blocks_movement = true
+feng_shui_score = 3
+element = "wood"
+base_hp = 80
+value_copper = 25
+sprite = "furn_tea_table"
+
+[[furniture]]
+id = "biaoju_escort_desk"
+name = "Biaoju escort bureau desk"
+category = "decor"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 2
+element = "metal"
+base_hp = 140
+value_copper = 60
+sprite = "furn_biaoju_desk"
+
+[[furniture]]
+id = "book_of_life_and_death_pedestal"
+name = "Book of Life & Death Jade Pedestal"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 5
+element = "water"
+base_hp = 500
+value_copper = 0
+sprite = "furn_inscription_desk"
+
+[[furniture]]
+id = "town_alarm_gong"
+name = "bronze town alarm gong"
+category = "decor"
+default_material = "bronze"
+blocks_movement = true
+feng_shui_score = 2
+element = "metal"
+base_hp = 160
+value_copper = 70
+sprite = "furn_alarm_gong"
+
+[[furniture]]
+id = "sect_bell_tower"
+name = "spirit-jade law bell"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 6
+element = "metal"
+base_hp = 260
+value_copper = 160
+sprite = "furn_alarm_gong"
+
+[[furniture]]
+id = "bronze_vanity_mirror"
+name = "Bronze Cloud-Dragon Vanity Mirror"
+category = "decor"
+default_material = "bronze"
+blocks_movement = true
+feng_shui_score = 5
+element = "metal"
+base_hp = 140
+value_copper = 120
+sprite = "furn_vanity_mirror"
+
+# --- Phase 8: Crucibles, Gravity Steles, Celestial Gate & Ascension Dao Stele ---
+
+[[furniture]]
+id = "nine_earth_gravity_stele"
+name = "Nine-Earth Gravity Stele"
+category = "decor"
+default_material = "basalt"
+blocks_movement = true
+feng_shui_score = 6
+element = "earth"
+base_hp = 480
+value_copper = 0
+sprite = "furn_stone_lock"
+
+[[furniture]]
+id = "dongfu_lava_crucible"
+name = "Dongfu Earth-Fire Lava Crucible"
+category = "decor"
+default_material = "basalt"
+blocks_movement = true
+feng_shui_score = 5
+element = "fire"
+base_hp = 280
+value_copper = 240
+sprite = "furn_incense_brazier"
+
+[[furniture]]
+id = "dongfu_frost_crucible"
+name = "Dongfu Glacial Yin Crucible"
+category = "decor"
+default_material = "frost_jade"
+blocks_movement = true
+feng_shui_score = 5
+element = "water"
+base_hp = 280
+value_copper = 240
+sprite = "furn_lotus_basin"
+
+[[furniture]]
+id = "dongfu_gravity_crucible"
+name = "Dongfu Gravity Array Stele"
+category = "decor"
+default_material = "basalt"
+blocks_movement = true
+feng_shui_score = 6
+element = "earth"
+base_hp = 320
+value_copper = 260
+sprite = "furn_stone_lock"
+
+[[furniture]]
+id = "golden_celestial_gate"
+name = "Golden Celestial Ascension Gate"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = false
+feng_shui_score = 12
+element = "metal"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_celestial_gate"
+
+[[furniture]]
+id = "ascension_dao_stele"
+name = "Ascension Dao Stele"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 10
+element = "earth"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_sect_task_stele"
+
+# --- Phase 9A: Immortal Ascension Pool, Yaochi Orchard, Bagua Furnace & Fengshen Stele ---
+
+[[furniture]]
+id = "immortal_ascension_pool"
+name = "Immortal Ascension Pool"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = false
+feng_shui_score = 14
+element = "water"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_ascension_pool"
+
+[[furniture]]
+id = "yaochi_peach_tree"
+name = "Yaochi Nine-Millennium Peach Tree"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 12
+element = "wood"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_yaochi_peach_tree"
+
+[[furniture]]
+id = "bagua_pill_furnace"
+name = "Laozi Eight-Trigram Pill Furnace"
+category = "decor"
+default_material = "bronze"
+blocks_movement = true
+feng_shui_score = 12
+element = "fire"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_bagua_pill_furnace"
+
+[[furniture]]
+id = "fengshen_investiture_stele"
+name = "Fengshen Investiture Jade Stele"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 12
+element = "metal"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_sect_task_stele"

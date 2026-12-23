@@ -425,8 +425,11 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
         mods.accuracy += limb_acc;
         let (sp_hp, sp_spd, _sp_dmg, sp_acc, _sp_arm) = crate::species::stat_modifiers_for(world, e);
         let (path_hp, _path_dmg, _path_arm, path_spd) = crate::ascension_paths::tixiu_and_soul_bonuses(world, e);
-        mods.max_hp += sp_hp + path_hp;
-        mods.speed += sp_spd + path_spd + crate::swimming::bathhouse_speed_bonus(world, e);
+        let (imm_hp, imm_dmg, imm_arm, imm_spd) = crate::heaven_court_depth::heaven_heritage_bonuses(world, e);
+        mods.max_hp += sp_hp + path_hp + imm_hp;
+        mods.attack += imm_dmg;
+        mods.defense += imm_arm;
+        mods.speed += sp_spd + path_spd + imm_spd + crate::swimming::bathhouse_speed_bonus(world, e);
         mods.accuracy += sp_acc;
         let raw_hp = (def.max_hp as i64 + mods.max_hp as i64).max(1);
         let titan_hp = if world
@@ -975,7 +978,7 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
     {
         let (who, is_player) = label(world, actor);
         let msg = if is_player {
-            format!("You inhale toxic miasma while circulating qi — your {name} turns {}!", cond.label())
+            format!("You inhale toxic miasma while circulating qi, your {name} turns {}!", cond.label())
         } else {
             format!("{} suffers miasma backlash in its {name}.", capitalize(&who))
         };
@@ -1303,7 +1306,7 @@ impl crate::sim::Simulation {
                 break;
             }
             if steps > 1 && validate_breakthrough(self.world_mut(), p).is_ok() {
-                stop_reason = "bottleneck reached — ready for Breakthrough!";
+                stop_reason = "bottleneck reached, ready for Breakthrough!";
                 break;
             }
             if steps > 1 && hostile_in_view(self.world_mut(), p).is_some() {
@@ -1410,7 +1413,7 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
                 world,
                 &[actor],
                 if is_player {
-                    format!("Your bottleneck yields toward {next_name} — survive the Heavenly Tribulation to seal your realm!")
+                    format!("Your bottleneck yields toward {next_name}, survive the Heavenly Tribulation to seal your realm!")
                 } else {
                     format!("{} summons a Heavenly Tribulation toward {next_name}!", capitalize(&who))
                 },

@@ -400,7 +400,7 @@ pub fn tick_species(world: &mut World) {
                                 app.sprite = Some(PlayableSpecies::SpiritBeast.default_sprite().to_string());
                             }
                             if is_player {
-                                push_log(world, "Your qi runs dry — your Huaxing human guise snaps back into Yao form!");
+                                push_log(world, "Your qi runs dry, your Huaxing human guise snaps back into Yao form!");
                             }
                         }
                     }
@@ -445,7 +445,7 @@ pub fn tick_species(world: &mut World) {
                         st.riding_wielder = false;
                         st.bonded_wielder = None;
                         if is_player {
-                            push_log(world, "Your bonded wielder fell — you hover free in spirit-blade form!");
+                            push_log(world, "Your bonded wielder fell, you hover free in spirit-blade form!");
                         }
                     }
                 }
@@ -677,7 +677,7 @@ impl crate::sim::Simulation {
                 }
                 crate::cultivation::recompute_stats(self.world_mut(), p);
                 if next {
-                    "Mist swirls around your Yaodan — you condense a human Huaxing guise!".to_string()
+                    "Mist swirls around your Yaodan, you condense a human Huaxing guise!".to_string()
                 } else {
                     "You release your Huaxing guise and bare your feral spirit-beast claws!".to_string()
                 }
@@ -775,7 +775,7 @@ impl crate::sim::Simulation {
             .world()
             .get::<NonHumanState>(p)
             .map_or((100, 0), |s| (s.blade_integrity, s.metal_absorbed));
-        let msg = format!("You refine and devour the {item_name} — Blade Integrity {int}%, Essence {abs}!");
+        let msg = format!("You refine and devour the {item_name}, Blade Integrity {int}%, Essence {abs}!");
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }
@@ -1047,7 +1047,7 @@ impl crate::sim::Simulation {
             return Err("Outer world boundaries resist ghost phasing.".to_string());
         }
         if !self.tile_map().is_walkable(dest) {
-            return Err("Solid bedrock lies beyond that wall — you need open floor on the far side.".to_string());
+            return Err("Solid bedrock lies beyond that wall, you need open floor on the far side.".to_string());
         }
         let blocked = self.entity_views().into_iter().any(|v| v.is_creature && !v.dead && v.pos == dest);
         if blocked {
@@ -1088,7 +1088,7 @@ impl crate::sim::Simulation {
         if record {
             self.push_replay(ReplayCommand::GhostPhase(dir));
         }
-        let msg = "Yin mist dissolves your frame — you drift straight through the barrier!".to_string();
+        let msg = "Yin mist dissolves your frame, you drift straight through the barrier!".to_string();
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

@@ -85,7 +85,6 @@ func _build_ui() -> void:
 	panel = ui_theme.make_fixed_panel(10, true)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
-	panel.z_index = 42
 	add_child(panel)
 
 	var root := VBoxContainer.new()
@@ -479,10 +478,17 @@ func seed_demo_cart() -> void:
 	_render_all()
 
 
+var _last_raw_key := ""
+
+
 func refresh() -> void:
 	if sim == null or not visible:
 		return
 	var raw: String = sim.trade_studio_json(vendor_sid)
+	var rk := "%d|%s|%d|%s|%s|%d|%d|%d|%s" % [vendor_sid, active_mode, compact_view, vendor_cat, pack_cat, buy_cart.size(), sell_cart.size(), int(is_touch_mode), raw]
+	if rk == _last_raw_key:
+		return
+	_last_raw_key = rk
 	var parsed: Variant = JSON.parse_string(raw)
 	if parsed is Dictionary:
 		_last_data = parsed
@@ -586,7 +592,7 @@ func _render_all() -> void:
 	var is_short_vp := vp.y <= 420.0
 	vendor_portrait.custom_minimum_size = Vector2(28, 28) if is_short_vp else Vector2(36, 36)
 	sub_badge_lbl.visible = not is_short_vp
-	title_lbl.text = ui_theme.with_drag_grip(("%s · %s" % [vname, vrole]) if is_short_vp else ("%s — Trade & Bargaining Studio" % vname))
+	title_lbl.text = ui_theme.with_drag_grip(("%s · %s" % [vname, vrole]) if is_short_vp else ("%s, Trade & Bargaining Studio" % vname))
 	sub_badge_lbl.text = "%s · %s (%+d) · Restock %dd" % [vrole, mood, op, restock]
 	pouch_lbl.text = "Pouch: %s (%dc)" % [pouch, p_c]
 
@@ -685,7 +691,16 @@ func _render_vendor_list() -> void:
 		hb.add_child(info)
 		var nm_lbl: Label = ui_theme.make_label(11)
 		var dlt := str(it.get("delta", ""))
-		nm_lbl.text = "%s%s" % [str(it.get("name", "")), (" " + dlt if dlt != "" else "")]
+		var vtags := ""
+		if bool(it.get("counterfeit_exposed", false)):
+			vtags += "[FAKE] "
+		elif bool(it.get("unappraised", false)):
+			vtags += "[? MYSTERY] "
+		nm_lbl.text = "%s%s%s" % [vtags, str(it.get("name", "")), (" " + dlt if dlt != "" else "")]
+		if bool(it.get("counterfeit_exposed", false)):
+			nm_lbl.add_theme_color_override("font_color", Color.html("#f07f73"))
+		elif bool(it.get("unappraised", false)):
+			nm_lbl.add_theme_color_override("font_color", Color.html("#e6c36a"))
 		nm_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info.add_child(nm_lbl)
 		var meta_lbl: Label = ui_theme.make_label(9)
@@ -729,6 +744,12 @@ func _render_pack_list() -> void:
 	var shown := 0
 	for it in items:
 		var locked := bool(it.get("locked", false))
+		var stolen := bool(it.get("stolen", false))
+		var refused_st := bool(it.get("refused_stolen", false))
+		var is_fake := bool(it.get("counterfeit", false))
+		var is_fake_exp := bool(it.get("counterfeit_exposed", false))
+		var launder_cost := int(it.get("launder_cost", 0))
+		var is_fence := bool(_last_data.get("is_fence", false))
 		var sellable := bool(it.get("sellable", false))
 		if pack_cat == "unlocked" and not sellable:
 			continue
@@ -749,14 +770,26 @@ func _render_pack_list() -> void:
 		info.add_theme_constant_override("separation", 0)
 		hb.add_child(info)
 		var nm_lbl: Label = ui_theme.make_label(11)
-		nm_lbl.text = "%s%s" % [("[LOCK] " if locked else ""), str(it.get("name", ""))]
-		nm_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var ptags := ""
 		if locked:
+			ptags += "[LOCK] "
+		if stolen:
+			ptags += "[STOLEN] "
+		if is_fake_exp:
+			ptags += "[EXPOSED FAKE] "
+		elif is_fake:
+			ptags += "[FORGED 2.4×] "
+		nm_lbl.text = "%s%s" % [ptags, str(it.get("name", ""))]
+		nm_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if stolen or is_fake_exp:
+			nm_lbl.add_theme_color_override("font_color", Color.html("#f07f73"))
+		elif locked or is_fake:
 			nm_lbl.add_theme_color_override("font_color", Color.html("#e6c36a"))
 		info.add_child(nm_lbl)
 		var meta_lbl: Label = ui_theme.make_label(9)
-		meta_lbl.text = "×%d · %s · %.1f wt%s" % [sids.size(), ("Sell %dc" % unit if unit > 0 else "Untradeable"), float(it.get("weight", 0.0)), (" · In cart: %d" % queued if queued > 0 else "")]
-		meta_lbl.add_theme_color_override("font_color", Color.html("#59c9a5") if sellable else ui_theme.role("ui_text_dim"))
+		var price_txt := ("Refused [Stolen]" if refused_st else ("Sell %dc" % unit if unit > 0 else "Untradeable"))
+		meta_lbl.text = "×%d · %s · %.1f wt%s" % [sids.size(), price_txt, float(it.get("weight", 0.0)), (" · In cart: %d" % queued if queued > 0 else "")]
+		meta_lbl.add_theme_color_override("font_color", Color.html("#f07f73") if refused_st else (Color.html("#59c9a5") if sellable else ui_theme.role("ui_text_dim")))
 		info.add_child(meta_lbl)
 
 		var btn_box := HBoxContainer.new()
@@ -765,6 +798,18 @@ func _render_pack_list() -> void:
 		hb.add_child(btn_box)
 		var btn_h := 30.0 if _is_compact_layout() else 24.0
 		var lock_sid: int = int(sids[0]) if sids.size() > 0 else 0
+		if stolen and is_fence and launder_cost > 0:
+			var bln: Button = ui_theme.make_button("Wash %dc" % launder_cost, 9, true)
+			bln.focus_mode = Control.FOCUS_NONE
+			bln.custom_minimum_size = Vector2(54, btn_h)
+			bln.pressed.connect(func() -> void: _do_action("launder_item", {"sid": lock_sid}))
+			btn_box.add_child(bln)
+		elif refused_st:
+			var bped: Button = ui_theme.make_button("Risk!", 9, false)
+			bped.focus_mode = Control.FOCUS_NONE
+			bped.custom_minimum_size = Vector2(40, btn_h)
+			bped.pressed.connect(func() -> void: _do_action("peddle_stolen", {"sid": lock_sid}))
+			btn_box.add_child(bped)
 		var bl: Button = ui_theme.make_button("🔒" if locked else "🔓", 10, false)
 		bl.focus_mode = Control.FOCUS_NONE
 		bl.custom_minimum_size = Vector2(26, btn_h)
@@ -985,7 +1030,7 @@ func _render_auction() -> void:
 	else:
 		var fin := bool(av.get("finished", false))
 		var hdr: Label = ui_theme.make_label(13)
-		hdr.text = "Lot %d/%d — %s" % [int(av.get("active_lot", 0)) + (0 if fin else 1), int(av.get("total_lots", 0)), str(av.get("lot_title", ""))]
+		hdr.text = "Lot %d/%d, %s" % [int(av.get("active_lot", 0)) + (0 if fin else 1), int(av.get("total_lots", 0)), str(av.get("lot_title", ""))]
 		hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hdr.add_theme_color_override("font_color", Color.html("#e6c36a"))
 		auc_left_vbox.add_child(hdr)
@@ -1037,7 +1082,7 @@ func _render_auction() -> void:
 	for b in av.get("bidders", []):
 		var bl: Label = ui_theme.make_label(10)
 		bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		bl.text = "• %s (%s) — %s" % [str(b.get("name", "")), str(b.get("rank_note", "")), ("FOLDED" if bool(b.get("folded", false)) else "Active")]
+		bl.text = "• %s (%s), %s" % [str(b.get("name", "")), str(b.get("rank_note", "")), ("FOLDED" if bool(b.get("folded", false)) else "Active")]
 		bl.add_theme_color_override("font_color", ui_theme.role("ui_text_dim") if bool(b.get("folded", false)) else ui_theme.role("ui_text"))
 		auc_right_vbox.add_child(bl)
 	var won: Array = av.get("won_by_npcs", [])

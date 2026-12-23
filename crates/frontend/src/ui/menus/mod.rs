@@ -182,7 +182,7 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
             });
             if outer_locked && at_outer {
                 use sim_core::mortal_empire::{CapitalGateChoice as C, ImperialAction as I};
-                items.push(MenuItem::new("Pay Entry Toll (15c) — Open City Gate", MenuCommand::ImperialAct(I::ClearCapitalGate { inner_palace: false, choice: C::PayToll })));
+                items.push(MenuItem::new("Pay Entry Toll (15c), Open City Gate", MenuCommand::ImperialAct(I::ClearCapitalGate { inner_palace: false, choice: C::PayToll })));
                 items.push(MenuItem::new("Show Reputation / Sect Seal (Free)", MenuCommand::ImperialAct(I::ClearCapitalGate { inner_palace: false, choice: C::ShowReputation })));
                 items.push(MenuItem::new("Slip Discreet Bribe (40c)", MenuCommand::ImperialAct(I::ClearCapitalGate { inner_palace: false, choice: C::BribeWarden })));
             } else if palace_locked && at_palace {
@@ -202,6 +202,21 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 "lotus_ablution_basin" => items.push(MenuItem::new("Cleanse at Lotus Basin & Ring Bell", MenuCommand::FurnitureAct(fsid, FA::CleanseAndRingBell))),
                 "ordination_incense_brazier" => items.push(MenuItem::new("Kneel at Nine-Incense Brazier", MenuCommand::FurnitureAct(fsid, FA::KneelIncenseBrazier))),
                 "courtyard_step_debris" => items.push(MenuItem::new("Sweep Gate-Step Leaves & Dust", MenuCommand::FurnitureAct(fsid, FA::SweepStepDebris))),
+                "town_directory_signpost" => items.push(MenuItem::new("Read Town Directory (Reveal Shops & People)", MenuCommand::FurnitureAct(fsid, FA::ReadDirectorySignpost))),
+                "book_of_life_and_death_pedestal" => items.push(MenuItem::new("Strike Your Name from Book of Life & Death (Revive!)", MenuCommand::FurnitureAct(fsid, FA::StrikeBookOfLifeAndDeath))),
+                "golden_celestial_gate" => {
+                    items.push(MenuItem::new("Step Through Golden Celestial Gate", MenuCommand::FurnitureAct(fsid, FA::StepThroughCelestialGate)));
+                    items.push(MenuItem::new("Defy Gate (Earth-Bound Sovereign)", MenuCommand::FurnitureAct(fsid, FA::DefyCelestialGate)));
+                }
+                "ascension_dao_stele" => items.push(MenuItem::new("Comprehend Ascension Dao Stele", MenuCommand::FurnitureAct(fsid, FA::ComprehendAscensionStele))),
+                "nine_earth_gravity_stele" | "dongfu_gravity_crucible" => items.push(MenuItem::new("Temper at Gravity Stele", MenuCommand::FurnitureAct(fsid, FA::TemperAtGravityStele))),
+                "yaochi_peach_tree" => items.push(MenuItem::new("Pluck Nine-Millennium Peach", MenuCommand::FurnitureAct(fsid, FA::LootYaochiPeachTree))),
+                "bagua_pill_furnace" => items.push(MenuItem::new("Loot Bagua Pill Furnace", MenuCommand::FurnitureAct(fsid, FA::LootBaguaPillFurnace))),
+                "immortal_ascension_pool" => items.push(MenuItem::new("Inspect Ascension Pool", MenuCommand::FurnitureAct(fsid, FA::InspectAscensionPool))),
+                "fengshen_investiture_stele" => items.push(MenuItem::new("Inspect Fengshen Stele", MenuCommand::FurnitureAct(fsid, FA::OpenFengshenStele))),
+                "town_bulletin_board" | "sect_task_stele" | "teahouse_rumor_table" | "biaoju_escort_desk" => {
+                    items.push(MenuItem::new("Inspect Contracts & Board (J)", MenuCommand::FurnitureAct(fsid, FA::InspectBulletinBoard)));
+                }
                 _ => {}
             }
         }
@@ -464,6 +479,8 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
         } else {
             if adj && has_prison_door {
                 use sim_core::components::PrisonAction as P;
+                items.push(MenuItem::new("Serve Brig Sentence (legal time-skip)", MenuCommand::ServeBrigSentence));
+                items.push(MenuItem::new("Unlock Cell w/ Yamen Master Key", MenuCommand::UsePrisonMasterKey));
                 items.push(MenuItem::new("Pick cell lock (stealth)", MenuCommand::PrisonAct(P::PickLock)));
                 items.push(MenuItem::new("Smash cell bars (loud)", MenuCommand::PrisonAct(P::SmashDoor)));
             }
@@ -613,7 +630,11 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
             items.push(MenuItem::new(format!("Spar with {name}"), MenuCommand::Act(Action::Spar(npc))));
             items.push(MenuItem::new(format!("Train with {name}"), MenuCommand::Act(Action::Train(npc))));
             items.push(MenuItem::new("Learn Skills & Secret Arts ▸", MenuCommand::OpenLearnSkills(npc)));
-            items.push(MenuItem::new("Pickpocket sleeve (stealth)", MenuCommand::PickpocketNpc(npc)));
+            if let Some(nsid) = game.sim.world().get::<sim_core::components::StableId>(npc).map(|s| s.0) {
+                items.push(MenuItem::new("Case Pockets & Pickpocket ▸", MenuCommand::OpenPocketCasing(nsid)));
+            } else {
+                items.push(MenuItem::new("Pickpocket sleeve (stealth)", MenuCommand::PickpocketNpc(npc)));
+            }
             if game.sim.player_species() == sim_core::species::PlayableSpecies::SwordSpirit {
                 items.push(MenuItem::new("Forge Wielder Symbiosis", MenuCommand::BondWielder(npc)));
             }
@@ -720,10 +741,10 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
                 }
                 Some(sim_core::world_sim::SiteKind::MarketTown) => {
                     items.push(MenuItem::new("Enter 8-Fighter Tournament", MenuCommand::EnterTournament));
-                    items.push(MenuItem::new("Visit Teahouse (5c — Rumors)", MenuCommand::VisitTeahouse));
+                    items.push(MenuItem::new("Visit Teahouse (5c, Rumors)", MenuCommand::VisitTeahouse));
                 }
                 Some(sim_core::world_sim::SiteKind::Village) => {
-                    items.push(MenuItem::new("Visit Teahouse (5c — Rumors)", MenuCommand::VisitTeahouse));
+                    items.push(MenuItem::new("Visit Teahouse (5c, Rumors)", MenuCommand::VisitTeahouse));
                 }
                 _ => {}
             }
@@ -871,6 +892,9 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
                 let cat = game.sim.content().furniture.get(&pf.def_id).map(|d| d.category);
                 match cat {
                     Some(FC::Door) => {
+                        if pf.locked {
+                            items.push(MenuItem::new("Unlock w/ Yamen Master Key", MenuCommand::FurnitureAct(sid, FA::UnlockWithKey)));
+                        }
                         let lbl = if pf.closed { "Open door" } else { "Close door" };
                         items.push(MenuItem::new(lbl, MenuCommand::FurnitureAct(sid, FA::ToggleDoor)));
                     }
@@ -905,8 +929,13 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
                                 "Offer Incense & Pray (+Shrine Faith)",
                                 MenuCommand::FurnitureAct(sid, FA::PrayAtAltar),
                             ));
+                            items.push(MenuItem::new(
+                                "Take Ancient Stele Ink-Rubbing (5c)",
+                                MenuCommand::TakeSteleRubbing(sid),
+                            ));
                         } else if pf.def_id == "jasper_heart_mirror" {
                             items.push(MenuItem::new("Touch Jasper Heart-Mirror Stele", MenuCommand::FurnitureAct(sid, FA::TouchHeartMirror)));
+                            items.push(MenuItem::new("Take Ancient Stele Ink-Rubbing (5c)", MenuCommand::TakeSteleRubbing(sid)));
                         } else if pf.def_id == "elemental_spirit_pillar" {
                             items.push(MenuItem::new("Channel Five-Phase Resonance Pillar", MenuCommand::FurnitureAct(sid, FA::ChannelSpiritPillar)));
                         } else if pf.def_id == "lotus_ablution_basin" {
@@ -915,6 +944,33 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
                             items.push(MenuItem::new("Kneel at Nine-Incense Brazier", MenuCommand::FurnitureAct(sid, FA::KneelIncenseBrazier)));
                         } else if pf.def_id == "courtyard_step_debris" {
                             items.push(MenuItem::new("Sweep Gate-Step Leaves & Dust", MenuCommand::FurnitureAct(sid, FA::SweepStepDebris)));
+                        } else if pf.def_id == "town_directory_signpost" {
+                            items.push(MenuItem::new("Read Town Directory (Reveal Shops & People)", MenuCommand::FurnitureAct(sid, FA::ReadDirectorySignpost)));
+                        } else if pf.def_id == "book_of_life_and_death_pedestal" {
+                            items.push(MenuItem::new("Strike Your Name from Book of Life & Death (Revive!)", MenuCommand::FurnitureAct(sid, FA::StrikeBookOfLifeAndDeath)));
+                        } else if pf.def_id == "golden_celestial_gate" {
+                            items.push(MenuItem::new("Step Through Golden Celestial Gate", MenuCommand::FurnitureAct(sid, FA::StepThroughCelestialGate)));
+                            items.push(MenuItem::new("Defy Gate (Earth-Bound Sovereign)", MenuCommand::FurnitureAct(sid, FA::DefyCelestialGate)));
+                        } else if pf.def_id == "ascension_dao_stele" {
+                            items.push(MenuItem::new("Comprehend Ascension Dao Stele", MenuCommand::FurnitureAct(sid, FA::ComprehendAscensionStele)));
+                        } else if pf.def_id == "nine_earth_gravity_stele" || pf.def_id == "dongfu_gravity_crucible" {
+                            items.push(MenuItem::new("Temper at Gravity Stele", MenuCommand::FurnitureAct(sid, FA::TemperAtGravityStele)));
+                        } else if pf.def_id == "yaochi_peach_tree" {
+                            items.push(MenuItem::new("Pluck Nine-Millennium Peach", MenuCommand::FurnitureAct(sid, FA::LootYaochiPeachTree)));
+                        } else if pf.def_id == "bagua_pill_furnace" {
+                            items.push(MenuItem::new("Loot Bagua Pill Furnace", MenuCommand::FurnitureAct(sid, FA::LootBaguaPillFurnace)));
+                        } else if pf.def_id == "immortal_ascension_pool" {
+                            items.push(MenuItem::new("Inspect Ascension Pool", MenuCommand::FurnitureAct(sid, FA::InspectAscensionPool)));
+                        } else if pf.def_id == "fengshen_investiture_stele" {
+                            items.push(MenuItem::new("Inspect Fengshen Stele", MenuCommand::FurnitureAct(sid, FA::OpenFengshenStele)));
+                        } else if sim_core::crime_justice::is_alarm_gong_def(&pf.def_id) {
+                            items.push(MenuItem::new("Muffle Alarm Gong (Stealth Sabotage)", MenuCommand::FurnitureAct(sid, FA::MuffleAlarmGong)));
+                            items.push(MenuItem::new("Strike Gong (Decoy Distraction)", MenuCommand::FurnitureAct(sid, FA::RingAlarmGong)));
+                        } else if matches!(pf.def_id.as_str(), "town_bulletin_board" | "sect_task_stele" | "teahouse_rumor_table" | "biaoju_escort_desk") {
+                            items.push(MenuItem::new("Inspect Contracts & Board (J)", MenuCommand::FurnitureAct(sid, FA::InspectBulletinBoard)));
+                            if pf.def_id == "sect_task_stele" {
+                                items.push(MenuItem::new("Take Ancient Stele Ink-Rubbing (5c)", MenuCommand::TakeSteleRubbing(sid)));
+                            }
                         }
                     }
                 }
@@ -1162,14 +1218,14 @@ pub fn show_auction_menu(game: &mut Game, ui: &mut UiState, banner_note: Option<
     };
     ui.mode = InputMode::Normal;
     let mut info = vec![format!(
-        "BLACK-MARKET AUCTION — Lot {}/{} (R{}) | Pouch: {}c",
+        "BLACK-MARKET AUCTION, Lot {}/{} (R{}) | Pouch: {}c",
         av.active_lot.min(av.total_lots),
         av.total_lots,
         av.round,
         av.player_copper
     )];
     info.push(format!(
-        "Lot: {} ({}){}  [High Bid: {}c — {}]",
+        "Lot: {} ({}){}  [High Bid: {}c, {}]",
         av.lot_title,
         av.category_note,
         if av.contraband { " [Contraband]" } else { "" },
