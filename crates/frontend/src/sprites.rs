@@ -42,13 +42,14 @@ fn embedded_core_bytes(key: &str) -> Option<&'static [u8]> {
 
 fn quantize_rgba_image(rgba: &image::RgbaImage, reference: &[Rgb8]) -> Vec<Option<u8>> {
     let mut out = Vec::with_capacity((rgba.width() * rgba.height()) as usize);
+    let mut cache: std::collections::HashMap<[u8; 4], Option<u8>> = std::collections::HashMap::with_capacity(64);
     let mut last: Option<([u8; 4], Option<u8>)> = None;
     for p in rgba.pixels() {
         let px = p.0;
         let slot = match last {
             Some((prev, cached)) if prev == px => cached,
             _ => {
-                let q = quantize(px, reference);
+                let q = *cache.entry(px).or_insert_with(|| quantize(px, reference));
                 last = Some((px, q));
                 q
             }
@@ -286,12 +287,22 @@ pub fn quantize(rgba: [u8; 4], reference: &[Rgb8]) -> Option<u8> {
     if rgba[3] < 128 {
         return None;
     }
-    let dist = |c: &Rgb8| {
-        let (dr, dg, db) = (c.r as i32 - rgba[0] as i32, c.g as i32 - rgba[1] as i32, c.b as i32 - rgba[2] as i32);
-        // Weighted for perceived brightness.
-        2 * dr * dr + 4 * dg * dg + 3 * db * db
-    };
-    reference.iter().enumerate().min_by_key(|(_, c)| dist(c)).map(|(i, _)| i as u8)
+    let mut best_i: Option<u8> = None;
+    let mut best_d = i32::MAX;
+    for (i, c) in reference.iter().enumerate() {
+        let dr = c.r as i32 - rgba[0] as i32;
+        let dg = c.g as i32 - rgba[1] as i32;
+        let db = c.b as i32 - rgba[2] as i32;
+        let d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+        if d == 0 {
+            return Some(i as u8);
+        }
+        if d < best_d {
+            best_d = d;
+            best_i = Some(i as u8);
+        }
+    }
+    best_i
 }
 
 /// Hydrate any `PortraitPartDef.png` external `96x96` pixel-art PNG layers against the active

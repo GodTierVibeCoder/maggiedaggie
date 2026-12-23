@@ -401,37 +401,39 @@ impl Simulation {
         }
         let ws = self.world_state();
         let (px, py) = ws.player_overworld_pos();
-        let mut sites: Vec<_> = ws
+        let mut sites: Vec<&crate::world_sim::OverworldSite> = ws
             .sites
             .iter()
             .filter(|s| s.id != cur_site)
-            .cloned()
             .collect();
         sites.sort_by_key(|s| (px - s.x).abs() + (py - s.y).abs() + (s.id as i32));
         let pick_site = |prefer_peaceful: bool, offset: usize| -> Option<crate::world_sim::OverworldSite> {
-            let filtered: Vec<_> = sites
-                .iter()
-                .filter(|s| {
-                    if prefer_peaceful {
-                        matches!(
-                            s.kind,
-                            crate::world_sim::SiteKind::MarketTown
-                                | crate::world_sim::SiteKind::Village
-                                | crate::world_sim::SiteKind::Sect
-                                | crate::world_sim::SiteKind::ImperialCapital
-                        )
-                    } else {
-                        matches!(
-                            s.kind,
-                            crate::world_sim::SiteKind::BanditFortress
-                                | crate::world_sim::SiteKind::SecretRealm
-                                | crate::world_sim::SiteKind::Wilds
-                        )
-                    }
-                })
-                .cloned()
-                .collect();
-            filtered.get(offset % filtered.len().max(1)).cloned().or_else(|| sites.get(offset % sites.len().max(1)).cloned())
+            let matches_pref = |s: &crate::world_sim::OverworldSite| -> bool {
+                if prefer_peaceful {
+                    matches!(
+                        s.kind,
+                        crate::world_sim::SiteKind::MarketTown
+                            | crate::world_sim::SiteKind::Village
+                            | crate::world_sim::SiteKind::Sect
+                            | crate::world_sim::SiteKind::ImperialCapital
+                    )
+                } else {
+                    matches!(
+                        s.kind,
+                        crate::world_sim::SiteKind::BanditFortress
+                            | crate::world_sim::SiteKind::SecretRealm
+                            | crate::world_sim::SiteKind::Wilds
+                    )
+                }
+            };
+            let pref_count = sites.iter().filter(|s| matches_pref(s)).count();
+            if pref_count > 0 {
+                sites.iter().filter(|s| matches_pref(s)).nth(offset % pref_count).map(|s| (*s).clone())
+            } else if !sites.is_empty() {
+                sites.get(offset % sites.len()).map(|s| (*s).clone())
+            } else {
+                None
+            }
         };
 
         let mut added = Vec::new();

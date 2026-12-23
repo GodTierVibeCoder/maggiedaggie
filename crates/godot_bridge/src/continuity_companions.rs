@@ -233,7 +233,17 @@ impl XianluSim {
                     if let Some(ie) = p.equipped {
                         let isid = world.get::<StableId>(ie).map_or(0, |s| s.0);
                         let iname = sim_core::items::display_name(world, ie);
-                        equipped.push(json!({ "sid": isid, "slot": p.name, "name": iname }));
+                        let sprite = world
+                            .get::<ItemKind>(ie)
+                            .and_then(|k| {
+                                sim.content()
+                                    .items
+                                    .get(&k.0)
+                                    .and_then(|d| d.sprite.clone())
+                                    .or_else(|| Some(k.0.clone()))
+                            })
+                            .unwrap_or_default();
+                        equipped.push(json!({ "sid": isid, "slot": p.name, "name": iname, "sprite": sprite }));
                     }
                 }
             }
@@ -244,7 +254,17 @@ impl XianluSim {
                         .iter()
                         .map(|&ie| {
                             let isid = world.get::<StableId>(ie).map_or(0, |s| s.0);
-                            json!({ "sid": isid, "name": sim_core::items::display_name(world, ie) })
+                            let sprite = world
+                                .get::<ItemKind>(ie)
+                                .and_then(|k| {
+                                    sim.content()
+                                        .items
+                                        .get(&k.0)
+                                        .and_then(|d| d.sprite.clone())
+                                        .or_else(|| Some(k.0.clone()))
+                                })
+                                .unwrap_or_default();
+                            json!({ "sid": isid, "name": sim_core::items::display_name(world, ie), "sprite": sprite })
                         })
                         .collect()
                 })
@@ -282,11 +302,22 @@ impl XianluSim {
                             .and_then(|k| sim.content().items.get(&k.0));
                         let is_equip = def.is_some_and(|d| d.equip.is_some());
                         let is_pill = def.is_some_and(|d| d.on_use.as_ref().is_some_and(|u| u.heal > 0));
+                        let sprite = world
+                            .get::<ItemKind>(ie)
+                            .and_then(|k| {
+                                sim.content()
+                                    .items
+                                    .get(&k.0)
+                                    .and_then(|d| d.sprite.clone())
+                                    .or_else(|| Some(k.0.clone()))
+                            })
+                            .unwrap_or_default();
                         json!({
                             "sid": isid,
                             "name": sim_core::items::display_name(world, ie),
                             "is_equip": is_equip,
                             "is_pill": is_pill,
+                            "sprite": sprite,
                         })
                     })
                     .collect()

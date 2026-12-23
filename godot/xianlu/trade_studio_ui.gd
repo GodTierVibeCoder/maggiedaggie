@@ -689,8 +689,10 @@ func _render_vendor_list() -> void:
 		var row: PanelContainer = ui_theme.make_panel(4, false)
 		vendor_vbox.add_child(row)
 		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 4)
+		hb.add_theme_constant_override("separation", 6)
 		row.add_child(hb)
+		var v_icon: TextureRect = ui_theme.make_sprite_icon(sim, str(it.get("sprite", it.get("def_id", ""))), 24, str(it.get("sprite_tags", "")))
+		hb.add_child(v_icon)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", 0)
@@ -769,8 +771,10 @@ func _render_pack_list() -> void:
 		var row: PanelContainer = ui_theme.make_panel(4, false)
 		pack_vbox.add_child(row)
 		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 4)
+		hb.add_theme_constant_override("separation", 6)
 		row.add_child(hb)
+		var p_icon: TextureRect = ui_theme.make_sprite_icon(sim, str(it.get("sprite", it.get("def_id", ""))), 24, str(it.get("sprite_tags", "")))
+		hb.add_child(p_icon)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", 0)

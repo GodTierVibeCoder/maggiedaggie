@@ -19,6 +19,7 @@ var _role_badge_cache := {}
 var camera: Camera2D
 var shader_mat: ShaderMaterial
 var terrain_layer: MapTerrainLayer
+var tile_layer: MapTileLayer
 var sprites_layer: MapSpriteLayer
 var overlay_layer: MapOverlayLayer
 
@@ -64,6 +65,13 @@ class MapTerrainLayer extends Node2D:
 			owner_renderer._draw_terrain_fallback(self)
 
 
+class MapTileLayer extends Node2D:
+	var owner_renderer: Node2D
+	func _draw() -> void:
+		if owner_renderer != null:
+			owner_renderer._draw_tiles(self)
+
+
 class MapSpriteLayer extends Node2D:
 	var owner_renderer: Node2D
 	func _draw() -> void:
@@ -87,6 +95,12 @@ func setup(p_theme) -> void:
 	terrain_layer.owner_renderer = self
 	terrain_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(terrain_layer)
+
+	tile_layer = MapTileLayer.new()
+	tile_layer.owner_renderer = self
+	tile_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tile_layer.material = shader_mat
+	add_child(tile_layer)
 
 	sprites_layer = MapSpriteLayer.new()
 	sprites_layer.owner_renderer = self
@@ -132,6 +146,7 @@ func _process(delta: float) -> void:
 func set_playing(vis: bool) -> void:
 	playing = vis
 	terrain_layer.visible = vis
+	tile_layer.visible = vis
 	sprites_layer.visible = vis
 	overlay_layer.visible = vis
 
@@ -146,6 +161,7 @@ func set_zoom_index(idx: int, redraw := true) -> void:
 	camera.zoom = Vector2(z, z)
 	if redraw and playing:
 		terrain_layer.queue_redraw()
+		tile_layer.queue_redraw()
 		sprites_layer.queue_redraw()
 		overlay_layer.queue_redraw()
 
@@ -167,6 +183,7 @@ func set_zoom_continuous(z: float) -> void:
 	zoom_idx = best_i
 	if playing:
 		terrain_layer.queue_redraw()
+		tile_layer.queue_redraw()
 		sprites_layer.queue_redraw()
 		overlay_layer.queue_redraw()
 
@@ -179,6 +196,7 @@ func pan_camera_screen_delta(screen_delta: Vector2) -> void:
 	camera.position = _player_world_pos + camera_pan_offset
 	if playing:
 		terrain_layer.queue_redraw()
+		tile_layer.queue_redraw()
 		sprites_layer.queue_redraw()
 		overlay_layer.queue_redraw()
 
@@ -188,6 +206,7 @@ func reset_camera_pan() -> void:
 	camera.position = _player_world_pos
 	if playing:
 		terrain_layer.queue_redraw()
+		tile_layer.queue_redraw()
 		sprites_layer.queue_redraw()
 		overlay_layer.queue_redraw()
 
@@ -199,36 +218,37 @@ func world_tile_at_screen(screen_pos: Vector2) -> Vector2i:
 
 
 func update_biome_textures(biome: String) -> void:
-	index_textures.clear()
-	ow_terrain_textures.clear()
+	# Keep index_textures cached across biome transitions: pixels hold palette slots (0..31)
+	# and palette.gdshader recolors them live on the GPU.
 	floor_tex = _first_index_sprite(["%s_floor" % biome, "floor"])
 	wall_tex = _first_index_sprite(["%s_wall" % biome, "wall"])
 	stairs_down_tex = _load_index_sprite("stairs_down")
 	stairs_up_tex = _load_index_sprite("stairs_up")
 	corpse_tex = _load_index_sprite("corpse")
-	var ow_keys := {
-		10: "ow_plains", 11: "ow_bamboo_forest", 12: "ow_spirit_marsh",
-		13: "ow_river", 14: "ow_deep_water", 15: "ow_hills",
-		16: "ow_high_peaks", 17: "ow_snow_peaks", 18: "ow_spirit_valley",
-		19: "ow_road",
-		28: "ow_desert_dunes", 29: "ow_frozen_tundra", 30: "ow_badlands_ash",
-		31: "ow_miasma_jungle", 32: "ow_coastal_sand",
-	}
-	for code in ow_keys:
-		ow_terrain_textures[code] = _load_index_sprite(ow_keys[code])
-	arch_tile_textures.clear()
-	var arch_keys := {
-		20: "tile_window",
-		21: "tile_paved_road",
-		22: "tile_wood_floor",
-		23: "tile_jade_floor",
-		24: "tile_bridge",
-		25: "tile_canal_water",
-		26: "tile_swift_river",
-		27: "tile_hot_spring",
-	}
-	for code in arch_keys:
-		arch_tile_textures[code] = _load_index_sprite(arch_keys[code])
+	if ow_terrain_textures.is_empty():
+		var ow_keys := {
+			10: "ow_plains", 11: "ow_bamboo_forest", 12: "ow_spirit_marsh",
+			13: "ow_river", 14: "ow_deep_water", 15: "ow_hills",
+			16: "ow_high_peaks", 17: "ow_snow_peaks", 18: "ow_spirit_valley",
+			19: "ow_road",
+			28: "ow_desert_dunes", 29: "ow_frozen_tundra", 30: "ow_badlands_ash",
+			31: "ow_miasma_jungle", 32: "ow_coastal_sand",
+		}
+		for code in ow_keys:
+			ow_terrain_textures[code] = _load_index_sprite(ow_keys[code])
+	if arch_tile_textures.is_empty():
+		var arch_keys := {
+			20: "tile_window",
+			21: "tile_paved_road",
+			22: "tile_wood_floor",
+			23: "tile_jade_floor",
+			24: "tile_bridge",
+			25: "tile_canal_water",
+			26: "tile_swift_river",
+			27: "tile_hot_spring",
+		}
+		for code in arch_keys:
+			arch_tile_textures[code] = _load_index_sprite(arch_keys[code])
 
 
 func update_world_data() -> void:
@@ -276,6 +296,7 @@ func update_cursor_and_redraw(sim_changed: bool) -> void:
 	pursuit_path = sim.pursuit_path_points() if sim != null and sim.has_method("pursuit_path_points") else PackedVector2Array()
 	if sim_changed:
 		terrain_layer.queue_redraw()
+		tile_layer.queue_redraw()
 		sprites_layer.queue_redraw()
 	overlay_layer.queue_redraw()
 
@@ -386,12 +407,11 @@ func _draw_terrain_fallback(canvas: CanvasItem) -> void:
 			canvas.draw_rect(rect, col)
 
 
-func _draw_sprites(canvas: CanvasItem) -> void:
+func _draw_tiles(canvas: CanvasItem) -> void:
 	if map_size == Vector2i.ZERO or not playing:
 		return
 	var b := _visible_tile_bounds()
 	var fog_mod := Color(0.5, 0.5, 0.5, 1.0)
-	var now_s := Time.get_ticks_msec() * 0.003
 
 	for y in range(b.position.y, b.end.y):
 		var row_off := y * map_size.x
@@ -424,7 +444,15 @@ func _draw_sprites(canvas: CanvasItem) -> void:
 				elif code == 4 and stairs_up_tex != null:
 					canvas.draw_texture_rect(stairs_up_tex, rect, false, mod)
 
-	# Y-sort tall overlays & live entities
+
+func _draw_sprites(canvas: CanvasItem) -> void:
+	if map_size == Vector2i.ZERO or not playing:
+		return
+	var b := _visible_tile_bounds()
+	var fog_mod := Color(0.5, 0.5, 0.5, 1.0)
+	var now_s := Time.get_ticks_msec() * 0.003
+
+	# Y-sort tall overlays & live entities (static terrain/floor/wall live on tile_layer)
 	var draw_list: Array[Dictionary] = []
 	for o in overlays:
 		var sp_key := str(o.get("sprite", ""))

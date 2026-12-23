@@ -529,8 +529,20 @@ impl Frontend {
                         let fdef = inst.furniture_def.as_ref()?;
                         let sid = self.game.sim.world().get::<StableId>(ie)?.0;
                         let kind = self.game.sim.world().get::<ItemKind>(ie)?.0.as_str();
-                        let label = self.game.sim.content().furniture.get(fdef).map_or(kind, |d| d.name.as_str());
-                        Some(json!({ "sid": sid, "label": label }))
+                        let (label, sprite) = self
+                            .game
+                            .sim
+                            .content()
+                            .furniture
+                            .get(fdef)
+                            .map_or((kind, "item_furniture_kit"), |d| (d.name.as_str(), d.sprite.as_str()));
+                        let sprite_tags = sim_core::furniture::sprite_tags_for_material_item(
+                            self.game.sim.content(),
+                            Some(inst),
+                            kind,
+                        )
+                        .join(",");
+                        Some(json!({ "sid": sid, "label": label, "sprite": sprite, "sprite_tags": sprite_tags }))
                     })
                     .collect()
             })
@@ -540,11 +552,23 @@ impl Frontend {
             .iter()
             .enumerate()
             .map(|(i, bk)| {
+                let sprite = match bk {
+                    BuildKind::SpiritWoodWall => "misty_bamboo_forest_wall",
+                    BuildKind::JadeStoneWall => "jade_cloud_terrace_wall",
+                    BuildKind::IronveinWall => "black_wind_stronghold_wall",
+                    BuildKind::CaveDoor => "dongfu_door",
+                    BuildKind::PillFurnace => "furn_alchemy_tripod",
+                    BuildKind::ForgeAnvil => "furn_anvil",
+                    BuildKind::SpiritWell => "furn_lotus_basin",
+                    BuildKind::MeditationDais => "furn_pedestal",
+                    BuildKind::HerbPlot => "node_herb_patch",
+                };
                 json!({
                     "idx": i,
                     "label": bk.label(),
                     "element": bk.element().label(),
                     "cost_copper": bk.cost_copper(),
+                    "sprite": sprite,
                 })
             })
             .collect();

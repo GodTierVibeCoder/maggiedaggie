@@ -167,12 +167,14 @@ impl Simulation {
                                     {
                                         match ik.0.as_str() {
                                             "silk_face_veil" => sprite_tags.push("mask_veil".to_string()),
-                                            "porcelain_fox_mask" => sprite_tags.push("mask_fox".to_string()),
+                                            "porcelain_fox_mask" | "thousand_faces_mask" => {
+                                                sprite_tags.push("mask_fox".to_string());
+                                            }
                                             "bamboo_hat" => sprite_tags.push("hat_bamboo".to_string()),
                                             k if k.contains("jian") || k.contains("sword") => {
                                                 sprite_tags.push("wep_sword".to_string());
                                             }
-                                            k if k.contains("dao") || k.contains("sabre") => {
+                                            k if k.contains("dao") || k.contains("sabre") || k.contains("cleaver") => {
                                                 sprite_tags.push("wep_sabre".to_string());
                                             }
                                             k if k.contains("spear") || k.contains("halberd") || k.contains("staff") => {

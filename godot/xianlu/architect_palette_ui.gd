@@ -303,7 +303,7 @@ func refresh() -> void:
 				var lbl := "%s [%s · %dc]" % [str(st.get("label", "")), str(st.get("element", "")), int(st.get("cost_copper", 0))]
 				var b := _mk_brush_btn(lbl, active_arg == idx_s, func() -> void:
 					active_arg = idx_s
-					refresh())
+					refresh(), str(st.get("sprite", "")))
 				brush_vbox.add_child(b)
 		"kit":
 			var kits: Array = parsed.get("kits", [])
@@ -316,7 +316,7 @@ func refresh() -> void:
 				var ksid := str(int(k.get("sid", 0)))
 				var b := _mk_brush_btn(str(k.get("label", "Kit")), active_arg == ksid, func() -> void:
 					active_arg = ksid
-					refresh())
+					refresh(), str(k.get("sprite", "")), str(k.get("sprite_tags", "")))
 				brush_vbox.add_child(b)
 		"sect":
 			var sl: Label = ui_theme.make_label(10)
@@ -346,8 +346,11 @@ func _apply_preview_dict(pv: Variant) -> void:
 	]
 
 
-func _mk_brush_btn(text: String, selected: bool, cb: Callable) -> Button:
+func _mk_brush_btn(text: String, selected: bool, cb: Callable, sprite_key: String = "", sprite_tags: String = "") -> Button:
 	var b: Button = ui_theme.make_button(("▸ " if selected else "") + text, 10, selected)
+	if sprite_key != "":
+		b.icon = ui_theme.get_sprite_icon(sim, sprite_key, sprite_tags)
+		b.add_theme_constant_override("icon_max_width", 22)
 	b.focus_mode = Control.FOCUS_NONE
 	b.autowrap_mode = TextServer.AUTOWRAP_OFF
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT

@@ -400,6 +400,8 @@ func refresh() -> void:
 		if raw_eq is Dictionary:
 			var isid := int(raw_eq.get("sid", 0))
 			var eb: Button = ui_theme.make_button("[%s] %s" % [str(raw_eq.get("slot", "")), str(raw_eq.get("name", ""))], 9, false)
+			eb.icon = ui_theme.get_sprite_icon(sim, str(raw_eq.get("sprite", "")))
+			eb.add_theme_constant_override("icon_max_width", 20)
 			eb.focus_mode = Control.FOCUS_NONE
 			eb.pressed.connect(func() -> void: _do_act(csid, "unequip_to_player", isid))
 			eq_flow.add_child(eb)
@@ -426,6 +428,8 @@ func refresh() -> void:
 			var isid := int(raw_it.get("sid", 0))
 			var tag := "⚔ " if bool(raw_it.get("is_equip", false)) else ("✦ " if bool(raw_it.get("is_pill", false)) else "")
 			var gb: Button = ui_theme.make_button(tag + str(raw_it.get("name", "")), 9, false)
+			gb.icon = ui_theme.get_sprite_icon(sim, str(raw_it.get("sprite", "")))
+			gb.add_theme_constant_override("icon_max_width", 20)
 			gb.focus_mode = Control.FOCUS_NONE
 			gb.pressed.connect(func() -> void: _do_act(csid, "give_item", isid))
 			gv_flow.add_child(gb)

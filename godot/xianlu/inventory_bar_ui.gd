@@ -304,11 +304,14 @@ func refresh() -> void:
 		var cnt := int(entry.get("count", 0))
 		if nm.is_empty():
 			_q_buttons[i].text = "Q%d: -" % (i + 1)
+			_q_buttons[i].icon = null
 			_q_buttons[i].tooltip_text = "Pin an item here for Alt+%d quick-use" % (i + 1)
 			if i < _q_clear_buttons.size():
 				_q_clear_buttons[i].visible = false
 		else:
 			_q_buttons[i].text = "Q%d: %s ×%d" % [i + 1, nm.left(7), cnt]
+			_q_buttons[i].icon = ui_theme.get_sprite_icon(sim, str(entry.get("sprite", "")), str(entry.get("sprite_tags", "")))
+			_q_buttons[i].add_theme_constant_override("icon_max_width", 18)
 			_q_buttons[i].tooltip_text = "%s (×%d) - Click / Alt+%d: Use · Right-Click / ✕: Remove" % [nm, cnt, i + 1]
 			if i < _q_clear_buttons.size():
 				_q_clear_buttons[i].visible = true
@@ -375,6 +378,23 @@ func _add_item_inspect_card(data: Dictionary, is_equipped: bool) -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 2)
 	card.add_child(vb)
+
+	var top_hbox := HBoxContainer.new()
+	top_hbox.add_theme_constant_override("separation", 8)
+	var sp_key := str(data.get("sprite", ""))
+	if sp_key == "":
+		sp_key = str(data.get("def_id", ""))
+	var preview_icon: TextureRect = ui_theme.make_sprite_icon(sim, sp_key, 40, str(data.get("sprite_tags", "")))
+	top_hbox.add_child(preview_icon)
+	var title_box := VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_box.add_theme_constant_override("separation", 1)
+	var ilbl: Label = ui_theme.make_label(10)
+	ilbl.text = str(data.get("display_name", "Item"))
+	ilbl.add_theme_color_override("font_color", ui_theme.role("ui_highlight"))
+	title_box.add_child(ilbl)
+	top_hbox.add_child(title_box)
+	vb.add_child(top_hbox)
 
 	var stats: Array[String] = []
 	var gr := str(data.get("grade", ""))
@@ -489,6 +509,8 @@ func _add_equipped_row(eq: Dictionary) -> void:
 	row.add_theme_constant_override("separation", 3)
 	var tag := "🔒 " if locked else ""
 	var b: Button = ui_theme.make_button("%s%s: %s" % [tag, str(eq.get("part_name", "")), str(eq.get("display_name", ""))], 10, sid == selected_sid)
+	b.icon = ui_theme.get_sprite_icon(sim, str(eq.get("sprite", eq.get("def_id", ""))), str(eq.get("sprite_tags", "")))
+	b.add_theme_constant_override("icon_max_width", 22)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
@@ -555,6 +577,8 @@ func _add_item_row(it: Dictionary) -> void:
 
 	var label_txt := "%s%s%s%s%s (%.1f)" % [prefixes, str(it.get("display_name", "Item")), count_s, bag_s, delta_s, wt]
 	var b: Button = ui_theme.make_button(label_txt, 10, sid == selected_sid)
+	b.icon = ui_theme.get_sprite_icon(sim, str(it.get("sprite", it.get("def_id", ""))), str(it.get("sprite_tags", "")))
+	b.add_theme_constant_override("icon_max_width", 22)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true

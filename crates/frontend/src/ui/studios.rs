@@ -188,7 +188,21 @@ impl Frontend {
             if let Some(def_id) = slot_def {
                 let def = items_reg.get(def_id);
                 let name = def.map_or_else(|| def_id.clone(), |d| d.name.clone());
-                let sprite = def.and_then(|d| d.sprite.clone()).unwrap_or_default();
+                let sprite = def
+                    .and_then(|d| d.sprite.clone())
+                    .unwrap_or_else(|| def_id.clone());
+                let sprite_tags = inv_items
+                    .iter()
+                    .find(|e| world.get::<ItemKind>(**e).is_some_and(|k| &k.0 == def_id))
+                    .map(|e| {
+                        sim_core::furniture::sprite_tags_for_material_item(
+                            self.game.sim.content(),
+                            world.get::<sim_core::components::ItemInstance>(*e),
+                            def_id,
+                        )
+                        .join(",")
+                    })
+                    .unwrap_or_default();
                 let count = inv_items
                     .iter()
                     .filter(|e| world.get::<ItemKind>(**e).is_some_and(|k| &k.0 == def_id))
@@ -199,6 +213,7 @@ impl Frontend {
                     "name": name,
                     "count": count,
                     "sprite": sprite,
+                    "sprite_tags": sprite_tags,
                 }));
             } else {
                 quickbar.push(json!({
@@ -207,6 +222,7 @@ impl Frontend {
                     "name": "",
                     "count": 0,
                     "sprite": "",
+                    "sprite_tags": "",
                 }));
             }
         }
@@ -369,6 +385,20 @@ impl Frontend {
                 let it = s.item.as_ref()?;
                 let def_id = item_def_id(self, it.entity);
                 let locked = item_locked(self.game.sim.world(), it.entity);
+                let sprite = self
+                    .game
+                    .sim
+                    .content()
+                    .items
+                    .get(&def_id)
+                    .and_then(|d| d.sprite.clone())
+                    .unwrap_or_else(|| def_id.clone());
+                let sprite_tags = sim_core::furniture::sprite_tags_for_material_item(
+                    self.game.sim.content(),
+                    self.game.sim.world().get::<sim_core::components::ItemInstance>(it.entity),
+                    &def_id,
+                )
+                .join(",");
                 let mut v = json!({
                     "part_name": s.part_name,
                     "sid": it.id.0,
@@ -378,6 +408,8 @@ impl Frontend {
                     "armor": it.armor,
                     "locked": locked,
                     "palette_index": it.palette_index,
+                    "sprite": sprite,
+                    "sprite_tags": sprite_tags,
                 });
                 let extra = self.item_inspect_fields(it.entity, it, false, Some(player));
                 if let Some(obj) = v.as_object_mut() {
@@ -409,7 +441,13 @@ impl Frontend {
                 .items
                 .get(&def_id)
                 .and_then(|d| d.sprite.clone())
-                .unwrap_or_default();
+                .unwrap_or_else(|| def_id.clone());
+            let sprite_tags = sim_core::furniture::sprite_tags_for_material_item(
+                self.game.sim.content(),
+                self.game.sim.world().get::<sim_core::components::ItemInstance>(st.representative.entity),
+                &def_id,
+            )
+            .join(",");
             let gear_delta = st.gear_delta.as_ref().map(|gd| {
                 json!({
                     "atk": gd.atk_delta,
@@ -443,6 +481,7 @@ impl Frontend {
                 "can_equip": can_equip,
                 "use_verb": st.representative.use_verb.clone().unwrap_or_default(),
                 "sprite": sprite,
+                "sprite_tags": sprite_tags,
                 "palette_index": st.representative.palette_index,
                 "armor": st.representative.armor,
                 "quality": st.representative.quality.clone().unwrap_or_default(),
@@ -816,12 +855,18 @@ impl Frontend {
                 if blocked_reason.is_empty() && !ok {
                     blocked_reason = format!("Missing {}× {iname} ({have}/{})", inp.count - have, inp.count);
                 }
+                let inp_sprite = reg
+                    .items
+                    .get(&inp.item)
+                    .and_then(|d| d.sprite.clone())
+                    .unwrap_or_else(|| inp.item.clone());
                 ing_vals.push(json!({
                     "item_id": inp.item,
                     "name": iname,
                     "have": have,
                     "need": inp.count,
                     "ok": ok,
+                    "sprite": inp_sprite,
                 }));
             }
             let ready = blocked_reason.is_empty() && max_batch >= 1;
@@ -861,6 +906,11 @@ impl Frontend {
                 }
             }
 
+            let out_sprite = reg
+                .items
+                .get(&r.output)
+                .and_then(|d| d.sprite.clone())
+                .unwrap_or_else(|| r.output.clone());
             recipes_json.push(json!({
                 "index": idx,
                 "id": r.id,
@@ -868,6 +918,8 @@ impl Frontend {
                 "discipline": r.discipline.label(),
                 "category": recipe_category(r.discipline, &r.output),
                 "description": r.description,
+                "sprite": out_sprite,
+                "sprite_tags": "",
                 "station_label": station_label,
                 "station_ok": station_ok,
                 "station_fee": station_fee,

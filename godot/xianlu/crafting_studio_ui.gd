@@ -335,6 +335,8 @@ func refresh() -> void:
 		var ready := bool(r.get("ready", false))
 		var mark := "✓ " if ready else "· "
 		var b: Button = ui_theme.make_button("%s%s" % [mark, str(r.get("name", ""))], 10, rid == selected_id)
+		b.icon = ui_theme.get_sprite_icon(sim, str(r.get("sprite", "")), str(r.get("sprite_tags", "")))
+		b.add_theme_constant_override("icon_max_width", 22)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
@@ -354,11 +356,17 @@ func refresh() -> void:
 		detail_vbox.add_child(none_l)
 		return
 
+	var rhdr := HBoxContainer.new()
+	rhdr.add_theme_constant_override("separation", 8)
+	var ricon: TextureRect = ui_theme.make_sprite_icon(sim, str(chosen.get("sprite", "")), 40, str(chosen.get("sprite_tags", "")))
+	rhdr.add_child(ricon)
 	var rtitle: Label = ui_theme.make_label(14)
 	rtitle.text = str(chosen.get("name", ""))
+	rtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rtitle.add_theme_color_override("font_color", ui_theme.role("ui_highlight"))
-	detail_vbox.add_child(rtitle)
+	rhdr.add_child(rtitle)
+	detail_vbox.add_child(rhdr)
 
 	var meta: Label = ui_theme.make_label(10)
 	meta.text = "%s · Station: %s · Output ×%d" % [
@@ -386,7 +394,11 @@ func refresh() -> void:
 	for ing in ings:
 		if ing is Dictionary:
 			var ok := bool(ing.get("ok", false))
+			var irow := HBoxContainer.new()
+			irow.add_theme_constant_override("separation", 6)
+			irow.add_child(ui_theme.make_sprite_icon(sim, str(ing.get("sprite", ing.get("item_id", ""))), 20))
 			var il: Label = ui_theme.make_label(11)
+			il.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			il.text = "%s %s  (%d / %d)" % [
 				"✓" if ok else "✗",
 				str(ing.get("name", "")),
@@ -395,7 +407,8 @@ func refresh() -> void:
 			]
 			il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			il.add_theme_color_override("font_color", Color(0.55, 0.92, 0.62) if ok else Color(0.95, 0.55, 0.45))
-			detail_vbox.add_child(il)
+			irow.add_child(il)
+			detail_vbox.add_child(irow)
 
 	var mats: Array = chosen.get("material_choices", [])
 	if mats.size() > 0:

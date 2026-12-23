@@ -325,6 +325,8 @@ impl Frontend {
                     counterfeit,
                     counterfeit_exposed,
                 );
+                let sprite = def.sprite.clone().unwrap_or_else(|| def_id.clone());
+                let sprite_tags = sim_core::furniture::sprite_tags_for_material_item(reg, inst_opt, &def_id).join(",");
                 let entry = v_groups.entry(key).or_insert_with(|| {
                     json!({
                         "group_key": format!(
@@ -335,6 +337,8 @@ impl Frontend {
                         ),
                         "def_id": def_id,
                         "name": name,
+                        "sprite": sprite,
+                        "sprite_tags": sprite_tags,
                         "cat": cat,
                         "unit_price": disp_price,
                         "weight": (def.weight * 10.0).round() / 10.0,
@@ -385,6 +389,8 @@ impl Frontend {
                     counterfeit,
                     counterfeit_exposed,
                 );
+                let sprite = def.sprite.clone().unwrap_or_else(|| def_id.clone());
+                let sprite_tags = sim_core::furniture::sprite_tags_for_material_item(reg, inst_opt, &def_id).join(",");
                 let entry = p_groups.entry(key).or_insert_with(|| {
                     json!({
                         "group_key": format!(
@@ -396,6 +402,8 @@ impl Frontend {
                         ),
                         "def_id": def_id,
                         "name": name,
+                        "sprite": sprite,
+                        "sprite_tags": sprite_tags,
                         "cat": cat,
                         "unit_price": sell_price,
                         "weight": (def.weight * 10.0).round() / 10.0,

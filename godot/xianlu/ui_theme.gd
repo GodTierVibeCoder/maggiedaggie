@@ -13,6 +13,42 @@ var palette := PackedColorArray()
 var roles := {}
 var font_scale_idx := 1
 var hide_keybind_labels := false
+var _sprite_icon_cache: Dictionary = {}
+
+
+func clear_sprite_icon_cache() -> void:
+	_sprite_icon_cache.clear()
+
+
+func get_sprite_icon(sim: XianluSim, sprite_key: String, _tags: String = "") -> Texture2D:
+	if sim == null or sprite_key == "":
+		return null
+	if _sprite_icon_cache.has(sprite_key):
+		return _sprite_icon_cache[sprite_key]
+	var info: Dictionary = sim.sprite_colored_rgba(sprite_key)
+	var tex: Texture2D = null
+	if info.has("rgba"):
+		var w := int(info.get("width", 0))
+		var h := int(info.get("height", 0))
+		var rgba: PackedByteArray = info.get("rgba", PackedByteArray())
+		if w > 0 and h > 0 and rgba.size() == w * h * 4:
+			var img := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, rgba)
+			if img != null:
+				tex = ImageTexture.create_from_image(img)
+	_sprite_icon_cache[sprite_key] = tex
+	return tex
+
+
+func make_sprite_icon(sim: XianluSim, sprite_key: String, size_px: int = 24, tags: String = "") -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(float(size_px), float(size_px))
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.texture = get_sprite_icon(sim, sprite_key, tags)
+	return tr
 
 
 func strip_keybind(caption: String) -> String:

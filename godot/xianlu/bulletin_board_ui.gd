@@ -197,6 +197,22 @@ func setup(theme, p_sim: XianluSim) -> void:
 	dvb.add_child(detail_actions)
 	_theme.configure_touch_scroll(detail_scroll)
 
+	# Pre-allocate 6 pooled contract card buttons so first open never allocates mid-frame.
+	for _i in range(6):
+		var pre: Button = _theme.make_button("", 11, false)
+		pre.focus_mode = Control.FOCUS_NONE
+		pre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pre.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		pre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pre.mouse_filter = Control.MOUSE_FILTER_PASS
+		pre.visible = false
+		pre.pressed.connect(func() -> void:
+			selected_quest_id = int(pre.get_meta("qid", 0))
+			refresh()
+		)
+		list_vbox.add_child(pre)
+		_card_pool.append(pre)
+
 	apply_layout()
 
 
@@ -332,6 +348,7 @@ func refresh() -> void:
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			card.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			card.mouse_filter = Control.MOUSE_FILTER_PASS
 			card.pressed.connect(func() -> void:
 				selected_quest_id = int(card.get_meta("qid", 0))
 				refresh()
@@ -353,8 +370,7 @@ func refresh() -> void:
 		_theme.restyle_button(card, bg_col, panel_col, border, text_col, dim_col, is_sel, 11)
 	for i in range(used, _card_pool.size()):
 		_card_pool[i].visible = false
-	if added_new:
-		_theme.configure_touch_scroll(list_scroll)
+	var _unused_added := added_new
 	_last_sel = selected_quest_id
 	_render_detail(selected, bg_col, panel_col, hi_col, text_col, dim_col, danger_col)
 

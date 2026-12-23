@@ -158,6 +158,8 @@ var _suppress_map_tap_until_ms := 0
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	get_tree().root.gui_embed_subwindows = true
+	if ThemeDB.fallback_font != null:
+		ThemeDB.fallback_font.get_string_size("★·✕⠿⚡", HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 	var seed := int(Time.get_unix_time_from_system())
 	var biome := ""
 	var permadeath := false
@@ -1380,6 +1382,7 @@ func _show_title_screen() -> void:
 	if info.has("palette"):
 		theme.palette = info.palette
 		theme.roles = info.roles
+		theme.clear_sprite_icon_cache()
 		map_renderer.set_palette(theme.palette)
 	RenderingServer.set_default_clear_color(theme.role("ui_background"))
 	_retheme_static_panels()
@@ -1840,6 +1843,7 @@ func _refresh() -> void:
 		drawn_biome = biome
 		theme.palette = sim.palette()
 		theme.roles = sim.roles()
+		theme.clear_sprite_icon_cache()
 		map_renderer.set_palette(theme.palette)
 		map_renderer.update_biome_textures(biome)
 		RenderingServer.set_default_clear_color(theme.role("ui_background"))
