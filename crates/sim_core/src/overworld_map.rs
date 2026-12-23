@@ -1441,7 +1441,28 @@ pub(crate) fn spawn_wilderness_chunk(sim: &mut Simulation, cur_world: &str, ox: 
     let mut wild_params = surface_biome.map;
     wild_params.width = wild_params.width.max(104);
     wild_params.height = wild_params.height.max(68);
-    let mut layout = crate::mapgen::wilderness(&wild_params, &mut SimRng::derive(cell_seed, streams::MAPGEN + 100));
+    let neighbors = {
+        let g = &sim.world_state().grid;
+        let is_road = |nx: i32, ny: i32| g.get(nx, ny) == OverworldTerrain::Road;
+        let is_riv = |nx: i32, ny: i32| matches!(g.get(nx, ny), OverworldTerrain::River | OverworldTerrain::DeepWater);
+        crate::mapgen::WildernessNeighbors {
+            road_n: is_road(ox, oy - 1),
+            road_s: is_road(ox, oy + 1),
+            road_e: is_road(ox + 1, oy),
+            road_w: is_road(ox - 1, oy),
+            river_n: is_riv(ox, oy - 1),
+            river_s: is_riv(ox, oy + 1),
+            river_e: is_riv(ox + 1, oy),
+            river_w: is_riv(ox - 1, oy),
+        }
+    };
+    let mut layout = crate::mapgen::wilderness_for_terrain(
+        &wild_params,
+        terrain,
+        prov,
+        neighbors,
+        &mut SimRng::derive(cell_seed, streams::MAPGEN + 100),
+    );
     let cave_x = (layout.map.width() / 2 + 4).min(layout.map.width() - 3);
     let cave_y = (layout.map.height() / 2 - 2).max(2);
     if layout.map.is_walkable(GridPos::new(cave_x, cave_y)) {

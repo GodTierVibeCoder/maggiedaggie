@@ -771,6 +771,14 @@ impl XianluSim {
                         Tile::CanalWater => [44, 112, 134, 255],
                         Tile::SwiftRiver => [54, 146, 182, 255],
                         Tile::HotSpring => [112, 198, 192, 255],
+                        Tile::BambooGrove => [34, 98, 62, 255],
+                        Tile::TallGrass => [48, 118, 72, 255],
+                        Tile::SpiritPaddy => [66, 148, 104, 255],
+                        Tile::LotusPond => [38, 122, 128, 255],
+                        Tile::CliffEdge => [24, 28, 38, 255],
+                        Tile::DirtTrail => [114, 92, 64, 255],
+                        Tile::TimberFence => [128, 92, 56, 255],
+                        Tile::StoneSteps => [118, 126, 138, 255],
                         Tile::Floor => [28, 36, 48, 255],
                     }
                 };

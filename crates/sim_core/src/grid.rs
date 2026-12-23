@@ -112,15 +112,34 @@ pub enum Tile {
     SwiftRiver,
     /// Steaming mineral bathhouse / hot spring (restorative warmth & buffs).
     HotSpring,
+    /// Dense bamboo thicket or mountain pine canopy (blocks walking & sight).
+    BambooGrove,
+    /// Lush swaying meadow or spirit grass (walkable outdoor cover).
+    TallGrass,
+    /// Irrigated terraced herb/rice paddy (walkable cultivation plot).
+    SpiritPaddy,
+    /// Ornamental courtyard pond with lily pads and koi (blocks walking, passes sight).
+    LotusPond,
+    /// Sheer mountain drop or floating-isle cloud chasm (blocks walking, passes sight).
+    CliffEdge,
+    /// Organic packed-earth wilderness footpath (walkable).
+    DirtTrail,
+    /// Low Chinese courtyard timber fence or ward railing (blocks walking, passes sight).
+    TimberFence,
+    /// Carved temple/terrace stone steps linking elevation tiers (walkable).
+    StoneSteps,
 }
 
 impl Tile {
     pub fn is_walkable(self) -> bool {
-        !matches!(self, Tile::Wall | Tile::Window)
+        !matches!(
+            self,
+            Tile::Wall | Tile::Window | Tile::BambooGrove | Tile::LotusPond | Tile::CliffEdge | Tile::TimberFence
+        )
     }
 
     pub fn blocks_sight(self) -> bool {
-        matches!(self, Tile::Wall)
+        matches!(self, Tile::Wall | Tile::BambooGrove)
     }
 
     pub fn is_water(self) -> bool {
@@ -130,7 +149,15 @@ impl Tile {
     pub fn is_floor_like(self) -> bool {
         matches!(
             self,
-            Tile::Floor | Tile::PavedRoad | Tile::WoodFloor | Tile::JadeFloor | Tile::Bridge
+            Tile::Floor
+                | Tile::PavedRoad
+                | Tile::WoodFloor
+                | Tile::JadeFloor
+                | Tile::Bridge
+                | Tile::TallGrass
+                | Tile::SpiritPaddy
+                | Tile::DirtTrail
+                | Tile::StoneSteps
         )
     }
 
@@ -148,6 +175,14 @@ impl Tile {
             Tile::CanalWater => '~',
             Tile::SwiftRiver => '%',
             Tile::HotSpring => 'h',
+            Tile::BambooGrove => 'T',
+            Tile::TallGrass => 'g',
+            Tile::SpiritPaddy => 'p',
+            Tile::LotusPond => 'L',
+            Tile::CliffEdge => '^',
+            Tile::DirtTrail => 'd',
+            Tile::TimberFence => 'f',
+            Tile::StoneSteps => 's',
         }
     }
 
@@ -164,6 +199,14 @@ impl Tile {
             '~' => Tile::CanalWater,
             '%' => Tile::SwiftRiver,
             'h' => Tile::HotSpring,
+            'T' => Tile::BambooGrove,
+            'g' => Tile::TallGrass,
+            'p' => Tile::SpiritPaddy,
+            'L' => Tile::LotusPond,
+            '^' => Tile::CliffEdge,
+            'd' => Tile::DirtTrail,
+            'f' => Tile::TimberFence,
+            's' => Tile::StoneSteps,
             _ => Tile::Wall,
         }
     }
@@ -182,6 +225,14 @@ impl Tile {
             Tile::CanalWater => "jade canal water",
             Tile::SwiftRiver => "swift river rapids",
             Tile::HotSpring => "steaming hot spring",
+            Tile::BambooGrove => "dense bamboo grove",
+            Tile::TallGrass => "swaying spirit grass",
+            Tile::SpiritPaddy => "irrigated spirit paddy",
+            Tile::LotusPond => "ornamental lotus pond",
+            Tile::CliffEdge => "sheer mountain chasm",
+            Tile::DirtTrail => "winding dirt trail",
+            Tile::TimberFence => "courtyard timber fence",
+            Tile::StoneSteps => "carved stone steps",
         }
     }
 }

@@ -815,10 +815,28 @@ pub fn settlement_for_province(
             Tile::WoodFloor
         };
         let door_dir = if interior.center().y < cy { 1 } else { 0 };
-        build_architectural_house(&mut map, &interior, door_dir, floor_tile, &mut doors, rng);
+        if role == BuildingRole::ScriptureLibrary && interior.w >= 5 && interior.h >= 5 {
+            build_octagonal_pavilion(&mut map, &interior, door_dir == 1, floor_tile, &mut doors);
+        } else {
+            build_architectural_house(&mut map, &interior, door_dir, floor_tile, &mut doors, rng);
+        }
+        if matches!(role, BuildingRole::MerchantManor | BuildingRole::Teahouse) && interior.w >= 5 && interior.h >= 5 {
+            add_siheyuan_courtyard_accent(&mut map, &interior, door_dir == 1);
+        } else if matches!(role, BuildingRole::Cottage | BuildingRole::Apothecary) {
+            add_fenced_yard_beside(&mut map, &interior, role == BuildingRole::Apothecary, &water_or_reserve, &square, &cave);
+        }
         houses.push(interior);
         buildings.push((interior, role));
         let _ = attempt;
+    }
+
+    // Phase 10 town topology flair (4 distinct organic town characters).
+    let topo = ((province as u32).wrapping_mul(3) + rng.range_inclusive(0, 3) as u32) % 4;
+    match topo {
+        0 => apply_river_bend_canal_flair(&mut map, w, h, cy, &square, &houses, &cave),
+        1 => apply_ring_plaza_flair(&mut map, &square, &houses),
+        2 => apply_terraced_hillside_flair(&mut map, w, h, cy, &square, &houses, &cave),
+        _ => apply_crooked_post_road_flair(&mut map, w, h, cy, &square, &houses, &cave),
     }
 
     carve_cave_alcove(&mut map, &cave);
@@ -832,6 +850,265 @@ pub fn settlement_for_province(
     ensure_settlement_connected(&mut map, &rooms);
     open_surface_borders(&mut map);
     GeneratedMap { map, rooms, buildings, doors, stalls: stalls_out }
+}
+
+/// Phase 10: Town layout topology archetype.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TownTopology {
+    RiverBendCanal,
+    RingPlazaMarket,
+    TerracedHillside,
+    CrookedPostRoad,
+}
+
+impl TownTopology {
+    pub const ALL: [Self; 4] = [
+        Self::RiverBendCanal,
+        Self::RingPlazaMarket,
+        Self::TerracedHillside,
+        Self::CrookedPostRoad,
+    ];
+}
+
+/// Apply a chosen `TownTopology` pass cleanly on an already-laid-out settlement map.
+pub fn apply_town_topology_for_test(
+    params: &MapParams,
+    province: ClimateProvince,
+    style: MapStyle,
+    topo: TownTopology,
+    rng: &mut SimRng,
+) -> GeneratedMap {
+    let mut g = settlement_for_province(params, province, style, rng);
+    let (w, h) = (g.map.width(), g.map.height());
+    let square = g.rooms[0];
+    let cave = g.rooms.last().copied().unwrap_or(square);
+    let houses: Vec<Room> = g.buildings.iter().filter(|(_, r)| *r != BuildingRole::Square && *r != BuildingRole::CaveMouth).map(|(r, _)| *r).collect();
+    match topo {
+        TownTopology::RiverBendCanal => apply_river_bend_canal_flair(&mut g.map, w, h, h / 2, &square, &houses, &cave),
+        TownTopology::RingPlazaMarket => apply_ring_plaza_flair(&mut g.map, &square, &houses),
+        TownTopology::TerracedHillside => apply_terraced_hillside_flair(&mut g.map, w, h, h / 2, &square, &houses, &cave),
+        TownTopology::CrookedPostRoad => apply_crooked_post_road_flair(&mut g.map, w, h, h / 2, &square, &houses, &cave),
+    }
+    ensure_settlement_connected(&mut g.map, &g.rooms);
+    open_surface_borders(&mut g.map);
+    g
+}
+
+fn touches_any_room(p: GridPos, rooms: &[Room], pad: i32) -> bool {
+    rooms.iter().any(|r| grow(r, pad).contains(p))
+}
+
+fn apply_river_bend_canal_flair(map: &mut TileMap, w: i32, h: i32, cy: i32, square: &Room, houses: &[Room], cave: &Room) {
+    // Sweeping S-curve canal along the far west/south edge with lotus pockets & bridges.
+    for y in 3..h - 3 {
+        let sway = (((y as f32) * 0.14).sin() * 2.4).round() as i32;
+        let rx = (w / 5 + sway).clamp(4, w - 10);
+        for dx in 0..2 {
+            let p = GridPos::new(rx + dx, y);
+            if grow(square, 1).contains(p) || grow(cave, 2).contains(p) || touches_any_room(p, houses, 1) {
+                continue;
+            }
+            if map.get(p) == Tile::PavedRoad || (y - cy).abs() <= 1 || y % 12 == 0 {
+                map.set(p, Tile::Bridge);
+            } else if map.get(p) == Tile::Floor {
+                map.set(p, if (y + dx) % 7 == 0 { Tile::LotusPond } else { Tile::CanalWater });
+            }
+        }
+    }
+    // Ornamental spirit grass on empty corners.
+    for y in 3..h - 3 {
+        for x in 3..w - 3 {
+            let p = GridPos::new(x, y);
+            if map.get(p) == Tile::Floor && !touches_any_room(p, houses, 2) && (x * 7 + y * 13) % 19 == 0 {
+                map.set(p, Tile::TallGrass);
+            }
+        }
+    }
+}
+
+fn apply_ring_plaza_flair(map: &mut TileMap, square: &Room, houses: &[Room]) {
+    let c = square.center();
+    // Clip outer corners of square into an octagonal ring plaza around a central lotus pond.
+    for (cx, cy) in [
+        (square.x, square.y),
+        (square.x + square.w - 1, square.y),
+        (square.x, square.y + square.h - 1),
+        (square.x + square.w - 1, square.y + square.h - 1),
+    ] {
+        if map.get(GridPos::new(cx, cy)) == Tile::PavedRoad {
+            map.set(GridPos::new(cx, cy), Tile::TimberFence);
+        }
+    }
+    if square.w >= 7 && square.h >= 7 {
+        for dy in -1..=0 {
+            for dx in -1..=0 {
+                let lp = GridPos::new(c.x + dx, c.y + dy);
+                if lp != c && map.get(lp) == Tile::PavedRoad {
+                    map.set(lp, Tile::LotusPond);
+                }
+            }
+        }
+    }
+    // Radial dirt-trail footpaths connecting corners outward.
+    let (w, h) = (map.width(), map.height());
+    for (sx, sy) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
+        for step in 5..18 {
+            let p = GridPos::new(c.x + sx * step, c.y + sy * (step * 2 / 3));
+            if p.x <= 2 || p.x >= w - 3 || p.y <= 2 || p.y >= h - 3 {
+                break;
+            }
+            if map.get(p) == Tile::Floor && !touches_any_room(p, houses, 1) {
+                map.set(p, Tile::DirtTrail);
+            }
+        }
+    }
+}
+
+fn apply_terraced_hillside_flair(map: &mut TileMap, w: i32, h: i32, cy: i32, square: &Room, houses: &[Room], cave: &Room) {
+    // Upper/lower retaining cliff terrace line bisected by wide StoneSteps.
+    let ridge_y = (cy - 10).clamp(6, h / 2 - 4);
+    for x in 4..w - 6 {
+        let p = GridPos::new(x, ridge_y);
+        if grow(square, 1).contains(p) || grow(cave, 2).contains(p) || touches_any_room(p, houses, 1) {
+            continue;
+        }
+        if (x - square.center().x).abs() <= 2 || (x % 18) < 3 {
+            map.set(p, Tile::StoneSteps);
+        } else if map.get(p) == Tile::Floor {
+            map.set(p, Tile::CliffEdge);
+        }
+    }
+    // Lower terraced SpiritPaddy plots.
+    for px in (6..w - 14).step_by(14) {
+        let py = (h - 11).max(cy + 8);
+        for dy in 0..3 {
+            for dx in 0..5 {
+                let p = GridPos::new(px + dx, py + dy);
+                if p.x > 2 && p.x < w - 3 && p.y > 2 && p.y < h - 3
+                    && map.get(p) == Tile::Floor
+                    && !touches_any_room(p, houses, 1)
+                    && !grow(cave, 2).contains(p)
+                {
+                    map.set(p, Tile::SpiritPaddy);
+                }
+            }
+        }
+    }
+}
+
+fn apply_crooked_post_road_flair(map: &mut TileMap, w: i32, h: i32, cy: i32, square: &Room, houses: &[Room], cave: &Room) {
+    // Organic winding dirt trail ribbon plus outer bamboo thickets & spirit paddy yards.
+    for x in 3..w - 3 {
+        let off = (((x as f32) * 0.16).sin() * 3.0).round() as i32;
+        let py = (cy + 9 + off).clamp(4, h - 5);
+        let p = GridPos::new(x, py);
+        if map.get(p) == Tile::Floor && !touches_any_room(p, houses, 1) && !grow(cave, 2).contains(p) {
+            map.set(p, Tile::DirtTrail);
+        }
+    }
+    for y in 4..h - 4 {
+        for x in 4..w - 4 {
+            let p = GridPos::new(x, y);
+            let near_edge = x < 9 || x > w - 11 || y < 8 || y > h - 8;
+            if near_edge
+                && map.get(p) == Tile::Floor
+                && !grow(square, 2).contains(p)
+                && !grow(cave, 3).contains(p)
+                && !touches_any_room(p, houses, 2)
+                && (x * 11 + y * 23) % 7 == 0
+            {
+                map.set(p, if (x + y) % 3 == 0 { Tile::BambooGrove } else { Tile::TallGrass });
+            }
+        }
+    }
+}
+
+fn build_octagonal_pavilion(
+    map: &mut TileMap,
+    interior: &Room,
+    open_south: bool,
+    floor_tile: Tile,
+    doors: &mut Vec<GridPos>,
+) {
+    let (x0, y0, x1, y1) = (interior.x - 1, interior.y - 1, interior.x + interior.w, interior.y + interior.h);
+    for x in x0..=x1 {
+        let win = x > x0 + 1 && x < x1 - 1;
+        map.set(GridPos::new(x, y0), if win && !open_south { Tile::Window } else { Tile::Wall });
+        map.set(GridPos::new(x, y1), if win && open_south { Tile::Window } else { Tile::Wall });
+    }
+    for y in y0..=y1 {
+        let win = y > y0 + 1 && y < y1 - 1;
+        map.set(GridPos::new(x0, y), if win { Tile::Window } else { Tile::Wall });
+        map.set(GridPos::new(x1, y), if win { Tile::Window } else { Tile::Wall });
+    }
+    carve_room_tile(map, interior, floor_tile);
+    // Clipped octagonal corner eaves (turn corners to open Lotus/Floor or TimberFence).
+    for (cx, cy) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
+        map.set(GridPos::new(cx, cy), Tile::TimberFence);
+    }
+    let door_y = if open_south { y1 } else { y0 };
+    let door = GridPos::new(interior.x + interior.w / 2, door_y);
+    map.set(door, floor_tile);
+    doors.push(door);
+}
+
+fn add_siheyuan_courtyard_accent(map: &mut TileMap, interior: &Room, open_south: bool) {
+    // Classic Chinese Yingbi spirit-screen fence flanking the doorway outside the hall.
+    let screen_y = if open_south { interior.y + interior.h + 2 } else { interior.y - 3 };
+    if screen_y <= 2 || screen_y >= map.height() - 3 {
+        return;
+    }
+    let mx = interior.x + interior.w / 2;
+    for dx in [-1, 0, 1] {
+        let p = GridPos::new(mx + dx, screen_y);
+        if map.get(p) == Tile::Floor {
+            map.set(p, Tile::TimberFence);
+        }
+    }
+    // Ornamental corner lotus basin if clear.
+    let pond_p = GridPos::new(mx + 2, screen_y);
+    if pond_p.x < map.width() - 3 && map.get(pond_p) == Tile::Floor {
+        map.set(pond_p, Tile::LotusPond);
+    }
+}
+
+fn add_fenced_yard_beside(
+    map: &mut TileMap,
+    interior: &Room,
+    is_herb: bool,
+    water_or_reserve: &[Room],
+    square: &Room,
+    cave: &Room,
+) {
+    let yard = Room { x: interior.x + interior.w + 2, y: interior.y, w: 3, h: 3.min(interior.h) };
+    if yard.x + yard.w >= map.width() - 4 || yard.y + yard.h >= map.height() - 4 {
+        return;
+    }
+    if grow(&yard, 1).intersects(square) || grow(&yard, 1).intersects(cave) || water_or_reserve.iter().any(|r| r.intersects(&yard)) {
+        return;
+    }
+    for y in yard.y..yard.y + yard.h {
+        for x in yard.x..yard.x + yard.w {
+            let p = GridPos::new(x, y);
+            if map.get(p) != Tile::Floor {
+                return;
+            }
+        }
+    }
+    for y in yard.y..yard.y + yard.h {
+        for x in yard.x..yard.x + yard.w {
+            let p = GridPos::new(x, y);
+            map.set(p, if is_herb { Tile::SpiritPaddy } else { Tile::DirtTrail });
+        }
+    }
+    // Light timber fence posts on the outer border, leaving west side open to the house.
+    let rx = yard.x + yard.w;
+    for y in yard.y..yard.y + yard.h {
+        let p = GridPos::new(rx, y);
+        if map.get(p) == Tile::Floor {
+            map.set(p, Tile::TimberFence);
+        }
+    }
 }
 
 fn grow(r: &Room, by: i32) -> Room {
@@ -1070,6 +1347,418 @@ pub fn wilderness(params: &MapParams, rng: &mut SimRng) -> GeneratedMap {
     GeneratedMap { map, rooms, buildings: Vec::new(), doors: Vec::new(), stalls: Vec::new() }
 }
 
+/// Neighboring Overworld road/river connectivity passed into [`wilderness_for_terrain`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WildernessNeighbors {
+    pub road_n: bool,
+    pub road_s: bool,
+    pub road_e: bool,
+    pub road_w: bool,
+    pub river_n: bool,
+    pub river_s: bool,
+    pub river_e: bool,
+    pub river_w: bool,
+}
+
+/// Phase 10: Overworld-terrain-driven organic wilderness generator using 2-pass cellular automata,
+/// neighbor-aligned roads & rivers, and 1-2 wilderness micro-landmarks per tile.
+pub fn wilderness_for_terrain(
+    params: &MapParams,
+    terrain: crate::worldgen::OverworldTerrain,
+    province: ClimateProvince,
+    neighbors: WildernessNeighbors,
+    rng: &mut SimRng,
+) -> GeneratedMap {
+    use crate::worldgen::OverworldTerrain as T;
+    let (w, h) = (params.width.max(32), params.height.max(22));
+    let mut map = TileMap::new(w, h, Tile::Floor);
+    let (cx, cy) = (w / 2, h / 2);
+    let rooms = vec![
+        Room { x: cx - 2, y: cy - 2, w: 5, h: 5 },
+        Room { x: (w / 4 - 2).max(4), y: (h / 4 - 2).max(4), w: 5, h: 5 },
+        Room { x: (w * 3 / 4 - 2).min(w - 9), y: (h / 4 - 2).max(4), w: 5, h: 5 },
+        Room { x: (w / 4 - 2).max(4), y: (h * 3 / 4 - 2).min(h - 9), w: 5, h: 5 },
+        Room { x: (w * 3 / 4 - 2).min(w - 9), y: (h * 3 / 4 - 2).min(h - 9), w: 5, h: 5 },
+    ];
+
+    // 1. Seed noise grid for 2-pass cellular automata clusters.
+    let density = match terrain {
+        T::BambooForest => 46,
+        T::SpiritMarsh => 40,
+        T::Hills => 34,
+        T::HighPeaks | T::SnowPeaks => 42,
+        T::SpiritValley => 28,
+        _ => 24,
+    };
+    let mut grid_buf = vec![false; (w * h) as usize];
+    for y in 2..h - 2 {
+        for x in 2..w - 2 {
+            grid_buf[(y * w + x) as usize] = rng.chance(density);
+        }
+    }
+    for _ in 0..2 {
+        let mut next = grid_buf.clone();
+        for y in 2..h - 2 {
+            for x in 2..w - 2 {
+                let mut cnt = 0u8;
+                for dy in -1..=1 {
+                    for dx in -1..=1 {
+                        if dx == 0 && dy == 0 {
+                            continue;
+                        }
+                        if grid_buf[((y + dy) * w + (x + dx)) as usize] {
+                            cnt += 1;
+                        }
+                    }
+                }
+                next[(y * w + x) as usize] = if grid_buf[(y * w + x) as usize] { cnt >= 4 } else { cnt >= 5 };
+            }
+        }
+        grid_buf = next;
+    }
+
+    // 2. Paint terrain-authentic organic tiles from the CA mask.
+    for y in 2..h - 2 {
+        for x in 2..w - 2 {
+            let p = GridPos::new(x, y);
+            if rooms.iter().any(|r| grow(r, 1).contains(p)) {
+                continue;
+            }
+            let solid = grid_buf[(y * w + x) as usize];
+            match terrain {
+                T::BambooForest => {
+                    if solid {
+                        map.set(p, Tile::BambooGrove);
+                    } else if rng.chance(28) {
+                        map.set(p, Tile::TallGrass);
+                    }
+                }
+                T::SpiritMarsh => {
+                    if solid {
+                        map.set(p, if rng.chance(30) { Tile::LotusPond } else { Tile::CanalWater });
+                    } else if rng.chance(35) {
+                        map.set(p, Tile::TallGrass);
+                    }
+                }
+                T::Hills | T::HighPeaks | T::SnowPeaks => {
+                    if solid {
+                        map.set(p, if rng.chance(55) { Tile::CliffEdge } else { Tile::Wall });
+                    } else if rng.chance(14) {
+                        map.set(p, Tile::BambooGrove);
+                    } else if rng.chance(18) {
+                        map.set(p, Tile::TallGrass);
+                    }
+                }
+                T::SpiritValley => {
+                    if solid {
+                        map.set(p, if rng.chance(45) { Tile::SpiritPaddy } else { Tile::BambooGrove });
+                    } else if rng.chance(32) {
+                        map.set(p, Tile::TallGrass);
+                    }
+                }
+                _ => {
+                    if solid {
+                        map.set(p, if province == ClimateProvince::NorthernFrozenPeaks { Tile::Wall } else { Tile::BambooGrove });
+                    } else if rng.chance(24) {
+                        map.set(p, Tile::TallGrass);
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Neighbor-aligned river channel (or organic river when cell itself is River/Marsh).
+    let has_river_ns = neighbors.river_n || neighbors.river_s || terrain == T::River;
+    let has_river_ew = neighbors.river_e || neighbors.river_w;
+    if has_river_ns && w >= 48 {
+        let mut rx = (w * 2 / 3).clamp(10, w - 10);
+        for ry in 1..h - 1 {
+            rx = (rx + rng.range_inclusive(-1, 1)).clamp(w / 2 + 4, w - 7);
+            for dx in 0..3 {
+                let p = GridPos::new(rx + dx, ry);
+                if (ry - cy).abs() <= 1 || (ry == h / 4) {
+                    map.set(p, Tile::Bridge);
+                } else if !rooms.iter().any(|r| r.contains(p)) {
+                    map.set(p, Tile::SwiftRiver);
+                }
+            }
+        }
+    }
+    if has_river_ew && h >= 32 {
+        let mut ry = (h * 2 / 3).clamp(8, h - 8);
+        for rx in 1..w - 1 {
+            ry = (ry + rng.range_inclusive(-1, 1)).clamp(h / 2 + 3, h - 6);
+            for dy in 0..2 {
+                let p = GridPos::new(rx, ry + dy);
+                if (rx - cx).abs() <= 1 {
+                    map.set(p, Tile::Bridge);
+                } else if !rooms.iter().any(|r| r.contains(p)) {
+                    map.set(p, Tile::SwiftRiver);
+                }
+            }
+        }
+    }
+
+    // 4. Neighbor-aligned roads / organic dirt trails.
+    let road_tile = if terrain == T::Road || neighbors.road_n || neighbors.road_s || neighbors.road_e || neighbors.road_w {
+        Tile::PavedRoad
+    } else {
+        Tile::DirtTrail
+    };
+    let draw_road = |m: &mut TileMap, from: GridPos, to: GridPos, rt: Tile| {
+        let mut cur = from;
+        loop {
+            let t = if m.get(cur).is_water() || m.get(cur) == Tile::LotusPond {
+                Tile::Bridge
+            } else if m.get(cur) == Tile::CliffEdge {
+                Tile::StoneSteps
+            } else {
+                rt
+            };
+            m.set(cur, t);
+            if cur == to {
+                break;
+            }
+            if cur.x != to.x {
+                cur.x += (to.x - cur.x).signum();
+            } else if cur.y != to.y {
+                cur.y += (to.y - cur.y).signum();
+            }
+        }
+    };
+    let mid = GridPos::new(cx, cy);
+    if neighbors.road_n || terrain == T::Road {
+        draw_road(&mut map, mid, GridPos::new(cx, 1), road_tile);
+    } else {
+        draw_road(&mut map, mid, GridPos::new(cx, 1), Tile::DirtTrail);
+    }
+    if neighbors.road_s || terrain == T::Road {
+        draw_road(&mut map, mid, GridPos::new(cx, h - 2), road_tile);
+    } else {
+        draw_road(&mut map, mid, GridPos::new(cx, h - 2), Tile::DirtTrail);
+    }
+    if neighbors.road_w || terrain == T::Road {
+        draw_road(&mut map, mid, GridPos::new(1, cy), road_tile);
+    } else {
+        draw_road(&mut map, mid, GridPos::new(1, cy), Tile::DirtTrail);
+    }
+    if neighbors.road_e || terrain == T::Road {
+        draw_road(&mut map, mid, GridPos::new(w - 2, cy), road_tile);
+    } else {
+        draw_road(&mut map, mid, GridPos::new(w - 2, cy), Tile::DirtTrail);
+    }
+
+    // 5. Place 1-2 wilderness micro-landmarks (Earth-God Shrine, Duel Clearing, Herb Terrace, or Lotus Hermitage).
+    let landmark_kind = rng.range_inclusive(0, 3);
+    let lm_room = rooms[1 + (rng.range_inclusive(0, 3) as usize) % 4];
+    let lc = lm_room.center();
+    match landmark_kind {
+        0 => {
+            // Earth-God (Tudigong) wayside shrine.
+            carve_room_tile(&mut map, &lm_room, Tile::JadeFloor);
+            map.set(GridPos::new(lc.x, lm_room.y + lm_room.h), Tile::StoneSteps);
+            for dx in [-2, 2] {
+                let fp = GridPos::new(lc.x + dx, lm_room.y - 1);
+                if map.in_bounds(fp) {
+                    map.set(fp, Tile::TimberFence);
+                }
+            }
+        }
+        1 => {
+            // Sword-duel clearing ringed by spirit grass.
+            carve_room_tile(&mut map, &lm_room, Tile::PavedRoad);
+            for dy in -1..=1 {
+                for dx in -1..=1 {
+                    let p = GridPos::new(lc.x + dx, lc.y + dy);
+                    if map.in_bounds(p) && (dx == 0 || dy == 0) {
+                        map.set(p, Tile::JadeFloor);
+                    }
+                }
+            }
+        }
+        2 => {
+            // Wild SpiritPaddy terrace.
+            carve_room_tile(&mut map, &lm_room, Tile::SpiritPaddy);
+            for x in lm_room.x..lm_room.x + lm_room.w {
+                let fp = GridPos::new(x, lm_room.y - 1);
+                if map.in_bounds(fp) {
+                    map.set(fp, Tile::TimberFence);
+                }
+            }
+        }
+        _ => {
+            // Secluded Lotus Pond oasis with stone stepping rim.
+            carve_room_tile(&mut map, &lm_room, Tile::JadeFloor);
+            map.set(lc, Tile::LotusPond);
+            map.set(GridPos::new(lc.x + 1, lc.y), Tile::HotSpring);
+        }
+    }
+
+    ensure_settlement_connected(&mut map, &rooms);
+    open_surface_borders(&mut map);
+    GeneratedMap { map, rooms, buildings: Vec::new(), doors: Vec::new(), stalls: Vec::new() }
+}
+
+/// Phase 10: Doctrine-driven Sect Architecture archetypes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SectArchetype {
+    CloudPeakSword,
+    MonasticCloister,
+    AlchemyHerbValley,
+    BanditCragFortress,
+    ImmortalCelestialIsle,
+}
+
+impl SectArchetype {
+    pub const ALL: [Self; 5] = [
+        Self::CloudPeakSword,
+        Self::MonasticCloister,
+        Self::AlchemyHerbValley,
+        Self::BanditCragFortress,
+        Self::ImmortalCelestialIsle,
+    ];
+}
+
+pub fn sect_archetype_for(biome_id: &str, province: ClimateProvince, seed: u64) -> SectArchetype {
+    if matches!(biome_id, "jade_cloud_terrace" | "empyrean_palace" | "star_ruin_abyss") {
+        SectArchetype::ImmortalCelestialIsle
+    } else if biome_id == "black_wind_stronghold" || province == ClimateProvince::SunderedHeavenfallBadlands {
+        SectArchetype::BanditCragFortress
+    } else if province == ClimateProvince::SouthernMiasmaRainforest || province == ClimateProvince::EasternDragonSea {
+        if seed.is_multiple_of(2) {
+            SectArchetype::AlchemyHerbValley
+        } else {
+            SectArchetype::MonasticCloister
+        }
+    } else if seed.is_multiple_of(3) {
+        SectArchetype::MonasticCloister
+    } else {
+        SectArchetype::CloudPeakSword
+    }
+}
+
+/// Build a full sect compound decorated with archetype-specific tiles & landmarks.
+pub fn sect_layout_for_archetype(
+    base_params: &MapParams,
+    tile_span: usize,
+    archetype: SectArchetype,
+    rng: &mut SimRng,
+) -> GeneratedMap {
+    let mut g = sect_peaks_for_tier(base_params, tile_span, rng);
+    let (w, h) = (g.map.width(), g.map.height());
+    let cy = h / 2;
+    let protected: Vec<Room> = g.buildings.iter().map(|(r, _)| *r).collect();
+    match archetype {
+        SectArchetype::CloudPeakSword => {
+            // Dramatic mountain chasms on north/south flanks + grand StoneSteps spine.
+            for x in 10..w - 10 {
+                for y in [3, 4, h - 5, h - 4] {
+                    let p = GridPos::new(x, y);
+                    if g.map.get(p) == Tile::Floor && !touches_any_room(p, &protected, 1) {
+                        g.map.set(p, Tile::CliffEdge);
+                    }
+                }
+            }
+            for x in (14..w - 14).step_by(14) {
+                for dy in -1..=1 {
+                    let p = GridPos::new(x, cy + dy);
+                    if g.map.get(p) == Tile::PavedRoad {
+                        g.map.set(p, Tile::StoneSteps);
+                    }
+                }
+            }
+        }
+        SectArchetype::MonasticCloister => {
+            // Twin reflection LotusPonds flanking the central court + BambooGrove meditation rings.
+            for (px, py) in [(w / 3 - 4, cy - 12), (w / 3 - 4, cy + 8), (w * 2 / 3 + 2, cy - 12), (w * 2 / 3 + 2, cy + 8)] {
+                for dy in 0..4 {
+                    for dx in 0..5 {
+                        let p = GridPos::new(px + dx, py + dy);
+                        if p.x > 2 && p.x < w - 3 && p.y > 2 && p.y < h - 3
+                            && g.map.get(p) == Tile::Floor
+                            && !touches_any_room(p, &protected, 1)
+                        {
+                            g.map.set(p, if dx == 0 || dx == 4 || dy == 0 || dy == 3 { Tile::TimberFence } else { Tile::LotusPond });
+                        }
+                    }
+                }
+            }
+            for x in 6..w - 6 {
+                for y in [5, h - 6] {
+                    let p = GridPos::new(x, y);
+                    if g.map.get(p) == Tile::Floor && !touches_any_room(p, &protected, 2) && x % 3 != 0 {
+                        g.map.set(p, Tile::BambooGrove);
+                    }
+                }
+            }
+        }
+        SectArchetype::AlchemyHerbValley => {
+            // Concentric SpiritPaddy herb gardens & steaming geothermal pools.
+            for y in 6..h - 6 {
+                for x in 8..w - 8 {
+                    let p = GridPos::new(x, y);
+                    let dist = (x - w / 2).abs().max((y - cy).abs());
+                    if (14..=26).contains(&dist) && dist % 6 == 0
+                        && g.map.get(p) == Tile::Floor
+                        && !touches_any_room(p, &protected, 1)
+                    {
+                        g.map.set(p, Tile::SpiritPaddy);
+                    }
+                }
+            }
+            for (hx, hy) in [(w / 3, 12), (w * 2 / 3, h - 15)] {
+                let p = GridPos::new(hx, hy);
+                if g.map.get(p) == Tile::Floor && !touches_any_room(p, &protected, 1) {
+                    g.map.set(p, Tile::HotSpring);
+                }
+            }
+        }
+        SectArchetype::BanditCragFortress => {
+            // Jagged CliffEdge ravines & TimberFence spike barricades.
+            for y in 4..h - 4 {
+                for x in 4..w - 4 {
+                    let p = GridPos::new(x, y);
+                    let border = x < 9 || x > w - 10 || y < 7 || y > h - 8;
+                    if border && g.map.get(p) == Tile::Floor && !touches_any_room(p, &protected, 1) {
+                        g.map.set(p, if (x + y) % 3 == 0 { Tile::CliffEdge } else { Tile::TimberFence });
+                    }
+                }
+            }
+            for x in (16..w - 16).step_by(12) {
+                let p = GridPos::new(x, cy - 3);
+                if g.map.get(p) == Tile::Floor {
+                    g.map.set(p, Tile::DirtTrail);
+                }
+            }
+        }
+        SectArchetype::ImmortalCelestialIsle => {
+            // Floating jade island edge chasms (`CliffEdge`) + sky-bridges & lotus pools!
+            for y in 2..h - 2 {
+                for x in 2..w - 2 {
+                    let p = GridPos::new(x, y);
+                    let rim = x < 7 || x > w - 8 || y < 6 || y > h - 7;
+                    if rim && g.map.get(p) == Tile::Floor && !touches_any_room(p, &protected, 1) {
+                        g.map.set(p, Tile::CliffEdge);
+                    }
+                }
+            }
+            for x in 1..w - 1 {
+                if g.map.get(GridPos::new(x, cy)) == Tile::CliffEdge {
+                    g.map.set(GridPos::new(x, cy), Tile::Bridge);
+                }
+            }
+            for y in 1..h - 1 {
+                if g.map.get(GridPos::new(w / 2, y)) == Tile::CliffEdge {
+                    g.map.set(GridPos::new(w / 2, y), Tile::Bridge);
+                }
+            }
+        }
+    }
+    ensure_settlement_connected(&mut g.map, &g.rooms);
+    open_surface_borders(&mut g.map);
+    g
+}
+
 /// Remove the 1-tile outer perimeter wall ring on surface/overland maps so players can walk
 /// seamlessly off any edge to transition onto the adjacent overworld tile.
 pub fn open_surface_borders(map: &mut TileMap) {
@@ -1248,6 +1937,59 @@ pub fn district_layout_for_cell(
             let p = MapParams { width: w, height: h, max_rooms: 12, room_min_size: 4, room_max_size: 7, style: MapStyle::Market };
             return settlement_for_province(&p, province, MapStyle::Market, &mut rng);
         }
+    }
+
+    // Decorate secondary district grounds with authentic bamboo, lotus ponds, paddies, and steps.
+    match sprite_key {
+        "ow_sect_hall" => {
+            for (px, py) in [(cx - 32, cy - 4), (cx + 28, cy - 4)] {
+                for dy in 0..3 {
+                    for dx in 0..3 {
+                        let p = GridPos::new(px + dx, py + dy);
+                        if map.in_bounds(p) && map.get(p) == Tile::Floor {
+                            map.set(p, Tile::LotusPond);
+                        }
+                    }
+                }
+            }
+            for x in [cx - 1, cx, cx + 1] {
+                map.set(GridPos::new(x, cy - 8), Tile::StoneSteps);
+                map.set(GridPos::new(x, cy + 8), Tile::StoneSteps);
+            }
+        }
+        "ow_sect_forge_pill" => {
+            for px in [cx - 32, cx + 22] {
+                for dy in 0..4 {
+                    for dx in 0..6 {
+                        let p = GridPos::new(px + dx, cy - 2 + dy);
+                        if map.in_bounds(p) && map.get(p) == Tile::Floor {
+                            map.set(p, Tile::SpiritPaddy);
+                        }
+                    }
+                }
+            }
+        }
+        "ow_sect_quarters" => {
+            for y in 4..h - 4 {
+                for x in [4, 5, w - 6, w - 5] {
+                    let p = GridPos::new(x, y);
+                    if map.get(p) == Tile::Floor && (y % 4 != 0) {
+                        map.set(p, Tile::BambooGrove);
+                    }
+                }
+            }
+        }
+        "ow_bandit_bastion" => {
+            for x in 14..=w - 15 {
+                for y in [9, h - 10] {
+                    let p = GridPos::new(x, y);
+                    if map.get(p) == Tile::Floor && (x - cx).abs() > 2 {
+                        map.set(p, Tile::TimberFence);
+                    }
+                }
+            }
+        }
+        _ => {}
     }
 
     let mut rooms: Vec<Room> = buildings.iter().map(|(r, _)| *r).collect();

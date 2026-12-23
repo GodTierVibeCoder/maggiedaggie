@@ -219,7 +219,13 @@ pub fn populate_floor_architecture(
 
     let is_tile_free_for_furn = |world: &World, p: GridPos| -> bool {
         let map = world.resource::<TileMap>();
-        if !map.is_walkable(p) || map.get(p).is_water() || matches!(map.get(p), Tile::StairsDown | Tile::StairsUp | Tile::HotSpring) {
+        if !map.is_walkable(p)
+            || map.get(p).is_water()
+            || matches!(
+                map.get(p),
+                Tile::StairsDown | Tile::StairsUp | Tile::HotSpring | Tile::SpiritPaddy | Tile::StoneSteps
+            )
+        {
             return false;
         }
         let has_furn = world.iter_entities().any(|e| {
@@ -1824,7 +1830,10 @@ pub fn floor_layout_for_site(
             crate::content::MapStyle::RoomsAndCorridors => crate::mapgen::rooms_and_corridors(&biome.map, &mut rng),
             crate::content::MapStyle::Village => crate::mapgen::settlement_for_province(&biome.map, province, crate::content::MapStyle::Village, &mut rng),
             crate::content::MapStyle::Market => crate::mapgen::settlement_for_province(&biome.map, province, crate::content::MapStyle::Market, &mut rng),
-            crate::content::MapStyle::Sect if floor == 0 => crate::mapgen::sect_peaks_for_tier(&biome.map, site_span, &mut rng),
+            crate::content::MapStyle::Sect if floor == 0 => {
+                let arch = crate::mapgen::sect_archetype_for(&biome.id, province, seed);
+                crate::mapgen::sect_layout_for_archetype(&biome.map, site_span, arch, &mut rng)
+            }
             crate::content::MapStyle::Sect => crate::mapgen::sect_courtyard(&biome.map, &mut rng),
         }
     };

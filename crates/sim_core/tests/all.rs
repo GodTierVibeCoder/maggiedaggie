@@ -132,6 +132,8 @@ mod v0_5_30_phase9a_heaven_continents_clans_and_raids;
 mod v0_5_30_phase9b_sprites_release_and_compendium;
 #[path = "suite/v5_30_gear_overhaul.rs"]
 mod v5_30_gear_overhaul;
+#[path = "suite/v5_30_phase10_worldgen.rs"]
+mod v5_30_phase10_worldgen;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

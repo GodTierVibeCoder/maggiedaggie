@@ -246,6 +246,14 @@ func update_biome_textures(biome: String) -> void:
 			25: "tile_canal_water",
 			26: "tile_swift_river",
 			27: "tile_hot_spring",
+			33: "tile_bamboo_grove",
+			34: "tile_tall_grass",
+			35: "tile_spirit_paddy",
+			36: "tile_lotus_pond",
+			37: "tile_cliff_edge",
+			38: "tile_dirt_trail",
+			39: "tile_timber_fence",
+			40: "tile_stone_steps",
 		}
 		for code in arch_keys:
 			arch_tile_textures[code] = _load_index_sprite(arch_keys[code])
@@ -374,6 +382,8 @@ func _draw_terrain_fallback(canvas: CanvasItem) -> void:
 				continue
 			if code >= 20 and code <= 27 and arch_tile_textures.has(code) and arch_tile_textures[code] != null:
 				continue
+			if code >= 33 and code <= 40 and arch_tile_textures.has(code) and arch_tile_textures[code] != null:
+				continue
 			var is_wall := code == 2
 			if (is_wall and has_wall_tex) or (code == 1 and has_floor_tex):
 				continue
@@ -400,6 +410,22 @@ func _draw_terrain_fallback(canvas: CanvasItem) -> void:
 				col = theme.slot_color(30)
 			elif code == 27:
 				col = theme.slot_color(22)
+			elif code == 33:
+				col = theme.slot_color(17)
+			elif code == 34:
+				col = theme.slot_color(19)
+			elif code == 35:
+				col = theme.slot_color(20)
+			elif code == 36:
+				col = theme.slot_color(14)
+			elif code == 37:
+				col = theme.slot_color(1)
+			elif code == 38:
+				col = theme.slot_color(10)
+			elif code == 39:
+				col = theme.slot_color(11)
+			elif code == 40:
+				col = theme.slot_color(13)
 			elif (x * 7 + y * 13 + x * y) % 9 == 0:
 				col = c_floor_alt
 			else:
@@ -412,9 +438,14 @@ func _draw_tiles(canvas: CanvasItem) -> void:
 		return
 	var b := _visible_tile_bounds()
 	var fog_mod := Color(0.5, 0.5, 0.5, 1.0)
+	var mw := map_size.x
+	var mh := map_size.y
+	var edge_dark := Color(0.06, 0.08, 0.11, 0.42)
+	var ridge_hi := Color(0.95, 0.96, 0.92, 0.16)
+	var bank_rim := Color(0.08, 0.12, 0.14, 0.34)
 
 	for y in range(b.position.y, b.end.y):
-		var row_off := y * map_size.x
+		var row_off := y * mw
 		for x in range(b.position.x, b.end.x):
 			var i := row_off + x
 			var code := tiles[i]
@@ -428,17 +459,41 @@ func _draw_tiles(canvas: CanvasItem) -> void:
 				if otex != null:
 					canvas.draw_texture_rect(otex, rect, false, mod)
 					continue
-			if code >= 20 and code <= 27:
+			if (code >= 20 and code <= 27) or (code >= 33 and code <= 40):
 				var atex: Texture2D = arch_tile_textures.get(code)
 				if atex != null:
-					canvas.draw_texture_rect(atex, rect, false, mod)
+					if code == 34 and ((x * 31 + y * 17) & 3) == 1:
+						var src_g := Rect2(atex.get_width(), 0, -atex.get_width(), atex.get_height())
+						canvas.draw_texture_rect_region(atex, rect, src_g, mod)
+					else:
+						canvas.draw_texture_rect(atex, rect, false, mod)
+					if code == 25 or code == 26:
+						if y > 0 and tiles[i - mw] != 25 and tiles[i - mw] != 26 and tiles[i - mw] != 0:
+							canvas.draw_rect(Rect2(rect.position.x, rect.position.y, TILE, 3), bank_rim)
+						if y + 1 < mh and tiles[i + mw] != 25 and tiles[i + mw] != 26 and tiles[i + mw] != 0:
+							canvas.draw_rect(Rect2(rect.position.x, rect.position.y + TILE - 3, TILE, 3), bank_rim)
+						if x > 0 and tiles[i - 1] != 25 and tiles[i - 1] != 26 and tiles[i - 1] != 0:
+							canvas.draw_rect(Rect2(rect.position.x, rect.position.y, 3, TILE), bank_rim)
+						if x + 1 < mw and tiles[i + 1] != 25 and tiles[i + 1] != 26 and tiles[i + 1] != 0:
+							canvas.draw_rect(Rect2(rect.position.x + TILE - 3, rect.position.y, 3, TILE), bank_rim)
 					continue
 			if code == 2:
 				if wall_tex != null:
 					canvas.draw_texture_rect(wall_tex, rect, false, mod)
+					if y > 0 and tiles[i - mw] != 2 and tiles[i - mw] != 0:
+						canvas.draw_rect(Rect2(rect.position.x, rect.position.y, TILE, 2), ridge_hi)
+					if y + 1 < mh and tiles[i + mw] != 2 and tiles[i + mw] != 0:
+						canvas.draw_rect(Rect2(rect.position.x, rect.position.y + TILE - 4, TILE, 4), edge_dark)
 			else:
 				if floor_tex != null:
-					canvas.draw_texture_rect(floor_tex, rect, false, mod)
+					var h_var := (x * 13 + y * 29 + (x * y)) & 7
+					if code == 1 and h_var == 2:
+						var src_f := Rect2(floor_tex.get_width(), 0, -floor_tex.get_width(), floor_tex.get_height())
+						canvas.draw_texture_rect_region(floor_tex, rect, src_f, mod)
+					else:
+						canvas.draw_texture_rect(floor_tex, rect, false, mod)
+					if y > 0 and tiles[i - mw] == 2:
+						canvas.draw_rect(Rect2(rect.position.x, rect.position.y, TILE, 4), edge_dark)
 				if code == 3 and stairs_down_tex != null:
 					canvas.draw_texture_rect(stairs_down_tex, rect, false, mod)
 				elif code == 4 and stairs_up_tex != null:

@@ -135,7 +135,7 @@ fn freeform_dongfu_digging_feng_shui_scorch_clash_and_deeds_work_and_save() {
     for y in 1..(sim.tile_map().height() - 1) {
         for x in 1..(sim.tile_map().width() - 1) {
             let gp = GridPos::new(x, y);
-            if !sim.tile_map().get(gp).is_walkable() {
+            if sim.tile_map().get(gp) == sim_core::Tile::Wall {
                 carved_pos = Some(gp);
                 break;
             }
@@ -162,7 +162,7 @@ fn freeform_dongfu_digging_feng_shui_scorch_clash_and_deeds_work_and_save() {
     for dy in -2i32..=2 {
         for dx in -2i32..=2 {
             let gp = GridPos::new(center.x + dx, center.y + dy);
-            if !sim.tile_map().get(gp).is_walkable() {
+            if sim.tile_map().get(gp) == sim_core::Tile::Wall {
                 let p = sim.player().unwrap();
                 *sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(center.x, center.y);
                 if GridPos::new(center.x, center.y).chebyshev(gp) <= 1 {

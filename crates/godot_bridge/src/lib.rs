@@ -39,6 +39,14 @@ pub(crate) mod tile_code {
     pub const CANAL_WATER: u8 = 25;
     pub const SWIFT_RIVER: u8 = 26;
     pub const HOT_SPRING: u8 = 27;
+    pub const BAMBOO_GROVE: u8 = 33;
+    pub const TALL_GRASS: u8 = 34;
+    pub const SPIRIT_PADDY: u8 = 35;
+    pub const LOTUS_POND: u8 = 36;
+    pub const CLIFF_EDGE: u8 = 37;
+    pub const DIRT_TRAIL: u8 = 38;
+    pub const TIMBER_FENCE: u8 = 39;
+    pub const STONE_STEPS: u8 = 40;
 }
 
 pub(crate) struct PreloadedMods {

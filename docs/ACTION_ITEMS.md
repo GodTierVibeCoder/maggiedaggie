@@ -3,14 +3,14 @@
 Status legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 **Contents:**
-1. [Active Plan — `v0.5.30` (10-Phase Checklist)](#1-active-plan--v0530-10-phase-checklist)
+1. [Active Plan: `v0.5.30` Roadmap (Phases 0-15)](#1-active-plan-v0530-roadmap-phases-0-15)
 2. [Freeform Upcoming Feature Guidelines](#2-freeform-upcoming-feature-guidelines)
 3. [Version History & Rollback Reference](#3-version-history--rollback-reference)
 4. [Completed Releases Archive (`v0.5.20` → `M0`)](#4-completed-releases-archive)
 
 ---
 
-## 1. Active Plan — `v0.5.30` (10-Phase Checklist)
+## 1. Active Plan: `v0.5.30` Roadmap (Phases 0-15)
 
 - [x] **Phase 0 — Local & CI Build Speedups + `F12` Dev Playtest Arena**
   - Switch `build-macos` in `.github/workflows/multiplatform-release.yml` from `macos-15-intel` → `macos-15` (Apple Silicon M-series runner, ~14m → ~5m Universal `lipo` build).
@@ -71,6 +71,37 @@ Status legend: `[x]` done · `[~]` in progress · `[ ]` not started
   - Replace the last `]` / `U` `1–9` modal with interactive `Heaven & Diyu` Studio cards + left-pane `~120×136` palette-indexed pixel-art layout maps (*Immortal Planes Cosmology Scroll*, *Empyrean Court Bird's-Eye Palace Map*, *Ten-Hall Diyu Sketch*).
   - Generate 10+ new `48×48` (& `96×96` Yao-King) sprites (`furn_bulletin_board`, `furn_sect_task_stele`, `furn_biaoju_desk`, `spirit_ox_cart`, `ow_biaoju_caravan`, `furn_alarm_gong`, `constable_catcher`, `yao_king_herald`, `furn_celestial_gate`, `furn_vanity_mirror`).
   - Strip/hide `F12` Dev Playtest Sandbox for final release; update Tutorials & Dao Compendium (no legacy `"Press 1-9"` hints); run deterministic `ChaCha8Rng` test suites, cross-version save verification, live screenshots, and 4-platform `v0.5.30` CI release.
+- [x] **Phase 9.5: Gear Overhaul, 423 Handcrafted Aseprite Sprites, Optimizations, Door FOV & Linked Multi-Tile Districts**
+  - Expanded gear to 11 humanoid slots, added `% Realm Resonance` scaling, 2-pc / 4-pc set bonuses, and boss unique relic drops with provenance (`e259891` / `v5_30_gear_overhaul.rs`).
+  - Hooked up Aseprite 1.3.18.7 pipeline (`scripts/aseprite/`) and replaced all 423/423 core sprites with pure handcrafted layered Aseprite pixel art, including 8 upgraded giant bosses + `yao_king_herald` (`96x96`) (`e259891`).
+  - Added studio pixel-art icons across 6 studios, split `MapTileLayer`, cached `index_textures` across biomes, accelerated startup quantization, set `codegen-units = 4`, and bumped release metadata to `0.5.30` (`0ac8714`).
+  - Fixed closed door FOV (`lattice_door` `blocks_sight_when_closed = true` + preserved own closed sprite), opened outer borders on surface maps for seamless edge walking, and added linked `104x68` per-tile districts across multi-tile Sects, Imperial Capitals, and Bandit Fortresses with independent persistent snapshots (`ac3cea1`).
+- [x] **Phase 10: Unique World & Tile Generation Overhaul (Towns, Sects & Wilderness)**
+  - Add 8 new terrain tiles in `grid.rs` with handcrafted Aseprite sprites: `BambooGrove`, `TallGrass`, `SpiritPaddy`, `LotusPond`, `CliffEdge`/`CloudChasm`, `DirtTrail`, `TimberFence`/`SpiritBarrier`, and `StoneSteps`, plus deterministic `(x, y)` micro-variants and 4-bit cardinal auto-tiling in `map_renderer.gd`.
+  - Replace the single generic `wilderness()` layout with Overworld-terrain-driven cellular-automata/noise generators (`wilderness_for_cell`), aligning local `SwiftRiver` and `PavedRoad` orientation with neighboring Overworld tiles, plus 1-2 wilderness micro-landmarks per tile (Earth-God shrines, bandit campfires, duel clearings, herb rings, ruined arches, hermit huts).
+  - Break the rigid `+` crossroad with 4 town topologies (River-Bend Canal Town, Ring-Plaza Market Town, Terraced Hillside Village, Crooked Post-Road Hamlet) and non-rectangular architecture (Siheyuan courtyard manors with `Yingbi` screens & `LotusPond`, octagonal pagodas/pavilions, fenced yards).
+  - Add 5 doctrine-driven sect architectures (Cloud-Peak Sword Sect, Monastic Cloister, Alchemy/Herb Valley, Demonic/Bandit Crag Fortress, Immortal Celestial Isle) tied to multi-tile secondary districts.
+- [ ] **Phase 11: Tactical Combat Readability & Secret Realms Overhaul**
+  - Add `PendingTelegraph` 2-turn ground telegraph system for `2x2` bosses, tribulation lightning, and apex techniques with countdown warning overlays rewarding Qinggong movement and knock-in tactics.
+  - Expand Five-Phase surface combos in `surfaces.rs`: lightning + water chain-arcs & stun, wind + fire/alcohol downwind firestorm walls, frost + stunned/wet `IceSheet` brittle shatter, poison + fire chain detonation leaving sight-blocking `SteamFog`, and sword-array pins that root fast bosses.
+  - Overhaul Secret Realms & Dungeons (`dungeon.rs`, `mapgen.rs`): spawn 1-2 rival expedition parties exploring/fighting on the same floor (temporary alliance, treasure race, ambush/feud, looting), sealed Treasury Vault puzzles backed by 2-4 Elemental Array Nodes, and Ancient Inheritance Altars with risk/reward choice popups.
+- [ ] **Phase 12: Living Family, Companions & Lineage Drama**
+  - Add proactive camp & town events (`tick_living_bonds`): dual-cultivation and sparring invitations, companion breakthrough/tribulation pleas, and sworn-sibling loyalty tests.
+  - Add noble marriage-alliance proposals and classic broken-engagement drama (accept quietly, invoke a 3-year scheduled duel pact for major reputation/title payoff, or challenge immediately).
+  - Give adult heirs (`age >= 16`) 3 paths: keep in party, assign to your sect roster, or send out to roam the Jianghu as live `BackgroundNpc` agents who send periodic jade-slip letters, climb the Tianji Prodigy Scroll, and return at your Mountain Gate or in the Upper Realms.
+- [ ] **Phase 13: Sect Commander Mode Overhaul + Embody Any Disciple**
+  - Replace the solo HUD while in Sect Mode with a dedicated Sect Commander HUD: top Sect Command Bar (name, prestige, treasury, stocks, array integrity, Feng Shui grade, counts, raid alerts), left collapsible disciple portrait strip, and 5-window Commander Dock (Roster & Priority Matrix, Architect & Multi-Tile Peak Zoning, Mountain Gate Intake with spy detection, Overworld Expedition Squads, Sect Laws & Treasury).
+  - Add `embody_sect_member(disciple_sid)` and `return_to_sect_commander()` so `DirectPlayerControl` can drop seamlessly into any living sect member (works for both Colony-start and Protagonist-founded sects) with a top-center control pill (`Controlling: [Name] ([Rank]) [Return to Commander (F6)] [Switch Member]`), while all other disciples continue running upgraded `ColonistAi`.
+  - Add living disciple mood, inner-demon risk, bottleneck requests, rivalries over resources, and Elder council petitions for emergent colony drama.
+- [ ] **Phase 14: Upper Realms Overhaul Part A (4 Distinct Biomes, Dense Continents & Real Immortal Ecology)**
+  - Build 4 distinct Immortal biomes with unique 32-color palettes and tiles: `jade_cloud_terrace` (floating jade islands & sky-bridges), `star_iron_warfront` (obsidian-iron craters & crimson-gold astral fissures), `nether_moon_dominion` (eclipsed indigo sky, bone-lantern ghost canals & yin-jade pagodas), and `empyrean_palace` (marble/vermilion ministerial districts).
+  - Expand `build_full_immortal_continent` from 10 sites to 40-60 sites per Immortal plane: 12-16 Minor Immortal Houses/Sects alongside the 4 Great Mystical Clans plus 25-35 procedural Immortal landmarks (Ascension Pools, Spirit-Jade Mines, Immortal Medicine Gardens, Fallen True-Immortal Grottoes using Phase 11 puzzles/rivals, Phantom-Lantern Ghost Markets, Astral Rift Incursions).
+  - Replace mortal placeholders (`sect_elder`, `bronze_spider`) in Heaven with 20+ handcrafted Aseprite-sprited Immortal NPCs and beasts spanning True Immortal to Immortal Monarch.
+- [ ] **Phase 15: Upper Realms Overhaul Part B (Playable Clan Trials, Ministry Field Loops & Immortal Sects)**
+  - Add playable Mystical Clan compounds and on-the-ground Bloodline Trials + Clan Treasury shops across all 16 Mystical Clans to earn Bloodline Heritages in-world.
+  - Place physical Heavenly Bulletin Boards in Immortal capitals/towns for plane-specific bounties, tribute escorts, Void Rift sealings, and on-the-ground Censorate Ledger investigations.
+  - Establish Immortal Spirit Jade as upper-realm currency, add 6 plane-flavored Immortal Manuals, and add Immortal Alchemy & Fabao forging using Star-Iron, Phoenix Plumes, Dao Fruits, and Nether Jade.
+  - Enable founding Immortal Branch Sects using the Phase 13 Commander HUD + Embody Any Disciple system, plus an Ascension Relay Altar pulling top mortal disciples, spouses, and roaming heirs upward into your Heavenly roster.
 
 ---
 

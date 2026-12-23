@@ -50,6 +50,14 @@ impl XianluSim {
                         Tile::CanalWater => tile_code::CANAL_WATER,
                         Tile::SwiftRiver => tile_code::SWIFT_RIVER,
                         Tile::HotSpring => tile_code::HOT_SPRING,
+                        Tile::BambooGrove => tile_code::BAMBOO_GROVE,
+                        Tile::TallGrass => tile_code::TALL_GRASS,
+                        Tile::SpiritPaddy => tile_code::SPIRIT_PADDY,
+                        Tile::LotusPond => tile_code::LOTUS_POND,
+                        Tile::CliffEdge => tile_code::CLIFF_EDGE,
+                        Tile::DirtTrail => tile_code::DIRT_TRAIL,
+                        Tile::TimberFence => tile_code::TIMBER_FENCE,
+                        Tile::StoneSteps => tile_code::STONE_STEPS,
                         Tile::Floor => tile_code::FLOOR,
                     }
                 });

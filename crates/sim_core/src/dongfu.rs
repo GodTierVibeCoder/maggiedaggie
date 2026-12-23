@@ -315,6 +315,14 @@ pub fn evaluate_feng_shui_with_cells(world: &World, origin: GridPos) -> (FengShu
             notes.push("Geothermal Hot Spring enriches water/yang harmony (+8)".to_string());
             room_role = RoomRole::Bathhouse;
         }
+        if visited.iter().any(|p| map.get(*p) == Tile::LotusPond) {
+            score += 6;
+            notes.push("Lotus Pond serenity balances yin-yang qi (+6)".to_string());
+        }
+        if visited.iter().any(|p| map.get(*p) == Tile::SpiritPaddy) {
+            score += 5;
+            notes.push("Spirit Paddy nourishes living wood qi (+5)".to_string());
+        }
 
         // Interior Spirit Veins, Springs, Corpses & Workshop Structures.
         let has_vein = visited.iter().any(|p| {
