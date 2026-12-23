@@ -38,7 +38,7 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(
                 ContextMenu::new(None, None, entries)
-                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+                    .with_slot_and_title(WindowSlot::ActionMenu, "Currency Pouch"),
             );
         }
         MenuCommand::BeginAimedAttack(target) => {
@@ -378,7 +378,7 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(
                 ContextMenu::new(None, None, entries)
-                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+                    .with_slot_and_title(WindowSlot::ActionMenu, "Custom Dao Art Synthesis"),
             );
         }
         MenuCommand::OpenCustomArtDaoMenu(kind) => {
@@ -411,7 +411,7 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(
                 ContextMenu::new(None, None, entries)
-                    .with_slot_and_title(WindowSlot::Crafting, "Crafting & Refinement"),
+                    .with_slot_and_title(WindowSlot::ActionMenu, "Choose Dao Path"),
             );
         }
         MenuCommand::CreateCustomArt(kind, dao_idx) => {

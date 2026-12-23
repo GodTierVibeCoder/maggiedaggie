@@ -21,6 +21,8 @@ var npc_realm_lbl: Label
 var npc_mood_lbl: Label
 var npc_mood_bar: ProgressBar
 var npc_info_lbl: Label
+var left_card: PanelContainer
+var topics_scr: ScrollContainer
 var thread_scroll: ScrollContainer
 var thread_vbox: VBoxContainer
 var topics_vbox: VBoxContainer
@@ -87,7 +89,7 @@ func _build_ui() -> void:
 	split.add_theme_constant_override("separation", 8)
 	root.add_child(split)
 
-	var left_card: PanelContainer = ui_theme.make_panel(8, false)
+	left_card = ui_theme.make_panel(8, false)
 	left_card.custom_minimum_size = Vector2(210, 0)
 	left_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.add_child(left_card)
@@ -159,7 +161,7 @@ func _build_ui() -> void:
 	top_sep.add_theme_color_override("font_color", Color.html("#e6c36a"))
 	rv.add_child(top_sep)
 
-	var topics_scr := ScrollContainer.new()
+	topics_scr = ScrollContainer.new()
 	topics_scr.custom_minimum_size = Vector2(0, 112)
 	topics_scr.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	ui_theme.configure_touch_scroll(topics_scr)
@@ -210,6 +212,10 @@ func apply_layout() -> void:
 	panel.custom_minimum_size = Vector2(w, h)
 	panel.size = Vector2(w, h)
 	npc_portrait.custom_minimum_size = Vector2(64, 64) if is_cmp else Vector2(96, 96)
+	if left_card != null:
+		left_card.custom_minimum_size = Vector2(148, 0) if is_cmp else Vector2(210, 0)
+	if topics_scr != null:
+		topics_scr.custom_minimum_size = Vector2(0, 64 if is_cmp else 112)
 	if _custom_pos.x < 0.0:
 		panel.position = Vector2(maxf(4.0, (vp.x - w) * 0.5), maxf(4.0, (vp.y - h) * 0.5))
 	else:

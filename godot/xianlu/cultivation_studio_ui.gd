@@ -20,6 +20,7 @@ var sim: XianluSim
 var panel: Panel
 var root_vbox: VBoxContainer
 var title_lbl: Label
+var left_col: VBoxContainer
 var path_scroll: Control
 var node_lbl: Label
 var left_bar: ProgressBar
@@ -36,6 +37,16 @@ var _last_data: Dictionary = {}
 var _dragging := false
 var _drag_offset := Vector2.ZERO
 var _custom_pos := Vector2(-1, -1)
+
+# In-tab Custom Dao Art Synthesis Forge state (v0.5.21 forward-port)
+var _forge_kind: String = "martial_strike"
+var _forge_dao: String = ""
+var _forge_element: String = "auto"
+var _forge_name_text: String = ""
+var _forge_name_edit: LineEdit
+var _forge_btn: Button
+var _forge_kind_label_cur: String = "Martial Strike"
+var _forge_cost_cur: int = 6
 
 # Option B, Landscape Split-Seal Plaque Ceremony Popup (`z_index = 48`)
 var scene_popup: RefCounted
@@ -92,6 +103,7 @@ func _build_ui() -> void:
 
 	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false)
 	close_btn.pressed.connect(func() -> void:
+		_release_forge_focus()
 		panel.visible = false
 		if scene_popup == null or !scene_popup.is_open():
 			visible = false
@@ -113,7 +125,9 @@ func _build_ui() -> void:
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.clip_text = true
 		tb.pressed.connect(func() -> void:
+			_release_forge_focus()
 			active_tab = tid
+			_last_raw_key = ""
 			_clear_feedback()
 			_update_tabs()
 			refresh()
@@ -135,7 +149,7 @@ func _build_ui() -> void:
 	split.add_theme_constant_override("separation", 8)
 	root.add_child(split)
 
-	var left_col := VBoxContainer.new()
+	left_col = VBoxContainer.new()
 	left_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_col.size_flags_stretch_ratio = 0.36
@@ -277,8 +291,14 @@ func _on_hdr_input(ev: InputEvent) -> void:
 		apply_layout()
 
 
+func _release_forge_focus() -> void:
+	if _forge_name_edit != null and is_instance_valid(_forge_name_edit) and _forge_name_edit.has_focus():
+		_forge_name_edit.release_focus()
+
+
 func toggle_open() -> void:
 	if panel.visible:
+		_release_forge_focus()
 		panel.visible = false
 		if scene_popup == null or !scene_popup.is_open():
 			visible = false
@@ -360,6 +380,8 @@ func _do_act(act: String, arg_str: String, arg_i: int) -> void:
 	if parsed is Dictionary:
 		var ok: bool = bool(parsed.get("ok", false))
 		var msg: String = str(parsed.get("message", ""))
+		if act == "create_custom_art" and ok:
+			_forge_name_text = ""
 		_show_feedback(msg, ok)
 		action_performed.emit(parsed)
 		if act == "open_custom_arts" and ok:
@@ -367,6 +389,7 @@ func _do_act(act: String, arg_str: String, arg_i: int) -> void:
 			visible = false
 			custom_arts_requested.emit()
 			return
+	_last_raw_key = ""
 	refresh()
 
 
@@ -459,6 +482,11 @@ func refresh() -> void:
 
 	for ch in right_vbox.get_children():
 		ch.queue_free()
+	_forge_name_edit = null
+	_forge_btn = null
+
+	if left_col != null:
+		left_col.visible = (active_tab != "arts")
 
 	_append_ascension_gate_card(parsed)
 	if active_tab == "qi":
@@ -1064,6 +1092,301 @@ func _build_soul_tab(d: Dictionary) -> void:
 
 
 func _build_arts_tab(d: Dictionary) -> void:
+	var forge: Dictionary = d.get("custom_arts_forge", {})
+	var can_martial: bool = bool(forge.get("can_forge_martial", false))
+	var can_method: bool = bool(forge.get("can_forge_method", false))
+	var qi_cur: int = int(forge.get("qi_cur", int(d.get("qi", 0))))
+	var qi_max: int = int(d.get("max_qi", qi_cur))
+	var forge_cost: int = int(forge.get("forge_cost", 6))
+	var revise_cost: int = int(forge.get("revise_cost", 5))
+	var blank_slips: int = int(forge.get("blank_slips", 0))
+	var art_kinds: Array = forge.get("art_kinds", [])
+	var elements: Array = forge.get("elements", [])
+	var daos: Array = forge.get("daos", [])
+	var founded: Array = forge.get("founded", [])
+
+	if _forge_dao.is_empty() and !daos.is_empty() and daos[0] is Dictionary:
+		_forge_dao = str(daos[0].get("id", "sword"))
+
+	var sel_dao: Dictionary = {}
+	for dv in daos:
+		if dv is Dictionary and str(dv.get("id", "")) == _forge_dao:
+			sel_dao = dv
+			break
+	if sel_dao.is_empty() and !daos.is_empty() and daos[0] is Dictionary:
+		sel_dao = daos[0]
+		_forge_dao = str(sel_dao.get("id", "sword"))
+
+	var sel_kind_label := "Martial Strike"
+	var sel_requires_core := false
+	for kv in art_kinds:
+		if kv is Dictionary and str(kv.get("id", "")) == _forge_kind:
+			sel_kind_label = str(kv.get("label", sel_kind_label))
+			sel_requires_core = bool(kv.get("requires_core", false))
+			break
+	_forge_kind_label_cur = sel_kind_label
+	_forge_cost_cur = forge_cost
+
+	# 1. Custom Dao Art Synthesis Forge Card
+	var fcard: PanelContainer = ui_theme.make_panel(8, true)
+	fcard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_vbox.add_child(fcard)
+
+	var fv := VBoxContainer.new()
+	fv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fv.add_theme_constant_override("separation", 5)
+	fcard.add_child(fv)
+
+	var fhdr := VBoxContainer.new()
+	fhdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fhdr.add_theme_constant_override("separation", 1)
+	fv.add_child(fhdr)
+
+	var ftitle: Label = ui_theme.make_label(13)
+	ftitle.autowrap_mode = TextServer.AUTOWRAP_OFF
+	ftitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ftitle.text = "Custom Dao Art Synthesis"
+	ftitle.add_theme_color_override("font_color", Color.html("#f2da8c"))
+	fhdr.add_child(ftitle)
+
+	var fmeta: Label = ui_theme.make_label(10)
+	fmeta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fmeta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fmeta.text = "Qi: %d/%d · Foundation+ Martial · Core+ Scripture · Slips: %d" % [qi_cur, qi_max, blank_slips]
+	fmeta.add_theme_color_override("font_color", Color.html("#8cdcd2"))
+	fhdr.add_child(fmeta)
+
+	var khdr: Label = ui_theme.make_label(10)
+	khdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	khdr.text = "1. Art Form:"
+	khdr.add_theme_color_override("font_color", Color.html("#f2da8c"))
+	fv.add_child(khdr)
+
+	var kflow := HFlowContainer.new()
+	kflow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kflow.add_theme_constant_override("h_separation", 4)
+	kflow.add_theme_constant_override("v_separation", 4)
+	for kv in art_kinds:
+		if kv is Dictionary:
+			var kid: String = str(kv.get("id", ""))
+			var klbl: String = str(kv.get("label", kid))
+			if bool(kv.get("requires_core", false)) and !can_method:
+				klbl += " [Core+]"
+			var kb: Button = ui_theme.make_button(klbl, 10, kid == _forge_kind)
+			kb.focus_mode = Control.FOCUS_NONE
+			kb.tooltip_text = str(kv.get("summary", ""))
+			kb.pressed.connect(func() -> void:
+				_release_forge_focus()
+				_forge_kind = kid
+				_last_raw_key = ""
+				refresh()
+			)
+			kflow.add_child(kb)
+	fv.add_child(kflow)
+
+	var dhdr: Label = ui_theme.make_label(10)
+	dhdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dhdr.text = "2. Dao Path (sorted by comprehension):"
+	dhdr.add_theme_color_override("font_color", Color.html("#f2da8c"))
+	fv.add_child(dhdr)
+
+	var dflow := HFlowContainer.new()
+	dflow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dflow.add_theme_constant_override("h_separation", 4)
+	dflow.add_theme_constant_override("v_separation", 4)
+	for dv in daos:
+		if dv is Dictionary:
+			var did: String = str(dv.get("id", ""))
+			var dlbl: String = "%s (%d)" % [str(dv.get("short_label", did)), int(dv.get("points", 0))]
+			var db: Button = ui_theme.make_button(dlbl, 10, did == _forge_dao)
+			db.focus_mode = Control.FOCUS_NONE
+			db.tooltip_text = str(dv.get("name", did))
+			db.pressed.connect(func() -> void:
+				_release_forge_focus()
+				_forge_dao = did
+				_last_raw_key = ""
+				refresh()
+			)
+			dflow.add_child(db)
+	fv.add_child(dflow)
+
+	var ehdr: Label = ui_theme.make_label(10)
+	ehdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ehdr.text = "3. Five-Element Affinity:"
+	ehdr.add_theme_color_override("font_color", Color.html("#f2da8c"))
+	fv.add_child(ehdr)
+
+	var eflow := HFlowContainer.new()
+	eflow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eflow.add_theme_constant_override("h_separation", 4)
+	eflow.add_theme_constant_override("v_separation", 4)
+	for ev in elements:
+		if ev is Dictionary:
+			var eid: String = str(ev.get("id", "auto"))
+			var eb: Button = ui_theme.make_button(str(ev.get("label", eid)), 10, eid == _forge_element)
+			eb.focus_mode = Control.FOCUS_NONE
+			eb.pressed.connect(func() -> void:
+				_release_forge_focus()
+				_forge_element = eid
+				_last_raw_key = ""
+				refresh()
+			)
+			eflow.add_child(eb)
+	fv.add_child(eflow)
+
+	var nhdr: Label = ui_theme.make_label(10)
+	nhdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nhdr.text = "4. Custom Name (Optional):"
+	nhdr.add_theme_color_override("font_color", Color.html("#f2da8c"))
+	fv.add_child(nhdr)
+
+	var nrow := HBoxContainer.new()
+	nrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nrow.add_theme_constant_override("separation", 4)
+	_forge_name_edit = LineEdit.new()
+	_forge_name_edit.placeholder_text = "Optional custom name (blank = auto)"
+	_forge_name_edit.max_length = 40
+	_forge_name_edit.text = _forge_name_text
+	_forge_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_forge_name_edit.add_theme_font_size_override("font_size", ui_theme.scaled_font(11))
+	_forge_name_edit.text_changed.connect(func(new_txt: String) -> void:
+		_forge_name_text = new_txt
+		if _forge_btn != null and is_instance_valid(_forge_btn):
+			var disp := _forge_name_text.strip_edges()
+			var label_target := disp if !disp.is_empty() else _forge_kind_label_cur
+			_forge_btn.text = "★ Forge %s (-%d Qi)" % [label_target, _forge_cost_cur]
+	)
+	nrow.add_child(_forge_name_edit)
+
+	var clr_btn: Button = ui_theme.make_button("Clear", 10, false)
+	clr_btn.focus_mode = Control.FOCUS_NONE
+	clr_btn.pressed.connect(func() -> void:
+		_forge_name_text = ""
+		if _forge_name_edit != null and is_instance_valid(_forge_name_edit):
+			_forge_name_edit.text = ""
+		if _forge_btn != null and is_instance_valid(_forge_btn):
+			_forge_btn.text = "★ Forge %s (-%d Qi)" % [_forge_kind_label_cur, _forge_cost_cur]
+	)
+	nrow.add_child(clr_btn)
+	fv.add_child(nrow)
+
+	if !sel_dao.is_empty():
+		var is_leap: bool = (_forge_kind == "footwork_leap")
+		var p_grade: String = str(sel_dao.get("leap_grade" if is_leap else "base_grade", "mortal")).capitalize()
+		var p_perf: int = int(sel_dao.get("leap_perfection" if is_leap else "base_perfection", 45))
+		var p_flaws: int = int(sel_dao.get("leap_flaws" if is_leap else "base_flaws", 0))
+		var flaw_txt: String = "Flawless" if p_flaws == 0 else ("%d Initial Flaw(s) (revisable)" % p_flaws)
+		var fprev: Label = ui_theme.make_label(10)
+		fprev.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		fprev.text = "Forecast: %s · %s-Grade (%d%% perfection) · %s" % [
+			str(sel_dao.get("name", _forge_dao)),
+			p_grade,
+			p_perf,
+			flaw_txt,
+		]
+		fprev.add_theme_color_override("font_color", Color.html("#6ee8c2") if p_flaws == 0 else Color.html("#f2c85b"))
+		fv.add_child(fprev)
+
+	var gate_ok: bool = can_method if sel_requires_core else can_martial
+	if !gate_ok:
+		var gl: Label = ui_theme.make_label(10)
+		gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		gl.text = "Requires Core Formation+ to found Cultivation Scriptures." if sel_requires_core else "Requires Foundation Establishment+ to forge Martial Arts."
+		gl.add_theme_color_override("font_color", Color.html("#ffb46e"))
+		fv.add_child(gl)
+
+	var disp_target := _forge_name_text.strip_edges()
+	var btn_target := disp_target if !disp_target.is_empty() else sel_kind_label
+	_forge_btn = ui_theme.make_button("★ Forge %s (-%d Qi)" % [btn_target, forge_cost], 11, gate_ok and qi_cur >= forge_cost)
+	_forge_btn.focus_mode = Control.FOCUS_NONE
+	_forge_btn.custom_minimum_size = Vector2(0, 32)
+	_forge_btn.pressed.connect(func() -> void:
+		_release_forge_focus()
+		var clean_name := _forge_name_text.replace("|", " ").strip_edges()
+		var payload := "%s|%s|%s|%s" % [_forge_kind, _forge_dao, _forge_element, clean_name]
+		_do_act("create_custom_art", payload, 0)
+	)
+	fv.add_child(_forge_btn)
+
+	# 2. Founded Original Arts
+	var fh: Label = ui_theme.make_label(12)
+	fh.text = "Founded Original Arts (%d)" % founded.size()
+	fh.add_theme_color_override("font_color", Color.html("#f2da8c"))
+	right_vbox.add_child(fh)
+
+	if founded.is_empty():
+		var fel: Label = ui_theme.make_label(10)
+		fel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		fel.text = "(No original arts founded yet. Reach Foundation+ to forge Martial Arts, or Core Formation+ for Cultivation Scriptures.)"
+		fel.add_theme_color_override("font_color", Color.html("#8da6ad"))
+		right_vbox.add_child(fel)
+	else:
+		for av in founded:
+			if av is Dictionary:
+				var a: Dictionary = av
+				var aid: String = str(a.get("id", ""))
+				var is_m: bool = bool(a.get("is_method", false))
+				var is_act: bool = bool(a.get("is_active_method", false))
+				var flaws: Array = a.get("flaws", [])
+
+				var acard: PanelContainer = ui_theme.make_panel(6, is_act)
+				acard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				right_vbox.add_child(acard)
+				var avb := VBoxContainer.new()
+				avb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				avb.add_theme_constant_override("separation", 3)
+				acard.add_child(avb)
+
+				var at: Label = ui_theme.make_label(11)
+				at.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				at.text = "%s  [%s · %s-Grade %d%%]%s" % [
+					str(a.get("name", aid)),
+					str(a.get("kind_label", "")),
+					str(a.get("grade", "mortal")).capitalize(),
+					int(a.get("perfection", 0)),
+					" [Active]" if is_act else "",
+				]
+				at.add_theme_color_override("font_color", Color.html("#ffd97d") if is_act else Color.html("#f2f4f0"))
+				avb.add_child(at)
+
+				var af: Label = ui_theme.make_label(10)
+				af.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				if flaws.is_empty():
+					af.text = "✓ Flawless Comprehension"
+					af.add_theme_color_override("font_color", Color.html("#6ee8c2"))
+				else:
+					var fs_parts: Array = []
+					for f_item in flaws:
+						fs_parts.append(str(f_item))
+					af.text = "Flaws: " + ", ".join(fs_parts)
+					af.add_theme_color_override("font_color", Color.html("#ff9e85"))
+				avb.add_child(af)
+
+				var asum: Label = ui_theme.make_label(10)
+				asum.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				asum.text = str(a.get("summary", ""))
+				asum.add_theme_color_override("font_color", Color.html("#8da6ad"))
+				avb.add_child(asum)
+
+				var arow := HFlowContainer.new()
+				arow.add_theme_constant_override("h_separation", 4)
+				arow.add_theme_constant_override("v_separation", 4)
+				if is_m and !is_act:
+					var ad_btn: Button = ui_theme.make_button("Adopt Scripture", 10, true)
+					ad_btn.focus_mode = Control.FOCUS_NONE
+					ad_btn.pressed.connect(func() -> void: _do_act("adopt_custom_method", aid, 0))
+					arow.add_child(ad_btn)
+				var rv_btn: Button = ui_theme.make_button("Revise (-%d Qi)" % revise_cost, 10, !flaws.is_empty() and qi_cur >= revise_cost)
+				rv_btn.focus_mode = Control.FOCUS_NONE
+				rv_btn.pressed.connect(func() -> void: _do_act("revise_custom_art", aid, 0))
+				arow.add_child(rv_btn)
+				var tr_btn: Button = ui_theme.make_button("Transcribe Jade Slip (%d blank)" % blank_slips, 10, blank_slips > 0)
+				tr_btn.focus_mode = Control.FOCUS_NONE
+				tr_btn.pressed.connect(func() -> void: _do_act("transcribe_custom_art", aid, 0))
+				arow.add_child(tr_btn)
+				avb.add_child(arow)
+
+	# 3. Carried Scriptures & Cultivation Manuals
 	var mh: Label = ui_theme.make_label(12)
 	mh.text = "Carried Scriptures & Cultivation Manuals"
 	mh.add_theme_color_override("font_color", Color.html("#f2da8c"))
@@ -1081,10 +1404,12 @@ func _build_arts_tab(d: Dictionary) -> void:
 				var man: Dictionary = man_v
 				var sid: String = str(man.get("sid", 0))
 				var b: Button = ui_theme.make_button("Study: " + str(man.get("name", "")), 10, false)
+				b.focus_mode = Control.FOCUS_NONE
 				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 				b.pressed.connect(func() -> void: _do_act("use_manual", sid, 0))
 				right_vbox.add_child(b)
 
+	# 4. Slotted Techniques
 	var th: Label = ui_theme.make_label(12)
 	th.text = "Slotted Techniques"
 	th.add_theme_color_override("font_color", Color.html("#f2da8c"))
@@ -1098,8 +1423,8 @@ func _build_arts_tab(d: Dictionary) -> void:
 			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			var is_zero_qi: bool = bool(t.get("zero_qi", false))
 			var is_ub: bool = bool(t.get("unbound_enhanced", false))
-			var cost_tag: String = "0 Qi · Physical Art, World-Breaker!" if is_ub else ("0 Qi · Physical Martial Art" if is_zero_qi else "%d Qi" % int(t.get("qi_cost", 0)))
-			tl.text = "[%d] %s (%s · %s), %s" % [
+			var cost_tag: String = "0 Qi · Physical Art - World-Breaker!" if is_ub else ("0 Qi · Physical Martial Art" if is_zero_qi else "%d Qi" % int(t.get("qi_cost", 0)))
+			tl.text = "[%d] %s (%s · %s) - %s" % [
 				int(t.get("slot", 0)) + 1,
 				str(t.get("name", "")),
 				cost_tag,
@@ -1111,7 +1436,3 @@ func _build_arts_tab(d: Dictionary) -> void:
 			elif is_zero_qi:
 				tl.add_theme_color_override("font_color", Color.html("#ffad85"))
 			right_vbox.add_child(tl)
-
-	var ca_btn: Button = ui_theme.make_button("Open Custom Dao Art Synthesis ▸", 11, true)
-	ca_btn.pressed.connect(func() -> void: _do_act("open_custom_arts", "", 0))
-	right_vbox.add_child(ca_btn)

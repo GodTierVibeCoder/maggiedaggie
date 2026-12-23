@@ -227,7 +227,7 @@ pub fn apply_technique_flaws(world: &mut World, actor: Entity, id: &str, missed:
     }
 }
 
-fn domain_comprehension_score(world: &World, actor: Entity, dao: &str, kind: CustomArtKind) -> u32 {
+pub fn domain_comprehension_score(world: &World, actor: Entity, dao: &str, kind: CustomArtKind) -> u32 {
     let dao_pts = world
         .get::<DaoMastery>(actor)
         .and_then(|d| d.daos.get(dao).copied())
@@ -249,7 +249,7 @@ fn domain_comprehension_score(world: &World, actor: Entity, dao: &str, kind: Cus
     dao_pts + rel_skill * 18 + soul_stage * 15 + qi_lv * 8 + ins_lv * 6
 }
 
-fn grade_for_score(score: u32) -> (&'static str, u8) {
+pub fn grade_for_score(score: u32) -> (&'static str, u8) {
     match score {
         0..=49 => ("mortal", 45),
         50..=119 => ("spirit", 65),
@@ -259,8 +259,8 @@ fn grade_for_score(score: u32) -> (&'static str, u8) {
     }
 }
 
-fn initial_flaws(score: u32, kind: CustomArtKind, seed: u64) -> Vec<ArtFlaw> {
-    let flaw_count = if score >= 140 {
+pub fn predicted_flaw_count(score: u32) -> usize {
+    if score >= 140 {
         0
     } else if score >= 80 {
         1
@@ -268,7 +268,11 @@ fn initial_flaws(score: u32, kind: CustomArtKind, seed: u64) -> Vec<ArtFlaw> {
         2
     } else {
         3
-    };
+    }
+}
+
+fn initial_flaws(score: u32, kind: CustomArtKind, seed: u64) -> Vec<ArtFlaw> {
+    let flaw_count = predicted_flaw_count(score);
     let mut pool = match kind {
         CustomArtKind::CultivationMethod => vec![
             ArtFlaw::MeridianStrain,
@@ -395,6 +399,40 @@ impl crate::sim::Simulation {
         out
     }
 
+    pub fn custom_art_realm_gates(&mut self) -> (bool, bool) {
+        let Some(player) = self.player() else {
+            return (false, false);
+        };
+        let ord = self
+            .world()
+            .get::<Cultivation>(player)
+            .and_then(|c| self.content().realms.get(&c.realm))
+            .map_or(0, |r| r.order);
+        let foundation_ok = self.content().realms.get("foundation_establishment").map_or(3, |r| r.order);
+        let core_ok = self.content().realms.get("core_formation").map_or(4, |r| r.order);
+        (ord >= foundation_ok, ord >= core_ok)
+    }
+
+    pub fn adopt_custom_method(&mut self, art_id: &str) -> Result<String, String> {
+        ensure_custom_arts_registry(self.world_mut());
+        let player = self.player().ok_or("No active protagonist.")?;
+        let name = self
+            .world()
+            .resource::<CustomArtsRegistry>()
+            .methods
+            .get(art_id)
+            .map(|m| m.name.clone())
+            .ok_or("Custom scripture not found.")?;
+        if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
+            cult.method = Some(art_id.to_string());
+        }
+        crate::cultivation::recompute_stats(self.world_mut(), player);
+        self.push_replay(crate::save::ReplayCommand::AdoptCustomMethod(art_id.to_string()));
+        let msg = format!("You switch your active cultivation scripture to [{name}].");
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
     pub fn create_custom_art(&mut self, spec: CustomArtSpec) -> Result<String, String> {
         ensure_custom_arts_registry(self.world_mut());
         let player = self.player().ok_or("No active protagonist.")?;
@@ -408,13 +446,9 @@ impl crate::sim::Simulation {
             let cname = world.get::<DisplayName>(player).map_or_else(|| "Wanderer".to_string(), |n| n.0.clone());
             (ord, cname)
         };
-        let need_ord = if spec.kind == CustomArtKind::CultivationMethod { 3 } else { 2 };
-        // Core order ladder: 0=mortal, 1=body, 2=qi, 3=foundation, 4=core_formation (wait verify orders in realms.toml! Let's support >=3 for Foundation & >=4 for Core OR check ids directly).
-        let realm_id = self.world().get::<Cultivation>(player).map(|c| c.realm.clone()).unwrap_or_default();
         let foundation_ok = self.content().realms.get("foundation_establishment").map_or(3, |r| r.order);
         let core_ok = self.content().realms.get("core_formation").map_or(4, |r| r.order);
         let req = if spec.kind == CustomArtKind::CultivationMethod { core_ok } else { foundation_ok };
-        let _ = (need_ord, realm_id);
         if realm_ord < req {
             return Err(if spec.kind == CustomArtKind::CultivationMethod {
                 "Founding an original Cultivation Scripture requires Core Formation or higher.".to_string()
@@ -435,10 +469,11 @@ impl crate::sim::Simulation {
         let (grade, perfection) = grade_for_score(score);
         let seed = self.world().resource::<WorldSeed>().0 ^ self.world().resource::<CustomArtsRegistry>().next_id as u64;
         let flaws = initial_flaws(score, spec.kind, seed);
-        let title = if spec.name.trim().is_empty() {
+        let clean_name: String = spec.name.trim().chars().take(40).collect();
+        let title = if clean_name.is_empty() {
             format!("{} {}", capitalize(&spec.dao), spec.kind.label())
         } else {
-            spec.name.trim().to_string()
+            clean_name.clone()
         };
         let element = spec.element.or_else(|| self.content().daos.get(&spec.dao).and_then(|d| d.element));
         let art_num = {

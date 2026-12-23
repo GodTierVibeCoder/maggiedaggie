@@ -275,6 +275,7 @@ pub enum ReplayCommand {
     CreateCustomArt(crate::dao_creation::CustomArtSpec),
     ReviseCustomArt(String),
     TranscribeArtManual(String),
+    AdoptCustomMethod(String),
     SealingArrayAction { array: u64, act: crate::sealing::SealingArrayAction },
     AncientPrisonerAction { prisoner: u64, act: crate::sealing::AncientPrisonerAction },
     RingSoulAction { ring: u64, act: crate::possession::RingSoulAction },
@@ -1416,6 +1417,9 @@ impl Simulation {
                 }
                 ReplayCommand::TranscribeArtManual(id) => {
                     let _ = sim.transcribe_art_manual(id);
+                }
+                ReplayCommand::AdoptCustomMethod(id) => {
+                    let _ = sim.adopt_custom_method(id);
                 }
                 ReplayCommand::SealingArrayAction { array, act } => {
                     if let Some(e) = sim.stable_id_map().get(array).copied() {

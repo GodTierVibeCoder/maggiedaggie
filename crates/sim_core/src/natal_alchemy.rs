@@ -331,24 +331,36 @@ impl Simulation {
 
         let msg = match act {
             NatalAlchemyAction::BrewEmergentCauldron(fire) => {
-                // Consume a herb or core ingredient if carried, else use ambient flame trial.
+                // Require a real unlocked herb or beast core reagent in inventory.
                 let used_reagent = {
-                    let inv = self.world().get::<Inventory>(player).map(|i| i.items.clone()).unwrap_or_default();
+                    let w = self.world();
+                    let inv = w.get::<Inventory>(player).map(|i| i.items.clone()).unwrap_or_default();
                     let found = inv.into_iter().find(|e| {
-                        self.world()
-                            .get::<ItemKind>(*e)
-                            .is_some_and(|k| matches!(k.0.as_str(), "lingzhi" | "beast_core" | "bloodline_essence" | "harvested_golden_core"))
+                        !crate::storage_stacking::item_locked(w, *e)
+                            && w.get::<ItemKind>(*e).is_some_and(|k| {
+                                matches!(
+                                    k.0.as_str(),
+                                    "lingzhi"
+                                        | "beast_core"
+                                        | "bloodline_essence"
+                                        | "harvested_golden_core"
+                                        | "blood_ginseng"
+                                        | "frost_lotus"
+                                        | "thousand_year_lotus"
+                                        | "golden_mutant_spirit_herb"
+                                        | "dried_spirit_herb"
+                                )
+                            })
                     });
-                    if let Some(ie) = found {
-                        let k = self.world().get::<ItemKind>(ie).map_or_else(|| "lingzhi".to_string(), |ik| ik.0.clone());
-                        if let Some(mut inv_mut) = self.world_mut().get_mut::<Inventory>(player) {
-                            inv_mut.items.retain(|x| *x != ie);
-                        }
-                        self.world_mut().despawn(ie);
-                        k
-                    } else {
-                        "wild_spirit_moss".to_string()
+                    let Some(ie) = found else {
+                        return Err("Carry an unlocked alchemical herb, lingzhi, or beast core to brew in the cauldron.".to_string());
+                    };
+                    let k = w.get::<ItemKind>(ie).map_or_else(|| "lingzhi".to_string(), |ik| ik.0.clone());
+                    if let Some(mut inv_mut) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv_mut.items.retain(|x| *x != ie);
                     }
+                    self.world_mut().despawn(ie);
+                    k
                 };
                 if fire.heat() >= 95 {
                     // Roof-shattering cauldron explosion + hallucinogenic slag!
