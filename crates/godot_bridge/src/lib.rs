@@ -1164,6 +1164,22 @@ impl XianluSim {
     }
 
     #[func]
+    fn sect_commander_json(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"founded\":false}");
+        };
+        GString::from(fe.sect_commander_json())
+    }
+
+    #[func]
+    fn sect_commander_action(&mut self, act: GString, arg1: i64, arg2: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.sect_commander_action(&act.to_string(), arg1, &arg2.to_string()))
+    }
+
+    #[func]
     fn world_sect_portrait_rgba(&mut self, faction_slug: GString) -> PackedByteArray {
         let Some(fe) = self.fe.as_mut() else {
             return PackedByteArray::new();

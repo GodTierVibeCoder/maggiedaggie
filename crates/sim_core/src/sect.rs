@@ -244,6 +244,8 @@ pub struct SectState {
     pub war_active: bool,
     pub last_upkeep_day: u32,
     pub work_counter: u32,
+    #[serde(default)]
+    pub embodied_member_id: Option<u64>,
 }
 
 impl Default for SectState {
@@ -264,6 +266,7 @@ impl Default for SectState {
             war_active: false,
             last_upkeep_day: 0,
             work_counter: 0,
+            embodied_member_id: None,
         }
     }
 }
@@ -1101,7 +1104,11 @@ impl Simulation {
                 })
                 .ok_or("No living sect member remains to assume control.")?;
             let sid = self.world().get::<StableId>(target).map(|s| s.0);
-            self.world_mut().resource_mut::<SectState>().patriarch_id = sid;
+            {
+                let mut st = self.world_mut().resource_mut::<SectState>();
+                st.patriarch_id = sid;
+                st.embodied_member_id = sid;
+            }
             if let Ok(ent) = self.world_mut().get_entity_mut(cursor) {
                 ent.despawn();
             }
@@ -1136,8 +1143,12 @@ impl Simulation {
                     loyalty: 100,
                 });
             }
-            if self.world().resource::<SectState>().patriarch_id.is_none() {
-                self.world_mut().resource_mut::<SectState>().patriarch_id = ctrl_sid;
+            {
+                let mut st = self.world_mut().resource_mut::<SectState>();
+                if st.patriarch_id.is_none() {
+                    st.patriarch_id = ctrl_sid;
+                }
+                st.embodied_member_id = None;
             }
             let sid = self.alloc_stable_id_pub();
             self.world_mut().spawn((
@@ -1309,6 +1320,92 @@ impl Simulation {
         self.push_replay(ReplayCommand::TriggerSectWar);
         push_log(self.world_mut(), "Warning bells toll at the mountain gate, rival raiders storm the sect!");
         Ok(format!("{spawned} raiders spotted on the perimeter!"))
+    }
+
+    /// Take direct physical control (`DirectPlayerControl`) of ANY living sect member while
+    /// all other disciples keep running `ColonistAi` autonomously.
+    pub fn embody_sect_member(&mut self, disciple_sid: u64) -> Result<String, String> {
+        self.embody_sect_member_inner(disciple_sid, true)
+    }
+
+    pub(crate) fn embody_sect_member_inner(&mut self, disciple_sid: u64, record: bool) -> Result<String, String> {
+        if !self.sect_founded() {
+            return Err("Found a sect first (F6).".to_string());
+        }
+        let patriarch_sid = self.world().resource::<SectState>().patriarch_id;
+        let target = self
+            .world()
+            .iter_entities()
+            .find(|e| {
+                !e.contains::<Dead>()
+                    && e.get::<StableId>().is_some_and(|s| s.0 == disciple_sid)
+                    && (e.contains::<ColonistAi>()
+                        || Some(disciple_sid) == patriarch_sid
+                        || e.contains::<DirectPlayerControl>())
+            })
+            .map(|e| e.id())
+            .ok_or("No living sect member matches that id.")?;
+
+        // Hand off previous direct controller back to autonomous ColonistAi.
+        let prev_ctrls: Vec<Entity> = self
+            .world()
+            .iter_entities()
+            .filter(|e| e.id() != target && e.contains::<DirectPlayerControl>() && !e.contains::<CommanderCursor>())
+            .map(|e| e.id())
+            .collect();
+        for prev in prev_ctrls {
+            self.world_mut().entity_mut(prev).remove::<DirectPlayerControl>();
+            if self.world().get::<ColonistAi>(prev).is_none() {
+                let rank = if self.world().get::<StableId>(prev).map(|s| s.0) == patriarch_sid {
+                    SectRank::Patriarch
+                } else {
+                    SectRank::InnerDisciple
+                };
+                self.world_mut().entity_mut(prev).insert(ColonistAi {
+                    job: SectJob::Cultivate,
+                    rank,
+                    loyalty: 95,
+                });
+            }
+        }
+        if let Some(cursor) = self.commander_cursor()
+            && let Ok(ent) = self.world_mut().get_entity_mut(cursor)
+        {
+            ent.despawn();
+        }
+        if self.world().get::<ColonistAi>(target).is_none() {
+            self.world_mut().entity_mut(target).insert(ColonistAi {
+                job: SectJob::Cultivate,
+                rank: SectRank::OuterDisciple,
+                loyalty: 85,
+            });
+        }
+        self.world_mut().entity_mut(target).insert(DirectPlayerControl);
+        self.world_mut().resource_mut::<SectState>().embodied_member_id = Some(disciple_sid);
+        self.refresh_vision();
+        if record {
+            self.push_replay(ReplayCommand::EmbodySectMember(disciple_sid));
+        }
+        let dname = self
+            .world()
+            .get::<DisplayName>(target)
+            .map_or_else(|| "Disciple".to_string(), |n| n.0.clone());
+        let rank_lbl = self
+            .world()
+            .get::<ColonistAi>(target)
+            .map_or("Member", |c| c.rank.label());
+        let msg = format!("You take direct physical control of {dname} ({rank_lbl})!");
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Return from embodying a sect member straight back to the Sect Commander HUD cursor.
+    pub fn return_to_sect_commander(&mut self) -> Result<String, String> {
+        if self.is_sect_mode() {
+            return Ok("Already in Sect Commander Mode.".to_string());
+        }
+        self.world_mut().resource_mut::<SectState>().embodied_member_id = None;
+        self.toggle_sect_control()
     }
 
     pub fn sect_overview(&mut self) -> SectOverviewView {

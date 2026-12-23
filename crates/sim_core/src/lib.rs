@@ -71,6 +71,7 @@ pub mod regional_factions;
 pub mod scenarios;
 pub mod sealing;
 pub mod sect;
+pub mod sect_commander;
 pub mod sect_politics;
 pub mod sect_trials;
 pub mod sim;

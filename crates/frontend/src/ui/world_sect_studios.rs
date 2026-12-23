@@ -629,4 +629,135 @@ impl Frontend {
             Err(err) => json!({ "ok": false, "message": err }).to_string(),
         }
     }
+
+    /// Phase 13: Full snapshot for the dedicated `SectCommanderUI` HUD & 5 governance windows.
+    pub fn sect_commander_json(&mut self) -> String {
+        let ov = self.game.sim.sect_overview();
+        let sc = self.game.sim.sect_commander().clone();
+        let embodied_sid = ov.state.embodied_member_id.unwrap_or(0);
+        let (embodied_name, embodied_rank) = ov
+            .disciples
+            .iter()
+            .find(|d| d.id == embodied_sid)
+            .map_or_else(|| (String::new(), String::new()), |d| (d.name.clone(), d.rank.clone()));
+        let fs_grade = self
+            .game
+            .sim
+            .player_pos()
+            .map(|p| sim_core::dongfu::evaluate_feng_shui(self.game.sim.world(), p).grade.short_label().to_string())
+            .unwrap_or_else(|| "B".to_string());
+        let disciples: Vec<Value> = ov
+            .disciples
+            .iter()
+            .map(|d| {
+                let mood = sc.disciple_moods.get(&d.id).copied().unwrap_or(72);
+                let risk = sc.inner_demon_risk.get(&d.id).copied().unwrap_or(0);
+                let mentor = sc.mentor_pairs.get(&d.id).copied().unwrap_or(0);
+                json!({
+                    "sid": d.id,
+                    "name": d.name,
+                    "rank": d.rank,
+                    "job": d.job.label(),
+                    "loyalty": d.loyalty,
+                    "mood": mood,
+                    "inner_demon_risk": risk,
+                    "mentor_sid": mentor,
+                    "realm": d.realm,
+                    "hp": d.hp.0,
+                    "hp_max": d.hp.1,
+                })
+            })
+            .collect();
+        let applicants: Vec<Value> = sc
+            .gate_applicants
+            .iter()
+            .map(|a| {
+                json!({
+                    "id": a.id,
+                    "name": a.name,
+                    "root_label": a.root_label,
+                    "realm_label": a.realm_label,
+                    "talent_score": a.talent_score,
+                    "is_rival_spy": a.is_rival_spy,
+                    "spy_revealed": a.spy_revealed,
+                    "bio": a.bio,
+                })
+            })
+            .collect();
+        let expeditions: Vec<Value> = sc
+            .expeditions
+            .iter()
+            .rev()
+            .take(8)
+            .map(|e| {
+                json!({
+                    "id": e.id,
+                    "target_name": e.target_name,
+                    "mission_kind": e.mission_kind,
+                    "members": e.member_names,
+                    "return_day": e.return_day,
+                    "completed": e.completed,
+                    "report": e.report,
+                })
+            })
+            .collect();
+        let drama_events: Vec<Value> = sc
+            .drama_events
+            .iter()
+            .map(|e| {
+                json!({
+                    "id": e.id,
+                    "disciple_name": e.disciple_name,
+                    "kind": e.kind,
+                    "summary": e.summary,
+                    "choices": e.choices,
+                })
+            })
+            .collect();
+        let peak_specs: Vec<Value> = sc
+            .peak_specs
+            .iter()
+            .map(|p| json!({ "x": p.district_xy.0, "y": p.district_xy.1, "role": p.peak_role }))
+            .collect();
+        json!({
+            "ok": true,
+            "founded": ov.state.founded,
+            "in_commander_mode": ov.in_cursor_mode,
+            "embodied_sid": embodied_sid,
+            "embodied_name": embodied_name,
+            "embodied_rank": embodied_rank,
+            "name": ov.state.name,
+            "prestige": ov.state.prestige,
+            "spirit_stones": ov.state.spirit_stones,
+            "herb_stock": ov.state.herb_stock,
+            "pill_stock": ov.state.pill_stock,
+            "ore_stock": ov.state.ore_stock,
+            "talisman_stock": ov.state.talisman_stock,
+            "array_integrity": ov.state.array_integrity,
+            "war_active": ov.state.war_active,
+            "feng_shui": fs_grade,
+            "doctrine": sc.doctrine.id(),
+            "doctrine_label": sc.doctrine.label(),
+            "stipend_level": sc.stipend_level,
+            "gate_locked": sc.gate_locked,
+            "disciples": disciples,
+            "applicants": applicants,
+            "expeditions": expeditions,
+            "drama_events": drama_events,
+            "peak_specs": peak_specs,
+            "facilities": ov.facility_counts,
+        })
+        .to_string()
+    }
+
+    /// Execute an action from the dedicated `SectCommanderUI`.
+    pub fn sect_commander_action(&mut self, act: &str, arg1: i64, arg2: &str) -> String {
+        let res = self.game.sim.sect_commander_action(act, arg1, arg2);
+        self.game.revision += 1;
+        self.ui.revision = self.ui.revision.saturating_add(1);
+        match res {
+            Ok(msg) => json!({ "ok": true, "message": msg }).to_string(),
+            Err(err) => json!({ "ok": false, "message": err }).to_string(),
+        }
+    }
 }

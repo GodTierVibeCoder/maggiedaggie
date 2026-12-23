@@ -454,6 +454,9 @@ pub enum ReplayCommand {
     AssignHeirPath { heir_sid: u64, path: crate::living_bonds::HeirPath },
     ClaimJadeLetter(u64),
     ResolveDuelPact(usize),
+    /// Phase 13: Sect Commander Mode & Direct Embody Any Disciple.
+    EmbodySectMember(u64),
+    SectCommanderAct { act: String, arg1: i64, arg2: String },
 }
 
 /// World seed + every command submitted since generation.
@@ -781,6 +784,8 @@ pub struct SaveGame {
     pub pending_telegraphs: crate::tactical_realms::PendingTelegraphs,
     #[serde(default)]
     pub living_bonds: crate::living_bonds::LivingBondsState,
+    #[serde(default)]
+    pub sect_commander: crate::sect_commander::SectCommanderState,
     /// Overworld sites, factions, off-screen NPCs, chronicles & legends.
     #[serde(default)]
     pub world_state: crate::world_sim::WorldState,
@@ -1022,6 +1027,7 @@ impl Simulation {
             tribulation: world.resource::<crate::cultivation::TribulationState>().clone(),
             pending_telegraphs: world.resource::<crate::tactical_realms::PendingTelegraphs>().clone(),
             living_bonds: world.resource::<crate::living_bonds::LivingBondsState>().clone(),
+            sect_commander: world.resource::<crate::sect_commander::SectCommanderState>().clone(),
             world_state: world.resource::<crate::world_sim::WorldState>().clone(),
             sect: world.resource::<crate::sect::SectState>().clone(),
             job_board: world.resource::<crate::sect::SettlementJobBoard>().clone(),
@@ -1172,6 +1178,7 @@ impl Simulation {
         world.insert_resource(save.tribulation.clone());
         world.insert_resource(save.pending_telegraphs.clone());
         world.insert_resource(save.living_bonds.clone());
+        world.insert_resource(save.sect_commander.clone());
         world.insert_resource(save.world_state.clone());
         world.insert_resource(save.sect.clone());
         world.insert_resource(save.job_board.clone());
@@ -1763,6 +1770,12 @@ impl Simulation {
                 }
                 ReplayCommand::ResolveDuelPact(idx) => {
                     let _ = sim.resolve_three_year_duel_pact_inner(*idx, false);
+                }
+                ReplayCommand::EmbodySectMember(sid) => {
+                    let _ = sim.embody_sect_member_inner(*sid, false);
+                }
+                ReplayCommand::SectCommanderAct { act, arg1, arg2 } => {
+                    let _ = sim.sect_commander_action_inner(act, *arg1, arg2, false);
                 }
             }
         }

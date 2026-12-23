@@ -25,6 +25,7 @@ const JianghuStudiosScript = preload("res://jianghu_studios_ui.gd")
 const WorldSectStudiosScript = preload("res://world_sect_studios_ui.gd")
 const HeavenCourtDiyuScript = preload("res://heaven_court_diyu_ui.gd")
 const ArchitectPaletteScript = preload("res://architect_palette_ui.gd")
+const SectCommanderScript = preload("res://sect_commander_ui.gd")
 const REPEAT_DELAY := 0.24
 const BASE_DIR_KEYCODES := [
 	KEY_W, KEY_UP, KEY_KP_8,
@@ -76,6 +77,7 @@ var jianghu_studios_ui: CanvasLayer
 var world_sect_studios_ui: CanvasLayer
 var heaven_court_diyu_ui: CanvasLayer
 var architect_palette_ui: CanvasLayer
+var sect_commander_ui: CanvasLayer
 var sfx: Node
 var ui_layer: CanvasLayer
 
@@ -447,6 +449,8 @@ func _ready() -> void:
 		death_continuity_ui.sim = sim
 	if companion_studio_ui != null:
 		companion_studio_ui.sim = sim
+	if sect_commander_ui != null:
+		sect_commander_ui.sim = sim
 	if crime_justice_ui != null:
 		crime_justice_ui.sim = sim
 	if character_profile_ui != null:
@@ -952,6 +956,15 @@ func _build_scene_modules() -> void:
 	companion_studio_ui.setup(theme, sim)
 	companion_studio_ui.action_performed.connect(func(_m: String) -> void: _refresh())
 
+	sect_commander_ui = SectCommanderScript.new()
+	add_child(sect_commander_ui)
+	sect_commander_ui.setup(theme, sim)
+	sect_commander_ui.action_performed.connect(func(_r: Dictionary) -> void: _refresh())
+	sect_commander_ui.open_architect_requested.connect(func() -> void:
+		if architect_palette_ui != null:
+			architect_palette_ui.open_panel()
+	)
+
 	crime_justice_ui = CrimeJusticeScript.new()
 	ui_layer.add_child(crime_justice_ui)
 	crime_justice_ui.setup(theme, sim)
@@ -1135,6 +1148,8 @@ func _on_viewport_resized() -> void:
 		dev_sandbox_ui.apply_layout()
 	if companion_studio_ui != null and companion_studio_ui.visible:
 		companion_studio_ui.apply_layout()
+	if sect_commander_ui != null and sect_commander_ui.visible:
+		sect_commander_ui.apply_layout()
 	if crime_justice_ui != null and crime_justice_ui.visible:
 		crime_justice_ui.apply_layout()
 	if character_profile_ui != null and character_profile_ui.visible:
@@ -1350,6 +1365,8 @@ func _reset_studio_caches() -> void:
 		world_sect_studios_ui._last_portrait_slug = ""
 		if "_last_raw_key" in world_sect_studios_ui:
 			world_sect_studios_ui._last_raw_key = ""
+	if sect_commander_ui != null:
+		sect_commander_ui._last_raw_key = ""
 	if heaven_court_diyu_ui != null and "_last_raw_key" in heaven_court_diyu_ui:
 		heaven_court_diyu_ui._last_raw_key = ""
 	for st_ui in [poi_finder_ui, studio_hub_ui, crafting_studio_ui, cultivation_studio_ui, trade_studio_ui, dialogue_studio_ui]:
@@ -1908,6 +1925,10 @@ func _refresh() -> void:
 			jianghu_studios_ui.refresh()
 	if world_sect_studios_ui != null and world_sect_studios_ui.visible:
 		world_sect_studios_ui.refresh()
+	if sect_commander_ui != null:
+		var cmd_on: bool = sect_commander_ui.sync_state(screen_mode == ScreenMode.PLAYING)
+		if status_ui != null and status_ui.has_method("set_sect_commander_hud"):
+			status_ui.set_sect_commander_hud(cmd_on)
 	if heaven_court_diyu_ui != null and heaven_court_diyu_ui.visible:
 		heaven_court_diyu_ui.refresh()
 	if architect_palette_ui != null:

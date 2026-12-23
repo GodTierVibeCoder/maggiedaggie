@@ -2628,3 +2628,10 @@ func _bind_panel_drag(handle: Control, target_panel: Control, key: String, _adju
 			apply_layout(get_viewport_rect().size)
 			get_viewport().set_input_as_handled()
 	)
+
+
+func set_sect_commander_hud(commanding: bool) -> void:
+	if top_panel != null:
+		top_panel.visible = not commanding
+	if hotbar_panel != null:
+		hotbar_panel.visible = not commanding
