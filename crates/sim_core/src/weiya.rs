@@ -134,11 +134,19 @@ pub fn weapon_or_item_pierces_weiya(world: &World, item: Entity) -> Option<Weiya
         }
         return Some(WeiyaPierceSource::HeavenlyImmortalRelic);
     }
-    if let Some(inst) = world.get::<ItemInstance>(item)
-        && let Some(g) = reg.grades.get(&inst.grade)
-        && g.order >= 3
-    {
-        return Some(WeiyaPierceSource::HeavenlyImmortalRelic);
+    if let Some(inst) = world.get::<ItemInstance>(item) {
+        if inst
+            .enchantments
+            .iter()
+            .any(|eid| reg.enchantments.get(eid).is_some_and(|e| e.weiya_pierce))
+        {
+            return Some(WeiyaPierceSource::HeavenlyImmortalRelic);
+        }
+        if let Some(g) = reg.grades.get(&inst.grade)
+            && g.order >= 3
+        {
+            return Some(WeiyaPierceSource::HeavenlyImmortalRelic);
+        }
     }
     None
 }

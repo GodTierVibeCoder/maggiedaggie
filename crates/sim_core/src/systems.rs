@@ -1250,9 +1250,16 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
         vec![(Some(*e), Some(name.clone()), dmg_mod, acc_mod, 100)]
     };
 
+    let att_gear = crate::gear::equipped_gear_summary(world, attacker);
+    let def_gear = crate::gear::equipped_gear_summary(world, target);
     let armor_base = items::total_armor(world, target);
     let pierce_lv = crate::skills::effective_skill_power(crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::ArmorPierce));
-    let armor = (armor_base - pierce_lv).max(0);
+    let armor_after_pierce = (armor_base - pierce_lv).max(0);
+    let armor = if att_gear.armor_rend_pct > 0 {
+        ((armor_after_pierce as i64) * (100 - att_gear.armor_rend_pct as i64) / 100).max(0) as i32
+    } else {
+        armor_after_pierce
+    };
     let frenzy_lv = crate::skills::effective_skill_power(crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::LowHpFrenzy));
     let attacker_low = world.get::<Health>(attacker).is_some_and(|h| h.current * 2 <= h.max);
     let bleed_lv = crate::skills::effective_skill_power(crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::BleedFlurry));
@@ -1262,6 +1269,16 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
         + mad_dodge)
         .max(0) as u16;
     let weapon_skill = weapons.first().and_then(|(we, wname, _)| {
+        let fam = items::item_def(world, *we).and_then(|d| d.weapon_family.as_deref());
+        match fam {
+            Some("jian") => return Some(crate::skills::SkillId::Swordplay),
+            Some("dao") => return Some(crate::skills::SkillId::SabreCleaving),
+            Some("spear" | "halberd" | "staff") => return Some(crate::skills::SkillId::SpearReach),
+            Some("fist") => return Some(crate::skills::SkillId::IronFist),
+            Some("fan" | "zither") => return Some(crate::skills::SkillId::GuqinMusic),
+            Some("needle") => return Some(crate::skills::SkillId::HiddenWeapons),
+            _ => {}
+        }
         let kind = world.get::<ItemKind>(*we).map(|k| k.0.as_str()).unwrap_or("");
         let lower = wname.to_lowercase();
         if kind.contains("jian") || lower.contains("sword") || lower.contains("jian") {
@@ -1308,20 +1325,25 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     let aim_penalty = aim.map_or(0, AimTarget::acc_penalty);
     let mut dealt_damage = false;
 
-    let innate_atk = if weapons.is_empty() {
+    let innate_atk_base = if weapons.is_empty() {
         0
     } else {
         cultivation::innate_attack_bonus(world, attacker) as i64
     };
+    let innate_atk = innate_atk_base
+        + (cultivation::innate_attack_bonus(world, attacker) as i64 * att_gear.atk_resonance_pct as i64) / 100;
     for (w_entity, w_name, damage, acc_mod, dmg_pct) in strikes {
         if !is_alive(world, target) {
             break;
         }
-        let pierce = w_entity.and_then(|we| crate::weiya::weapon_or_item_pierces_weiya(world, we));
+        let pierce = w_entity
+            .and_then(|we| crate::weiya::weapon_or_item_pierces_weiya(world, we))
+            .or_else(|| att_gear.weiya_pierce.then_some(crate::weiya::WeiyaPierceSource::HeavenlyImmortalRelic));
         let effective_acc = (combat.accuracy as i32 + acc_mod + aim_penalty + fervor_acc - evasion_lv as i32 * 2).clamp(5, 100) as u32;
-        let (hit, pre_armor, post_armor, heavy_trauma) = {
+        let (hit, is_crit, pre_armor, post_armor, heavy_trauma) = {
             let mut rng = world.resource_mut::<SimRng>();
             let hit = rng.chance(effective_acc);
+            let crit = hit && att_gear.crit_chance > 0 && rng.chance(att_gear.crit_chance as u32);
             let roll = rng.range_inclusive(damage.min, damage.max) as i64
                 + innate_atk
                 + body_strike as i64
@@ -1331,10 +1353,11 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
                 + path_dmg as i64
                 + fabao_dmg as i64;
             let eff_dmg_pct = (dmg_pct as i32 + demonic_pct + fervor_dmg_pct) as i64;
-            let scaled = if eff_dmg_pct == 100 { roll } else { (roll * eff_dmg_pct + 50) / 100 };
+            let base_scaled = if eff_dmg_pct == 100 { roll } else { (roll * eff_dmg_pct + 50) / 100 };
+            let scaled = if crit { base_scaled * 150 / 100 } else { base_scaled };
             let amount = (scaled - armor as i64).clamp(0, i32::MAX as i64) as i32;
             let heavy = hit && (amount as i64) >= ((target_max_hp as i64) * 35 / 100).max(6) && rng.chance(25);
-            (hit, scaled.clamp(0, i32::MAX as i64) as i32, amount, heavy)
+            (hit, crit, scaled.clamp(0, i32::MAX as i64) as i32, amount, heavy)
         };
         let amount = if hit && (post_armor > 0 || pre_armor > 0) {
             crate::weiya::resolve_combat_weiya(world, attacker, target, post_armor, pre_armor, pierce).0
@@ -1378,7 +1401,8 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
             cultivation::gain_body_exp(world, target, 2);
             let verb = if a_is_player { "hit" } else { "hits" };
             let aim_note = aim.map_or_else(String::new, |a| format!(" (aimed at {})", a.label()));
-            push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with}{aim_note} for {amount} damage."));
+            let crit_note = if is_crit { " Critical strike!" } else { "" };
+            push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with}{aim_note} for {amount} damage.{crit_note}"));
             if let Some(we) = w_entity
                 && let Some(inst) = world.get::<ItemInstance>(we).cloned()
             {
@@ -1401,6 +1425,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
                 }
             }
             world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount });
+            crate::gear::trigger_combat_gear_procs(world, attacker, target, amount, &att_gear, &def_gear);
             crate::crucible_soul_depth::on_arms_counter_shock(world, target, attacker, amount);
             if target_bell_turns > 0 && is_alive(world, attacker) {
                 let t_unbound = crate::ascension_paths::unbound_flesh_tier_of(world, target);
@@ -1732,6 +1757,7 @@ pub(crate) fn handle_death(world: &mut World, entity: Entity, killer: Option<Ent
     if let Some(c) = corpse {
         e.insert(c);
     }
+    crate::gear::drop_boss_unique_or_set_gear(world, entity, killer);
     items::drop_everything(world, entity);
     if is_player {
         crate::continuity::on_player_death(world, entity);

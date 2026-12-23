@@ -1852,21 +1852,57 @@ pub(crate) fn spawn_entities(world: &mut World, entities: &[EntitySave]) -> BTre
     let resolve = |id: &u64| ids.get(id).copied();
     for saved in entities {
         let entity = ids[&saved.id];
-        let mut e = world.entity_mut(entity);
-        if let Some(parts) = &saved.body {
-            e.insert(Body {
-                parts: parts
-                    .iter()
-                    .map(|p| BodyPart {
-                        id: p.id.clone(),
-                        name: p.name.clone(),
-                        kind: p.kind.clone(),
-                        equipped: p.equipped.as_ref().and_then(resolve),
-                        internal: p.internal,
-                        condition: p.condition,
+        let body_opt = saved.body.as_ref().map(|parts| {
+            let mut body_parts: Vec<BodyPart> = parts
+                .iter()
+                .map(|p| BodyPart {
+                    id: p.id.clone(),
+                    name: p.name.clone(),
+                    kind: p.kind.clone(),
+                    equipped: p.equipped.as_ref().and_then(resolve),
+                    internal: p.internal,
+                    condition: p.condition,
+                })
+                .collect();
+            if let Some(creature_kind) = saved.creature.as_deref() {
+                let extra_accessories: Vec<BodyPart> = world
+                    .get_resource::<ContentRegistry>()
+                    .and_then(|reg| {
+                        let cdef = reg.creatures.get(creature_kind)?;
+                        let plan = reg.body_plans.get(cdef.body.as_deref()?)?;
+                        Some(
+                            plan.parts
+                                .iter()
+                                .filter(|bp| {
+                                    !bp.internal
+                                        && matches!(bp.kind.as_str(), "waist" | "ring")
+                                        && !body_parts.iter().any(|existing| existing.id == bp.id)
+                                })
+                                .map(|bp| BodyPart {
+                                    id: bp.id.clone(),
+                                    name: bp.name.clone(),
+                                    kind: bp.kind.clone(),
+                                    equipped: None,
+                                    internal: false,
+                                    condition: PartCondition::Healthy,
+                                })
+                                .collect(),
+                        )
                     })
-                    .collect(),
-            });
+                    .unwrap_or_default();
+                if !extra_accessories.is_empty() {
+                    let insert_at = body_parts
+                        .iter()
+                        .position(|p| p.internal)
+                        .unwrap_or(body_parts.len());
+                    body_parts.splice(insert_at..insert_at, extra_accessories);
+                }
+            }
+            Body { parts: body_parts }
+        });
+        let mut e = world.entity_mut(entity);
+        if let Some(body) = body_opt {
+            e.insert(body);
         }
         if let Some(inv) = &saved.inventory {
             e.insert(Inventory { items: inv.items.iter().filter_map(resolve).collect(), capacity: inv.capacity });

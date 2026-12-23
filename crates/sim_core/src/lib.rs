@@ -37,6 +37,7 @@ pub mod faction_wars;
 pub mod family;
 pub mod fov;
 pub mod furniture;
+pub mod gear;
 pub mod grid;
 pub mod gu_worms;
 pub mod heaven_court_depth;

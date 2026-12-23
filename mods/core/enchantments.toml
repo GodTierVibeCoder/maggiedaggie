@@ -4,7 +4,9 @@
 id = "keen_edge"
 name = "Keen Edge Array"
 prefix = "Keen"
+description = "Sharpens blade qi for crisp early cuts and light resonance."
 bonus_damage = 2
+resonance_pct = 2
 element = "metal"
 catalyst = "spirit_iron_ore"
 
@@ -12,7 +14,9 @@ catalyst = "spirit_iron_ore"
 id = "nirvana_ember"
 name = "Nirvana Ember Seal"
 prefix = "Blazing"
+description = "Feeds furnace-flame through the metal to sear flesh and spirit."
 bonus_damage = 3
+resonance_pct = 3
 element = "fire"
 catalyst = "earth_fire_essence"
 
@@ -20,7 +24,9 @@ catalyst = "earth_fire_essence"
 id = "frost_ward"
 name = "Rimefrost Ward Seal"
 prefix = "Frost-Runed"
+description = "Condenses a rime barrier around armor and dulls incoming blows."
 bonus_armor = 2
+resonance_pct = 2
 element = "water"
 catalyst = "frost_lotus"
 
@@ -28,7 +34,9 @@ catalyst = "frost_lotus"
 id = "stone_turtle"
 name = "Armored Tortoise Seal"
 prefix = "Indomitable"
+description = "Grounds the wearer with mountain weight and steady footing."
 bonus_armor = 2
+resonance_pct = 3
 element = "earth"
 catalyst = "spirit_stone"
 
@@ -36,6 +44,138 @@ catalyst = "spirit_stone"
 id = "spirit_thirst"
 name = "Beast-Soul Inscription"
 prefix = "Soul-Fed"
+description = "Binds a fierce beast remnant that amplifies offense and guard."
 bonus_damage = 2
 bonus_armor = 1
+resonance_pct = 4
 catalyst = "beast_core"
+
+[[enchantment]]
+id = "azure_sword_intent"
+name = "Azure Sword-Intent Seal"
+prefix = "Sword-Intent"
+description = "Channels refined sword intent to recover qi on every solid strike."
+bonus_damage = 3
+qi_on_hit = 4
+resonance_pct = 6
+element = "metal"
+catalyst = "mid_spirit_stone"
+
+[[enchantment]]
+id = "blood_siphon_rune"
+name = "Crimson Blood-Siphon Rune"
+prefix = "Siphoning"
+description = "Drinks vital qi from wounds and opens bleeding arterial gashes."
+bonus_damage = 3
+lifesteal_pct = 8
+passive_id = "bleed_edge"
+resonance_pct = 6
+element = "fire"
+catalyst = "blood_ginseng"
+
+[[enchantment]]
+id = "nine_heavens_thunder"
+name = "Nine-Heavens Thunder Seal"
+prefix = "Thunder-Forged"
+description = "Crackles with tribulation arcs that leap to nearby foes and ground sky thunder."
+bonus_damage = 4
+crit_chance = 10
+tribulation_ward = 10
+passive_id = "chain_lightning"
+resonance_pct = 10
+element = "metal"
+catalyst = "high_spirit_stone"
+
+[[enchantment]]
+id = "glacial_jade_seal"
+name = "Glacial Jade Frost Seal"
+prefix = "Glacial"
+description = "Coats edges and plates in yin frost that slows an attacker's cadence."
+bonus_armor = 3
+passive_id = "frost_chill"
+resonance_pct = 7
+element = "water"
+catalyst = "frost_lotus"
+
+[[enchantment]]
+id = "void_shatter_glyph"
+name = "Void-Shattering Edge Glyph"
+prefix = "Void-Rending"
+description = "Carves spatial fissures through defensive wards and overwhelming realm pressure."
+bonus_damage = 4
+armor_rend_pct = 18
+weiya_pierce = true
+resonance_pct = 10
+element = "metal"
+catalyst = "high_spirit_stone"
+
+[[enchantment]]
+id = "cloud_crane_sigil"
+name = "Cloud-Crane Qinggong Sigil"
+prefix = "Cloud-Swift"
+description = "Lightens weight with wind-crane runes for rapid strikes and crisp aim."
+speed_bonus = 10
+accuracy_bonus = 6
+resonance_pct = 5
+element = "wood"
+catalyst = "spirit_stone"
+
+[[enchantment]]
+id = "vajra_indestructible"
+name = "Vajra Indestructible Seal"
+prefix = "Vajra"
+description = "Tempers plates with golden diamond scripture that fortifies life and deflects lightning."
+bonus_armor = 4
+hp_pct = 10
+tribulation_ward = 12
+resonance_pct = 9
+element = "earth"
+catalyst = "mid_spirit_stone"
+
+[[enchantment]]
+id = "phoenix_nirvana_brand"
+name = "Phoenix Nirvana Ember Brand"
+prefix = "Nirvana"
+description = "Kindles vermilion embers that mend the wielder and flare across targets."
+bonus_damage = 4
+hp_pct = 8
+lifesteal_pct = 5
+passive_id = "phoenix_ember"
+resonance_pct = 12
+element = "fire"
+catalyst = "earth_fire_essence"
+
+[[enchantment]]
+id = "star_iron_gravity"
+name = "Star-Iron Gravity Inscription"
+prefix = "Gravity-Bound"
+description = "Focuses fallen-star density to crush heavy armor plates."
+bonus_damage = 5
+armor_rend_pct = 15
+resonance_pct = 10
+element = "earth"
+catalyst = "spirit_iron_ore"
+
+[[enchantment]]
+id = "dantian_reservoir_seal"
+name = "Dantian Sea Reservoir Seal"
+prefix = "Ocean-Qi"
+description = "Expands spirit channels to hold vast qi reserves and refill them in combat."
+qi_pct = 15
+qi_on_hit = 5
+resonance_pct = 7
+element = "water"
+catalyst = "mid_spirit_stone"
+
+[[enchantment]]
+id = "celestial_emperor_edict"
+name = "Empyrean Sovereign Edict"
+prefix = "Empyrean"
+description = "An imperial heavenly writ empowering strikes, wards, and sovereign realm piercing."
+bonus_damage = 6
+bonus_armor = 4
+crit_chance = 8
+weiya_pierce = true
+resonance_pct = 18
+element = "metal"
+catalyst = "immortal_spirit_jade"

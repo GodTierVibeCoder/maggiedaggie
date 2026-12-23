@@ -692,6 +692,40 @@ func _render_tab_body(b: Dictionary, is_player: bool) -> void:
 	if sp_p != 0 or ac_p != 0:
 		hdr_row.add_child(_pill("Injury Penalties: SPD %+d / ACC %+d" % [sp_p, ac_p], Color.html("#e06c6c")))
 
+	var gsum: Dictionary = b.get("gear_summary", {})
+	var asets: Array = b.get("active_sets", [])
+	if int(gsum.get("atk_res", 0)) > 0 or int(gsum.get("def_res", 0)) > 0 or int(gsum.get("hp_pct", 0)) > 0 or int(gsum.get("qi_pct", 0)) > 0 or asets.size() > 0:
+		var gcard := _section_card("Gear Resonance & Active Sets")
+		var rparts: Array[String] = []
+		if int(gsum.get("atk_res", 0)) > 0:
+			rparts.append("ATK Res +%d%%" % int(gsum.get("atk_res", 0)))
+		if int(gsum.get("def_res", 0)) > 0:
+			rparts.append("DEF Res +%d%%" % int(gsum.get("def_res", 0)))
+		if int(gsum.get("hp_pct", 0)) > 0:
+			rparts.append("HP +%d%%" % int(gsum.get("hp_pct", 0)))
+		if int(gsum.get("qi_pct", 0)) > 0:
+			rparts.append("Qi +%d%%" % int(gsum.get("qi_pct", 0)))
+		if int(gsum.get("crit", 0)) > 0:
+			rparts.append("Crit +%d%%" % int(gsum.get("crit", 0)))
+		if int(gsum.get("lifesteal", 0)) > 0:
+			rparts.append("LS +%d%%" % int(gsum.get("lifesteal", 0)))
+		if int(gsum.get("rend", 0)) > 0:
+			rparts.append("Rend +%d%%" % int(gsum.get("rend", 0)))
+		if int(gsum.get("trib_ward", 0)) > 0:
+			rparts.append("Trib Ward +%d%%" % int(gsum.get("trib_ward", 0)))
+		if bool(gsum.get("weiya_pierce", false)):
+			rparts.append("Weiya Pierce")
+		if !rparts.is_empty():
+			gcard.add_child(_lbl(" · ".join(rparts), 11, Color.html("#7edfd4"), true))
+		for aset in asets:
+			if aset is Dictionary:
+				var blist: Array = aset.get("bonuses", [])
+				var bstrs: Array[String] = []
+				for bt in blist:
+					bstrs.append(str(bt))
+				gcard.add_child(_lbl("Set: %s (%d/4) - %s" % [str(aset.get("name", "")), int(aset.get("count", 0)), " | ".join(bstrs)], 10, Color.html("#f2da8c"), true))
+		content_vbox.add_child(gcard.get_parent())
+
 	var ecard := _section_card("External Paper-Doll & Direct Gear Swap" if is_player else "External Limbs & Equipped Gear")
 	var slots: Array = b.get("paper_doll_slots", [])
 	var swap_idx := int(b.get("swap_slot_idx", -1))

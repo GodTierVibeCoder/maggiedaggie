@@ -452,6 +452,9 @@ loot = [
   { item = "immortal_spirit_jade", weight = 2 },
   { item = "heaven_opening_pill", weight = 2 },
   { item = "empyrean_canon_manual", weight = 1 },
+  { item = "nine_heavens_immortal_jian", weight = 1 },
+  { item = "celestial_gold_vambraces", weight = 1 },
+  { item = "nine_heavens_tread_boots", weight = 1 },
 ]
 
 [biome.roles]
@@ -500,6 +503,8 @@ spawns = [
 loot = [
   { item = "immortal_spirit_jade", weight = 3 },
   { item = "empyrean_canon_manual", weight = 1 },
+  { item = "marshal_heaven_halberd", weight = 1 },
+  { item = "celestial_jade_diadem", weight = 1 },
 ]
 
 [biome.roles]
@@ -550,6 +555,9 @@ loot = [
   { item = "earth_fire_essence", weight = 2 },
   { item = "high_spirit_stone", weight = 2 },
   { item = "empyrean_canon_manual", weight = 1 },
+  { item = "nether_shatter_dao", weight = 1 },
+  { item = "starfall_heaven_jian", weight = 1 },
+  { item = "thunder_marrow_ring", weight = 1 },
 ]
 
 [biome.roles]

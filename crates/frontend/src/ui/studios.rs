@@ -227,6 +227,7 @@ impl Frontend {
         entity: Entity,
         iv: &sim_core::ItemView,
         unappraised: bool,
+        player_opt: Option<Entity>,
     ) -> serde_json::Map<String, Value> {
         let def_id = item_def_id(self, entity);
         let reg = self.game.sim.content();
@@ -294,6 +295,26 @@ impl Frontend {
         let spirit = inst.is_some_and(|i| i.spirit_id.is_some());
         let cracked = inst.is_some_and(|i| i.cracked);
         let charges = iv.charges.map(|c| c as i32).unwrap_or(-1);
+        let unique_relic = !unappraised && def.is_some_and(|d| d.unique_relic);
+        let resonance_pct = if unappraised {
+            0
+        } else {
+            sim_core::gear::item_resonance_pct(self.game.sim.world(), entity, player_opt)
+        };
+        let gear_mods = if unappraised {
+            String::new()
+        } else {
+            sim_core::gear::item_passive_summary(self.game.sim.world(), entity, player_opt)
+        };
+        let (set_name, set_count, set_bonuses) = if unappraised {
+            (String::new(), 0u8, Vec::new())
+        } else if let Some(p) = player_opt
+            && let Some((sn, sc, sb)) = sim_core::gear::item_set_info(self.game.sim.world(), entity, p)
+        {
+            (sn, sc, sb)
+        } else {
+            (String::new(), 0u8, Vec::new())
+        };
 
         let mut map = serde_json::Map::new();
         map.insert("description".to_string(), json!(description));
@@ -313,6 +334,12 @@ impl Frontend {
         map.insert("spirit".to_string(), json!(spirit));
         map.insert("cracked".to_string(), json!(cracked));
         map.insert("charges".to_string(), json!(charges));
+        map.insert("unique_relic".to_string(), json!(unique_relic));
+        map.insert("resonance_pct".to_string(), json!(resonance_pct));
+        map.insert("gear_mods".to_string(), json!(gear_mods));
+        map.insert("set_name".to_string(), json!(set_name));
+        map.insert("set_count".to_string(), json!(set_count));
+        map.insert("set_bonuses".to_string(), json!(set_bonuses));
         map
     }
 
@@ -352,7 +379,7 @@ impl Frontend {
                     "locked": locked,
                     "palette_index": it.palette_index,
                 });
-                let extra = self.item_inspect_fields(it.entity, it, false);
+                let extra = self.item_inspect_fields(it.entity, it, false, Some(player));
                 if let Some(obj) = v.as_object_mut() {
                     obj.extend(extra);
                 }
@@ -420,7 +447,7 @@ impl Frontend {
                 "armor": st.representative.armor,
                 "quality": st.representative.quality.clone().unwrap_or_default(),
             });
-            let extra = self.item_inspect_fields(st.representative.entity, &st.representative, st.unappraised);
+            let extra = self.item_inspect_fields(st.representative.entity, &st.representative, st.unappraised, Some(player));
             if let Some(obj) = v.as_object_mut() {
                 obj.extend(extra);
             }
@@ -459,6 +486,25 @@ impl Frontend {
             })
             .collect();
 
+        let gsum = sim_core::gear::equipped_gear_summary(self.game.sim.world(), player);
+        let active_sets_val: Vec<Value> = gsum
+            .active_sets
+            .iter()
+            .map(|s| json!({ "id": s.id, "name": s.name, "count": s.count, "bonuses": s.active_summaries }))
+            .collect();
+        let gear_summary_val = json!({
+            "atk_res": gsum.atk_resonance_pct,
+            "def_res": gsum.def_resonance_pct,
+            "hp_pct": gsum.hp_pct,
+            "qi_pct": gsum.qi_pct,
+            "crit": gsum.crit_chance,
+            "lifesteal": gsum.lifesteal_pct,
+            "qi_on_hit": gsum.qi_on_hit,
+            "rend": gsum.armor_rend_pct,
+            "trib_ward": gsum.tribulation_ward_pct,
+            "weiya_pierce": gsum.weiya_pierce,
+        });
+
         json!({
             "ok": true,
             "weight": (inv.weight * 10.0).round() / 10.0,
@@ -470,6 +516,8 @@ impl Frontend {
             "quickbar": quickbar,
             "equipped": equipped,
             "items": item_vals,
+            "active_sets": active_sets_val,
+            "gear_summary": gear_summary_val,
             "has_rubbing": self.game.sim.player_has_stele_rubbing(),
             "total_entities": inv.carried.len(),
         })

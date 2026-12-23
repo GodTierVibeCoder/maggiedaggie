@@ -150,6 +150,9 @@ pub fn display_name(world: &World, item: Entity) -> String {
     if inst.cracked {
         name.push_str(" [Cracked]");
     }
+    if item_def(world, item).is_some_and(|d| d.unique_relic) {
+        name.push_str(" [Unique]");
+    }
     if inst.spirit_id.is_some() {
         name.push_str(" [Spirit]");
     } else if inst.bound_to.is_some() {
@@ -271,6 +274,7 @@ pub fn wear_and_report(world: &mut World, owner: Entity, item: Entity) {
         let (who, is_player) = label(world, owner);
         let text = if is_player { format!("Your {name} breaks!") } else { format!("{}'s {name} breaks!", capitalize(&who)) };
         push_log_seen(world, &[owner], text);
+        crate::cultivation::recompute_stats_preserve_vitals(world, owner);
     }
 }
 
@@ -316,14 +320,17 @@ pub fn total_armor(world: &World, actor: Entity) -> i32 {
     let (_, fabao_armor) = crate::natal_alchemy::natal_fabao_combat_bonus(world, actor);
     let worn: i32 =
         world.get::<Body>(actor).map(|b| b.equipped().map(|e| effective_armor(world, e, Some(actor))).sum()).unwrap_or(0);
+    let gear_def_res = crate::gear::equipped_gear_summary(world, actor).def_resonance_pct;
+    let res_armor = ((natural as i64 * gear_def_res as i64) / 100).clamp(0, i32::MAX as i64) as i32;
+    let base_total = natural + body_bonus + ward_armor + sect_armor + war_armor + path_armor + fabao_armor + worn + res_armor;
     let monastic_arhat = if world.get::<DirectPlayerControl>(actor).is_some()
         && crate::sect_politics::is_monastic_precept_active(world)
     {
-        ((natural + body_bonus + ward_armor + sect_armor + war_armor + path_armor + fabao_armor + worn) / 4).max(4)
+        (base_total / 4).max(4)
     } else {
         0
     };
-    natural + body_bonus + ward_armor + sect_armor + war_armor + path_armor + fabao_armor + worn + monastic_arhat
+    base_total + monastic_arhat
 }
 
 /// Equipped items that currently provide armor (they wear when their owner is hit).
@@ -514,7 +521,7 @@ fn add_to_inventory(world: &mut World, actor: Entity, item: Entity) {
     }
 }
 
-fn place_on_ground(world: &mut World, item: Entity, pos: GridPos) {
+pub(crate) fn place_on_ground(world: &mut World, item: Entity, pos: GridPos) {
     if let Ok(mut e) = world.get_entity_mut(item) {
         e.insert(pos);
     }
@@ -659,6 +666,7 @@ pub fn handle_equipped(world: &mut World, actor: Entity, item: Entity, part: usi
         format!("{} {} the {name} on {their} {part_name}.", capitalize(&who), verb(is_player, "put", "puts"))
     };
     push_log_seen(world, &[actor], text);
+    crate::cultivation::recompute_stats_preserve_vitals(world, actor);
     if is_player {
         crate::tutorial::mark_ch1_step(world, crate::tutorial::BIT_LOOT_PILL);
     }
@@ -678,6 +686,7 @@ pub fn handle_unequipped(world: &mut World, actor: Entity, item: Entity) {
         format!("{} {} the {name}.", capitalize(&who), verb(is_player, "take off", "takes off"))
     };
     push_log_seen(world, &[actor], text);
+    crate::cultivation::recompute_stats_preserve_vitals(world, actor);
 }
 
 /// Drop everything a creature carries or wears onto its cell (used on death).

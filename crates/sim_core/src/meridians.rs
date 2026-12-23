@@ -107,6 +107,7 @@ pub fn injure_limb_or_meridian(world: &mut World, e: Entity) -> Option<(String, 
                 .enumerate()
                 .filter(|(_, p)| {
                     !p.internal
+                        && !matches!(p.kind.as_str(), "waist" | "ring")
                         && match p.kind.as_str() {
                             "head" | "body" => p.condition != PartCondition::Damaged && p.condition != PartCondition::Severed,
                             _ => p.condition != PartCondition::Severed,

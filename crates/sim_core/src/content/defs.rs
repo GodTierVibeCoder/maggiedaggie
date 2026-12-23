@@ -340,6 +340,9 @@ pub struct GradeDef {
     /// Cultivation realm needed to wield the item at full power (half power below it).
     #[serde(default)]
     pub wield_realm: Option<String>,
+    /// Upper-realm percentage resonance scaling applied to wielder innate attack/defense.
+    #[serde(default)]
+    pub resonance_pct: u32,
     /// Name color slot in the active palette.
     pub palette_index: PaletteIndex,
     #[serde(skip)]
@@ -667,6 +670,41 @@ pub struct ItemDef {
     /// Harvested organ / core / bloodline / nascent soul specimen grafted when used.
     #[serde(default)]
     pub grafts_organ: bool,
+    /// Weapon school (`jian`, `dao`, `spear`, `halberd`, `fist`, `staff`, `fan`, `zither`, `needle`).
+    #[serde(default)]
+    pub weapon_family: Option<String>,
+    /// Gear set identifier for 2-piece / 4-piece bonuses.
+    #[serde(default)]
+    pub set_id: Option<String>,
+    /// Marks named boss / celestial unique relics.
+    #[serde(default)]
+    pub unique_relic: bool,
+    /// Extra upper-realm resonance percentage added on top of grade resonance.
+    #[serde(default)]
+    pub resonance_bonus: i32,
+    #[serde(default)]
+    pub hp_pct: i32,
+    #[serde(default)]
+    pub qi_pct: i32,
+    #[serde(default)]
+    pub speed_bonus: i32,
+    #[serde(default)]
+    pub accuracy_bonus: i32,
+    #[serde(default)]
+    pub crit_chance: i32,
+    #[serde(default)]
+    pub lifesteal_pct: i32,
+    #[serde(default)]
+    pub qi_on_hit: i32,
+    #[serde(default)]
+    pub armor_rend_pct: i32,
+    #[serde(default)]
+    pub tribulation_ward: i32,
+    #[serde(default)]
+    pub passive_id: Option<String>,
+    /// Extra resonance percentage granted when this gem/core is socketed into gear.
+    #[serde(default)]
+    pub socket_resonance_pct: i32,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(skip)]
@@ -1204,11 +1242,37 @@ pub struct EnchantmentDef {
     pub name: String,
     pub prefix: String,
     #[serde(default)]
+    pub description: String,
+    #[serde(default)]
     pub bonus_damage: i32,
     #[serde(default)]
     pub bonus_armor: i32,
     #[serde(default)]
     pub element: Option<Element>,
+    #[serde(default)]
+    pub resonance_pct: i32,
+    #[serde(default)]
+    pub hp_pct: i32,
+    #[serde(default)]
+    pub qi_pct: i32,
+    #[serde(default)]
+    pub speed_bonus: i32,
+    #[serde(default)]
+    pub accuracy_bonus: i32,
+    #[serde(default)]
+    pub crit_chance: i32,
+    #[serde(default)]
+    pub lifesteal_pct: i32,
+    #[serde(default)]
+    pub qi_on_hit: i32,
+    #[serde(default)]
+    pub armor_rend_pct: i32,
+    #[serde(default)]
+    pub tribulation_ward: i32,
+    #[serde(default)]
+    pub weiya_pierce: bool,
+    #[serde(default)]
+    pub passive_id: Option<String>,
     pub catalyst: String,
     #[serde(skip)]
     pub source: String,

@@ -370,6 +370,19 @@ pub fn innate_attack_bonus(world: &World, actor: Entity) -> i32 {
         .map_or(0, |c| (c.damage.max - def.damage.max).max(0))
 }
 
+/// Recompute derived stats while clamping current HP/Qi without granting a free heal on gear swap.
+pub fn recompute_stats_preserve_vitals(world: &mut World, e: Entity) {
+    let old_hp = world.get::<Health>(e).map(|h| h.current);
+    let old_qi = world.get::<Qi>(e).map(|q| q.current);
+    recompute_stats(world, e);
+    if let (Some(hp_cur), Some(mut h)) = (old_hp, world.get_mut::<Health>(e)) {
+        h.current = hp_cur.min(h.max);
+    }
+    if let (Some(qi_cur), Some(mut q)) = (old_qi, world.get_mut::<Qi>(e)) {
+        q.current = qi_cur.min(q.max);
+    }
+}
+
 /// Recompute derived stats from definition, realm and mutations.
 /// Gains in max HP / qi are added to the current values; losses clamp them.
 pub fn recompute_stats(world: &mut World, e: Entity) {
@@ -426,11 +439,12 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
         let (sp_hp, sp_spd, _sp_dmg, sp_acc, _sp_arm) = crate::species::stat_modifiers_for(world, e);
         let (path_hp, _path_dmg, _path_arm, path_spd) = crate::ascension_paths::tixiu_and_soul_bonuses(world, e);
         let (imm_hp, imm_dmg, imm_arm, imm_spd) = crate::heaven_court_depth::heaven_heritage_bonuses(world, e);
+        let gear = crate::gear::equipped_gear_summary(world, e);
         mods.max_hp += sp_hp + path_hp + imm_hp;
         mods.attack += imm_dmg;
         mods.defense += imm_arm;
-        mods.speed += sp_spd + path_spd + imm_spd + crate::swimming::bathhouse_speed_bonus(world, e);
-        mods.accuracy += sp_acc;
+        mods.speed += sp_spd + path_spd + imm_spd + gear.speed_bonus + crate::swimming::bathhouse_speed_bonus(world, e);
+        mods.accuracy += sp_acc + gear.accuracy_bonus;
         let raw_hp = (def.max_hp as i64 + mods.max_hp as i64).max(1);
         let titan_hp = if world
             .get::<crate::persona_stats::PersonaStats>(e)
@@ -440,11 +454,16 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
         } else {
             raw_hp
         };
+        let gear_hp = if gear.hp_pct != 0 {
+            (titan_hp * (100 + gear.hp_pct as i64) / 100).max(1)
+        } else {
+            titan_hp
+        };
         let atk_min = (def.damage.min as i64 + mods.attack as i64).clamp(0, i32::MAX as i64) as i32;
         let atk_max = (def.damage.max as i64 + mods.attack as i64).clamp(1, i32::MAX as i64) as i32;
         let nat_arm = (def.armor as i64 + mods.defense as i64).clamp(0, i32::MAX as i64) as i32;
         (
-            titan_hp.min(i32::MAX as i64) as i32,
+            gear_hp.min(i32::MAX as i64) as i32,
             crate::content::IntRange { min: atk_min, max: atk_max.max(atk_min) },
             nat_arm,
             (def.speed + mods.speed).max(10),
@@ -452,8 +471,13 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
             (def.sight_radius + mods.sight_radius).max(0),
             realm.map(|r| {
                 let merid = crate::meridians::qi_capacity_percent(world, e) as u64;
-                (((((r.max_qi as u64 * merid / 100) * physique_qi_pct / 100) * core_qi_pct / 100) * qi_ctl_pct) / 100)
-                    .min(i32::MAX as u64) as i32
+                let base_qi = (((((r.max_qi as u64 * merid / 100) * physique_qi_pct / 100) * core_qi_pct / 100) * qi_ctl_pct) / 100) as i64;
+                let scaled_qi = if gear.qi_pct != 0 {
+                    (base_qi * (100 + gear.qi_pct as i64) / 100).max(0)
+                } else {
+                    base_qi
+                };
+                scaled_qi.min(i32::MAX as i64) as i32
             }),
         )
     };

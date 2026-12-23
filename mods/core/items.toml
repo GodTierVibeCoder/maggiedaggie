@@ -187,6 +187,7 @@ value = 20
 material = "spirit_jade"
 socket_bonus_damage = 1
 socket_bonus_armor = 1
+socket_resonance_pct = 2
 thrown_damage = [1, 2]
 
 # --- Cultivation: pills, manuals, scrolls -----------------------------------------
@@ -481,6 +482,7 @@ value = 40
 material = "spirit_jade"
 socket_bonus_damage = 2
 socket_bonus_armor = 1
+socket_resonance_pct = 4
 
 [[item]]
 id = "spirit_iron_ore"
@@ -534,6 +536,7 @@ material = "spirit_jade"
 grade = "spirit"
 socket_bonus_damage = 2
 socket_bonus_armor = 2
+socket_resonance_pct = 4
 
 [[item]]
 id = "high_spirit_stone"
@@ -549,6 +552,7 @@ material = "spirit_jade"
 grade = "earth"
 socket_bonus_damage = 3
 socket_bonus_armor = 3
+socket_resonance_pct = 8
 
 [[item]]
 id = "storage_pouch"
@@ -715,6 +719,7 @@ value = 500
 material = "spirit_jade"
 socket_bonus_damage = 5
 socket_bonus_armor = 3
+socket_resonance_pct = 15
 
 [[item]]
 id = "heavy_iron_halberd"
@@ -2154,6 +2159,7 @@ value = 900
 material = "spirit_jade"
 furnace_bonus = 35
 socket_bonus_damage = 6
+socket_resonance_pct = 14
 tags = ["apex", "phoenix", "fire"]
 
 [[item]]
@@ -2170,6 +2176,1466 @@ value = 1400
 material = "spirit_jade"
 socket_bonus_damage = 8
 socket_bonus_armor = 5
+socket_resonance_pct = 20
 tags = ["apex", "dragon", "immortal"]
 
 
+
+# ==============================================================================
+# V5.30 GEAR OVERHAUL: 6-GRADE WEAPONS, ARMOR, BRACERS, GREAVES, BOOTS, WAIST, RINGS & UNIQUES
+# ==============================================================================
+
+# --- Weapons: Jian ---
+
+[[item]]
+id = "ironwood_jian"
+name = "ironwood practice jian"
+sprite = "ironwood_jian"
+description = "A straight blade carved from dense mountain ironwood, balanced for steady swordplay drills."
+category = "weapon"
+weapon_family = "jian"
+glyph = "/"
+palette_index = 14
+weight = 1.0
+value = 12
+material = "wood"
+equip = "hand"
+damage = [2, 5]
+durability = 55
+
+[[item]]
+id = "azure_cloud_jian"
+name = "Azure Cloud jian"
+sprite = "azure_cloud_jian"
+description = "Standard spirit-sword of Azure Cloud Peak disciples. Channels clean wind-metal sword qi."
+category = "weapon"
+grade = "spirit"
+weapon_family = "jian"
+set_id = "azure_cloud_set"
+glyph = "/"
+palette_index = 30
+weight = 1.3
+value = 180
+material = "iron"
+equip = "hand"
+damage = [4, 9]
+qi_on_hit = 3
+accuracy_bonus = 4
+durability = 130
+
+[[item]]
+id = "frost_jade_jian"
+name = "Frost-Jade jian"
+sprite = "frost_jade_jian"
+description = "A translucent glacial-jade blade that chills meridians with every clean thrust."
+category = "weapon"
+grade = "earth"
+weapon_family = "jian"
+glyph = "/"
+palette_index = 22
+weight = 1.4
+value = 480
+material = "spirit_jade"
+equip = "hand"
+damage = [7, 13]
+qi_pct = 8
+passive_id = "frost_chill"
+durability = 160
+
+[[item]]
+id = "starfall_heaven_jian"
+name = "Starfall Heaven jian"
+sprite = "starfall_heaven_jian"
+description = "Forged from fallen meteoric steel, its silver edge cleaves through dense defensive qi."
+category = "weapon"
+grade = "heaven"
+weapon_family = "jian"
+glyph = "/"
+palette_index = 31
+weight = 1.5
+value = 1100
+material = "iron"
+equip = "hand"
+damage = [10, 18]
+crit_chance = 8
+armor_rend_pct = 12
+durability = 210
+tags = ["weiya_pierce"]
+
+[[item]]
+id = "nine_heavens_immortal_jian"
+name = "Nine-Heavens Immortal jian"
+sprite = "nine_heavens_immortal_jian"
+description = "A radiant flying sword quenched in tribulation clouds across nine high heavens."
+category = "weapon"
+grade = "immortal"
+weapon_family = "jian"
+glyph = "/"
+palette_index = 30
+weight = 1.4
+value = 2600
+material = "spirit_jade"
+equip = "hand"
+damage = [14, 24]
+crit_chance = 10
+qi_on_hit = 8
+passive_id = "sword_arc"
+resonance_bonus = 6
+durability = 280
+tags = ["weiya_pierce"]
+
+[[item]]
+id = "haotian_celestial_jian"
+name = "Haotian Celestial Sovereign Jian"
+sprite = "haotian_celestial_jian"
+description = "The imperial sky-blade borne by Jade Sovereign Haotian. Lightning kneels along its golden spine."
+category = "weapon"
+grade = "divine"
+weapon_family = "jian"
+set_id = "celestial_court_set"
+unique_relic = true
+glyph = "/"
+palette_index = 29
+weight = 1.6
+value = 6800
+material = "spirit_jade"
+equip = "hand"
+damage = [20, 34]
+crit_chance = 14
+armor_rend_pct = 18
+qi_on_hit = 12
+tribulation_ward = 15
+passive_id = "chain_lightning"
+resonance_bonus = 18
+durability = 400
+tags = ["weiya_pierce", "celestial_relic"]
+
+# --- Weapons: Dao ---
+
+[[item]]
+id = "black_wind_blood_dao"
+name = "Black Wind Blood Dao"
+sprite = "black_wind_blood_dao"
+description = "A broad crescent saber soaked in bandit carnage; drinks warmth from fresh gashes."
+category = "weapon"
+grade = "spirit"
+weapon_family = "dao"
+set_id = "black_wind_set"
+glyph = "\\"
+palette_index = 26
+weight = 2.8
+value = 190
+material = "iron"
+equip = "hand"
+damage = [5, 10]
+lifesteal_pct = 6
+passive_id = "bleed_edge"
+durability = 120
+
+[[item]]
+id = "crimson_tiger_dao"
+name = "Crimson Tiger Cleaver"
+sprite = "crimson_tiger_dao"
+description = "A roaring tiger-spine saber forged for brutal cavalry and stronghold raids."
+category = "weapon"
+grade = "earth"
+weapon_family = "dao"
+glyph = "\\"
+palette_index = 27
+weight = 3.2
+value = 500
+material = "iron"
+equip = "hand"
+damage = [8, 15]
+crit_chance = 6
+armor_rend_pct = 10
+durability = 165
+
+[[item]]
+id = "asura_cleaver_dao"
+name = "Asura Blood-Sea Dao"
+sprite = "asura_cleaver_dao"
+description = "A jagged crimson war-saber vibrating with demonic slaughter intent."
+category = "weapon"
+grade = "heaven"
+weapon_family = "dao"
+glyph = "\\"
+palette_index = 25
+weight = 3.4
+value = 1150
+material = "iron"
+equip = "hand"
+damage = [12, 21]
+lifesteal_pct = 10
+crit_chance = 8
+passive_id = "bleed_edge"
+durability = 220
+tags = ["weiya_pierce"]
+
+[[item]]
+id = "nether_shatter_dao"
+name = "Nether-Shattering Dao"
+sprite = "nether_shatter_dao"
+description = "Tempered in Yellow Springs iron mist, this saber cleaves both armor and spirit veins."
+category = "weapon"
+grade = "immortal"
+weapon_family = "dao"
+glyph = "\\"
+palette_index = 28
+weight = 3.0
+value = 2700
+material = "iron"
+equip = "hand"
+damage = [16, 28]
+armor_rend_pct = 20
+lifesteal_pct = 10
+passive_id = "soul_reap"
+resonance_bonus = 6
+durability = 290
+tags = ["weiya_pierce"]
+
+[[item]]
+id = "demon_sovereign_dao"
+name = "Fallen Star Demon-Sovereign Dao"
+sprite = "demon_sovereign_dao"
+description = "Wielded by the Fallen Star Monarch, this colossal dark blade drinks starfire and blood alike."
+category = "weapon"
+grade = "divine"
+weapon_family = "dao"
+unique_relic = true
+glyph = "\\"
+palette_index = 26
+weight = 3.6
+value = 6600
+material = "iron"
+equip = "hand"
+damage = [24, 38]
+crit_chance = 16
+lifesteal_pct = 14
+armor_rend_pct = 20
+passive_id = "soul_reap"
+resonance_bonus = 18
+durability = 420
+tags = ["weiya_pierce", "demonic"]
+
+# --- Weapons: Spears & Halberds ---
+
+[[item]]
+id = "constable_iron_spear"
+name = "constable iron spear"
+sprite = "constable_iron_spear"
+description = "Standard militia pike with a riveted iron socket and red horsehair tassel."
+category = "weapon"
+weapon_family = "spear"
+glyph = "/"
+palette_index = 14
+weight = 2.6
+value = 24
+material = "iron"
+equip = "hand"
+damage = [3, 6]
+accuracy_bonus = 3
+durability = 75
+
+[[item]]
+id = "imperial_dragon_spear"
+name = "Imperial Dragon-Pike"
+sprite = "imperial_dragon_spear"
+description = "Six-Doors armored lance inscribed with royal dragon seals that pierce iron cuirasses."
+category = "weapon"
+grade = "earth"
+weapon_family = "spear"
+set_id = "imperial_set"
+glyph = "/"
+palette_index = 29
+weight = 3.0
+value = 520
+material = "iron"
+equip = "hand"
+damage = [8, 14]
+armor_rend_pct = 14
+accuracy_bonus = 6
+durability = 180
+
+[[item]]
+id = "tianbing_star_halberd"
+name = "Tianbing Star-Piercer Halberd"
+sprite = "tianbing_star_halberd"
+description = "A heavy two-handed celestial crescent halberd issued to Heavenly Court captains."
+category = "weapon"
+grade = "heaven"
+weapon_family = "halberd"
+set_id = "celestial_court_set"
+glyph = "/"
+palette_index = 29
+weight = 3.8
+value = 1200
+material = "iron"
+equip = "hand"
+hands_required = 2
+damage = [14, 24]
+armor_rend_pct = 16
+tribulation_ward = 8
+durability = 230
+tags = ["weiya_pierce"]
+
+[[item]]
+id = "marshal_heaven_halberd"
+name = "Heavenly Marshal Sovereign Halberd"
+sprite = "marshal_heaven_halberd"
+description = "Command halberd of the Celestial Gate Warden, crackling with golden execution lightning."
+category = "weapon"
+grade = "immortal"
+weapon_family = "halberd"
+set_id = "celestial_court_set"
+unique_relic = true
+glyph = "/"
+palette_index = 29
+weight = 3.8
+value = 3100
+material = "iron"
+equip = "hand"
+hands_required = 2
+damage = [19, 32]
+crit_chance = 12
+armor_rend_pct = 22
+passive_id = "chain_lightning"
+resonance_bonus = 10
+durability = 310
+tags = ["weiya_pierce", "celestial_relic"]
+
+# --- Weapons: Fist Wraps & Gauntlets ---
+
+[[item]]
+id = "hemp_fist_wraps"
+name = "hemp fist wraps"
+sprite = "hemp_fist_wraps"
+description = "Tough braided hemp bindings dipped in brine to protect knuckles during iron-fist drills."
+category = "weapon"
+weapon_family = "fist"
+glyph = "%"
+palette_index = 14
+weight = 0.5
+value = 10
+material = "cloth"
+equip = "hand"
+damage = [2, 4]
+speed_bonus = 3
+durability = 50
+
+[[item]]
+id = "vajra_copper_gauntlets"
+name = "Vajra Copper Gauntlets"
+sprite = "vajra_copper_gauntlets"
+description = "Heavy monk knuckles cast with golden diamond sutra bands."
+category = "weapon"
+grade = "spirit"
+weapon_family = "fist"
+set_id = "vajra_monk_set"
+glyph = "%"
+palette_index = 28
+weight = 2.0
+value = 175
+material = "iron"
+equip = "hand"
+damage = [4, 8]
+armor = 2
+hp_pct = 6
+durability = 150
+
+[[item]]
+id = "iron_palm_bracer_claws"
+name = "Iron-Palm Talon Gauntlets"
+sprite = "iron_palm_bracer_claws"
+description = "Tempered spirit-iron claws designed to crush stone plates and ribcages."
+category = "weapon"
+grade = "earth"
+weapon_family = "fist"
+glyph = "%"
+palette_index = 27
+weight = 2.2
+value = 460
+material = "iron"
+equip = "hand"
+damage = [7, 13]
+armor = 3
+armor_rend_pct = 12
+durability = 175
+
+[[item]]
+id = "void_behemoth_gauntlets"
+name = "Star-Iron Void Behemoth Gauntlets"
+sprite = "void_behemoth_gauntlets"
+description = "Colossal fists forged from fallen void-beast shell. Every impact resonates like collapsing stars."
+category = "weapon"
+grade = "immortal"
+weapon_family = "fist"
+unique_relic = true
+glyph = "%"
+palette_index = 31
+weight = 3.2
+value = 3200
+material = "iron"
+equip = "hand"
+damage = [18, 30]
+armor = 6
+hp_pct = 18
+armor_rend_pct = 24
+passive_id = "dragon_roar"
+resonance_bonus = 12
+durability = 320
+tags = ["weiya_pierce", "apex"]
+
+# --- Weapons: Staves ---
+
+[[item]]
+id = "bamboo_beating_staff"
+name = "bamboo beating staff"
+sprite = "bamboo_beating_staff"
+description = "A flexible green bamboo cane favored by wandering disciples of the Beggars' Sect."
+category = "weapon"
+weapon_family = "staff"
+set_id = "beggar_set"
+glyph = "|"
+palette_index = 19
+weight = 1.2
+value = 18
+material = "bamboo"
+equip = "hand"
+damage = [2, 6]
+speed_bonus = 4
+durability = 70
+
+[[item]]
+id = "arhat_zen_staff"
+name = "Arhat Zen Staff"
+sprite = "arhat_zen_staff"
+description = "Six-ringed bronze monastic staff that hums softly to settle turbulent heart demons."
+category = "weapon"
+grade = "spirit"
+weapon_family = "staff"
+set_id = "vajra_monk_set"
+glyph = "|"
+palette_index = 29
+weight = 2.4
+value = 210
+material = "iron"
+equip = "hand"
+damage = [4, 9]
+armor = 2
+tribulation_ward = 6
+durability = 145
+
+[[item]]
+id = "green_jade_dog_staff"
+name = "Green Jade Dog-Beating Staff"
+sprite = "green_jade_dog_staff"
+description = "The storied jade-green staff of the Gaibang elders, light as reed yet fierce as thunder."
+category = "weapon"
+grade = "earth"
+weapon_family = "staff"
+set_id = "beggar_set"
+unique_relic = true
+glyph = "|"
+palette_index = 21
+weight = 1.3
+value = 680
+material = "spirit_jade"
+equip = "hand"
+damage = [8, 15]
+speed_bonus = 10
+accuracy_bonus = 8
+crit_chance = 8
+resonance_bonus = 8
+durability = 200
+
+[[item]]
+id = "yama_soul_judge_staff"
+name = "Yama Soul-Judgment Staff"
+sprite = "yama_soul_judge_staff"
+description = "Iron-ebony scepter of the Ten-Hall Yama Judge. Sentences trespassers to immediate soul siphon."
+category = "weapon"
+grade = "immortal"
+weapon_family = "staff"
+set_id = "diyu_yama_set"
+unique_relic = true
+glyph = "|"
+palette_index = 26
+weight = 2.5
+value = 3300
+material = "iron"
+equip = "hand"
+damage = [15, 27]
+qi_pct = 18
+lifesteal_pct = 12
+qi_on_hit = 10
+passive_id = "soul_reap"
+resonance_bonus = 12
+durability = 310
+tags = ["weiya_pierce", "diyu"]
+
+# --- Weapons: Fans & Needles ---
+
+[[item]]
+id = "iron_rib_scholar_fan"
+name = "iron-rib scholar fan"
+sprite = "iron_rib_scholar_fan"
+description = "A folding fan reinforced with spring-steel ribs for graceful deflections and hidden strikes."
+category = "weapon"
+grade = "spirit"
+weapon_family = "fan"
+glyph = ")"
+palette_index = 30
+weight = 0.7
+value = 165
+material = "iron"
+equip = "hand"
+damage = [3, 8]
+speed_bonus = 6
+accuracy_bonus = 6
+qi_pct = 6
+durability = 115
+
+[[item]]
+id = "phoenix_plume_fan"
+name = "Vermilion Phoenix Plume Fan"
+sprite = "phoenix_plume_fan"
+description = "Woven from nine molted astral plumes, every sweep sends golden nirvana fire roaring across foes."
+category = "weapon"
+grade = "heaven"
+weapon_family = "fan"
+unique_relic = true
+glyph = ")"
+palette_index = 27
+weight = 0.8
+value = 1550
+material = "cloth"
+equip = "hand"
+damage = [10, 18]
+speed_bonus = 12
+crit_chance = 10
+lifesteal_pct = 8
+passive_id = "phoenix_ember"
+resonance_bonus = 10
+durability = 220
+tags = ["weiya_pierce", "phoenix"]
+
+[[item]]
+id = "starlight_flying_needles"
+name = "Starlight Sleeve Needles"
+sprite = "starlight_flying_needles"
+description = "A quivered sleeve-rack of fine star-iron needles built for silent acupoint piercing."
+category = "weapon"
+grade = "earth"
+weapon_family = "needle"
+glyph = "-"
+palette_index = 31
+weight = 0.4
+value = 410
+material = "iron"
+equip = "hand"
+damage = [6, 11]
+thrown_damage = [8, 14]
+throw_range = 9
+accuracy_bonus = 10
+crit_chance = 10
+durability = 140
+
+[[item]]
+id = "immortal_sword_pin_needles"
+name = "Immortal Sword-Pin Needles"
+sprite = "immortal_sword_pin_needles"
+description = "Miniature flying-sword needles forged in celestial flame, whistling invisibly across the field."
+category = "weapon"
+grade = "immortal"
+weapon_family = "needle"
+glyph = "-"
+palette_index = 30
+weight = 0.3
+value = 2400
+material = "spirit_jade"
+equip = "hand"
+damage = [12, 20]
+thrown_damage = [16, 26]
+throw_range = 10
+crit_chance = 15
+armor_rend_pct = 15
+passive_id = "sword_arc"
+durability = 240
+tags = ["weiya_pierce"]
+
+# --- Armor: Head ---
+
+[[item]]
+id = "azure_cloud_coronet"
+name = "Azure Cloud Coronet"
+sprite = "azure_cloud_coronet"
+description = "A slender jade-and-silver topknot crown worn by sword elders of Azure Cloud Peak."
+category = "armor"
+grade = "spirit"
+set_id = "azure_cloud_set"
+glyph = "^"
+palette_index = 30
+weight = 0.6
+value = 160
+material = "spirit_jade"
+equip = "head"
+armor = 3
+qi_pct = 8
+durability = 110
+
+[[item]]
+id = "vajra_monk_crown"
+name = "Vajra Lotus Crown"
+sprite = "vajra_monk_crown"
+description = "Five-petal gilded monastic circlet engraved with protective diamond mantras."
+category = "armor"
+grade = "spirit"
+set_id = "vajra_monk_set"
+glyph = "^"
+palette_index = 29
+weight = 0.9
+value = 170
+material = "iron"
+equip = "head"
+armor = 4
+hp_pct = 8
+tribulation_ward = 6
+durability = 135
+
+[[item]]
+id = "imperial_black_iron_helm"
+name = "Imperial Black-Iron Helm"
+sprite = "imperial_black_iron_helm"
+description = "Plumed steel helmet worn by senior Six-Doors constables and capital captains."
+category = "armor"
+grade = "earth"
+set_id = "imperial_set"
+glyph = "^"
+palette_index = 14
+weight = 2.0
+value = 440
+material = "iron"
+equip = "head"
+armor = 6
+hp_pct = 8
+durability = 170
+
+[[item]]
+id = "primordial_dragon_crown"
+name = "Primordial Dragon-Horn Crown"
+sprite = "primordial_dragon_crown"
+description = "A majestic jade-and-gold helm shaped after soaring horned dragons."
+category = "armor"
+grade = "heaven"
+set_id = "dragon_set"
+glyph = "^"
+palette_index = 21
+weight = 1.6
+value = 1100
+material = "spirit_jade"
+equip = "head"
+armor = 10
+hp_pct = 14
+tribulation_ward = 10
+durability = 220
+
+[[item]]
+id = "yama_nether_crown"
+name = "Yama Nether-Court Crown"
+sprite = "yama_nether_crown"
+description = "Beaded dark-jade judge's crown veiled in solemn underworld yin-qi."
+category = "armor"
+grade = "immortal"
+set_id = "diyu_yama_set"
+glyph = "^"
+palette_index = 25
+weight = 1.2
+value = 2400
+material = "spirit_jade"
+equip = "head"
+armor = 14
+qi_pct = 18
+lifesteal_pct = 6
+durability = 260
+
+[[item]]
+id = "celestial_jade_diadem"
+name = "Celestial Jade Diadem"
+sprite = "celestial_jade_diadem"
+description = "Radiant sovereign headdress woven from cloud-jade and sun-gold thread."
+category = "armor"
+grade = "divine"
+set_id = "celestial_court_set"
+glyph = "^"
+palette_index = 29
+weight = 1.0
+value = 4900
+material = "spirit_jade"
+equip = "head"
+armor = 20
+hp_pct = 16
+qi_pct = 18
+tribulation_ward = 14
+durability = 360
+
+# --- Armor: Body ---
+
+[[item]]
+id = "azure_cloud_dao_robe"
+name = "Azure Cloud Dao Robe"
+sprite = "azure_cloud_dao_robe"
+description = "Flowing celadon silk vestments inscribed with wind-warding sword runes."
+category = "armor"
+grade = "spirit"
+set_id = "azure_cloud_set"
+glyph = "["
+palette_index = 30
+weight = 2.6
+value = 220
+material = "cloth"
+equip = "body"
+armor = 6
+qi_pct = 10
+speed_bonus = 4
+durability = 135
+
+[[item]]
+id = "monastic_kasaya_robe"
+name = "Saffron Vajra Kasaya"
+sprite = "monastic_kasaya_robe"
+description = "Blessed crimson-and-saffron monk mantle lined with protective golden stitching."
+category = "armor"
+grade = "spirit"
+set_id = "vajra_monk_set"
+glyph = "["
+palette_index = 28
+weight = 3.2
+value = 230
+material = "cloth"
+equip = "body"
+armor = 7
+hp_pct = 12
+tribulation_ward = 6
+durability = 155
+
+[[item]]
+id = "black_wind_scale_coat"
+name = "Black Wind Scale Coat"
+sprite = "black_wind_scale_coat"
+description = "Dark boiled leather reinforced with beast scales and blood-iron studs."
+category = "armor"
+grade = "spirit"
+set_id = "black_wind_set"
+glyph = "["
+palette_index = 25
+weight = 3.8
+value = 225
+material = "iron"
+equip = "body"
+armor = 7
+lifesteal_pct = 4
+crit_chance = 4
+durability = 150
+
+[[item]]
+id = "patched_beggar_coat"
+name = "patched beggar coat"
+sprite = "patched_beggar_coat"
+description = "A hundred-patch cloak hiding hidden iron liners and swift wind charms."
+category = "armor"
+set_id = "beggar_set"
+glyph = "["
+palette_index = 14
+weight = 2.2
+value = 25
+material = "cloth"
+equip = "body"
+armor = 3
+speed_bonus = 4
+durability = 80
+
+[[item]]
+id = "imperial_brigandine"
+name = "Imperial Six-Doors Brigandine"
+sprite = "imperial_brigandine"
+description = "Lacquered dark-steel lamellar plate issued to royal enforcers and generals."
+category = "armor"
+grade = "earth"
+set_id = "imperial_set"
+glyph = "["
+palette_index = 15
+weight = 5.0
+value = 580
+material = "iron"
+equip = "body"
+armor = 12
+hp_pct = 12
+durability = 200
+
+[[item]]
+id = "dragon_scale_war_robe"
+name = "Dragon-Scale War Robe"
+sprite = "dragon_scale_war_robe"
+description = "Layered sea-jade dragon scales sewn onto flexible celestial silk."
+category = "armor"
+grade = "heaven"
+set_id = "dragon_set"
+glyph = "["
+palette_index = 20
+weight = 4.2
+value = 1450
+material = "iron"
+equip = "body"
+armor = 18
+hp_pct = 20
+tribulation_ward = 12
+durability = 260
+
+[[item]]
+id = "nether_soul_shroud"
+name = "Nether Soul-Weave Shroud"
+sprite = "nether_soul_shroud"
+description = "Spun from underworld mist and yin-silk, turning aside mortal blades and soul curses alike."
+category = "armor"
+grade = "immortal"
+set_id = "diyu_yama_set"
+glyph = "["
+palette_index = 26
+weight = 2.8
+value = 2900
+material = "cloth"
+equip = "body"
+armor = 24
+qi_pct = 20
+lifesteal_pct = 8
+durability = 310
+
+[[item]]
+id = "empyrean_cloud_armor"
+name = "Empyrean Cloud-Dragon Armor"
+sprite = "empyrean_cloud_armor"
+description = "Gilded divine battle-raiment reflecting heavenly starlight across its pauldrons."
+category = "armor"
+grade = "divine"
+set_id = "celestial_court_set"
+glyph = "["
+palette_index = 29
+weight = 3.6
+value = 6200
+material = "iron"
+equip = "body"
+armor = 34
+hp_pct = 22
+qi_pct = 18
+tribulation_ward = 18
+durability = 420
+
+# --- Armor: Arm Bracers (`equip = "arm"`) ---
+
+[[item]]
+id = "leather_bracers"
+name = "leather bracers"
+sprite = "leather_bracers"
+description = "Stitched hide forearm guards offering modest deflection in brawls."
+category = "armor"
+glyph = "["
+palette_index = 14
+weight = 0.8
+value = 14
+material = "cloth"
+equip = "arm"
+armor = 1
+durability = 60
+
+[[item]]
+id = "azure_sword_bracers"
+name = "Azure Sword-Guard Bracers"
+sprite = "azure_sword_bracers"
+description = "Slim silver-edged vambraces tuned to stabilize sword-hand qi flow."
+category = "armor"
+grade = "spirit"
+set_id = "azure_cloud_set"
+glyph = "["
+palette_index = 30
+weight = 1.0
+value = 145
+material = "iron"
+equip = "arm"
+armor = 2
+accuracy_bonus = 4
+qi_on_hit = 2
+durability = 115
+
+[[item]]
+id = "black_wind_spike_vambraces"
+name = "Black Wind Spike Vambraces"
+sprite = "black_wind_spike_vambraces"
+description = "Barbed dark-iron wristguards favored by ruthless ambushers."
+category = "armor"
+grade = "spirit"
+set_id = "black_wind_set"
+glyph = "["
+palette_index = 25
+weight = 1.3
+value = 155
+material = "iron"
+equip = "arm"
+armor = 3
+crit_chance = 4
+durability = 125
+
+[[item]]
+id = "imperial_iron_vambraces"
+name = "Imperial Iron Vambraces"
+sprite = "imperial_iron_vambraces"
+description = "Heavy steel armguards etched with law-enforcer sigils."
+category = "armor"
+grade = "earth"
+set_id = "imperial_set"
+glyph = "["
+palette_index = 15
+weight = 1.8
+value = 390
+material = "iron"
+equip = "arm"
+armor = 5
+armor_rend_pct = 6
+durability = 165
+
+[[item]]
+id = "dragon_claw_armguards"
+name = "Dragon-Claw Armguards"
+sprite = "dragon_claw_armguards"
+description = "Scale-wrapped forearm plates built to parry soaring heavenly blades."
+category = "armor"
+grade = "heaven"
+set_id = "dragon_set"
+glyph = "["
+palette_index = 20
+weight = 1.7
+value = 920
+material = "iron"
+equip = "arm"
+armor = 8
+hp_pct = 8
+durability = 220
+
+[[item]]
+id = "celestial_gold_vambraces"
+name = "Celestial Gold Vambraces"
+sprite = "celestial_gold_vambraces"
+description = "Radiant golden armguards issued to Tianbing marshals of the Heavenly Court."
+category = "armor"
+grade = "immortal"
+set_id = "celestial_court_set"
+glyph = "["
+palette_index = 29
+weight = 1.5
+value = 2100
+material = "iron"
+equip = "arm"
+armor = 12
+crit_chance = 6
+accuracy_bonus = 6
+durability = 280
+
+# --- Armor: Leggings / Greaves (`equip = "legs"`) ---
+
+[[item]]
+id = "cloth_travel_leggings"
+name = "cloth travel leggings"
+sprite = "cloth_travel_leggings"
+description = "Layered linen legwraps tied tightly for long mountain marches."
+category = "armor"
+glyph = "["
+palette_index = 13
+weight = 1.0
+value = 12
+material = "cloth"
+equip = "legs"
+armor = 1
+durability = 60
+
+[[item]]
+id = "beggar_straw_shinwraps"
+name = "beggar straw shinwraps"
+sprite = "beggar_straw_shinwraps"
+description = "Rough-bound shinwraps padded with springy bamboo splints for nimble footing."
+category = "armor"
+set_id = "beggar_set"
+glyph = "["
+palette_index = 19
+weight = 0.8
+value = 20
+material = "bamboo"
+equip = "legs"
+armor = 2
+speed_bonus = 4
+durability = 75
+
+[[item]]
+id = "vajra_bronze_greaves"
+name = "Vajra Bronze Greaves"
+sprite = "vajra_bronze_greaves"
+description = "Chanted bronze shin-plates grounding a monk's stance like an immovable bell."
+category = "armor"
+grade = "spirit"
+set_id = "vajra_monk_set"
+glyph = "["
+palette_index = 28
+weight = 2.4
+value = 185
+material = "iron"
+equip = "legs"
+armor = 5
+hp_pct = 8
+durability = 155
+
+[[item]]
+id = "imperial_steel_greaves"
+name = "Imperial Steel Greaves"
+sprite = "imperial_steel_greaves"
+description = "Articulated iron leg-armor worn by palace guards and imperial bailiffs."
+category = "armor"
+grade = "earth"
+set_id = "imperial_set"
+glyph = "["
+palette_index = 15
+weight = 3.0
+value = 460
+material = "iron"
+equip = "legs"
+armor = 8
+hp_pct = 8
+durability = 185
+
+[[item]]
+id = "qilin_scale_greaves"
+name = "Abyssal Qilin Scale Greaves"
+sprite = "qilin_scale_greaves"
+description = "Forged from the thunder-tempered leg-scales of an Abyssal Nether Qilin."
+category = "armor"
+grade = "immortal"
+set_id = "dragon_set"
+unique_relic = true
+glyph = "["
+palette_index = 21
+weight = 2.6
+value = 2750
+material = "iron"
+equip = "legs"
+armor = 16
+hp_pct = 16
+speed_bonus = 10
+tribulation_ward = 10
+resonance_bonus = 8
+durability = 310
+
+# --- Armor: Boots (`equip = "feet"`) ---
+
+[[item]]
+id = "straw_sandals"
+name = "straw sandals"
+sprite = "straw_sandals"
+description = "Simple woven sandals worn by every wandering youth walking the dirt post-roads."
+category = "armor"
+glyph = "["
+palette_index = 14
+weight = 0.5
+value = 6
+material = "bamboo"
+equip = "feet"
+armor = 1
+speed_bonus = 2
+durability = 45
+
+[[item]]
+id = "cloud_step_boots"
+name = "Cloud-Step Silk Boots"
+sprite = "cloud_step_boots"
+description = "Lightweight Azure Cloud boots stitched with wind-lightening threads."
+category = "armor"
+grade = "spirit"
+set_id = "azure_cloud_set"
+glyph = "["
+palette_index = 30
+weight = 0.8
+value = 160
+material = "cloth"
+equip = "feet"
+armor = 2
+speed_bonus = 8
+durability = 115
+
+[[item]]
+id = "beggar_wind_sandals"
+name = "Drifting-Wind Hemp Sandals"
+sprite = "beggar_wind_sandals"
+description = "Swift patched sandals favored by Gaibang couriers outrunning imperial cavalry."
+category = "armor"
+grade = "spirit"
+set_id = "beggar_set"
+glyph = "["
+palette_index = 20
+weight = 0.6
+value = 165
+material = "cloth"
+equip = "feet"
+armor = 2
+speed_bonus = 10
+accuracy_bonus = 4
+durability = 120
+
+[[item]]
+id = "black_wind_raider_boots"
+name = "Black Wind Raider Boots"
+sprite = "black_wind_raider_boots"
+description = "Iron-shod mountain boots made for sudden lunges and steep cliff pursuits."
+category = "armor"
+grade = "earth"
+set_id = "black_wind_set"
+glyph = "["
+palette_index = 25
+weight = 1.4
+value = 410
+material = "iron"
+equip = "feet"
+armor = 5
+speed_bonus = 8
+crit_chance = 5
+durability = 160
+
+[[item]]
+id = "astral_roc_feather_boots"
+name = "Nine-Plume Astral Roc Boots"
+sprite = "astral_roc_feather_boots"
+description = "Plumed sky-boots woven from a Great Roc's astral pinions; strides blur into silver wind."
+category = "armor"
+grade = "heaven"
+set_id = "celestial_court_set"
+unique_relic = true
+glyph = "["
+palette_index = 31
+weight = 0.8
+value = 1350
+material = "cloth"
+equip = "feet"
+armor = 8
+speed_bonus = 18
+accuracy_bonus = 8
+resonance_bonus = 8
+durability = 230
+
+[[item]]
+id = "nine_heavens_tread_boots"
+name = "Nine-Heavens Cloud-Tread Boots"
+sprite = "nine_heavens_tread_boots"
+description = "Celestial armored boots that leave lotus sparks floating in empty air."
+category = "armor"
+grade = "immortal"
+set_id = "celestial_court_set"
+glyph = "["
+palette_index = 29
+weight = 1.1
+value = 2500
+material = "cloth"
+equip = "feet"
+armor = 12
+speed_bonus = 22
+qi_pct = 10
+tribulation_ward = 8
+durability = 290
+
+# --- Accessories: Waist Pendants & Sashes (`equip = "waist"`) ---
+
+[[item]]
+id = "hemp_rope_sash"
+name = "hemp rope sash"
+sprite = "hemp_rope_sash"
+description = "A sturdy tied belt keeping robes snug across long journeys."
+category = "trinket"
+glyph = "="
+palette_index = 14
+weight = 0.4
+value = 8
+material = "cloth"
+equip = "waist"
+armor = 1
+durability = 60
+
+[[item]]
+id = "jade_clarity_pendant"
+name = "Jade Clarity Pendant"
+sprite = "jade_clarity_pendant"
+description = "Cool carved cloud-jade hung at the waist to steady spirit sense and sword qi."
+category = "trinket"
+grade = "spirit"
+set_id = "azure_cloud_set"
+glyph = "="
+palette_index = 21
+weight = 0.3
+value = 190
+material = "spirit_jade"
+equip = "waist"
+qi_pct = 12
+qi_on_hit = 3
+
+[[item]]
+id = "vajra_prayer_sash"
+name = "Vajra Prayer-Bead Sash"
+sprite = "vajra_prayer_sash"
+description = "Sandalwood and bronze prayer sash that bolsters vitality and quiets tribulation thunder."
+category = "trinket"
+grade = "spirit"
+set_id = "vajra_monk_set"
+glyph = "="
+palette_index = 28
+weight = 0.6
+value = 200
+material = "wood"
+equip = "waist"
+hp_pct = 12
+tribulation_ward = 8
+
+[[item]]
+id = "black_wind_skull_belt"
+name = "Black Wind Bone-Tally Belt"
+sprite = "black_wind_skull_belt"
+description = "Iron-studded stronghold trophy belt radiating ferocious killing pressure."
+category = "trinket"
+grade = "earth"
+set_id = "black_wind_set"
+glyph = "="
+palette_index = 26
+weight = 0.8
+value = 460
+material = "iron"
+equip = "waist"
+lifesteal_pct = 8
+crit_chance = 6
+
+[[item]]
+id = "imperial_tiger_tally_belt"
+name = "Imperial Tiger-Tally Sash"
+sprite = "imperial_tiger_tally_belt"
+description = "Official gold-inlaid waist tally signifying royal military authority."
+category = "trinket"
+grade = "earth"
+set_id = "imperial_set"
+glyph = "="
+palette_index = 29
+weight = 0.7
+value = 490
+material = "iron"
+equip = "waist"
+armor = 4
+hp_pct = 10
+armor_rend_pct = 8
+
+[[item]]
+id = "dragon_pearl_waist_jade"
+name = "Dragon-Pearl Waist Jade"
+sprite = "dragon_pearl_waist_jade"
+description = "Carved heirloom jade housing a miniature azure dragon pearl at its heart."
+category = "trinket"
+grade = "heaven"
+set_id = "dragon_set"
+glyph = "="
+palette_index = 21
+weight = 0.4
+value = 1200
+material = "spirit_jade"
+equip = "waist"
+hp_pct = 16
+qi_pct = 14
+tribulation_ward = 10
+
+[[item]]
+id = "yama_karma_mirror_belt"
+name = "Yama Karma-Mirror Sash"
+sprite = "yama_karma_mirror_belt"
+description = "Dark bronze sash set with an underworld karma mirror reflecting mortal sin."
+category = "trinket"
+grade = "immortal"
+set_id = "diyu_yama_set"
+unique_relic = true
+glyph = "="
+palette_index = 26
+weight = 0.6
+value = 2850
+material = "spirit_jade"
+equip = "waist"
+qi_pct = 20
+lifesteal_pct = 10
+armor_rend_pct = 12
+resonance_bonus = 10
+
+[[item]]
+id = "haotian_jade_seal_sash"
+name = "Haotian Imperial Seal Sash"
+sprite = "haotian_jade_seal_sash"
+description = "Sovereign waist pendant bearing the golden decree seal of the Jade Court."
+category = "trinket"
+grade = "divine"
+set_id = "celestial_court_set"
+unique_relic = true
+glyph = "="
+palette_index = 29
+weight = 0.5
+value = 6400
+material = "spirit_jade"
+equip = "waist"
+hp_pct = 18
+qi_pct = 24
+tribulation_ward = 18
+crit_chance = 8
+resonance_bonus = 16
+tags = ["weiya_pierce", "celestial_relic"]
+
+# --- Accessories: Rings (`equip = "ring"`) ---
+
+[[item]]
+id = "copper_ward_ring"
+name = "copper ward ring"
+sprite = "copper_ward_ring"
+description = "A plain hammered copper band stamped with a traveler's luck glyph."
+category = "trinket"
+glyph = "o"
+palette_index = 28
+weight = 0.1
+value = 15
+material = "iron"
+equip = "ring"
+armor = 1
+accuracy_bonus = 2
+
+[[item]]
+id = "spirit_gathering_band"
+name = "Spirit-Gathering Band"
+sprite = "spirit_gathering_band"
+description = "Pale cyan jade ring that gently circulates dantian qi during battle."
+category = "trinket"
+grade = "spirit"
+glyph = "o"
+palette_index = 30
+weight = 0.1
+value = 175
+material = "spirit_jade"
+equip = "ring"
+qi_pct = 10
+qi_on_hit = 2
+
+[[item]]
+id = "blood_jade_signet"
+name = "Blood-Jade Signet Ring"
+sprite = "blood_jade_signet"
+description = "Crimson bandit seal ring pulsing faintly whenever blood hits the ground."
+category = "trinket"
+grade = "earth"
+set_id = "black_wind_set"
+glyph = "o"
+palette_index = 26
+weight = 0.1
+value = 420
+material = "spirit_jade"
+equip = "ring"
+crit_chance = 6
+lifesteal_pct = 6
+
+[[item]]
+id = "sword_heart_jade_ring"
+name = "Sword-Heart Jade Ring"
+sprite = "sword_heart_jade_ring"
+description = "A finely faceted green-white signet tuned for razor-clean sword resonance."
+category = "trinket"
+grade = "earth"
+set_id = "azure_cloud_set"
+glyph = "o"
+palette_index = 22
+weight = 0.1
+value = 440
+material = "spirit_jade"
+equip = "ring"
+accuracy_bonus = 6
+crit_chance = 6
+qi_on_hit = 4
+
+[[item]]
+id = "thunder_marrow_ring"
+name = "Thunder-Marrow Ring"
+sprite = "thunder_marrow_ring"
+description = "Gold-veined ring humming with bottled tribulation lightning."
+category = "trinket"
+grade = "heaven"
+glyph = "o"
+palette_index = 29
+weight = 0.1
+value = 980
+material = "spirit_jade"
+equip = "ring"
+crit_chance = 10
+tribulation_ward = 12
+passive_id = "chain_lightning"
+
+[[item]]
+id = "nether_bone_ring"
+name = "Nether Bone Ring"
+sprite = "nether_bone_ring"
+description = "Carved pale ring chilled by the River of Forgetfulness."
+category = "trinket"
+grade = "immortal"
+set_id = "diyu_yama_set"
+glyph = "o"
+palette_index = 31
+weight = 0.1
+value = 2250
+material = "spirit_jade"
+equip = "ring"
+qi_pct = 14
+lifesteal_pct = 8
+armor_rend_pct = 10
+
+[[item]]
+id = "primordial_dragon_band"
+name = "Primordial Dragon-Soul Band"
+sprite = "primordial_dragon_band"
+description = "Ring coiled like an ancient horned dragon clutching a pearl of pure law."
+category = "trinket"
+grade = "immortal"
+set_id = "dragon_set"
+unique_relic = true
+glyph = "o"
+palette_index = 21
+weight = 0.1
+value = 3400
+material = "spirit_jade"
+equip = "ring"
+hp_pct = 20
+armor_rend_pct = 14
+tribulation_ward = 12
+passive_id = "dragon_roar"
+resonance_bonus = 12
+tags = ["weiya_pierce", "apex"]
+
+[[item]]
+id = "empyrean_dao_sovereign_ring"
+name = "Empyrean Dao-Sovereign Ring"
+sprite = "empyrean_dao_sovereign_ring"
+description = "Supreme ring of the Celestial Throne, radiating starlight resonance across every Dao."
+category = "trinket"
+grade = "divine"
+set_id = "celestial_court_set"
+unique_relic = true
+glyph = "o"
+palette_index = 29
+weight = 0.1
+value = 6500
+material = "spirit_jade"
+equip = "ring"
+hp_pct = 14
+qi_pct = 20
+crit_chance = 12
+qi_on_hit = 10
+resonance_bonus = 18
+tags = ["weiya_pierce", "celestial_relic"]

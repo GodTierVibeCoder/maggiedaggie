@@ -600,3 +600,184 @@ furniture_output = "dongfu_gravity_crucible"
 station = "stonecutter_table"
 inherit_material = true
 
+
+# --- V5.30 Gear Overhaul: Progressive Forging & Tailoring Recipes ---
+
+[[recipe]]
+id = "forge_ironwood_jian"
+name = "Carve Ironwood Practice Jian"
+discipline = "carpentry"
+description = "Shape dressed timber planks into a balanced mortal sword."
+inputs = [{ item = "timber_plank", count = 2 }]
+output = "ironwood_jian"
+station = "sawhorse_bench"
+
+[[recipe]]
+id = "forge_constable_spear"
+name = "Forge Constable Iron Spear"
+discipline = "forging"
+description = "Rivet a sharpened metal ingot head onto a dressed timber shaft."
+inputs = [{ item = "metal_ingot", count = 1 }, { item = "timber_plank", count = 1 }]
+output = "constable_iron_spear"
+
+[[recipe]]
+id = "sew_leather_bracers"
+name = "Stitch Leather Bracers"
+discipline = "carpentry"
+description = "Tailor layered cloth bolts into light forearm protection."
+inputs = [{ item = "cloth_bolt", count = 1 }]
+output = "leather_bracers"
+
+[[recipe]]
+id = "sew_cloth_leggings"
+name = "Tailor Cloth Travel Leggings"
+discipline = "carpentry"
+description = "Bind cloth bolts into tough travel legwraps."
+inputs = [{ item = "cloth_bolt", count = 2 }]
+output = "cloth_travel_leggings"
+
+[[recipe]]
+id = "weave_straw_sandals"
+name = "Weave Straw Sandals"
+discipline = "carpentry"
+description = "Braid tough stalks into swift post-road sandals."
+inputs = [{ item = "cloth_bolt", count = 1 }]
+output = "straw_sandals"
+
+[[recipe]]
+id = "forge_copper_ward_ring"
+name = "Hammer Copper Ward Ring"
+discipline = "forging"
+description = "Bend refined ore into a traveler's protective signet band."
+inputs = [{ item = "spirit_iron_ore", count = 1 }]
+output = "copper_ward_ring"
+
+[[recipe]]
+id = "forge_azure_cloud_jian"
+name = "Forge Azure Cloud Jian"
+discipline = "forging"
+description = "Temper spirit iron with a beast core into a sect-grade flying sword."
+inputs = [{ item = "spirit_iron_ore", count = 3 }, { item = "spirit_stone", count = 2 }]
+output = "azure_cloud_jian"
+min_realm = "qi_condensation"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_black_wind_dao"
+name = "Forge Black Wind Blood Dao"
+discipline = "forging"
+description = "Quench a wide saber in blood ginseng and beast-core essence."
+inputs = [{ item = "spirit_iron_ore", count = 3 }, { item = "blood_ginseng", count = 2 }, { item = "beast_core", count = 1 }]
+output = "black_wind_blood_dao"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "forge_vajra_gauntlets"
+name = "Cast Vajra Copper Gauntlets"
+discipline = "forging"
+description = "Cast heavy iron knuckles around a defensive spirit stone."
+inputs = [{ item = "spirit_iron_ore", count = 3 }, { item = "spirit_stone", count = 2 }]
+output = "vajra_copper_gauntlets"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "sew_azure_cloud_robe"
+name = "Tailor Azure Cloud Dao Robe"
+discipline = "carpentry"
+description = "Weave celadon spirit cloth into wind-warding sect vestments."
+inputs = [{ item = "cloth_bolt", count = 3 }, { item = "spirit_stone", count = 2 }]
+output = "azure_cloud_dao_robe"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "sew_cloud_step_boots"
+name = "Stitch Cloud-Step Silk Boots"
+discipline = "carpentry"
+description = "Inlay wind runes along swift silk boots."
+inputs = [{ item = "cloth_bolt", count = 2 }, { item = "spirit_stone", count = 2 }]
+output = "cloud_step_boots"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "carve_jade_clarity_pendant"
+name = "Carve Jade Clarity Pendant"
+discipline = "forging"
+description = "Carve spirit stones into a waist pendant that stabilizes sword qi."
+inputs = [{ item = "spirit_stone", count = 3 }, { item = "frost_lotus", count = 1 }]
+output = "jade_clarity_pendant"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "forge_spirit_gathering_band"
+name = "Shape Spirit-Gathering Band"
+discipline = "forging"
+description = "Polish a hollow cyan spirit ring that refills qi on impact."
+inputs = [{ item = "spirit_stone", count = 2 }, { item = "spirit_iron_ore", count = 1 }]
+output = "spirit_gathering_band"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "forge_frost_jade_jian"
+name = "Forge Earth-Grade Frost-Jade Jian"
+discipline = "forging"
+description = "Bind frost lotus essence into tempered spirit iron for a chilling Earth blade."
+inputs = [{ item = "spirit_iron_ore", count = 4 }, { item = "frost_lotus", count = 2 }, { item = "mid_spirit_stone", count = 2 }]
+output = "frost_jade_jian"
+min_realm = "core_formation"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_imperial_brigandine"
+name = "Forge Imperial Six-Doors Brigandine"
+discipline = "forging"
+description = "Rivet heavy spirit-iron plates into earth-grade lamellar armor."
+inputs = [{ item = "spirit_iron_ore", count = 5 }, { item = "mid_spirit_stone", count = 2 }, { item = "beast_core", count = 1 }]
+output = "imperial_brigandine"
+min_realm = "core_formation"
+
+[[recipe]]
+id = "forge_sword_heart_ring"
+name = "Carve Sword-Heart Jade Ring"
+discipline = "forging"
+description = "Etch razor sword intent inside middle-grade spirit jade."
+inputs = [{ item = "mid_spirit_stone", count = 3 }, { item = "spirit_iron_ore", count = 1 }]
+output = "sword_heart_jade_ring"
+min_realm = "core_formation"
+
+[[recipe]]
+id = "forge_starfall_heaven_jian"
+name = "Forge Starfall Heaven Jian"
+discipline = "forging"
+description = "Condense high-grade spirit stones and star iron into a Heaven-grade flying sword."
+inputs = [{ item = "spirit_iron_ore", count = 5 }, { item = "high_spirit_stone", count = 3 }, { item = "earth_fire_essence", count = 1 }]
+output = "starfall_heaven_jian"
+min_realm = "nascent_soul"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_dragon_scale_robe"
+name = "Tailor Dragon-Scale War Robe"
+discipline = "forging"
+description = "Weave dragon-tough scales into high-grade defensive war silk."
+inputs = [{ item = "cloth_bolt", count = 4 }, { item = "high_spirit_stone", count = 3 }, { item = "beast_core", count = 2 }]
+output = "dragon_scale_war_robe"
+min_realm = "nascent_soul"
+
+[[recipe]]
+id = "forge_thunder_marrow_ring"
+name = "Forge Thunder-Marrow Ring"
+discipline = "forging"
+description = "Trap tribulation sparks within a golden-veined jade ring."
+inputs = [{ item = "high_spirit_stone", count = 3 }, { item = "earth_fire_essence", count = 1 }]
+output = "thunder_marrow_ring"
+min_realm = "nascent_soul"
+
+[[recipe]]
+id = "forge_nine_heavens_jian"
+name = "Forge Nine-Heavens Immortal Jian"
+discipline = "forging"
+description = "Quench Immortal Spirit Jade over phoenix-grade fire to forge a true Immortal blade."
+inputs = [{ item = "immortal_spirit_jade", count = 3 }, { item = "high_spirit_stone", count = 2 }, { item = "spirit_iron_ore", count = 4 }]
+output = "nine_heavens_immortal_jian"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"

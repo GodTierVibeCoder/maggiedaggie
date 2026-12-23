@@ -263,6 +263,14 @@ fn build_auction_lots(world: &mut World, rng: &mut SimRng) -> Vec<AuctionLot> {
             ("jade_storage_ring", "Azure Jade Spatial Ring", "Spatial Relic", 320u64, false, None),
             ("blood_furnace_manual", "Blood Furnace Art Manual", "Forbidden Manual", 95u64, true, None),
             ("heavy_iron_halberd", "Fine Spirit-Iron Halberd", "Spirit Polearm", 105u64, false, Some("fine")),
+            ("frost_jade_jian", "Earth-Grade Frost-Jade Jian", "Earth Weapon", 420u64, false, Some("fine")),
+            ("crimson_tiger_dao", "Crimson Tiger Saber", "Earth Weapon", 440u64, false, Some("fine")),
+            ("imperial_dragon_spear", "Imperial Dragon Spear", "Earth Polearm", 460u64, false, Some("fine")),
+            ("sword_heart_jade_ring", "Sword-Heart Jade Ring", "Earth Accessory", 380u64, false, None),
+            ("starfall_heaven_jian", "Starfall Heaven Jian", "Heaven Weapon", 920u64, false, Some("exquisite")),
+            ("dragon_scale_war_robe", "Dragon-Scale War Robe", "Heaven Armor", 980u64, false, Some("exquisite")),
+            ("thunder_marrow_ring", "Thunder-Marrow Ring", "Heaven Accessory", 860u64, false, None),
+            ("nine_heavens_immortal_jian", "Nine-Heavens Immortal Jian", "Immortal Relic", 2100u64, false, Some("masterwork")),
         ];
         let (id4, t4, cat4, base4, contra4, q4) = rare[rng.below(rare.len() as u32) as usize];
         if let Some(lot) = make_lot_from_item(

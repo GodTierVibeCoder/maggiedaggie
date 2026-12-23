@@ -302,14 +302,35 @@ pub fn gear_delta_for(world: &World, actor: Entity, item: Entity) -> Option<Gear
     let slot_idx = body.slot_for(kind)?;
     let cur_item = body.parts.get(slot_idx).and_then(|p| p.equipped);
 
-    let new_atk = items::effective_damage(world, item, Some(actor)).map_or(0, |d| (d.min + d.max) / 2);
-    let new_def = items::effective_armor(world, item, Some(actor));
+    let innate_atk = crate::cultivation::innate_attack_bonus(world, actor);
+    let nat_arm = world.get::<Combat>(actor).map_or(0, |c| c.armor);
+    let item_res_atk = |e: Entity| -> i32 {
+        let r = crate::gear::item_resonance_pct(world, e, Some(actor));
+        let eff = match kind {
+            "hand" => r,
+            "waist" | "ring" | "arm" => r / 2,
+            _ => 0,
+        };
+        (innate_atk as i64 * eff as i64 / 100) as i32
+    };
+    let item_res_def = |e: Entity| -> i32 {
+        let r = crate::gear::item_resonance_pct(world, e, Some(actor));
+        let eff = match kind {
+            "hand" => 0,
+            "waist" | "ring" | "arm" => r / 2,
+            _ => r,
+        };
+        (nat_arm as i64 * eff as i64 / 100) as i32
+    };
+
+    let new_atk = items::effective_damage(world, item, Some(actor)).map_or(0, |d| (d.min + d.max) / 2) + item_res_atk(item);
+    let new_def = items::effective_armor(world, item, Some(actor)) + item_res_def(item);
     let new_wt = def.weight;
 
     let (old_atk, old_def, old_wt) = match cur_item {
         Some(eq) => (
-            items::effective_damage(world, eq, Some(actor)).map_or(0, |d| (d.min + d.max) / 2),
-            items::effective_armor(world, eq, Some(actor)),
+            items::effective_damage(world, eq, Some(actor)).map_or(0, |d| (d.min + d.max) / 2) + item_res_atk(eq),
+            items::effective_armor(world, eq, Some(actor)) + item_res_def(eq),
             items::item_def(world, eq).map_or(0.0, |d| d.weight),
         ),
         None => (0, 0, 0.0),
@@ -360,8 +381,8 @@ fn seed_elder_storage_ring_inner(world: &mut World, npc: Entity, tier: u8, rng: 
         inv.items.push(ring_e);
     }
     let loot_pool: &[&str] = match tier {
-        3.. => &["high_spirit_stone", "blood_tempering_pill", "soul_cleansing_incense", "jade_pill_gourd", "spirit_iron_ore"],
-        2 => &["mid_spirit_stone", "qi_gathering_pill", "meridian_mending_pill", "spirit_iron_ore", "blood_ginseng"],
+        3.. => &["high_spirit_stone", "blood_tempering_pill", "soul_cleansing_incense", "jade_pill_gourd", "spirit_iron_ore", "starfall_heaven_jian", "thunder_marrow_ring", "dragon_pearl_waist_jade"],
+        2 => &["mid_spirit_stone", "qi_gathering_pill", "meridian_mending_pill", "spirit_iron_ore", "blood_ginseng", "sword_heart_jade_ring", "jade_clarity_pendant", "frost_jade_jian"],
         _ => &["spirit_stone", "qi_gathering_pill", "minor_healing_pill", "lingzhi", "raw_timber_log"],
     };
     let count = rng.range_inclusive(2, 3) as usize;

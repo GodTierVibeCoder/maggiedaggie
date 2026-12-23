@@ -98,6 +98,16 @@ fn item_stats_text(sim: &sim_core::Simulation, e: Entity, actor: Entity) -> Stri
             }
         }
     }
+    let gear_mods = sim_core::gear::item_passive_summary(world, e, Some(actor));
+    if !gear_mods.is_empty() {
+        parts.push(gear_mods);
+    }
+    if item_def(world, e).is_some_and(|d| d.unique_relic) {
+        parts.push("Unique".to_string());
+    }
+    if let Some((sname, scnt, _)) = sim_core::gear::item_set_info(world, e, actor) {
+        parts.push(format!("Set: {sname} ({scnt}/4)"));
+    }
     parts.join(" · ")
 }
 
@@ -823,6 +833,23 @@ impl Frontend {
             "pending_tribulation": if (known & KNOW_REALM_HP) != 0 { profile.pending_tribulation.clone().unwrap_or_default() } else { String::new() },
             "golden_core": if (known & KNOW_REALM_HP) != 0 { profile.golden_core.clone().unwrap_or_default() } else { String::new() },
         });
+        let gsum = sim_core::gear::equipped_gear_summary(self.game.sim.world(), target);
+        let active_sets_json: Vec<Value> = gsum
+            .active_sets
+            .iter()
+            .map(|s| json!({ "name": s.name, "count": s.count, "bonuses": s.active_summaries }))
+            .collect();
+        let body_tab_gear_summary = json!({
+            "atk_res": gsum.atk_resonance_pct,
+            "def_res": gsum.def_resonance_pct,
+            "hp_pct": gsum.hp_pct,
+            "qi_pct": gsum.qi_pct,
+            "crit": gsum.crit_chance,
+            "lifesteal": gsum.lifesteal_pct,
+            "rend": gsum.armor_rend_pct,
+            "trib_ward": gsum.tribulation_ward_pct,
+            "weiya_pierce": gsum.weiya_pierce,
+        });
         let body_tab = json!({
             "known": meridians_known,
             "qi_flow_pct": profile.qi_capacity_pct,
@@ -834,6 +861,8 @@ impl Frontend {
             "swap_slot_kind": swap_slot_kind,
             "swap_candidates": swap_candidates,
             "internal_meridians": internal_meridians,
+            "active_sets": active_sets_json,
+            "gear_summary": body_tab_gear_summary,
         });
         let paths_tab = json!({
             "known": (known & KNOW_REALM_HP) != 0,

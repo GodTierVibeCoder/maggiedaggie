@@ -328,6 +328,25 @@ func refresh() -> void:
 			for eq in equipped:
 				if eq is Dictionary:
 					_add_equipped_row(eq)
+		var asets: Array = parsed.get("active_sets", [])
+		if asets.size() > 0:
+			var scard := ui_theme.make_panel(4, false)
+			scard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var svb := VBoxContainer.new()
+			svb.add_theme_constant_override("separation", 1)
+			scard.add_child(svb)
+			for aset in asets:
+				if aset is Dictionary:
+					var sl: Label = ui_theme.make_label(9)
+					sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					var blist: Array = aset.get("bonuses", [])
+					var bstrs: Array[String] = []
+					for bt in blist:
+						bstrs.append(str(bt))
+					sl.text = "Set: %s (%d/4) · %s" % [str(aset.get("name", "")), int(aset.get("count", 0)), " | ".join(bstrs)]
+					sl.add_theme_color_override("font_color", ui_theme.role("ui_highlight"))
+					svb.add_child(sl)
+			list_vbox.add_child(scard)
 
 	var items: Array = parsed.get("items", [])
 	var ih: Label = ui_theme.make_label(10)
@@ -396,6 +415,11 @@ func _add_item_inspect_card(data: Dictionary, is_equipped: bool) -> void:
 		stats.append("[BOUND]")
 	if bool(data.get("spirit", false)):
 		stats.append("[SPIRIT]")
+	if bool(data.get("unique_relic", false)):
+		stats.append("[UNIQUE]")
+	var res_pct := int(data.get("resonance_pct", 0))
+	if res_pct > 0:
+		stats.append("Res +%d%%" % res_pct)
 	if bool(data.get("unappraised", false)):
 		stats.append("[UNAPPRAISED]")
 
@@ -425,6 +449,27 @@ func _add_item_inspect_card(data: Dictionary, is_equipped: bool) -> void:
 		el.text = " | ".join(extra_parts)
 		el.add_theme_color_override("font_color", ui_theme.role("ui_highlight"))
 		vb.add_child(el)
+
+	var gmods := str(data.get("gear_mods", ""))
+	if !gmods.is_empty():
+		var ml: Label = ui_theme.make_label(9)
+		ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ml.text = "Traits: " + gmods
+		ml.add_theme_color_override("font_color", ui_theme.role("ui_text"))
+		vb.add_child(ml)
+
+	var sname := str(data.get("set_name", ""))
+	if !sname.is_empty():
+		var scnt := int(data.get("set_count", 0))
+		var sblist: Array = data.get("set_bonuses", [])
+		var sbstrs: Array[String] = []
+		for sb in sblist:
+			sbstrs.append(str(sb))
+		var stl: Label = ui_theme.make_label(9)
+		stl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		stl.text = "Set: %s (%d/4) - %s" % [sname, scnt, " · ".join(sbstrs)]
+		stl.add_theme_color_override("font_color", ui_theme.role("ui_highlight"))
+		vb.add_child(stl)
 
 	var desc := str(data.get("description", ""))
 	if !desc.is_empty():

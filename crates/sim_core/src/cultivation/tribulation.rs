@@ -225,12 +225,16 @@ pub fn tick_tribulation(world: &mut World) {
         let rod_pct = crate::crafts::absorb_lightning_rod_at(world, vpos);
         let marrow_lv = crate::skills::skill_level(world, *victim, crate::skills::SkillId::ThunderMarrow) as i32;
         let marrow_pct = (marrow_lv * 5).min(40);
-        let red_pct = (rod_pct + marrow_pct).min(85);
+        let gear_ward_pct = crate::gear::equipped_gear_summary(world, *victim).tribulation_ward_pct;
+        let red_pct = (rod_pct + marrow_pct + gear_ward_pct).min(85);
         let mut eff_dmg = ((base_dmg * (100 - red_pct)) / 100).max(1);
         let is_trespasser = Some(*victim) != target_entity;
         let mut notes: Vec<String> = Vec::new();
         if rod_pct > 0 {
             notes.push("Lightning Rod grounded".to_string());
+        }
+        if gear_ward_pct > 0 {
+            notes.push(format!("Gear Ward -{gear_ward_pct}%"));
         }
         let source = if is_trespasser {
             eff_dmg = (eff_dmg * 145 / 100).max(1);
