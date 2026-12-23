@@ -667,6 +667,10 @@ pub struct EntitySave {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion_order: Option<crate::companions::CompanionOrder>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub combat_status: Option<CombatStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rival_expedition: Option<RivalExpeditionMember>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earned_titles: Option<crate::titles_epithets::EarnedTitles>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact_avatar: Option<crate::natal_alchemy::ArtifactSpiritAvatar>,
@@ -768,6 +772,8 @@ pub struct SaveGame {
     pub surfaces: crate::surfaces::SurfaceMap,
     #[serde(default)]
     pub tribulation: crate::cultivation::TribulationState,
+    #[serde(default)]
+    pub pending_telegraphs: crate::tactical_realms::PendingTelegraphs,
     /// Overworld sites, factions, off-screen NPCs, chronicles & legends.
     #[serde(default)]
     pub world_state: crate::world_sim::WorldState,
@@ -1007,6 +1013,7 @@ impl Simulation {
             clan: world.resource::<crate::family::ClanState>().clone(),
             surfaces: world.resource::<crate::surfaces::SurfaceMap>().clone(),
             tribulation: world.resource::<crate::cultivation::TribulationState>().clone(),
+            pending_telegraphs: world.resource::<crate::tactical_realms::PendingTelegraphs>().clone(),
             world_state: world.resource::<crate::world_sim::WorldState>().clone(),
             sect: world.resource::<crate::sect::SectState>().clone(),
             job_board: world.resource::<crate::sect::SettlementJobBoard>().clone(),
@@ -1155,6 +1162,7 @@ impl Simulation {
         world.insert_resource(save.clan.clone());
         world.insert_resource(save.surfaces.clone());
         world.insert_resource(save.tribulation.clone());
+        world.insert_resource(save.pending_telegraphs.clone());
         world.insert_resource(save.world_state.clone());
         world.insert_resource(save.sect.clone());
         world.insert_resource(save.job_board.clone());
@@ -2011,6 +2019,8 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         pursuit: world.get::<crate::poi_directory::ActivePursuit>(e).cloned(),
         fallen_wallet: world.get::<crate::continuity::FallenRemainsWallet>(e).copied(),
         companion_order: world.get::<crate::companions::CompanionOrder>(e).cloned(),
+        combat_status: world.get::<CombatStatus>(e).copied(),
+        rival_expedition: world.get::<RivalExpeditionMember>(e).cloned(),
         earned_titles: world.get::<crate::titles_epithets::EarnedTitles>(e).cloned(),
         artifact_avatar: world.get::<crate::natal_alchemy::ArtifactSpiritAvatar>(e).copied(),
         multi_footprint: world.get::<MultiTileFootprint>(e).copied(),
@@ -2090,6 +2100,8 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.pursuit);
     opt!(s.fallen_wallet);
     opt!(s.companion_order);
+    opt!(s.combat_status);
+    opt!(s.rival_expedition);
     opt!(s.earned_titles);
     opt!(s.artifact_avatar);
     opt!(s.multi_footprint);

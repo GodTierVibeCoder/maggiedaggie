@@ -134,6 +134,8 @@ mod v0_5_30_phase9b_sprites_release_and_compendium;
 mod v5_30_gear_overhaul;
 #[path = "suite/v5_30_phase10_worldgen.rs"]
 mod v5_30_phase10_worldgen;
+#[path = "suite/v5_30_phase11_combat_and_realms.rs"]
+mod v5_30_phase11_combat_and_realms;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

@@ -55,6 +55,11 @@ pub enum FurnitureAction {
     LootBaguaPillFurnace,
     InspectAscensionPool,
     OpenFengshenStele,
+    DecodeArrayNode,
+    SmashArrayNode,
+    InheritanceAcceptForbidden,
+    InheritanceCopyRubbing,
+    InheritancePlunderRelic,
 }
 
 fn mat_ramp_tag(reg: &ContentRegistry, mat_id: &str) -> Vec<String> {
@@ -1630,6 +1635,13 @@ impl Simulation {
             | FurnitureAction::InspectAscensionPool
             | FurnitureAction::OpenFengshenStele => {
                 crate::heaven_court_depth::handle_heaven_furniture(self, player, fe, &def.id, act)?
+            }
+            FurnitureAction::DecodeArrayNode
+            | FurnitureAction::SmashArrayNode
+            | FurnitureAction::InheritanceAcceptForbidden
+            | FurnitureAction::InheritanceCopyRubbing
+            | FurnitureAction::InheritancePlunderRelic => {
+                crate::tactical_realms::handle_secret_realm_furniture(self, player, fe, fpos, &def.id, act)?
             }
             FurnitureAction::InspectBulletinBoard => {
                 let board_kind = match def.id.as_str() {

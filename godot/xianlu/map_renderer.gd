@@ -133,7 +133,12 @@ func _process(delta: float) -> void:
 			sprites_layer.queue_redraw()
 		return
 	_idle_accum += delta
-	if bool(tutorial_target.get("active", false)) or bool(pending_tap_tile.get("active", false)) or bool(long_press_preview.get("active", false)) or bool(targeting_dict.get("active", false)):
+	var has_telegraph := false
+	for ov in overlays:
+		if str(ov.get("glyph", "")) == "!" and int(ov.get("palette_index", 0)) in [27, 29]:
+			has_telegraph = true
+			break
+	if has_telegraph or bool(tutorial_target.get("active", false)) or bool(pending_tap_tile.get("active", false)) or bool(long_press_preview.get("active", false)) or bool(targeting_dict.get("active", false)):
 		_pulse_accum += delta
 		if _pulse_accum >= 0.05:
 			_pulse_accum = 0.0
@@ -616,14 +621,23 @@ func _draw_overlay(canvas: CanvasItem) -> void:
 		if ox < b.position.x or ox >= b.end.x or oy < b.position.y or oy >= b.end.y:
 			continue
 		var sp_key := str(o.get("sprite", ""))
+		var oglyph := str(o.get("glyph", ""))
+		var opal := int(o.palette_index)
+		var is_telegraph := (oglyph == "!" and (opal == 27 or opal == 29))
 		var has_sp := sp_key != "" and _load_index_sprite(sp_key) != null
-		if not has_sp:
+		if is_telegraph:
 			var orect := Rect2(ox * TILE, oy * TILE, TILE, TILE)
-			var ocol: Color = theme.slot_color(int(o.palette_index))
+			var pulse := 0.5 + 0.5 * sin(float(now_ms) * 0.011)
+			var tcol := Color(0.95, 0.28, 0.26, 1.0) if opal == 27 else Color(0.98, 0.78, 0.28, 1.0)
+			canvas.draw_rect(orect.grow(-2.0), Color(tcol.r, tcol.g, tcol.b, 0.16 + 0.14 * pulse), true)
+			canvas.draw_rect(orect.grow(-2.0), Color(tcol.r, tcol.g, tcol.b, 0.78 + 0.22 * pulse), false, 2.0)
+		elif not has_sp:
+			var orect := Rect2(ox * TILE, oy * TILE, TILE, TILE)
+			var ocol: Color = theme.slot_color(opal)
 			var ofill := ocol
 			ofill.a = 0.22
 			canvas.draw_rect(orect, ofill, true)
-			canvas.draw_string(font, orect.position + Vector2(TILE * 0.14, TILE * 0.42), str(o.glyph), HORIZONTAL_ALIGNMENT_LEFT, -1, int(TILE * 0.42), ocol)
+			canvas.draw_string(font, orect.position + Vector2(TILE * 0.14, TILE * 0.42), oglyph, HORIZONTAL_ALIGNMENT_LEFT, -1, int(TILE * 0.42), ocol)
 		var btext := str(o.get("banner", ""))
 		if btext != "" and camera.zoom.x >= 0.75:
 			var tsz := font.get_string_size(btext, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)

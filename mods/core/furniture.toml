@@ -785,3 +785,41 @@ element = "metal"
 base_hp = 9999
 value_copper = 0
 sprite = "furn_sect_task_stele"
+
+# --- Phase 11: Secret Realm Array-Vault Puzzles & Ancient Inheritance Altars ---
+
+[[furniture]]
+id = "vault_array_node"
+name = "Elemental Array Seal Node"
+category = "decor"
+default_material = "bronze"
+blocks_movement = false
+feng_shui_score = 4
+element = "metal"
+base_hp = 120
+value_copper = 0
+sprite = "sealing_array_flag"
+
+[[furniture]]
+id = "vault_spirit_barrier"
+name = "Vault Spirit-Barrier Pillar"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 6
+element = "water"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_spirit_pillar"
+
+[[furniture]]
+id = "ancient_inheritance_altar"
+name = "Ancient Inheritance Altar"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 10
+element = "earth"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_altar"

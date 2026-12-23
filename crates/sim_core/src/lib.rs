@@ -81,6 +81,7 @@ pub mod storage_stacking;
 pub mod surfaces;
 pub mod swimming;
 pub mod systems;
+pub mod tactical_realms;
 pub mod tianji_scrolls;
 pub mod titles_epithets;
 pub mod tutorial;

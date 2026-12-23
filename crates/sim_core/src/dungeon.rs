@@ -275,6 +275,7 @@ impl Simulation {
             crate::furniture::populate_floor_architecture(self, layout, floor, prov, fac.as_deref());
         }
         crate::surfaces::seed_floor_surfaces(self.world_mut(), biome, layout, seed, floor);
+        crate::tactical_realms::spawn_secret_realm_setpieces(self, biome, layout, floor, seed);
         if biome.kind != crate::content::BiomeKind::Settlement
             && floor >= 2
             && layout.rooms.len() >= 4

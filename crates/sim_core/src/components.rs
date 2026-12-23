@@ -383,6 +383,22 @@ pub struct MeridianSeal {
     pub chest_pos: GridPos,
 }
 
+/// Short-lived tactical status ailments (lightning stun, sword-array root).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CombatStatus {
+    #[serde(default)]
+    pub stunned_turns: u8,
+    #[serde(default)]
+    pub rooted_turns: u8,
+}
+
+/// Marks a member of a competing rival sect expedition inside a Secret Realm floor.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RivalExpeditionMember {
+    pub sect_name: String,
+    pub is_leader: bool,
+}
+
 /// Locked prison cell bars (keeps FOV open across the threshold while blocking prisoner exit).
 #[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PrisonDoor {

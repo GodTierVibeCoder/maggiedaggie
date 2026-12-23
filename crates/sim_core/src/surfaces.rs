@@ -128,15 +128,31 @@ pub fn place_surface(world: &mut World, pos: GridPos, kind: SurfaceKind, ttl: Op
 /// React a technique's element with the tile surface at `pos`. Returns any bonus detonation damage.
 pub fn react_element_at(world: &mut World, pos: GridPos, elem: Element) -> i32 {
     let existing = world.resource::<SurfaceMap>().get(pos).map(|c| c.kind);
+    let tile = world.resource::<crate::grid::TileMap>().get(pos);
+    let wet = matches!(existing, Some(SurfaceKind::Water | SurfaceKind::BloodPuddle)) || tile.is_water();
     match elem {
         Element::Fire => match existing {
-            Some(SurfaceKind::PoisonMist) => {
+            Some(SurfaceKind::PoisonMist | SurfaceKind::AlcoholSpill) => {
+                // Chain-detonate adjacent miasma/alcohol cells and leave obscuring SteamFog.
                 world.resource_mut::<SurfaceMap>().0.remove(&pos);
                 place_surface(world, pos, SurfaceKind::Fire, Some(4));
-                4
+                let mut chained = 0i32;
+                for d in crate::grid::Direction::ALL {
+                    let np = pos.step(d);
+                    let adj = world.resource::<SurfaceMap>().get(np).map(|c| c.kind);
+                    if matches!(adj, Some(SurfaceKind::PoisonMist | SurfaceKind::AlcoholSpill)) {
+                        world.resource_mut::<SurfaceMap>().0.remove(&np);
+                        place_surface(world, np, SurfaceKind::Fire, Some(4));
+                        chained += 2;
+                    } else if adj.is_none() && world.resource::<crate::grid::TileMap>().is_walkable(np) {
+                        place_surface(world, np, SurfaceKind::SteamFog, Some(5));
+                    }
+                }
+                6 + chained.min(6)
             }
             Some(SurfaceKind::Water) => {
                 world.resource_mut::<SurfaceMap>().0.remove(&pos);
+                place_surface(world, pos, SurfaceKind::SteamFog, Some(5));
                 0
             }
             _ => {
@@ -145,10 +161,123 @@ pub fn react_element_at(world: &mut World, pos: GridPos, elem: Element) -> i32 {
             }
         },
         Element::Water => {
-            place_surface(world, pos, SurfaceKind::Water, Some(8));
-            0
+            // Frost + Stunned (or existing IceSheet) -> Brittle Shatter!
+            let target_stunned = world
+                .query_filtered::<(Entity, &GridPos, &crate::components::CombatStatus), Without<Dead>>()
+                .iter(world)
+                .any(|(_, p, st)| *p == pos && st.stunned_turns > 0);
+            if target_stunned || existing == Some(SurfaceKind::IceSheet) {
+                world.resource_mut::<SurfaceMap>().0.remove(&pos);
+                crate::systems::push_log(world, "Brittle Shatter! Frost cracks through frozen qi (+8 damage)!");
+                8
+            } else if wet {
+                place_surface(world, pos, SurfaceKind::IceSheet, Some(6));
+                2
+            } else {
+                place_surface(world, pos, SurfaceKind::Water, Some(8));
+                0
+            }
         }
-        _ => 0,
+        Element::Metal => {
+            if wet {
+                // Lightning/Metal arc across connected wet tiles -> shock + stun!
+                let mut visited = std::collections::BTreeSet::from([pos]);
+                let mut q = std::collections::VecDeque::from([pos]);
+                while let Some(cur) = q.pop_front() {
+                    if visited.len() >= 8 {
+                        break;
+                    }
+                    for d in crate::grid::Direction::ALL {
+                        let np = cur.step(d);
+                        if visited.contains(&np) {
+                            continue;
+                        }
+                        let nw = world
+                            .resource::<SurfaceMap>()
+                            .get(np)
+                            .is_some_and(|c| matches!(c.kind, SurfaceKind::Water | SurfaceKind::BloodPuddle))
+                            || world.resource::<crate::grid::TileMap>().get(np).is_water();
+                        if nw {
+                            visited.insert(np);
+                            q.push_back(np);
+                        }
+                    }
+                }
+                let victims: Vec<Entity> = world
+                    .query_filtered::<(Entity, &GridPos), (With<Health>, Without<Dead>)>()
+                    .iter(world)
+                    .filter(|(e, p)| world.get::<crate::components::DirectPlayerControl>(*e).is_none() && visited.contains(p))
+                    .map(|(e, _)| e)
+                    .collect();
+                for v in victims {
+                    apply_stun(world, v, 1);
+                }
+                crate::systems::push_log(world, format!("Lightning arcs across {} wet cell(s) (+6 shock, stun)!", visited.len()));
+                6
+            } else {
+                // Sword-array pin roots any living creature standing at `pos`.
+                let victim = world
+                    .query_filtered::<(Entity, &GridPos), (With<Health>, Without<Dead>)>()
+                    .iter(world)
+                    .find(|(_, p)| **p == pos)
+                    .map(|(e, _)| e);
+                if let Some(v) = victim {
+                    apply_root(world, v, 2);
+                    let (vname, _) = label(world, v);
+                    crate::systems::push_log(world, format!("Sword-array pins root {} in place (2t)!", capitalize(&vname)));
+                    3
+                } else {
+                    0
+                }
+            }
+        }
+        Element::Wood => {
+            // Gale/Wind fans nearby Fire or AlcoholSpill outward into a 2-tile firestorm wall.
+            let near_fire = matches!(existing, Some(SurfaceKind::Fire | SurfaceKind::AlcoholSpill))
+                || crate::grid::Direction::ALL.iter().any(|d| {
+                    matches!(
+                        world.resource::<SurfaceMap>().get(pos.step(*d)).map(|c| c.kind),
+                        Some(SurfaceKind::Fire | SurfaceKind::AlcoholSpill)
+                    )
+                });
+            if near_fire {
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (-2, 0)] {
+                    let np = GridPos::new(pos.x + dx, pos.y + dy);
+                    if world.resource::<crate::grid::TileMap>().is_walkable(np) {
+                        place_surface(world, np, SurfaceKind::Fire, Some(5));
+                    }
+                }
+                crate::systems::push_log(world, "Gale winds fan the flames into a roaring firestorm (+4 damage)!");
+                4
+            } else {
+                0
+            }
+        }
+        Element::Earth => {
+            if existing == Some(SurfaceKind::Fire) {
+                world.resource_mut::<SurfaceMap>().0.remove(&pos);
+                place_surface(world, pos, SurfaceKind::SteamFog, Some(4));
+                2
+            } else {
+                0
+            }
+        }
+    }
+}
+
+fn apply_stun(world: &mut World, e: Entity, turns: u8) {
+    if let Some(mut st) = world.get_mut::<crate::components::CombatStatus>(e) {
+        st.stunned_turns = st.stunned_turns.max(turns);
+    } else if world.get_entity(e).is_ok() {
+        world.entity_mut(e).insert(crate::components::CombatStatus { stunned_turns: turns, rooted_turns: 0 });
+    }
+}
+
+fn apply_root(world: &mut World, e: Entity, turns: u8) {
+    if let Some(mut st) = world.get_mut::<crate::components::CombatStatus>(e) {
+        st.rooted_turns = st.rooted_turns.max(turns);
+    } else if world.get_entity(e).is_ok() {
+        world.entity_mut(e).insert(crate::components::CombatStatus { stunned_turns: 0, rooted_turns: turns });
     }
 }
 
@@ -405,5 +534,6 @@ pub fn tick_surfaces_and_tribulation(world: &mut World) {
     }
 
     crate::cultivation::tick_tribulation(world);
+    crate::tactical_realms::tick_telegraphs(world);
     crate::crucible_soul_depth::on_crucible_surface_tick(world);
 }

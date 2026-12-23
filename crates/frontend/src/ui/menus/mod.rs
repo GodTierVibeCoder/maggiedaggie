@@ -214,6 +214,15 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 "bagua_pill_furnace" => items.push(MenuItem::new("Loot Bagua Pill Furnace", MenuCommand::FurnitureAct(fsid, FA::LootBaguaPillFurnace))),
                 "immortal_ascension_pool" => items.push(MenuItem::new("Inspect Ascension Pool", MenuCommand::FurnitureAct(fsid, FA::InspectAscensionPool))),
                 "fengshen_investiture_stele" => items.push(MenuItem::new("Inspect Fengshen Stele", MenuCommand::FurnitureAct(fsid, FA::OpenFengshenStele))),
+                "vault_array_node" => {
+                    items.push(MenuItem::new("Decode Array Seal Node", MenuCommand::FurnitureAct(fsid, FA::DecodeArrayNode)));
+                    items.push(MenuItem::new("Smash Array Node (Risky!)", MenuCommand::FurnitureAct(fsid, FA::SmashArrayNode)));
+                }
+                "ancient_inheritance_altar" => {
+                    items.push(MenuItem::new("Accept Forbidden Blood Inheritance", MenuCommand::FurnitureAct(fsid, FA::InheritanceAcceptForbidden)));
+                    items.push(MenuItem::new("Pay Respects & Copy Dao Rubbing", MenuCommand::FurnitureAct(fsid, FA::InheritanceCopyRubbing)));
+                    items.push(MenuItem::new("Plunder Grave Relic (Wakes Guardian)", MenuCommand::FurnitureAct(fsid, FA::InheritancePlunderRelic)));
+                }
                 "town_bulletin_board" | "sect_task_stele" | "teahouse_rumor_table" | "biaoju_escort_desk" => {
                     items.push(MenuItem::new("Inspect Contracts & Board (J)", MenuCommand::FurnitureAct(fsid, FA::InspectBulletinBoard)));
                 }

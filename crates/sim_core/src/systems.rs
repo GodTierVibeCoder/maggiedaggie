@@ -294,6 +294,7 @@ pub fn decide_ai_action(
     social: Res<crate::social::SocialGraph>,
     ascension: Option<Res<crate::ascension_paths::AscensionPathsState>>,
     tutorial: Option<Res<crate::tutorial::TutorialState>>,
+    mut telegraphs: Option<ResMut<crate::tactical_realms::PendingTelegraphs>>,
     mut rng: ResMut<SimRng>,
     mut weiya_cd: Local<std::collections::BTreeMap<(u64, u64), u64>>,
     mut log: ResMut<MessageLog>,
@@ -461,6 +462,42 @@ pub fn decide_ai_action(
         Some((target, _, _, tpos, false, _)) if a_fp.chebyshev_to(pos, tpos) <= 1 => Action::Attack(target),
         Some((_, _, _, tpos, false, _)) => {
             if in_tutorial {
+                Action::Wait
+            } else if (a_fp.width >= 2 || a_fp.height >= 2 || a_boss.is_some())
+                && a_fp.chebyshev_to(pos, tpos) <= 5
+                && time.ticks.is_multiple_of(4)
+                && let Some(pt) = telegraphs.as_mut()
+                && !pt.entries.iter().any(|t| t.source_sid == a_sid.0)
+            {
+                let shape = if time.ticks.is_multiple_of(8) {
+                    crate::tactical_realms::TelegraphShape::Cross5
+                } else {
+                    crate::tactical_realms::TelegraphShape::Ring3x3
+                };
+                let cells: Vec<GridPos> = shape
+                    .cells_around(tpos)
+                    .into_iter()
+                    .filter(|p| map.in_bounds(*p))
+                    .collect();
+                pt.next_id = pt.next_id.wrapping_add(1);
+                let tid = pt.next_id;
+                let dmg = 14 + my_tier as i32 * 4;
+                pt.entries.push(crate::tactical_realms::GroundTelegraph {
+                    id: tid,
+                    source_sid: a_sid.0,
+                    label: format!("{} Crush", capitalize(&a_name.0)),
+                    center: tpos,
+                    cells,
+                    turns_left: 2,
+                    damage: dmg,
+                    element: None,
+                    is_tribulation: false,
+                });
+                log.push(
+                    time.ticks,
+                    format!("Danger! {} winds up a crushing strike (2 turns to dodge)!", capitalize(&a_name.0)),
+                );
+                popups.push_floating(tpos, "Telegraph! (2t)", "danger");
                 Action::Wait
             } else {
                 best_step_toward(pos, tpos, free).map_or(Action::Wait, Action::Move)
@@ -712,6 +749,7 @@ pub fn resolve_intent(
             Has<crate::sect::CommanderCursor>,
             Option<&QiMishap>,
             Option<&MultiTileFootprint>,
+            Option<&mut CombatStatus>,
         ),
         Without<Dead>,
     >,
@@ -726,12 +764,35 @@ pub fn resolve_intent(
 ) {
     let ResolveEnv { current, mut map, content, time, dungeon, world_state, crime, mut med, asc } = env;
     let Some(actor) = current.0 else { return };
-    let Ok((pos, sid, faction, mut intent, mut travel, is_player, actor_hostile, is_cursor, mishap, actor_fp)) = actors.get_mut(actor) else {
+    let Ok((pos, sid, faction, mut intent, mut travel, is_player, actor_hostile, is_cursor, mishap, actor_fp, mut combat_status)) = actors.get_mut(actor) else {
         return;
     };
     let pos = *pos;
     let actor_fp = actor_fp.copied().unwrap_or(MultiTileFootprint { width: 1, height: 1 });
-    let Some(action) = intent.0.take() else { return };
+    let Some(mut action) = intent.0.take() else { return };
+    if !is_cursor
+        && let Some(st) = combat_status.as_mut()
+    {
+        if st.stunned_turns > 0 {
+            st.stunned_turns -= 1;
+            if is_player {
+                log.push(time.ticks, "You are stunned by crackling qi and lose your turn!");
+                travel.0 = None;
+            }
+            outcome.spent = true;
+            return;
+        }
+        if st.rooted_turns > 0 {
+            st.rooted_turns -= 1;
+            if matches!(action, Action::Move(_)) {
+                if is_player {
+                    log.push(time.ticks, "Sword-array pins hold you fast! You cannot step away.");
+                    travel.0 = None;
+                }
+                action = Action::Wait;
+            }
+        }
+    }
 
     match action {
         Action::Wait => outcome.spent = true,

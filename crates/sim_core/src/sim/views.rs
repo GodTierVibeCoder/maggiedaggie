@@ -343,11 +343,28 @@ impl Simulation {
                     out.push(OverlayCellView {
                         pos,
                         glyph: '!',
-                        palette_index: 29,
-                        label: "impending tribulation lightning".to_string(),
+                        palette_index: if active.delay_ticks == 0 { 27 } else { 29 },
+                        label: format!("impending tribulation lightning ({}t)", active.delay_ticks + 1),
                         sprite: None,
-                        banner: None,
+                        banner: Some(format!("!{}", active.delay_ticks + 1)),
                     });
+                }
+            }
+        }
+        if let Some(pt) = self.world.get_resource::<crate::tactical_realms::PendingTelegraphs>() {
+            for tg in &pt.entries {
+                let pal = if tg.turns_left <= 1 { 27 } else { 29 };
+                for &pos in &tg.cells {
+                    if vision.is_visible(pos) {
+                        out.push(OverlayCellView {
+                            pos,
+                            glyph: '!',
+                            palette_index: pal,
+                            label: format!("{} ({}t)", tg.label, tg.turns_left),
+                            sprite: None,
+                            banner: (pos == tg.center).then(|| format!("!{}", tg.turns_left)),
+                        });
+                    }
                 }
             }
         }

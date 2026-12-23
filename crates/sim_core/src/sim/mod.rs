@@ -230,6 +230,7 @@ impl Simulation {
         world.insert_resource(dungeon::PendingFloorChange::default());
         world.insert_resource(crate::world_sim::PendingOverlandStep::default());
         world.insert_resource(cultivation::TribulationState::default());
+        world.insert_resource(crate::tactical_realms::PendingTelegraphs::default());
         world.insert_resource(cultivation::PendingTribulationSpawn::default());
         world.insert_resource(crate::surfaces::SurfaceMap::default());
         world.insert_resource(crate::family::ClanState::default());
