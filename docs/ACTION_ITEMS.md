@@ -85,7 +85,7 @@ Status legend: `[x]` done · `[~]` in progress · `[ ]` not started
   - Add `PendingTelegraph` 2-turn ground telegraph system for `2x2` bosses, tribulation lightning, and apex techniques with countdown warning overlays rewarding Qinggong movement and knock-in tactics.
   - Expand Five-Phase surface combos in `surfaces.rs`: lightning + water chain-arcs & stun, wind + fire/alcohol downwind firestorm walls, frost + stunned/wet `IceSheet` brittle shatter, poison + fire chain detonation leaving sight-blocking `SteamFog`, and sword-array pins that root fast bosses.
   - Overhaul Secret Realms & Dungeons (`dungeon.rs`, `mapgen.rs`): spawn 1-2 rival expedition parties exploring/fighting on the same floor (temporary alliance, treasure race, ambush/feud, looting), sealed Treasury Vault puzzles backed by 2-4 Elemental Array Nodes, and Ancient Inheritance Altars with risk/reward choice popups.
-- [ ] **Phase 12: Living Family, Companions & Lineage Drama**
+- [x] **Phase 12: Living Family, Companions & Lineage Drama**
   - Add proactive camp & town events (`tick_living_bonds`): dual-cultivation and sparring invitations, companion breakthrough/tribulation pleas, and sworn-sibling loyalty tests.
   - Add noble marriage-alliance proposals and classic broken-engagement drama (accept quietly, invoke a 3-year scheduled duel pact for major reputation/title payoff, or challenge immediately).
   - Give adult heirs (`age >= 16`) 3 paths: keep in party, assign to your sect roster, or send out to roam the Jianghu as live `BackgroundNpc` agents who send periodic jade-slip letters, climb the Tianji Prodigy Scroll, and return at your Mountain Gate or in the Upper Realms.

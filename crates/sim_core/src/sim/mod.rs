@@ -234,6 +234,7 @@ impl Simulation {
         world.insert_resource(cultivation::PendingTribulationSpawn::default());
         world.insert_resource(crate::surfaces::SurfaceMap::default());
         world.insert_resource(crate::family::ClanState::default());
+        world.insert_resource(crate::living_bonds::LivingBondsState::default());
         world.insert_resource(crate::sect::SettlementJobBoard::default());
         world.insert_resource(crate::sect::SectState::default());
         world.insert_resource(crate::sect_politics::SectPoliticsState::default());
@@ -292,6 +293,7 @@ impl Simulation {
                 crate::persona_stats::tick_persona_stats,
                 crate::sect::tick_sect,
                 crate::world_sim::tick_world_sim,
+                crate::living_bonds::tick_living_bonds,
                 crate::immortal::tick_immortal,
                 process_events,
                 despawn_dead,

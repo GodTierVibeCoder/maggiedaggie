@@ -449,6 +449,11 @@ pub enum ReplayCommand {
     Phase8Act(crate::crucible_soul_depth::Phase8CultivationAction),
     /// Phase 9A: Full-scale Immortal Continents, Mystical Clans, Court Ministries, Faith Shrines & Raids.
     HeavenCourtAct(crate::heaven_court_depth::HeavenCourtAction),
+    /// Phase 12: Living Family, Companions & Lineage Drama.
+    LivingBondResolve { event_id: u64, choice: u8 },
+    AssignHeirPath { heir_sid: u64, path: crate::living_bonds::HeirPath },
+    ClaimJadeLetter(u64),
+    ResolveDuelPact(usize),
 }
 
 /// World seed + every command submitted since generation.
@@ -774,6 +779,8 @@ pub struct SaveGame {
     pub tribulation: crate::cultivation::TribulationState,
     #[serde(default)]
     pub pending_telegraphs: crate::tactical_realms::PendingTelegraphs,
+    #[serde(default)]
+    pub living_bonds: crate::living_bonds::LivingBondsState,
     /// Overworld sites, factions, off-screen NPCs, chronicles & legends.
     #[serde(default)]
     pub world_state: crate::world_sim::WorldState,
@@ -1014,6 +1021,7 @@ impl Simulation {
             surfaces: world.resource::<crate::surfaces::SurfaceMap>().clone(),
             tribulation: world.resource::<crate::cultivation::TribulationState>().clone(),
             pending_telegraphs: world.resource::<crate::tactical_realms::PendingTelegraphs>().clone(),
+            living_bonds: world.resource::<crate::living_bonds::LivingBondsState>().clone(),
             world_state: world.resource::<crate::world_sim::WorldState>().clone(),
             sect: world.resource::<crate::sect::SectState>().clone(),
             job_board: world.resource::<crate::sect::SettlementJobBoard>().clone(),
@@ -1163,6 +1171,7 @@ impl Simulation {
         world.insert_resource(save.surfaces.clone());
         world.insert_resource(save.tribulation.clone());
         world.insert_resource(save.pending_telegraphs.clone());
+        world.insert_resource(save.living_bonds.clone());
         world.insert_resource(save.world_state.clone());
         world.insert_resource(save.sect.clone());
         world.insert_resource(save.job_board.clone());
@@ -1742,6 +1751,18 @@ impl Simulation {
                 }
                 ReplayCommand::HeavenCourtAct(act) => {
                     let _ = sim.heaven_court_action_inner(act.clone(), false);
+                }
+                ReplayCommand::LivingBondResolve { event_id, choice } => {
+                    let _ = sim.resolve_living_bond_event_inner(*event_id, *choice, false);
+                }
+                ReplayCommand::AssignHeirPath { heir_sid, path } => {
+                    let _ = sim.assign_adult_heir_path_inner(*heir_sid, *path, false);
+                }
+                ReplayCommand::ClaimJadeLetter(id) => {
+                    let _ = sim.claim_jade_letter_inner(*id, false);
+                }
+                ReplayCommand::ResolveDuelPact(idx) => {
+                    let _ = sim.resolve_three_year_duel_pact_inner(*idx, false);
                 }
             }
         }

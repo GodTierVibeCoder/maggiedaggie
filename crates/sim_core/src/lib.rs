@@ -46,6 +46,7 @@ pub mod interact;
 pub mod inventory_view;
 pub mod items;
 pub mod knowledge;
+pub mod living_bonds;
 pub mod mapgen;
 pub mod martial_medicine;
 pub mod meridians;

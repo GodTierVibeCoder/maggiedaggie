@@ -739,6 +739,68 @@ impl Frontend {
                     }
                 }
                 let romance_pref = self.game.sim.romance_pref_label().to_string();
+                let lb = self.game.sim.living_bonds();
+                let pending_events: Vec<Value> = lb
+                    .pending_events
+                    .iter()
+                    .map(|e| {
+                        json!({
+                            "id": e.id,
+                            "day": e.day,
+                            "actor_name": e.actor_name,
+                            "title": e.title,
+                            "summary": e.summary,
+                            "choices": e.choices,
+                        })
+                    })
+                    .collect();
+                let duel_pacts: Vec<Value> = lb
+                    .duel_pacts
+                    .iter()
+                    .enumerate()
+                    .map(|(i, p)| {
+                        json!({
+                            "idx": i,
+                            "rival_name": p.rival_name,
+                            "faction_name": p.faction_name,
+                            "due_day": p.due_day,
+                            "resolved": p.resolved,
+                            "won": p.won,
+                        })
+                    })
+                    .collect();
+                let roaming_heirs: Vec<Value> = lb
+                    .roaming_heirs
+                    .iter()
+                    .map(|h| {
+                        json!({
+                            "npc_id": h.npc_id,
+                            "name": h.name,
+                            "realm_idx": h.realm_idx,
+                            "age": h.age,
+                            "tianji_ranked": h.tianji_ranked,
+                            "current_region": h.current_region,
+                        })
+                    })
+                    .collect();
+                let jade_letters: Vec<Value> = lb
+                    .jade_letters
+                    .iter()
+                    .rev()
+                    .take(8)
+                    .map(|l| {
+                        json!({
+                            "id": l.id,
+                            "day": l.day,
+                            "sender_name": l.sender_name,
+                            "title": l.title,
+                            "body": l.body,
+                            "gift_copper": l.gift_copper,
+                            "claimed": l.claimed,
+                            "is_distress": l.is_distress,
+                        })
+                    })
+                    .collect();
                 json!({
                     "ok": true,
                     "tab": "clan",
@@ -759,6 +821,10 @@ impl Frontend {
                     "children": children,
                     "heirlooms": tree.heirlooms,
                     "consecratable": consecratable,
+                    "pending_events": pending_events,
+                    "duel_pacts": duel_pacts,
+                    "roaming_heirs": roaming_heirs,
+                    "jade_letters": jade_letters,
                 })
                 .to_string()
             }
@@ -879,6 +945,20 @@ impl Frontend {
                 }
             }
             ("clan", "succeed_as") => self.game.sim.succeed_as(arg1.max(0) as u64),
+            ("clan", "bond_event") => {
+                let choice = arg2.parse::<u8>().unwrap_or(0);
+                self.game.sim.resolve_living_bond_event(arg1.max(0) as u64, choice)
+            }
+            ("clan", "heir_path") => {
+                let path = match arg2 {
+                    "party" => sim_core::living_bonds::HeirPath::KeepInParty,
+                    "sect" => sim_core::living_bonds::HeirPath::AssignToSect,
+                    _ => sim_core::living_bonds::HeirPath::SendToRoamJianghu,
+                };
+                self.game.sim.assign_adult_heir_path(arg1.max(0) as u64, path)
+            }
+            ("clan", "claim_letter") => self.game.sim.claim_jade_letter(arg1.max(0) as u64),
+            ("clan", "duel_pact") => self.game.sim.resolve_three_year_duel_pact(arg1.max(0) as usize),
             _ => Err(format!("Unknown Jianghu studio action: {tab}/{act}")),
         };
         match res {

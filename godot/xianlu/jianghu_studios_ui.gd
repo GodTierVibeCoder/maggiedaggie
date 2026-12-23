@@ -1784,10 +1784,66 @@ func _render_clan(d: Dictionary) -> void:
 		var suc_b := _btn("Continue Lineage as This Heir", 11, true)
 		suc_b.pressed.connect(func() -> void: _do_action("succeed_as", sid, ""))
 		icard.add_child(suc_b)
+	if sel_kind == "member" and int(sel_data.get("age", 0)) >= 16:
+		var hrow := HFlowContainer.new()
+		hrow.add_theme_constant_override("h_separation", 4)
+		hrow.add_theme_constant_override("v_separation", 4)
+		for hp_spec in [["party", "Keep in Party"], ["sect", "Assign to Sect"], ["roam", "Send to Roam Jianghu"]]:
+			var hp_key := str(hp_spec[0])
+			var hb := _btn(str(hp_spec[1]), 10, hp_key == "roam")
+			hb.pressed.connect(func() -> void: _do_action("heir_path", sid, hp_key))
+			hrow.add_child(hb)
+		icard.add_child(hrow)
 
 	var rom_b := _btn("Romance Preference: %s (Cycle)" % str(d.get("romance_pref", "all")).capitalize(), 10, false)
 	rom_b.pressed.connect(func() -> void: _do_action("cycle_romance", 0, ""))
 	icard.add_child(rom_b)
+
+	# Phase 12: Proactive Family & Companion Events
+	var evs: Array = d.get("pending_events", [])
+	if not evs.is_empty():
+		var ecard := _section(right_vbox, "Active Family & Companion Matters")
+		for ev in evs:
+			var eid := int(ev.get("id", 0))
+			ecard.add_child(_lbl("◆ %s (Day %d)" % [str(ev.get("title", "")), int(ev.get("day", 0))], 11, Color.html("#f2d06b"), true))
+			ecard.add_child(_lbl(str(ev.get("summary", "")), 10, Color.html("#cfd8de"), true))
+			var crow := HFlowContainer.new()
+			crow.add_theme_constant_override("h_separation", 4)
+			crow.add_theme_constant_override("v_separation", 4)
+			var choices: Array = ev.get("choices", [])
+			for ci in choices.size():
+				var cidx := ci
+				var cb := _btn(str(choices[ci]), 10, ci == 0)
+				cb.pressed.connect(func() -> void: _do_action("bond_event", eid, str(cidx)))
+				crow.add_child(cb)
+			ecard.add_child(crow)
+
+	# Phase 12: Roaming Heirs, 3-Year Duel Pacts & Jade-Slip Letters
+	var r_heirs: Array = d.get("roaming_heirs", [])
+	var pacts: Array = d.get("duel_pacts", [])
+	var letters: Array = d.get("jade_letters", [])
+	if not r_heirs.is_empty() or not pacts.is_empty() or not letters.is_empty():
+		var lcard := _section(right_vbox, "Roaming Heirs, Duel Pacts & Jade-Slip Letters")
+		for rh in r_heirs:
+			var tag := " [Tianji Prodigy]" if bool(rh.get("tianji_ranked", false)) else ""
+			lcard.add_child(_lbl("• %s (Age %d · Tier %d · %s)%s" % [str(rh.get("name", "")), int(rh.get("age", 0)), int(rh.get("realm_idx", 1)), str(rh.get("current_region", "")), tag], 10, Color.html("#98e0a8"), true))
+		for pk in pacts:
+			var pidx := int(pk.get("idx", 0))
+			var done := bool(pk.get("resolved", false))
+			lcard.add_child(_lbl("⚔ %s (Due Day %d)%s" % [str(pk.get("rival_name", "")), int(pk.get("due_day", 0)), " [Won]" if done else ""], 10, Color.html("#f2a66b"), true))
+			if not done:
+				var db := _btn("Fulfill Three-Year Duel Pact", 10, true)
+				db.pressed.connect(func() -> void: _do_action("duel_pact", pidx, ""))
+				lcard.add_child(db)
+		for lt in letters:
+			var lid := int(lt.get("id", 0))
+			var gift := int(lt.get("gift_copper", 0))
+			var claimed := bool(lt.get("claimed", false))
+			lcard.add_child(_lbl("✉ %s: %s" % [str(lt.get("title", "")), str(lt.get("body", ""))], 10, Color.html("#ff968a") if bool(lt.get("is_distress", false)) else Color.html("#d4e4ed"), true))
+			if gift > 0 and not claimed:
+				var gb := _btn("Claim Gift (+%dc)" % gift, 10, true)
+				gb.pressed.connect(func() -> void: _do_action("claim_letter", lid, ""))
+				lcard.add_child(gb)
 
 	var vcard := _section(right_vbox, "Clan Heirloom Vault")
 	var hlist: Array = d.get("heirlooms", [])

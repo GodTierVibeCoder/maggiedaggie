@@ -136,6 +136,8 @@ mod v5_30_gear_overhaul;
 mod v5_30_phase10_worldgen;
 #[path = "suite/v5_30_phase11_combat_and_realms.rs"]
 mod v5_30_phase11_combat_and_realms;
+#[path = "suite/v5_30_phase12_living_bonds.rs"]
+mod v5_30_phase12_living_bonds;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]
