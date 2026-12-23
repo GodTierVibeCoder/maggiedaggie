@@ -117,6 +117,10 @@ if (Test-Path (Join-Path $root 'godot\xianlu\scenes')) {
     New-Item -ItemType Directory -Force -Path (Join-Path $dest 'scenes') | Out-Null
     Copy-Item (Join-Path $root 'godot\xianlu\scenes\*.tscn') (Join-Path $dest 'scenes') -Force
 }
+if (Test-Path (Join-Path $root 'godot\xianlu\assets')) {
+    robocopy (Join-Path $root 'godot\xianlu\assets') (Join-Path $dest 'assets') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "copying assets failed ($LASTEXITCODE)" }
+}
 $gdext = @"
 [configuration]
 entry_symbol = "gdext_rust_init"
@@ -189,6 +193,10 @@ if ($Itch) {
     if (Test-Path (Join-Path $root 'godot\xianlu\scenes')) {
         New-Item -ItemType Directory -Force -Path (Join-Path $itchDest 'scenes') | Out-Null
         Copy-Item (Join-Path $root 'godot\xianlu\scenes\*.tscn') (Join-Path $itchDest 'scenes') -Force
+    }
+    if (Test-Path (Join-Path $root 'godot\xianlu\assets')) {
+        robocopy (Join-Path $root 'godot\xianlu\assets') (Join-Path $itchDest 'assets') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw "copying assets to itch package failed ($LASTEXITCODE)" }
     }
 
     $itchGdext = @"

@@ -56,7 +56,7 @@ func _build_ui() -> void:
 	add_child(root_ctrl)
 
 	# 1. Commander Top Banner
-	cmd_top_bar = ui_theme.make_panel(8, true)
+	cmd_top_bar = ui_theme.make_panel(8, true, "vermilion")
 	cmd_top_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	root_ctrl.add_child(cmd_top_bar)
 	var th := HBoxContainer.new()
@@ -78,7 +78,7 @@ func _build_ui() -> void:
 	th.add_child(ret_btn)
 
 	# 2. Left Collapsible Disciple Strip
-	cmd_strip_panel = ui_theme.make_panel(6, false)
+	cmd_strip_panel = ui_theme.make_panel(6, false, "vermilion")
 	cmd_strip_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	root_ctrl.add_child(cmd_strip_panel)
 	var sscr := ScrollContainer.new()
@@ -93,7 +93,7 @@ func _build_ui() -> void:
 	sscr.add_child(cmd_strip_vbox)
 
 	# 3. Bottom 5-Window Commander Dock
-	cmd_dock = ui_theme.make_panel(6, true)
+	cmd_dock = ui_theme.make_panel(6, true, "vermilion")
 	cmd_dock.mouse_filter = Control.MOUSE_FILTER_STOP
 	root_ctrl.add_child(cmd_dock)
 	var dh := HBoxContainer.new()
@@ -115,7 +115,7 @@ func _build_ui() -> void:
 		dh.add_child(wb)
 
 	# 4. Governance Modal Panel
-	gov_panel = ui_theme.make_fixed_panel(10, true)
+	gov_panel = ui_theme.make_fixed_panel(10, true, "vermilion")
 	gov_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	gov_panel.visible = false
 	root_ctrl.add_child(gov_panel)
@@ -155,7 +155,7 @@ func _build_ui() -> void:
 	gscr.add_child(gov_body)
 
 	# 5. Embodied Control Pill (shown when controlling ANY disciple directly!)
-	embody_pill = ui_theme.make_panel(6, true)
+	embody_pill = ui_theme.make_panel(6, true, "vermilion")
 	embody_pill.mouse_filter = Control.MOUSE_FILTER_STOP
 	embody_pill.visible = false
 	root_ctrl.add_child(embody_pill)
@@ -178,7 +178,7 @@ func _build_ui() -> void:
 	)
 	eh.add_child(sw_b)
 
-	switch_popup = ui_theme.make_panel(6, true)
+	switch_popup = ui_theme.make_panel(6, true, "vermilion")
 	switch_popup.mouse_filter = Control.MOUSE_FILTER_STOP
 	switch_popup.visible = false
 	root_ctrl.add_child(switch_popup)
@@ -193,13 +193,16 @@ func apply_layout() -> void:
 	if root_ctrl == null:
 		return
 	var vp := get_viewport().get_visible_rect().size
+	var top_right_margin := 260.0 if vp.x >= 960.0 else 20.0
 	cmd_top_bar.position = Vector2(10, 8)
-	cmd_top_bar.size = Vector2(maxf(320.0, vp.x - 20.0), 44.0)
+	cmd_top_bar.size = Vector2(maxf(320.0, vp.x - top_right_margin), 44.0)
 	cmd_strip_panel.position = Vector2(10, 58)
-	cmd_strip_panel.size = Vector2(232.0, clampf(vp.y - 140.0, 180.0, 460.0))
-	var dw := 640.0
-	cmd_dock.position = Vector2(maxf(10.0, (vp.x - dw) * 0.5), vp.y - 52.0)
-	cmd_dock.size = Vector2(minf(dw, vp.x - 20.0), 40.0)
+	cmd_strip_panel.size = Vector2(232.0, clampf(vp.y - 190.0, 160.0, 430.0))
+	var dw := minf(640.0, vp.x - 20.0)
+	var dock_x := maxf(330.0, (vp.x - dw) * 0.5) if vp.x >= 1080.0 else maxf(10.0, (vp.x - dw) * 0.5)
+	dock_x = minf(dock_x, vp.x - dw - 10.0)
+	cmd_dock.position = Vector2(dock_x, vp.y - 52.0)
+	cmd_dock.size = Vector2(dw, 40.0)
 	var gw := clampf(vp.x - 160.0, 460.0, 820.0)
 	var gh := clampf(vp.y - 150.0, 280.0, 490.0)
 	gov_panel.position = Vector2(maxf(10.0, (vp.x - gw) * 0.5), maxf(58.0, (vp.y - gh) * 0.5))

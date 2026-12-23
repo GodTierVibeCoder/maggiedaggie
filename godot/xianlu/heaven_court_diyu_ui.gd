@@ -976,13 +976,16 @@ func setup(ui_theme, sim_ref: XianluSim) -> void:
 	add_child(backdrop)
 
 	panel = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color.html("#131a26")
-	sb.border_color = Color.html("#d4b46c")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(12)
-	panel.add_theme_stylebox_override("panel", sb)
+	if ui_theme != null:
+		ui_theme.apply_panel_material(panel, "vermilion", 12)
+	else:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color.html("#131a26")
+		sb.border_color = Color.html("#d4b46c")
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(0)
+		sb.set_content_margin_all(12)
+		panel.add_theme_stylebox_override("panel", sb)
 	add_child(panel)
 
 	var root := VBoxContainer.new()

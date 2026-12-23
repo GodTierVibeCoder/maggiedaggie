@@ -758,6 +758,218 @@ impl Simulation {
         self.found_sect_inner(custom_name, true)
     }
 
+    /// Set up a bare-bones frontier wilderness parcel for Sect Mode starts (`config.sect_mode`),
+    /// honoring an Overworld tile `(fx, fy)` picked in World Forge (or picking a scenic wild tile).
+    pub fn setup_sect_frontier_start(&mut self, picked_xy: Option<(i32, i32)>) {
+        use crate::mapgen::WildernessNeighbors;
+        use crate::worldgen::OverworldTerrain as T;
+
+        let (gw, gh, (fx, fy), terrain, prov, neighbors) = {
+            let ws = self.world_state();
+            let (gw, gh) = (ws.grid.width(), ws.grid.height());
+            let mut chosen = None;
+            if let Some((px, py)) = picked_xy
+                && (0..gw).contains(&px)
+                && (0..gh).contains(&py)
+                && ws.grid.get(px, py).walkable_on_foot()
+            {
+                chosen = Some((px, py));
+            }
+            if chosen.is_none() {
+                let mut best: Option<(i32, i32, i32)> = None;
+                let step = (gw / 24).max(1);
+                for y in (2..(gh - 2)).step_by(step as usize) {
+                    for x in (2..(gw - 2)).step_by(step as usize) {
+                        let t = ws.grid.get(x, y);
+                        if !t.walkable_on_foot() {
+                            continue;
+                        }
+                        let min_d = ws
+                            .sites
+                            .iter()
+                            .map(|s| (s.x - x).abs() + (s.y - y).abs())
+                            .min()
+                            .unwrap_or(50);
+                        if min_d < 5 {
+                            continue;
+                        }
+                        let t_bonus = match t {
+                            T::SpiritValley => 30,
+                            T::BambooForest => 20,
+                            T::Hills => 14,
+                            T::Plains => 10,
+                            _ => 0,
+                        };
+                        let score = t_bonus + min_d.min(20);
+                        if best.is_none_or(|b| score > b.2) {
+                            best = Some((x, y, score));
+                        }
+                    }
+                }
+                chosen = best.map(|(x, y, _)| (x, y)).or(Some((gw / 2, gh / 2)));
+            }
+            let (fx, fy) = chosen.unwrap_or((10, 10));
+            let is_road = |x: i32, y: i32| ws.grid.get(x, y) == T::Road;
+            let is_riv = |x: i32, y: i32| ws.grid.get(x, y).is_water();
+            let nb = WildernessNeighbors {
+                road_n: is_road(fx, fy - 1),
+                road_s: is_road(fx, fy + 1),
+                road_e: is_road(fx + 1, fy),
+                road_w: is_road(fx - 1, fy),
+                river_n: is_riv(fx, fy - 1),
+                river_s: is_riv(fx, fy + 1),
+                river_e: is_riv(fx + 1, fy),
+                river_w: is_riv(fx - 1, fy),
+            };
+            (gw, gh, (fx, fy), ws.grid.get(fx, fy), ws.grid.province_at(fx, fy), nb)
+        };
+        let _ = (gw, gh);
+
+        let biome_id = terrain.local_biome(false);
+        let params = self
+            .content()
+            .biomes
+            .get(biome_id)
+            .map(|b| b.map)
+            .unwrap_or_else(|| crate::content::MapParams {
+                width: 84,
+                height: 54,
+                max_rooms: 12,
+                room_min_size: 4,
+                room_max_size: 8,
+                style: Default::default(),
+            });
+        let parcel_seed = self.seed() ^ ((fx as u64).wrapping_mul(31) ^ (fy as u64).wrapping_mul(997)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut g = crate::mapgen::wilderness_for_terrain(
+            &params,
+            terrain,
+            prov,
+            neighbors,
+            &mut crate::rng::SimRng::derive(parcel_seed, crate::rng::streams::MAPGEN + 16),
+        );
+        let (mw, mh) = (g.map.width(), g.map.height());
+        let cx = mw / 2;
+        let cy = mh / 2;
+        // Clear a 7x7 raw camp clearing (zero pre-built buildings).
+        for y in (cy - 3).max(1)..=(cy + 3).min(mh - 2) {
+            for x in (cx - 3).max(1)..=(cx + 3).min(mw - 2) {
+                g.map.set(GridPos::new(x, y), crate::grid::Tile::Floor);
+            }
+        }
+        *self.world_mut().resource_mut::<crate::grid::TileMap>() = g.map;
+        self.world_mut().resource_mut::<crate::sim::ActiveBiome>().0 = biome_id.to_string();
+        self.world_mut().resource_mut::<crate::sim::ZoneName>().0 =
+            format!("Unclaimed {} Frontier [{fx},{fy}]", terrain.label());
+        {
+            let mut vis = self.world_mut().resource_mut::<crate::systems::PlayerVision>();
+            vis.visible = crate::fov::TileSet::new(mw, mh);
+            vis.explored = crate::fov::TileSet::new(mw, mh);
+        }
+
+        // Despawn ambient village NPCs/furniture from initial settlement spawn.
+        let purge: Vec<Entity> = self
+            .world()
+            .iter_entities()
+            .filter(|e| {
+                !e.contains::<DirectPlayerControl>()
+                    && !e.contains::<Companion>()
+                    && (e.contains::<PlacedFurniture>()
+                        || (e.contains::<Health>() && !e.contains::<Dead>()))
+            })
+            .map(|e| e.id())
+            .collect();
+        for e in purge {
+            if self.world().get_entity(e).is_ok() {
+                self.world_mut().despawn(e);
+            }
+        }
+
+        let center = GridPos::new(cx, cy);
+        if let Some(p) = self.player() {
+            self.world_mut().entity_mut(p).insert(center);
+        }
+
+        // Place Founding Banner Stele & modest starter supply chest.
+        let stele_pos = GridPos::new(cx, (cy - 2).max(1));
+        if self.content().furniture.contains_key("sect_task_stele") {
+            let _ = crate::furniture::spawn_furniture(
+                self.world_mut(),
+                "sect_task_stele",
+                Some("pine_wood"),
+                stele_pos,
+                Some("player_sect"),
+                false,
+                None,
+            );
+        }
+        let chest_pos = GridPos::new((cx + 2).min(mw - 2), cy);
+        if self.content().furniture.contains_key("wooden_chest") {
+            let chest = crate::furniture::spawn_furniture(
+                self.world_mut(),
+                "wooden_chest",
+                Some("pine_wood"),
+                chest_pos,
+                Some("player_sect"),
+                false,
+                None,
+            );
+            if let Some(ce) = chest {
+                let starter_items = [
+                    ("timber_plank", 12),
+                    ("cut_stone_block", 12),
+                    ("polished_jade_slab", 6),
+                    ("meat_bun", 6),
+                    ("spirit_stone", 4),
+                ];
+                let mut inv_ids = Vec::new();
+                for (item_id, cnt) in starter_items {
+                    if !self.content().items.contains_key(item_id) {
+                        continue;
+                    }
+                    for _ in 0..cnt {
+                        if let Ok(ie) = self.spawn_item(item_id, chest_pos) {
+                            self.world_mut().entity_mut(ie).remove::<GridPos>();
+                            inv_ids.push(ie);
+                        }
+                    }
+                }
+                if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(ce) {
+                    inv.items.extend(inv_ids);
+                } else {
+                    self.world_mut().entity_mut(ce).insert(Inventory { items: inv_ids, capacity: 120.0 });
+                }
+            }
+        }
+
+        // Seed founder inventory with a modest starter building kit too.
+        if let Some(p) = self.player() {
+            for (item_id, cnt) in [("timber_plank", 8), ("cut_stone_block", 8), ("polished_jade_slab", 4)] {
+                if !self.content().items.contains_key(item_id) {
+                    continue;
+                }
+                for _ in 0..cnt {
+                    if let Ok(ie) = self.spawn_item(item_id, center) {
+                        self.world_mut().entity_mut(ie).remove::<GridPos>();
+                        if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(p) {
+                            inv.items.push(ie);
+                        }
+                    }
+                }
+            }
+        }
+
+        {
+            let mut ws = self.world_mut().resource_mut::<crate::world_sim::WorldState>();
+            ws.overworld_pos = Some((fx, fy));
+            ws.deeded_cells.insert((fx, fy));
+            ws.overland_active = true;
+            ws.in_overworld_map = false;
+        }
+        let _ = self.found_sect_inner(None, false);
+        let _ = self.toggle_sect_control();
+        self.refresh_vision();
+    }
+
     pub(crate) fn found_sect_inner(&mut self, custom_name: Option<String>, record: bool) -> Result<String, String> {
         if self.sect_founded() {
             return Err(format!("{} is already founded.", self.world().resource::<SectState>().name));

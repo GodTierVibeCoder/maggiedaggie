@@ -915,6 +915,13 @@ impl XianluSim {
         let biome = (!biome_s.is_empty()).then_some(biome_s);
         let permadeath = dict_bool(&spec, "permadeath", false);
         let sect_mode = dict_bool(&spec, "sect_mode", false);
+        let sx = dict_i64(&spec, "sect_start_x", -1);
+        let sy = dict_i64(&spec, "sect_start_y", -1);
+        let sect_start_xy = if sect_mode && sx >= 0 && sy >= 0 {
+            Some((sx as i32, sy as i32))
+        } else {
+            None
+        };
         let load_quicksave = dict_bool(&spec, "load_quicksave", false);
         let continent_size = sim_core::worldgen::ContinentSize::from_id(&dict_str(&spec, "continent_size"));
         let history_years = dict_i64(&spec, "history_years", 400).clamp(0, 1000) as u32;
@@ -947,6 +954,7 @@ impl XianluSim {
             history_years,
             density,
             custom_sects,
+            sect_start_xy,
         };
         let save_path = self.resolved_save_path(&mods_str);
         match Frontend::from_preloaded(
@@ -1234,6 +1242,18 @@ impl XianluSim {
                 paint_sq(fx, fy, 1, c);
             }
         }
+        if let Some((px, py)) = self.weaver_sect_pick
+            && (0..w).contains(&px)
+            && (0..h).contains(&py)
+        {
+            for d in -4i32..=4 {
+                if d.abs() >= 2 {
+                    paint_sq(px + d, py, 0, [255, 232, 92]);
+                    paint_sq(px, py + d, 0, [255, 232, 92]);
+                }
+            }
+            paint_sq(px, py, 0, [255, 92, 92]);
+        }
 
         let mut custom_status = Array::new();
         for cs in &wv.ledger.custom_sects {
@@ -1269,6 +1289,56 @@ impl XianluSim {
         d.set("fallen_count", wv.ledger.fallen_sects.len() as i64);
         d.set("relics_count", wv.ledger.relics.len() as i64);
         d.set("finished", wv.ledger.current_year >= wv.ledger.target_years);
+        d
+    }
+
+    pub(crate) fn weaver_set_sect_pick_impl(&mut self, tx: i32, ty: i32) -> Dictionary {
+        use sim_core::worldgen::OverworldTerrain as T;
+        let mut d = Dictionary::new();
+        let Some(wv) = self.weaver.as_ref() else {
+            d.set("ok", false);
+            return d;
+        };
+        let (w, h) = (wv.grid.width(), wv.grid.height());
+        if tx < 1 || ty < 1 || tx >= w - 1 || ty >= h - 1 {
+            d.set("ok", false);
+            d.set("walkable", false);
+            return d;
+        }
+        let terrain = wv.grid.get(tx, ty);
+        let walkable = terrain.walkable_on_foot();
+        if walkable {
+            self.weaver_sect_pick = Some((tx, ty));
+        }
+        let prov = wv.grid.province_at(tx, ty);
+        let qi_label = match terrain {
+            T::SpiritValley => "Abundant Spirit Vein (High)",
+            T::BambooForest | T::Hills => "Steady Mountain Qi (Good)",
+            T::SpiritMarsh => "Dense Yin/Herb Qi (Good)",
+            _ => "Balanced Frontier Qi (Fair)",
+        };
+        let resources = match terrain {
+            T::BambooForest => "Timber Rich · Herbs · Soil",
+            T::Hills => "Stone & Ore Rich · Timber",
+            T::SpiritValley => "Pure Qi · Jade Seam · Herbs",
+            T::SpiritMarsh => "Herbs · Water · Timber",
+            _ => "Flat Clearing · Road Access",
+        };
+        let nearest = wv
+            .sites
+            .iter()
+            .min_by_key(|s| (s.x - tx).abs() + (s.y - ty).abs())
+            .map(|s| format!("{} ({} tiles)", s.name, (s.x - tx).abs() + (s.y - ty).abs()))
+            .unwrap_or_else(|| "Wilderness".to_string());
+        d.set("ok", true);
+        d.set("walkable", walkable);
+        d.set("x", tx as i64);
+        d.set("y", ty as i64);
+        d.set("terrain", GString::from(terrain.label()));
+        d.set("province", GString::from(prov.name()));
+        d.set("qi_label", GString::from(qi_label));
+        d.set("resources", GString::from(resources));
+        d.set("nearest_site", GString::from(nearest.as_str()));
         d
     }
 

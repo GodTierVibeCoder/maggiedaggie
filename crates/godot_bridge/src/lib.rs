@@ -80,6 +80,7 @@ pub struct XianluSim {
     pub(crate) fe: Option<Frontend>,
     pub(crate) preloaded: Option<PreloadedMods>,
     pub(crate) weaver: Option<HistoryWeaverPreview>,
+    pub(crate) weaver_sect_pick: Option<(i32, i32)>,
     pub(crate) save_path_override: Option<PathBuf>,
     pub(crate) vi_keys_override: bool,
     pub(crate) touch_mode_override: bool,
@@ -99,6 +100,7 @@ impl IRefCounted for XianluSim {
             fe: None,
             preloaded: None,
             weaver: None,
+            weaver_sect_pick: None,
             save_path_override: None,
             vi_keys_override: false,
             touch_mode_override: false,
@@ -873,6 +875,11 @@ impl XianluSim {
     #[func]
     fn weaver_step(&mut self, delta_years: i32) -> Dictionary {
         self.weaver_step_impl(delta_years)
+    }
+
+    #[func]
+    fn weaver_set_sect_pick(&mut self, tx: i32, ty: i32) -> Dictionary {
+        self.weaver_set_sect_pick_impl(tx, ty)
     }
 
     #[func]

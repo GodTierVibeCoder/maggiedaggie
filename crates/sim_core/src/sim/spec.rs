@@ -372,6 +372,9 @@ pub struct WorldConfig {
     /// Optional custom player-designed Year-0 / scheduled sects woven through pre-game history.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_sects: Vec<crate::world_history::CustomSectSpec>,
+    /// Optional Overworld `(x, y)` chosen in Stage 5 World Forge for a raw Sect Mode frontier start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sect_start_xy: Option<(i32, i32)>,
 }
 
 fn default_history_years() -> u32 {
@@ -390,6 +393,7 @@ impl Default for WorldConfig {
             history_years: 400,
             density: crate::worldgen::WorldGenDensity::default(),
             custom_sects: Vec::new(),
+            sect_start_xy: None,
         }
     }
 }

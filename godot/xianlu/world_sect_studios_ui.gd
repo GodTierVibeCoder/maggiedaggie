@@ -86,7 +86,7 @@ func _build_ui() -> void:
 	root_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(root_ctrl)
 
-	panel = ui_theme.make_fixed_panel(10, true)
+	panel = ui_theme.make_fixed_panel(10, true, "vermilion")
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
 	root_ctrl.add_child(panel)

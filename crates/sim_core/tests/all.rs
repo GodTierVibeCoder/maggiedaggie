@@ -144,6 +144,8 @@ mod v5_30_phase13_sect_commander;
 mod v5_30_phase14_upper_realms_world;
 #[path = "suite/v5_30_phase15_upper_realms_loops.rs"]
 mod v5_30_phase15_upper_realms_loops;
+#[path = "suite/v5_30_phase16_sect_frontier_and_architect.rs"]
+mod v5_30_phase16_sect_frontier_and_architect;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]

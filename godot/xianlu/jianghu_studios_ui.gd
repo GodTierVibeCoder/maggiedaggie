@@ -636,6 +636,13 @@ func open_tab(tab_name: String) -> void:
 		mapped = "tianji"
 	active_tab = mapped
 	_last_raw_key = ""
+	if window_panel != null and ui_theme != null:
+		var mat := "silk"
+		if mapped in ["natal", "physician"]:
+			mat = "jade"
+		elif mapped == "nemeses":
+			mat = "obsidian"
+		ui_theme.apply_panel_material(window_panel, mat, 12)
 	visible = true
 	if toast_lbl != null:
 		toast_lbl.visible = false
@@ -668,7 +675,7 @@ func _build_shell() -> void:
 	dim_rect.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim_rect)
 
-	window_panel = _card(Color(0.06, 0.08, 0.105, 0.99), Color.html("#d4af5c"), 10, 12)
+	window_panel = ui_theme.make_panel(12, true, "silk") if ui_theme != null else _card(Color(0.06, 0.08, 0.105, 0.99), Color.html("#d4af5c"), 10, 12)
 	add_child(window_panel)
 
 	var root := VBoxContainer.new()

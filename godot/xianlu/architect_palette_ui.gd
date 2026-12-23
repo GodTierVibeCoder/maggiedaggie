@@ -20,6 +20,8 @@ const FLOOR_BRUSHES := [
 	["wood", "Wood Floor (1x Plank)"],
 	["paved", "Flagstone (1x Stone)"],
 	["jade", "Jade Tile (1x Jade)"],
+	["steps", "Stone Steps (1x Stone)"],
+	["fence", "Timber Fence (1x Plank)"],
 	["bridge", "Bridge (2x Plank)"],
 ]
 
@@ -63,7 +65,7 @@ func _build_ui() -> void:
 	root_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(root_ctrl)
 
-	panel = ui_theme.make_fixed_panel(8, true)
+	panel = ui_theme.make_fixed_panel(8, true, "vermilion")
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
 	root_ctrl.add_child(panel)

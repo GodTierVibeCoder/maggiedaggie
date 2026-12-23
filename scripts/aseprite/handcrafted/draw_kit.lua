@@ -467,28 +467,37 @@ function K.draw_humanoid(spec)
     K.fill_poly(ctx, { { 9, 5 }, { 14, 9 }, { 11, 12 } }, 15)
   end
 
-  -- 2. BOOTS OR FLOATING WISPS
+  -- 2. BOOTS OR FLOATING WISPS (V2 heroic stride + grounded shadow)
   if spec.float then
-    K.fill_poly(ctx, { { 15, 34 }, { 32, 34 }, { 30, 41 }, { 24, 38 }, { 20, 42 }, { 16, 38 } }, robe[3])
-    K.px(ctx, 20, 41, 30, true); K.px(ctx, 29, 40, 30, true)
+    K.fill_poly(ctx, { { 16, 33 }, { 31, 33 }, { 29, 41 }, { 24, 37 }, { 19, 42 }, { 17, 37 } }, robe[3])
+    K.px(ctx, 20, 41, 30, true); K.px(ctx, 28, 40, 30, true)
   else
-    K.rect(ctx, 17, 39, 5, 4, boot[2]); K.rect(ctx, 17, 39, 4, 2, boot[1]); K.line(ctx, 17, 42, 21, 42, boot[3])
-    K.rect(ctx, 26, 39, 5, 4, boot[2]); K.rect(ctx, 26, 39, 4, 2, boot[1]); K.line(ctx, 26, 42, 30, 42, boot[3])
+    K.ellipse(ctx, 23.5, 44, 10.0, 1.8, 1)
+    K.fill_poly(ctx, { { 17, 36 }, { 21, 36 }, { 20, 44 }, { 15, 44 } }, boot[2])
+    K.line(ctx, 17, 37, 16, 43, boot[1]); K.line(ctx, 15, 43, 20, 43, boot[3])
+    K.fill_poly(ctx, { { 25, 36 }, { 29, 36 }, { 31, 44 }, { 26, 44 } }, boot[2])
+    K.line(ctx, 26, 37, 27, 43, boot[1]); K.line(ctx, 26, 43, 31, 43, boot[3])
   end
 
-  -- 3. ROBE / SKIRT / TROUSERS
+  -- 3. ROBE / SKIRT / TROUSERS (V2 tapered waist, parted flowing coat-tails)
   local rstyle = spec.robe_style or "hanfu"
-  local ry0 = 30 + y_off
-  local ry1 = spec.float and 36 or 39
+  local ry0 = 28 + y_off
+  local ry1 = spec.float and 36 or 40
+  if not spec.float and rstyle ~= "armor" then
+    -- Subtle dark trousers between parted coat-tails
+    K.rect(ctx, 18, ry0 + 2, 10, 7, boot[2])
+    K.line(ctx, 23, ry0 + 3, 23, ry0 + 8, boot[3])
+  end
   for y = ry0, ry1 do
     local t = y - ry0
-    local sp = (rstyle == "tunic") and math.floor(t * 0.15) or math.floor(t * 0.36)
-    for x = 16 - sp, 31 + sp do
-      local skip = (rstyle == "tattered" and y >= ry1 - 1 and ((x + y) % 4 == 0))
+    local sp = (rstyle == "tunic") and math.floor(t * 0.14) or math.floor(t * 0.42)
+    for x = 17 - sp, 30 + sp do
+      local gap = (not spec.float and (rstyle == "hanfu" or rstyle == "tunic" or rstyle == "tattered") and y >= ry0 + 7 and x >= 22 and x <= 25)
+      local skip = gap or (rstyle == "tattered" and y >= ry1 - 1 and ((x + y) % 4 == 0))
       if not skip then
         local col = robe[2]
-        if x >= 27 + math.floor(sp * 0.4) then col = robe[3]
-        elseif x <= 18 then col = robe[1] end
+        if x >= 27 + math.floor(sp * 0.45) then col = robe[3]
+        elseif x <= 19 - math.floor(sp * 0.25) then col = robe[1] end
         if y == ry1 then col = robe[3] end
         if rstyle == "tunic" and y >= 34 and x >= 22 and x <= 25 then col = boot[2] end
         K.px(ctx, x, y, col)
@@ -496,11 +505,13 @@ function K.draw_humanoid(spec)
     end
   end
   if rstyle == "hanfu" or rstyle == "imperial" then
-    K.line(ctx, 23, ry0 + 1, 23, ry1, robe[3])
-    K.line(ctx, 22, ry0 + 2, 22, ry1 - 1, robe[1])
+    K.line(ctx, 22, ry0 + 1, 21, ry1 - 1, robe[1])
+    K.line(ctx, 25, ry0 + 1, 26, ry1 - 1, robe[3])
+    K.line(ctx, 16, ry0 + 2, 13, ry1 - 1, robe[3])
+    K.line(ctx, 30, ry0 + 2, 33, ry1 - 1, robe[3])
   elseif rstyle == "armor" then
-    K.rect(ctx, 21, ry0, 6, 8, sash[2])
-    K.line(ctx, 21, ry0, 26, ry0, trim[1]); K.line(ctx, 21, ry0 + 7, 26, ry0 + 7, trim[2])
+    K.rect(ctx, 21, ry0, 6, 9, sash[2])
+    K.line(ctx, 21, ry0, 26, ry0, trim[1]); K.line(ctx, 21, ry0 + 8, 26, ry0 + 8, trim[2])
     K.line(ctx, 16, ry0 + 4, 20, ry0 + 4, robe[3]); K.line(ctx, 27, ry0 + 4, 31, ry0 + 4, robe[3])
   elseif rstyle == "lotus" then
     for _, px in ipairs({ 16, 21, 26, 30 }) do
@@ -512,15 +523,15 @@ function K.draw_humanoid(spec)
     K.rect(ctx, 26, 34, 4, 3, 18); K.px(ctx, 27, 34, 19)
   end
   if rstyle == "imperial" then
-    K.line(ctx, 14, ry1 - 1, 33, ry1 - 1, trim[2])
+    K.line(ctx, 13, ry1 - 1, 34, ry1 - 1, trim[2])
     K.line(ctx, 22, ry0 + 1, 22, ry1 - 1, trim[1])
     K.line(ctx, 25, ry0 + 1, 25, ry1 - 1, trim[2])
   end
 
-  -- 4. SLEEVES & HANDS
+  -- 4. SLEEVES & HANDS (V2 sloped dynamic sleeves, NO cyan rim-light!)
   local wide = spec.wide_sleeves
-  for y = 21 + y_off, 31 + y_off do
-    local flare = (wide and y > 23 + y_off) and math.floor((y - (23 + y_off)) * 0.45) or ((y > 24 + y_off and y < 30 + y_off) and 1 or 0)
+  for y = 19 + y_off, 29 + y_off do
+    local flare = (wide and y > 22 + y_off) and math.floor((y - (22 + y_off)) * 0.52) or ((y > 23 + y_off and y < 29 + y_off) and 1 or 0)
     for x = 13 - flare, 17 do
       K.px(ctx, x, y, (x <= 14 - flare) and sleeve[1] or (x == 17 and sleeve[3] or sleeve[2]))
     end
@@ -528,29 +539,30 @@ function K.draw_humanoid(spec)
       K.px(ctx, x, y, (x >= 33 + flare or x == 30) and sleeve[3] or sleeve[2])
     end
   end
-  K.line(ctx, 13, 29 + y_off, 17, 29 + y_off, sleeve[3])
-  K.line(ctx, 30, 29 + y_off, 34, 29 + y_off, sleeve[3])
+  K.line(ctx, 13, 28 + y_off, 17, 28 + y_off, sleeve[3])
+  K.line(ctx, 30, 28 + y_off, 34, 28 + y_off, sleeve[3])
   if spec.trim_cuffs then
-    K.line(ctx, 12, 28 + y_off, 16, 28 + y_off, trim[1])
-    K.line(ctx, 31, 28 + y_off, 35, 28 + y_off, trim[2])
+    K.line(ctx, 11, 27 + y_off, 16, 27 + y_off, trim[1])
+    K.line(ctx, 31, 27 + y_off, 36, 27 + y_off, trim[2])
   end
   local hand_col = spec.hand_col or skin
-  K.rect(ctx, 14, 30 + y_off, 3, 3, hand_col[2]); K.px(ctx, 14, 30 + y_off, hand_col[1])
-  K.rect(ctx, 30, 30 + y_off, 3, 3, hand_col[2]); K.px(ctx, 32, 32 + y_off, 24)
+  K.rect(ctx, 13, 28 + y_off, 3, 2, hand_col[2]); K.px(ctx, 13, 28 + y_off, hand_col[1])
+  K.rect(ctx, 31, 28 + y_off, 3, 2, hand_col[2]); K.px(ctx, 33, 29 + y_off, 24)
 
-  -- 5. TORSO, COLLAR, SASH & BADGE
-  for y = 20 + y_off, 28 + y_off do
-    for x = 17, 30 do
+  -- 5. TORSO, COLLAR, SASH & BADGE (V2 tapered waist & crisp neck)
+  for y = 18 + y_off, 28 + y_off do
+    local inset = (y >= 24 + y_off) and 1 or 0
+    for x = 17 + inset, 30 - inset do
       K.px(ctx, x, y, (x < 21) and robe[1] or (x > 27 and robe[3] or robe[2]))
     end
   end
   local tstyle = spec.torso_style or "crossed"
   if tstyle == "crossed" then
-    K.rect(ctx, 22, 19 + y_off, 4, 2, skin[2]); K.px(ctx, 23, 19 + y_off, skin[1])
+    K.rect(ctx, 22, 17 + y_off, 4, 3, skin[2]); K.px(ctx, 23, 17 + y_off, skin[1])
     local inner = spec.collar_inner or 31
     local outer = spec.collar_outer or (spec.cloth_ramp and 15 or trim[1])
-    K.line(ctx, 20, 20 + y_off, 24, 24 + y_off, inner); K.line(ctx, 27, 20 + y_off, 24, 23 + y_off, inner)
-    K.line(ctx, 19, 20 + y_off, 24, 26 + y_off, outer); K.line(ctx, 28, 20 + y_off, 24, 25 + y_off, trim[2] == 28 and not spec.cloth_ramp and 28 or 14)
+    K.line(ctx, 20, 18 + y_off, 24, 23 + y_off, inner); K.line(ctx, 27, 18 + y_off, 24, 22 + y_off, inner)
+    K.line(ctx, 19, 18 + y_off, 24, 25 + y_off, outer); K.line(ctx, 28, 18 + y_off, 24, 24 + y_off, trim[2] == 28 and not spec.cloth_ramp and 28 or 14)
   elseif tstyle == "kasaya" then
     K.rect(ctx, 22, 19 + y_off, 4, 2, skin[2])
     K.fill_poly(ctx, { { 17, 20 + y_off }, { 22, 20 + y_off }, { 30, 28 + y_off }, { 17, 28 + y_off } }, 25)
@@ -602,12 +614,12 @@ function K.draw_humanoid(spec)
     K.line(ctx, 16, 28 + y_off, 31, 28 + y_off, 11); K.px(ctx, 23, 29 + y_off, 28)
   end
 
-  -- 6. HEAD (rounded jawline + subtle ears)
-  local hy = 13.5 + y_off
-  K.rect(ctx, 16, 13 + y_off, 2, 3, skin[2]); K.px(ctx, 16, 13 + y_off, skin[1])
-  K.rect(ctx, 30, 13 + y_off, 2, 3, skin[2])
-  K.ellipse(ctx, 23.5, hy, 6.8, 6.2, skin[2])
-  K.ellipse(ctx, 22.8, hy - 0.5, 5.2, 4.6, skin[1])
+  -- 6. HEAD (V2 slimmer sculpted oval jawline + subtle ears)
+  local hy = 12.5 + y_off
+  K.rect(ctx, 17, 12 + y_off, 2, 3, skin[2]); K.px(ctx, 17, 12 + y_off, skin[1])
+  K.rect(ctx, 29, 12 + y_off, 2, 3, skin[2])
+  K.ellipse(ctx, 23.5, hy, 5.6, 5.6, skin[2])
+  K.ellipse(ctx, 22.8, hy - 0.5, 4.4, 4.3, skin[1])
 
   -- 7. FACE (strictly drawn OVER skin!)
   local fs = spec.face or "friendly"

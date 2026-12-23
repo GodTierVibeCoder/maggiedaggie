@@ -411,22 +411,54 @@ do
   K.save_sprite(c, "imm_yin_fox_demon")
 end
 
--- imm_thunder_lion
+-- imm_thunder_lion (V2 TRUE 3/4 roaring quadruped Guardian Lion facing left, mane on BASE!)
 do
   local c = K.new(48, 48)
-  -- Crackling thunder mane
-  K.flame_tuft(c, 24, 17, 22, 19, 29, 30, 31, true)
-  -- Muscular azure-gold lion body & legs
-  K.dither_ellipse(c, 24, 29, 10.5, 7.5, 30, 14, 5)
-  K.rect_bevel(c, 15, 33, 4, 9, 15, 13, 5)
-  K.rect_bevel(c, 29, 33, 4, 9, 15, 13, 5)
-  K.rect_bevel(c, 21, 35, 6, 6, 14, 12, 4)
-  -- Lion head & lightning whiskers
-  K.dither_ellipse(c, 24, 19, 6.8, 5.8, 31, 29, 28)
-  K.ellipse(c, 19, 13, 2.2, 2.2, 28); K.ellipse(c, 29, 13, 2.2, 2.2, 28)
-  K.rect(c, 20, 18, 2, 2, 30, true); K.rect(c, 26, 18, 2, 2, 30, true)
-  K.fill_poly(c, { { 22, 22 }, { 26, 22 }, { 24, 24 } }, 1)
-  K.line(c, 12, 21, 7, 16, 30, true); K.line(c, 36, 21, 41, 16, 30, true)
+  K.ellipse(c, 25, 43, 15, 2.0, 1)
+  K.bezier_ribbon(c, { 35, 26 }, { 44, 24 }, { 41, 14 }, 1.6, 1.1, 30, 14, 5, 22)
+  K.flame_tuft(c, 40, 12, 6, 7, 24, 29, 31, false)
+  K.px(c, 40, 8, 30, true)
+  K.fill_poly(c, { { 32, 29 }, { 36, 29 }, { 39, 36 }, { 38, 42 }, { 34, 42 }, { 35, 36 } }, 5)
+  K.rect(c, 33, 41, 4, 2, 12)
+  K.fill_poly(c, { { 18, 28 }, { 21, 29 }, { 14, 34 }, { 11, 33 }, { 13, 30 } }, 13)
+  K.px(c, 10, 32, 31); K.px(c, 10, 34, 31)
+  K.ellipse(c, 11, 39, 2.8, 2.8, 30, true)
+  K.px(c, 11, 39, 31, true)
+  K.fill_poly(c, {
+    { 17, 21 }, { 27, 20 }, { 36, 23 }, { 38, 29 },
+    { 32, 31 }, { 24, 29 }, { 17, 30 },
+  }, 14)
+  K.fill_poly(c, { { 18, 21 }, { 27, 20 }, { 35, 23 }, { 33, 26 }, { 21, 25 } }, 30)
+  K.line(c, 21, 29, 32, 30, 5)
+  K.fill_poly(c, { { 31, 24 }, { 37, 25 }, { 35, 35 }, { 36, 42 }, { 31, 42 }, { 30, 35 } }, 14)
+  K.line(c, 32, 26, 31, 35, 30)
+  K.rect_bevel(c, 30, 41, 5, 2, 15, 13, 5)
+  K.fill_poly(c, { { 19, 28 }, { 23, 28 }, { 22, 42 }, { 18, 42 } }, 15)
+  K.line(c, 19, 29, 19, 41, 30)
+  K.rect_bevel(c, 17, 41, 5, 2, 31, 14, 5)
+  K.fill_poly(c, {
+    { 13, 14 }, { 19, 10 }, { 26, 13 }, { 28, 20 },
+    { 25, 27 }, { 18, 29 }, { 12, 26 }, { 11, 19 },
+  }, 28)
+  K.fill_poly(c, { { 16, 11 }, { 22, 11 }, { 26, 16 }, { 23, 21 }, { 16, 19 } }, 29)
+  K.fill_poly(c, { { 22, 12 }, { 28, 11 }, { 26, 16 } }, 29)
+  K.fill_poly(c, { { 25, 16 }, { 30, 19 }, { 26, 22 } }, 24)
+  K.fill_poly(c, { { 21, 24 }, { 25, 29 }, { 19, 28 } }, 24)
+  K.fill_poly(c, { { 14, 12 }, { 16, 8 }, { 19, 12 } }, 29)
+  K.ellipse(c, 16, 12.5, 2.0, 2.0, 28); K.px(c, 16, 12, 24)
+  K.fill_poly(c, { { 10, 16 }, { 15, 13 }, { 20, 15 }, { 19, 21 }, { 12, 21 } }, 29)
+  K.line(c, 10, 16, 16, 14, 31)
+  K.fill_poly(c, { { 6, 18 }, { 11, 16 }, { 12, 21 }, { 6, 21 } }, 31)
+  K.px(c, 6, 18, 1); K.px(c, 7, 18, 1)
+  K.fill_poly(c, { { 7, 23 }, { 14, 22 }, { 16, 25 }, { 9, 26 } }, 28)
+  K.fill_poly(c, { { 7, 21 }, { 13, 21 }, { 13, 23 }, { 7, 23 } }, 25)
+  K.px(c, 8, 21, 31); K.px(c, 10, 21, 31); K.px(c, 8, 23, 31)
+  K.px(c, 10, 23, 26)
+  K.line(c, 11, 16, 15, 17, 24)
+  K.rect(c, 12, 17, 2, 2, 1)
+  K.px(c, 12, 17, 30, true)
+  K.line(c, 28, 10, 32, 7, 30, true); K.px(c, 32, 7, 31, true)
+  K.line(c, 6, 29, 3, 27, 30, true)
   K.save_sprite(c, "imm_thunder_lion")
 end
 
@@ -491,20 +523,42 @@ do
   K.save_sprite(c, "imm_jade_qilin_calf")
 end
 
--- imm_eclipse_wraith
+-- imm_eclipse_wraith (V2 tall gaunt slender wraith, thin eclipse ring on BASE behind weeping mask!)
 do
   local c = K.new(48, 48)
-  -- Glowing eclipse halo ring behind wraith
-  K.ellipse(c, 24, 17, 11.5, 11.5, 26, true)
-  K.ellipse(c, 24, 17, 9.5, 9.5, 1)
-  -- Flowing shadow-silk shroud
-  K.fill_poly(c, { { 16, 18 }, { 32, 18 }, { 36, 40 }, { 29, 36 }, { 24, 43 }, { 18, 36 }, { 12, 41 } }, 2)
-  K.fill_poly(c, { { 19, 19 }, { 29, 19 }, { 31, 34 }, { 24, 30 }, { 17, 34 } }, 4)
-  -- Pale mask face & crescent tear eyes
-  K.ellipse(c, 24, 17, 5.2, 5.8, 15)
-  K.ellipse(c, 23.5, 16.5, 4.2, 4.8, 31)
-  K.rect(c, 21, 16, 2, 2, 1); K.rect(c, 26, 16, 2, 2, 1)
-  K.line(c, 22, 18, 22, 21, 26); K.line(c, 27, 18, 27, 21, 26)
+  for a = 0, 359, 4 do
+    local rad = math.rad(a)
+    local rx = 24 + math.cos(rad) * 9.5
+    local ry = 13 + math.sin(rad) * 9.5
+    K.px(c, rx, ry, (a > 200 and a < 340) and 27 or 25, false)
+  end
+  K.ellipse(c, 24, 13, 8.2, 8.2, 1, false)
+  K.px(c, 24, 3, 29, true)
+  K.px(c, 14, 13, 27, true)
+  K.px(c, 34, 13, 27, true)
+  K.fill_poly(c, {
+    { 19, 20 }, { 29, 20 }, { 31, 29 }, { 33, 39 },
+    { 30, 35 }, { 27, 45 }, { 24, 37 }, { 21, 44 },
+    { 18, 36 }, { 16, 40 }, { 17, 29 },
+  }, 2)
+  K.fill_poly(c, { { 20, 20 }, { 27, 20 }, { 28, 31 }, { 24, 35 }, { 20, 32 } }, 4)
+  K.line(c, 21, 22, 20, 39, 5)
+  K.line(c, 24, 21, 25, 36, 1)
+  K.line(c, 27, 22, 29, 34, 1)
+  K.line(c, 18, 19, 21, 22, 14); K.line(c, 30, 19, 27, 22, 14)
+  K.bezier_ribbon(c, { 19, 21 }, { 13, 24 }, { 11, 35 }, 1.5, 0.5, 14, 4, 2, 20)
+  K.bezier_ribbon(c, { 29, 21 }, { 35, 25 }, { 38, 36 }, 1.5, 0.5, 14, 4, 2, 20)
+  K.line(c, 20, 25, 21, 28, 31); K.px(c, 19, 29, 15); K.px(c, 21, 29, 15)
+  K.line(c, 28, 25, 27, 28, 31); K.px(c, 27, 29, 15); K.px(c, 29, 29, 15)
+  K.fill_poly(c, {
+    { 21, 10 }, { 27, 10 }, { 28, 14 }, { 26, 18 }, { 24, 19 }, { 22, 18 }, { 20, 14 },
+  }, 31)
+  K.line(c, 26, 11, 27, 17, 15)
+  K.line(c, 22, 18, 26, 18, 14)
+  K.line(c, 21, 13, 22, 13, 1); K.line(c, 26, 13, 27, 13, 1)
+  K.line(c, 22, 14, 22, 17, 26); K.line(c, 26, 14, 26, 17, 26)
+  K.px(c, 24, 11, 26)
+  K.px(c, 16, 42, 26, true); K.px(c, 27, 46, 30, true); K.px(c, 37, 38, 26, true)
   K.save_sprite(c, "imm_eclipse_wraith")
 end
 

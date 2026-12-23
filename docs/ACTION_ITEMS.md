@@ -3,14 +3,14 @@
 Status legend: `[x]` done · `[~]` in progress · `[ ]` not started
 
 **Contents:**
-1. [Active Plan: `v0.5.30` Roadmap (Phases 0-15)](#1-active-plan-v0530-roadmap-phases-0-15)
+1. [Active Plan: `v0.5.30` Roadmap (Phases 0-16)](#1-active-plan-v0530-roadmap-phases-0-16)
 2. [Freeform Upcoming Feature Guidelines](#2-freeform-upcoming-feature-guidelines)
 3. [Version History & Rollback Reference](#3-version-history--rollback-reference)
 4. [Completed Releases Archive (`v0.5.20` → `M0`)](#4-completed-releases-archive)
 
 ---
 
-## 1. Active Plan: `v0.5.30` Roadmap (Phases 0-15)
+## 1. Active Plan: `v0.5.30` Roadmap (Phases 0-16)
 
 - [x] **Phase 0 — Local & CI Build Speedups + `F12` Dev Playtest Arena**
   - Switch `build-macos` in `.github/workflows/multiplatform-release.yml` from `macos-15-intel` → `macos-15` (Apple Silicon M-series runner, ~14m → ~5m Universal `lipo` build).
@@ -102,6 +102,11 @@ Status legend: `[x]` done · `[~]` in progress · `[ ]` not started
   - Place physical Heavenly Bulletin Boards in Immortal capitals/towns for plane-specific bounties, tribute escorts, Void Rift sealings, and on-the-ground Censorate Ledger investigations.
   - Establish Immortal Spirit Jade as upper-realm currency, add 6 plane-flavored Immortal Manuals, and add Immortal Alchemy & Fabao forging using Star-Iron, Phoenix Plumes, Dao Fruits, and Nether Jade.
   - Enable founding Immortal Branch Sects using the Phase 13 Commander HUD + Embody Any Disciple system, plus an Ascension Relay Altar pulling top mortal disciples, spouses, and roaming heirs upward into your Heavenly roster.
+- [x] **Phase 16: Dark-Mode 5-Material Pixel UI, Sect Frontier Start & V2 Handcrafted Sprites**
+  - Exported 10 crisp 9-slice Aseprite UI assets (`frame_lacquer`, `frame_silk`, `frame_jade`, `frame_vermilion`, `frame_obsidian`, button states, `chop_seal`) via `build_phase16_ui_frames.lua` and wired all 5 dark-mode silk/slate materials across every studio and HUD panel in `ui_theme.gd` while keeping all in-window art and `96x96` modular character portraits untouched.
+  - Fixed `sect_commander_ui.gd` top bar right margin (clear of minimap) and bottom dock horizontal clearance (clear of Chronicle).
+  - Added Sect Mode Frontier Start (`setup_sect_frontier_start`, `WorldConfig::sect_start_xy`) with clickable Overworld map picker in World Forge Stage 5 (`weaver_set_sect_pick`), raw wild frontier clearing with Founding Banner Stele + supply chest + 2 disciples, and commander-range Architect building (`steps`, `fence`, `SectState.spirit_stones` fallback).
+  - Upgraded V2 handcrafted `48x48` sprites (`draw_kit.lua` leaner 3/4 humanoids with zero cyan rim-light on mortal outfits; true roaring 3/4 quadruped `imm_thunder_lion` and tall gaunt slender `imm_eclipse_wraith` with `Base`-behind-`Glow` painter order).
 
 ---
 

@@ -155,6 +155,9 @@ var _weaver_play_btn: Button
 var _weaver_status_lbl: Label
 var _weaver_counts_lbl: Label
 var _weaver_map_tex: TextureRect
+var _sect_pick_xy := Vector2i(-1, -1)
+var _sect_pick_lbl: Label
+var _last_weaver_dims := Vector2i.ZERO
 var _weaver_cat_btns: Array[Button] = []
 var _weaver_legend_lbl: Label
 var _sect_name_edit: LineEdit
@@ -1836,7 +1839,13 @@ func _build_stage5(root: VBoxContainer) -> void:
 	_weaver_map_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_weaver_map_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_weaver_map_tex.custom_minimum_size = Vector2(360, 145)
+	_weaver_map_tex.mouse_filter = Control.MOUSE_FILTER_STOP
+	_weaver_map_tex.gui_input.connect(_on_weaver_map_click)
 	map_frame.add_child(_weaver_map_tex)
+	_sect_pick_lbl = _theme.make_label(10)
+	_sect_pick_lbl.add_theme_color_override("font_color", Color.html("#f2d479"))
+	_sect_pick_lbl.text = "Sect Start Site: Click any walkable land tile above (optional)."
+	lvb.add_child(_sect_pick_lbl)
 
 	var wctrl := HFlowContainer.new()
 	wctrl.add_theme_constant_override("h_separation", 4)
@@ -2164,9 +2173,43 @@ func _apply_weaver_snapshot(snap: Dictionary) -> void:
 		int(snap.get("relics_count", 0)),
 	]
 	_last_weaver_sects_status = snap.get("custom_sects_status", [])
+	_last_weaver_dims = Vector2i(int(snap.width), int(snap.height))
 	_theme.update_rgba_texture(_weaver_map_tex, _weaver_map_cache, int(snap.width), int(snap.height), snap.rgba)
 	_refresh_weaver_encyclopedia()
 	_rebuild_custom_sects_list()
+
+
+func _on_weaver_map_click(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	if sim == null or _weaver_map_tex == null or _last_weaver_dims.x <= 0 or _last_weaver_dims.y <= 0:
+		return
+	var r := _weaver_map_tex.size
+	var mw := float(_last_weaver_dims.x)
+	var mh := float(_last_weaver_dims.y)
+	var scale := minf(r.x / mw, r.y / mh)
+	var draw_sz := Vector2(mw * scale, mh * scale)
+	var origin := (r - draw_sz) * 0.5
+	var local: Vector2 = event.position - origin
+	if local.x < 0.0 or local.y < 0.0 or local.x >= draw_sz.x or local.y >= draw_sz.y:
+		return
+	var tx := clampi(int(floor(local.x / scale)), 1, _last_weaver_dims.x - 2)
+	var ty := clampi(int(floor(local.y / scale)), 1, _last_weaver_dims.y - 2)
+	var res: Dictionary = sim.weaver_set_sect_pick(tx, ty)
+	if not bool(res.get("ok", false)):
+		return
+	if not bool(res.get("walkable", false)):
+		if _sect_pick_lbl != null:
+			_sect_pick_lbl.text = "Tile [%d,%d] (%s) is impassable. Click a walkable land tile." % [tx, ty, str(res.get("terrain", ""))]
+		return
+	_sect_pick_xy = Vector2i(tx, ty)
+	if _sect_pick_lbl != null:
+		_sect_pick_lbl.text = "Sect Site [%d,%d]: %s · %s | %s | %s | Near: %s" % [
+			tx, ty, str(res.get("province", "")), str(res.get("terrain", "")),
+			str(res.get("qi_label", "")), str(res.get("resources", "")), str(res.get("nearest_site", "")),
+		]
+	var snap: Dictionary = sim.weaver_step(0)
+	_apply_weaver_snapshot(snap)
 
 
 func _refresh_weaver_encyclopedia() -> void:
@@ -2403,6 +2446,8 @@ func collect_spec() -> Dictionary:
 		"portrait_ornament": int(char_color_idx.get("ornament", -1)),
 		"portrait_transforms": JSON.stringify(_portrait_transforms),
 		"sect_mode": _char_mode_opt.selected == 1,
+		"sect_start_x": _sect_pick_xy.x,
+		"sect_start_y": _sect_pick_xy.y,
 		"permadeath": _char_death_opt.selected == 1,
 		"clan_name": _clan_edit.text.strip_edges() if _clan_edit != null else "",
 		"custom_family": char_family_entries.duplicate(true),

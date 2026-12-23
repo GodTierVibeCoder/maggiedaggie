@@ -54,7 +54,7 @@ func setup(theme, p_sim: XianluSim) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	panel = _theme.make_panel(10, true)
+	panel = _theme.make_panel(10, true, "silk")
 	panel.clip_contents = true
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)

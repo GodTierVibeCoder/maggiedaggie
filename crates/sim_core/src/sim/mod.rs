@@ -144,8 +144,7 @@ impl Simulation {
             }
         }
         if config.sect_mode {
-            let _ = sim.found_sect(None);
-            let _ = sim.toggle_sect_control();
+            sim.setup_sect_frontier_start(config.sect_start_xy);
         }
         sim.replay = Some(crate::save::ReplayLog { config, commands: Vec::new() });
         Ok(sim)

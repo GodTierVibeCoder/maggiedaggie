@@ -365,7 +365,7 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	_bind_panel_drag(atlas_day_lbl, atlas_panel, "hud_atlas", false)
 
 	# 3. Bottom-Left Translucent Chronicle Feed
-	bottom_panel = theme.make_panel(8)
+	bottom_panel = theme.make_panel(10, false, "silk")
 	bottom_panel.z_index = 0
 	bottom_panel.anchor_top = 1.0
 	bottom_panel.anchor_bottom = 1.0

@@ -50,7 +50,7 @@ func _build_ui() -> void:
 	add_child(dim)
 	dim_rect = dim
 
-	panel = ui_theme.make_fixed_panel(14, true)
+	panel = ui_theme.make_fixed_panel(14, true, "obsidian")
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
 	add_child(panel)

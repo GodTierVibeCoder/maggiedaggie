@@ -503,7 +503,7 @@ impl Frontend {
 
     /// Dockable `ArchitectPaletteUI` (`F9`) snapshot + live hover Feng Shui delta preview.
     pub fn architect_palette_json(&mut self, category: &str, arg: &str, hover_x: i32, hover_y: i32) -> String {
-        let Some(player) = self.game.sim.player() else {
+        let Some(player) = self.game.sim.player().or_else(|| self.game.sim.patriarch_entity()) else {
             return json!({ "ok": false, "message": "No active protagonist." }).to_string();
         };
         let planks = sim_core::crafts::count_inventory_item(self.game.sim.world(), player, "timber_plank");

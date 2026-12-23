@@ -48,7 +48,7 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 
 
 func _build_ui() -> void:
-	panel = ui_theme.make_fixed_panel(10, true)
+	panel = ui_theme.make_fixed_panel(10, true, "silk")
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
 	add_child(panel)

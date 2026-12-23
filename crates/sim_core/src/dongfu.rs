@@ -788,9 +788,13 @@ impl crate::sim::Simulation {
         if self.in_overworld_map() {
             return Err("Step down onto a local map before excavating cave rock.".to_string());
         }
-        let player = self.player().ok_or("No active protagonist.")?;
-        let ppos = self.player_pos().ok_or("Nowhere to stand.")?;
-        if ppos.chebyshev(pos) > 1 {
+        let sect_mode = self.is_sect_mode();
+        let player = self
+            .player()
+            .or_else(|| self.patriarch_entity())
+            .ok_or("No active protagonist.")?;
+        let ppos = self.world().get::<GridPos>(player).copied().ok_or("Nowhere to stand.")?;
+        if !sect_mode && ppos.chebyshev(pos) > 1 {
             return Err("Step beside a wall tile to carve out your cave-abode.".to_string());
         }
         let (w, h, tile) = {
@@ -846,12 +850,16 @@ impl crate::sim::Simulation {
         if self.in_overworld_map() {
             return Err("Enter a local parcel (>) before building your Dongfu.".to_string());
         }
-        let player = self.player().ok_or("No active protagonist.")?;
-        let ppos = self.player_pos().ok_or("Nowhere to stand.")?;
-        if ppos.chebyshev(pos) > 1 {
+        let sect_mode = self.is_sect_mode();
+        let player = self
+            .player()
+            .or_else(|| self.patriarch_entity())
+            .ok_or("No active protagonist.")?;
+        let ppos = self.world().get::<GridPos>(player).copied().ok_or("Nowhere to stand.")?;
+        if !sect_mode && ppos.chebyshev(pos) > 1 {
             return Err("Stand at or beside the build site.".to_string());
         }
-        if kind.is_wall() && pos == ppos {
+        if kind.is_wall() && pos == ppos && !sect_mode {
             return Err("Step off that tile before raising a wall on it.".to_string());
         }
         let (w, h, tile) = {
@@ -884,17 +892,27 @@ impl crate::sim::Simulation {
         let chosen_mat = mat_opts
             .iter()
             .find(|id| crate::crafts::count_inventory_item(self.world(), player, id) >= 1)
-            .copied()
-            .ok_or_else(|| format!("Building {} requires {mat_label} in your pack.", kind.label()))?;
+            .copied();
         let cost = kind.cost_copper();
-        let paid = self
-            .world_mut()
-            .get_mut::<Wallet>(player)
-            .is_some_and(|mut w| w.pay_copper_value(cost));
-        if !paid {
-            return Err(format!("Need {cost}c worth of coin/stones (plus {mat_label}) to build {}.", kind.label()));
+        if sect_mode && chosen_mat.is_none() {
+            let stone_cost = ((cost / 20).max(1)) as i32;
+            let mut st = self.world_mut().resource_mut::<crate::sect::SectState>();
+            if st.spirit_stones < stone_cost {
+                return Err(format!("Sect Treasury needs {stone_cost} Spirit Stones (or {mat_label}) to build {}.", kind.label()));
+            }
+            st.spirit_stones -= stone_cost;
+        } else {
+            let mat = chosen_mat
+                .ok_or_else(|| format!("Building {} requires {mat_label} in your pack.", kind.label()))?;
+            let paid = self
+                .world_mut()
+                .get_mut::<Wallet>(player)
+                .is_some_and(|mut w| w.pay_copper_value(cost));
+            if !paid {
+                return Err(format!("Need {cost}c worth of coin/stones (plus {mat_label}) to build {}.", kind.label()));
+            }
+            crate::crafts::consume_inventory_items(self.world_mut(), player, mat, 1);
         }
-        crate::crafts::consume_inventory_items(self.world_mut(), player, chosen_mat, 1);
 
         if kind.is_wall() {
             self.world_mut().resource_mut::<TileMap>().set(pos, Tile::Wall);
@@ -1037,9 +1055,13 @@ impl crate::sim::Simulation {
         if self.in_overworld_map() {
             return Err("Step onto a local parcel before laying floors.".to_string());
         }
-        let player = self.player().ok_or("No active protagonist.")?;
-        let ppos = self.player_pos().ok_or("Nowhere to stand.")?;
-        if ppos.chebyshev(pos) > 2 {
+        let sect_mode = self.is_sect_mode();
+        let player = self
+            .player()
+            .or_else(|| self.patriarch_entity())
+            .ok_or("No active protagonist.")?;
+        let ppos = self.world().get::<GridPos>(player).copied().ok_or("Nowhere to stand.")?;
+        if !sect_mode && ppos.chebyshev(pos) > 2 {
             return Err("Stand within 2 tiles of the floor site.".to_string());
         }
         let cur = self.tile_map().get(pos);
@@ -1068,6 +1090,18 @@ impl crate::sim::Simulation {
                 }
                 ("polished_jade_slab", 1u32)
             }
+            Tile::StoneSteps => {
+                if !cur.is_walkable() || cur.is_water() {
+                    return Err("Stone steps require dry walkable ground.".to_string());
+                }
+                ("cut_stone_block", 1u32)
+            }
+            Tile::TimberFence => {
+                if !cur.is_walkable() || cur.is_water() {
+                    return Err("Timber fences require dry walkable ground.".to_string());
+                }
+                ("timber_plank", 1u32)
+            }
             Tile::Bridge => {
                 if !cur.is_water() {
                     return Err("Bridges must span Canal or River water tiles.".to_string());
@@ -1076,11 +1110,19 @@ impl crate::sim::Simulation {
             }
             _ => return Err("Unsupported Architect floor material.".to_string()),
         };
-        if crate::crafts::count_inventory_item(self.world(), player, req_item) < req_count {
+        if crate::crafts::count_inventory_item(self.world(), player, req_item) >= req_count {
+            crate::crafts::consume_inventory_items(self.world_mut(), player, req_item, req_count);
+        } else if sect_mode {
+            let stone_cost = if tile == Tile::JadeFloor { 2 } else { 1 };
+            let mut st = self.world_mut().resource_mut::<crate::sect::SectState>();
+            if st.spirit_stones < stone_cost {
+                return Err(format!("Sect Treasury needs {stone_cost} Spirit Stone(s) for {}.", tile.label()));
+            }
+            st.spirit_stones -= stone_cost;
+        } else {
             let iname = self.content().items.get(req_item).map_or(req_item, |d| d.name.as_str()).to_string();
             return Err(format!("Architect build needs {}x {iname}.", req_count));
         }
-        crate::crafts::consume_inventory_items(self.world_mut(), player, req_item, req_count);
         self.world_mut().resource_mut::<TileMap>().set(pos, tile);
         {
             let mut ws = self.world_mut().resource_mut::<WorldState>();
@@ -1106,9 +1148,13 @@ impl crate::sim::Simulation {
         if self.in_overworld_map() {
             return Err("Step onto a local parcel before raising walls.".to_string());
         }
-        let player = self.player().ok_or("No active protagonist.")?;
-        let ppos = self.player_pos().ok_or("Nowhere to stand.")?;
-        if ppos.chebyshev(pos) > 2 || pos == ppos {
+        let sect_mode = self.is_sect_mode();
+        let player = self
+            .player()
+            .or_else(|| self.patriarch_entity())
+            .ok_or("No active protagonist.")?;
+        let ppos = self.world().get::<GridPos>(player).copied().ok_or("Nowhere to stand.")?;
+        if !sect_mode && (ppos.chebyshev(pos) > 2 || pos == ppos) {
             return Err("Choose an adjacent empty tile (not your own feet).".to_string());
         }
         {
@@ -1132,18 +1178,31 @@ impl crate::sim::Simulation {
             return Err("Clear creatures, furniture, and structures from that tile before raising a wall.".to_string());
         }
         let mat_item = if is_window {
-            if crate::crafts::count_inventory_item(self.world(), player, "timber_plank") < 1 {
+            if crate::crafts::count_inventory_item(self.world(), player, "timber_plank") >= 1 {
+                Some("timber_plank")
+            } else if sect_mode {
+                None
+            } else {
                 return Err("Lattice Window requires 1x Timber Plank.".to_string());
             }
-            "timber_plank"
         } else if crate::crafts::count_inventory_item(self.world(), player, "cut_stone_block") >= 1 {
-            "cut_stone_block"
+            Some("cut_stone_block")
         } else if crate::crafts::count_inventory_item(self.world(), player, "timber_plank") >= 1 {
-            "timber_plank"
+            Some("timber_plank")
+        } else if sect_mode {
+            None
         } else {
             return Err("Wall construction requires 1x Cut Stone Block or Timber Plank.".to_string());
         };
-        crate::crafts::consume_inventory_items(self.world_mut(), player, mat_item, 1);
+        if let Some(m) = mat_item {
+            crate::crafts::consume_inventory_items(self.world_mut(), player, m, 1);
+        } else {
+            let mut st = self.world_mut().resource_mut::<crate::sect::SectState>();
+            if st.spirit_stones < 1 {
+                return Err("Sect Treasury needs 1 Spirit Stone for wall construction.".to_string());
+            }
+            st.spirit_stones -= 1;
+        }
         let tile = if is_window { Tile::Window } else { Tile::Wall };
         self.world_mut().resource_mut::<TileMap>().set(pos, tile);
         {
@@ -1230,7 +1289,7 @@ impl crate::sim::Simulation {
         let cur_role = cur_report.room_role.label().to_string();
         let cur_score = cur_report.score;
 
-        let Some(player) = self.player() else {
+        let Some(player) = self.player().or_else(|| self.patriarch_entity()) else {
             return ArchitectPreview {
                 valid: false,
                 reason: "No active protagonist.".into(),
@@ -1254,8 +1313,9 @@ impl crate::sim::Simulation {
                 delta_note: String::new(),
             };
         }
+        let sect_mode = self.is_sect_mode();
         let ppos = self.player_pos().unwrap_or(pos);
-        let in_reach = ppos.chebyshev(pos) <= 2;
+        let in_reach = sect_mode || ppos.chebyshev(pos) <= 2;
         let tile = self.tile_map().get(pos);
 
         let (valid, reason, cost_label, delta_score, delta_note) = match category {
@@ -1264,6 +1324,8 @@ impl crate::sim::Simulation {
                     "wood" => (Tile::WoodFloor, "timber_plank", 1u32),
                     "paved" => (Tile::PavedRoad, "cut_stone_block", 1u32),
                     "jade" => (Tile::JadeFloor, "polished_jade_slab", 1u32),
+                    "steps" => (Tile::StoneSteps, "cut_stone_block", 1u32),
+                    "fence" => (Tile::TimberFence, "timber_plank", 1u32),
                     "bridge" => (Tile::Bridge, "timber_plank", 2u32),
                     _ => (Tile::WoodFloor, "timber_plank", 1u32),
                 };
@@ -1276,10 +1338,12 @@ impl crate::sim::Simulation {
                 let d = match target {
                     Tile::JadeFloor => 6,
                     Tile::WoodFloor => 2,
-                    Tile::PavedRoad => 1,
+                    Tile::PavedRoad | Tile::StoneSteps => 1,
                     _ => 0,
                 };
-                let v = in_reach && ok_tile && have >= cnt;
+                let stone_fb = if target == Tile::JadeFloor { 2 } else { 1 };
+                let can_pay = have >= cnt || (sect_mode && self.world().resource::<crate::sect::SectState>().spirit_stones >= stone_fb);
+                let v = in_reach && ok_tile && can_pay;
                 let r = if !in_reach {
                     "Too far (move within 2 tiles)."
                 } else if !ok_tile {
@@ -1359,6 +1423,8 @@ impl crate::sim::Simulation {
                     "wood" => Tile::WoodFloor,
                     "paved" => Tile::PavedRoad,
                     "jade" => Tile::JadeFloor,
+                    "steps" => Tile::StoneSteps,
+                    "fence" => Tile::TimberFence,
                     "bridge" => Tile::Bridge,
                     _ => return Err(format!("Unknown floor brush: {arg}")),
                 };

@@ -14,6 +14,70 @@ var roles := {}
 var font_scale_idx := 1
 var hide_keybind_labels := false
 var _sprite_icon_cache: Dictionary = {}
+var _ui_tex_cache: Dictionary = {}
+
+
+func _load_ui_tex(name: String) -> Texture2D:
+	if _ui_tex_cache.has(name):
+		return _ui_tex_cache[name]
+	var tex: Texture2D = null
+	var res_path := "res://assets/ui/%s.png" % name
+	if ResourceLoader.exists(res_path):
+		var loaded := ResourceLoader.load(res_path)
+		if loaded is Texture2D:
+			tex = loaded
+	if tex == null and FileAccess.file_exists(res_path):
+		var bytes := FileAccess.get_file_as_bytes(res_path)
+		if bytes.size() > 0:
+			var img := Image.new()
+			if img.load_png_from_buffer(bytes) == OK and not img.is_empty():
+				tex = ImageTexture.create_from_image(img)
+	if tex == null:
+		var abs_path := ProjectSettings.globalize_path(res_path)
+		if FileAccess.file_exists(abs_path):
+			var img := Image.load_from_file(abs_path)
+			if img != null and not img.is_empty():
+				tex = ImageTexture.create_from_image(img)
+	_ui_tex_cache[name] = tex
+	return tex
+
+
+func _make_9slice(name: String, margin: float, pad_h: int, pad_v: int) -> StyleBoxTexture:
+	var tex := _load_ui_tex(name)
+	if tex == null:
+		return null
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.texture_margin_left = margin
+	sb.texture_margin_right = margin
+	sb.texture_margin_top = margin
+	sb.texture_margin_bottom = margin
+	sb.content_margin_left = float(pad_h)
+	sb.content_margin_right = float(pad_h)
+	sb.content_margin_top = float(pad_v)
+	sb.content_margin_bottom = float(pad_v)
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	return sb
+
+
+func _panel_style(material: String, pad: int, accent: bool) -> StyleBox:
+	var key := material if material in ["lacquer", "silk", "jade", "vermilion", "obsidian"] else "lacquer"
+	var sb_tex := _make_9slice("frame_%s" % key, 12.0, pad, pad)
+	if sb_tex != null:
+		return sb_tex
+	var sb := StyleBoxFlat.new()
+	var bg := Color(0.05, 0.07, 0.11, 0.90)
+	var border := Color(0.79, 0.65, 0.36, 0.80) if accent else Color(0.32, 0.44, 0.48, 0.62)
+	_apply_lacquer_style(sb, bg, border, pad, pad, 0, 4)
+	return sb
+
+
+func apply_panel_material(p: Control, material: String, pad := 10) -> void:
+	if p == null:
+		return
+	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	p.add_theme_stylebox_override("panel", _panel_style(material, pad, true))
 
 
 func clear_sprite_icon_cache() -> void:
@@ -110,23 +174,17 @@ func _apply_lacquer_style(sb: StyleBoxFlat, bg: Color, border: Color, pad_h: int
 	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.36) if shadow > 0 else Color(0, 0, 0, 0)
 
 
-func make_panel(pad := 8, accent := false) -> PanelContainer:
+func make_panel(pad := 8, accent := false, material := "lacquer") -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	var bg := Color(0.05, 0.07, 0.11, 0.87)
-	var border := Color(0.79, 0.65, 0.36, 0.78) if accent else Color(0.32, 0.44, 0.48, 0.60)
-	_apply_lacquer_style(sb, bg, border, pad, pad, 6, 4)
-	p.add_theme_stylebox_override("panel", sb)
+	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	p.add_theme_stylebox_override("panel", _panel_style(material, pad, accent))
 	return p
 
 
-func make_fixed_panel(pad := 8, accent := false) -> Panel:
+func make_fixed_panel(pad := 8, accent := false, material := "lacquer") -> Panel:
 	var p := Panel.new()
-	var sb := StyleBoxFlat.new()
-	var bg := Color(0.05, 0.07, 0.11, 0.87)
-	var border := Color(0.79, 0.65, 0.36, 0.78) if accent else Color(0.32, 0.44, 0.48, 0.60)
-	_apply_lacquer_style(sb, bg, border, pad, pad, 6, 4)
-	p.add_theme_stylebox_override("panel", sb)
+	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	p.add_theme_stylebox_override("panel", _panel_style(material, pad, accent))
 	return p
 
 
@@ -146,22 +204,22 @@ func make_label(size: int) -> Label:
 	return l
 
 
-func make_bar(fill_col: Color, h := 8) -> ProgressBar:
+func make_bar(fill_col: Color, h := 10) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(0, h)
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.08, 0.10, 0.14, 0.92)
-	bg.corner_radius_top_left = 3
-	bg.corner_radius_top_right = 3
-	bg.corner_radius_bottom_left = 3
-	bg.corner_radius_bottom_right = 3
+	bg.bg_color = Color(0.04, 0.06, 0.08, 0.96)
+	bg.border_width_left = 1
+	bg.border_width_right = 1
+	bg.border_width_top = 1
+	bg.border_width_bottom = 1
+	bg.border_color = Color(0.50, 0.39, 0.20, 0.92)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = fill_col
-	fill.corner_radius_top_left = 3
-	fill.corner_radius_top_right = 3
-	fill.corner_radius_bottom_left = 3
-	fill.corner_radius_bottom_right = 3
+	fill.border_width_top = 1
+	fill.border_color = fill_col.lightened(0.32)
+	fill.border_width_bottom = 1
 	bar.add_theme_stylebox_override("background", bg)
 	bar.add_theme_stylebox_override("fill", fill)
 	return bar
@@ -170,25 +228,40 @@ func make_bar(fill_col: Color, h := 8) -> ProgressBar:
 func make_button(caption: String, font_size: int, accent := false) -> Button:
 	var b := Button.new()
 	b.text = caption
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	b.add_theme_font_size_override("font_size", font_size)
-	var pad_h := 7 if font_size <= 12 else 11
-	var pad_v := 3 if font_size <= 12 else 5
-	for st in ["normal", "hover", "pressed", "disabled"]:
-		var sb := StyleBoxFlat.new()
-		var bg := Color(0.11, 0.17, 0.21, 0.92) if accent else Color(0.08, 0.11, 0.16, 0.90)
-		var border := Color(0.79, 0.65, 0.36, 0.85) if accent else Color(0.32, 0.44, 0.48, 0.68)
-		_apply_lacquer_style(sb, bg, border, pad_h, pad_v, 4, 2)
-		b.add_theme_stylebox_override(st, sb)
+	var pad_h := 8 if font_size <= 12 else 12
+	var pad_v := 4 if font_size <= 12 else 6
+	var norm_name := "btn_accent" if accent else "btn_normal"
+	for pair in [["normal", norm_name], ["hover", "btn_hover"], ["pressed", "btn_pressed"], ["disabled", "btn_normal"]]:
+		var tex_sb := _make_9slice(pair[1], 6.0, pad_h, pad_v)
+		if tex_sb != null:
+			b.add_theme_stylebox_override(pair[0], tex_sb)
+		else:
+			var sb := StyleBoxFlat.new()
+			var bg := Color(0.54, 0.14, 0.16, 0.95) if accent else Color(0.10, 0.14, 0.20, 0.92)
+			var border := Color(0.94, 0.78, 0.41, 0.90) if accent else Color(0.32, 0.44, 0.48, 0.72)
+			_apply_lacquer_style(sb, bg, border, pad_h, pad_v, 0, 2)
+			b.add_theme_stylebox_override(pair[0], sb)
+	if accent:
+		b.add_theme_color_override("font_color", Color.html("#fff2d6"))
 	return b
 
 
 func restyle_button(b: Button, bg: Color, panel: Color, hi: Color, text_col: Color, dim_col: Color, accent: bool, base_font := -1) -> void:
 	if base_font > 0:
 		b.add_theme_font_size_override("font_size", scaled_font(base_font))
-	b.add_theme_color_override("font_color", hi if accent else text_col)
+	b.add_theme_color_override("font_color", Color.html("#fff2d6") if accent else text_col)
 	b.add_theme_color_override("font_hover_color", hi)
 	b.add_theme_color_override("font_pressed_color", hi)
 	b.add_theme_color_override("font_disabled_color", dim_col)
+	if b.get_theme_stylebox("normal") is StyleBoxTexture:
+		var pad_h := 8 if b.get_theme_font_size("font_size") <= 12 else 12
+		var pad_v := 4 if b.get_theme_font_size("font_size") <= 12 else 6
+		var norm_sb := _make_9slice("btn_accent" if accent else "btn_normal", 6.0, pad_h, pad_v)
+		if norm_sb != null:
+			b.add_theme_stylebox_override("normal", norm_sb)
+		return
 	var border_normal := Color(0.79, 0.65, 0.36, 0.85) if accent else Color(dim_col.r, dim_col.g, dim_col.b, 0.65)
 	var sleek_panel := Color(panel.r * 0.45 + 0.04, panel.g * 0.45 + 0.05, panel.b * 0.5 + 0.07, 0.92)
 	var norm_bg := sleek_panel.lerp(hi, 0.16) if accent else sleek_panel

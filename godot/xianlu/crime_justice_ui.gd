@@ -46,7 +46,7 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 
 
 func _build_ui() -> void:
-	panel = ui_theme.make_fixed_panel(10, true)
+	panel = ui_theme.make_fixed_panel(10, true, "obsidian")
 	var sb := panel.get_theme_stylebox("panel") as StyleBoxFlat
 	if sb != null:
 		sb.bg_color = Color(0.05, 0.07, 0.11, 0.96)
