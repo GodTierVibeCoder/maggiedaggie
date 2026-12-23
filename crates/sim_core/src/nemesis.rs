@@ -1179,6 +1179,7 @@ fn apply_record_stats(world: &mut World, e: Entity, rec: &NemesisRecord) {
                     cult.golden_core_grade = core_grade;
                 }
             }
+            crate::skills::sync_npc_skills_to_realm(world, e);
             if let Some(mut q) = world.get_mut::<Qi>(e) {
                 q.max = q.max.max(dst.max_qi);
                 q.current = q.max;

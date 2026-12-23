@@ -1188,10 +1188,10 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     let (t_name, _) = label(world, target);
     let weapons = items::wielded_weapons(world, attacker);
     let multi_wield = aim.is_none() && weapons.len() >= 2;
-    let dw_lv = crate::skills::skill_level(world, attacker, crate::skills::SkillId::DualWielding);
-    let iron_fist_lv = crate::skills::skill_level(world, attacker, crate::skills::SkillId::IronFist);
-    let one_arm_lv = crate::skills::skill_level(world, attacker, crate::skills::SkillId::OneArmedBalance);
-    let heavy_lv = crate::skills::skill_level(world, attacker, crate::skills::SkillId::HeavyImpact);
+    let dw_lv = crate::skills::effective_skill_power(crate::skills::skill_level(world, attacker, crate::skills::SkillId::DualWielding)) as u16;
+    let iron_fist_lv = crate::skills::effective_skill_power(crate::skills::skill_level(world, attacker, crate::skills::SkillId::IronFist)) as u16;
+    let one_arm_lv = crate::skills::effective_skill_power(crate::skills::skill_level(world, attacker, crate::skills::SkillId::OneArmedBalance)) as u16;
+    let heavy_lv = crate::skills::effective_skill_power(crate::skills::skill_level(world, attacker, crate::skills::SkillId::HeavyImpact)) as u16;
     let has_severed_arm = world.get::<Body>(attacker).is_some_and(|b| {
         b.parts
             .iter()
@@ -1251,15 +1251,16 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     };
 
     let armor_base = items::total_armor(world, target);
-    let pierce_lv = crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::ArmorPierce) as i32;
+    let pierce_lv = crate::skills::effective_skill_power(crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::ArmorPierce));
     let armor = (armor_base - pierce_lv).max(0);
-    let frenzy_lv = crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::LowHpFrenzy) as i32;
+    let frenzy_lv = crate::skills::effective_skill_power(crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::LowHpFrenzy));
     let attacker_low = world.get::<Health>(attacker).is_some_and(|h| h.current * 2 <= h.max);
-    let bleed_lv = crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::BleedFlurry) as i32;
+    let bleed_lv = crate::skills::effective_skill_power(crate::skills::max_rider_level(world, attacker, crate::skills::SkillRider::BleedFlurry));
     let mad_dodge = crate::persona_stats::mad_daoist_evasion_bonus(world, target);
-    let evasion_lv = crate::skills::skill_level(world, target, crate::skills::SkillId::SevenStarEvasion)
-        + crate::skills::max_rider_level(world, target, crate::skills::SkillRider::RiposteOnDodge)
-        + mad_dodge as u16;
+    let evasion_lv = (crate::skills::effective_skill_power(crate::skills::skill_level(world, target, crate::skills::SkillId::SevenStarEvasion))
+        + crate::skills::effective_skill_power(crate::skills::max_rider_level(world, target, crate::skills::SkillRider::RiposteOnDodge))
+        + mad_dodge)
+        .max(0) as u16;
     let weapon_skill = weapons.first().and_then(|(we, wname, _)| {
         let kind = world.get::<ItemKind>(*we).map(|k| k.0.as_str()).unwrap_or("");
         let lower = wname.to_lowercase();
@@ -1273,7 +1274,7 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
             None
         }
     });
-    let weapon_skill_lv = weapon_skill.map_or(0, |sk| crate::skills::skill_level(world, attacker, sk) as i32);
+    let weapon_skill_lv = weapon_skill.map_or(0, |sk| crate::skills::effective_skill_power(crate::skills::skill_level(world, attacker, sk)));
     let body_strike = world.get::<ThreePaths>(attacker).map_or(0, |p| p.body_stage as i32);
     let (_, _, species_dmg, _, _) = crate::species::stat_modifiers_for(world, attacker);
     let (war_dmg, _) = crate::mortal_empire::war_formation_combat_bonus(world, attacker);

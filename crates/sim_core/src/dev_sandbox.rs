@@ -662,6 +662,7 @@ impl Simulation {
                         .entity_mut(foe)
                         .remove::<NeutralAi>()
                         .insert((HostileAi, AuraStance::Unleashed));
+                    crate::skills::sync_npc_skills_to_realm(self.world_mut(), foe);
                     crate::cultivation::recompute_stats(self.world_mut(), foe);
                 }
                 let trumps = [

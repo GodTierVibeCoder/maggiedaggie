@@ -355,6 +355,7 @@ pub fn grant_companion_xp(world: &mut World, comp: Entity, xp: u32) {
         }
     };
     if let Some(label) = breakthrough_name {
+        crate::skills::sync_npc_skills_to_realm(world, comp);
         crate::cultivation::recompute_stats(world, comp);
         if let Some(mut hp) = world.get_mut::<Health>(comp) {
             hp.current = hp.max;

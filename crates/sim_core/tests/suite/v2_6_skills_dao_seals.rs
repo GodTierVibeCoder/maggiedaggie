@@ -431,3 +431,67 @@ fn ring_grandpa_duoshe_possession_sentient_pills_and_qi_mishaps() {
     act(&mut sim, Action::Talk(bystander));
     assert_eq!(sim.world().get::<Health>(bystander).unwrap().current, hp_before - 1);
 }
+
+#[test]
+fn npc_skills_scale_across_all_realms_and_promotions() {
+    let mut sim = Simulation::with_map(content(), 530, "azure_cloud_sect", room()).unwrap();
+    let _player = sim.spawn_creature("wanderer", GridPos::new(2, 2), true).unwrap();
+    sim.advance_until_input();
+
+    // 1. Mortal (1st realm) villagers, artisans, and bandits spawn with meaningful skills.
+    let vill = sim.spawn_creature("villager", GridPos::new(3, 2), false).unwrap();
+    let smith = sim.spawn_creature("blacksmith", GridPos::new(4, 2), false).unwrap();
+    let bandit = sim.spawn_creature("jackal_bandit", GridPos::new(5, 2), false).unwrap();
+    assert!(skill_level(sim.world(), vill, SkillId::Farming) >= 4);
+    assert!(skill_level(sim.world(), smith, SkillId::SpiritForging) >= 7);
+    let watch = sim.spawn_creature("militia_watchman", GridPos::new(5, 3), false).unwrap();
+    assert!(skill_level(sim.world(), bandit, SkillId::BreathStealth) >= 4);
+    assert!(skill_level(sim.world(), bandit, SkillId::Pickpocketing) >= 4);
+    assert!(skill_level(sim.world(), watch, SkillId::SabreCleaving) >= 4);
+    assert!(skill_level(sim.world(), watch, SkillId::SpearReach) >= 4);
+
+    // 2. Mid-realms scale monotonically.
+    let disc = sim.spawn_creature("sect_disciple", GridPos::new(6, 2), false).unwrap();
+    let elder = sim.spawn_creature("sect_elder", GridPos::new(7, 2), false).unwrap();
+    let abbot = sim.spawn_creature("monastic_abbot", GridPos::new(8, 2), false).unwrap();
+    let anc = sim.spawn_creature("sealed_ancient_cultivator", GridPos::new(9, 2), false).unwrap();
+    let l_disc = skill_level(sim.world(), disc, SkillId::Swordplay);
+    let l_elder = skill_level(sim.world(), elder, SkillId::Swordplay);
+    let l_abbot = skill_level(sim.world(), abbot, SkillId::IronFist);
+    let l_anc = skill_level(sim.world(), anc, SkillId::Swordplay);
+    assert!((14..=20).contains(&l_disc), "sect_disciple Swordplay={l_disc}");
+    assert!((21..=28).contains(&l_elder), "sect_elder Swordplay={l_elder}");
+    assert!((28..=36).contains(&l_abbot), "monastic_abbot IronFist={l_abbot}");
+    assert!((36..=44).contains(&l_anc), "sealed_ancient_cultivator Swordplay={l_anc}");
+
+    // 3. Upper & Immortal realms reach Lv.75..100 cleanly.
+    let enf = sim.spawn_creature("heavenly_enforcer", GridPos::new(3, 4), false).unwrap();
+    let guard = sim.spawn_creature("tianbing_guard", GridPos::new(4, 4), false).unwrap();
+    let marshal = sim.spawn_creature("heavenly_marshal_warden", GridPos::new(5, 4), false).unwrap();
+    let dragon = sim.spawn_creature("primordial_jade_horn_dragon", GridPos::new(6, 4), false).unwrap();
+    let haotian = sim.spawn_creature("jade_sovereign_haotian", GridPos::new(7, 4), false).unwrap();
+    assert!((75..=81).contains(&skill_level(sim.world(), enf, SkillId::Swordplay)));
+    assert!((79..=85).contains(&skill_level(sim.world(), guard, SkillId::Swordplay)));
+    assert!((89..=94).contains(&skill_level(sim.world(), marshal, SkillId::Swordplay)));
+    assert!((95..=98).contains(&skill_level(sim.world(), dragon, SkillId::Swordplay)));
+    let h_sw = skill_level(sim.world(), haotian, SkillId::Swordplay);
+    let (h_uid, _, _) = active_unique_skill(sim.world(), haotian).expect("Haotian has signature skill");
+    let h_sig = unique_skill_level(sim.world(), haotian, h_uid);
+    assert!(h_sw >= 97, "Haotian Swordplay={h_sw}");
+    assert!(h_sig >= 96, "Haotian signature={h_sig}");
+
+    // 4. Promoting an existing NPC and syncing scales skills upward without duplicating unique skills.
+    sim.world_mut().get_mut::<Cultivation>(elder).unwrap().realm = "nascent_soul".into();
+    let sigs_before = sim.world().get::<sim_core::skills::LearnedSkills>(elder).unwrap().unique.len();
+    sim_core::skills::sync_npc_skills_to_realm(sim.world_mut(), elder);
+    let sigs_after = sim.world().get::<sim_core::skills::LearnedSkills>(elder).unwrap().unique.len();
+    assert_eq!(sigs_before, sigs_after, "sync_npc_skills_to_realm must not duplicate signature skills");
+    let l_elder_promoted = skill_level(sim.world(), elder, SkillId::Swordplay);
+    assert!((36..=44).contains(&l_elder_promoted), "promoted elder Swordplay={l_elder_promoted}");
+
+    // 5. Save/load hash determinism holds.
+    let h = sim.state_hash();
+    let saved = SaveGame::from_json(&sim.save().to_json()).unwrap();
+    let mut loaded = Simulation::load(content(), &saved).unwrap();
+    assert_eq!(loaded.state_hash(), h);
+}

@@ -1171,6 +1171,7 @@ impl Simulation {
                             cult.realm = rid;
                         }
                     }
+                    crate::skills::sync_npc_skills_to_realm(self.world_mut(), ent);
                     crate::cultivation::recompute_stats(self.world_mut(), ent);
                     if let Some(mut hp) = self.world_mut().get_mut::<Health>(ent) {
                         hp.current = hp.max;

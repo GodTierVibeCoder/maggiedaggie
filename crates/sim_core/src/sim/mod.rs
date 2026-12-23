@@ -726,6 +726,8 @@ impl Simulation {
                                 last_train_day: 0,
                             });
                         }
+                        crate::skills::sync_npc_skills_to_realm(&mut self.world, npc);
+                        cultivation::recompute_stats(&mut self.world, npc);
                     }
                     if m.tier == FamilyMemberTier::Poisoned {
                         let mer_kind = self.content().rules.meridian_kind.clone();
@@ -995,8 +997,8 @@ impl Simulation {
         };
         self.world.entity_mut(creature).insert(default_stance);
 
-        cultivation::recompute_stats(&mut self.world, creature);
         crate::skills::seed_npc_skills_and_signature(&mut self.world, creature, creature_id);
+        cultivation::recompute_stats(&mut self.world, creature);
         if !player_controlled {
             crate::titles_epithets::seed_npc_titles_if_absent(&mut self.world, creature);
         }

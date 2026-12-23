@@ -232,7 +232,7 @@ impl Simulation {
         let danger_realm: Option<&'static str> = match site_danger {
             6 => Some("core_formation"),
             7 => Some("nascent_soul"),
-            8 => Some("void_shattering"),
+            8 => Some("void_refinement"),
             9 => Some("earth_immortal"),
             _ => None,
         };
@@ -250,6 +250,7 @@ impl Simulation {
                     c.realm = rm_id.to_string();
                     c.stage = 0;
                 }
+                crate::skills::sync_npc_skills_to_realm(self.world_mut(), guardian);
                 crate::cultivation::recompute_stats(self.world_mut(), guardian);
                 if let Some(mut h) = self.world_mut().get_mut::<Health>(guardian) {
                     h.current = h.max;

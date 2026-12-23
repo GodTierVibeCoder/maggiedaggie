@@ -410,9 +410,9 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
             mods.max_hp += paths.body_stage as i32 * 5;
             mods.accuracy += paths.soul_stage as i32 * 3;
         }
-        mods.speed += crate::skills::skill_level(world, e, crate::skills::SkillId::QinggongLightness) as i32 * 2;
-        mods.max_hp += crate::skills::skill_level(world, e, crate::skills::SkillId::ScarBody) as i32 * 2;
-        let qi_ctl_pct = 100u64 + crate::skills::skill_level(world, e, crate::skills::SkillId::QiControl) as u64 * 4;
+        mods.speed += crate::skills::effective_skill_power(crate::skills::skill_level(world, e, crate::skills::SkillId::QinggongLightness)) * 2;
+        mods.max_hp += crate::skills::effective_skill_power(crate::skills::skill_level(world, e, crate::skills::SkillId::ScarBody)) * 2;
+        let qi_ctl_pct = 100u64 + crate::skills::effective_skill_power(crate::skills::skill_level(world, e, crate::skills::SkillId::QiControl)) as u64 * 4;
         let mut core_qi_pct = 100u64;
         if let Some(grade) = world.get::<Cultivation>(e).and_then(|c| c.golden_core_grade) {
             let bonus = (9 - grade.clamp(1, 9) as i32).max(0);
@@ -683,6 +683,9 @@ pub(crate) fn add_progress(world: &mut World, actor: Entity, amount: u32) {
         }
     }
     if !advanced_to.is_empty() {
+        if world.get::<DirectPlayerControl>(actor).is_none() {
+            crate::skills::sync_npc_skills_to_realm(world, actor);
+        }
         recompute_stats(world, actor);
     }
     if is_player {
@@ -1204,6 +1207,9 @@ pub(super) fn complete_realm_promotion(world: &mut World, actor: Entity, next_id
     let qi_before = world.get::<Qi>(actor).map_or(0, |q| q.max);
     let atk_before = world.get::<Combat>(actor).map_or(0, |c| c.damage.max);
     let arm_before = world.get::<Combat>(actor).map_or(0, |c| c.armor);
+    if world.get::<DirectPlayerControl>(actor).is_none() {
+        crate::skills::sync_npc_skills_to_realm(world, actor);
+    }
     recompute_stats(world, actor);
     if let Some(mut h) = world.get_mut::<Health>(actor) {
         h.current = h.max;
