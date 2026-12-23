@@ -956,19 +956,20 @@ pub fn build_full_immortal_continent(
         "Azure-Vane", "Cinnabar", "Silver-Lantern", "Jade-Oar", "Thunder-Pine", "Violet-Crest",
     ];
     let minor_house_suffixes = ["Pavilion", "Manor", "Terrace", "Hermitage", "Hall", "Court"];
-    let mut occupied: BTreeSet<(i32, i32)> = sites.iter().map(|s| (s.x, s.y)).collect();
-    let pick_open_coord = |rng: &mut SimRng, occupied: &mut BTreeSet<(i32, i32)>, w: i32, h: i32| -> (i32, i32) {
+    let mut occupied: Vec<(i32, i32)> = Vec::with_capacity(48);
+    occupied.extend(sites.iter().map(|s| (s.x, s.y)));
+    let pick_open_coord = |rng: &mut SimRng, occupied: &mut Vec<(i32, i32)>, w: i32, h: i32| -> (i32, i32) {
         for _ in 0..80 {
             let tx = rng.range_inclusive(5, (w - 6).max(5));
             let ty = rng.range_inclusive(5, (h - 6).max(5));
             if occupied.iter().all(|&(ox, oy)| (ox - tx).abs() + (oy - ty).abs() >= 6) {
-                occupied.insert((tx, ty));
+                occupied.push((tx, ty));
                 return (tx, ty);
             }
         }
         let fallback_x = rng.range_inclusive(4, (w - 5).max(4));
         let fallback_y = rng.range_inclusive(4, (h - 5).max(4));
-        occupied.insert((fallback_x, fallback_y));
+        occupied.push((fallback_x, fallback_y));
         (fallback_x, fallback_y)
     };
     let fac_cycle: Vec<String> = plane_clans.iter().map(|t| t.id.to_string()).collect();
@@ -2206,37 +2207,37 @@ impl Simulation {
                 if !self.sect_founded() {
                     return Err("Found an Immortal Branch Sect first before relaying mortal disciples upward.".to_string());
                 }
-                let already: BTreeSet<String> = self
-                    .world()
-                    .resource::<HeavenCourtDepthState>()
-                    .relayed_mortal_roster
-                    .iter()
-                    .cloned()
-                    .collect();
-                let mut candidates: Vec<(String, String, Option<u64>)> = Vec::new();
-                // 1. Roaming adult heirs from LivingBondsState.
-                for h in &self.world().resource::<crate::living_bonds::LivingBondsState>().roaming_heirs {
-                    if !already.contains(&h.name) && candidates.iter().all(|(n, _, _)| n != &h.name) {
-                        candidates.push((h.name.clone(), "Roaming Heir".to_string(), Some(h.npc_id)));
-                    }
-                }
-                // 2. Ascended kin already registered with the Court.
-                for k in &self.immortal_state().ascended_kin {
-                    if !already.contains(&k.name) && candidates.iter().all(|(n, _, _)| n != &k.name) {
-                        candidates.push((k.name.clone(), k.relation.clone(), None));
-                    }
-                }
-                // 3. Top living mortal disciples/NPCs stored in `mortal_jianghu`.
-                if let Some(mortal) = self.immortal_state().stored_planes.get("mortal_jianghu") {
-                    let mut top: Vec<&BackgroundNpc> = mortal.world_state.npcs.iter().filter(|n| n.alive).collect();
-                    top.sort_by_key(|n| std::cmp::Reverse(n.realm_idx));
-                    for npc in top.into_iter().take(6) {
-                        if !already.contains(&npc.name) && candidates.iter().all(|(n, _, _)| n != &npc.name) {
-                            candidates.push((npc.name.clone(), "Mortal Disciple".to_string(), None));
+                let candidates: Vec<(String, String, Option<u64>)> = {
+                    let already = &self
+                        .world()
+                        .resource::<HeavenCourtDepthState>()
+                        .relayed_mortal_roster;
+                    let mut out: Vec<(String, String, Option<u64>)> = Vec::new();
+                    // 1. Roaming adult heirs from LivingBondsState.
+                    for h in &self.world().resource::<crate::living_bonds::LivingBondsState>().roaming_heirs {
+                        if !already.iter().any(|n| n == &h.name) && out.iter().all(|(n, _, _)| n != &h.name) {
+                            out.push((h.name.clone(), "Roaming Heir".to_string(), Some(h.npc_id)));
                         }
                     }
-                }
-                candidates.truncate(3);
+                    // 2. Ascended kin already registered with the Court.
+                    for k in &self.immortal_state().ascended_kin {
+                        if !already.iter().any(|n| n == &k.name) && out.iter().all(|(n, _, _)| n != &k.name) {
+                            out.push((k.name.clone(), k.relation.clone(), None));
+                        }
+                    }
+                    // 3. Top living mortal disciples/NPCs stored in `mortal_jianghu`.
+                    if let Some(mortal) = self.immortal_state().stored_planes.get("mortal_jianghu") {
+                        let mut top: Vec<&BackgroundNpc> = mortal.world_state.npcs.iter().filter(|n| n.alive).collect();
+                        top.sort_by_key(|n| std::cmp::Reverse(n.realm_idx));
+                        for npc in top.into_iter().take(6) {
+                            if !already.iter().any(|n| n == &npc.name) && out.iter().all(|(n, _, _)| n != &npc.name) {
+                                out.push((npc.name.clone(), "Mortal Disciple".to_string(), None));
+                            }
+                        }
+                    }
+                    out.truncate(3);
+                    out
+                };
                 if candidates.is_empty() {
                     return Err("No eligible mortal disciples, spouses, or heirs remain to pull upward.".to_string());
                 }

@@ -434,7 +434,7 @@ func _rebuild_gov_panel() -> void:
 				gov_body.add_child(xl)
 		"laws":
 			gov_title.text = "Sect Laws, Stipends & Mountain Gate Lockdown"
-			var dl := ui_theme.make_label(10)
+			var dl: Label = ui_theme.make_label(10)
 			dl.text = "Current Doctrine: %s · Stipend Level: %d · Gate: %s" % [str(d.get("doctrine_label", "")), int(d.get("stipend_level", 1)), "SEALED" if bool(d.get("gate_locked", false)) else "OPEN"]
 			gov_body.add_child(dl)
 			var dr := HBoxContainer.new()

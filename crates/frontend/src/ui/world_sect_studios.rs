@@ -632,20 +632,20 @@ impl Frontend {
 
     /// Phase 13: Full snapshot for the dedicated `SectCommanderUI` HUD & 5 governance windows.
     pub fn sect_commander_json(&mut self) -> String {
-        let ov = self.game.sim.sect_overview();
-        let sc = self.game.sim.sect_commander().clone();
-        let embodied_sid = ov.state.embodied_member_id.unwrap_or(0);
-        let (embodied_name, embodied_rank) = ov
-            .disciples
-            .iter()
-            .find(|d| d.id == embodied_sid)
-            .map_or_else(|| (String::new(), String::new()), |d| (d.name.clone(), d.rank.clone()));
         let fs_grade = self
             .game
             .sim
             .player_pos()
             .map(|p| sim_core::dongfu::evaluate_feng_shui(self.game.sim.world(), p).grade.short_label().to_string())
             .unwrap_or_else(|| "B".to_string());
+        let ov = self.game.sim.sect_overview();
+        let sc = self.game.sim.sect_commander();
+        let embodied_sid = ov.state.embodied_member_id.unwrap_or(0);
+        let (embodied_name, embodied_rank) = ov
+            .disciples
+            .iter()
+            .find(|d| d.id == embodied_sid)
+            .map_or_else(|| (String::new(), String::new()), |d| (d.name.clone(), d.rank.clone()));
         let disciples: Vec<Value> = ov
             .disciples
             .iter()

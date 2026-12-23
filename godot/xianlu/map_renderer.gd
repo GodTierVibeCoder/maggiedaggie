@@ -448,6 +448,9 @@ func _draw_tiles(canvas: CanvasItem) -> void:
 	var edge_dark := Color(0.06, 0.08, 0.11, 0.42)
 	var ridge_hi := Color(0.95, 0.96, 0.92, 0.16)
 	var bank_rim := Color(0.08, 0.12, 0.14, 0.34)
+	var floor_flip_src := Rect2(floor_tex.get_width(), 0, -floor_tex.get_width(), floor_tex.get_height()) if floor_tex != null else Rect2()
+	var grass_tex: Texture2D = arch_tile_textures.get(34)
+	var grass_flip_src := Rect2(grass_tex.get_width(), 0, -grass_tex.get_width(), grass_tex.get_height()) if grass_tex != null else Rect2()
 
 	for y in range(b.position.y, b.end.y):
 		var row_off := y * mw
@@ -468,8 +471,7 @@ func _draw_tiles(canvas: CanvasItem) -> void:
 				var atex: Texture2D = arch_tile_textures.get(code)
 				if atex != null:
 					if code == 34 and ((x * 31 + y * 17) & 3) == 1:
-						var src_g := Rect2(atex.get_width(), 0, -atex.get_width(), atex.get_height())
-						canvas.draw_texture_rect_region(atex, rect, src_g, mod)
+						canvas.draw_texture_rect_region(atex, rect, grass_flip_src, mod)
 					else:
 						canvas.draw_texture_rect(atex, rect, false, mod)
 					if code == 25 or code == 26:
@@ -493,8 +495,7 @@ func _draw_tiles(canvas: CanvasItem) -> void:
 				if floor_tex != null:
 					var h_var := (x * 13 + y * 29 + (x * y)) & 7
 					if code == 1 and h_var == 2:
-						var src_f := Rect2(floor_tex.get_width(), 0, -floor_tex.get_width(), floor_tex.get_height())
-						canvas.draw_texture_rect_region(floor_tex, rect, src_f, mod)
+						canvas.draw_texture_rect_region(floor_tex, rect, floor_flip_src, mod)
 					else:
 						canvas.draw_texture_rect(floor_tex, rect, false, mod)
 					if y > 0 and tiles[i - mw] == 2:
