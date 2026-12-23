@@ -222,6 +222,100 @@ impl Frontend {
         serde_json::to_string(&self.build_quickbar_values(player)).unwrap_or_else(|_| "[]".to_string())
     }
 
+    fn item_inspect_fields(
+        &self,
+        entity: Entity,
+        iv: &sim_core::ItemView,
+        unappraised: bool,
+    ) -> serde_json::Map<String, Value> {
+        let def_id = item_def_id(self, entity);
+        let reg = self.game.sim.content();
+        let def = reg.items.get(&def_id);
+        let inst = self.game.sim.world().get::<ItemInstance>(entity);
+        let description = if unappraised {
+            "Unappraised relic. Appraise to reveal its true grade, craft, and inscriptions.".to_string()
+        } else {
+            def.map_or_else(String::new, |d| d.description.clone())
+        };
+        let grade = if unappraised {
+            String::new()
+        } else {
+            iv.grade.as_ref().map_or_else(String::new, |(g, sg)| format!("{g} ({sg})"))
+        };
+        let quality = if unappraised {
+            String::new()
+        } else {
+            iv.quality.clone().unwrap_or_default()
+        };
+        let damage = if unappraised {
+            String::new()
+        } else {
+            iv.damage.map_or_else(String::new, |d| format!("{}-{}", d.min, d.max))
+        };
+        let thrown_damage = iv.thrown_damage.map_or_else(String::new, |d| format!("{}-{}", d.min, d.max));
+        let equip_slot = iv.equip.clone().unwrap_or_default();
+        let durability = iv.durability.map_or_else(String::new, |(cur, max)| format!("{cur}/{max}"));
+        let refinement = if unappraised { 0 } else { iv.refinement };
+        let value = def.map_or(0, |d| d.value);
+        let material = inst
+            .and_then(|i| i.material_id.as_deref())
+            .and_then(|mid| reg.materials.get(mid).map(|m| m.name.clone()))
+            .or_else(|| {
+                def.map(|d| {
+                    reg.materials
+                        .get(&d.material)
+                        .map_or_else(|| d.material.clone(), |m| m.name.clone())
+                })
+            })
+            .unwrap_or_default();
+        let enchantments: Vec<String> = if unappraised {
+            Vec::new()
+        } else {
+            inst.map(|i| {
+                i.enchantments
+                    .iter()
+                    .map(|eid| reg.enchantments.get(eid).map_or_else(|| eid.clone(), |ed| ed.name.clone()))
+                    .collect()
+            })
+            .unwrap_or_default()
+        };
+        let sockets: Vec<String> = if unappraised {
+            Vec::new()
+        } else {
+            inst.map(|i| {
+                i.sockets
+                    .iter()
+                    .map(|sid| reg.items.get(sid).map_or_else(|| sid.clone(), |id| id.name.clone()))
+                    .collect()
+            })
+            .unwrap_or_default()
+        };
+        let bound = inst.is_some_and(|i| i.bound_to.is_some());
+        let spirit = inst.is_some_and(|i| i.spirit_id.is_some());
+        let cracked = inst.is_some_and(|i| i.cracked);
+        let charges = iv.charges.map(|c| c as i32).unwrap_or(-1);
+
+        let mut map = serde_json::Map::new();
+        map.insert("description".to_string(), json!(description));
+        map.insert("grade".to_string(), json!(grade));
+        map.insert("quality".to_string(), json!(quality));
+        map.insert("damage".to_string(), json!(damage));
+        map.insert("thrown_damage".to_string(), json!(thrown_damage));
+        map.insert("equip_slot".to_string(), json!(equip_slot));
+        map.insert("durability".to_string(), json!(durability));
+        map.insert("broken".to_string(), json!(iv.broken));
+        map.insert("refinement".to_string(), json!(refinement));
+        map.insert("value".to_string(), json!(value));
+        map.insert("material".to_string(), json!(material));
+        map.insert("enchantments".to_string(), json!(enchantments));
+        map.insert("sockets".to_string(), json!(sockets));
+        map.insert("bound".to_string(), json!(bound));
+        map.insert("spirit".to_string(), json!(spirit));
+        map.insert("cracked".to_string(), json!(cracked));
+        map.insert("charges".to_string(), json!(charges));
+        map
+    }
+
     /// Rich JSON payload for the non-blocking Keep-Open Inventory Drawer (`godot/xianlu/inventory_bar_ui.gd`).
     pub fn inventory_studio_json(&mut self, tab: &str, sort: &str) -> String {
         self.prune_depleted_quickbar();
@@ -248,7 +342,7 @@ impl Frontend {
                 let it = s.item.as_ref()?;
                 let def_id = item_def_id(self, it.entity);
                 let locked = item_locked(self.game.sim.world(), it.entity);
-                Some(json!({
+                let mut v = json!({
                     "part_name": s.part_name,
                     "sid": it.id.0,
                     "def_id": def_id,
@@ -257,7 +351,12 @@ impl Frontend {
                     "armor": it.armor,
                     "locked": locked,
                     "palette_index": it.palette_index,
-                }))
+                });
+                let extra = self.item_inspect_fields(it.entity, it, false);
+                if let Some(obj) = v.as_object_mut() {
+                    obj.extend(extra);
+                }
+                Some(v)
             })
             .collect();
 
@@ -294,37 +393,42 @@ impl Frontend {
             let can_use = st.representative.use_verb.is_some();
             let can_equip = st.representative.equip.is_some();
             let q_rank = quality_rank(st.representative.quality.as_deref());
+            let mut v = json!({
+                "rep_sid": st.representative.id.0,
+                "def_id": def_id,
+                "display_name": st.representative.display_name,
+                "count": st.count,
+                "total_weight": (st.total_weight * 10.0).round() / 10.0,
+                "raw_weight": (st.raw_total_weight * 10.0).round() / 10.0,
+                "category": bucket,
+                "locked": st.locked,
+                "unappraised": st.unappraised,
+                "stolen": st.representative.stolen_from.is_some(),
+                "stolen_from": st.representative.stolen_from.clone().unwrap_or_default(),
+                "counterfeit": st.representative.counterfeit,
+                "counterfeit_exposed": st.representative.counterfeit_exposed,
+                "container_sid": st.container_sid.unwrap_or(0),
+                "container_name": st.container_name.unwrap_or_default(),
+                "is_container": st.is_container,
+                "gear_delta": gear_delta,
+                "pinned_slot": pinned_slot,
+                "can_use": can_use,
+                "can_equip": can_equip,
+                "use_verb": st.representative.use_verb.clone().unwrap_or_default(),
+                "sprite": sprite,
+                "palette_index": st.representative.palette_index,
+                "armor": st.representative.armor,
+                "quality": st.representative.quality.clone().unwrap_or_default(),
+            });
+            let extra = self.item_inspect_fields(st.representative.entity, &st.representative, st.unappraised);
+            if let Some(obj) = v.as_object_mut() {
+                obj.extend(extra);
+            }
             items.push((
                 q_rank,
                 st.total_weight,
                 st.representative.display_name.clone(),
-                json!({
-                    "rep_sid": st.representative.id.0,
-                    "def_id": def_id,
-                    "display_name": st.representative.display_name,
-                    "count": st.count,
-                    "total_weight": (st.total_weight * 10.0).round() / 10.0,
-                    "raw_weight": (st.raw_total_weight * 10.0).round() / 10.0,
-                    "category": bucket,
-                    "locked": st.locked,
-                    "unappraised": st.unappraised,
-                    "stolen": st.representative.stolen_from.is_some(),
-                    "stolen_from": st.representative.stolen_from.clone().unwrap_or_default(),
-                    "counterfeit": st.representative.counterfeit,
-                    "counterfeit_exposed": st.representative.counterfeit_exposed,
-                    "container_sid": st.container_sid.unwrap_or(0),
-                    "container_name": st.container_name.unwrap_or_default(),
-                    "is_container": st.is_container,
-                    "gear_delta": gear_delta,
-                    "pinned_slot": pinned_slot,
-                    "can_use": can_use,
-                    "can_equip": can_equip,
-                    "use_verb": st.representative.use_verb.unwrap_or_default(),
-                    "sprite": sprite,
-                    "palette_index": st.representative.palette_index,
-                    "armor": st.representative.armor,
-                    "quality": st.representative.quality.unwrap_or_default(),
-                }),
+                v,
             ));
         }
 
@@ -500,6 +604,18 @@ impl Frontend {
                     } else {
                         format!("Equipped {dname}.")
                     })
+                }
+                "equip" => {
+                    let e = find_entity_by_sid(self, sid).ok_or("Item not found.")?;
+                    let iv = self.game.sim.item_view(e).ok_or("Item unavailable.")?;
+                    if iv.equip.is_none() {
+                        return Err(format!("{} cannot be equipped.", iv.display_name));
+                    }
+                    let dname = iv.display_name;
+                    self.game.sim.submit(Action::Equip(e));
+                    self.game.outcome = self.game.sim.advance_until_input();
+                    self.game.revision += 1;
+                    Ok(format!("Equipped {dname}."))
                 }
                 "unequip" => {
                     let e = find_entity_by_sid(self, sid).ok_or("Item not found.")?;

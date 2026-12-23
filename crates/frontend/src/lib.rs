@@ -225,6 +225,19 @@ mod tests {
         let inv_v: serde_json::Value = serde_json::from_str(&fe.inventory_studio_json("all", "category")).unwrap();
         assert_eq!(inv_v["ok"], true);
         assert!(inv_v["total_entities"].as_u64().unwrap() >= 32);
+        let eq0 = &inv_v["equipped"].as_array().unwrap()[0];
+        assert!(eq0.get("description").and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty()));
+        assert_eq!(eq0["equip_slot"], "hand");
+        assert!(eq0.get("durability").and_then(|v| v.as_str()).is_some_and(|s| s.contains('/')));
+        let wep_sid = eq0["sid"].as_u64().unwrap();
+        let it0 = &inv_v["items"].as_array().unwrap()[0];
+        assert!(it0.get("description").is_some());
+        assert!(it0.get("equip_slot").is_some());
+        assert!(it0.get("durability").is_some());
+        let ueq_res: serde_json::Value = serde_json::from_str(&fe.inventory_studio_action("unequip", wep_sid, "")).unwrap();
+        assert_eq!(ueq_res["ok"], true);
+        let eq_res: serde_json::Value = serde_json::from_str(&fe.inventory_studio_action("equip", wep_sid, "")).unwrap();
+        assert_eq!(eq_res["ok"], true);
 
         let craft_v: serde_json::Value = serde_json::from_str(&fe.crafting_studio_json()).unwrap();
         assert_eq!(craft_v["ok"], true);

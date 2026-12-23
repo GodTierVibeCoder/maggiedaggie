@@ -485,7 +485,13 @@ func refresh() -> void:
 	if sim == null or not visible:
 		return
 	var raw: String = sim.trade_studio_json(vendor_sid)
-	var rk := "%d|%s|%d|%s|%s|%d|%d|%d|%s" % [vendor_sid, active_mode, compact_view, vendor_cat, pack_cat, buy_cart.size(), sell_cart.size(), int(is_touch_mode), raw]
+	var buy_qty := 0
+	for gk in buy_cart:
+		buy_qty += (buy_cart[gk] as Array).size()
+	var sell_qty := 0
+	for gk in sell_cart:
+		sell_qty += (sell_cart[gk] as Array).size()
+	var rk := "%d|%s|%d|%s|%s|%d|%d|%d|%d|%d|%s" % [vendor_sid, active_mode, compact_view, vendor_cat, pack_cat, buy_cart.size(), sell_cart.size(), buy_qty, sell_qty, int(is_touch_mode), raw]
 	if rk == _last_raw_key:
 		return
 	_last_raw_key = rk

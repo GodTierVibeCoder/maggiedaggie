@@ -263,7 +263,7 @@ func refresh() -> void:
 		return
 	var bg_col: Color = ui_theme.role("ui_background")
 	var raw: String = sim.inventory_studio_json(active_tab, active_sort)
-	var key := "%s|%d|%s" % [raw, int(ui_theme.font_scale_idx), str(bg_col)]
+	var key := "%s|%d|%s|%s|%d|%d|%s" % [raw, selected_sid, active_tab, active_sort, int(wide_mode), int(ui_theme.font_scale_idx), str(bg_col)]
 	if key == _last_raw_key:
 		return
 	var parsed = JSON.parse_string(raw)
@@ -303,17 +303,19 @@ func refresh() -> void:
 		var nm := str(entry.get("name", ""))
 		var cnt := int(entry.get("count", 0))
 		if nm.is_empty():
-			_q_buttons[i].text = "Q%d:, " % (i + 1)
+			_q_buttons[i].text = "Q%d: -" % (i + 1)
 			_q_buttons[i].tooltip_text = "Pin an item here for Alt+%d quick-use" % (i + 1)
 			if i < _q_clear_buttons.size():
 				_q_clear_buttons[i].visible = false
 		else:
 			_q_buttons[i].text = "Q%d: %s ×%d" % [i + 1, nm.left(7), cnt]
-			_q_buttons[i].tooltip_text = "%s (×%d), Click / Alt+%d: Use · Right-Click / ✕: Remove" % [nm, cnt, i + 1]
+			_q_buttons[i].tooltip_text = "%s (×%d) - Click / Alt+%d: Use · Right-Click / ✕: Remove" % [nm, cnt, i + 1]
 			if i < _q_clear_buttons.size():
 				_q_clear_buttons[i].visible = true
 
+	var prev_scroll := list_scroll.scroll_vertical
 	for ch in list_vbox.get_children():
+		list_vbox.remove_child(ch)
 		ch.queue_free()
 
 	var equipped: Array = parsed.get("equipped", [])
@@ -343,6 +345,96 @@ func refresh() -> void:
 			if it is Dictionary:
 				_add_item_row(it)
 	ui_theme.configure_touch_scroll(list_scroll)
+	list_scroll.set_deferred("scroll_vertical", prev_scroll)
+
+
+func _add_item_inspect_card(data: Dictionary, is_equipped: bool) -> void:
+	var card := ui_theme.make_panel(4, false)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bg_c: Color = ui_theme.role("ui_panel")
+	ui_theme.set_panel_bg(card, Color(bg_c.r * 0.85, bg_c.g * 0.85, bg_c.b * 0.9, 0.94), ui_theme.role("ui_highlight").darkened(0.35))
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	card.add_child(vb)
+
+	var stats: Array[String] = []
+	var gr := str(data.get("grade", ""))
+	if !gr.is_empty():
+		stats.append(gr)
+	var ql := str(data.get("quality", ""))
+	if !ql.is_empty():
+		stats.append(ql.capitalize())
+	var slot := str(data.get("part_name", "")) if is_equipped else str(data.get("equip_slot", ""))
+	if !slot.is_empty():
+		stats.append("Slot: " + slot.capitalize())
+	var dmg := str(data.get("damage", ""))
+	if !dmg.is_empty():
+		stats.append("DMG " + dmg)
+	var arm := int(data.get("armor", 0))
+	if arm > 0:
+		stats.append("ARM " + str(arm))
+	var tdmg := str(data.get("thrown_damage", ""))
+	if !tdmg.is_empty():
+		stats.append("Throw " + tdmg)
+	var dur := str(data.get("durability", ""))
+	if !dur.is_empty():
+		stats.append("Dur " + dur)
+	var chg := int(data.get("charges", -1))
+	if chg >= 0:
+		stats.append("Charges " + str(chg))
+	var mat := str(data.get("material", ""))
+	if !mat.is_empty():
+		stats.append(mat.capitalize())
+	var val := int(data.get("value", 0))
+	if val > 0:
+		stats.append("%dc" % val)
+	if bool(data.get("broken", false)):
+		stats.append("[BROKEN]")
+	if bool(data.get("cracked", false)):
+		stats.append("[CRACKED -50%]")
+	if bool(data.get("bound", false)):
+		stats.append("[BOUND]")
+	if bool(data.get("spirit", false)):
+		stats.append("[SPIRIT]")
+	if bool(data.get("unappraised", false)):
+		stats.append("[UNAPPRAISED]")
+
+	if !stats.is_empty():
+		var sl: Label = ui_theme.make_label(9)
+		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sl.text = " · ".join(stats)
+		sl.add_theme_color_override("font_color", ui_theme.role("ui_text"))
+		vb.add_child(sl)
+
+	var extra_parts: Array[String] = []
+	var encs: Array = data.get("enchantments", [])
+	if !encs.is_empty():
+		var en_strs: Array[String] = []
+		for e in encs:
+			en_strs.append(str(e))
+		extra_parts.append("Inscriptions: " + ", ".join(en_strs))
+	var socks: Array = data.get("sockets", [])
+	if !socks.is_empty():
+		var sk_strs: Array[String] = []
+		for s in socks:
+			sk_strs.append(str(s))
+		extra_parts.append("Sockets: " + ", ".join(sk_strs))
+	if !extra_parts.is_empty():
+		var el: Label = ui_theme.make_label(9)
+		el.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		el.text = " | ".join(extra_parts)
+		el.add_theme_color_override("font_color", ui_theme.role("ui_highlight"))
+		vb.add_child(el)
+
+	var desc := str(data.get("description", ""))
+	if !desc.is_empty():
+		var dl: Label = ui_theme.make_label(9)
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.text = desc
+		dl.add_theme_color_override("font_color", ui_theme.role("ui_text_dim"))
+		vb.add_child(dl)
+
+	list_vbox.add_child(card)
 
 
 func _add_equipped_row(eq: Dictionary) -> void:
@@ -363,6 +455,7 @@ func _add_equipped_row(eq: Dictionary) -> void:
 	list_vbox.add_child(row)
 
 	if selected_sid == sid:
+		_add_item_inspect_card(eq, true)
 		var acts := HBoxContainer.new()
 		acts.add_theme_constant_override("separation", 3)
 		var ubtn: Button = ui_theme.make_button("Unequip", 9, true)
@@ -428,18 +521,22 @@ func _add_item_row(it: Dictionary) -> void:
 	list_vbox.add_child(b)
 
 	if selected_sid == sid:
+		_add_item_inspect_card(it, false)
 		var acts := HFlowContainer.new()
 		acts.add_theme_constant_override("h_separation", 3)
 		acts.add_theme_constant_override("v_separation", 2)
 
 		var can_use := bool(it.get("can_use", false))
 		var can_eq := bool(it.get("can_equip", false))
+		if can_use:
+			var ubtn: Button = ui_theme.make_button(str(it.get("use_verb", "Use")).capitalize(), 9, true)
+			ubtn.pressed.connect(func() -> void: _do_action("use_or_equip", sid, ""))
+			acts.add_child(ubtn)
+		if can_eq:
+			var ebtn: Button = ui_theme.make_button("Equip", 9, !can_use)
+			ebtn.pressed.connect(func() -> void: _do_action("equip", sid, ""))
+			acts.add_child(ebtn)
 		if can_use or can_eq:
-			var primary_lbl := str(it.get("use_verb", "Use")).capitalize() if can_use else "Equip"
-			var pbtn: Button = ui_theme.make_button(primary_lbl, 9, true)
-			pbtn.pressed.connect(func() -> void: _do_action("use_or_equip", sid, ""))
-			acts.add_child(pbtn)
-
 			var pin_btn: Button = ui_theme.make_button("Unpin" if pin >= 0 else "Pin Q", 9, false)
 			pin_btn.pressed.connect(func() -> void:
 				if pin >= 0:
