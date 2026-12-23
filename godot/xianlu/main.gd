@@ -43,7 +43,7 @@ const VI_DIR_KEYCODES := [
 const DEV_CHEAT_SEQ := [
 	KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN,
 	KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT,
-	KEY_B, KEY_A, KEY_ENTER, KEY_BACKSPACE,
+	KEY_B, KEY_A, KEY_ENTER,
 ]
 var _cheat_key_history: Array[int] = []
 
@@ -2103,16 +2103,12 @@ func _input(event: InputEvent) -> void:
 		return
 	var k: int = KEY_ENTER if event.keycode == KEY_KP_ENTER else int(event.keycode)
 	if k == KEY_ENTER and _cheat_matches_tail(10):
-		_cheat_key_history.append(KEY_ENTER)
-		get_viewport().set_input_as_handled()
-		return
-	if k == KEY_BACKSPACE and _cheat_matches_tail(11):
 		_cheat_key_history.clear()
 		get_viewport().set_input_as_handled()
 		_unlock_dev_sandbox_via_cheat()
 		return
 	_cheat_key_history.append(k)
-	while _cheat_key_history.size() > 12:
+	while _cheat_key_history.size() > 10:
 		_cheat_key_history.pop_front()
 
 
