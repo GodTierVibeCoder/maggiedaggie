@@ -823,3 +823,53 @@ element = "earth"
 base_hp = 9999
 value_copper = 0
 sprite = "furn_altar"
+
+# --- Phase 15: Heavenly Bulletin Boards, Clan Trials, Field Ledgers & Ascension Relay ---
+
+[[furniture]]
+id = "heavenly_bulletin_board"
+name = "Heavenly Decree Bulletin Board"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 10
+element = "metal"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_bulletin_board"
+
+[[furniture]]
+id = "clan_bloodline_trial_altar"
+name = "Mystical Clan Bloodline Trial Altar"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 12
+element = "fire"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_altar"
+
+[[furniture]]
+id = "censorate_field_ledger"
+name = "Imperial Censorate Field Ledger"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 6
+element = "earth"
+base_hp = 180
+value_copper = 0
+sprite = "furn_sect_task_stele"
+
+[[furniture]]
+id = "ascension_relay_altar"
+name = "Ascension Relay Altar"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = false
+feng_shui_score = 16
+element = "water"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_ascension_pool"

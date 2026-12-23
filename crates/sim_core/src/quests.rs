@@ -323,7 +323,7 @@ impl Simulation {
 
     pub(crate) fn claim_quest_reward_inner(&mut self, quest_id: u32, record_replay: bool) -> Result<String, String> {
         let player = self.player().ok_or("No active protagonist.")?;
-        let (title, fac, cop, mut stones, merit, rep, is_biaoju, star) = {
+        let (title, fac, cop, mut stones, merit, rep, is_biaoju, star, is_heavenly) = {
             let mut log = self.world_mut().resource_mut::<QuestLog>();
             let q = log.quests.iter_mut().find(|q| q.id == quest_id).ok_or("Unknown commission.")?;
             if q.status != QuestStatus::Completed {
@@ -342,6 +342,7 @@ impl Simulation {
                 q.reward_rep,
                 q.objective == QuestObjectiveKind::EscortBiaojuCaravan,
                 q.star_rating,
+                q.source_board == "heavenly_board",
             )
         };
         let mut biaoju_note = String::new();
@@ -373,6 +374,17 @@ impl Simulation {
             if stones > 0 {
                 w.add(CurrencyKind::SpiritStone, stones);
             }
+            if is_heavenly {
+                w.add(CurrencyKind::ImmortalSpiritJade, if star >= 7 { 2 } else { 1 });
+            }
+        }
+        if is_heavenly {
+            self.world_mut().resource_mut::<crate::immortal::ImmortalState>().merit += 20;
+            biaoju_note.push_str(if star >= 7 {
+                " [+2 Immortal Spirit Jade, +20 Court Merit]"
+            } else {
+                " [+1 Immortal Spirit Jade, +20 Court Merit]"
+            });
         }
         self.world_mut().resource_mut::<SectPoliticsState>().merit += merit;
         add_reputation(self.world_mut(), &fac, rep);
@@ -436,8 +448,76 @@ impl Simulation {
             }
         };
 
+        let is_heaven_world = self.immortal_state().current_world != "mortal_jianghu";
+        let effective_board = if is_heaven_world && board_kind == "town_board" {
+            "heavenly_board"
+        } else {
+            board_kind
+        };
         let mut added = Vec::new();
-        match board_kind {
+        match effective_board {
+            "heavenly_board" => {
+                if let Some(s) = pick_site(false, 0) {
+                    let st = s.danger.max(6).clamp(1, 9);
+                    added.push((
+                        QuestStream::WorldEventCall,
+                        format!("Void Rift Sealing: {}", s.name),
+                        "orthodox_court".to_string(),
+                        format!("Seal void stalkers tearing into {} [{},{}]. Pays Immortal Spirit Jade.", s.name, s.x, s.y),
+                        QuestObjectiveKind::SlayHostiles,
+                        2,
+                        180 + (st as u64) * 30,
+                        4 + st as u32 / 2,
+                        28 + st as u32 * 4,
+                        18,
+                        Some((s.x, s.y)),
+                        Some(s.name),
+                        st,
+                        Some(cur_day + 21),
+                        None,
+                    ));
+                }
+                if let Some(s) = pick_site(true, 0) {
+                    let st = s.danger.max(5).clamp(1, 9);
+                    added.push((
+                        QuestStream::WorldEventCall,
+                        format!("Celestial Tribute Escort: {}", s.name),
+                        "orthodox_court".to_string(),
+                        format!("Escort Feisheng jade tribute across cloud highways to {} [{},{}].", s.name, s.x, s.y),
+                        QuestObjectiveKind::EscortBiaojuCaravan,
+                        1,
+                        200 + (st as u64) * 32,
+                        5 + st as u32 / 2,
+                        25 + st as u32 * 3,
+                        20,
+                        Some((s.x, s.y)),
+                        Some(s.name),
+                        st,
+                        Some(cur_day + 24),
+                        Some(s.id),
+                    ));
+                }
+                if let Some(s) = pick_site(false, 1) {
+                    let st = s.danger.max(6).clamp(1, 9);
+                    added.push((
+                        QuestStream::WorldEventCall,
+                        format!("Censorate Ledger Seizure: {}", s.name),
+                        "censorate_clique".to_string(),
+                        format!("Inspect corrupt jade records and recover star-ore near {} [{},{}].", s.name, s.x, s.y),
+                        QuestObjectiveKind::GatherHerbsOrStones,
+                        1,
+                        160 + (st as u64) * 28,
+                        4,
+                        30,
+                        16,
+                        Some((s.x, s.y)),
+                        Some(s.name),
+                        st,
+                        Some(cur_day + 18),
+                        None,
+                    ));
+                }
+            }
             "sect_stele" => {
                 if let Some(s) = pick_site(false, 0) {
                     let st = s.danger.clamp(1, 9);
@@ -622,17 +702,17 @@ impl Simulation {
                     star_rating: star,
                     deadline_day: dl,
                     pinned_on_atlas: false,
-                    source_board: board_kind.to_string(),
+                    source_board: effective_board.to_string(),
                     biaoju_dest_site: bdest,
                 });
             }
             count
         };
-        if matches!(board_kind, "teahouse_rumor" | "town_board") {
-            let src = if board_kind == "teahouse_rumor" {
-                "Teahouse Rumor Table"
-            } else {
-                "Town Bulletin Board"
+        if matches!(effective_board, "teahouse_rumor" | "town_board" | "heavenly_board") {
+            let src = match effective_board {
+                "teahouse_rumor" => "Teahouse Rumor Table",
+                "heavenly_board" => "Heavenly Decree Bulletin Board",
+                _ => "Town Bulletin Board",
             };
             let _ = self.seed_local_atlas_rumors(src);
         }

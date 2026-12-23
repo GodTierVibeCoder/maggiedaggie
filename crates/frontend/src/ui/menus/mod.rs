@@ -214,6 +214,9 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                 "bagua_pill_furnace" => items.push(MenuItem::new("Loot Bagua Pill Furnace", MenuCommand::FurnitureAct(fsid, FA::LootBaguaPillFurnace))),
                 "immortal_ascension_pool" => items.push(MenuItem::new("Inspect Ascension Pool", MenuCommand::FurnitureAct(fsid, FA::InspectAscensionPool))),
                 "fengshen_investiture_stele" => items.push(MenuItem::new("Inspect Fengshen Stele", MenuCommand::FurnitureAct(fsid, FA::OpenFengshenStele))),
+                "clan_bloodline_trial_altar" => items.push(MenuItem::new("Start / Complete Clan Bloodline Trial", MenuCommand::FurnitureAct(fsid, FA::OpenClanTrialAltar))),
+                "censorate_field_ledger" => items.push(MenuItem::new("Unseal Censorate Field Ledger", MenuCommand::FurnitureAct(fsid, FA::InspectFieldLedger))),
+                "ascension_relay_altar" => items.push(MenuItem::new("Pull Mortal Disciples Upward (Relay)", MenuCommand::FurnitureAct(fsid, FA::TriggerAscensionRelay))),
                 "vault_array_node" => {
                     items.push(MenuItem::new("Decode Array Seal Node", MenuCommand::FurnitureAct(fsid, FA::DecodeArrayNode)));
                     items.push(MenuItem::new("Smash Array Node (Risky!)", MenuCommand::FurnitureAct(fsid, FA::SmashArrayNode)));
@@ -223,7 +226,7 @@ pub fn build_tile_menu(game: &mut Game, tile: GridPos) -> Vec<MenuItem> {
                     items.push(MenuItem::new("Pay Respects & Copy Dao Rubbing", MenuCommand::FurnitureAct(fsid, FA::InheritanceCopyRubbing)));
                     items.push(MenuItem::new("Plunder Grave Relic (Wakes Guardian)", MenuCommand::FurnitureAct(fsid, FA::InheritancePlunderRelic)));
                 }
-                "town_bulletin_board" | "sect_task_stele" | "teahouse_rumor_table" | "biaoju_escort_desk" => {
+                "town_bulletin_board" | "heavenly_bulletin_board" | "sect_task_stele" | "teahouse_rumor_table" | "biaoju_escort_desk" => {
                     items.push(MenuItem::new("Inspect Contracts & Board (J)", MenuCommand::FurnitureAct(fsid, FA::InspectBulletinBoard)));
                 }
                 _ => {}
@@ -972,10 +975,16 @@ pub fn build_tile_submenu(game: &mut Game, tile: GridPos, sub: TileSubcategory) 
                             items.push(MenuItem::new("Inspect Ascension Pool", MenuCommand::FurnitureAct(sid, FA::InspectAscensionPool)));
                         } else if pf.def_id == "fengshen_investiture_stele" {
                             items.push(MenuItem::new("Inspect Fengshen Stele", MenuCommand::FurnitureAct(sid, FA::OpenFengshenStele)));
+                        } else if pf.def_id == "clan_bloodline_trial_altar" {
+                            items.push(MenuItem::new("Start / Complete Clan Bloodline Trial", MenuCommand::FurnitureAct(sid, FA::OpenClanTrialAltar)));
+                        } else if pf.def_id == "censorate_field_ledger" {
+                            items.push(MenuItem::new("Unseal Censorate Field Ledger", MenuCommand::FurnitureAct(sid, FA::InspectFieldLedger)));
+                        } else if pf.def_id == "ascension_relay_altar" {
+                            items.push(MenuItem::new("Pull Mortal Disciples Upward (Relay)", MenuCommand::FurnitureAct(sid, FA::TriggerAscensionRelay)));
                         } else if sim_core::crime_justice::is_alarm_gong_def(&pf.def_id) {
                             items.push(MenuItem::new("Muffle Alarm Gong (Stealth Sabotage)", MenuCommand::FurnitureAct(sid, FA::MuffleAlarmGong)));
                             items.push(MenuItem::new("Strike Gong (Decoy Distraction)", MenuCommand::FurnitureAct(sid, FA::RingAlarmGong)));
-                        } else if matches!(pf.def_id.as_str(), "town_bulletin_board" | "sect_task_stele" | "teahouse_rumor_table" | "biaoju_escort_desk") {
+                        } else if matches!(pf.def_id.as_str(), "town_bulletin_board" | "heavenly_bulletin_board" | "sect_task_stele" | "teahouse_rumor_table" | "biaoju_escort_desk") {
                             items.push(MenuItem::new("Inspect Contracts & Board (J)", MenuCommand::FurnitureAct(sid, FA::InspectBulletinBoard)));
                             if pf.def_id == "sect_task_stele" {
                                 items.push(MenuItem::new("Take Ancient Stele Ink-Rubbing (5c)", MenuCommand::TakeSteleRubbing(sid)));

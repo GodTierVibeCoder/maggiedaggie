@@ -3639,3 +3639,128 @@ crit_chance = 12
 qi_on_hit = 10
 resonance_bonus = 18
 tags = ["weiya_pierce", "celestial_relic"]
+
+# --- Phase 15: 6 Plane-Flavored Immortal Manuals & 3 Immortal Crafting Reagents ---
+
+[[item]]
+id = "phoenix_nirvana_manual"
+name = "Zhuque Nirvana Scripture slips"
+sprite = "empyrean_canon_manual"
+description = "Warm vermilion jade slips carrying the rebirth fire method of the Phoenix Clan."
+category = "manual"
+grade = "immortal"
+glyph = "?"
+palette_index = 26
+weight = 0.5
+value = 950
+material = "spirit_jade"
+teaches_method = "phoenix_nirvana_scripture"
+
+[[item]]
+id = "taiyi_sword_manual"
+name = "Taiyi Primordial Sword slips"
+sprite = "empyrean_canon_manual"
+description = "Razor-thin cyan jade tablets recording the Taiyi clan's supreme sword scripture."
+category = "manual"
+grade = "immortal"
+glyph = "?"
+palette_index = 30
+weight = 0.5
+value = 950
+material = "spirit_jade"
+teaches_method = "taiyi_primordial_sword_canon"
+
+[[item]]
+id = "star_titan_manual"
+name = "Star-Forger Titan Sutra slips"
+sprite = "empyrean_canon_manual"
+description = "Heavy meteor-bronze slabs engraved with the Star-Forger gravity cultivation method."
+category = "manual"
+grade = "immortal"
+glyph = "?"
+palette_index = 28
+weight = 0.8
+value = 980
+material = "spirit_jade"
+teaches_method = "star_forger_titan_sutra"
+
+[[item]]
+id = "baihu_slaughter_manual"
+name = "Baihu Astral Slaughter slips"
+sprite = "empyrean_canon_manual"
+description = "Blood-iron slips transmitting the White-Tiger war hall's ruthless metal scripture."
+category = "manual"
+grade = "immortal"
+glyph = "?"
+palette_index = 31
+weight = 0.5
+value = 980
+material = "spirit_jade"
+teaches_method = "baihu_astral_slaughter_art"
+
+[[item]]
+id = "nether_moon_manual"
+name = "Nether-Moon Mirage Canon slips"
+sprite = "empyrean_canon_manual"
+description = "Frost-pale obsidian slips preserving the eclipsed lunar yin art of the Nine-Tail Fox Court."
+category = "manual"
+grade = "immortal"
+glyph = "?"
+palette_index = 14
+weight = 0.5
+value = 960
+material = "spirit_jade"
+teaches_method = "nether_moon_mirage_canon"
+
+[[item]]
+id = "qinglong_empyrean_manual"
+name = "Qinglong Empyrean Scroll slips"
+sprite = "empyrean_canon_manual"
+description = "Azure-veined imperial jade slips handed down inside the Empyrean Dragon Lineage."
+category = "manual"
+grade = "immortal"
+glyph = "?"
+palette_index = 22
+weight = 0.5
+value = 1100
+material = "spirit_jade"
+teaches_method = "qinglong_empyrean_scroll"
+
+[[item]]
+id = "phoenix_plume_reagent"
+name = "immortal phoenix plume"
+sprite = "phoenix_plume_fan"
+description = "A shed tail-feather humming with enduring nirvana fire for immortal forging and alchemy."
+category = "material"
+grade = "immortal"
+glyph = "*"
+palette_index = 27
+weight = 0.1
+value = 480
+material = "spirit_jade"
+
+[[item]]
+id = "celestial_dao_fruit"
+name = "celestial dao fruit"
+sprite = "blood_tempering_pill"
+description = "A translucent spirit fruit ripened across three thousand heavenly cycles; essential for supreme elixirs."
+category = "material"
+grade = "immortal"
+glyph = "*"
+palette_index = 29
+weight = 0.2
+value = 560
+material = "spirit_jade"
+
+[[item]]
+id = "nether_jade_shard"
+name = "nether moon jade shard"
+sprite = "immortal_spirit_jade"
+description = "Cold obsidian-jade splinter quenched in eclipsed yin light from Eternal-Night Nether Heaven."
+category = "material"
+grade = "immortal"
+glyph = "$"
+palette_index = 30
+weight = 0.2
+value = 520
+material = "spirit_jade"

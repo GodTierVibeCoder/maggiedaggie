@@ -10,7 +10,7 @@ use sim_core::components::{Cultivation, Wallet, CurrencyKind};
 use sim_core::diyu_celestial::{CelestialDiyuAction, ImmortalPlaneLaw};
 use sim_core::heaven_court_depth::{
     CELESTIAL_DISPUTATIONS, HeavenCourtAction, IMMORTAL_CLANS, MortalDescentMode,
-    apex_boss_id_for_world, clans_for_plane,
+    apex_boss_id_for_world, clan_treasury_catalog, clans_for_plane,
 };
 use sim_core::immortal::CourtCorruptionAction;
 use sim_core::world_sim::WorldState;
@@ -55,6 +55,19 @@ impl Frontend {
             .into_iter()
             .map(|c| {
                 let claimed = hd.claimed_heritages.iter().any(|h| h == c.heritage_id);
+                let trial_done = hd.completed_clan_trials.iter().any(|id| id == c.id);
+                let treasury: Vec<Value> = clan_treasury_catalog(c.id)
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, &(item_id, label, cost))| {
+                        json!({
+                            "idx": idx,
+                            "item_id": item_id,
+                            "label": label,
+                            "cost": cost,
+                        })
+                    })
+                    .collect();
                 json!({
                     "id": c.id,
                     "name": c.name,
@@ -63,6 +76,8 @@ impl Frontend {
                     "heritage_name": c.heritage_name,
                     "heritage_desc": c.heritage_desc,
                     "claimed": claimed,
+                    "trial_done": trial_done,
+                    "treasury": treasury,
                     "color": format!("#{:02x}{:02x}{:02x}", c.color[0], c.color[1], c.color[2]),
                 })
             })
@@ -249,6 +264,14 @@ impl Frontend {
             "souls_rescued": cd.souls_rescued_book_of_life,
             "reincarnation_cycle": cd.reincarnation_cycle,
             "awakened_memory_pct": cd.awakened_memory_pct,
+            "active_clan_trial": hd.active_clan_trial.as_ref().map(|t| json!({
+                "clan_id": t.clan_id,
+                "completed": t.completed,
+            })),
+            "completed_clan_trials": hd.completed_clan_trials,
+            "immortal_branch_sect_plane": hd.immortal_branch_sect_plane,
+            "relayed_mortal_roster": hd.relayed_mortal_roster,
+            "field_ledger_raids_done": hd.field_ledger_raids_done,
         });
         if let (Some(dst), Some(src)) = (out.as_object_mut(), extra.as_object()) {
             for (k, v) in src {
@@ -278,6 +301,27 @@ impl Frontend {
                 self.game.sim.heaven_court_action(HeavenCourtAction::SpawnPlanarApexBoss)
             }
             "claim_heritage" => self.game.sim.heaven_court_action(HeavenCourtAction::ClaimClanHeritage(arg2.to_string())),
+            "start_clan_trial" => {
+                close_into_map = true;
+                self.game.sim.heaven_court_action(HeavenCourtAction::StartClanBloodlineTrial(arg2.to_string()))
+            }
+            "complete_clan_trial" => self.game.sim.heaven_court_action(HeavenCourtAction::CompleteClanBloodlineTrial),
+            "buy_clan_treasury" => self.game.sim.heaven_court_action(HeavenCourtAction::BuyClanTreasuryItem {
+                clan_id: arg2.to_string(),
+                item_idx: arg1.max(0) as u8,
+            }),
+            "start_censor_raid" => {
+                close_into_map = true;
+                self.game.sim.heaven_court_action(HeavenCourtAction::StartCensorateFieldRaid(arg1.max(0) as u8))
+            }
+            "found_immortal_sect" => {
+                let sname = if arg2.trim().is_empty() { None } else { Some(arg2.trim().to_string()) };
+                self.game.sim.heaven_court_action(HeavenCourtAction::FoundImmortalBranchSect { name: sname })
+            }
+            "relay_mortal_roster" => {
+                close_into_map = true;
+                self.game.sim.heaven_court_action(HeavenCourtAction::PullMortalRosterUpward)
+            }
             "start_exam" => self.game.sim.heaven_court_action(HeavenCourtAction::StartTwoStageCelestialExam),
             "answer_exam" => self.game.sim.heaven_court_action(HeavenCourtAction::AnswerCelestialDisputation(arg1.clamp(0, 2) as u8)),
             "complete_duel" => self.game.sim.heaven_court_action(HeavenCourtAction::CompleteExamDuel),

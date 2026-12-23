@@ -781,3 +781,67 @@ inputs = [{ item = "immortal_spirit_jade", count = 3 }, { item = "high_spirit_st
 output = "nine_heavens_immortal_jian"
 min_realm = "true_immortal"
 special_flame = "earth_fire_essence"
+
+# --- Phase 15: 6 Immortal Alchemy & Fabao Forging Recipes ---
+
+[[recipe]]
+id = "brew_nine_turn_nirvana_pill"
+name = "Refine Nine-Turn Nirvana Pill"
+discipline = "alchemy"
+description = "Fuse an immortal phoenix plume with celestial dao fruit to temper immortal marrow and aid recovery."
+inputs = [{ item = "phoenix_plume_reagent", count = 1 }, { item = "celestial_dao_fruit", count = 1 }, { item = "immortal_spirit_jade", count = 1 }]
+output = "nine_turn_nirvana_pill"
+station = "bronze_pill_furnace"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "brew_nine_turn_celestial_elixir"
+name = "Refine Nine-Turn Celestial Elixir"
+discipline = "alchemy"
+description = "Distill two celestial dao fruits and nether moon jade into the pinnacle elixir of the Thirty-Three Heavens."
+inputs = [{ item = "celestial_dao_fruit", count = 2 }, { item = "nether_jade_shard", count = 1 }, { item = "immortal_spirit_jade", count = 2 }]
+output = "nine_turn_celestial_elixir"
+station = "bronze_pill_furnace"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_marshal_heaven_halberd"
+name = "Forge Marshal Heaven Halberd"
+discipline = "forging"
+description = "Hammer fallen star iron and immortal spirit jade into a gilded heavenly commander's halberd."
+inputs = [{ item = "heavenfall_star_iron", count = 2 }, { item = "immortal_spirit_jade", count = 2 }, { item = "phoenix_plume_reagent", count = 1 }]
+output = "marshal_heaven_halberd"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_nether_shatter_dao"
+name = "Forge Nether-Shatter Dao"
+discipline = "forging"
+description = "Fold nether moon jade shards with star iron to birth a cold sky-cleaving saber."
+inputs = [{ item = "nether_jade_shard", count = 2 }, { item = "heavenfall_star_iron", count = 1 }, { item = "immortal_spirit_jade", count = 1 }]
+output = "nether_shatter_dao"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_phoenix_plume_fan"
+name = "Craft Vermilion Phoenix-Plume Fan"
+discipline = "forging"
+description = "Weave immortal phoenix plumes around celestial jade ribs to unleash scorching immortal gales."
+inputs = [{ item = "phoenix_plume_reagent", count = 2 }, { item = "immortal_spirit_jade", count = 1 }]
+output = "phoenix_plume_fan"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_empyrean_cloud_armor"
+name = "Forge Empyrean Cloud Armor"
+discipline = "forging"
+description = "Bind star iron, celestial dao essence, and nether jade into immortal court war-plate."
+inputs = [{ item = "heavenfall_star_iron", count = 2 }, { item = "nether_jade_shard", count = 1 }, { item = "immortal_spirit_jade", count = 2 }]
+output = "empyrean_cloud_armor"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"

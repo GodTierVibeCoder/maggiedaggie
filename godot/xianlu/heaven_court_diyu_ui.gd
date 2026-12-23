@@ -1317,23 +1317,56 @@ func _build_planes_tab(d: Dictionary) -> void:
 			_act_btn(row, "Travel", "travel_plane", 0, str(p.get("id", "")))
 
 	var c2 := _card(
-		"Mystical Clans of This Plane",
-		"Claim each Sovereign Clan's bloodline heritage art for permanent combat and survival perks."
+		"Mystical Clans, Bloodline Trials & Jade Treasury",
+		"Challenge each Sovereign Clan's Bloodline Trial for its permanent heritage art and spend Immortal Spirit Jade in the clan treasury."
 	)
 	var clans: Array = d.get("plane_clans", [])
+	var act_trial: Variant = d.get("active_clan_trial", null)
+	if act_trial is Dictionary and not bool(act_trial.get("completed", true)):
+		var trow_active := _chip_row(c2)
+		_chip_label(trow_active, "Active Bloodline Trial: %s" % str(act_trial.get("clan_id", "")), "#ffd97d")
+		_act_btn(trow_active, "Complete Active Trial", "complete_clan_trial")
 	if clans.is_empty():
 		_chip_label(c2, "Ascend to an Immortal plane to meet its 4 Sovereign Clans.", "#9fb3c8")
 	for cl in clans:
 		if not (cl is Dictionary):
 			continue
+		var cid := str(cl.get("id", ""))
 		var crow := _chip_row(c2)
 		var col := str(cl.get("color", "#f0d38c"))
 		var claimed := bool(cl.get("claimed", false))
+		var trial_done := bool(cl.get("trial_done", false))
 		_chip_label(crow, "%s (%s): %s" % [str(cl.get("name", "")), str(cl.get("hq_name", "")), str(cl.get("heritage_name", ""))], col)
-		if claimed:
-			_chip_label(crow, "[Claimed]", "#8ee8c8")
+		if claimed or trial_done:
+			_chip_label(crow, "[Mastered]", "#8ee8c8")
 		else:
-			_act_btn(crow, "Claim Heritage", "claim_heritage", 0, str(cl.get("id", "")))
+			_act_btn(crow, "Start Trial", "start_clan_trial", 0, cid)
+			_act_btn(crow, "Claim Heritage", "claim_heritage", 0, cid)
+		var shop_row := _chip_row(c2)
+		for ti in cl.get("treasury", []):
+			if ti is Dictionary:
+				_act_btn(
+					shop_row,
+					"Buy %s (%dJ)" % [str(ti.get("label", "")), int(ti.get("cost", 1))],
+					"buy_clan_treasury",
+					int(ti.get("idx", 0)),
+					cid
+				)
+
+	var branch_plane: String = str(d.get("immortal_branch_sect_plane", "")) if d.get("immortal_branch_sect_plane", null) != null else ""
+	var relayed: Array = d.get("relayed_mortal_roster", [])
+	var c_sect := _card(
+		"Immortal Branch Sect & Ascension Relay Altar",
+		"Branch Plane: %s | Relayed Mortal Kin/Heirs: %d" % [
+			branch_plane if branch_plane != "" else "Not Founded",
+			relayed.size(),
+		]
+	)
+	var srow_imm := _chip_row(c_sect)
+	_act_btn(srow_imm, "Found Immortal Branch Sect (2 Jade)", "found_immortal_sect", 0, "")
+	_act_btn(srow_imm, "Pull Mortal Kin/Heirs Upward", "relay_mortal_roster")
+	if not relayed.is_empty():
+		_chip_label(c_sect, "Relayed: %s" % ", ".join(relayed), "#8ee8c8")
 
 	var c3 := _card(
 		"Feisheng Quota, Ascension Pool & 2x2 Apex Boss",
@@ -1386,7 +1419,7 @@ func _build_court_tab(d: Dictionary) -> void:
 		for i in range(opts.size()):
 			_act_btn(drow, str(opts[i]), "answer_exam", i)
 
-	var c2 := _card("Imperial Censorate Lord Dossiers", "Inspect scandals, extort silence jade, or impeach and seize offices.")
+	var c2 := _card("Imperial Censorate Lord Dossiers", "Inspect scandals, launch Field Ledger Raids (+2 Jade), extort silence jade, or impeach and seize offices.")
 	for ds in d.get("dossiers", []):
 		if not (ds is Dictionary):
 			continue
@@ -1395,7 +1428,9 @@ func _build_court_tab(d: Dictionary) -> void:
 		_chip_label(drow, "%s (%s): %s" % [str(ds.get("lord_name", "")), str(ds.get("ministry", "")), str(ds.get("scandal", ""))], "#e8d29c" if bool(ds.get("inspected", false)) else "#9fb3c8")
 		if not bool(ds.get("inspected", false)):
 			_act_btn(drow, "Inspect", "inspect_dossier", idx)
+			_act_btn(drow, "Field Ledger Raid", "start_censor_raid", idx)
 		elif not bool(ds.get("impeached", false)):
+			_act_btn(drow, "Field Ledger Raid", "start_censor_raid", idx)
 			if not bool(ds.get("extorted", false)):
 				_act_btn(drow, "Extort Jade", "extort_lord", idx)
 			_act_btn(drow, "Impeach & Seize", "impeach_lord", idx)

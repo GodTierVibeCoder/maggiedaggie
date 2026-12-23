@@ -55,6 +55,9 @@ pub enum FurnitureAction {
     LootBaguaPillFurnace,
     InspectAscensionPool,
     OpenFengshenStele,
+    OpenClanTrialAltar,
+    InspectFieldLedger,
+    TriggerAscensionRelay,
     DecodeArrayNode,
     SmashArrayNode,
     InheritanceAcceptForbidden,
@@ -1633,7 +1636,10 @@ impl Simulation {
             FurnitureAction::LootYaochiPeachTree
             | FurnitureAction::LootBaguaPillFurnace
             | FurnitureAction::InspectAscensionPool
-            | FurnitureAction::OpenFengshenStele => {
+            | FurnitureAction::OpenFengshenStele
+            | FurnitureAction::OpenClanTrialAltar
+            | FurnitureAction::InspectFieldLedger
+            | FurnitureAction::TriggerAscensionRelay => {
                 crate::heaven_court_depth::handle_heaven_furniture(self, player, fe, &def.id, act)?
             }
             FurnitureAction::DecodeArrayNode
@@ -1646,6 +1652,7 @@ impl Simulation {
             FurnitureAction::InspectBulletinBoard => {
                 let board_kind = match def.id.as_str() {
                     "town_bulletin_board" => "town_board",
+                    "heavenly_bulletin_board" => "heavenly_board",
                     "sect_task_stele" => "sect_stele",
                     "teahouse_rumor_table" => "teahouse_rumor",
                     "biaoju_escort_desk" => "biaoju_desk",

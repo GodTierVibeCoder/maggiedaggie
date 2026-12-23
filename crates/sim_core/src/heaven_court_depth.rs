@@ -469,6 +469,14 @@ pub struct CelestialRaidState {
     pub return_pos: Option<GridPos>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClanTrialState {
+    pub clan_id: String,
+    pub guardian_sid: Option<u64>,
+    pub started_day: u32,
+    pub completed: bool,
+}
+
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HeavenCourtDepthState {
@@ -500,6 +508,11 @@ pub struct HeavenCourtDepthState {
     pub yaochi_heists_won: u32,
     pub lingxiao_gauntlet_stage: u8,
     pub sovereign_crowned: bool,
+    pub active_clan_trial: Option<ClanTrialState>,
+    pub completed_clan_trials: Vec<String>,
+    pub immortal_branch_sect_plane: Option<String>,
+    pub relayed_mortal_roster: Vec<String>,
+    pub field_ledger_raids_done: Vec<u8>,
 }
 
 impl Default for HeavenCourtDepthState {
@@ -561,7 +574,52 @@ impl Default for HeavenCourtDepthState {
             yaochi_heists_won: 0,
             lingxiao_gauntlet_stage: 0,
             sovereign_crowned: false,
+            active_clan_trial: None,
+            completed_clan_trials: Vec::new(),
+            immortal_branch_sect_plane: None,
+            relayed_mortal_roster: Vec::new(),
+            field_ledger_raids_done: Vec::new(),
         }
+    }
+}
+
+/// Plane-flavored Clan Treasury catalog priced in Immortal Spirit Jade.
+/// Each tuple is `(item_id, display_label, jade_cost)`.
+pub fn clan_treasury_catalog(clan_id: &str) -> &'static [(&'static str, &'static str, u64)] {
+    match clan_id {
+        "imm_clan_phoenix_zhuque" | "imm_clan_jade_crane_pill" => &[
+            ("phoenix_nirvana_manual", "Zhuque Nirvana Scripture", 2),
+            ("phoenix_plume_reagent", "Immortal Phoenix Plume", 1),
+            ("phoenix_plume_fan", "Vermilion Phoenix-Plume Fan", 3),
+        ],
+        "imm_clan_taiyi_sword" | "imm_clan_cloud_kirin_court" => &[
+            ("taiyi_sword_manual", "Taiyi Primordial Sword Slips", 2),
+            ("celestial_dao_fruit", "Celestial Dao Fruit", 1),
+            ("nine_heavens_immortal_jian", "Nine-Heavens Immortal Jian", 3),
+        ],
+        "imm_clan_star_forger_titan" | "imm_clan_broken_dipper_swords" => &[
+            ("star_titan_manual", "Star-Forger Titan Sutra", 2),
+            ("heavenfall_star_iron", "Heavenfall Star Iron", 1),
+            ("empyrean_cloud_armor", "Empyrean Cloud Armor", 3),
+        ],
+        "imm_clan_white_tiger_slaughter" | "imm_clan_void_roc_raiders" => &[
+            ("baihu_slaughter_manual", "Baihu Astral Slaughter Slips", 2),
+            ("heavenfall_star_iron", "Heavenfall Star Iron", 1),
+            ("marshal_heaven_halberd", "Marshal Heaven Halberd", 3),
+        ],
+        "imm_clan_nine_tail_fox"
+        | "imm_clan_abyssal_kunpeng"
+        | "imm_clan_eclipse_yao_kingdom"
+        | "imm_clan_black_tortoise_house" => &[
+            ("nether_moon_manual", "Nether-Moon Mirage Canon", 2),
+            ("nether_jade_shard", "Nether Moon Jade Shard", 1),
+            ("nether_shatter_dao", "Nether-Shatter Dao", 3),
+        ],
+        _ => &[
+            ("qinglong_empyrean_manual", "Qinglong Empyrean Scroll", 2),
+            ("celestial_dao_fruit", "Celestial Dao Fruit", 1),
+            ("nine_turn_celestial_elixir", "Nine-Turn Celestial Elixir", 3),
+        ],
     }
 }
 
@@ -575,6 +633,9 @@ pub enum HeavenCourtAction {
     ConfrontPoolNemesis(u64),
     SpawnPlanarApexBoss,
     ClaimClanHeritage(String),
+    StartClanBloodlineTrial(String),
+    CompleteClanBloodlineTrial,
+    BuyClanTreasuryItem { clan_id: String, item_idx: u8 },
     StartTwoStageCelestialExam,
     AnswerCelestialDisputation(u8),
     CompleteExamDuel,
@@ -584,6 +645,7 @@ pub enum HeavenCourtAction {
     CensorInspectDossier(u8),
     CensorExtortLord(u8),
     CensorImpeachAndSeizeOffice(u8),
+    StartCensorateFieldRaid(u8),
     AppointFengshenKin { office_id: String, kin_idx: usize },
     ConsecrateMortalSiteShrine(u16),
     CastShrineMiracle { site_id: u16, kind: u8 },
@@ -594,6 +656,8 @@ pub enum HeavenCourtAction {
     LootCelestialVaultFixture,
     EnterLingxiaoThroneGauntlet,
     ExitCelestialRaidMap,
+    FoundImmortalBranchSect { name: Option<String> },
+    PullMortalRosterUpward,
 }
 
 pub fn infer_continent_size(grid: &OverworldGrid) -> ContinentSize {
@@ -1107,44 +1171,36 @@ pub fn spawn_heaven_floor_landmarks(sim: &mut Simulation, world_id: &str) {
         return;
     }
     let ppos = sim.player_pos().unwrap_or(GridPos::new(10, 10));
-    let mut pool_spot = None;
-    let mut stele_spot = None;
+    let mut open_spots = Vec::new();
     for d in Direction::ALL {
         let p = ppos.step(d);
         if sim.tile_map().is_walkable(p) {
-            if pool_spot.is_none() {
-                pool_spot = Some(p);
-            } else if stele_spot.is_none() {
-                stele_spot = Some(p);
+            open_spots.push(p);
+            if open_spots.len() >= 4 {
                 break;
             }
         }
     }
-    if let Some(spot) = pool_spot
-        && sim.content().furniture.contains_key("immortal_ascension_pool")
-    {
-        let _ = crate::furniture::spawn_furniture(
-            sim.world_mut(),
-            "immortal_ascension_pool",
-            Some("spirit_jade"),
-            spot,
-            None,
-            false,
-            None,
-        );
-    }
-    if let Some(spot) = stele_spot
-        && sim.content().furniture.contains_key("fengshen_investiture_stele")
-    {
-        let _ = crate::furniture::spawn_furniture(
-            sim.world_mut(),
-            "fengshen_investiture_stele",
-            Some("spirit_jade"),
-            spot,
-            None,
-            false,
-            None,
-        );
+    let fixtures = [
+        ("immortal_ascension_pool", "spirit_jade"),
+        ("fengshen_investiture_stele", "spirit_jade"),
+        ("heavenly_bulletin_board", "spirit_jade"),
+        ("clan_bloodline_trial_altar", "spirit_jade"),
+    ];
+    for (idx, (def_id, mat)) in fixtures.iter().enumerate() {
+        if let Some(&spot) = open_spots.get(idx)
+            && sim.content().furniture.contains_key(*def_id)
+        {
+            let _ = crate::furniture::spawn_furniture(
+                sim.world_mut(),
+                def_id,
+                Some(mat),
+                spot,
+                None,
+                false,
+                None,
+            );
+        }
     }
 }
 
@@ -1424,6 +1480,26 @@ pub fn handle_heaven_furniture(
             let cnt = sim.world().resource::<HeavenCourtDepthState>().fengshen_appointments.len();
             Ok(format!("Fengshen Investiture Stele glows ({cnt} mortal kin appointed to Court posts)."))
         }
+        "clan_bloodline_trial_altar" => {
+            let hd = sim.world().resource::<HeavenCourtDepthState>();
+            if hd.active_clan_trial.as_ref().is_some_and(|t| !t.completed) {
+                sim.heaven_court_action_inner(HeavenCourtAction::CompleteClanBloodlineTrial, false)
+            } else {
+                let plane = sim.immortal_state().current_world.clone();
+                let first_clan = clans_for_plane(&plane)
+                    .into_iter()
+                    .find(|c| !hd.completed_clan_trials.iter().any(|x| x == c.id))
+                    .map(|c| c.id.to_string())
+                    .unwrap_or_else(|| "imm_clan_phoenix_zhuque".to_string());
+                sim.heaven_court_action_inner(HeavenCourtAction::StartClanBloodlineTrial(first_clan), false)
+            }
+        }
+        "censorate_field_ledger" => {
+            sim.heaven_court_action_inner(HeavenCourtAction::CensorInspectDossier(0), false)
+        }
+        "ascension_relay_altar" => {
+            sim.heaven_court_action_inner(HeavenCourtAction::PullMortalRosterUpward, false)
+        }
         _ => Err("Not a celestial landmark fixture.".to_string()),
     }
 }
@@ -1584,6 +1660,100 @@ impl Simulation {
                 }
                 crate::cultivation::recompute_stats(self.world_mut(), player);
                 format!("Mastered {} heritage: {} ({})", tpl.name, tpl.heritage_name, tpl.heritage_desc)
+            }
+            HeavenCourtAction::StartClanBloodlineTrial(clan_id) => {
+                let tpl = immortal_clan_template(clan_id)
+                    .ok_or_else(|| format!("Unknown immortal clan `{clan_id}`."))?;
+                let guardian_id = match tpl.plane_id {
+                    "star_iron_battlefield" => "imm_star_titan",
+                    "eternal_night_nether_heaven" => "imm_nether_ghost_lord",
+                    "empyrean_court_capital" => "imm_astral_sentinel",
+                    _ => "imm_phoenix_guard",
+                };
+                let spot = self.nearest_walkable_offset(ppos, 3);
+                let ge = self.spawn_creature(guardian_id, spot, false).map_err(|e| format!("{e}"))?;
+                self.world_mut().entity_mut(ge).remove::<NeutralAi>();
+                self.world_mut().entity_mut(ge).insert(HostileAi);
+                let gsid = self.world().get::<StableId>(ge).map(|s| s.0);
+                self.world_mut().resource_mut::<HeavenCourtDepthState>().active_clan_trial =
+                    Some(ClanTrialState {
+                        clan_id: tpl.id.to_string(),
+                        guardian_sid: gsid,
+                        started_day: cur_day,
+                        completed: false,
+                    });
+                format!(
+                    "Bloodline Trial begun for {}: defeat the summoned {} ({guardian_id}) to claim {}!",
+                    tpl.name, tpl.hq_name, tpl.heritage_name
+                )
+            }
+            HeavenCourtAction::CompleteClanBloodlineTrial => {
+                let (clan_id, gsid) = {
+                    let hd = self.world().resource::<HeavenCourtDepthState>();
+                    let tr = hd
+                        .active_clan_trial
+                        .as_ref()
+                        .filter(|t| !t.completed)
+                        .ok_or("No active clan bloodline trial to complete.")?;
+                    (tr.clan_id.clone(), tr.guardian_sid)
+                };
+                let tpl = immortal_clan_template(&clan_id)
+                    .ok_or_else(|| format!("Unknown immortal clan `{clan_id}`."))?;
+                if let Some(sid) = gsid {
+                    let target = self
+                        .world()
+                        .iter_entities()
+                        .find(|e| e.get::<StableId>().is_some_and(|s| s.0 == sid))
+                        .map(|e| e.id());
+                    if let Some(te) = target {
+                        self.world_mut().entity_mut(te).insert(Dead);
+                    }
+                }
+                {
+                    let mut hd = self.world_mut().resource_mut::<HeavenCourtDepthState>();
+                    if let Some(ref mut tr) = hd.active_clan_trial {
+                        tr.completed = true;
+                    }
+                    if !hd.completed_clan_trials.iter().any(|c| c == &clan_id) {
+                        hd.completed_clan_trials.push(clan_id.clone());
+                    }
+                    if !hd.claimed_heritages.iter().any(|h| h == tpl.heritage_id) {
+                        hd.claimed_heritages.push(tpl.heritage_id.to_string());
+                        if tpl.heritage_id == "phoenix_nirvana_flame" {
+                            hd.phoenix_nirvana_ready = true;
+                        }
+                    }
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.add(CurrencyKind::ImmortalSpiritJade, 1);
+                }
+                self.world_mut().resource_mut::<ImmortalState>().merit += 30;
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                format!(
+                    "Passed {} Bloodline Trial! Earned {}, +1 Immortal Spirit Jade, and +30 Merit!",
+                    tpl.name, tpl.heritage_name
+                )
+            }
+            HeavenCourtAction::BuyClanTreasuryItem { clan_id, item_idx } => {
+                let _ = immortal_clan_template(clan_id)
+                    .ok_or_else(|| format!("Unknown immortal clan `{clan_id}`."))?;
+                let catalog = clan_treasury_catalog(clan_id);
+                let &(item_id, label, cost) = catalog
+                    .get(*item_idx as usize)
+                    .ok_or("Invalid clan treasury item index.")?;
+                let paid = self
+                    .world_mut()
+                    .get_mut::<Wallet>(player)
+                    .is_some_and(|mut w| w.spend(CurrencyKind::ImmortalSpiritJade, cost as u32));
+                if !paid {
+                    return Err(format!("Need {cost} Immortal Spirit Jade to purchase {label}."));
+                }
+                let ent = self.spawn_item(item_id, ppos).map_err(|e| format!("{e}"))?;
+                self.world_mut().entity_mut(ent).remove::<GridPos>();
+                if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                    inv.items.push(ent);
+                }
+                format!("Acquired {label} from clan treasury for {cost} Immortal Spirit Jade!")
             }
             HeavenCourtAction::StartTwoStageCelestialExam => {
                 let mut hd = self.world_mut().resource_mut::<HeavenCourtDepthState>();
@@ -1781,6 +1951,49 @@ impl Simulation {
                 imm.purge_heat = imm.purge_heat.saturating_sub(20);
                 format!("Impeached {name}! Seized office [{office_id}] (+45 Merit, -20 Heat).")
             }
+            HeavenCourtAction::StartCensorateFieldRaid(idx) => {
+                let (d_idx, lord_name) = {
+                    let mut hd = self.world_mut().resource_mut::<HeavenCourtDepthState>();
+                    if hd.lord_dossiers.is_empty() {
+                        return Err("No Censorate dossiers available.".to_string());
+                    }
+                    let len = hd.lord_dossiers.len();
+                    let di = (*idx as usize) % len;
+                    let d = &mut hd.lord_dossiers[di];
+                    d.inspected = true;
+                    let ln = d.lord_name.clone();
+                    if !hd.field_ledger_raids_done.contains(&(di as u8)) {
+                        hd.field_ledger_raids_done.push(di as u8);
+                    }
+                    (di, ln)
+                };
+                let spot_ret = self.nearest_walkable_offset(ppos, 3);
+                let retainer_id = if d_idx % 2 == 0 { "imm_baihu_marshal" } else { "heavenly_enforcer" };
+                if let Ok(re) = self.spawn_creature(retainer_id, spot_ret, false) {
+                    self.world_mut().entity_mut(re).remove::<NeutralAi>();
+                    self.world_mut().entity_mut(re).insert(HostileAi);
+                }
+                let spot_ledger = self.nearest_walkable_offset(ppos, 2);
+                if self.content().furniture.contains_key("censorate_field_ledger") {
+                    let _ = crate::furniture::spawn_furniture(
+                        self.world_mut(),
+                        "censorate_field_ledger",
+                        Some("spirit_jade"),
+                        spot_ledger,
+                        None,
+                        false,
+                        None,
+                    );
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.add(CurrencyKind::ImmortalSpiritJade, 2);
+                }
+                let mut imm = self.world_mut().resource_mut::<ImmortalState>();
+                imm.corruption_evidence = (imm.corruption_evidence + 25).min(100);
+                format!(
+                    "Field Ledger Raid struck {lord_name}'s vault! Retainer ambushes you; ledger unsealed (+25 Evidence, +2 Immortal Spirit Jade)!"
+                )
+            }
             HeavenCourtAction::AppointFengshenKin { office_id, kin_idx } => {
                 let kin = self.immortal_state().ascended_kin.clone();
                 let (app_name, rel) = kin
@@ -1946,6 +2159,122 @@ impl Simulation {
             }
             HeavenCourtAction::ExitCelestialRaidMap => {
                 self.exit_celestial_raid_map()?
+            }
+            HeavenCourtAction::FoundImmortalBranchSect { name } => {
+                if cur_world == "mortal_jianghu" {
+                    return Err("Ascend to an Immortal plane to establish an Immortal Branch Sect.".to_string());
+                }
+                let paid = self
+                    .world_mut()
+                    .get_mut::<Wallet>(player)
+                    .is_some_and(|mut w| w.spend(CurrencyKind::ImmortalSpiritJade, 2));
+                if !paid {
+                    return Err("Need 2 Immortal Spirit Jade to found an Immortal Branch Sect.".to_string());
+                }
+                let sect_name = if !self.sect_founded() {
+                    let _ = self.found_sect_inner(name.clone(), false)?;
+                    self.world().resource::<crate::sect::SectState>().name.clone()
+                } else {
+                    if let Some(n) = name.clone()
+                        && !n.trim().is_empty()
+                    {
+                        self.world_mut().resource_mut::<crate::sect::SectState>().name = n;
+                    }
+                    self.world().resource::<crate::sect::SectState>().name.clone()
+                };
+                self.world_mut()
+                    .resource_mut::<HeavenCourtDepthState>()
+                    .immortal_branch_sect_plane = Some(cur_world.clone());
+                let altar_spot = self.nearest_walkable_offset(ppos, 2);
+                if self.content().furniture.contains_key("ascension_relay_altar") {
+                    let _ = crate::furniture::spawn_furniture(
+                        self.world_mut(),
+                        "ascension_relay_altar",
+                        Some("spirit_jade"),
+                        altar_spot,
+                        None,
+                        false,
+                        None,
+                    );
+                }
+                format!("Immortal Branch Sect [{sect_name}] established in {cur_world} with Ascension Relay Altar!")
+            }
+            HeavenCourtAction::PullMortalRosterUpward => {
+                if cur_world == "mortal_jianghu" {
+                    return Err("Ascend to an Immortal plane to operate the Ascension Relay Altar.".to_string());
+                }
+                if !self.sect_founded() {
+                    return Err("Found an Immortal Branch Sect first before relaying mortal disciples upward.".to_string());
+                }
+                let already: BTreeSet<String> = self
+                    .world()
+                    .resource::<HeavenCourtDepthState>()
+                    .relayed_mortal_roster
+                    .iter()
+                    .cloned()
+                    .collect();
+                let mut candidates: Vec<(String, String, Option<u64>)> = Vec::new();
+                // 1. Roaming adult heirs from LivingBondsState.
+                for h in &self.world().resource::<crate::living_bonds::LivingBondsState>().roaming_heirs {
+                    if !already.contains(&h.name) && candidates.iter().all(|(n, _, _)| n != &h.name) {
+                        candidates.push((h.name.clone(), "Roaming Heir".to_string(), Some(h.npc_id)));
+                    }
+                }
+                // 2. Ascended kin already registered with the Court.
+                for k in &self.immortal_state().ascended_kin {
+                    if !already.contains(&k.name) && candidates.iter().all(|(n, _, _)| n != &k.name) {
+                        candidates.push((k.name.clone(), k.relation.clone(), None));
+                    }
+                }
+                // 3. Top living mortal disciples/NPCs stored in `mortal_jianghu`.
+                if let Some(mortal) = self.immortal_state().stored_planes.get("mortal_jianghu") {
+                    let mut top: Vec<&BackgroundNpc> = mortal.world_state.npcs.iter().filter(|n| n.alive).collect();
+                    top.sort_by_key(|n| std::cmp::Reverse(n.realm_idx));
+                    for npc in top.into_iter().take(6) {
+                        if !already.contains(&npc.name) && candidates.iter().all(|(n, _, _)| n != &npc.name) {
+                            candidates.push((npc.name.clone(), "Mortal Disciple".to_string(), None));
+                        }
+                    }
+                }
+                candidates.truncate(3);
+                if candidates.is_empty() {
+                    return Err("No eligible mortal disciples, spouses, or heirs remain to pull upward.".to_string());
+                }
+                let mut pulled_names = Vec::new();
+                for (i, (cname, _rel, heir_npc_id)) in candidates.into_iter().enumerate() {
+                    let spot = self.nearest_walkable_offset(ppos, 2 + (i as i32));
+                    if let Ok(de) = self.spawn_creature("imm_fresh_ascendant", spot, false) {
+                        let mut em = self.world_mut().entity_mut(de);
+                        em.remove::<HostileAi>();
+                        em.insert((
+                            DisplayName(cname.clone()),
+                            ProperName,
+                            NeutralAi,
+                            Faction("player_sect".to_string()),
+                            crate::sect::ColonistAi {
+                                job: crate::sect::SectJob::Cultivate,
+                                rank: crate::sect::SectRank::InnerDisciple,
+                                loyalty: 90,
+                            },
+                        ));
+                    }
+                    if let Some(hnid) = heir_npc_id {
+                        let mut lb = self.world_mut().resource_mut::<crate::living_bonds::LivingBondsState>();
+                        if let Some(rec) = lb.roaming_heirs.iter_mut().find(|r| r.npc_id == hnid) {
+                            rec.ascended_to_heaven = true;
+                        }
+                    }
+                    self.world_mut()
+                        .resource_mut::<HeavenCourtDepthState>()
+                        .relayed_mortal_roster
+                        .push(cname.clone());
+                    pulled_names.push(cname);
+                }
+                format!(
+                    "Ascension Relay Altar pulled {} mortal disciple(s)/kin upward: {}!",
+                    pulled_names.len(),
+                    pulled_names.join(", ")
+                )
             }
         };
 

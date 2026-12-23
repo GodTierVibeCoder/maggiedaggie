@@ -62,6 +62,66 @@ progress_percent = 165
 breakthrough_bonus = -12
 max_realm = "nascent_soul"
 
+[[cultivation_method]]
+id = "phoenix_nirvana_scripture"
+name = "Zhuque Nirvana Scripture"
+description = "An ancient Vermilion Phoenix cultivation canon that tempers true-immortal marrow through nine cycles of rebirth flame."
+element = "fire"
+qi_bonus = 8
+progress_percent = 205
+breakthrough_bonus = 18
+max_realm = "immortal_monarch"
+
+[[cultivation_method]]
+id = "taiyi_primordial_sword_canon"
+name = "Taiyi Primordial Sword Canon"
+description = "Cloud-edge jade verses teaching immortals to carve primordial apertures directly with sword intent."
+element = "metal"
+qi_bonus = 8
+progress_percent = 210
+breakthrough_bonus = 20
+max_realm = "immortal_monarch"
+
+[[cultivation_method]]
+id = "star_forger_titan_sutra"
+name = "Star-Forger Titan Sutra"
+description = "Gravity-hammered bronze scripture of the Shattered Star Battlefield, condensing astral iron into unyielding flesh and qi."
+element = "earth"
+qi_bonus = 7
+progress_percent = 190
+breakthrough_bonus = 22
+max_realm = "immortal_monarch"
+
+[[cultivation_method]]
+id = "baihu_astral_slaughter_art"
+name = "Baihu Astral Slaughter Art"
+description = "A sharp White-Tiger war-scripture refining battle-intent across shattered starfields into piercing metal qi."
+element = "metal"
+qi_bonus = 9
+progress_percent = 215
+breakthrough_bonus = 15
+max_realm = "immortal_monarch"
+
+[[cultivation_method]]
+id = "nether_moon_mirage_canon"
+name = "Nether-Moon Mirage Canon"
+description = "Eclipsed silver-ink scripture whispered inside the Nine-Tail Fox palaces, circulating quiet lunar yin qi."
+element = "water"
+qi_bonus = 8
+progress_percent = 195
+breakthrough_bonus = 20
+max_realm = "immortal_monarch"
+
+[[cultivation_method]]
+id = "qinglong_empyrean_scroll"
+name = "Qinglong Empyrean Scroll"
+description = "Imperial azure-dragon court scripture harmonizing wood-life essence with heavenly decrees toward Immortal Monarch."
+element = "wood"
+qi_bonus = 9
+progress_percent = 208
+breakthrough_bonus = 24
+max_realm = "immortal_monarch"
+
 # --- Techniques ----------------------------------------------------------------
 # effect: strike (adjacent) | bolt (first creature along a line, `range`) | heal (self) | leap (`range`)
 

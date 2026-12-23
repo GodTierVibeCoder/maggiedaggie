@@ -142,6 +142,8 @@ mod v5_30_phase12_living_bonds;
 mod v5_30_phase13_sect_commander;
 #[path = "suite/v5_30_phase14_upper_realms_world.rs"]
 mod v5_30_phase14_upper_realms_world;
+#[path = "suite/v5_30_phase15_upper_realms_loops.rs"]
+mod v5_30_phase15_upper_realms_loops;
 #[path = "suite/village.rs"]
 mod village;
 #[path = "suite/vision.rs"]
