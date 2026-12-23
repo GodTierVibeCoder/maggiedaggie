@@ -78,7 +78,7 @@ func _build_ui() -> void:
 	title_lbl.add_theme_color_override("font_color", Color.html("#e6c36a"))
 	hdr.add_child(title_lbl)
 
-	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false)
+	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false, "silk")
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(close_panel)
 	hdr.add_child(close_btn)
@@ -89,7 +89,7 @@ func _build_ui() -> void:
 	split.add_theme_constant_override("separation", 8)
 	root.add_child(split)
 
-	left_card = ui_theme.make_panel(8, false)
+	left_card = ui_theme.make_card("silk", 8, 8)
 	left_card.custom_minimum_size = Vector2(210, 0)
 	left_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.add_child(left_card)
@@ -100,7 +100,7 @@ func _build_ui() -> void:
 
 	var port_wrap := CenterContainer.new()
 	lv.add_child(port_wrap)
-	var pframe: PanelContainer = ui_theme.make_panel(4, true)
+	var pframe: PanelContainer = ui_theme.make_card("silk", 4, 4)
 	port_wrap.add_child(pframe)
 	npc_portrait = TextureRect.new()
 	npc_portrait.custom_minimum_size = Vector2(96, 96)
@@ -127,7 +127,7 @@ func _build_ui() -> void:
 
 	npc_mood_lbl = ui_theme.make_label(10)
 	lv.add_child(npc_mood_lbl)
-	npc_mood_bar = ui_theme.make_bar(Color.html("#59c9a5"), 8)
+	npc_mood_bar = ui_theme.make_bar(Color.html("#59c9a5"), 8, "silk")
 	npc_mood_bar.max_value = 100.0
 	lv.add_child(npc_mood_bar)
 
@@ -136,7 +136,7 @@ func _build_ui() -> void:
 	npc_info_lbl.add_theme_color_override("font_color", Color.html("#a9c0c9"))
 	lv.add_child(npc_info_lbl)
 
-	var right_pan: PanelContainer = ui_theme.make_panel(8, false)
+	var right_pan: PanelContainer = ui_theme.make_card("silk", 8, 8)
 	right_pan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_pan.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_pan.clip_contents = true
@@ -270,7 +270,7 @@ func refresh() -> void:
 		var tid := str(t.get("id", ""))
 		var is_whisper := bool(t.get("is_whisper", false))
 		var prefix := "❖ " if is_whisper else "▸ "
-		var b: Button = ui_theme.make_button("%s[%s] %s" % [prefix, str(t.get("tag", "")), str(t.get("label", ""))], 11, false)
+		var b: Button = ui_theme.make_button("%s[%s] %s" % [prefix, str(t.get("tag", "")), str(t.get("label", ""))], 11, false, "silk")
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -286,7 +286,7 @@ func refresh() -> void:
 		c.queue_free()
 	for ch in parsed.get("chips", []):
 		var cid := str(ch.get("id", ""))
-		var b: Button = ui_theme.make_button(str(ch.get("label", "")), 10, bool(ch.get("accent", false)))
+		var b: Button = ui_theme.make_button(str(ch.get("label", "")), 10, bool(ch.get("accent", false)), "silk")
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(0, 28)
 		b.pressed.connect(func() -> void: _do_action(cid, ""))
@@ -302,7 +302,7 @@ func _render_thread() -> void:
 	for entry in _thread_entries:
 		var is_player := str(entry.get("who", "")) == "player"
 		var is_whisper := bool(entry.get("whisper", false))
-		var bub: PanelContainer = ui_theme.make_panel(6, is_player)
+		var bub: PanelContainer = ui_theme.make_card("silk", 8, 6)
 		if is_whisper:
 			bub.modulate = Color(1.0, 0.80, 0.82)
 		thread_vbox.add_child(bub)

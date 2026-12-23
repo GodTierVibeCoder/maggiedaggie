@@ -145,6 +145,7 @@ K.draw_humanoid({
 
 K.draw_humanoid({
   id = "imm_taiyi_swordsman",
+  float = true,
   robe = { 31, 15, 13 },
   sleeve = { 31, 14, 12 },
   trim = { 30, 14 },
@@ -155,12 +156,11 @@ K.draw_humanoid({
   eye_glow = true,
   wide_sleeves = true,
   trim_cuffs = true,
-  robe_style = "hanfu",
+  robe_style = "imperial",
   torso_style = "crossed",
   back_prop = "floating_swords",
   face = "stern",
   hair_hat = "topknot",
-  front_prop = "jade_blade",
   pendant = "jade",
 })
 

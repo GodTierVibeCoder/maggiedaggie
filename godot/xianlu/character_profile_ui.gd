@@ -79,16 +79,19 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 	panel = PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
-	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color(0.055, 0.075, 0.095, 0.97)
-	ps.border_color = Color(0.84, 0.69, 0.36, 0.95)
-	ps.set_border_width_all(2)
-	ps.set_corner_radius_all(8)
-	ps.content_margin_left = 10
-	ps.content_margin_right = 10
-	ps.content_margin_top = 8
-	ps.content_margin_bottom = 8
-	panel.add_theme_stylebox_override("panel", ps)
+	if ui_theme != null:
+		ui_theme.apply_panel_material(panel, "lacquer", 10)
+	else:
+		var ps := StyleBoxFlat.new()
+		ps.bg_color = Color(0.055, 0.075, 0.095, 0.97)
+		ps.border_color = Color(0.84, 0.69, 0.36, 0.95)
+		ps.set_border_width_all(2)
+		ps.set_corner_radius_all(0)
+		ps.content_margin_left = 10
+		ps.content_margin_right = 10
+		ps.content_margin_top = 8
+		ps.content_margin_bottom = 8
+		panel.add_theme_stylebox_override("panel", ps)
 	add_child(panel)
 
 	var root := VBoxContainer.new()
@@ -1103,18 +1106,19 @@ func _lbl(txt: String, sz: int, col: Color, wrap: bool) -> Label:
 
 
 func _btn(txt: String, sz: int, accent: bool) -> Button:
-	var b: Button = ui_theme.make_button(txt, sz, accent)
+	var b: Button = ui_theme.make_button(txt, sz, accent, "lacquer")
 	b.focus_mode = Control.FOCUS_NONE
 	return b
 
 
-func _card(bg: Color, border: Color, pad_x: int, pad_y: int) -> PanelContainer:
+func _card(_bg: Color, _border: Color, pad_x: int, pad_y: int) -> PanelContainer:
+	if ui_theme != null:
+		return ui_theme.make_card("lacquer", pad_x, pad_y)
 	var p := PanelContainer.new()
 	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = border
+	s.bg_color = _bg
+	s.border_color = _border
 	s.set_border_width_all(1)
-	s.set_corner_radius_all(5)
 	s.content_margin_left = pad_x
 	s.content_margin_right = pad_x
 	s.content_margin_top = pad_y
@@ -1141,17 +1145,11 @@ func _pill(txt: String, col: Color) -> PanelContainer:
 
 
 func _make_bar(fill_col: Color, h: float) -> ProgressBar:
+	if ui_theme != null:
+		return ui_theme.make_bar(fill_col, int(h), "lacquer")
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(0, h)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.04, 0.055, 0.075, 1.0)
-	bg.set_corner_radius_all(3)
-	bar.add_theme_stylebox_override("background", bg)
-	var fg := StyleBoxFlat.new()
-	fg.bg_color = fill_col
-	fg.set_corner_radius_all(3)
-	bar.add_theme_stylebox_override("fill", fg)
 	return bar
 
 
@@ -1181,17 +1179,9 @@ func _add_gauge_row(parent: VBoxContainer, label_s: String, val_s: String, cur: 
 
 
 func _style_tab(b: Button, active: bool) -> void:
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.24, 0.20, 0.10, 0.98) if active else Color(0.08, 0.11, 0.14, 0.95)
-	s.border_color = Color.html("#f2da8c") if active else Color(0.32, 0.38, 0.44, 0.6)
-	s.set_border_width_all(1)
-	s.set_corner_radius_all(4)
-	s.content_margin_left = 8
-	s.content_margin_right = 8
-	s.content_margin_top = 4
-	s.content_margin_bottom = 4
-	b.add_theme_stylebox_override("normal", s)
-	b.add_theme_stylebox_override("hover", s)
+	if ui_theme != null:
+		ui_theme.style_button(b, "lacquer", active, 11)
+		return
 	b.add_theme_color_override("font_color", Color.html("#f7e5ad") if active else Color.html("#b9c4cc"))
 
 

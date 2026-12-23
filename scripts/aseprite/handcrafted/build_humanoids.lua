@@ -14,7 +14,8 @@ local specs = {
   {
     id = "wanderer", cloth_ramp = true,
     robe = { 14, 13, 12 }, sash = { 26, 25, 24 }, trim = { 29, 28 },
-    back_prop = "back_jian", hair_hat = "topknot", face = "friendly",
+    back_prop = "back_jian", front_prop = "hip_hilt", head_ribbon = true,
+    hair_hat = "topknot", face = "friendly",
     pendant = "jade", robe_style = "hanfu",
   },
   {
@@ -111,7 +112,8 @@ local specs = {
   {
     id = "sect_disciple", cloth_ramp = true,
     robe = { 14, 13, 12 }, sash = { 6, 5, 3 }, trim = { 15, 14 },
-    hair_hat = "topknot", face = "friendly", front_prop = "hip_jian",
+    back_prop = "ribbon_jade", pose = "sword_seal",
+    hair_hat = "topknot", face = "friendly",
   },
   {
     id = "sect_elder", cloth_ramp = true,

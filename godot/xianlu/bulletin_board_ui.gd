@@ -85,7 +85,7 @@ func setup(theme, p_sim: XianluSim) -> void:
 	tally_badge.mouse_filter = Control.MOUSE_FILTER_PASS
 	hdr.add_child(tally_badge)
 
-	var atlas_btn: Button = _theme.make_button("Atlas (M)", 11, false)
+	var atlas_btn: Button = _theme.make_button("Atlas (M)", 11, false, "silk")
 	atlas_btn.focus_mode = Control.FOCUS_NONE
 	atlas_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	atlas_btn.pressed.connect(func() -> void:
@@ -94,7 +94,7 @@ func setup(theme, p_sim: XianluSim) -> void:
 	)
 	hdr.add_child(atlas_btn)
 
-	var close_btn: Button = _theme.make_button("✕ Close", 11, false)
+	var close_btn: Button = _theme.make_button("✕ Close", 11, false, "silk")
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	close_btn.pressed.connect(close_panel)
@@ -121,7 +121,7 @@ func setup(theme, p_sim: XianluSim) -> void:
 	for t in TABS:
 		var tid := str(t[0])
 		var tl := str(t[1])
-		var b: Button = _theme.make_button(tl, 11, tid == active_tab)
+		var b: Button = _theme.make_button(tl, 11, tid == active_tab, "silk")
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func() -> void:
 			active_tab = tid
@@ -142,7 +142,7 @@ func setup(theme, p_sim: XianluSim) -> void:
 	split.add_theme_constant_override("separation", 8)
 	root.add_child(split)
 
-	var left_pan: PanelContainer = _theme.make_panel(6, false)
+	var left_pan: PanelContainer = _theme.make_card("silk", 8, 6)
 	left_pan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_pan.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_pan.size_flags_stretch_ratio = 1.15
@@ -164,7 +164,7 @@ func setup(theme, p_sim: XianluSim) -> void:
 	list_vbox.add_child(empty_lbl)
 	_theme.configure_touch_scroll(list_scroll)
 
-	var right_pan: PanelContainer = _theme.make_panel(8, true)
+	var right_pan: PanelContainer = _theme.make_card("silk", 10, 8)
 	right_pan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_pan.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_pan.size_flags_stretch_ratio = 1.0
@@ -199,7 +199,7 @@ func setup(theme, p_sim: XianluSim) -> void:
 
 	# Pre-allocate 6 pooled contract card buttons so first open never allocates mid-frame.
 	for _i in range(6):
-		var pre: Button = _theme.make_button("", 11, false)
+		var pre: Button = _theme.make_button("", 11, false, "silk")
 		pre.focus_mode = Control.FOCUS_NONE
 		pre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pre.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -343,7 +343,7 @@ func refresh() -> void:
 		if used < _card_pool.size():
 			card = _card_pool[used]
 		else:
-			card = _theme.make_button("", 11, false)
+			card = _theme.make_button("", 11, false, "silk")
 			card.focus_mode = Control.FOCUS_NONE
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			card.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -410,13 +410,13 @@ func _render_detail(q: Dictionary, bg_col: Color, panel_col: Color, hi_col: Colo
 	detail_rewards.add_theme_color_override("font_color", Color.html("#f2c85b"))
 
 	if st == "available":
-		var ab: Button = _theme.make_button("★ Accept Contract", 12, true)
+		var ab: Button = _theme.make_button("★ Accept Contract", 12, true, "silk")
 		ab.focus_mode = Control.FOCUS_NONE
 		ab.pressed.connect(func() -> void: _act("accept", qid, ""))
 		_theme.restyle_button(ab, bg_col, panel_col, hi_col, text_col, dim_col, true, 12)
 		detail_actions.add_child(ab)
 	elif st == "completed":
-		var cb: Button = _theme.make_button("★ Claim Reward", 12, true)
+		var cb: Button = _theme.make_button("★ Claim Reward", 12, true, "silk")
 		cb.focus_mode = Control.FOCUS_NONE
 		cb.pressed.connect(func() -> void: _act("claim", qid, ""))
 		_theme.restyle_button(cb, bg_col, panel_col, Color.html("#7cc48f"), text_col, dim_col, true, 12)
@@ -424,7 +424,7 @@ func _render_detail(q: Dictionary, bg_col: Color, panel_col: Color, hi_col: Colo
 
 	if bool(q.get("has_coords", false)) and st != "claimed":
 		var pin_lbl := "Unpin from Atlas" if bool(q.get("pinned_on_atlas", false)) else "Pin & View on Atlas"
-		var pb: Button = _theme.make_button(pin_lbl, 11, false)
+		var pb: Button = _theme.make_button(pin_lbl, 11, false, "silk")
 		pb.focus_mode = Control.FOCUS_NONE
 		pb.pressed.connect(func() -> void:
 			var was_pinned := bool(q.get("pinned_on_atlas", false))
@@ -437,7 +437,7 @@ func _render_detail(q: Dictionary, bg_col: Color, panel_col: Color, hi_col: Colo
 		detail_actions.add_child(pb)
 
 	if st in ["available", "active"] and str(q.get("stream_label", "")) != "Sect Entrance Trial":
-		var db: Button = _theme.make_button("Abandon", 11, false)
+		var db: Button = _theme.make_button("Abandon", 11, false, "silk")
 		db.focus_mode = Control.FOCUS_NONE
 		db.pressed.connect(func() -> void: _act("abandon", qid, ""))
 		_theme.restyle_button(db, bg_col, panel_col, danger_col, text_col, dim_col, false, 11)

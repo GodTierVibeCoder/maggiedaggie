@@ -117,7 +117,7 @@ func _build_ui() -> void:
 	title_lbl.add_theme_color_override("font_color", Color.html("#e6c36a"))
 	hdr.add_child(title_lbl)
 
-	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false)
+	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false, "vermilion")
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 	close_btn.pressed.connect(close_panel)
@@ -129,7 +129,7 @@ func _build_ui() -> void:
 	vbox.add_child(tab_row)
 	for td in TAB_DEFS:
 		var tid: String = td[0]
-		var b: Button = ui_theme.make_button(td[1], 11, false)
+		var b: Button = ui_theme.make_button(td[1], 11, false, "vermilion")
 		b.focus_mode = Control.FOCUS_NONE
 		b.autowrap_mode = TextServer.AUTOWRAP_OFF
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -259,7 +259,7 @@ func refresh() -> void:
 
 
 func _make_scroll_pane(min_w: float = 0.0, expand: bool = true) -> VBoxContainer:
-	var card: PanelContainer = ui_theme.make_panel(8, false)
+	var card: PanelContainer = ui_theme.make_card("vermilion", 8, 8)
 	if min_w > 0.0:
 		card.custom_minimum_size = Vector2(min_w, 0)
 	if expand:
@@ -288,7 +288,7 @@ func _section_hdr(parent: Node, text: String, col_hex: String = "#e6c36a") -> La
 
 
 func _mk_btn(text: String, cb: Callable, accent: bool = false, fsize: int = 11) -> Button:
-	var b: Button = ui_theme.make_button(text, fsize, accent)
+	var b: Button = ui_theme.make_button(text, fsize, accent, "vermilion")
 	b.focus_mode = Control.FOCUS_NONE
 	b.autowrap_mode = TextServer.AUTOWRAP_OFF
 	b.custom_minimum_size = Vector2(0, 26)
@@ -356,7 +356,7 @@ func _build_sect_tab(d: Dictionary) -> void:
 			int(pk.get("vein_share", 0)), int(pk.get("favor", 0)),
 		]
 		tv.add_child(lbl)
-		var bar: ProgressBar = ui_theme.make_bar(Color.html("#59c9a5"), 6)
+		var bar: ProgressBar = ui_theme.make_bar(Color.html("#59c9a5"), 6, "vermilion")
 		bar.max_value = 60.0
 		bar.value = float(pk.get("vein_share", 0))
 		tv.add_child(bar)
@@ -543,7 +543,7 @@ func _build_empire_tab(d: Dictionary) -> void:
 	var dql: Label = ui_theme.make_label(11)
 	dql.text = "Imperial Dragon-Qi (Longqi): %d / 100 · Unrest: %d%%" % [dq, int(d.get("unrest", 0))]
 	left.add_child(dql)
-	var dqb: ProgressBar = ui_theme.make_bar(Color.html("#e6c36a"), 10)
+	var dqb: ProgressBar = ui_theme.make_bar(Color.html("#e6c36a"), 10, "vermilion")
 	dqb.max_value = 100.0
 	dqb.value = float(dq)
 	left.add_child(dqb)
@@ -653,7 +653,7 @@ func _build_ecology_tab(d: Dictionary) -> void:
 			" · TIDE ACTIVE" if bool(pr.get("tide_active", false)) else "",
 		]
 		vb.add_child(lbl)
-		var bar: ProgressBar = ui_theme.make_bar(Color.html("#d96a62") if bool(pr.get("tide_active", false)) else Color.html("#59c9a5"), 6)
+		var bar: ProgressBar = ui_theme.make_bar(Color.html("#d96a62") if bool(pr.get("tide_active", false)) else Color.html("#59c9a5"), 6, "vermilion")
 		bar.max_value = 200.0
 		bar.value = float(pr.get("population", 0))
 		vb.add_child(bar)

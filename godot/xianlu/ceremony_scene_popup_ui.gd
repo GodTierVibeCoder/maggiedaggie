@@ -224,7 +224,7 @@ func _build_scene_popup() -> void:
 	scene_overlay.visible = false
 	host_ctrl.add_child(scene_overlay)
 
-	scene_panel = ui_theme.make_panel(12, true)
+	scene_panel = ui_theme.make_panel(12, true, "vermilion")
 	scene_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	scene_panel.z_index = 49
 	scene_panel.visible = false
@@ -235,7 +235,7 @@ func _build_scene_popup() -> void:
 	scene_panel.add_child(hbox)
 
 	# Left Seal Column
-	scene_seal_box = ui_theme.make_panel(10, true)
+	scene_seal_box = ui_theme.make_card("vermilion", 10, 10)
 	scene_seal_box.custom_minimum_size = Vector2(142, 0)
 	scene_seal_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hbox.add_child(scene_seal_box)
@@ -289,7 +289,7 @@ func _build_scene_popup() -> void:
 	scene_tail_box.add_theme_constant_override("separation", 4)
 	vb.add_child(scene_tail_box)
 
-	scene_ok_btn = ui_theme.make_button("★ Continue on the Dao", 11, true)
+	scene_ok_btn = ui_theme.make_button("★ Continue on the Dao", 11, true, "vermilion")
 	scene_ok_btn.pressed.connect(dismiss)
 	vb.add_child(scene_ok_btn)
 
@@ -442,7 +442,7 @@ func show_scene(scene: Dictionary) -> void:
 		sb.bg_color = Color.html("#2e130c") if icon_kind == "limit_break" else Color.html("#16282e")
 		sb.border_color = accent
 		sb.set_border_width_all(1)
-		sb.set_corner_radius_all(8)
+		sb.set_corner_radius_all(0)
 		sb.content_margin_left = 8
 		sb.content_margin_right = 8
 		sb.content_margin_top = 2
@@ -476,7 +476,7 @@ func show_scene(scene: Dictionary) -> void:
 		csb.bg_color = Color.html("#220e09") if icon_kind == "limit_break" else Color.html("#0e1d24")
 		csb.border_color = Color.html("#7a371e") if icon_kind == "limit_break" else Color.html("#264550")
 		csb.set_border_width_all(1)
-		csb.set_corner_radius_all(5)
+		csb.set_corner_radius_all(0)
 		csb.content_margin_left = 7
 		csb.content_margin_right = 7
 		csb.content_margin_top = 4

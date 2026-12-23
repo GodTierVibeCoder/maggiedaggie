@@ -386,9 +386,11 @@ function K.save_sprite(ctx, name, opts)
 end
 
 -- ============================================================================
--- MODULAR 48x48 CURVED CHIBI-RPG HUMANOID BUILDER
+-- MODULAR 48x48 V2 LEAN HEROIC 3/4 HUMANOID BUILDER (ZERO cyan rim on mortals)
 -- Strict painter's order:
---   1. back_prop -> 2. boots -> 3. robe -> 4. sleeves -> 5. torso -> 6. head
+--   0. ground shadow / floating mist -> 1. back hair & back_prop -> 2. boots
+--   -> 3. trousers & parted coat-tails -> 4. athletic torso & collar/sash
+--   -> 5. asymmetric dynamic sleeves & hands -> 6. narrow sculpted 3/4 head
 --   -> 7. face (eyes/brows/mouth/beard/mask) -> 8. hair_hat -> 9. front_prop
 -- ============================================================================
 function K.draw_humanoid(spec)
@@ -402,18 +404,35 @@ function K.draw_humanoid(spec)
   local boot = spec.boot or { 4, 2, 1 }
   local eye_col = spec.eye_col or 1
   local eye_glow = spec.eye_glow
-  local y_off = spec.float and -2 or 0
+  local y_off = spec.float and -1 or 0
+  local cx = 23
+  local hy0 = 7 + y_off
 
-  -- 1. BACK PROPS
+  -- 0. GROUNDED SHADOW OR FLOATING CLOUD MIST
+  if spec.float then
+    K.ellipse(ctx, 24, 43, 11.0, 2.0, 14)
+    K.ellipse(ctx, 23, 42, 7.0, 1.4, 31)
+  else
+    K.ellipse(ctx, 23, 44, 10.0, 1.8, 1)
+  end
+
+  -- 1. BACK HAIR MASS & BACK PROPS
+  local hh = spec.hair_hat or "topknot"
+  if hh == "topknot" or hh == "topknot_white" or hh == "scholar_bun" or hh == "wild_hair" or hh == "headband" or hh == "straw_band" or hh == "lotus_crown" then
+    local bh = (hh == "topknot_white") and 22 or hair[2]
+    K.fill_poly(ctx, { { 18, 9 + y_off }, { 27, 9 + y_off }, { 26, 23 + y_off }, { 19, 25 + y_off }, { 15, 21 + y_off } }, bh)
+  end
+  if spec.head_ribbon then
+    K.bezier_ribbon(ctx, { 26, 7 + y_off }, { 34, 6 + y_off }, { 38, 15 + y_off }, 1.2, 0.5, 27, 25, 24, 18)
+  end
+
   local bp = spec.back_prop or "none"
   if bp == "back_jian" then
-    K.line(ctx, 12, 13 + y_off, 17, 20 + y_off, 24)
-    K.line(ctx, 13, 13 + y_off, 18, 20 + y_off, 25)
-    K.ellipse(ctx, 12, 12 + y_off, 1.4, 1.4, 28); K.px(ctx, 11, 11 + y_off, 29)
-    K.line(ctx, 14, 20 + y_off, 18, 17 + y_off, 28); K.px(ctx, 15, 19 + y_off, 29)
-    K.line(ctx, 30, 31 + y_off, 35, 38 + y_off, 2)
-    K.line(ctx, 31, 31 + y_off, 36, 38 + y_off, 4)
-    K.px(ctx, 35, 38 + y_off, 28); K.px(ctx, 36, 38 + y_off, 29)
+    K.line(ctx, 13, 14 + y_off, 34, 39 + y_off, 1)
+    K.line(ctx, 14, 14 + y_off, 35, 39 + y_off, 5)
+    K.line(ctx, 15, 14 + y_off, 36, 39 + y_off, 13)
+    K.px(ctx, 35, 39 + y_off, 29)
+    K.ellipse(ctx, 13, 13 + y_off, 1.5, 1.5, 28); K.px(ctx, 12, 12 + y_off, 29)
   elseif bp == "herb_basket" then
     K.rect(ctx, 29, 17, 10, 13, 10)
     for y = 19, 28, 3 do K.line(ctx, 30, y, 38, y, 8) end
@@ -425,386 +444,411 @@ function K.draw_humanoid(spec)
   elseif bp == "halo_gold" then
     for a = 0, 359, 6 do
       local rad = math.rad(a)
-      local hx = 23.5 + math.cos(rad) * 10.5
-      local hy = 13.5 + y_off + math.sin(rad) * 10.5
-      local c = (hy < 12 + y_off) and 29 or 28
-      K.px(ctx, hx, hy, c)
+      local hx = cx + math.cos(rad) * 10.5
+      local hy = 13.0 + y_off + math.sin(rad) * 10.5
+      K.px(ctx, hx, hy, (hy < 12 + y_off) and 29 or 28)
       K.px(ctx, hx + math.cos(rad) * 0.8, hy + math.sin(rad) * 0.8, 28)
     end
   elseif bp == "floating_swords" then
-    for _, sx in ipairs({ 9, 38 }) do
-      K.line(ctx, sx, 11 + y_off, sx, 29 + y_off, 14)
-      K.line(ctx, sx - 1, 13 + y_off, sx - 1, 27 + y_off, 30, true)
-      K.px(ctx, sx, 10 + y_off, 31, true)
-      K.line(ctx, sx - 2, 29 + y_off, sx + 2, 29 + y_off, 28)
-      K.line(ctx, sx, 30 + y_off, sx, 33 + y_off, 25)
-    end
+    -- Twin ANGLED orbiting spirit-swords behind shoulders
+    K.line(ctx, 7, 8 + y_off, 14, 29 + y_off, 30, true)
+    K.line(ctx, 8, 8 + y_off, 15, 29 + y_off, 14)
+    K.px(ctx, 7, 7 + y_off, 31, true)
+    K.line(ctx, 12, 28 + y_off, 16, 26 + y_off, 29)
+    K.line(ctx, 41, 7 + y_off, 34, 29 + y_off, 30, true)
+    K.line(ctx, 40, 7 + y_off, 33, 29 + y_off, 14)
+    K.px(ctx, 41, 6 + y_off, 31, true)
+    K.line(ctx, 32, 26 + y_off, 36, 28 + y_off, 29)
   elseif bp == "fox_tail" then
-    K.bezier_ribbon(ctx, { 29, 32 }, { 40, 29 }, { 37, 17 }, 3.4, 2.0, 29, 28, 24, 32)
-    K.ellipse(ctx, 37, 17, 2.4, 2.2, 31)
-    K.px(ctx, 36, 16, 29)
+    K.bezier_ribbon(ctx, { 28, 31 }, { 40, 28 }, { 37, 16 }, 3.3, 1.9, 29, 28, 24, 32)
+    K.ellipse(ctx, 37, 16, 2.3, 2.1, 31)
+    K.px(ctx, 36, 15, 29)
   elseif bp == "cape_crimson" or bp == "cape_dark" or bp == "cape_emerald" then
     local cc = (bp == "cape_crimson") and { 26, 25, 24 } or ((bp == "cape_emerald") and { 19, 17, 16 } or { 4, 2, 1 })
-    K.fill_poly(ctx, { { 14, 20 }, { 33, 20 }, { 39, 39 }, { 31, 41 }, { 16, 41 }, { 8, 39 } }, cc[2])
-    K.fill_poly(ctx, { { 14, 20 }, { 19, 20 }, { 14, 40 }, { 8, 39 } }, cc[1])
-    K.fill_poly(ctx, { { 29, 20 }, { 33, 20 }, { 39, 39 }, { 33, 40 } }, cc[3])
+    K.fill_poly(ctx, { { 15, 19 + y_off }, { 31, 19 + y_off }, { 38, 39 }, { 30, 41 }, { 16, 41 }, { 9, 39 } }, cc[2])
+    K.fill_poly(ctx, { { 15, 19 + y_off }, { 19, 19 + y_off }, { 14, 40 }, { 9, 39 } }, cc[1])
+    K.fill_poly(ctx, { { 28, 19 + y_off }, { 31, 19 + y_off }, { 38, 39 }, { 32, 40 } }, cc[3])
   elseif bp == "pack_caravan" then
     K.rect(ctx, 29, 18, 10, 14, 10)
     K.line(ctx, 29, 18, 38, 18, 28); K.line(ctx, 29, 23, 38, 23, 28)
     K.ellipse(ctx, 34, 16, 4.0, 2.2, 14); K.px(ctx, 32, 15, 15)
-    K.line(ctx, 37, 8, 37, 20, 10) -- small guild banner pole
+    K.line(ctx, 37, 8, 37, 20, 10)
     K.rect(ctx, 38, 9, 6, 5, 26); K.px(ctx, 40, 11, 29)
   elseif bp == "aura_chains" then
     K.line(ctx, 11, 18, 11, 34, 14); K.line(ctx, 36, 18, 36, 34, 13)
     for cy = 20, 32, 4 do K.px(ctx, 10, cy, 15); K.px(ctx, 37, cy, 12) end
   elseif bp == "ribbon_cyan" then
-    K.bezier_ribbon(ctx, { 16, 19 + y_off }, { 8, 13 + y_off }, { 9, 28 + y_off }, 1.6, 0.8, 31, 30, 14, 28)
-    K.bezier_ribbon(ctx, { 31, 19 + y_off }, { 39, 13 + y_off }, { 38, 28 + y_off }, 1.6, 0.8, 30, 14, 5, 28)
+    K.bezier_ribbon(ctx, { 16, 19 + y_off }, { 6, 13 + y_off }, { 9, 34 + y_off }, 1.6, 0.7, 31, 30, 18, 28)
+    K.bezier_ribbon(ctx, { 30, 19 + y_off }, { 40, 12 + y_off }, { 37, 33 + y_off }, 1.6, 0.7, 30, 18, 5, 28)
+  elseif bp == "ribbon_jade" then
+    -- Crisp silk jade/silver flowing ribbons (no neon cyan rim!)
+    K.bezier_ribbon(ctx, { 16, 19 + y_off }, { 7, 13 + y_off }, { 10, 33 + y_off }, 1.5, 0.7, 31, 20, 17, 28)
+    K.bezier_ribbon(ctx, { 30, 19 + y_off }, { 39, 13 + y_off }, { 36, 32 + y_off }, 1.5, 0.7, 15, 18, 16, 28)
   elseif bp == "ribbon_red" then
-    K.bezier_ribbon(ctx, { 28, 7 + y_off }, { 35, 9 + y_off }, { 33, 18 + y_off }, 1.4, 0.8, 27, 25, 24, 24)
+    K.bezier_ribbon(ctx, { 26, 7 + y_off }, { 34, 6 + y_off }, { 38, 15 + y_off }, 1.2, 0.5, 27, 25, 24, 18)
   elseif bp == "wing_spear" then
     K.line(ctx, 12, 8, 34, 38, 8)
     K.fill_poly(ctx, { { 9, 5 }, { 14, 9 }, { 11, 12 } }, 15)
   end
 
-  -- 2. BOOTS OR FLOATING WISPS (V2 heroic stride + grounded shadow)
+  -- 2. DISTINCT SEPARATED KNEE-HIGH BOOTS IN DYNAMIC 3/4 STRIDE
   if spec.float then
-    K.fill_poly(ctx, { { 16, 33 }, { 31, 33 }, { 29, 41 }, { 24, 37 }, { 19, 42 }, { 17, 37 } }, robe[3])
-    K.px(ctx, 20, 41, 30, true); K.px(ctx, 28, 40, 30, true)
+    K.fill_poly(ctx, { { 17, 35 }, { 22, 35 }, { 21, 42 }, { 17, 42 } }, boot[2])
+    K.fill_poly(ctx, { { 25, 35 }, { 29, 35 }, { 30, 42 }, { 26, 42 } }, boot[3])
+    K.line(ctx, 17, 41, 21, 41, 15); K.line(ctx, 26, 41, 30, 41, 13)
   else
-    K.ellipse(ctx, 23.5, 44, 10.0, 1.8, 1)
-    K.fill_poly(ctx, { { 17, 36 }, { 21, 36 }, { 20, 44 }, { 15, 44 } }, boot[2])
-    K.line(ctx, 17, 37, 16, 43, boot[1]); K.line(ctx, 15, 43, 20, 43, boot[3])
-    K.fill_poly(ctx, { { 25, 36 }, { 29, 36 }, { 31, 44 }, { 26, 44 } }, boot[2])
-    K.line(ctx, 26, 37, 27, 43, boot[1]); K.line(ctx, 26, 43, 31, 43, boot[3])
+    K.fill_poly(ctx, { { 17, 35 }, { 21, 35 }, { 20, 44 }, { 15, 44 } }, boot[2])
+    K.line(ctx, 17, 36, 16, 43, boot[1])
+    K.line(ctx, 15, 43, 20, 43, boot[3])
+    K.fill_poly(ctx, { { 25, 35 }, { 29, 35 }, { 31, 44 }, { 26, 44 } }, boot[2])
+    K.line(ctx, 26, 36, 27, 43, boot[1])
+    K.line(ctx, 26, 43, 31, 43, boot[3])
   end
 
-  -- 3. ROBE / SKIRT / TROUSERS (V2 tapered waist, parted flowing coat-tails)
+  -- 3. TROUSERS & PARTED SWEEPING COAT-TAILS
   local rstyle = spec.robe_style or "hanfu"
   local ry0 = 28 + y_off
-  local ry1 = spec.float and 36 or 40
-  if not spec.float and rstyle ~= "armor" then
-    -- Subtle dark trousers between parted coat-tails
-    K.rect(ctx, 18, ry0 + 2, 10, 7, boot[2])
-    K.line(ctx, 23, ry0 + 3, 23, ry0 + 8, boot[3])
-  end
-  for y = ry0, ry1 do
-    local t = y - ry0
-    local sp = (rstyle == "tunic") and math.floor(t * 0.14) or math.floor(t * 0.42)
-    for x = 17 - sp, 30 + sp do
-      local gap = (not spec.float and (rstyle == "hanfu" or rstyle == "tunic" or rstyle == "tattered") and y >= ry0 + 7 and x >= 22 and x <= 25)
-      local skip = gap or (rstyle == "tattered" and y >= ry1 - 1 and ((x + y) % 4 == 0))
-      if not skip then
-        local col = robe[2]
-        if x >= 27 + math.floor(sp * 0.45) then col = robe[3]
-        elseif x <= 19 - math.floor(sp * 0.25) then col = robe[1] end
-        if y == ry1 then col = robe[3] end
-        if rstyle == "tunic" and y >= 34 and x >= 22 and x <= 25 then col = boot[2] end
-        K.px(ctx, x, y, col)
-      end
-    end
-  end
-  if rstyle == "hanfu" or rstyle == "imperial" then
-    K.line(ctx, 22, ry0 + 1, 21, ry1 - 1, robe[1])
-    K.line(ctx, 25, ry0 + 1, 26, ry1 - 1, robe[3])
-    K.line(ctx, 16, ry0 + 2, 13, ry1 - 1, robe[3])
-    K.line(ctx, 30, ry0 + 2, 33, ry1 - 1, robe[3])
-  elseif rstyle == "armor" then
-    K.rect(ctx, 21, ry0, 6, 9, sash[2])
-    K.line(ctx, 21, ry0, 26, ry0, trim[1]); K.line(ctx, 21, ry0 + 8, 26, ry0 + 8, trim[2])
-    K.line(ctx, 16, ry0 + 4, 20, ry0 + 4, robe[3]); K.line(ctx, 27, ry0 + 4, 31, ry0 + 4, robe[3])
-  elseif rstyle == "lotus" then
-    for _, px in ipairs({ 16, 21, 26, 30 }) do
-      K.fill_poly(ctx, { { px - 2, ry0 + 3 }, { px + 2, ry0 + 3 }, { px, ry1 + 1 } }, (px < 24) and 27 or 26)
-      K.px(ctx, px, ry1, 31)
-    end
-  elseif rstyle == "patched" then
-    K.rect(ctx, 17, 33, 4, 4, 10); K.px(ctx, 18, 34, 11)
-    K.rect(ctx, 26, 34, 4, 3, 18); K.px(ctx, 27, 34, 19)
-  end
   if rstyle == "imperial" then
-    K.line(ctx, 13, ry1 - 1, 34, ry1 - 1, trim[2])
-    K.line(ctx, 22, ry0 + 1, 22, ry1 - 1, trim[1])
-    K.line(ctx, 25, ry0 + 1, 25, ry1 - 1, trim[2])
-  end
-
-  -- 4. SLEEVES & HANDS (V2 sloped dynamic sleeves, NO cyan rim-light!)
-  local wide = spec.wide_sleeves
-  for y = 19 + y_off, 29 + y_off do
-    local flare = (wide and y > 22 + y_off) and math.floor((y - (22 + y_off)) * 0.52) or ((y > 23 + y_off and y < 29 + y_off) and 1 or 0)
-    for x = 13 - flare, 17 do
-      K.px(ctx, x, y, (x <= 14 - flare) and sleeve[1] or (x == 17 and sleeve[3] or sleeve[2]))
-    end
-    for x = 30, 34 + flare do
-      K.px(ctx, x, y, (x >= 33 + flare or x == 30) and sleeve[3] or sleeve[2])
-    end
-  end
-  K.line(ctx, 13, 28 + y_off, 17, 28 + y_off, sleeve[3])
-  K.line(ctx, 30, 28 + y_off, 34, 28 + y_off, sleeve[3])
-  if spec.trim_cuffs then
-    K.line(ctx, 11, 27 + y_off, 16, 27 + y_off, trim[1])
-    K.line(ctx, 31, 27 + y_off, 36, 27 + y_off, trim[2])
-  end
-  local hand_col = spec.hand_col or skin
-  K.rect(ctx, 13, 28 + y_off, 3, 2, hand_col[2]); K.px(ctx, 13, 28 + y_off, hand_col[1])
-  K.rect(ctx, 31, 28 + y_off, 3, 2, hand_col[2]); K.px(ctx, 33, 29 + y_off, 24)
-
-  -- 5. TORSO, COLLAR, SASH & BADGE (V2 tapered waist & crisp neck)
-  for y = 18 + y_off, 28 + y_off do
-    local inset = (y >= 24 + y_off) and 1 or 0
-    for x = 17 + inset, 30 - inset do
-      K.px(ctx, x, y, (x < 21) and robe[1] or (x > 27 and robe[3] or robe[2]))
-    end
-  end
-  local tstyle = spec.torso_style or "crossed"
-  if tstyle == "crossed" then
-    K.rect(ctx, 22, 17 + y_off, 4, 3, skin[2]); K.px(ctx, 23, 17 + y_off, skin[1])
-    local inner = spec.collar_inner or 31
-    local outer = spec.collar_outer or (spec.cloth_ramp and 15 or trim[1])
-    K.line(ctx, 20, 18 + y_off, 24, 23 + y_off, inner); K.line(ctx, 27, 18 + y_off, 24, 22 + y_off, inner)
-    K.line(ctx, 19, 18 + y_off, 24, 25 + y_off, outer); K.line(ctx, 28, 18 + y_off, 24, 24 + y_off, trim[2] == 28 and not spec.cloth_ramp and 28 or 14)
-  elseif tstyle == "kasaya" then
-    K.rect(ctx, 22, 19 + y_off, 4, 2, skin[2])
-    K.fill_poly(ctx, { { 17, 20 + y_off }, { 22, 20 + y_off }, { 30, 28 + y_off }, { 17, 28 + y_off } }, 25)
-    K.line(ctx, 22, 20 + y_off, 30, 28 + y_off, 29)
-    -- Dark prayer beads around neck
-    for _, pt in ipairs({ { 19, 20 }, { 21, 22 }, { 23, 23 }, { 25, 23 }, { 27, 22 }, { 28, 20 } }) do
-      K.px(ctx, pt[1], pt[2] + y_off, 8); K.px(ctx, pt[1], pt[2] + y_off - 1, 10)
-    end
-  elseif tstyle == "apron" then
-    K.rect(ctx, 19, 21 + y_off, 10, 12, 9)
-    K.line(ctx, 19, 21 + y_off, 19, 32, 10); K.line(ctx, 28, 21 + y_off, 28, 32, 8)
-    K.line(ctx, 19, 20 + y_off, 21, 22 + y_off, 10); K.line(ctx, 28, 20 + y_off, 26, 22 + y_off, 10)
-  elseif tstyle == "armor" then
-    K.rect(ctx, 18, 21 + y_off, 12, 6, trim[2])
-    K.line(ctx, 18, 21 + y_off, 29, 21 + y_off, trim[1])
-    K.ellipse(ctx, 15, 21 + y_off, 3.0, 2.2, trim[2]); K.px(ctx, 14, 20 + y_off, trim[1])
-    K.ellipse(ctx, 32, 21 + y_off, 3.0, 2.2, trim[2]); K.px(ctx, 31, 20 + y_off, trim[1])
-    if spec.chest_core then
-      K.ellipse(ctx, 23.5, 24 + y_off, 2.2, 2.2, 0)
-      K.ellipse(ctx, 23.5, 24 + y_off, 1.4, 1.4, spec.chest_core, true)
-    end
-  elseif tstyle == "mandarin" then
-    K.rect(ctx, 21, 22 + y_off, 6, 5, 25)
-    K.line(ctx, 21, 22 + y_off, 26, 22 + y_off, 29); K.line(ctx, 21, 26 + y_off, 26, 26 + y_off, 28)
-    K.px(ctx, 23, 24 + y_off, 29); K.px(ctx, 24, 24 + y_off, 28)
-  elseif tstyle == "vest" then
-    K.rect(ctx, 21, 20 + y_off, 6, 8, 31)
-    K.line(ctx, 23, 21 + y_off, 23, 27 + y_off, 14)
-    K.fill_poly(ctx, { { 17, 20 + y_off }, { 21, 20 + y_off }, { 21, 28 + y_off }, { 17, 28 + y_off } }, sash[2])
-    K.fill_poly(ctx, { { 27, 20 + y_off }, { 30, 20 + y_off }, { 30, 28 + y_off }, { 27, 28 + y_off } }, sash[3])
-  elseif tstyle == "tiger" then
-    K.fill_poly(ctx, { { 15, 20 }, { 26, 20 }, { 21, 26 }, { 14, 25 } }, 28)
-    K.line(ctx, 17, 21, 18, 24, 1); K.line(ctx, 21, 21, 20, 24, 1); K.line(ctx, 24, 21, 23, 23, 1)
-  end
-
-  -- Waist sash + pendant/buckle/gourd (neatly tailored inside torso width x=17..30!)
-  K.rect(ctx, 17, 27 + y_off, 14, 3, sash[2])
-  K.line(ctx, 17, 27 + y_off, 26, 27 + y_off, sash[1])
-  K.line(ctx, 17, 29 + y_off, 30, 29 + y_off, sash[3])
-  if spec.pendant == "jade" then
-    K.line(ctx, 21, 30 + y_off, 20, 34 + y_off, sash[2])
-    K.ellipse(ctx, 25, 32 + y_off, 1.8, 1.8, 18); K.px(ctx, 24, 31 + y_off, 20); K.px(ctx, 25, 32 + y_off, 22, true)
-  elseif spec.pendant == "gold" then
-    K.rect(ctx, 22, 27 + y_off, 4, 3, 29); K.px(ctx, 23, 28 + y_off, 28)
-  elseif spec.pendant == "gourd" then
-    K.ellipse(ctx, 28, 32 + y_off, 2.2, 2.6, 28); K.px(ctx, 27, 31 + y_off, 29)
-    K.ellipse(ctx, 28, 29 + y_off, 1.5, 1.5, 29); K.px(ctx, 28, 29 + y_off, 24)
-  elseif spec.pendant == "rope" then
-    K.line(ctx, 16, 28 + y_off, 31, 28 + y_off, 11); K.px(ctx, 23, 29 + y_off, 28)
-  end
-
-  -- 6. HEAD (V2 slimmer sculpted oval jawline + subtle ears)
-  local hy = 12.5 + y_off
-  K.rect(ctx, 17, 12 + y_off, 2, 3, skin[2]); K.px(ctx, 17, 12 + y_off, skin[1])
-  K.rect(ctx, 29, 12 + y_off, 2, 3, skin[2])
-  K.ellipse(ctx, 23.5, hy, 5.6, 5.6, skin[2])
-  K.ellipse(ctx, 22.8, hy - 0.5, 4.4, 4.3, skin[1])
-
-  -- 7. FACE (strictly drawn OVER skin!)
-  local fs = spec.face or "friendly"
-  local ey = 13 + y_off
-  if fs == "porcelain_mask" or fs == "cracked_mask" then
-    K.ellipse(ctx, 23.5, hy + 0.2, 5.8, 5.6, 14)
-    K.ellipse(ctx, 22.8, hy - 0.2, 4.8, 4.6, 31)
-    K.rect(ctx, 19, ey, 2, 2, 26, true); K.px(ctx, 19, ey, 31, true)
-    if fs == "cracked_mask" then
-      K.line(ctx, 25, 9 + y_off, 26, 13 + y_off, 1)
-      K.line(ctx, 26, 13 + y_off, 28, 17 + y_off, 1)
-      K.rect(ctx, 26, ey, 2, 2, 1)
-    else
-      K.rect(ctx, 26, ey, 2, 2, 26, true); K.px(ctx, 26, ey, 31, true)
-    end
-  elseif fs == "visor_cyan" then
-    K.rect(ctx, 18, ey - 1, 11, 4, 1)
-    K.rect(ctx, 19, ey, 3, 2, 30, true); K.px(ctx, 20, ey, 31, true)
-    K.rect(ctx, 25, ey, 3, 2, 30, true); K.px(ctx, 26, ey, 31, true)
-  elseif fs == "masked_veil" then
-    K.rect(ctx, 18, ey + 2, 11, 5, 2)
-    K.line(ctx, 18, ey + 2, 28, ey + 2, 4)
-    K.rect(ctx, 19, ey - 1, 2, 2, eye_col, eye_glow); K.px(ctx, 19, ey - 1, 31, true)
-    K.rect(ctx, 26, ey - 1, 2, 2, eye_col, eye_glow); K.px(ctx, 26, ey - 1, 31, true)
-    K.line(ctx, 18, ey - 2, 21, ey - 1, 2); K.line(ctx, 26, ey - 1, 29, ey - 2, 2)
-  else
-    -- Standard crisp 2x3 or 2x2 eyes + white catchlight!
-    local eh = (fs == "jovial" or fs == "bearded_white" or fs == "spirit_cyan") and 2 or 3
-    K.rect(ctx, 19, ey, 2, eh, eye_col, eye_glow)
-    K.rect(ctx, 26, ey, 2, eh, eye_col, eye_glow)
-    K.px(ctx, 19, ey, 31, true)
-    K.px(ctx, 26, ey, 31, true)
-    if fs == "stern" or fs == "scarred" then
-      K.line(ctx, 18, ey - 2, 21, ey - 1, hair[2])
-      K.line(ctx, 26, ey - 1, 29, ey - 2, hair[2])
-    else
-      K.line(ctx, 19, ey - 2, 21, ey - 2, hair[2])
-      K.line(ctx, 26, ey - 2, 28, ey - 2, hair[2])
-    end
-    if fs == "scarred" then
-      K.line(ctx, 27, ey - 1, 28, ey + 3, 25)
-    end
-    if fs == "friendly" or fs == "jovial" then
-      K.px(ctx, 19, ey + 3, 27); K.px(ctx, 28, ey + 3, 27)
-      K.line(ctx, 23, ey + 4, 24, ey + 4, 24)
-    elseif fs == "fox_snout" then
-      K.px(ctx, 23, ey + 3, 24); K.px(ctx, 24, ey + 3, 24)
-      K.px(ctx, 22, ey + 4, 25); K.px(ctx, 25, ey + 4, 25)
-    elseif fs == "undead_jade" then
-      K.line(ctx, 22, ey + 4, 25, ey + 4, 1); K.px(ctx, 22, ey + 5, 31); K.px(ctx, 25, ey + 5, 31)
-    elseif fs == "bearded_white" then
-      K.fill_poly(ctx, { { 19, 17 + y_off }, { 28, 17 + y_off }, { 26, 26 + y_off }, { 23.5, 29 + y_off }, { 21, 26 + y_off } }, 31)
-      K.line(ctx, 26, 18 + y_off, 25, 26 + y_off, 22)
-      K.line(ctx, 20, 17 + y_off, 22, 18 + y_off, 31); K.line(ctx, 27, 17 + y_off, 25, 18 + y_off, 31)
-    elseif fs == "bearded_dark" then
-      K.fill_poly(ctx, { { 20, 17 + y_off }, { 27, 17 + y_off }, { 25, 22 + y_off }, { 22, 22 + y_off } }, hair[2])
-    else
-      K.line(ctx, 23, ey + 4, 24, ey + 4, 24)
-    end
-  end
-
-  -- 8. HAIR / HAT
-  local hh = spec.hair_hat or "topknot"
-  if hh == "topknot" or hh == "topknot_white" or hh == "scholar_bun" then
-    local hc = (hh == "topknot_white") and { 31, 31, 22 } or hair
-    for y = 6 + y_off, 11 + y_off do
-      for x = 16, 31 do
-        local dx = (x - 23.5) / 7.8; local dy = (y - (10.5 + y_off)) / 4.8
-        if dx * dx + dy * dy <= 1.0 then
-          K.px(ctx, x, y, (y <= 8 + y_off and x < 26) and hc[1] or (x > 27 and hc[3] or hc[2]))
+    K.fill_poly(ctx, { { 18, ry0 - 2 }, { 29, ry0 - 2 }, { 36, 40 }, { 24, 42 }, { 11, 40 } }, robe[2])
+    K.fill_poly(ctx, { { 18, ry0 - 2 }, { 23, ry0 - 2 }, { 20, 41 }, { 11, 40 } }, robe[1])
+    for y = ry0 - 1, 40 do
+      for x = 25, 36 do
+        if pc.rgbaA(ctx.img:getPixel(x, y)) >= 128 then
+          K.px(ctx, x, y, K.bayer2(x, y, (y - ry0) / 13.0, robe[2], robe[3]))
         end
       end
     end
-    K.line(ctx, 16, 9 + y_off, 16, 16 + y_off, hc[2]); K.line(ctx, 31, 9 + y_off, 31, 16 + y_off, hc[3])
-    K.line(ctx, 18, 10 + y_off, 19, 12 + y_off, hc[2]); K.line(ctx, 21, 9 + y_off, 23, 12 + y_off, hc[2])
-    K.line(ctx, 25, 9 + y_off, 26, 11 + y_off, hc[2]); K.line(ctx, 28, 9 + y_off, 29, 12 + y_off, hc[3])
-    K.ellipse(ctx, 23.5, 4.5 + y_off, 3.2, 2.4, hc[2]); K.px(ctx, 22, 3 + y_off, hc[1]); K.px(ctx, 23, 3 + y_off, hc[1])
-    K.line(ctx, 20, 6 + y_off, 27, 6 + y_off, trim[2]); K.line(ctx, 21, 6 + y_off, 24, 6 + y_off, trim[1])
+    K.line(ctx, 12, 39, 35, 39, trim[1])
+    K.line(ctx, 13, 38, 34, 38, trim[2])
+    K.line(ctx, 22, ry0, 21, 38, robe[1])
+    K.line(ctx, 26, ry0, 28, 38, robe[3])
+  elseif rstyle == "lotus" then
+    K.rect(ctx, 18, ry0 + 2, 10, 6, boot[2])
+    K.fill_poly(ctx, { { 18, ry0 }, { 28, ry0 }, { 34, 39 }, { 24, 41 }, { 12, 39 } }, robe[2])
+    K.fill_poly(ctx, { { 18, ry0 }, { 23, ry0 }, { 21, 40 }, { 12, 39 } }, robe[1])
+    for _, pxx in ipairs({ 16, 21, 26, 30 }) do
+      K.fill_poly(ctx, { { pxx - 2, ry0 + 3 }, { pxx + 2, ry0 + 3 }, { pxx, 40 } }, (pxx < 24) and 27 or 26)
+      K.px(ctx, pxx, 39, 31)
+    end
+  elseif rstyle == "armor" then
+    K.rect(ctx, 18, ry0 + 2, 10, 6, boot[2])
+    K.fill_poly(ctx, { { 18, ry0 }, { 22, ry0 }, { 19, 37 }, { 14, 36 }, { 15, 30 } }, robe[1])
+    K.fill_poly(ctx, { { 24, ry0 }, { 28, ry0 }, { 32, 36 }, { 27, 37 }, { 24, 30 } }, robe[3])
+    K.rect(ctx, 21, ry0, 6, 9, sash[2])
+    K.line(ctx, 21, ry0, 26, ry0, trim[1]); K.line(ctx, 21, ry0 + 8, 26, ry0 + 8, trim[2])
+  elseif rstyle == "tunic" then
+    K.rect(ctx, 18, ry0 + 2, 10, 7, boot[2])
+    K.line(ctx, 23, ry0 + 2, 23, ry0 + 8, boot[3])
+    K.fill_poly(ctx, { { 18, ry0 }, { 22, ry0 }, { 19, 36 }, { 14, 35 }, { 15, 30 } }, robe[1])
+    K.fill_poly(ctx, { { 24, ry0 }, { 28, ry0 }, { 31, 35 }, { 26, 36 }, { 24, 30 } }, robe[3])
+    K.line(ctx, 14, 35, 19, 36, robe[3]); K.line(ctx, 26, 36, 31, 35, robe[3])
+  else
+    -- Classic dynamic parted flowing outer hanfu coat-tails!
+    K.rect(ctx, 18, ry0 + 2, 10, 6, boot[2])
+    K.line(ctx, 23, ry0 + 3, 23, ry0 + 8, boot[3])
+    K.fill_poly(ctx, { { 18, ry0 }, { 22, ry0 }, { 17, 39 }, { 10, 38 }, { 14, 31 } }, robe[2])
+    K.fill_poly(ctx, { { 18, ry0 }, { 20, ry0 }, { 14, 38 }, { 11, 38 } }, robe[1])
+    K.fill_poly(ctx, { { 24, ry0 }, { 28, ry0 }, { 35, 38 }, { 28, 39 }, { 24, 31 } }, robe[3])
+    K.line(ctx, 18, ry0 + 1, 14, 37, robe[3])
+    K.line(ctx, 28, ry0 + 1, 32, 37, robe[3])
+    if rstyle == "tattered" then
+      for _, tx in ipairs({ 12, 15, 30, 33 }) do K.erase(ctx, tx, 38) end
+    elseif rstyle == "patched" then
+      K.rect(ctx, 14, 33, 4, 3, 10); K.px(ctx, 15, 34, 11)
+      K.rect(ctx, 28, 33, 4, 3, 18); K.px(ctx, 29, 34, 19)
+    end
+    local hem_l = spec.cloth_ramp and 15 or sash[1]
+    local hem_r = spec.cloth_ramp and 13 or sash[3]
+    K.line(ctx, 10, 37, 17, 38, hem_l)
+    K.line(ctx, 28, 38, 35, 37, hem_r)
+  end
+
+  -- 4. ATHLETIC TAPERED TORSO, LAPELS, COLLAR & BEVELLED SASH
+  K.fill_poly(ctx, { { 16, 18 + y_off }, { 30, 18 + y_off }, { 28, 28 + y_off }, { 18, 28 + y_off } }, robe[2])
+  K.fill_poly(ctx, { { 16, 18 + y_off }, { 22, 18 + y_off }, { 21, 28 + y_off }, { 18, 28 + y_off } }, robe[1])
+
+  local tstyle = spec.torso_style or "crossed"
+  if tstyle == "crossed" then
+    local inner = spec.collar_inner or 31
+    local outer = spec.collar_outer or (spec.cloth_ramp and 15 or trim[1])
+    K.line(ctx, 20, 17 + y_off, 24, 23 + y_off, inner); K.line(ctx, 26, 17 + y_off, 24, 22 + y_off, inner)
+    K.line(ctx, 19, 18 + y_off, 24, 25 + y_off, outer); K.line(ctx, 27, 18 + y_off, 24, 23 + y_off, spec.cloth_ramp and 14 or trim[2])
+  elseif tstyle == "kasaya" then
+    K.fill_poly(ctx, { { 17, 19 + y_off }, { 22, 19 + y_off }, { 29, 27 + y_off }, { 18, 27 + y_off } }, 25)
+    K.line(ctx, 22, 19 + y_off, 29, 27 + y_off, 29)
+    for _, pt in ipairs({ { 19, 19 }, { 21, 21 }, { 23, 22 }, { 25, 22 }, { 27, 21 }, { 28, 19 } }) do
+      K.px(ctx, pt[1], pt[2] + y_off, 8); K.px(ctx, pt[1], pt[2] + y_off - 1, 10)
+    end
+  elseif tstyle == "apron" then
+    K.rect(ctx, 19, 20 + y_off, 9, 12, 9)
+    K.line(ctx, 19, 20 + y_off, 19, 31 + y_off, 10); K.line(ctx, 27, 20 + y_off, 27, 31 + y_off, 8)
+    K.line(ctx, 19, 19 + y_off, 21, 21 + y_off, 10); K.line(ctx, 27, 19 + y_off, 25, 21 + y_off, 10)
+  elseif tstyle == "armor" then
+    K.rect(ctx, 18, 19 + y_off, 11, 7, trim[2])
+    K.line(ctx, 18, 19 + y_off, 28, 19 + y_off, trim[1])
+    K.ellipse(ctx, 16, 19 + y_off, 3.0, 2.0, trim[2]); K.px(ctx, 15, 18 + y_off, trim[1])
+    K.ellipse(ctx, 30, 19 + y_off, 3.0, 2.0, trim[2]); K.px(ctx, 29, 18 + y_off, trim[1])
+    if spec.chest_core then
+      K.ellipse(ctx, 23.5, 22 + y_off, 2.1, 2.1, 0)
+      K.ellipse(ctx, 23.5, 22 + y_off, 1.3, 1.3, spec.chest_core, true)
+    end
+  elseif tstyle == "mandarin" then
+    K.rect(ctx, 20, 21 + y_off, 6, 5, 25)
+    K.line(ctx, 20, 21 + y_off, 25, 21 + y_off, 29); K.line(ctx, 20, 25 + y_off, 25, 25 + y_off, 28)
+    K.px(ctx, 22, 23 + y_off, 29); K.px(ctx, 23, 23 + y_off, 28)
+  elseif tstyle == "vest" then
+    K.rect(ctx, 20, 19 + y_off, 6, 8, 31)
+    K.line(ctx, 23, 20 + y_off, 23, 26 + y_off, 14)
+    K.fill_poly(ctx, { { 17, 19 + y_off }, { 20, 19 + y_off }, { 20, 27 + y_off }, { 18, 27 + y_off } }, sash[2])
+    K.fill_poly(ctx, { { 26, 19 + y_off }, { 29, 19 + y_off }, { 28, 27 + y_off }, { 26, 27 + y_off } }, sash[3])
+  elseif tstyle == "tiger" then
+    K.fill_poly(ctx, { { 16, 19 + y_off }, { 26, 19 + y_off }, { 21, 25 + y_off }, { 15, 24 + y_off } }, 28)
+    K.line(ctx, 18, 20 + y_off, 19, 23 + y_off, 1); K.line(ctx, 21, 20 + y_off, 20, 23 + y_off, 1); K.line(ctx, 24, 20 + y_off, 23, 22 + y_off, 1)
+  end
+
+  -- Waist sash + hanging tie & pendant
+  K.rect_bevel(ctx, 17, 26 + y_off, 12, 3, sash[1], sash[2], sash[3])
+  K.line(ctx, 20, 29 + y_off, 18, 35 + y_off, sash[2])
+  if spec.pendant == "jade" then
+    K.ellipse(ctx, 25, 31 + y_off, 1.4, 1.8, 19); K.px(ctx, 25, 30 + y_off, 22)
+  elseif spec.pendant == "gold" then
+    K.rect(ctx, 21, 26 + y_off, 4, 3, 29); K.px(ctx, 22, 27 + y_off, 31)
+  elseif spec.pendant == "gourd" then
+    K.ellipse(ctx, 27, 32 + y_off, 2.0, 2.4, 28); K.px(ctx, 26, 31 + y_off, 29)
+    K.ellipse(ctx, 27, 29 + y_off, 1.3, 1.3, 29); K.px(ctx, 27, 29 + y_off, 24)
+  elseif spec.pendant == "rope" then
+    K.line(ctx, 17, 27 + y_off, 28, 27 + y_off, 11); K.px(ctx, 23, 28 + y_off, 28)
+  end
+
+  -- 5. ASYMMETRIC DYNAMIC 3/4 SLEEVES & HANDS (ZERO cyan rim-light!)
+  local hand_col = spec.hand_col or skin
+  if spec.wide_sleeves then
+    K.fill_poly(ctx, { { 17, 18 + y_off }, { 9, 27 + y_off }, { 12, 33 + y_off }, { 19, 25 + y_off } }, sleeve[1])
+    K.line(ctx, 9, 28 + y_off, 12, 33 + y_off, spec.trim_cuffs and trim[1] or sleeve[3])
+    K.rect(ctx, 12, 27 + y_off, 3, 2, hand_col[2])
+  else
+    K.fill_poly(ctx, { { 16, 18 + y_off }, { 12, 26 + y_off }, { 14, 29 + y_off }, { 18, 25 + y_off } }, sleeve[1])
+    K.line(ctx, 12, 26 + y_off, 14, 29 + y_off, spec.trim_cuffs and trim[1] or sleeve[3])
+    K.rect(ctx, 13, 26 + y_off, 3, 2, hand_col[2])
+  end
+
+  if spec.pose == "sword_seal" then
+    K.fill_poly(ctx, { { 29, 18 + y_off }, { 35, 20 + y_off }, { 34, 24 + y_off }, { 28, 23 + y_off } }, sleeve[2])
+    K.line(ctx, 34, 20 + y_off, 36, 17 + y_off, hand_col[1])
+  elseif spec.wide_sleeves then
+    K.fill_poly(ctx, { { 30, 18 + y_off }, { 38, 27 + y_off }, { 35, 33 + y_off }, { 28, 25 + y_off } }, sleeve[3])
+    K.line(ctx, 35, 33 + y_off, 38, 28 + y_off, spec.trim_cuffs and trim[2] or sleeve[3])
+    K.rect(ctx, 32, 27 + y_off, 3, 2, hand_col[2])
+  else
+    K.fill_poly(ctx, { { 29, 18 + y_off }, { 34, 25 + y_off }, { 31, 28 + y_off }, { 27, 24 + y_off } }, sleeve[3])
+    K.line(ctx, 31, 28 + y_off, 34, 25 + y_off, spec.trim_cuffs and trim[2] or sleeve[3])
+    K.rect(ctx, 31, 25 + y_off, 3, 2, hand_col[2])
+  end
+
+  -- 6. SCULPTED LEAN 3/4 HEAD, NECK & LEFT EAR
+  K.rect(ctx, cx - 2, hy0 + 9, 4, 3, skin[2])
+  K.line(ctx, cx + 1, hy0 + 9, cx + 1, hy0 + 11, 24)
+  K.rect(ctx, cx - 5, hy0 + 4, 2, 3, skin[2])
+  K.fill_poly(ctx, {
+    { cx - 4, hy0 + 2 }, { cx + 4, hy0 + 2 },
+    { cx + 5, hy0 + 6 }, { cx + 3, hy0 + 9 },
+    { cx, hy0 + 10 }, { cx - 3, hy0 + 9 },
+    { cx - 4, hy0 + 6 },
+  }, skin[2])
+  K.fill_poly(ctx, {
+    { cx - 3, hy0 + 2 }, { cx + 3, hy0 + 2 },
+    { cx + 3, hy0 + 7 }, { cx - 1, hy0 + 9 },
+    { cx - 3, hy0 + 6 },
+  }, skin[1])
+
+  -- 7. FACE (strictly drawn OVER skin!)
+  local fs = spec.face or "friendly"
+  local ey = hy0 + 5
+  if fs == "porcelain_mask" or fs == "cracked_mask" then
+    K.fill_poly(ctx, {
+      { cx - 4, hy0 + 2 }, { cx + 4, hy0 + 2 },
+      { cx + 5, hy0 + 6 }, { cx + 3, hy0 + 9 },
+      { cx, hy0 + 10 }, { cx - 3, hy0 + 9 },
+      { cx - 4, hy0 + 6 },
+    }, 14)
+    K.fill_poly(ctx, {
+      { cx - 3, hy0 + 2 }, { cx + 3, hy0 + 2 },
+      { cx + 4, hy0 + 6 }, { cx, hy0 + 9 },
+      { cx - 3, hy0 + 6 },
+    }, 31)
+    K.rect(ctx, cx - 2, ey, 2, 2, 26, true); K.px(ctx, cx - 2, ey, 31, true)
+    if fs == "cracked_mask" then
+      K.line(ctx, cx + 2, hy0 + 2, cx + 3, hy0 + 6, 1)
+      K.line(ctx, cx + 3, hy0 + 6, cx + 4, hy0 + 9, 1)
+      K.rect(ctx, cx + 2, ey, 2, 2, 1)
+    else
+      K.rect(ctx, cx + 2, ey, 2, 2, 26, true); K.px(ctx, cx + 2, ey, 31, true)
+    end
+  elseif fs == "visor_cyan" then
+    K.rect(ctx, cx - 4, ey - 1, 9, 4, 1)
+    K.rect(ctx, cx - 3, ey, 3, 2, 30, true); K.px(ctx, cx - 2, ey, 31, true)
+    K.rect(ctx, cx + 1, ey, 3, 2, 30, true); K.px(ctx, cx + 2, ey, 31, true)
+  elseif fs == "masked_veil" then
+    K.rect(ctx, cx - 4, ey + 2, 9, 4, 2)
+    K.line(ctx, cx - 4, ey + 2, cx + 4, ey + 2, 4)
+    K.rect(ctx, cx - 2, ey, 2, 2, eye_col, eye_glow); K.px(ctx, cx - 2, ey, 31, true)
+    K.rect(ctx, cx + 2, ey, 2, 2, eye_col, eye_glow); K.px(ctx, cx + 2, ey, 31, true)
+    K.line(ctx, cx - 3, ey - 1, cx - 1, ey - 1, 2)
+    K.line(ctx, cx + 2, ey - 1, cx + 4, ey - 1, 2)
+  else
+    K.rect(ctx, cx - 2, ey, 2, 2, eye_col, eye_glow)
+    K.rect(ctx, cx + 2, ey, 2, 2, eye_col, eye_glow)
+    K.px(ctx, cx - 2, ey, 31, true)
+    K.px(ctx, cx + 2, ey, 31, true)
+    local brow = (fs == "bearded_white") and 22 or hair[2]
+    if fs == "stern" or fs == "scarred" then
+      K.line(ctx, cx - 3, ey - 2, cx - 1, ey - 1, brow)
+      K.line(ctx, cx + 2, ey - 1, cx + 4, ey - 2, brow)
+    else
+      K.line(ctx, cx - 3, ey - 1, cx - 1, ey - 1, brow)
+      K.line(ctx, cx + 2, ey - 1, cx + 4, ey - 1, brow)
+    end
+    if fs == "scarred" then
+      K.line(ctx, cx + 3, ey - 1, cx + 4, ey + 3, 25)
+    end
+    K.px(ctx, cx + 1, ey + 2, 24)
+    if fs == "fox_snout" then
+      K.px(ctx, cx, ey + 2, 24); K.px(ctx, cx + 1, ey + 2, 24)
+      K.px(ctx, cx - 1, ey + 3, 25); K.px(ctx, cx + 2, ey + 3, 25)
+    elseif fs == "undead_jade" then
+      K.line(ctx, cx - 1, ey + 3, cx + 2, ey + 3, 1)
+      K.px(ctx, cx - 1, ey + 4, 31); K.px(ctx, cx + 2, ey + 4, 31)
+    elseif fs == "bearded_white" then
+      K.fill_poly(ctx, { { cx - 3, hy0 + 8 }, { cx + 4, hy0 + 8 }, { cx + 3, hy0 + 16 }, { cx + 1, hy0 + 19 }, { cx - 2, hy0 + 16 } }, 31)
+      K.line(ctx, cx + 3, hy0 + 9, cx + 2, hy0 + 16, 22)
+    elseif fs == "bearded_dark" then
+      K.fill_poly(ctx, { { cx - 3, hy0 + 8 }, { cx + 3, hy0 + 8 }, { cx + 2, hy0 + 13 }, { cx - 1, hy0 + 13 } }, hair[2])
+    else
+      K.line(ctx, cx - 1, ey + 3, cx + 1, ey + 3, 24)
+    end
+  end
+
+  -- 8. HAIR / HAT (fitted to lean 3/4 head cx=23, hy0=7+y_off)
+  if hh == "topknot" or hh == "topknot_white" or hh == "scholar_bun" then
+    local hc = (hh == "topknot_white") and { 31, 31, 22 } or hair
+    K.fill_poly(ctx, { { 18, 10 + y_off }, { 19, 6 + y_off }, { 24, 5 + y_off }, { 28, 7 + y_off }, { 28, 12 + y_off }, { 25, 9 + y_off }, { 21, 9 + y_off } }, hc[2])
+    K.line(ctx, 20, 6 + y_off, 24, 5 + y_off, hc[1])
+    K.line(ctx, 18, 10 + y_off, 17, 18 + y_off, hc[2])
+    K.line(ctx, 28, 10 + y_off, 29, 17 + y_off, hc[3])
+    K.ellipse(ctx, cx, 4.2 + y_off, 2.5, 2.0, hc[2]); K.px(ctx, cx - 1, 3 + y_off, hc[1])
     if hh ~= "scholar_bun" then
-      K.line(ctx, 18, 5 + y_off, 29, 4 + y_off, trim[1]); K.px(ctx, 18, 5 + y_off, 31)
+      K.line(ctx, 19, 5 + y_off, 28, 4 + y_off, trim[1]); K.px(ctx, 28, 4 + y_off, 31)
+    else
+      K.line(ctx, 20, 5 + y_off, 26, 5 + y_off, trim[2])
     end
   elseif hh == "douli_hat" then
-    K.line(ctx, 17, 15, 17, 21, 2); K.line(ctx, 29, 15, 29, 21, 2)
-    for y = 5, 14 do
-      local t = (y - 5) / 9.0
-      local half = 1.5 + t * 14.5
-      for x = math.floor(23.5 - half), math.ceil(23.5 + half) do
-        local nx = (x - 23.5) / math.max(half, 1)
-        local c = (y == 14) and 8 or ((nx < -0.25 and y < 12) and 29 or (nx > 0.35 and 10 or 28))
-        if y >= 7 and y <= 12 and ((x - 23) % 4 == 0) and nx > -0.6 and nx < 0.7 then
+    K.line(ctx, 18, 14 + y_off, 18, 20 + y_off, 2); K.line(ctx, 28, 14 + y_off, 28, 20 + y_off, 2)
+    for y = 4 + y_off, 12 + y_off do
+      local t = (y - (4 + y_off)) / 8.0
+      local half = 1.5 + t * 13.5
+      for x = math.floor(cx - half), math.ceil(cx + half) do
+        local nx = (x - cx) / math.max(half, 1)
+        local c = (y == 12 + y_off) and 8 or ((nx < -0.25 and y < 10 + y_off) and 29 or (nx > 0.35 and 10 or 28))
+        if y >= 6 + y_off and y <= 10 + y_off and ((x - cx) % 4 == 0) and nx > -0.6 and nx < 0.7 then
           c = (c == 29) and 28 or 10
         end
         K.px(ctx, x, y, c)
       end
     end
-    K.px(ctx, 23, 5, 31)
+    K.px(ctx, cx, 4 + y_off, 31)
   elseif hh == "qing_cap_talisman" then
-    K.ellipse(ctx, 23.5, 9 + y_off, 7.6, 3.6, 2)
-    K.ellipse(ctx, 22, 8 + y_off, 4.4, 1.8, 4)
-    K.line(ctx, 16, 11 + y_off, 31, 11 + y_off, 18)
-    K.ellipse(ctx, 23.5, 5 + y_off, 2.0, 1.6, 25); K.px(ctx, 23, 5 + y_off, 27)
-    K.rect(ctx, 26, 9 + y_off, 3, 7, 29); K.px(ctx, 27, 11 + y_off, 25); K.px(ctx, 27, 13 + y_off, 26)
+    K.ellipse(ctx, cx, 8 + y_off, 6.8, 3.2, 2)
+    K.ellipse(ctx, cx - 1, 7 + y_off, 4.0, 1.5, 4)
+    K.line(ctx, 17, 10 + y_off, 29, 10 + y_off, 18)
+    K.ellipse(ctx, cx, 4 + y_off, 1.8, 1.4, 25); K.px(ctx, cx, 4 + y_off, 27)
+    K.rect(ctx, 25, 8 + y_off, 3, 7, 29); K.px(ctx, 26, 10 + y_off, 25); K.px(ctx, 26, 12 + y_off, 26)
   elseif hh == "emperor_mian" then
-    K.rect(ctx, 17, 6, 14, 4, 2); K.line(ctx, 17, 9, 30, 9, 28)
-    K.rect(ctx, 13, 4, 22, 3, 29); K.line(ctx, 13, 6, 34, 6, 24)
-    for _, bx in ipairs({ 14, 18, 29, 33 }) do
-      K.px(ctx, bx, 8, 31); K.px(ctx, bx, 10, 29); K.px(ctx, bx, 12, 31)
+    K.rect(ctx, 17, 6 + y_off, 13, 3, 2); K.line(ctx, 17, 8 + y_off, 29, 8 + y_off, 28)
+    K.rect(ctx, 13, 4 + y_off, 21, 2, 29); K.line(ctx, 13, 5 + y_off, 33, 5 + y_off, 24)
+    for _, bx in ipairs({ 14, 18, 28, 32 }) do
+      K.px(ctx, bx, 7 + y_off, 31); K.px(ctx, bx, 9 + y_off, 29); K.px(ctx, bx, 11 + y_off, 31)
     end
   elseif hh == "hood_dark" or hh == "assassin_hood" then
-    -- Wrap hood arch OVER top and AROUND sides so masks & glowing eyes stay completely visible!
     local hc = (hh == "assassin_hood") and { 4, 2, 1 } or { 25, 2, 1 }
-    K.fill_poly(ctx, { { 15, 11 + y_off }, { 17, 5 + y_off }, { 23.5, 4 + y_off }, { 30, 5 + y_off }, { 32, 11 + y_off }, { 29, 10 + y_off }, { 23.5, 8 + y_off }, { 18, 10 + y_off } }, hc[2])
-    K.line(ctx, 17, 5 + y_off, 23.5, 4 + y_off, hc[1])
-    K.rect(ctx, 15, 10 + y_off, 3, 8, hc[2]); K.line(ctx, 15, 10 + y_off, 15, 17 + y_off, hc[1])
-    K.rect(ctx, 29, 10 + y_off, 3, 8, hc[3])
+    K.fill_poly(ctx, { { 16, 11 + y_off }, { 18, 5 + y_off }, { cx, 4 + y_off }, { 28, 5 + y_off }, { 30, 11 + y_off }, { 27, 10 + y_off }, { cx, 8 + y_off }, { 19, 10 + y_off } }, hc[2])
+    K.line(ctx, 18, 5 + y_off, cx, 4 + y_off, hc[1])
+    K.rect(ctx, 16, 10 + y_off, 3, 7, hc[2]); K.line(ctx, 16, 10 + y_off, 16, 16 + y_off, hc[1])
+    K.rect(ctx, 27, 10 + y_off, 3, 7, hc[3])
   elseif hh == "bald_monk" then
-    K.ellipse(ctx, 23.5, 8.5, 4.0, 1.5, skin[1])
-    K.px(ctx, 21, 9, 24); K.px(ctx, 23, 8, 24); K.px(ctx, 25, 9, 24)
+    K.ellipse(ctx, cx, 8.5 + y_off, 3.8, 1.4, skin[1])
+    K.px(ctx, cx - 2, 9 + y_off, 24); K.px(ctx, cx, 8 + y_off, 24); K.px(ctx, cx + 2, 9 + y_off, 24)
   elseif hh == "wild_hair" then
-    K.fill_poly(ctx, { { 14, 15 }, { 15, 7 }, { 19, 4 }, { 23, 6 }, { 26, 3 }, { 31, 6 }, { 33, 14 }, { 31, 11 }, { 24, 9 }, { 17, 11 } }, hair[2])
-    K.line(ctx, 17, 10, 30, 10, sash[2])
-    K.line(ctx, 19, 6, 21, 8, hair[1]); K.line(ctx, 26, 5, 28, 8, hair[1])
+    K.fill_poly(ctx, { { 15, 14 + y_off }, { 16, 6 + y_off }, { 19, 4 + y_off }, { 23, 6 + y_off }, { 26, 3 + y_off }, { 29, 6 + y_off }, { 31, 13 + y_off }, { 28, 10 + y_off }, { 23, 8 + y_off }, { 18, 10 + y_off } }, hair[2])
+    K.line(ctx, 18, 9 + y_off, 28, 9 + y_off, sash[2])
+    K.line(ctx, 19, 5 + y_off, 21, 7 + y_off, hair[1]); K.line(ctx, 25, 5 + y_off, 27, 7 + y_off, hair[1])
   elseif hh == "merchant_cap" then
-    K.ellipse(ctx, 23.5, 9.0, 7.2, 3.6, 2)
-    K.ellipse(ctx, 22.0, 7.8, 4.2, 1.6, 4)
-    K.line(ctx, 17, 10, 30, 10, 28)
-    K.ellipse(ctx, 23.5, 5.4, 1.8, 1.6, 26); K.px(ctx, 23, 5, 27)
+    K.ellipse(ctx, cx, 8.5 + y_off, 6.2, 3.2, 2)
+    K.ellipse(ctx, cx - 1, 7.2 + y_off, 3.8, 1.4, 4)
+    K.line(ctx, 18, 9 + y_off, 28, 9 + y_off, 28)
+    K.ellipse(ctx, cx, 4.8 + y_off, 1.6, 1.4, 26); K.px(ctx, cx, 4 + y_off, 27)
   elseif hh == "headband" or hh == "straw_band" then
     local bc = (hh == "straw_band") and 28 or 25
-    K.fill_poly(ctx, { { 16, 12 }, { 16, 7 }, { 21, 5 }, { 27, 5 }, { 31, 8 }, { 31, 12 }, { 26, 9 }, { 20, 9 } }, hair[2])
-    K.line(ctx, 16, 10, 31, 10, bc); K.line(ctx, 16, 9, 24, 9, (hh == "straw_band") and 29 or 26)
+    K.fill_poly(ctx, { { 18, 11 + y_off }, { 18, 6 + y_off }, { 21, 5 + y_off }, { 26, 5 + y_off }, { 28, 7 + y_off }, { 28, 11 + y_off }, { 25, 9 + y_off }, { 20, 9 + y_off } }, hair[2])
+    K.line(ctx, 18, 9 + y_off, 28, 9 + y_off, bc)
+    K.line(ctx, 18, 8 + y_off, 24, 8 + y_off, (hh == "straw_band") and 29 or 26)
   elseif hh == "fox_ears" then
-    K.fill_poly(ctx, { { 16, 10 }, { 17, 4 }, { 21, 8 } }, 28); K.px(ctx, 18, 7, 27)
-    K.fill_poly(ctx, { { 26, 8 }, { 30, 4 }, { 31, 10 } }, 28); K.px(ctx, 29, 7, 27)
-    K.ellipse(ctx, 23.5, 8.8, 6.2, 3.4, 31); K.line(ctx, 19, 8, 26, 8, 28)
+    K.fill_poly(ctx, { { 17, 10 + y_off }, { 18, 3 + y_off }, { 21, 7 + y_off } }, 28); K.px(ctx, 19, 6 + y_off, 27)
+    K.fill_poly(ctx, { { 25, 7 + y_off }, { 28, 3 + y_off }, { 29, 10 + y_off } }, 28); K.px(ctx, 27, 6 + y_off, 27)
+    K.ellipse(ctx, cx, 8.2 + y_off, 5.4, 2.8, 31); K.line(ctx, 19, 8 + y_off, 26, 8 + y_off, 28)
   elseif hh == "lotus_crown" then
-    K.ellipse(ctx, 23.5, 9.5 + y_off, 7.4, 4.2, 17)
-    K.line(ctx, 16, 10 + y_off, 16, 18 + y_off, 16); K.line(ctx, 31, 10 + y_off, 31, 18 + y_off, 16)
-    K.fill_poly(ctx, { { 19, 7 + y_off }, { 23.5, 2 + y_off }, { 28, 7 + y_off } }, 26)
-    K.fill_poly(ctx, { { 21, 7 + y_off }, { 23.5, 3 + y_off }, { 26, 7 + y_off } }, 27)
-    K.px(ctx, 23, 4 + y_off, 31); K.px(ctx, 24, 4 + y_off, 31)
+    K.ellipse(ctx, cx, 8.8 + y_off, 6.2, 3.6, 17)
+    K.line(ctx, 17, 10 + y_off, 17, 18 + y_off, 16); K.line(ctx, 29, 10 + y_off, 29, 18 + y_off, 16)
+    K.fill_poly(ctx, { { 19, 7 + y_off }, { cx, 2 + y_off }, { 27, 7 + y_off } }, 26)
+    K.fill_poly(ctx, { { 21, 7 + y_off }, { cx, 3 + y_off }, { 25, 7 + y_off } }, 27)
+    K.px(ctx, cx, 4 + y_off, 31)
   elseif hh == "automaton_crest" then
-    K.ellipse(ctx, 23.5, 9.5, 6.8, 3.8, 28)
-    K.line(ctx, 18, 8, 24, 8, 29)
-    K.rect(ctx, 21, 4, 5, 4, 28); K.px(ctx, 22, 4, 31)
-    K.line(ctx, 18, 10, 29, 10, 18)
+    K.ellipse(ctx, cx, 8.5 + y_off, 5.8, 3.2, 28)
+    K.line(ctx, 19, 7 + y_off, 24, 7 + y_off, 29)
+    K.rect(ctx, 21, 4 + y_off, 4, 3, 28); K.px(ctx, 22, 4 + y_off, 31)
+    K.line(ctx, 19, 9 + y_off, 27, 9 + y_off, 18)
   elseif hh == "inquisitor_hat" then
-    K.rect(ctx, 17, 6, 14, 5, 2); K.line(ctx, 17, 10, 30, 10, 28)
-    K.rect(ctx, 9, 8, 8, 2, 2); K.rect(ctx, 31, 8, 8, 2, 2) -- classic Song winged official hat!
-    K.px(ctx, 23, 7, 29)
+    K.rect(ctx, 18, 6 + y_off, 11, 4, 2); K.line(ctx, 18, 9 + y_off, 28, 9 + y_off, 28)
+    K.rect(ctx, 10, 7 + y_off, 8, 2, 2); K.rect(ctx, 29, 7 + y_off, 8, 2, 2)
+    K.px(ctx, cx, 6 + y_off, 29)
   elseif hh == "guard_helm" or hh == "tianbing_helm" then
     local hc = (hh == "tianbing_helm") and { 29, 28, 24 } or { 15, 13, 4 }
-    K.ellipse(ctx, 23.5, 9.0, 7.2, 4.0, hc[2])
-    K.line(ctx, 18, 7, 25, 7, hc[1])
-    K.line(ctx, 16, 11, 31, 11, 28)
-    K.fill_poly(ctx, { { 22, 5 }, { 24, 2 }, { 27, 4 }, { 25, 6 } }, 26) -- red plume
+    K.ellipse(ctx, cx, 8.2 + y_off, 6.2, 3.4, hc[2])
+    K.line(ctx, 19, 6 + y_off, 25, 6 + y_off, hc[1])
+    K.line(ctx, 17, 10 + y_off, 29, 10 + y_off, 28)
+    K.fill_poly(ctx, { { 22, 4 + y_off }, { 24, 1 + y_off }, { 26, 4 + y_off }, { 24, 5 + y_off } }, 26)
   elseif hh == "constable_hat" then
-    K.rect(ctx, 16, 7, 15, 4, 2); K.line(ctx, 16, 10, 30, 10, 26)
-    K.rect(ctx, 19, 5, 9, 3, 4); K.px(ctx, 23, 8, 29)
+    K.rect(ctx, 17, 6 + y_off, 13, 4, 2); K.line(ctx, 17, 9 + y_off, 29, 9 + y_off, 26)
+    K.rect(ctx, 20, 4 + y_off, 7, 2, 4); K.px(ctx, cx, 7 + y_off, 29)
   end
 
   -- 9. FRONT PROPS
   local fp = spec.front_prop or "none"
-  if fp == "hip_jian" then
-    K.line(ctx, 29, 29, 37, 39, 3); K.line(ctx, 30, 29, 38, 39, 5)
-    K.line(ctx, 28, 29, 32, 27, 28); K.px(ctx, 29, 28, 29); K.px(ctx, 37, 39, 28)
+  if fp == "hip_hilt" then
+    K.line(ctx, 29, 26 + y_off, 36, 22 + y_off, 24)
+    K.line(ctx, 30, 24 + y_off, 33, 28 + y_off, 29)
+    K.px(ctx, 36, 22 + y_off, 29)
+  elseif fp == "hip_jian" then
+    K.line(ctx, 29, 28 + y_off, 37, 39, 3); K.line(ctx, 30, 28 + y_off, 38, 39, 5)
+    K.line(ctx, 28, 28 + y_off, 32, 26 + y_off, 28); K.px(ctx, 29, 27 + y_off, 29); K.px(ctx, 37, 39, 28)
   elseif fp == "walking_cane" then
     K.line(ctx, 11, 23, 11, 42, 10); K.line(ctx, 10, 23, 10, 41, 11)
     K.bezier_ribbon(ctx, { 11, 23 }, { 9, 19 }, { 14, 21 }, 1.2, 1.0, 29, 28, 10, 16)
   elseif fp == "herb_sprig" then
-    K.line(ctx, 13, 29, 10, 25, 18); K.ellipse(ctx, 9, 24, 2.2, 1.5, 20); K.px(ctx, 9, 24, 22, true)
+    K.line(ctx, 13, 28, 10, 24, 18); K.ellipse(ctx, 9, 23, 2.2, 1.5, 20); K.px(ctx, 9, 23, 22, true)
   elseif fp == "abacus_pouch" then
     K.rect(ctx, 7, 23, 8, 6, 10); K.line(ctx, 7, 23, 14, 23, 28); K.line(ctx, 7, 28, 14, 28, 28)
     for ax = 9, 13, 2 do K.px(ctx, ax, 25, 29); K.px(ctx, ax, 26, 28) end
     K.ellipse(ctx, 34, 31, 3.0, 3.0, 28); K.px(ctx, 33, 30, 29); K.px(ctx, 34, 28, 25)
   elseif fp == "forge_hammer" then
-    K.line(ctx, 31, 29, 38, 12, 10); K.line(ctx, 32, 29, 39, 12, 11)
+    K.line(ctx, 31, 28, 38, 12, 10); K.line(ctx, 32, 28, 39, 12, 11)
     K.rect(ctx, 34, 8, 9, 6, 4); K.line(ctx, 34, 8, 41, 8, 14); K.line(ctx, 34, 13, 42, 13, 2)
   elseif fp == "wine_jug" then
-    K.ellipse(ctx, 11, 30, 3.6, 3.8, 25); K.px(ctx, 10, 29, 27); K.rect(ctx, 9, 25, 4, 2, 28)
+    K.ellipse(ctx, 11, 30, 3.5, 3.6, 25); K.px(ctx, 10, 29, 27); K.rect(ctx, 9, 25, 4, 2, 28)
   elseif fp == "medicine_gourd" then
     K.ellipse(ctx, 11, 30, 3.0, 3.2, 28); K.px(ctx, 10, 29, 29)
     K.ellipse(ctx, 11, 26, 1.8, 1.8, 29); K.px(ctx, 11, 26, 24)
   elseif fp == "fuchen_whisk" then
-    K.line(ctx, 12, 29, 15, 21, 10); K.line(ctx, 11, 29, 14, 21, 28)
+    K.line(ctx, 12, 28, 15, 21, 10); K.line(ctx, 11, 28, 14, 21, 28)
     K.bezier_ribbon(ctx, { 15, 20 }, { 8, 17 }, { 8, 26 }, 2.2, 1.0, 31, 31, 22, 24)
   elseif fp == "monk_staff" then
     K.line(ctx, 36, 10, 36, 42, 28); K.line(ctx, 35, 10, 35, 41, 29)
@@ -823,14 +867,14 @@ function K.draw_humanoid(spec)
     K.fill_poly(ctx, { { 37, 4 }, { 39, 10 }, { 35, 10 } }, 15)
     K.line(ctx, 36, 11, 34, 15, 26)
   elseif fp == "broad_dao" then
-    K.line(ctx, 32, 28, 41, 16, 13); K.fill_poly(ctx, { { 32, 27 }, { 40, 14 }, { 43, 17 }, { 34, 29 } }, 14)
-    K.line(ctx, 33, 27, 40, 15, 31); K.line(ctx, 31, 27, 35, 30, 28)
+    K.line(ctx, 32, 27, 41, 16, 13); K.fill_poly(ctx, { { 32, 26 }, { 40, 14 }, { 43, 17 }, { 34, 28 } }, 14)
+    K.line(ctx, 33, 26, 40, 15, 31); K.line(ctx, 31, 26, 35, 29, 28)
   elseif fp == "ruyi_scepter" then
-    K.bezier_ribbon(ctx, { 12, 30 }, { 10, 24 }, { 13, 19 }, 1.2, 1.0, 22, 20, 18, 20)
+    K.bezier_ribbon(ctx, { 12, 29 }, { 10, 24 }, { 13, 19 }, 1.2, 1.0, 22, 20, 18, 20)
     K.ellipse(ctx, 13, 18, 2.5, 1.8, 30, true); K.px(ctx, 12, 18, 31, true)
   elseif fp == "twin_daggers" then
-    K.line(ctx, 12, 29, 7, 22, 14); K.px(ctx, 7, 22, 31); K.line(ctx, 10, 28, 13, 26, 25)
-    K.line(ctx, 34, 29, 39, 22, 14); K.px(ctx, 39, 22, 31); K.line(ctx, 33, 26, 36, 28, 25)
+    K.line(ctx, 12, 28, 7, 22, 14); K.px(ctx, 7, 22, 31); K.line(ctx, 10, 27, 13, 25, 25)
+    K.line(ctx, 34, 28, 39, 22, 14); K.px(ctx, 39, 22, 31); K.line(ctx, 33, 25, 36, 27, 25)
   elseif fp == "scroll_ledger" then
     K.rect(ctx, 8, 23, 6, 9, 29); K.line(ctx, 8, 23, 13, 23, 24); K.line(ctx, 8, 31, 13, 31, 24)
     K.line(ctx, 10, 25, 11, 29, 25)
@@ -842,8 +886,8 @@ function K.draw_humanoid(spec)
     K.ellipse(ctx, 38, 16, 3.0, 3.5, 29, true); K.px(ctx, 38, 15, 31, true)
     K.line(ctx, 36, 12, 39, 13, 28)
   elseif fp == "jade_blade" then
-    K.line(ctx, 33, 28, 41, 14, 20); K.line(ctx, 34, 28, 42, 14, 30, true)
-    K.px(ctx, 42, 14, 31, true); K.line(ctx, 31, 27, 36, 29, 28)
+    K.line(ctx, 33, 27, 41, 14, 20); K.line(ctx, 34, 27, 42, 14, 30, true)
+    K.px(ctx, 42, 14, 31, true); K.line(ctx, 31, 26, 36, 28, 28)
   end
 
   local out_path = lib.join_path(palettes.repo_root, "art/aseprite/" .. spec.id .. ".aseprite")

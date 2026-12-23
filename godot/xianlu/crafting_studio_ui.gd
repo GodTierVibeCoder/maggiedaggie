@@ -43,7 +43,7 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 
 
 func _build_ui() -> void:
-	panel = ui_theme.make_fixed_panel(10, true)
+	panel = ui_theme.make_fixed_panel(10, true, "jade")
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
 	add_child(panel)
@@ -73,7 +73,7 @@ func _build_ui() -> void:
 	title_lbl.add_theme_color_override("font_color", ui_theme.role("ui_highlight"))
 	hdr.add_child(title_lbl)
 
-	var natal_btn: Button = ui_theme.make_button("Natal Fabao (N)", 10, false)
+	var natal_btn: Button = ui_theme.make_button("Natal Fabao (N)", 10, false, "jade")
 	natal_btn.focus_mode = Control.FOCUS_NONE
 	natal_btn.pressed.connect(func() -> void:
 		visible = false
@@ -84,7 +84,7 @@ func _build_ui() -> void:
 	)
 	hdr.add_child(natal_btn)
 
-	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false)
+	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false, "jade")
 	close_btn.pressed.connect(func() -> void:
 		visible = false
 		closed.emit()
@@ -98,7 +98,7 @@ func _build_ui() -> void:
 	root.add_child(station_row)
 
 	# Persistent physical inline status/error alert bar
-	feedback_panel = ui_theme.make_panel(6, true)
+	feedback_panel = ui_theme.make_card("jade", 8, 6)
 	root.add_child(feedback_panel)
 	feedback_lbl = ui_theme.make_label(11)
 	feedback_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -124,7 +124,7 @@ func _build_ui() -> void:
 	for c in cats:
 		var cid: String = c[0]
 		var clbl: String = c[1]
-		var b: Button = ui_theme.make_button(clbl, 10, cid == active_cat)
+		var b: Button = ui_theme.make_button(clbl, 10, cid == active_cat, "jade")
 		b.pressed.connect(func() -> void:
 			active_cat = cid
 			selected_id = ""
@@ -154,7 +154,7 @@ func _build_ui() -> void:
 	recipe_vbox.add_theme_constant_override("separation", 3)
 	recipe_scroll.add_child(recipe_vbox)
 
-	var detail_panel: PanelContainer = ui_theme.make_panel(8, false)
+	var detail_panel: PanelContainer = ui_theme.make_card("jade", 8, 8)
 	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_panel.size_flags_stretch_ratio = 0.56
@@ -334,7 +334,7 @@ func refresh() -> void:
 		var rid := str(r.get("id", ""))
 		var ready := bool(r.get("ready", false))
 		var mark := "✓ " if ready else "· "
-		var b: Button = ui_theme.make_button("%s%s" % [mark, str(r.get("name", ""))], 10, rid == selected_id)
+		var b: Button = ui_theme.make_button("%s%s" % [mark, str(r.get("name", ""))], 10, rid == selected_id, "jade")
 		b.icon = ui_theme.get_sprite_icon(sim, str(r.get("sprite", "")), str(r.get("sprite_tags", "")))
 		b.add_theme_constant_override("icon_max_width", 22)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -422,7 +422,7 @@ func refresh() -> void:
 		for m in mats:
 			if m is Dictionary:
 				var mid := str(m.get("id", ""))
-				var mb: Button = ui_theme.make_button("%s [%s]" % [str(m.get("name", "")), str(m.get("element", "None"))], 10, mid == selected_material)
+				var mb: Button = ui_theme.make_button("%s [%s]" % [str(m.get("name", "")), str(m.get("element", "None"))], 10, mid == selected_material, "jade")
 				mb.pressed.connect(func() -> void:
 					selected_material = "" if selected_material == mid else mid
 					refresh()
@@ -443,16 +443,16 @@ func refresh() -> void:
 	var brow := HFlowContainer.new()
 	brow.add_theme_constant_override("h_separation", 5)
 	brow.add_theme_constant_override("v_separation", 4)
-	var c1: Button = ui_theme.make_button("Craft ×1", 11, max_b >= 1)
+	var c1: Button = ui_theme.make_button("Craft ×1", 11, max_b >= 1, "jade")
 	c1.pressed.connect(func() -> void: _do_craft("craft", rid_str, 1, selected_material))
 	brow.add_child(c1)
 
-	var c5: Button = ui_theme.make_button("Craft ×5", 11, false)
+	var c5: Button = ui_theme.make_button("Craft ×5", 11, false, "jade")
 	c5.disabled = max_b < 2
 	c5.pressed.connect(func() -> void: _do_craft("craft", rid_str, mini(5, max_b), selected_material))
 	brow.add_child(c5)
 
-	var cm: Button = ui_theme.make_button("Craft Max (%d)" % max_b, 11, false)
+	var cm: Button = ui_theme.make_button("Craft Max (%d)" % max_b, 11, false, "jade")
 	cm.disabled = max_b < 1
 	cm.pressed.connect(func() -> void: _do_craft("craft", rid_str, maxi(1, max_b), selected_material))
 	brow.add_child(cm)
@@ -476,7 +476,7 @@ func _render_upgrade_pane(parsed: Dictionary) -> void:
 			var sid := str(it.get("sid", 0))
 			if selected_id.is_empty():
 				selected_id = sid
-			var b: Button = ui_theme.make_button("[%s] %s (+%d)" % [str(it.get("slot_name", "")), str(it.get("display_name", "")), int(it.get("refinement", 0))], 10, sid == selected_id)
+			var b: Button = ui_theme.make_button("[%s] %s (+%d)" % [str(it.get("slot_name", "")), str(it.get("display_name", "")), int(it.get("refinement", 0))], 10, sid == selected_id, "jade")
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.clip_text = true
@@ -498,6 +498,6 @@ func _render_upgrade_pane(parsed: Dictionary) -> void:
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		detail_vbox.add_child(info)
 		var rsid := str(sel_item.get("sid", 0))
-		var rbtn: Button = ui_theme.make_button("Attempt Spirit Refinement", 11, stones > 0)
+		var rbtn: Button = ui_theme.make_button("Attempt Spirit Refinement", 11, stones > 0, "jade")
 		rbtn.pressed.connect(func() -> void: _do_craft("refine", rsid, 1, ""))
 		detail_vbox.add_child(rbtn)

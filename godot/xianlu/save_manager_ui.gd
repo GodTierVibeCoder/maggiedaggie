@@ -45,7 +45,7 @@ func build(host, theme) -> PanelContainer:
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title_lbl)
 
-	close_btn = theme.make_button("Close (Esc)", 13, false)
+	close_btn = theme.make_button("Close (Esc)", 13, false, "lacquer")
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(close_modal)
 	hdr.add_child(close_btn)
@@ -68,7 +68,7 @@ func build(host, theme) -> PanelContainer:
 	actions_flow.add_theme_constant_override("v_separation", 6)
 	vbox.add_child(actions_flow)
 
-	quicksave_btn = theme.make_button("Quicksave (F2)", 13, false)
+	quicksave_btn = theme.make_button("Quicksave (F2)", 13, false, "lacquer")
 	quicksave_btn.focus_mode = Control.FOCUS_NONE
 	quicksave_btn.pressed.connect(func() -> void:
 		if _host.sim == null:
@@ -79,7 +79,7 @@ func build(host, theme) -> PanelContainer:
 	)
 	actions_flow.add_child(quicksave_btn)
 
-	new_locked_btn = theme.make_button("+ Save Protected Copy [LOCKED]", 13, true)
+	new_locked_btn = theme.make_button("+ Save Protected Copy [LOCKED]", 13, true, "lacquer")
 	new_locked_btn.focus_mode = Control.FOCUS_NONE
 	new_locked_btn.pressed.connect(func() -> void:
 		if _host.sim == null:
@@ -93,7 +93,7 @@ func build(host, theme) -> PanelContainer:
 	)
 	actions_flow.add_child(new_locked_btn)
 
-	new_slot_btn = theme.make_button("+ Save Unlocked Slot", 13, false)
+	new_slot_btn = theme.make_button("+ Save Unlocked Slot", 13, false, "lacquer")
 	new_slot_btn.focus_mode = Control.FOCUS_NONE
 	new_slot_btn.pressed.connect(func() -> void:
 		if _host.sim == null:
@@ -107,7 +107,7 @@ func build(host, theme) -> PanelContainer:
 	)
 	actions_flow.add_child(new_slot_btn)
 
-	import_btn = theme.make_button("Import Save from Clipboard", 13, false)
+	import_btn = theme.make_button("Import Save from Clipboard", 13, false, "lacquer")
 	import_btn.focus_mode = Control.FOCUS_NONE
 	import_btn.pressed.connect(func() -> void:
 		if _host._callbacks.has("import_save_clip"):
@@ -116,7 +116,7 @@ func build(host, theme) -> PanelContainer:
 	)
 	actions_flow.add_child(import_btn)
 
-	retire_btn = theme.make_button("Retire Cultivator (New Char)", 13, false)
+	retire_btn = theme.make_button("Retire Cultivator (New Char)", 13, false, "lacquer")
 	retire_btn.focus_mode = Control.FOCUS_NONE
 	retire_btn.pressed.connect(func() -> void:
 		if not is_playing:
@@ -230,7 +230,7 @@ func refresh() -> void:
 		var kind_badge := "[QUICKSAVE]" if kind == "quicksave" else ("[AUTOSAVE · TRAVEL]" if kind == "autosave" else ("[LOCKED COPY]" if is_locked else "[SAVED SLOT]"))
 		var ver_badge := "[%s · Legacy Migrated]" % ver_str if is_legacy else "[%s]" % ver_str
 
-		var card: PanelContainer = theme.make_panel(10, is_locked)
+		var card: PanelContainer = theme.make_card("lacquer", 10, 8)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		theme.set_panel_bg(card, panel_col, hi_col if is_locked else dim_col)
 		list_vbox.add_child(card)
@@ -274,7 +274,7 @@ func refresh() -> void:
 		cv.add_child(brow)
 
 		var sid := slot_id
-		var load_btn: Button = theme.make_button("Load Save", 12, true)
+		var load_btn: Button = theme.make_button("Load Save", 12, true, "lacquer")
 		load_btn.focus_mode = Control.FOCUS_NONE
 		load_btn.pressed.connect(func() -> void:
 			if _host._callbacks.has("load_save_slot"):
@@ -286,7 +286,7 @@ func refresh() -> void:
 		brow.add_child(load_btn)
 
 		if not is_playing:
-			var ret_slot_btn: Button = theme.make_button("Retire Into World", 12, false)
+			var ret_slot_btn: Button = theme.make_button("Retire Into World", 12, false, "lacquer")
 			ret_slot_btn.focus_mode = Control.FOCUS_NONE
 			ret_slot_btn.tooltip_text = "Load this save and retire its protagonist into the living world to start a new character."
 			ret_slot_btn.pressed.connect(func() -> void:
@@ -304,7 +304,7 @@ func refresh() -> void:
 
 		if is_playing and kind != "autosave" and not is_locked:
 			var cur_lbl := str(sdict.get("label", sid))
-			var ov_btn: Button = theme.make_button("Overwrite Here", 12, false)
+			var ov_btn: Button = theme.make_button("Overwrite Here", 12, false, "lacquer")
 			ov_btn.focus_mode = Control.FOCUS_NONE
 			ov_btn.pressed.connect(func() -> void:
 				var res: Dictionary = sim.save_to_slot(mods_dir, sid, cur_lbl, false, false)
@@ -314,7 +314,7 @@ func refresh() -> void:
 			theme.restyle_button(ov_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
 			brow.add_child(ov_btn)
 
-		var cp_btn: Button = theme.make_button("Copy & Lock", 12, false)
+		var cp_btn: Button = theme.make_button("Copy & Lock", 12, false, "lacquer")
 		cp_btn.focus_mode = Control.FOCUS_NONE
 		cp_btn.pressed.connect(func() -> void:
 			var note := label_edit.text.strip_edges() if (label_edit != null and is_playing) else ""
@@ -326,7 +326,7 @@ func refresh() -> void:
 		brow.add_child(cp_btn)
 
 		if kind == "copy":
-			var lock_btn: Button = theme.make_button("Unlock" if is_locked else "Lock Copy", 12, false)
+			var lock_btn: Button = theme.make_button("Unlock" if is_locked else "Lock Copy", 12, false, "lacquer")
 			lock_btn.focus_mode = Control.FOCUS_NONE
 			lock_btn.pressed.connect(func() -> void:
 				var res: Dictionary = sim.set_save_slot_locked(mods_dir, sid, not is_locked)
@@ -336,7 +336,7 @@ func refresh() -> void:
 			theme.restyle_button(lock_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
 			brow.add_child(lock_btn)
 
-		var exp_btn: Button = theme.make_button("Copy JSON", 12, false)
+		var exp_btn: Button = theme.make_button("Copy JSON", 12, false, "lacquer")
 		exp_btn.focus_mode = Control.FOCUS_NONE
 		exp_btn.pressed.connect(func() -> void:
 			var js: String = sim.export_save_slot_json(mods_dir, sid)
@@ -349,7 +349,7 @@ func refresh() -> void:
 		theme.restyle_button(exp_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 12)
 		brow.add_child(exp_btn)
 
-		var del_btn: Button = theme.make_button("Locked (Safe)" if is_locked else "Delete", 12, false)
+		var del_btn: Button = theme.make_button("Locked (Safe)" if is_locked else "Delete", 12, false, "lacquer")
 		del_btn.focus_mode = Control.FOCUS_NONE
 		del_btn.disabled = is_locked
 		if is_locked:

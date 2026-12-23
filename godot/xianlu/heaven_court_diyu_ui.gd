@@ -23,7 +23,10 @@ var panel: PanelContainer
 var title_lbl: Label
 var status_lbl: Label
 var feedback_lbl: Label
+var map_frame: PanelContainer
 var map_canvas: Control
+var close_btn: Button
+var _cur_mat: String = "vermilion"
 var selected_title_lbl: Label
 var selected_sub_lbl: Label
 var landmark_grid: GridContainer
@@ -977,7 +980,7 @@ func setup(ui_theme, sim_ref: XianluSim) -> void:
 
 	panel = PanelContainer.new()
 	if ui_theme != null:
-		ui_theme.apply_panel_material(panel, "vermilion", 12)
+		ui_theme.apply_panel_material(panel, _cur_mat, 12)
 	else:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color.html("#131a26")
@@ -1004,7 +1007,7 @@ func setup(ui_theme, sim_ref: XianluSim) -> void:
 	title_lbl.add_theme_color_override("font_color", Color.html("#f0d38c"))
 	hdr.add_child(title_lbl)
 
-	var close_btn := Button.new()
+	close_btn = ui_theme.make_button("Close (Esc)", 11, false, _cur_mat) if ui_theme != null else Button.new()
 	close_btn.text = "Close (Esc)"
 	close_btn.pressed.connect(close_panel)
 	hdr.add_child(close_btn)
@@ -1016,7 +1019,7 @@ func setup(ui_theme, sim_ref: XianluSim) -> void:
 	root.add_child(tab_row)
 	for td in TABS:
 		var tid: String = td[0]
-		var btn := Button.new()
+		var btn: Button = ui_theme.make_button(td[1], 11, tid == active_tab, _cur_mat) if ui_theme != null else Button.new()
 		btn.text = td[1]
 		btn.toggle_mode = true
 		btn.pressed.connect(func() -> void: open_tab(tid))
@@ -1046,14 +1049,17 @@ func setup(ui_theme, sim_ref: XianluSim) -> void:
 	left_col.add_theme_constant_override("separation", 6)
 	split.add_child(left_col)
 
-	var map_frame := PanelContainer.new()
+	map_frame = PanelContainer.new()
 	map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var msb := StyleBoxFlat.new()
-	msb.bg_color = Color.html("#070b12")
-	msb.border_color = Color.html("#6e5f3d")
-	msb.set_border_width_all(2)
-	msb.set_content_margin_all(4)
-	map_frame.add_theme_stylebox_override("panel", msb)
+	if ui_theme != null:
+		ui_theme.apply_card_material(map_frame, _cur_mat, 4, 4)
+	else:
+		var msb := StyleBoxFlat.new()
+		msb.bg_color = Color.html("#070b12")
+		msb.border_color = Color.html("#6e5f3d")
+		msb.set_border_width_all(2)
+		msb.set_content_margin_all(4)
+		map_frame.add_theme_stylebox_override("panel", msb)
 	left_col.add_child(map_frame)
 
 	map_canvas = HeavenPixelMapCanvas.new()
@@ -1133,6 +1139,8 @@ func _on_landmark_selected(key: String) -> void:
 	for k in _landmark_btns.keys():
 		var b: Button = _landmark_btns[k]
 		b.button_pressed = (k == key)
+		if theme != null:
+			theme.style_button(b, _cur_mat, k == key, 11)
 
 
 func _rebuild_landmark_grid() -> void:
@@ -1148,7 +1156,7 @@ func _rebuild_landmark_grid() -> void:
 	for nd in nodes:
 		var k := str(nd[0])
 		var short_lbl := str(nd[4])
-		var btn := Button.new()
+		var btn: Button = theme.make_button(short_lbl, 11, k == map_canvas.selected_key, _cur_mat) if theme != null else Button.new()
 		btn.text = short_lbl
 		btn.toggle_mode = true
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1172,14 +1180,18 @@ func _clear_right() -> void:
 
 
 func _card(title: String, body: String = "") -> VBoxContainer:
-	var pc := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color.html("#1a2333")
-	sb.border_color = Color.html("#3c4f6b")
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(4)
-	sb.set_content_margin_all(8)
-	pc.add_theme_stylebox_override("panel", sb)
+	var pc: PanelContainer
+	if theme != null:
+		pc = theme.make_card(_cur_mat, 10, 8)
+	else:
+		pc = PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color.html("#1a2333")
+		sb.border_color = Color.html("#3c4f6b")
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(0)
+		sb.set_content_margin_all(8)
+		pc.add_theme_stylebox_override("panel", sb)
 	right_box.add_child(pc)
 
 	var vb := VBoxContainer.new()
@@ -1219,7 +1231,8 @@ func _chip_label(parent: Container, text: String, hex: String = "#b8d6c9") -> vo
 
 
 func _act_btn(parent: Container, text: String, act: String, arg1: int = 0, arg2: String = "") -> Button:
-	var b := Button.new()
+	var accent := act in ["travel_plane", "start_clan_trial", "complete_clan_trial", "claim_heritage", "reincarnate", "deliver_decree"]
+	var b: Button = theme.make_button(text, 11, accent, _cur_mat) if theme != null else Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(0, 30 if is_touch_mode else 26)
 	b.pressed.connect(func() -> void: _do_action(act, arg1, arg2))
@@ -1248,9 +1261,20 @@ func _do_action(act: String, arg1: int, arg2: String) -> void:
 func refresh() -> void:
 	if sim == null or not visible:
 		return
+	var next_mat := "obsidian" if active_tab == "diyu" else "vermilion"
+	if next_mat != _cur_mat:
+		_cur_mat = next_mat
+		if theme != null:
+			theme.apply_panel_material(panel, _cur_mat, 12)
+			if map_frame != null:
+				theme.apply_card_material(map_frame, _cur_mat, 4, 4)
+			if close_btn != null:
+				theme.style_button(close_btn, _cur_mat, false, 11)
 	for tid in tab_btns.keys():
 		var b: Button = tab_btns[tid]
 		b.button_pressed = (tid == active_tab)
+		if theme != null:
+			theme.style_button(b, _cur_mat, tid == active_tab, 11)
 
 	var raw: String = sim.heaven_court_studio_json(active_tab, "")
 	var rk := "%s|%s" % [active_tab, raw]

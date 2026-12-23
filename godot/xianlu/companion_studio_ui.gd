@@ -33,7 +33,7 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 
 
 func _build_ui() -> void:
-	panel = ui_theme.make_fixed_panel(10, true)
+	panel = ui_theme.make_fixed_panel(10, true, "silk")
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
 	add_child(panel)
@@ -62,7 +62,7 @@ func _build_ui() -> void:
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hdr.add_child(title_lbl)
 
-	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false)
+	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false, "silk")
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(close_panel)
 	hdr.add_child(close_btn)
@@ -80,7 +80,7 @@ func _build_ui() -> void:
 	squad_row.add_child(sq_lbl)
 	for spec in [["aggressive", "Aggressive"], ["guard", "Guard"], ["support", "Support"], ["hold", "Hold/Evade"]]:
 		var did := str(spec[0])
-		var sb: Button = ui_theme.make_button(str(spec[1]), 9, false)
+		var sb: Button = ui_theme.make_button(str(spec[1]), 9, false, "silk")
 		sb.focus_mode = Control.FOCUS_NONE
 		sb.pressed.connect(func() -> void: _do_act(0, "all_doctrine:" + did, 0))
 		squad_row.add_child(sb)
@@ -96,7 +96,7 @@ func _build_ui() -> void:
 	split.add_theme_constant_override("separation", 8)
 	root.add_child(split)
 
-	var left_pan: PanelContainer = ui_theme.make_panel(6, false)
+	var left_pan: PanelContainer = ui_theme.make_card("silk", 8, 6)
 	left_pan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_pan.size_flags_stretch_ratio = 0.95
 	left_pan.clip_contents = true
@@ -111,7 +111,7 @@ func _build_ui() -> void:
 	party_vbox.add_theme_constant_override("separation", 5)
 	lscr.add_child(party_vbox)
 
-	var right_pan: PanelContainer = ui_theme.make_panel(8, true)
+	var right_pan: PanelContainer = ui_theme.make_card("silk", 10, 8)
 	right_pan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_pan.size_flags_stretch_ratio = 1.45
 	right_pan.clip_contents = true
@@ -274,7 +274,7 @@ func refresh() -> void:
 	if bool(sel_dict.get("has_portrait", false)):
 		var pt := _get_portrait(csid)
 		if pt != null:
-			var pf: PanelContainer = ui_theme.make_panel(4, true)
+			var pf: PanelContainer = ui_theme.make_card("silk", 4, 4)
 			pf.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			head.add_child(pf)
 			var tr := TextureRect.new()
@@ -312,7 +312,7 @@ func refresh() -> void:
 	hp_lbl.text = "HP %d/%d" % [hp_cur, hp_max]
 	hp_lbl.add_theme_color_override("font_color", Color("#df6a64"))
 	hp_box.add_child(hp_lbl)
-	var hp_bar: ProgressBar = ui_theme.make_bar(Color("#df6a64"), 7)
+	var hp_bar: ProgressBar = ui_theme.make_bar(Color("#df6a64"), 7, "silk")
 	hp_bar.max_value = float(hp_max)
 	hp_bar.value = float(hp_cur)
 	hp_box.add_child(hp_bar)
@@ -328,7 +328,7 @@ func refresh() -> void:
 	qi_lbl.text = "Qi %d/%d" % [qi_cur, qi_max]
 	qi_lbl.add_theme_color_override("font_color", Color("#52c8d8"))
 	qi_box.add_child(qi_lbl)
-	var qi_bar: ProgressBar = ui_theme.make_bar(Color("#52c8d8"), 7)
+	var qi_bar: ProgressBar = ui_theme.make_bar(Color("#52c8d8"), 7, "silk")
 	qi_bar.max_value = float(maxi(1, qi_max))
 	qi_bar.value = float(qi_cur if qi_max > 0 else 0)
 	qi_box.add_child(qi_bar)
@@ -350,7 +350,7 @@ func refresh() -> void:
 	var cur_doc := str(sel_dict.get("doctrine", "guard"))
 	for dspec in [["aggressive", "Aggressive"], ["guard", "Guard Leader"], ["support", "Support / Ranged"], ["hold", "Hold / Evade Trib"]]:
 		var did := str(dspec[0])
-		var db: Button = ui_theme.make_button(str(dspec[1]), 10, did == cur_doc)
+		var db: Button = ui_theme.make_button(str(dspec[1]), 10, did == cur_doc, "silk")
 		db.focus_mode = Control.FOCUS_NONE
 		db.pressed.connect(func() -> void: _do_act(csid, "doctrine:" + did, 0))
 		ui_theme.restyle_button(db, bg_col, panel_col, Color("#58e6f5") if did == cur_doc else hi_col, text_col, dim_col, did == cur_doc, 10)
@@ -362,19 +362,19 @@ func refresh() -> void:
 	util_row.add_theme_constant_override("v_separation", 3)
 	detail_vbox.add_child(util_row)
 	var ap_on := bool(sel_dict.get("auto_pill", true))
-	var ap_b: Button = ui_theme.make_button("Auto-Pill: %s" % ("ON" if ap_on else "OFF"), 10, ap_on)
+	var ap_b: Button = ui_theme.make_button("Auto-Pill: %s" % ("ON" if ap_on else "OFF"), 10, ap_on, "silk")
 	ap_b.focus_mode = Control.FOCUS_NONE
 	ap_b.pressed.connect(func() -> void: _do_act(csid, "toggle_auto_pill", 0))
 	util_row.add_child(ap_b)
-	var feed_b: Button = ui_theme.make_button("Feed Healing Pill", 10, false)
+	var feed_b: Button = ui_theme.make_button("Feed Healing Pill", 10, false, "silk")
 	feed_b.focus_mode = Control.FOCUS_NONE
 	feed_b.pressed.connect(func() -> void: _do_act(csid, "feed_pill", 0))
 	util_row.add_child(feed_b)
-	var brk_b: Button = ui_theme.make_button("Guide Breakthrough (40c)", 10, true)
+	var brk_b: Button = ui_theme.make_button("Guide Breakthrough (40c)", 10, true, "silk")
 	brk_b.focus_mode = Control.FOCUS_NONE
 	brk_b.pressed.connect(func() -> void: _do_act(csid, "guide_breakthrough", 0))
 	util_row.add_child(brk_b)
-	var dis_b: Button = ui_theme.make_button("Dismiss", 10, false)
+	var dis_b: Button = ui_theme.make_button("Dismiss", 10, false, "silk")
 	dis_b.focus_mode = Control.FOCUS_NONE
 	dis_b.pressed.connect(func() -> void: _do_act(csid, "dismiss", 0))
 	util_row.add_child(dis_b)
@@ -399,7 +399,7 @@ func refresh() -> void:
 	for raw_eq in eq_arr:
 		if raw_eq is Dictionary:
 			var isid := int(raw_eq.get("sid", 0))
-			var eb: Button = ui_theme.make_button("[%s] %s" % [str(raw_eq.get("slot", "")), str(raw_eq.get("name", ""))], 9, false)
+			var eb: Button = ui_theme.make_button("[%s] %s" % [str(raw_eq.get("slot", "")), str(raw_eq.get("name", ""))], 9, false, "silk")
 			eb.icon = ui_theme.get_sprite_icon(sim, str(raw_eq.get("sprite", "")))
 			eb.add_theme_constant_override("icon_max_width", 20)
 			eb.focus_mode = Control.FOCUS_NONE
@@ -427,7 +427,7 @@ func refresh() -> void:
 		if raw_it is Dictionary:
 			var isid := int(raw_it.get("sid", 0))
 			var tag := "⚔ " if bool(raw_it.get("is_equip", false)) else ("✦ " if bool(raw_it.get("is_pill", false)) else "")
-			var gb: Button = ui_theme.make_button(tag + str(raw_it.get("name", "")), 9, false)
+			var gb: Button = ui_theme.make_button(tag + str(raw_it.get("name", "")), 9, false, "silk")
 			gb.icon = ui_theme.get_sprite_icon(sim, str(raw_it.get("sprite", "")))
 			gb.add_theme_constant_override("icon_max_width", 20)
 			gb.focus_mode = Control.FOCUS_NONE

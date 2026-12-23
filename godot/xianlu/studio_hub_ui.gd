@@ -65,7 +65,7 @@ func _build_ui() -> void:
 	title_lbl.add_theme_color_override("font_color", ui_theme.role("ui_highlight"))
 	hdr.add_child(title_lbl)
 
-	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false)
+	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false, "lacquer")
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(close_panel)
 	hdr.add_child(close_btn)
@@ -85,7 +85,7 @@ func _build_ui() -> void:
 	split.add_theme_constant_override("separation", 8)
 	root.add_child(split)
 
-	var left_pan: PanelContainer = ui_theme.make_panel(8, false)
+	var left_pan: PanelContainer = ui_theme.make_card("lacquer", 8, 8)
 	left_pan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_pan.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_pan.size_flags_stretch_ratio = 1.65
@@ -101,7 +101,7 @@ func _build_ui() -> void:
 	lines_vbox.add_theme_constant_override("separation", 2)
 	lines_scroll.add_child(lines_vbox)
 
-	var right_pan: PanelContainer = ui_theme.make_panel(8, true)
+	var right_pan: PanelContainer = ui_theme.make_card("lacquer", 8, 8)
 	right_pan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_pan.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_pan.size_flags_stretch_ratio = 0.85
@@ -184,7 +184,7 @@ func refresh() -> void:
 		c.queue_free()
 	for t in parsed.get("tabs", []):
 		var tid := str(t.get("id", ""))
-		var tb: Button = ui_theme.make_button(str(t.get("label", "")), 11, tid == active_tab)
+		var tb: Button = ui_theme.make_button(str(t.get("label", "")), 11, tid == active_tab, "lacquer")
 		tb.focus_mode = Control.FOCUS_NONE
 		tb.pressed.connect(func() -> void:
 			active_tab = tid
@@ -211,7 +211,7 @@ func refresh() -> void:
 	actions_vbox.add_child(ah)
 	for a in parsed.get("actions", []):
 		var cmd := str(a.get("cmd", ""))
-		var b: Button = ui_theme.make_button(str(a.get("label", "")), 11, false)
+		var b: Button = ui_theme.make_button(str(a.get("label", "")), 11, false, "lacquer")
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(0, 32)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL

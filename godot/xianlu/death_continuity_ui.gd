@@ -97,7 +97,7 @@ func _build_ui() -> void:
 	scroll.add_child(cols)
 
 	# Left Column: Defy the Underworld (Playable 3-Room Ten-Hall Diyu Trial)
-	var left_pan: PanelContainer = ui_theme.make_panel(10, true)
+	var left_pan: PanelContainer = ui_theme.make_card("obsidian", 10, 10)
 	left_pan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(left_pan)
 	diyu_box = VBoxContainer.new()
@@ -124,7 +124,7 @@ func _build_ui() -> void:
 	weapon_row.add_theme_constant_override("v_separation", 5)
 	diyu_box.add_child(weapon_row)
 
-	diyu_enter_btn = ui_theme.make_button("⚔ March Into Yellow Springs (3-Room Trial)", 13, true)
+	diyu_enter_btn = ui_theme.make_button("⚔ March Into Yellow Springs (3-Room Trial)", 13, true, "obsidian")
 	diyu_enter_btn.focus_mode = Control.FOCUS_NONE
 	diyu_enter_btn.pressed.connect(func() -> void:
 		if sim == null:
@@ -140,7 +140,7 @@ func _build_ui() -> void:
 	diyu_box.add_child(diyu_enter_btn)
 
 	# Right Column: Accept Fate (3 Same-World Paths)
-	var right_pan: PanelContainer = ui_theme.make_panel(10, false)
+	var right_pan: PanelContainer = ui_theme.make_card("obsidian", 10, 10)
 	right_pan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(right_pan)
 	fate_box = VBoxContainer.new()
@@ -162,7 +162,7 @@ func _build_ui() -> void:
 
 	fate_box.add_child(HSeparator.new())
 
-	meng_po_btn = ui_theme.make_button("2. Drink Meng Po's Soup (Reincarnate Age 16)", 12, false)
+	meng_po_btn = ui_theme.make_button("2. Drink Meng Po's Soup (Reincarnate Age 16)", 12, false, "obsidian")
 	meng_po_btn.focus_mode = Control.FOCUS_NONE
 	meng_po_btn.pressed.connect(func() -> void:
 		if sim == null:
@@ -187,7 +187,7 @@ func _build_ui() -> void:
 	fate_box.add_child(skip_row)
 	for yrs in [0, 5, 20]:
 		var yv: int = yrs
-		var sb: Button = ui_theme.make_button("+%d Yr" % yv, 11, yv == _selected_skip)
+		var sb: Button = ui_theme.make_button("+%d Yr" % yv, 11, yv == _selected_skip, "obsidian")
 		sb.focus_mode = Control.FOCUS_NONE
 		sb.pressed.connect(func() -> void:
 			_selected_skip = yv
@@ -196,7 +196,7 @@ func _build_ui() -> void:
 		)
 		skip_row.add_child(sb)
 
-	new_wanderer_btn = ui_theme.make_button("Create New Wanderer (Same World) →", 12, true)
+	new_wanderer_btn = ui_theme.make_button("Create New Wanderer (Same World) →", 12, true, "obsidian")
 	new_wanderer_btn.focus_mode = Control.FOCUS_NONE
 	new_wanderer_btn.pressed.connect(func() -> void:
 		visible = false
@@ -210,12 +210,12 @@ func _build_ui() -> void:
 	ftr.add_theme_constant_override("separation", 12)
 	root.add_child(ftr)
 
-	load_btn = ui_theme.make_button("Load Quicksave (F3)", 12, false)
+	load_btn = ui_theme.make_button("Load Quicksave (F3)", 12, false, "obsidian")
 	load_btn.focus_mode = Control.FOCUS_NONE
 	load_btn.pressed.connect(func() -> void: load_quicksave_requested.emit())
 	ftr.add_child(load_btn)
 
-	title_btn = ui_theme.make_button("Return to Title Screen", 12, false)
+	title_btn = ui_theme.make_button("Return to Title Screen", 12, false, "obsidian")
 	title_btn.focus_mode = Control.FOCUS_NONE
 	title_btn.pressed.connect(func() -> void: return_to_title_requested.emit())
 	ftr.add_child(title_btn)
@@ -294,7 +294,7 @@ func refresh() -> void:
 		var w: Dictionary = raw_w
 		var wid := str(w.get("id", "spectral_jian"))
 		var sel := (wid == _selected_weapon)
-		var wb: Button = ui_theme.make_button(str(w.get("label", wid)), 10, sel)
+		var wb: Button = ui_theme.make_button(str(w.get("label", wid)), 10, sel, "obsidian")
 		wb.tooltip_text = str(w.get("desc", ""))
 		wb.focus_mode = Control.FOCUS_NONE
 		wb.disabled = exhausted
@@ -321,7 +321,7 @@ func refresh() -> void:
 				continue
 			var h: Dictionary = raw_h
 			var hid := int(h.get("id", 0))
-			var hb: Button = ui_theme.make_button("♛ %s (%s · %s)" % [str(h.get("name", "")), str(h.get("relation", "")), str(h.get("realm", ""))], 11, false)
+			var hb: Button = ui_theme.make_button("♛ %s (%s · %s)" % [str(h.get("name", "")), str(h.get("relation", "")), str(h.get("realm", ""))], 11, false, "obsidian")
 			hb.focus_mode = Control.FOCUS_NONE
 			hb.pressed.connect(func() -> void:
 				var parsed_h: Variant = JSON.parse_string(sim.death_continuity_act("succeed_heir", str(hid)))

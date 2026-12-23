@@ -101,7 +101,7 @@ func _build_ui() -> void:
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hdr.add_child(title_lbl)
 
-	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false)
+	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false, "jade")
 	close_btn.pressed.connect(func() -> void:
 		_release_forge_focus()
 		panel.visible = false
@@ -121,7 +121,7 @@ func _build_ui() -> void:
 		["arts", "Scriptures & Arts"],
 	]:
 		var tid: String = str(t[0])
-		var tb: Button = ui_theme.make_button(str(t[1]), 10, tid == active_tab)
+		var tb: Button = ui_theme.make_button(str(t[1]), 10, tid == active_tab, "jade")
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.clip_text = true
 		tb.pressed.connect(func() -> void:
@@ -136,7 +136,7 @@ func _build_ui() -> void:
 		_tab_buttons[tid] = tb
 
 	# Physical inline status / error alert bar inside the studio window (replaces floating toast!)
-	feedback_panel = ui_theme.make_panel(6, true)
+	feedback_panel = ui_theme.make_card("jade", 8, 6)
 	feedback_panel.visible = false
 	root.add_child(feedback_panel)
 	feedback_lbl = ui_theme.make_label(10)
@@ -191,12 +191,12 @@ func _build_ui() -> void:
 	left_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left_col.add_child(left_lbl)
 
-	left_bar = ui_theme.make_bar(Color.html("#35dbae"), 10)
+	left_bar = ui_theme.make_bar(Color.html("#35dbae"), 10, "jade")
 	left_bar.min_value = 0
 	left_bar.max_value = 100
 	left_col.add_child(left_bar)
 
-	var rp: PanelContainer = ui_theme.make_panel(8, false)
+	var rp: PanelContainer = ui_theme.make_card("jade", 8, 8)
 	rp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rp.size_flags_stretch_ratio = 0.64
@@ -519,7 +519,7 @@ func _build_qi_tab(d: Dictionary) -> void:
 		gcl.add_theme_color_override("font_color", Color.html("#f2d566"))
 		right_vbox.add_child(gcl)
 
-	var qbar: ProgressBar = ui_theme.make_bar(Color.html("#26d1db"), 9)
+	var qbar: ProgressBar = ui_theme.make_bar(Color.html("#26d1db"), 9, "jade")
 	qbar.max_value = maxi(1, int(d.get("max_qi", 1)))
 	qbar.value = int(d.get("qi", 0))
 	right_vbox.add_child(qbar)
@@ -531,7 +531,7 @@ func _build_qi_tab(d: Dictionary) -> void:
 
 	var prog: int = int(d.get("progress", 0))
 	var preq: int = maxi(1, int(d.get("progress_required", 1)))
-	var pbar: ProgressBar = ui_theme.make_bar(Color.html("#35dbae"), 10)
+	var pbar: ProgressBar = ui_theme.make_bar(Color.html("#35dbae"), 10, "jade")
 	pbar.max_value = preq
 	pbar.value = mini(prog, preq)
 	right_vbox.add_child(pbar)
@@ -550,7 +550,7 @@ func _build_qi_tab(d: Dictionary) -> void:
 	mrow.add_theme_constant_override("h_separation", 4)
 	mrow.add_theme_constant_override("v_separation", 4)
 	for spec in [["1 Turn", 1], ["1 Day", 96], ["7 Days", 672], ["Until Bottleneck", 2500]]:
-		var b: Button = ui_theme.make_button(str(spec[0]), 10, false)
+		var b: Button = ui_theme.make_button(str(spec[0]), 10, false, "jade")
 		var n: int = int(spec[1])
 		b.pressed.connect(func() -> void: _do_act("meditate_chunk", "", n))
 		mrow.add_child(b)
@@ -572,7 +572,7 @@ func _build_qi_tab(d: Dictionary) -> void:
 		["Concealed (Incognito)", "concealed"],
 	]:
 		var sid: String = str(pair[1])
-		var ab: Button = ui_theme.make_button(str(pair[0]), 10, sid == cur_stance)
+		var ab: Button = ui_theme.make_button(str(pair[0]), 10, sid == cur_stance, "jade")
 		ab.pressed.connect(func() -> void: _do_act("set_aura_stance", sid, 0))
 		arow.add_child(ab)
 	right_vbox.add_child(arow)
@@ -585,7 +585,7 @@ func _build_qi_tab(d: Dictionary) -> void:
 
 	if bool(d.get("can_breakthrough", false)):
 		var chance: int = int(d.get("breakthrough_chance", 0))
-		var bbtn: Button = ui_theme.make_button("★ Attempt Realm Breakthrough (%d%%)" % chance, 12, true)
+		var bbtn: Button = ui_theme.make_button("★ Attempt Realm Breakthrough (%d%%)" % chance, 12, true, "jade")
 		bbtn.pressed.connect(func() -> void: _do_act("breakthrough", "", 0))
 		right_vbox.add_child(bbtn)
 	else:
@@ -618,7 +618,7 @@ func _append_dantian_fork_card(d: Dictionary) -> void:
 	var df: Dictionary = d.get("dantian_fork", {})
 	if !bool(df.get("shattered", false)):
 		return
-	var card: PanelContainer = ui_theme.make_panel(8, true)
+	var card: PanelContainer = ui_theme.make_card("jade", 8, 8)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ui_theme.set_panel_bg(card, Color.html("#240d0b"), Color.html("#eb5e3c"))
 	var cv := VBoxContainer.new()
@@ -642,12 +642,12 @@ func _append_dantian_fork_card(d: Dictionary) -> void:
 		vow_l.add_theme_color_override("font_color", Color.html("#8ee8c8"))
 		cv.add_child(vow_l)
 	else:
-		var vb: Button = ui_theme.make_button("Embrace Unbound Flesh (+25% Crucible & 0-Qi Fist)", 10, true)
+		var vb: Button = ui_theme.make_button("Embrace Unbound Flesh (+25% Crucible & 0-Qi Fist)", 10, true, "jade")
 		vb.pressed.connect(func() -> void: _do_act("ascension_act", "EmbraceShatteredDantianTiXiu", 0))
 		cv.add_child(vb)
 
 	var r1_ok: bool = bool(df.get("can_patron_miracle", false))
-	var r1_btn: Button = ui_theme.make_button("Route 1: Sect / Imperial Miracle Ritual", 10, r1_ok)
+	var r1_btn: Button = ui_theme.make_button("Route 1: Sect / Imperial Miracle Ritual", 10, r1_ok, "jade")
 	r1_btn.pressed.connect(func() -> void: _do_act("ascension_act", "PatronMiracleDantianRestore", 0))
 	cv.add_child(r1_btn)
 
@@ -658,20 +658,12 @@ func _append_dantian_fork_card(d: Dictionary) -> void:
 	cv.add_child(pstat)
 
 	var n_sid: int = int(df.get("nirvana_pill_sid", 0))
-	var r2_btn: Button = ui_theme.make_button(
-		"Route 2: Swallow Nine-Turn Nirvana Elixir" if n_sid > 0 else "Route 2: Nirvana Elixir (Craft at Alchemy Tripod)",
-		10,
-		n_sid > 0
-	)
+	var r2_btn: Button = ui_theme.make_button("Route 2: Swallow Nine-Turn Nirvana Elixir" if n_sid > 0 else "Route 2: Nirvana Elixir (Craft at Alchemy Tripod)", 10, n_sid > 0, "jade")
 	r2_btn.pressed.connect(func() -> void: _do_act("use_dantian_item", str(n_sid), 0))
 	cv.add_child(r2_btn)
 
 	var u_sid: int = int(df.get("usurper_sid", 0))
-	var r3_btn: Button = ui_theme.make_button(
-		"Route 3: Forbidden Blood-Usurper / Core Graft" if u_sid > 0 else "Route 3: Usurper Pill / Plundered Core (Not Carried)",
-		10,
-		u_sid > 0
-	)
+	var r3_btn: Button = ui_theme.make_button("Route 3: Forbidden Blood-Usurper / Core Graft" if u_sid > 0 else "Route 3: Usurper Pill / Plundered Core (Not Carried)", 10, u_sid > 0, "jade")
 	r3_btn.pressed.connect(func() -> void: _do_act("use_dantian_item", str(u_sid), 0))
 	cv.add_child(r3_btn)
 
@@ -686,7 +678,7 @@ func _append_ascension_gate_card(d: Dictionary) -> void:
 	var can_summon: bool = bool(trib_d.get("can_summon_ascension", false))
 	if !active and !gate_open and !earth_bound and !can_summon:
 		return
-	var card: PanelContainer = ui_theme.make_panel(8, true)
+	var card: PanelContainer = ui_theme.make_card("jade", 8, 8)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ui_theme.set_panel_bg(card, Color.html("#1a160c") if gate_open else Color.html("#141926"), Color.html("#f2c14e") if gate_open else Color.html("#5bd2eb"))
 	var cv := VBoxContainer.new()
@@ -712,15 +704,15 @@ func _append_ascension_gate_card(d: Dictionary) -> void:
 	row.add_theme_constant_override("h_separation", 4)
 	row.add_theme_constant_override("v_separation", 4)
 	if gate_open:
-		var g1: Button = ui_theme.make_button("Step Through Celestial Gate (Ascend)", 10, true)
+		var g1: Button = ui_theme.make_button("Step Through Celestial Gate (Ascend)", 10, true, "jade")
 		g1.pressed.connect(func() -> void: _do_act("phase8_act", "StepThroughCelestialGate", 0))
 		row.add_child(g1)
-		var g2: Button = ui_theme.make_button("Defy Gate (Earth-Bound Sovereign)", 10, false)
+		var g2: Button = ui_theme.make_button("Defy Gate (Earth-Bound Sovereign)", 10, false, "jade")
 		g2.pressed.connect(func() -> void: _do_act("phase8_act", "DefyCelestialGateEarthBound", 0))
 		row.add_child(g2)
 	elif active:
 		var fs_on: bool = bool(trib_d.get("fist_shatter_stance", false))
-		var fb: Button = ui_theme.make_button("Fist-Shatter Sky-Thunder: %s" % ("ON" if fs_on else "OFF"), 10, fs_on)
+		var fb: Button = ui_theme.make_button("Fist-Shatter Sky-Thunder: %s" % ("ON" if fs_on else "OFF"), 10, fs_on, "jade")
 		fb.pressed.connect(func() -> void: _do_act("phase8_act", "ToggleFistShatterThunderStance", 0))
 		row.add_child(fb)
 		var sl: Label = ui_theme.make_label(9)
@@ -728,7 +720,7 @@ func _append_ascension_gate_card(d: Dictionary) -> void:
 		sl.add_theme_color_override("font_color", Color.html("#a7bcc2"))
 		row.add_child(sl)
 	elif can_summon:
-		var sb: Button = ui_theme.make_button("Summon Nine-Heavens Ascension (9 Waves)", 10, true)
+		var sb: Button = ui_theme.make_button("Summon Nine-Heavens Ascension (9 Waves)", 10, true, "jade")
 		sb.pressed.connect(func() -> void: _do_act("phase8_act", "SummonNineHeavensAscension", 0))
 		row.add_child(sb)
 	cv.add_child(row)
@@ -769,7 +761,7 @@ func _build_body_tab(d: Dictionary) -> void:
 		perk_l.add_theme_color_override("font_color", Color.html("#ff9c6e") if !hybrid_scar else Color.html("#ff7e8f"))
 		right_vbox.add_child(perk_l)
 
-	var c_bar: ProgressBar = ui_theme.make_bar(Color.html("#eb5e3c"), 10)
+	var c_bar: ProgressBar = ui_theme.make_bar(Color.html("#eb5e3c"), 10, "jade")
 	c_bar.max_value = maxi(1, req if req > 0 else 1)
 	c_bar.value = req if req == 0 else mini(cp, req)
 	right_vbox.add_child(c_bar)
@@ -779,7 +771,7 @@ func _build_body_tab(d: Dictionary) -> void:
 	cl.add_theme_color_override("font_color", Color.html("#f0a888"))
 	right_vbox.add_child(cl)
 
-	var v_bar: ProgressBar = ui_theme.make_bar(Color.html("#c93c24"), 8)
+	var v_bar: ProgressBar = ui_theme.make_bar(Color.html("#c93c24"), 8, "jade")
 	v_bar.max_value = max_vit
 	v_bar.value = mini(vit, max_vit)
 	right_vbox.add_child(v_bar)
@@ -805,7 +797,7 @@ func _build_body_tab(d: Dictionary) -> void:
 	brow.add_theme_constant_override("h_separation", 4)
 	brow.add_theme_constant_override("v_separation", 4)
 	for spec in [["1 Turn", 1], ["1 Day", 96], ["7 Days", 672], ["Until Bottleneck", 2500]]:
-		var b: Button = ui_theme.make_button(str(spec[0]), 10, false)
+		var b: Button = ui_theme.make_button(str(spec[0]), 10, false, "jade")
 		var n: int = int(spec[1])
 		b.pressed.connect(func() -> void: _do_act("cultivate_body_chunk", "", n))
 		brow.add_child(b)
@@ -859,7 +851,7 @@ func _build_body_tab(d: Dictionary) -> void:
 	]:
 		var act_id: String = str(pair[1])
 		var route_cmd: String = str(pair[2])
-		var b: Button = ui_theme.make_button(str(pair[0]), 10, (act_id == "ToggleWeightedShackles" and shackles) or (act_id == "ToggleBloodFurnaceOverdrive" and od_turns > 0))
+		var b: Button = ui_theme.make_button(str(pair[0]), 10, (act_id == "ToggleWeightedShackles" and shackles) or (act_id == "ToggleBloodFurnaceOverdrive" and od_turns > 0), "jade")
 		b.pressed.connect(func() -> void: _do_act(route_cmd, act_id, 0))
 		tf.add_child(b)
 	right_vbox.add_child(tf)
@@ -880,25 +872,25 @@ func _build_body_tab(d: Dictionary) -> void:
 		["Basalt Tortoise", "TotemBasaltTortoise", "basalt_tortoise"],
 	]:
 		var act_t: String = str(tp[1])
-		var tb: Button = ui_theme.make_button(str(tp[0]), 9, cur_tot == str(tp[2]))
+		var tb: Button = ui_theme.make_button(str(tp[0]), 9, cur_tot == str(tp[2]), "jade")
 		tb.pressed.connect(func() -> void: _do_act("phase8_act", act_t, 0))
 		tot_row.add_child(tb)
 	if bool(tx.get("has_severed_limb", false)) and tier >= 7:
-		var rg: Button = ui_theme.make_button("Regrow Severed Limb (30 BV)", 9, true)
+		var rg: Button = ui_theme.make_button("Regrow Severed Limb (30 BV)", 9, true, "jade")
 		rg.pressed.connect(func() -> void: _do_act("phase8_act", "RegrowSeveredLimb", 0))
 		tot_row.add_child(rg)
 	right_vbox.add_child(tot_row)
 
 	if tier < 9:
 		var can_bt: bool = bool(tx.get("can_breakthrough", false))
-		var bbtn: Button = ui_theme.make_button("★ Body Realm Breakthrough (%d/%d)" % [cp, req], 11, can_bt)
+		var bbtn: Button = ui_theme.make_button("★ Body Realm Breakthrough (%d/%d)" % [cp, req], 11, can_bt, "jade")
 		bbtn.pressed.connect(func() -> void: _do_act("ascension_act", "BreakthroughBodyRealm", 0))
 		right_vbox.add_child(bbtn)
 	elif is_rootless and utier < 4:
 		var can_shatter: bool = bool(tx.get("can_shatter_ceiling", false))
 		var ureq: int = int(tx.get("unbound_required", 7500))
 		var next_lbl: String = str(tx.get("unbound_next_label", "Unbound Flesh"))
-		var sbtn: Button = ui_theme.make_button("🔥 Shatter Mortal Body-God Ceiling -> %s (%d/%d)" % [next_lbl, cp, ureq], 11, can_shatter)
+		var sbtn: Button = ui_theme.make_button("🔥 Shatter Mortal Body-God Ceiling -> %s (%d/%d)" % [next_lbl, cp, ureq], 11, can_shatter, "jade")
 		sbtn.pressed.connect(func() -> void: _do_act("ascension_act", "ShatterRootlessCeiling", 0))
 		right_vbox.add_child(sbtn)
 	elif !is_rootless and utier == 0:
@@ -909,7 +901,7 @@ func _build_body_tab(d: Dictionary) -> void:
 		right_vbox.add_child(lock_l)
 
 	if bool(tx.get("can_punch_thunder", false)):
-		var pbtn: Button = ui_theme.make_button("⚡ Punch Ascension Sky-Thunder!", 11, true)
+		var pbtn: Button = ui_theme.make_button("⚡ Punch Ascension Sky-Thunder!", 11, true, "jade")
 		pbtn.pressed.connect(func() -> void: _do_act("ascension_act", "PunchAscensionThunder", 0))
 		right_vbox.add_child(pbtn)
 
@@ -933,7 +925,7 @@ func _build_soul_tab(d: Dictionary) -> void:
 	h.add_theme_color_override("font_color", Color.html("#dec8ff"))
 	right_vbox.add_child(h)
 
-	var e_bar: ProgressBar = ui_theme.make_bar(Color.html("#a87bf5"), 10)
+	var e_bar: ProgressBar = ui_theme.make_bar(Color.html("#a87bf5"), 10, "jade")
 	e_bar.max_value = maxi(1, req if req > 0 else 1)
 	e_bar.value = req if req == 0 else mini(exp_v, req)
 	right_vbox.add_child(e_bar)
@@ -943,7 +935,7 @@ func _build_soul_tab(d: Dictionary) -> void:
 	el.add_theme_color_override("font_color", Color.html("#b9dfff"))
 	right_vbox.add_child(el)
 
-	var f_bar: ProgressBar = ui_theme.make_bar(Color.html("#5bd2eb"), 8)
+	var f_bar: ProgressBar = ui_theme.make_bar(Color.html("#5bd2eb"), 8, "jade")
 	f_bar.max_value = max_f
 	f_bar.value = mini(force_v, max_f)
 	right_vbox.add_child(f_bar)
@@ -969,14 +961,14 @@ func _build_soul_tab(d: Dictionary) -> void:
 	srow.add_theme_constant_override("h_separation", 4)
 	srow.add_theme_constant_override("v_separation", 4)
 	for spec in [["1 Turn", 1], ["1 Day", 96], ["7 Days", 672], ["Until Bottleneck", 2500]]:
-		var b: Button = ui_theme.make_button(str(spec[0]), 10, false)
+		var b: Button = ui_theme.make_button(str(spec[0]), 10, false, "jade")
 		var n: int = int(spec[1])
 		b.pressed.connect(func() -> void: _do_act("cultivate_soul_chunk", "", n))
 		srow.add_child(b)
 	right_vbox.add_child(srow)
 
 	if tier < 6 and bool(sl.get("can_breakthrough", false)):
-		var bts: Button = ui_theme.make_button("★ Soul Sovereign Breakthrough (%d/%d)" % [exp_v, req], 11, true)
+		var bts: Button = ui_theme.make_button("★ Soul Sovereign Breakthrough (%d/%d)" % [exp_v, req], 11, true, "jade")
 		bts.pressed.connect(func() -> void: _do_act("ascension_act", "BreakthroughSoulTier", 0))
 		right_vbox.add_child(bts)
 
@@ -997,7 +989,7 @@ func _build_soul_tab(d: Dictionary) -> void:
 	for stg in [1, 2, 3]:
 		var done_s: bool = stg - 1 < sevs.size() and bool(sevs[stg - 1])
 		var sb_lbl: String = "Severing %d: Done" % stg if done_s else ("Resolve S%d" % stg if act_trial == stg else "Begin Severing %d (T%d)" % [stg, stg + 3])
-		var sb: Button = ui_theme.make_button(sb_lbl, 9, act_trial == stg)
+		var sb: Button = ui_theme.make_button(sb_lbl, 9, act_trial == stg, "jade")
 		if done_s:
 			sb.disabled = true
 		elif act_trial == stg:
@@ -1012,12 +1004,12 @@ func _build_soul_tab(d: Dictionary) -> void:
 			sb.pressed.connect(func() -> void: _do_act("phase8_act", "BeginSevering", s_arg))
 		sv_row.add_child(sb)
 	if act_trial == 2:
-		var wq: Button = ui_theme.make_button("S2: Wang Qing (Ruthless)", 9, false)
+		var wq: Button = ui_theme.make_button("S2: Wang Qing (Ruthless)", 9, false, "jade")
 		wq.pressed.connect(func() -> void: _do_act("phase8_act", "ResolveSevering2Wang", 2))
 		sv_row.add_child(wq)
 	if bool(sl.get("fenshen_alive", false)):
 		var gmode: bool = bool(sl.get("fenshen_guard_mode", false))
-		var fg: Button = ui_theme.make_button("Fenshen: %s" % ("Meditate" if gmode else "Follow"), 9, true)
+		var fg: Button = ui_theme.make_button("Fenshen: %s" % ("Meditate" if gmode else "Follow"), 9, true, "jade")
 		fg.pressed.connect(func() -> void: _do_act("phase8_act", "ToggleFenshenOrder", 0))
 		sv_row.add_child(fg)
 	right_vbox.add_child(sv_row)
@@ -1040,7 +1032,7 @@ func _build_soul_tab(d: Dictionary) -> void:
 	]:
 		var act_id: String = str(pair[1])
 		var route_cmd: String = str(pair[2])
-		var b: Button = ui_theme.make_button(str(pair[0]), 10, act_id == "RefineSoulSense" or (yin_on and act_id == "ToggleOutOfBodyYinSoul") or (in_ms and act_id == "ConquerOrExitMindSea"))
+		var b: Button = ui_theme.make_button(str(pair[0]), 10, act_id == "RefineSoulSense" or (yin_on and act_id == "ToggleOutOfBodyYinSoul") or (in_ms and act_id == "ConquerOrExitMindSea"), "jade")
 		b.pressed.connect(func() -> void: _do_act(route_cmd, act_id, 0))
 		sf.add_child(b)
 	right_vbox.add_child(sf)
@@ -1059,7 +1051,7 @@ func _build_soul_tab(d: Dictionary) -> void:
 				var wdict: Dictionary = wv
 				var wsid: int = int(wdict.get("sid", 0))
 				var is_b: bool = bool(wdict.get("bound", false))
-				var wb: Button = ui_theme.make_button(("Unbind: " if is_b else "Bind: ") + str(wdict.get("name", "blade")), 9, is_b)
+				var wb: Button = ui_theme.make_button(("Unbind: " if is_b else "Bind: ") + str(wdict.get("name", "blade")), 9, is_b, "jade")
 				wb.pressed.connect(func() -> void: _do_act("phase8_act", "UnbindSpiritBlade" if is_b else "BindSpiritBlade", wsid))
 				wrow.add_child(wb)
 		right_vbox.add_child(wrow)
@@ -1085,7 +1077,7 @@ func _build_soul_tab(d: Dictionary) -> void:
 			["Body-Hop Seed", "BodyHopDemonSeed"],
 		]:
 			var act_id: String = str(pair[1])
-			var b: Button = ui_theme.make_button(str(pair[0]), 10, false)
+			var b: Button = ui_theme.make_button(str(pair[0]), 10, false, "jade")
 			b.pressed.connect(func() -> void: _do_act("ascension_act", act_id, 0))
 			xf.add_child(b)
 		right_vbox.add_child(xf)
@@ -1128,7 +1120,7 @@ func _build_arts_tab(d: Dictionary) -> void:
 	_forge_cost_cur = forge_cost
 
 	# 1. Custom Dao Art Synthesis Forge Card
-	var fcard: PanelContainer = ui_theme.make_panel(8, true)
+	var fcard: PanelContainer = ui_theme.make_card("jade", 8, 8)
 	fcard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_vbox.add_child(fcard)
 
@@ -1172,7 +1164,7 @@ func _build_arts_tab(d: Dictionary) -> void:
 			var klbl: String = str(kv.get("label", kid))
 			if bool(kv.get("requires_core", false)) and !can_method:
 				klbl += " [Core+]"
-			var kb: Button = ui_theme.make_button(klbl, 10, kid == _forge_kind)
+			var kb: Button = ui_theme.make_button(klbl, 10, kid == _forge_kind, "jade")
 			kb.focus_mode = Control.FOCUS_NONE
 			kb.tooltip_text = str(kv.get("summary", ""))
 			kb.pressed.connect(func() -> void:
@@ -1198,7 +1190,7 @@ func _build_arts_tab(d: Dictionary) -> void:
 		if dv is Dictionary:
 			var did: String = str(dv.get("id", ""))
 			var dlbl: String = "%s (%d)" % [str(dv.get("short_label", did)), int(dv.get("points", 0))]
-			var db: Button = ui_theme.make_button(dlbl, 10, did == _forge_dao)
+			var db: Button = ui_theme.make_button(dlbl, 10, did == _forge_dao, "jade")
 			db.focus_mode = Control.FOCUS_NONE
 			db.tooltip_text = str(dv.get("name", did))
 			db.pressed.connect(func() -> void:
@@ -1223,7 +1215,7 @@ func _build_arts_tab(d: Dictionary) -> void:
 	for ev in elements:
 		if ev is Dictionary:
 			var eid: String = str(ev.get("id", "auto"))
-			var eb: Button = ui_theme.make_button(str(ev.get("label", eid)), 10, eid == _forge_element)
+			var eb: Button = ui_theme.make_button(str(ev.get("label", eid)), 10, eid == _forge_element, "jade")
 			eb.focus_mode = Control.FOCUS_NONE
 			eb.pressed.connect(func() -> void:
 				_release_forge_focus()
@@ -1244,6 +1236,7 @@ func _build_arts_tab(d: Dictionary) -> void:
 	nrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nrow.add_theme_constant_override("separation", 4)
 	_forge_name_edit = LineEdit.new()
+	ui_theme.style_input(_forge_name_edit, "jade")
 	_forge_name_edit.placeholder_text = "Optional custom name (blank = auto)"
 	_forge_name_edit.max_length = 40
 	_forge_name_edit.text = _forge_name_text
@@ -1258,7 +1251,7 @@ func _build_arts_tab(d: Dictionary) -> void:
 	)
 	nrow.add_child(_forge_name_edit)
 
-	var clr_btn: Button = ui_theme.make_button("Clear", 10, false)
+	var clr_btn: Button = ui_theme.make_button("Clear", 10, false, "jade")
 	clr_btn.focus_mode = Control.FOCUS_NONE
 	clr_btn.pressed.connect(func() -> void:
 		_forge_name_text = ""
@@ -1297,7 +1290,7 @@ func _build_arts_tab(d: Dictionary) -> void:
 
 	var disp_target := _forge_name_text.strip_edges()
 	var btn_target := disp_target if !disp_target.is_empty() else sel_kind_label
-	_forge_btn = ui_theme.make_button("★ Forge %s (-%d Qi)" % [btn_target, forge_cost], 11, gate_ok and qi_cur >= forge_cost)
+	_forge_btn = ui_theme.make_button("★ Forge %s (-%d Qi)" % [btn_target, forge_cost], 11, gate_ok and qi_cur >= forge_cost, "jade")
 	_forge_btn.focus_mode = Control.FOCUS_NONE
 	_forge_btn.custom_minimum_size = Vector2(0, 32)
 	_forge_btn.pressed.connect(func() -> void:
@@ -1329,7 +1322,7 @@ func _build_arts_tab(d: Dictionary) -> void:
 				var is_act: bool = bool(a.get("is_active_method", false))
 				var flaws: Array = a.get("flaws", [])
 
-				var acard: PanelContainer = ui_theme.make_panel(6, is_act)
+				var acard: PanelContainer = ui_theme.make_card("jade", 8, 6)
 				acard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				right_vbox.add_child(acard)
 				var avb := VBoxContainer.new()
@@ -1372,15 +1365,15 @@ func _build_arts_tab(d: Dictionary) -> void:
 				arow.add_theme_constant_override("h_separation", 4)
 				arow.add_theme_constant_override("v_separation", 4)
 				if is_m and !is_act:
-					var ad_btn: Button = ui_theme.make_button("Adopt Scripture", 10, true)
+					var ad_btn: Button = ui_theme.make_button("Adopt Scripture", 10, true, "jade")
 					ad_btn.focus_mode = Control.FOCUS_NONE
 					ad_btn.pressed.connect(func() -> void: _do_act("adopt_custom_method", aid, 0))
 					arow.add_child(ad_btn)
-				var rv_btn: Button = ui_theme.make_button("Revise (-%d Qi)" % revise_cost, 10, !flaws.is_empty() and qi_cur >= revise_cost)
+				var rv_btn: Button = ui_theme.make_button("Revise (-%d Qi)" % revise_cost, 10, !flaws.is_empty() and qi_cur >= revise_cost, "jade")
 				rv_btn.focus_mode = Control.FOCUS_NONE
 				rv_btn.pressed.connect(func() -> void: _do_act("revise_custom_art", aid, 0))
 				arow.add_child(rv_btn)
-				var tr_btn: Button = ui_theme.make_button("Transcribe Jade Slip (%d blank)" % blank_slips, 10, blank_slips > 0)
+				var tr_btn: Button = ui_theme.make_button("Transcribe Jade Slip (%d blank)" % blank_slips, 10, blank_slips > 0, "jade")
 				tr_btn.focus_mode = Control.FOCUS_NONE
 				tr_btn.pressed.connect(func() -> void: _do_act("transcribe_custom_art", aid, 0))
 				arow.add_child(tr_btn)
@@ -1403,7 +1396,7 @@ func _build_arts_tab(d: Dictionary) -> void:
 			if man_v is Dictionary:
 				var man: Dictionary = man_v
 				var sid: String = str(man.get("sid", 0))
-				var b: Button = ui_theme.make_button("Study: " + str(man.get("name", "")), 10, false)
+				var b: Button = ui_theme.make_button("Study: " + str(man.get("name", "")), 10, false, "jade")
 				b.focus_mode = Control.FOCUS_NONE
 				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 				b.pressed.connect(func() -> void: _do_act("use_manual", sid, 0))

@@ -193,10 +193,84 @@ local function make_btn(name, fill, hi, shd, inner)
   save_png(img, name)
 end
 
-make_btn("btn_normal",  C("#1b2433", 238), C("#526880"), C("#0c1017"), C("#283548"))
-make_btn("btn_hover",   C("#26354a", 246), C("#d9b45a"), C("#121924"), C("#435b78"))
-make_btn("btn_accent",  C("#8a2328", 245), C("#f0c869"), C("#420d12"), C("#b3373d"))
-make_btn("btn_pressed", C("#131a26", 248), C("#283548"), C("#d9b45a"), C("#0a0d14"))
+make_btn("btn_normal",  C("#18202e", 240), C("#4b5b73"), C("#0c1017"), C("#283548"))
+make_btn("btn_hover",   C("#253247", 248), C("#c9a050"), C("#121924"), C("#435b78"))
+make_btn("btn_accent",  C("#8c2426", 248), C("#f0d38c"), C("#420d12"), C("#b3373d"))
+make_btn("btn_pressed", C("#0f1520", 248), C("#283548"), C("#c9a050"), C("#0a0d14"))
 make_btn("chop_seal",   C("#9e242a", 250), C("#e06868"), C("#521015"), C("#bd373e"))
+
+-- 11..15. 32x32 Material-Matched Inner Sub-Cards (6px 9-slice margins, stepped pixel rim + top hairline)
+local function make_card(name, fill, rim, top_hi, bot_shd, corner_tick)
+  local img = Image(32, 32, ColorMode.RGB)
+  img:clear(pc.rgba(0, 0, 0, 0))
+  stepped_fill(img, 0, 0, 32, 32, fill, rim, bot_shd, nil)
+  rect(img, 2, 0, 28, 1, top_hi)
+  rect(img, 2, 1, 28, 1, rim)
+  rect(img, 2, 30, 28, 1, bot_shd)
+  -- Subtle 2px inner corner ticks matching approved Prototypes 1-3
+  for _, pt in ipairs({ {2,2}, {29,2}, {2,29}, {29,29} }) do
+    px(img, pt[1], pt[2], corner_tick)
+  end
+  save_png(img, name)
+end
+
+make_card("card_lacquer",   C("#0d131d", 244), C("#3b4b5e"), C("#5b6e82"), C("#070a10"), C("#c9a050"))
+make_card("card_silk",      C("#141a2b", 244), C("#4a6475"), C("#7392a6"), C("#0c101a"), C("#7ef0dc"))
+make_card("card_jade",      C("#0c1b1d", 244), C("#2b6e68"), C("#55b5ab"), C("#061012"), C("#7ef5e3"))
+make_card("card_vermilion", C("#1c0e10", 244), C("#805532"), C("#c9964f"), C("#100708"), C("#f5d273"))
+make_card("card_obsidian",  C("#120d19", 244), C("#543a63"), C("#7f5678"), C("#09060d"), C("#e06372"))
+
+-- 16..35. 32x24 Material-Matched Pixel Buttons (6px 9-slice margins, crisp 1px top bevel + 2px bottom shadow lip)
+local function make_mat_btn(name, fill, top_hi, side_rim, lip_shd, inner_hi)
+  local img = Image(32, 24, ColorMode.RGB)
+  img:clear(pc.rgba(0, 0, 0, 0))
+  stepped_fill(img, 0, 0, 32, 24, fill, side_rim, lip_shd, nil)
+  rect(img, 2, 0, 28, 1, top_hi)
+  rect(img, 2, 1, 28, 1, inner_hi)
+  rect(img, 2, 21, 28, 2, lip_shd)
+  rect(img, 2, 23, 28, 1, C("#05070b", 220))
+  save_png(img, name)
+end
+
+local btn_mats = {
+  lacquer = {
+    normal  = { "#18202e", "#4b5b73", "#364559", "#0b0f17", "#232f42" },
+    accent  = { "#8c2426", "#f0d38c", "#c9a050", "#420e10", "#b03235" },
+    hover   = { "#253247", "#c9a050", "#8a703b", "#121a26", "#354761" },
+    pressed = { "#0f1520", "#222c3c", "#1b2433", "#c9a050", "#0b1018" },
+  },
+  silk = {
+    normal  = { "#1a2336", "#5c7991", "#3e556b", "#0d121f", "#26334d" },
+    accent  = { "#1c5450", "#7ef0dc", "#3fa699", "#0c2b29", "#29756f" },
+    hover   = { "#24324c", "#a9cce0", "#6889a3", "#121a2b", "#334566" },
+    pressed = { "#101624", "#27354c", "#1d2738", "#7ef0dc", "#0b101a" },
+  },
+  jade = {
+    normal  = { "#132c2e", "#3f8f87", "#28615d", "#091718", "#1d4043" },
+    accent  = { "#1f6a63", "#7ef5e3", "#46b8a8", "#0d3330", "#2b8a80" },
+    hover   = { "#1b4245", "#6ee0cf", "#3f968b", "#0d2224", "#265a5e" },
+    pressed = { "#0b1b1d", "#1c3f42", "#132c2e", "#7ef5e3", "#071214" },
+  },
+  vermilion = {
+    normal  = { "#2b1d17", "#9e723d", "#6e4b28", "#140c09", "#3f2b22" },
+    accent  = { "#8c2226", "#f2d68d", "#c9964f", "#400d10", "#b33036" },
+    hover   = { "#422a20", "#e0b865", "#9c6d3a", "#1f120e", "#59392b" },
+    pressed = { "#1a0e0c", "#422a20", "#2e1c16", "#f2d68d", "#120908" },
+  },
+  obsidian = {
+    normal  = { "#1d182b", "#5fa8a6", "#423859", "#0c0914", "#2b243f" },
+    accent  = { "#6e1b26", "#e06372", "#a63847", "#330b12", "#8f2634" },
+    hover   = { "#2b2340", "#9e7bb8", "#6f5385", "#141021", "#3b3057" },
+    pressed = { "#100c18", "#2d2440", "#1f192e", "#e06372", "#0a0812" },
+  },
+}
+
+for _, mat in ipairs({ "lacquer", "silk", "jade", "vermilion", "obsidian" }) do
+  local cfg = btn_mats[mat]
+  for _, st in ipairs({ "normal", "accent", "hover", "pressed" }) do
+    local p = cfg[st]
+    make_mat_btn("btn_" .. mat .. "_" .. st, C(p[1], 246), C(p[2]), C(p[3]), C(p[4]), C(p[5]))
+  end
+end
 
 print("PHASE16_UI_FRAMES_DONE")

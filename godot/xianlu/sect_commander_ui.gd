@@ -66,7 +66,7 @@ func _build_ui() -> void:
 	cmd_top_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cmd_top_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	th.add_child(cmd_top_lbl)
-	var ret_btn: Button = ui_theme.make_button("Return to Body (F6)", 10, true)
+	var ret_btn: Button = ui_theme.make_button("Return to Body (F6)", 10, true, "vermilion")
 	ret_btn.focus_mode = Control.FOCUS_NONE
 	ret_btn.pressed.connect(func() -> void:
 		var ds: Array = _last_data.get("disciples", [])
@@ -101,7 +101,7 @@ func _build_ui() -> void:
 	cmd_dock.add_child(dh)
 	for wt in WIN_TABS:
 		var wid := str(wt[0])
-		var wb: Button = ui_theme.make_button(str(wt[1]), 11, false)
+		var wb: Button = ui_theme.make_button(str(wt[1]), 11, false, "vermilion")
 		wb.focus_mode = Control.FOCUS_NONE
 		wb.pressed.connect(func() -> void:
 			if _active_win == wid and gov_panel.visible:
@@ -134,7 +134,7 @@ func _build_ui() -> void:
 	gov_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gov_title.add_theme_color_override("font_color", Color.html("#e6c36a"))
 	ghdr.add_child(gov_title)
-	var gclose: Button = ui_theme.make_button("✕ Close", 10, false)
+	var gclose: Button = ui_theme.make_button("✕ Close", 10, false, "vermilion")
 	gclose.focus_mode = Control.FOCUS_NONE
 	gclose.pressed.connect(func() -> void:
 		gov_panel.visible = false
@@ -165,11 +165,11 @@ func _build_ui() -> void:
 	embody_lbl = ui_theme.make_label(10)
 	embody_lbl.add_theme_color_override("font_color", Color.html("#f2d06b"))
 	eh.add_child(embody_lbl)
-	var cmd_b: Button = ui_theme.make_button("Sect Commander (F6)", 9, true)
+	var cmd_b: Button = ui_theme.make_button("Sect Commander (F6)", 9, true, "vermilion")
 	cmd_b.focus_mode = Control.FOCUS_NONE
 	cmd_b.pressed.connect(func() -> void: _do_act("return_commander", 0, ""))
 	eh.add_child(cmd_b)
-	var sw_b: Button = ui_theme.make_button("Switch Member", 9, false)
+	var sw_b: Button = ui_theme.make_button("Switch Member", 9, false, "vermilion")
 	sw_b.focus_mode = Control.FOCUS_NONE
 	sw_b.pressed.connect(func() -> void:
 		_switch_open = not _switch_open
@@ -295,7 +295,7 @@ func _rebuild_strip(d: Dictionary) -> void:
 	cmd_strip_vbox.add_child(hdr)
 	for disc in d.get("disciples", []):
 		var sid := int(disc.get("sid", 0))
-		var card: PanelContainer = ui_theme.make_panel(4, false)
+		var card: PanelContainer = ui_theme.make_card("vermilion", 6, 5)
 		cmd_strip_vbox.add_child(card)
 		var vb := VBoxContainer.new()
 		vb.add_theme_constant_override("separation", 2)
@@ -310,11 +310,11 @@ func _rebuild_strip(d: Dictionary) -> void:
 		var br := HBoxContainer.new()
 		br.add_theme_constant_override("separation", 3)
 		vb.add_child(br)
-		var cb: Button = ui_theme.make_button("Control", 9, true)
+		var cb: Button = ui_theme.make_button("Control", 9, true, "vermilion")
 		cb.focus_mode = Control.FOCUS_NONE
 		cb.pressed.connect(func() -> void: _do_act("embody", sid, ""))
 		br.add_child(cb)
-		var jb: Button = ui_theme.make_button("Next Job", 9, false)
+		var jb: Button = ui_theme.make_button("Next Job", 9, false, "vermilion")
 		jb.focus_mode = Control.FOCUS_NONE
 		var cur_j := str(disc.get("job", "Cultivate")).to_lower().replace(" ", "_")
 		var j_idx := JOB_CYCLE.find(cur_j)
@@ -333,7 +333,7 @@ func _rebuild_switch_popup() -> void:
 	switch_vbox.add_child(hl)
 	for disc in _last_data.get("disciples", []):
 		var sid := int(disc.get("sid", 0))
-		var b: Button = ui_theme.make_button("%s (%s)" % [str(disc.get("name", "")), str(disc.get("rank", ""))], 10, false)
+		var b: Button = ui_theme.make_button("%s (%s)" % [str(disc.get("name", "")), str(disc.get("rank", ""))], 10, false, "vermilion")
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func() -> void:
 			_switch_open = false
@@ -359,10 +359,10 @@ func _rebuild_gov_panel() -> void:
 				l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				l.text = "%s (%s) · %s · Loyalty %d · Mood %d" % [str(disc.get("name", "")), str(disc.get("rank", "")), str(disc.get("job", "")), int(disc.get("loyalty", 0)), int(disc.get("mood", 70))]
 				row.add_child(l)
-				var pb: Button = ui_theme.make_button("Promote", 9, false)
+				var pb: Button = ui_theme.make_button("Promote", 9, false, "vermilion")
 				pb.pressed.connect(func() -> void: _do_act("promote", sid, ""))
 				row.add_child(pb)
-				var eb: Button = ui_theme.make_button("Control", 9, true)
+				var eb: Button = ui_theme.make_button("Control", 9, true, "vermilion")
 				eb.pressed.connect(func() -> void: _do_act("embody", sid, ""))
 				row.add_child(eb)
 				gov_body.add_child(row)
@@ -378,19 +378,19 @@ func _rebuild_gov_panel() -> void:
 					var cs: Array = ev.get("choices", [])
 					for ci in cs.size():
 						var cidx := ci
-						var cb: Button = ui_theme.make_button(str(cs[ci]), 9, ci == 0)
+						var cb: Button = ui_theme.make_button(str(cs[ci]), 9, ci == 0, "vermilion")
 						cb.pressed.connect(func() -> void: _do_act("resolve_drama", eid, str(cidx)))
 						cr.add_child(cb)
 					gov_body.add_child(cr)
 		"peaks":
 			gov_title.text = "Architect Mode & Multi-Tile Peak Specializations"
-			var ab: Button = ui_theme.make_button("Open Dongfu Architect Brush Palette (F9)", 11, true)
+			var ab: Button = ui_theme.make_button("Open Dongfu Architect Brush Palette (F9)", 11, true, "vermilion")
 			ab.pressed.connect(func() -> void: open_architect_requested.emit())
 			gov_body.add_child(ab)
 			var pr := HFlowContainer.new()
 			for role in ["Sword Peak", "Alchemy Peak", "Array Peak", "Scripture Peak", "Beast Peak"]:
 				var rname := str(role)
-				var rb: Button = ui_theme.make_button("Set Current Tile: " + rname, 10, false)
+				var rb: Button = ui_theme.make_button("Set Current Tile: " + rname, 10, false, "vermilion")
 				rb.pressed.connect(func() -> void: _do_act("set_peak_spec", 0, rname))
 				pr.add_child(rb)
 			gov_body.add_child(pr)
@@ -400,7 +400,7 @@ func _rebuild_gov_panel() -> void:
 				gov_body.add_child(pl)
 		"gate":
 			gov_title.text = "Mountain Gate Intake & Spy Detection"
-			var rfb: Button = ui_theme.make_button("Call Fresh Applicants", 10, false)
+			var rfb: Button = ui_theme.make_button("Call Fresh Applicants", 10, false, "vermilion")
 			rfb.pressed.connect(func() -> void: _do_act("refresh_gate", 0, ""))
 			gov_body.add_child(rfb)
 			for ap in d.get("applicants", []):
@@ -411,13 +411,13 @@ func _rebuild_gov_panel() -> void:
 				al.text = "%s · Talent %d · %s · %s%s\n%s" % [str(ap.get("name", "")), int(ap.get("talent_score", 0)), str(ap.get("root_label", "")), str(ap.get("realm_label", "")), tag, str(ap.get("bio", ""))]
 				gov_body.add_child(al)
 				var ar := HBoxContainer.new()
-				var ib: Button = ui_theme.make_button("Probe Background", 9, false)
+				var ib: Button = ui_theme.make_button("Probe Background", 9, false, "vermilion")
 				ib.pressed.connect(func() -> void: _do_act("inspect_applicant", aid, ""))
 				ar.add_child(ib)
-				var rb: Button = ui_theme.make_button("Recruit", 9, true)
+				var rb: Button = ui_theme.make_button("Recruit", 9, true, "vermilion")
 				rb.pressed.connect(func() -> void: _do_act("recruit_applicant", aid, ""))
 				ar.add_child(rb)
-				var db: Button = ui_theme.make_button("Turn Away", 9, false)
+				var db: Button = ui_theme.make_button("Turn Away", 9, false, "vermilion")
 				db.pressed.connect(func() -> void: _do_act("reject_applicant", aid, ""))
 				ar.add_child(db)
 				gov_body.add_child(ar)
@@ -426,7 +426,7 @@ func _rebuild_gov_panel() -> void:
 			var er := HFlowContainer.new()
 			for m in [[0, "Mine Jade-Vein Quarry (3d)"], [1, "Harvest Spirit-Herb Valley (3d)"], [2, "Sweep Black-Wind Outpost (4d)"]]:
 				var mid := int(m[0])
-				var mb: Button = ui_theme.make_button("Dispatch: " + str(m[1]), 10, true)
+				var mb: Button = ui_theme.make_button("Dispatch: " + str(m[1]), 10, true, "vermilion")
 				mb.pressed.connect(func() -> void: _do_act("launch_expedition", mid, ""))
 				er.add_child(mb)
 			gov_body.add_child(er)
@@ -443,17 +443,17 @@ func _rebuild_gov_panel() -> void:
 			var dr := HBoxContainer.new()
 			for doc in [["righteous", "Righteous"], ["pragmatic", "Pragmatic"], ["demonic", "Demonic"]]:
 				var dk := str(doc[0])
-				var db: Button = ui_theme.make_button(str(doc[1]), 10, str(d.get("doctrine", "")) == dk)
+				var db: Button = ui_theme.make_button(str(doc[1]), 10, str(d.get("doctrine", "")) == dk, "vermilion")
 				db.pressed.connect(func() -> void: _do_act("set_doctrine", 0, dk))
 				dr.add_child(db)
 			gov_body.add_child(dr)
 			var sr := HBoxContainer.new()
 			for st in [[0, "Austere Stipend"], [1, "Standard Stipend"], [2, "Generous Stipend"]]:
 				var sv := int(st[0])
-				var sb: Button = ui_theme.make_button(str(st[1]), 10, int(d.get("stipend_level", 1)) == sv)
+				var sb: Button = ui_theme.make_button(str(st[1]), 10, int(d.get("stipend_level", 1)) == sv, "vermilion")
 				sb.pressed.connect(func() -> void: _do_act("set_stipend", sv, ""))
 				sr.add_child(sb)
 			gov_body.add_child(sr)
-			var gb: Button = ui_theme.make_button("Toggle Mountain Gate Seal", 10, bool(d.get("gate_locked", false)))
+			var gb: Button = ui_theme.make_button("Toggle Mountain Gate Seal", 10, bool(d.get("gate_locked", false)), "vermilion")
 			gb.pressed.connect(func() -> void: _do_act("toggle_gate_lock", 0, ""))
 			gov_body.add_child(gb)

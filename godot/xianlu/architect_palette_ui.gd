@@ -96,7 +96,7 @@ func _build_ui() -> void:
 	tlbl.add_theme_color_override("font_color", Color.html("#e6c36a"))
 	hdr.add_child(tlbl)
 
-	var cbtn: Button = ui_theme.make_button("✕", 11, false)
+	var cbtn: Button = ui_theme.make_button("✕", 11, false, "vermilion")
 	cbtn.focus_mode = Control.FOCUS_NONE
 	cbtn.autowrap_mode = TextServer.AUTOWRAP_OFF
 	cbtn.pressed.connect(close_panel)
@@ -110,14 +110,14 @@ func _build_ui() -> void:
 	var top_acts := HBoxContainer.new()
 	top_acts.add_theme_constant_override("separation", 4)
 	vb.add_child(top_acts)
-	overlay_btn = ui_theme.make_button("Feng Shui Overlay", 10, false)
+	overlay_btn = ui_theme.make_button("Feng Shui Overlay", 10, false, "vermilion")
 	overlay_btn.focus_mode = Control.FOCUS_NONE
 	overlay_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 	overlay_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	overlay_btn.pressed.connect(func() -> void: _palette_act("toggle_overlay"))
 	top_acts.add_child(overlay_btn)
 
-	deed_btn = ui_theme.make_button("Buy Deed (60c)", 10, false)
+	deed_btn = ui_theme.make_button("Buy Deed (60c)", 10, false, "vermilion")
 	deed_btn.focus_mode = Control.FOCUS_NONE
 	deed_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 	deed_btn.pressed.connect(func() -> void: _palette_act("buy_deed"))
@@ -129,7 +129,7 @@ func _build_ui() -> void:
 	vb.add_child(crow)
 	for cd in CAT_DEFS:
 		var ck: String = cd[0]
-		var cb: Button = ui_theme.make_button(cd[1], 10, false)
+		var cb: Button = ui_theme.make_button(cd[1], 10, false, "vermilion")
 		cb.focus_mode = Control.FOCUS_NONE
 		cb.autowrap_mode = TextServer.AUTOWRAP_OFF
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -159,7 +159,7 @@ func _build_ui() -> void:
 	scr.add_child(brush_vbox)
 
 	# Bottom Live Feng Shui Hover Delta Card
-	var pcard: PanelContainer = ui_theme.make_panel(6, true)
+	var pcard: PanelContainer = ui_theme.make_card("vermilion", 8, 6)
 	vb.add_child(pcard)
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 2)
@@ -349,7 +349,7 @@ func _apply_preview_dict(pv: Variant) -> void:
 
 
 func _mk_brush_btn(text: String, selected: bool, cb: Callable, sprite_key: String = "", sprite_tags: String = "") -> Button:
-	var b: Button = ui_theme.make_button(("▸ " if selected else "") + text, 10, selected)
+	var b: Button = ui_theme.make_button(("▸ " if selected else "") + text, 10, selected, "vermilion")
 	if sprite_key != "":
 		b.icon = ui_theme.get_sprite_icon(sim, sprite_key, sprite_tags)
 		b.add_theme_constant_override("icon_max_width", 22)

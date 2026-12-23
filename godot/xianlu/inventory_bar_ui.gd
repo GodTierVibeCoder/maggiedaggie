@@ -67,12 +67,12 @@ func _build_ui() -> void:
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hdr.add_child(title_lbl)
 
-	var autobag_btn: Button = ui_theme.make_button("Auto-Bag", 10, false)
+	var autobag_btn: Button = ui_theme.make_button("Auto-Bag", 10, false, "lacquer")
 	autobag_btn.tooltip_text = "Auto-sort herbs, pills, beast cores & swords into owned specialty bags/rings"
 	autobag_btn.pressed.connect(func() -> void: _do_action("auto_bag", 0, ""))
 	hdr.add_child(autobag_btn)
 
-	wide_btn = ui_theme.make_button("Wide", 10, false)
+	wide_btn = ui_theme.make_button("Wide", 10, false, "lacquer")
 	wide_btn.pressed.connect(func() -> void:
 		wide_mode = !wide_mode
 		wide_btn.text = "Slim" if wide_mode else "Wide"
@@ -80,7 +80,7 @@ func _build_ui() -> void:
 	)
 	hdr.add_child(wide_btn)
 
-	var close_btn: Button = ui_theme.make_button("✕", 11, false)
+	var close_btn: Button = ui_theme.make_button("✕", 11, false, "lacquer")
 	close_btn.pressed.connect(func() -> void:
 		visible = false
 		closed.emit()
@@ -97,7 +97,7 @@ func _build_ui() -> void:
 	weight_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	meta_row.add_child(weight_lbl)
 
-	sort_btn = ui_theme.make_button("Sort: Cat", 10, false)
+	sort_btn = ui_theme.make_button("Sort: Cat", 10, false, "lacquer")
 	sort_btn.pressed.connect(func() -> void:
 		match active_sort:
 			"category": active_sort = "quality"
@@ -124,7 +124,7 @@ func _build_ui() -> void:
 		var slot_box := HBoxContainer.new()
 		slot_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		slot_box.add_theme_constant_override("separation", 1)
-		var qb: Button = ui_theme.make_button("Q%d: -" % (i + 1), 9, false)
+		var qb: Button = ui_theme.make_button("Q%d: -" % (i + 1), 9, false, "lacquer")
 		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		qb.clip_text = true
 		var idx := i
@@ -134,7 +134,7 @@ func _build_ui() -> void:
 				_do_action("unpin_quickbar", 0, str(idx))
 				qb.accept_event()
 		)
-		var xb: Button = ui_theme.make_button("✕", 9, false)
+		var xb: Button = ui_theme.make_button("✕", 9, false, "lacquer")
 		xb.custom_minimum_size = Vector2(18, 0)
 		xb.tooltip_text = "Remove item from Q%d" % (i + 1)
 		xb.visible = false
@@ -153,7 +153,7 @@ func _build_ui() -> void:
 	for t in tabs:
 		var tid: String = t[0]
 		var tlabel: String = t[1]
-		var tb: Button = ui_theme.make_button(tlabel, 10, tid == active_tab)
+		var tb: Button = ui_theme.make_button(tlabel, 10, tid == active_tab, "lacquer")
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.pressed.connect(func() -> void:
 			active_tab = tid
@@ -333,7 +333,7 @@ func refresh() -> void:
 					_add_equipped_row(eq)
 		var asets: Array = parsed.get("active_sets", [])
 		if asets.size() > 0:
-			var scard: PanelContainer = ui_theme.make_panel(4, false)
+			var scard: PanelContainer = ui_theme.make_card("lacquer", 6, 4)
 			scard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var svb := VBoxContainer.new()
 			svb.add_theme_constant_override("separation", 1)
@@ -371,7 +371,7 @@ func refresh() -> void:
 
 
 func _add_item_inspect_card(data: Dictionary, is_equipped: bool) -> void:
-	var card: PanelContainer = ui_theme.make_panel(4, false)
+	var card: PanelContainer = ui_theme.make_card("lacquer", 6, 4)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var bg_c: Color = ui_theme.role("ui_panel")
 	ui_theme.set_panel_bg(card, Color(bg_c.r * 0.85, bg_c.g * 0.85, bg_c.b * 0.9, 0.94), ui_theme.role("ui_highlight").darkened(0.35))
@@ -508,7 +508,7 @@ func _add_equipped_row(eq: Dictionary) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
 	var tag := "🔒 " if locked else ""
-	var b: Button = ui_theme.make_button("%s%s: %s" % [tag, str(eq.get("part_name", "")), str(eq.get("display_name", ""))], 10, sid == selected_sid)
+	var b: Button = ui_theme.make_button("%s%s: %s" % [tag, str(eq.get("part_name", "")), str(eq.get("display_name", ""))], 10, sid == selected_sid, "lacquer")
 	b.icon = ui_theme.get_sprite_icon(sim, str(eq.get("sprite", eq.get("def_id", ""))), str(eq.get("sprite_tags", "")))
 	b.add_theme_constant_override("icon_max_width", 22)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -525,13 +525,13 @@ func _add_equipped_row(eq: Dictionary) -> void:
 		_add_item_inspect_card(eq, true)
 		var acts := HBoxContainer.new()
 		acts.add_theme_constant_override("separation", 3)
-		var ubtn: Button = ui_theme.make_button("Unequip", 9, true)
+		var ubtn: Button = ui_theme.make_button("Unequip", 9, true, "lacquer")
 		ubtn.pressed.connect(func() -> void: _do_action("unequip", sid, ""))
 		acts.add_child(ubtn)
-		var lbtn: Button = ui_theme.make_button("Unlock" if locked else "Lock", 9, false)
+		var lbtn: Button = ui_theme.make_button("Unlock" if locked else "Lock", 9, false, "lacquer")
 		lbtn.pressed.connect(func() -> void: _do_action("toggle_lock", sid, ""))
 		acts.add_child(lbtn)
-		var mbtn: Button = ui_theme.make_button("More ▸", 9, false)
+		var mbtn: Button = ui_theme.make_button("More ▸", 9, false, "lacquer")
 		mbtn.pressed.connect(func() -> void: _do_action("open_item_menu", sid, ""))
 		acts.add_child(mbtn)
 		list_vbox.add_child(acts)
@@ -576,7 +576,7 @@ func _add_item_row(it: Dictionary) -> void:
 			delta_s = " [%+dA/%+dD]" % [da, dd]
 
 	var label_txt := "%s%s%s%s%s (%.1f)" % [prefixes, str(it.get("display_name", "Item")), count_s, bag_s, delta_s, wt]
-	var b: Button = ui_theme.make_button(label_txt, 10, sid == selected_sid)
+	var b: Button = ui_theme.make_button(label_txt, 10, sid == selected_sid, "lacquer")
 	b.icon = ui_theme.get_sprite_icon(sim, str(it.get("sprite", it.get("def_id", ""))), str(it.get("sprite_tags", "")))
 	b.add_theme_constant_override("icon_max_width", 22)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -598,15 +598,15 @@ func _add_item_row(it: Dictionary) -> void:
 		var can_use := bool(it.get("can_use", false))
 		var can_eq := bool(it.get("can_equip", false))
 		if can_use:
-			var ubtn: Button = ui_theme.make_button(str(it.get("use_verb", "Use")).capitalize(), 9, true)
+			var ubtn: Button = ui_theme.make_button(str(it.get("use_verb", "Use")).capitalize(), 9, true, "lacquer")
 			ubtn.pressed.connect(func() -> void: _do_action("use_or_equip", sid, ""))
 			acts.add_child(ubtn)
 		if can_eq:
-			var ebtn: Button = ui_theme.make_button("Equip", 9, !can_use)
+			var ebtn: Button = ui_theme.make_button("Equip", 9, !can_use, "lacquer")
 			ebtn.pressed.connect(func() -> void: _do_action("equip", sid, ""))
 			acts.add_child(ebtn)
 		if can_use or can_eq:
-			var pin_btn: Button = ui_theme.make_button("Unpin" if pin >= 0 else "Pin Q", 9, false)
+			var pin_btn: Button = ui_theme.make_button("Unpin" if pin >= 0 else "Pin Q", 9, false, "lacquer")
 			pin_btn.pressed.connect(func() -> void:
 				if pin >= 0:
 					_do_action("unpin_quickbar", sid, str(pin))
@@ -615,35 +615,35 @@ func _add_item_row(it: Dictionary) -> void:
 			)
 			acts.add_child(pin_btn)
 
-		var lbtn: Button = ui_theme.make_button("Unlock" if locked else "Lock", 9, false)
+		var lbtn: Button = ui_theme.make_button("Unlock" if locked else "Lock", 9, false, "lacquer")
 		lbtn.pressed.connect(func() -> void: _do_action("toggle_lock", sid, ""))
 		acts.add_child(lbtn)
 
 		if !bool(it.get("is_container", false)):
-			var bag_btn: Button = ui_theme.make_button("Unbag" if !cname.is_empty() else "Bag", 9, false)
+			var bag_btn: Button = ui_theme.make_button("Unbag" if !cname.is_empty() else "Bag", 9, false, "lacquer")
 			bag_btn.pressed.connect(func() -> void: _do_action("toggle_container", sid, ""))
 			acts.add_child(bag_btn)
 
 		if unapp:
-			var abtn: Button = ui_theme.make_button("Appraise", 9, true)
+			var abtn: Button = ui_theme.make_button("Appraise", 9, true, "lacquer")
 			abtn.pressed.connect(func() -> void: _do_action("appraise", sid, ""))
 			acts.add_child(abtn)
 
 		if bool(_last_json_data.get("has_rubbing", false)) and str(it.get("def_id", "")) != "stone_stele_rubbing" and not is_fake:
-			var fbtn: Button = ui_theme.make_button("Forge Fake", 9, false)
+			var fbtn: Button = ui_theme.make_button("Forge Fake", 9, false, "lacquer")
 			fbtn.pressed.connect(func() -> void: _do_action("forge_counterfeit", sid, ""))
 			acts.add_child(fbtn)
 
-		var mbtn: Button = ui_theme.make_button("More ▸", 9, false)
+		var mbtn: Button = ui_theme.make_button("More ▸", 9, false, "lacquer")
 		mbtn.pressed.connect(func() -> void: _do_action("open_item_menu", sid, ""))
 		acts.add_child(mbtn)
 
 		if !locked:
-			var d1: Button = ui_theme.make_button("Drop 1", 9, false)
+			var d1: Button = ui_theme.make_button("Drop 1", 9, false, "lacquer")
 			d1.pressed.connect(func() -> void: _do_action("drop_one", sid, ""))
 			acts.add_child(d1)
 			if cnt > 1:
-				var da_btn: Button = ui_theme.make_button("Drop ×%d" % cnt, 9, false)
+				var da_btn: Button = ui_theme.make_button("Drop ×%d" % cnt, 9, false, "lacquer")
 				da_btn.pressed.connect(func() -> void: _do_action("drop_stack", sid, ""))
 				acts.add_child(da_btn)
 		list_vbox.add_child(acts)

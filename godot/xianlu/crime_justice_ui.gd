@@ -87,7 +87,7 @@ func _build_ui() -> void:
 	sub_lbl.add_theme_color_override("font_color", Color.html("#58d2ec"))
 	hdr.add_child(sub_lbl)
 
-	close_btn = ui_theme.make_button("✕ Close", 11, false)
+	close_btn = ui_theme.make_button("✕ Close", 11, false, "obsidian")
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(close_panel)
 	hdr.add_child(close_btn)
@@ -105,7 +105,7 @@ func _build_ui() -> void:
 	split.add_theme_constant_override("separation", 8)
 	root.add_child(split)
 
-	var left_card: PanelContainer = ui_theme.make_panel(8, false)
+	var left_card: PanelContainer = ui_theme.make_card("obsidian", 8, 8)
 	left_card.custom_minimum_size = Vector2(180, 0)
 	left_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.add_child(left_card)
@@ -115,7 +115,7 @@ func _build_ui() -> void:
 
 	var pw := CenterContainer.new()
 	lv.add_child(pw)
-	var pf: PanelContainer = ui_theme.make_panel(4, true)
+	var pf: PanelContainer = ui_theme.make_card("obsidian", 4, 4)
 	pw.add_child(pf)
 	portrait_rect = TextureRect.new()
 	portrait_rect.custom_minimum_size = Vector2(88, 88)
@@ -310,7 +310,7 @@ func _update_portrait(psid: int) -> void:
 
 
 func _add_chip(text: String, color_hex: String) -> void:
-	var p: PanelContainer = ui_theme.make_panel(4, false)
+	var p: PanelContainer = ui_theme.make_card("obsidian", 6, 4)
 	var l: Label = ui_theme.make_label(9)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.text = text
@@ -354,7 +354,7 @@ func _render_pocket(d: Dictionary) -> void:
 		body_vbox.add_child(empty_l)
 	else:
 		for e in entries:
-			var card: PanelContainer = ui_theme.make_panel(6, false)
+			var card: PanelContainer = ui_theme.make_card("obsidian", 8, 6)
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var row := HBoxContainer.new()
 			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -395,7 +395,7 @@ func _render_pocket(d: Dictionary) -> void:
 			row.add_child(odds_lbl)
 
 			var isid := int(e.get("item_sid", 0))
-			var steal_b: Button = ui_theme.make_button("Steal", 10, pct >= 45)
+			var steal_b: Button = ui_theme.make_button("Steal", 10, pct >= 45, "obsidian")
 			steal_b.focus_mode = Control.FOCUS_NONE
 			steal_b.disabled = not can_reach
 			steal_b.pressed.connect(func() -> void: _do_crime_act("pickpocket_slot", nsid, isid))
@@ -456,22 +456,22 @@ func _render_arrest(a: Dictionary) -> void:
 	_clear_children(action_box)
 	footer_note_lbl.visible = false
 	action_box.visible = true
-	var b_fine: Button = ui_theme.make_button("Pay %dc Fine" % int(a.get("fine_copper", 30)), 11, true)
+	var b_fine: Button = ui_theme.make_button("Pay %dc Fine" % int(a.get("fine_copper", 30)), 11, true, "obsidian")
 	b_fine.focus_mode = Control.FOCUS_NONE
 	b_fine.pressed.connect(func() -> void: _do_crime_act("arrest_pay_fine", 0, 0))
 	action_box.add_child(b_fine)
 
-	var b_bribe: Button = ui_theme.make_button("Bribe %dc (%d%%)" % [int(a.get("bribe_copper", 25)), int(a.get("bribe_chance_pct", 50))], 11, false)
+	var b_bribe: Button = ui_theme.make_button("Bribe %dc (%d%%)" % [int(a.get("bribe_copper", 25)), int(a.get("bribe_chance_pct", 50))], 11, false, "obsidian")
 	b_bribe.focus_mode = Control.FOCUS_NONE
 	b_bribe.pressed.connect(func() -> void: _do_crime_act("arrest_bribe", 0, 0))
 	action_box.add_child(b_bribe)
 
-	var b_brig: Button = ui_theme.make_button("Surrender (%dd Brig)" % int(a.get("sentence_days", 2)), 11, false)
+	var b_brig: Button = ui_theme.make_button("Surrender (%dd Brig)" % int(a.get("sentence_days", 2)), 11, false, "obsidian")
 	b_brig.focus_mode = Control.FOCUS_NONE
 	b_brig.pressed.connect(func() -> void: _do_crime_act("arrest_surrender", 0, 0))
 	action_box.add_child(b_brig)
 
-	var b_res: Button = ui_theme.make_button("⚔ Resist Arrest", 11, false)
+	var b_res: Button = ui_theme.make_button("⚔ Resist Arrest", 11, false, "obsidian")
 	b_res.focus_mode = Control.FOCUS_NONE
 	b_res.add_theme_color_override("font_color", Color.html("#f07f73"))
 	b_res.pressed.connect(func() -> void: _do_crime_act("arrest_resist", 0, 0))
@@ -506,28 +506,28 @@ func _render_brig(h: Dictionary) -> void:
 	_clear_children(action_box)
 	footer_note_lbl.visible = false
 	action_box.visible = true
-	var b_serve: Button = ui_theme.make_button("⏳ Serve %dd Sentence" % int(h.get("sentence_days", 2)), 11, true)
+	var b_serve: Button = ui_theme.make_button("⏳ Serve %dd Sentence" % int(h.get("sentence_days", 2)), 11, true, "obsidian")
 	b_serve.focus_mode = Control.FOCUS_NONE
 	b_serve.pressed.connect(func() -> void: _do_crime_act("serve_sentence", 0, 0))
 	action_box.add_child(b_serve)
 
-	var b_key: Button = ui_theme.make_button("🗝 Master Key", 11, bool(h.get("has_master_key", false)))
+	var b_key: Button = ui_theme.make_button("🗝 Master Key", 11, bool(h.get("has_master_key", false)), "obsidian")
 	b_key.focus_mode = Control.FOCUS_NONE
 	b_key.disabled = not bool(h.get("has_master_key", false))
 	b_key.pressed.connect(func() -> void: _do_crime_act("use_master_key", 0, 0))
 	action_box.add_child(b_key)
 
-	var b_pick: Button = ui_theme.make_button("Pick Lock", 11, false)
+	var b_pick: Button = ui_theme.make_button("Pick Lock", 11, false, "obsidian")
 	b_pick.focus_mode = Control.FOCUS_NONE
 	b_pick.pressed.connect(func() -> void: _do_crime_act("brig_pick_lock", 0, 0))
 	action_box.add_child(b_pick)
 
-	var b_smash: Button = ui_theme.make_button("Smash Bars", 11, false)
+	var b_smash: Button = ui_theme.make_button("Smash Bars", 11, false, "obsidian")
 	b_smash.focus_mode = Control.FOCUS_NONE
 	b_smash.pressed.connect(func() -> void: _do_crime_act("brig_smash", 0, 0))
 	action_box.add_child(b_smash)
 
-	var b_bribe: Button = ui_theme.make_button("Bribe Jailer", 11, false)
+	var b_bribe: Button = ui_theme.make_button("Bribe Jailer", 11, false, "obsidian")
 	b_bribe.focus_mode = Control.FOCUS_NONE
 	b_bribe.pressed.connect(func() -> void: _do_crime_act("brig_bribe", 0, 0))
 	action_box.add_child(b_bribe)

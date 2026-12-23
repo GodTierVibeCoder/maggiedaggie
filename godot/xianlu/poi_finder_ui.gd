@@ -73,7 +73,7 @@ func setup(theme, p_sim: XianluSim) -> void:
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	drag_hdr.add_child(title_lbl)
 
-	close_btn = _theme.make_button("✕ Close", 11, false)
+	close_btn = _theme.make_button("✕ Close", 11, false, "lacquer")
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(close_panel)
 	drag_hdr.add_child(close_btn)
@@ -89,6 +89,7 @@ func setup(theme, p_sim: XianluSim) -> void:
 	vb.add_child(srow)
 
 	search_edit = LineEdit.new()
+	_theme.style_input(search_edit, "lacquer")
 	search_edit.placeholder_text = "Filter NPCs, shops, stations, stairs, nodes..."
 	search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	search_edit.clear_button_enabled = true
@@ -100,7 +101,7 @@ func setup(theme, p_sim: XianluSim) -> void:
 	)
 	srow.add_child(search_edit)
 
-	clear_btn = _theme.make_button("Clear", 11, false)
+	clear_btn = _theme.make_button("Clear", 11, false, "lacquer")
 	clear_btn.focus_mode = Control.FOCUS_NONE
 	clear_btn.pressed.connect(func() -> void:
 		search_edit.text = ""
@@ -119,7 +120,7 @@ func setup(theme, p_sim: XianluSim) -> void:
 	for cd in CAT_DEFS:
 		var cid: String = str(cd[0])
 		var clbl: String = str(cd[1])
-		var b: Button = _theme.make_button(clbl, 11, cid == active_cat)
+		var b: Button = _theme.make_button(clbl, 11, cid == active_cat, "lacquer")
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(func() -> void:
 			active_cat = cid
@@ -292,18 +293,8 @@ func _rebuild_list() -> void:
 
 	for raw in filtered:
 		var e: Dictionary = raw
-		var row_card := PanelContainer.new()
+		var row_card: PanelContainer = _theme.make_card("lacquer", 8, 5)
 		row_card.mouse_filter = Control.MOUSE_FILTER_PASS
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(panel_col.r, panel_col.g, panel_col.b, 0.72)
-		sb.border_color = _entry_accent(str(e.get("role_tag", "")), str(e.get("category", ""))) * Color(1, 1, 1, 0.55)
-		sb.set_border_width_all(1)
-		sb.set_corner_radius_all(5)
-		sb.content_margin_left = 8
-		sb.content_margin_right = 8
-		sb.content_margin_top = 5
-		sb.content_margin_bottom = 5
-		row_card.add_theme_stylebox_override("panel", sb)
 
 		var hbox := HBoxContainer.new()
 		hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -345,31 +336,31 @@ func _rebuild_list() -> void:
 		hbox.add_child(btn_row)
 
 		if bool(e.get("is_signpost", false)):
-			var rs_btn: Button = _theme.make_button("Read Sign", 11, true)
+			var rs_btn: Button = _theme.make_button("Read Sign", 11, true, "lacquer")
 			rs_btn.focus_mode = Control.FOCUS_NONE
 			rs_btn.pressed.connect(func() -> void: _do_pursuit("read_sign", sid, tx, ty))
 			_theme.restyle_button(rs_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 11)
 			btn_row.add_child(rs_btn)
 		elif str(e.get("role_tag", "")) == "board":
-			var bd_btn: Button = _theme.make_button("Go Read", 11, true)
+			var bd_btn: Button = _theme.make_button("Go Read", 11, true, "lacquer")
 			bd_btn.focus_mode = Control.FOCUS_NONE
 			bd_btn.pressed.connect(func() -> void: _do_pursuit("open_board", sid, tx, ty))
 			_theme.restyle_button(bd_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 11)
 			btn_row.add_child(bd_btn)
 		else:
 			if bool(e.get("can_trade", false)):
-				var tr_btn: Button = _theme.make_button("Go Trade", 11, true)
+				var tr_btn: Button = _theme.make_button("Go Trade", 11, true, "lacquer")
 				tr_btn.focus_mode = Control.FOCUS_NONE
 				tr_btn.pressed.connect(func() -> void: _do_pursuit("go_trade", sid, tx, ty))
 				_theme.restyle_button(tr_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 11)
 				btn_row.add_child(tr_btn)
 			if bool(e.get("can_talk", false)):
-				var tk_btn: Button = _theme.make_button("Go Talk", 11, false)
+				var tk_btn: Button = _theme.make_button("Go Talk", 11, false, "lacquer")
 				tk_btn.focus_mode = Control.FOCUS_NONE
 				tk_btn.pressed.connect(func() -> void: _do_pursuit("go_talk", sid, tx, ty))
 				_theme.restyle_button(tk_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 11)
 				btn_row.add_child(tk_btn)
-			var go_btn: Button = _theme.make_button("Go To", 11, not bool(e.get("can_talk", false)) and not bool(e.get("can_trade", false)))
+			var go_btn: Button = _theme.make_button("Go To", 11, not bool(e.get("can_talk", false)) and not bool(e.get("can_trade", false)), "lacquer")
 			go_btn.focus_mode = Control.FOCUS_NONE
 			var act_kind := "go_to" if bool(e.get("is_entity", false)) or sid == 0 else "go_prop"
 			go_btn.pressed.connect(func() -> void: _do_pursuit(act_kind, sid, tx, ty))

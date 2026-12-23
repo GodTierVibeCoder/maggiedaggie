@@ -179,16 +179,18 @@ func build(theme, callbacks: Dictionary) -> void:
 	anchor_top = 0.03
 	anchor_bottom = 0.97
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = _col_bg
-	style.border_color = _col_hi
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-	add_theme_stylebox_override("panel", style)
+	if _theme != null:
+		_theme.apply_panel_material(self, "lacquer", 10)
+	else:
+		var style := StyleBoxFlat.new()
+		style.bg_color = _col_bg
+		style.border_color = _col_hi
+		style.set_border_width_all(2)
+		style.content_margin_left = 10
+		style.content_margin_right = 10
+		style.content_margin_top = 8
+		style.content_margin_bottom = 8
+		add_theme_stylebox_override("panel", style)
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -221,6 +223,15 @@ func build(theme, callbacks: Dictionary) -> void:
 	_build_stage5(_stage_containers[4])
 
 	_build_footer(root_vbox)
+	if _theme != null:
+		_style_inputs_recursive(self)
+
+
+func _style_inputs_recursive(node: Node) -> void:
+	for child in node.get_children():
+		if child is LineEdit or child is OptionButton:
+			_theme.style_input(child, "lacquer")
+		_style_inputs_recursive(child)
 
 
 func _build_header(parent: VBoxContainer) -> void:
@@ -2631,13 +2642,14 @@ func _make_form_row(parent: VBoxContainer, caption: String, lbl_w: float = 96.0)
 	return row
 
 
-func _make_card_panel(bg: Color, border: Color, pad_x: int, pad_y: int) -> PanelContainer:
+func _make_card_panel(_bg: Color, _border: Color, pad_x: int, pad_y: int) -> PanelContainer:
+	if _theme != null:
+		return _theme.make_card("lacquer", pad_x, pad_y)
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
+	sb.bg_color = _bg
+	sb.border_color = _border
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(6)
 	sb.content_margin_left = pad_x
 	sb.content_margin_right = pad_x
 	sb.content_margin_top = pad_y

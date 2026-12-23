@@ -567,6 +567,7 @@ var ui_theme: RefCounted = null
 var sim: Object = null
 
 var active_tab: String = "tianji"
+var _cur_mat: String = "silk"
 var is_touch_mode: bool = false
 var _last_data: Dictionary = {}
 var _tex_cache: Dictionary = {}
@@ -589,6 +590,9 @@ var _selected_blood_essence_sid: int = 0
 # Shell nodes
 var dim_rect: ColorRect
 var window_panel: PanelContainer
+var left_card_panel: PanelContainer
+var right_card_panel: PanelContainer
+var close_hdr_btn: Button
 var tab_btns: Dictionary = {}
 var toast_lbl: Label
 var left_scroll: ScrollContainer
@@ -636,13 +640,20 @@ func open_tab(tab_name: String) -> void:
 		mapped = "tianji"
 	active_tab = mapped
 	_last_raw_key = ""
+	var mat := "silk"
+	if mapped in ["natal", "physician"]:
+		mat = "jade"
+	elif mapped == "nemeses":
+		mat = "obsidian"
+	_cur_mat = mat
 	if window_panel != null and ui_theme != null:
-		var mat := "silk"
-		if mapped in ["natal", "physician"]:
-			mat = "jade"
-		elif mapped == "nemeses":
-			mat = "obsidian"
-		ui_theme.apply_panel_material(window_panel, mat, 12)
+		ui_theme.apply_panel_material(window_panel, _cur_mat, 12)
+	if left_card_panel != null and ui_theme != null:
+		ui_theme.apply_card_material(left_card_panel, _cur_mat, 8, 8)
+	if right_card_panel != null and ui_theme != null:
+		ui_theme.apply_card_material(right_card_panel, _cur_mat, 8, 8)
+	if close_hdr_btn != null and ui_theme != null:
+		ui_theme.style_button(close_hdr_btn, _cur_mat, false, 11)
 	visible = true
 	if toast_lbl != null:
 		toast_lbl.visible = false
@@ -707,10 +718,10 @@ func _build_shell() -> void:
 		tflow.add_child(b)
 		tab_btns[tid] = b
 
-	var close_b := _btn("✕ Close", 11, false)
-	close_b.custom_minimum_size = Vector2(74, 30)
-	close_b.pressed.connect(close_panel)
-	hdr.add_child(close_b)
+	close_hdr_btn = _btn("✕ Close", 11, false)
+	close_hdr_btn.custom_minimum_size = Vector2(74, 30)
+	close_hdr_btn.pressed.connect(close_panel)
+	hdr.add_child(close_hdr_btn)
 
 	top_alert_panel = _card(Color(0.28, 0.08, 0.08, 0.98), Color.html("#e06060"), 6, 6)
 	top_alert_panel.visible = false
@@ -729,34 +740,34 @@ func _build_shell() -> void:
 	body.add_theme_constant_override("separation", 10)
 	root.add_child(body)
 
-	var left_card := _card(Color(0.075, 0.10, 0.13, 0.96), Color(0.32, 0.39, 0.45, 0.72), 8, 8)
-	left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_card.size_flags_stretch_ratio = 1.08
-	body.add_child(left_card)
+	left_card_panel = _card(Color(0.075, 0.10, 0.13, 0.96), Color(0.32, 0.39, 0.45, 0.72), 8, 8)
+	left_card_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_card_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_card_panel.size_flags_stretch_ratio = 1.08
+	body.add_child(left_card_panel)
 
 	left_scroll = ScrollContainer.new()
 	left_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left_card.add_child(left_scroll)
+	left_card_panel.add_child(left_scroll)
 
 	left_vbox = VBoxContainer.new()
 	left_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_vbox.add_theme_constant_override("separation", 8)
 	left_scroll.add_child(left_vbox)
 
-	var right_card := _card(Color(0.07, 0.095, 0.12, 0.96), Color(0.48, 0.42, 0.25, 0.72), 8, 8)
-	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_card.size_flags_stretch_ratio = 1.0
-	body.add_child(right_card)
+	right_card_panel = _card(Color(0.07, 0.095, 0.12, 0.96), Color(0.48, 0.42, 0.25, 0.72), 8, 8)
+	right_card_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_card_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_card_panel.size_flags_stretch_ratio = 1.0
+	body.add_child(right_card_panel)
 
 	right_scroll = ScrollContainer.new()
 	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right_card.add_child(right_scroll)
+	right_card_panel.add_child(right_scroll)
 
 	right_vbox = VBoxContainer.new()
 	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1947,13 +1958,14 @@ func _section(parent: VBoxContainer, heading: String) -> VBoxContainer:
 	return vb
 
 
-func _card(bg: Color, border: Color, rad: int, pad: int) -> PanelContainer:
+func _card(_bg: Color, _border: Color, _rad: int, pad: int) -> PanelContainer:
+	if ui_theme != null:
+		return ui_theme.make_card(_cur_mat, pad, pad)
 	var p := PanelContainer.new()
 	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = border
+	s.bg_color = _bg
+	s.border_color = _border
 	s.set_border_width_all(1)
-	s.set_corner_radius_all(rad)
 	s.content_margin_left = pad
 	s.content_margin_right = pad
 	s.content_margin_top = pad
@@ -1989,35 +2001,27 @@ func _btn(txt: String, sz: int, active: bool) -> Button:
 
 
 func _style_tab(b: Button, active: bool) -> void:
+	if ui_theme != null:
+		ui_theme.style_button(b, _cur_mat, active, b.get_theme_font_size("font_size"))
+		return
 	var s := StyleBoxFlat.new()
 	s.bg_color = Color(0.18, 0.24, 0.22, 1.0) if active else Color(0.08, 0.11, 0.14, 0.96)
 	s.border_color = Color.html("#d4af5c") if active else Color(0.30, 0.37, 0.44, 0.72)
 	s.set_border_width_all(1)
-	s.set_corner_radius_all(5)
 	s.content_margin_left = 8
 	s.content_margin_right = 8
 	s.content_margin_top = 4
 	s.content_margin_bottom = 4
 	b.add_theme_stylebox_override("normal", s)
-	var sh := s.duplicate()
-	sh.bg_color = s.bg_color.lightened(0.08)
-	b.add_theme_stylebox_override("hover", sh)
-	b.add_theme_stylebox_override("pressed", sh)
 	b.add_theme_color_override("font_color", Color.html("#f8e4a8") if active else Color.html("#d8dfe6"))
 
 
 func _bar(col: Color, h: float) -> ProgressBar:
+	if ui_theme != null:
+		return ui_theme.make_bar(col, int(h), _cur_mat)
 	var pb := ProgressBar.new()
 	pb.show_percentage = false
 	pb.custom_minimum_size = Vector2(0, h)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.04, 0.055, 0.075, 1.0)
-	bg.set_corner_radius_all(3)
-	var fg := StyleBoxFlat.new()
-	fg.bg_color = col
-	fg.set_corner_radius_all(3)
-	pb.add_theme_stylebox_override("background", bg)
-	pb.add_theme_stylebox_override("fill", fg)
 	return pb
 
 

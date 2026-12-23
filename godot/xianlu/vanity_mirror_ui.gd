@@ -65,16 +65,18 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 	panel = PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
-	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color(0.055, 0.075, 0.095, 0.98)
-	ps.border_color = Color(0.86, 0.72, 0.38, 0.96)
-	ps.set_border_width_all(2)
-	ps.set_corner_radius_all(8)
-	ps.content_margin_left = 10
-	ps.content_margin_right = 10
-	ps.content_margin_top = 8
-	ps.content_margin_bottom = 8
-	panel.add_theme_stylebox_override("panel", ps)
+	if ui_theme != null:
+		ui_theme.apply_panel_material(panel, "silk", 10)
+	else:
+		var ps := StyleBoxFlat.new()
+		ps.bg_color = Color(0.055, 0.075, 0.095, 0.98)
+		ps.border_color = Color(0.86, 0.72, 0.38, 0.96)
+		ps.set_border_width_all(2)
+		ps.content_margin_left = 10
+		ps.content_margin_right = 10
+		ps.content_margin_top = 8
+		ps.content_margin_bottom = 8
+		panel.add_theme_stylebox_override("panel", ps)
 	add_child(panel)
 
 	var root := VBoxContainer.new()
@@ -550,18 +552,19 @@ func _lbl(txt: String, sz: int, col: Color, wrap: bool) -> Label:
 
 
 func _btn(txt: String, sz: int, accent: bool) -> Button:
-	var b: Button = ui_theme.make_button(txt, sz, accent)
+	var b: Button = ui_theme.make_button(txt, sz, accent, "silk")
 	b.focus_mode = Control.FOCUS_NONE
 	return b
 
 
-func _card(bg: Color, border: Color, pad_x: int, pad_y: int) -> PanelContainer:
+func _card(_bg: Color, _border: Color, pad_x: int, pad_y: int) -> PanelContainer:
+	if ui_theme != null:
+		return ui_theme.make_card("silk", pad_x, pad_y)
 	var p := PanelContainer.new()
 	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = border
+	s.bg_color = _bg
+	s.border_color = _border
 	s.set_border_width_all(1)
-	s.set_corner_radius_all(5)
 	s.content_margin_left = pad_x
 	s.content_margin_right = pad_x
 	s.content_margin_top = pad_y

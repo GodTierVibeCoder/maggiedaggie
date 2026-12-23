@@ -443,7 +443,7 @@ func _get_sprite(key: String) -> Texture2D:
 
 func build_world_atlas(host, theme) -> PanelContainer:
 	_host = host
-	world_atlas_panel = theme.make_panel(8, true)
+	world_atlas_panel = theme.make_panel(8, true, "silk")
 	world_atlas_panel.visible = false
 	world_atlas_panel.anchor_left = 0.02
 	world_atlas_panel.anchor_right = 0.98
@@ -471,6 +471,7 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	hdr.add_child(world_atlas_title)
 
 	world_atlas_search = LineEdit.new()
+	theme.style_input(world_atlas_search, "silk")
 	world_atlas_search.placeholder_text = "Search site, sect, rumor..."
 	world_atlas_search.custom_minimum_size = Vector2(150, 26)
 	world_atlas_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -485,7 +486,7 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	var tabs := ["Terrain", "Factions", "Veins", "Fog"]
 	for i in tabs.size():
 		var tidx := i
-		var b: Button = theme.make_button(tabs[i], 10, i == world_atlas_overlay_mode)
+		var b: Button = theme.make_button(tabs[i], 10, i == world_atlas_overlay_mode, "silk")
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func() -> void:
@@ -498,7 +499,7 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	var zoom_caps := ["1x", "2x", "4x", "Region"]
 	for zi in zoom_caps.size():
 		var zval: int = zi + 1
-		var zb: Button = theme.make_button(zoom_caps[zi], 10, zval == world_atlas_zoom)
+		var zb: Button = theme.make_button(zoom_caps[zi], 10, zval == world_atlas_zoom, "silk")
 		zb.focus_mode = Control.FOCUS_NONE
 		zb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		zb.pressed.connect(func() -> void:
@@ -513,13 +514,13 @@ func build_world_atlas(host, theme) -> PanelContainer:
 		hdr.add_child(zb)
 		world_atlas_zoom_btns.append(zb)
 
-	var me_btn: Button = theme.make_button("◎ Me", 10, false)
+	var me_btn: Button = theme.make_button("◎ Me", 10, false, "silk")
 	me_btn.focus_mode = Control.FOCUS_NONE
 	me_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	me_btn.pressed.connect(_center_on_player)
 	hdr.add_child(me_btn)
 
-	world_atlas_layers_toggle_btn = theme.make_button("Layers ▾", 10, false)
+	world_atlas_layers_toggle_btn = theme.make_button("Layers ▾", 10, false, "silk")
 	world_atlas_layers_toggle_btn.focus_mode = Control.FOCUS_NONE
 	world_atlas_layers_toggle_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	world_atlas_layers_toggle_btn.pressed.connect(func() -> void:
@@ -530,7 +531,7 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	)
 	hdr.add_child(world_atlas_layers_toggle_btn)
 
-	world_atlas_card_toggle_btn = theme.make_button("Hide ▸", 10, false)
+	world_atlas_card_toggle_btn = theme.make_button("Hide ▸", 10, false, "silk")
 	world_atlas_card_toggle_btn.focus_mode = Control.FOCUS_NONE
 	world_atlas_card_toggle_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	world_atlas_card_toggle_btn.pressed.connect(func() -> void:
@@ -542,7 +543,7 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	)
 	hdr.add_child(world_atlas_card_toggle_btn)
 
-	world_atlas_close_btn = theme.make_button("✕ Close", 10, false)
+	world_atlas_close_btn = theme.make_button("✕ Close", 10, false, "silk")
 	world_atlas_close_btn.focus_mode = Control.FOCUS_NONE
 	world_atlas_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	world_atlas_close_btn.pressed.connect(func() -> void:
@@ -568,7 +569,7 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	for spec in layer_specs:
 		var lkey := str(spec[0])
 		var lcap := str(spec[1])
-		var lb: Button = theme.make_button("✓ " + lcap, 10, true)
+		var lb: Button = theme.make_button("✓ " + lcap, 10, true, "silk")
 		lb.focus_mode = Control.FOCUS_NONE
 		lb.pressed.connect(func() -> void:
 			_atlas_layers[lkey] = not bool(_atlas_layers.get(lkey, true))
@@ -643,7 +644,7 @@ func build_world_atlas(host, theme) -> PanelContainer:
 				world_atlas_minimap_inset.queue_redraw()
 		)
 
-	world_atlas_side_panel = theme.make_panel(8, false)
+	world_atlas_side_panel = theme.make_card("silk", 8, 8)
 	world_atlas_side_panel.custom_minimum_size = Vector2(296, 0)
 	world_atlas_side_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	world_atlas_side_panel.clip_contents = true
@@ -1067,7 +1068,7 @@ func refresh_world_atlas(title_s: String) -> void:
 				if not (raw_tk is Dictionary):
 					continue
 				var tk: Dictionary = raw_tk
-				var tb: Button = theme.make_button(str(tk.get("label", "")), 9, false)
+				var tb: Button = theme.make_button(str(tk.get("label", "")), 9, false, "silk")
 				tb.focus_mode = Control.FOCUS_NONE
 				var tcol := Color.html(str(tk.get("color", "#e0b862")))
 				var tkind := str(tk.get("kind", "tile"))
@@ -1117,7 +1118,7 @@ func refresh_world_atlas(title_s: String) -> void:
 				fhdr.add_theme_color_override("font_color", hi_col)
 				fhdr_row.add_child(fhdr)
 				if world_atlas_spotlight_faction != "":
-					var clr_btn: Button = theme.make_button("Clear", 9, false)
+					var clr_btn: Button = theme.make_button("Clear", 9, false, "silk")
 					clr_btn.focus_mode = Control.FOCUS_NONE
 					clr_btn.pressed.connect(func() -> void:
 						world_atlas_spotlight_faction = ""
@@ -1147,7 +1148,7 @@ func refresh_world_atlas(title_s: String) -> void:
 					frow.add_child(swatch)
 					var ftier := str(f.get("tier", "Great Power"))
 					var tier_tag := "P" if ftier == "Player Sect" else ("C" if ftier == "Custom Sect" else ("R" if ftier == "Regional Power" else "G"))
-					var fb: Button = theme.make_button("[%s] %s [%s] P%d" % [tier_tag, fname, fstat, int(f.get("power", 0))], 9, is_spot)
+					var fb: Button = theme.make_button("[%s] %s [%s] P%d" % [tier_tag, fname, fstat, int(f.get("power", 0))], 9, is_spot, "silk")
 					fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 					fb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 					fb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1158,7 +1159,7 @@ func refresh_world_atlas(title_s: String) -> void:
 					)
 					theme.restyle_button(fb, bg_col, panel_col, fcol if is_spot else hi_col, text_col, dim_col, is_spot, 9)
 					frow.add_child(fb)
-					var hqb: Button = theme.make_button("HQ", 9, false)
+					var hqb: Button = theme.make_button("HQ", 9, false, "silk")
 					hqb.focus_mode = Control.FOCUS_NONE
 					hqb.pressed.connect(func() -> void:
 						world_atlas_footer_lbl.text = sim.atlas_chart_route(hx, hy, false)
@@ -1193,7 +1194,7 @@ func refresh_world_atlas(title_s: String) -> void:
 					var wx := int(wp_pos.get("x", 0))
 					var wy := int(wp_pos.get("y", 0))
 					var wlabel := str(wp.get("label", "Waypoint"))
-					var wb: Button = theme.make_button("%s [%d,%d]" % [wlabel, wx, wy], 9, false)
+					var wb: Button = theme.make_button("%s [%d,%d]" % [wlabel, wx, wy], 9, false, "silk")
 					wb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 					wb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 					wb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1226,7 +1227,7 @@ func refresh_world_atlas(title_s: String) -> void:
 			var sid := int(s.id)
 			var sx := int(s.x)
 			var sy := int(s.y)
-			var btn: Button = theme.make_button("[ARRAY] %s [%d,%d]" % [str(s.name), sx, sy], 9, true)
+			var btn: Button = theme.make_button("[ARRAY] %s [%d,%d]" % [str(s.name), sx, sy], 9, true, "silk")
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			btn.focus_mode = Control.FOCUS_NONE
@@ -1315,7 +1316,7 @@ func _rebuild_inspector_card(theme, sim, bg_col: Color, panel_col: Color, hi_col
 			ln.add_theme_color_override("font_color", Color("#ffaaaa") if str(raw_ln).begins_with("⚔") else text_col)
 			world_atlas_inspector_box.add_child(ln)
 
-	var trav_btn: Button = theme.make_button(str(ins.get("travel_label", "★ Travel Here")), 10, true)
+	var trav_btn: Button = theme.make_button(str(ins.get("travel_label", "★ Travel Here")), 10, true, "silk")
 	trav_btn.focus_mode = Control.FOCUS_NONE
 	trav_btn.pressed.connect(func() -> void:
 		if _needs_two_tap():
@@ -1338,7 +1339,7 @@ func _rebuild_inspector_card(theme, sim, bg_col: Color, panel_col: Color, hi_col
 	act_row.add_theme_constant_override("v_separation", 3)
 	world_atlas_inspector_box.add_child(act_row)
 
-	var pin_btn: Button = theme.make_button("Pin Route", 9, false)
+	var pin_btn: Button = theme.make_button("Pin Route", 9, false, "silk")
 	pin_btn.focus_mode = Control.FOCUS_NONE
 	pin_btn.pressed.connect(func() -> void:
 		world_atlas_footer_lbl.text = sim.atlas_chart_route(tx, ty, false)
@@ -1349,7 +1350,7 @@ func _rebuild_inspector_card(theme, sim, bg_col: Color, panel_col: Color, hi_col
 
 	if ikind == "rumor":
 		var rid := int(ins.get("id", 0))
-		var inf_b: Button = theme.make_button("Informant (%s)" % str(ins.get("informant_cost", "35c")), 9, false)
+		var inf_b: Button = theme.make_button("Informant (%s)" % str(ins.get("informant_cost", "35c")), 9, false, "silk")
 		inf_b.focus_mode = Control.FOCUS_NONE
 		inf_b.pressed.connect(func() -> void:
 			var resp: Variant = JSON.parse_string(sim.atlas_intel_act("buy_informant", rid))
@@ -1359,7 +1360,7 @@ func _rebuild_inspector_card(theme, sim, bg_col: Color, panel_col: Color, hi_col
 		)
 		theme.restyle_button(inf_b, bg_col, panel_col, Color("#f2c85b"), text_col, dim_col, false, 9)
 		act_row.add_child(inf_b)
-		var div_b: Button = theme.make_button("Divine (25 Qi)", 9, false)
+		var div_b: Button = theme.make_button("Divine (25 Qi)", 9, false, "silk")
 		div_b.focus_mode = Control.FOCUS_NONE
 		div_b.pressed.connect(func() -> void:
 			var resp: Variant = JSON.parse_string(sim.atlas_intel_act("divine_rumor", rid))
@@ -1372,7 +1373,7 @@ func _rebuild_inspector_card(theme, sim, bg_col: Color, panel_col: Color, hi_col
 	elif ikind == "site":
 		var fac := str(ins.get("faction", ""))
 		if fac != "":
-			var sp_b: Button = theme.make_button("Spotlight", 9, false)
+			var sp_b: Button = theme.make_button("Spotlight", 9, false, "silk")
 			sp_b.focus_mode = Control.FOCUS_NONE
 			sp_b.pressed.connect(func() -> void:
 				world_atlas_spotlight_faction = "" if world_atlas_spotlight_faction == fac else fac
@@ -1382,7 +1383,7 @@ func _rebuild_inspector_card(theme, sim, bg_col: Color, panel_col: Color, hi_col
 			act_row.add_child(sp_b)
 		if bool(ins.get("is_array", false)):
 			var sid := int(ins.get("id", 0))
-			var tp_b: Button = theme.make_button("Use Array", 9, true)
+			var tp_b: Button = theme.make_button("Use Array", 9, true, "silk")
 			tp_b.focus_mode = Control.FOCUS_NONE
 			tp_b.pressed.connect(func() -> void:
 				world_atlas_footer_lbl.text = sim.atlas_teleport_array(sid)
@@ -1391,7 +1392,7 @@ func _rebuild_inspector_card(theme, sim, bg_col: Color, panel_col: Color, hi_col
 			theme.restyle_button(tp_b, bg_col, panel_col, hi_col, text_col, dim_col, true, 9)
 			act_row.add_child(tp_b)
 	elif ikind == "tile" and bool(ins.get("can_establish_outpost", false)):
-		var out_b: Button = theme.make_button("Establish Outpost (80c)", 9, true)
+		var out_b: Button = theme.make_button("Establish Outpost (80c)", 9, true, "silk")
 		out_b.focus_mode = Control.FOCUS_NONE
 		out_b.pressed.connect(func() -> void:
 			var resp: Variant = JSON.parse_string(sim.atlas_establish_outpost(tx, ty))
@@ -1405,7 +1406,7 @@ func _rebuild_inspector_card(theme, sim, bg_col: Color, panel_col: Color, hi_col
 
 func build_compendium(host, theme) -> PanelContainer:
 	_host = host
-	compendium_panel = theme.make_panel(14, true)
+	compendium_panel = theme.make_panel(14, true, "silk")
 	compendium_panel.visible = false
 	compendium_panel.anchor_left = 0.05
 	compendium_panel.anchor_right = 0.95
@@ -1428,6 +1429,7 @@ func build_compendium(host, theme) -> PanelContainer:
 	hdr.add_child(compendium_title_lbl)
 
 	compendium_search = LineEdit.new()
+	theme.style_input(compendium_search, "silk")
 	compendium_search.placeholder_text = "Search mechanics, hotkeys, Feng Shui, alchemy, Ti Xiu..."
 	compendium_search.custom_minimum_size = Vector2(320, 0)
 	compendium_search.text_changed.connect(func(_new_t: String) -> void: refresh_compendium())
@@ -1440,7 +1442,7 @@ func build_compendium(host, theme) -> PanelContainer:
 	)
 	hdr.add_child(compendium_search)
 
-	compendium_clear_btn = theme.make_button("Clear", 12, false)
+	compendium_clear_btn = theme.make_button("Clear", 12, false, "silk")
 	compendium_clear_btn.focus_mode = Control.FOCUS_NONE
 	compendium_clear_btn.pressed.connect(func() -> void:
 		compendium_search.text = ""
@@ -1448,7 +1450,7 @@ func build_compendium(host, theme) -> PanelContainer:
 	)
 	hdr.add_child(compendium_clear_btn)
 
-	compendium_close_btn = theme.make_button("Close (Esc)", 13, false)
+	compendium_close_btn = theme.make_button("Close (Esc)", 13, false, "silk")
 	compendium_close_btn.focus_mode = Control.FOCUS_NONE
 	compendium_close_btn.pressed.connect(func() -> void:
 		compendium_search.release_focus()
@@ -1467,7 +1469,7 @@ func build_compendium(host, theme) -> PanelContainer:
 	]
 	for ci in cat_names.size():
 		var cid := ci
-		var tb: Button = theme.make_button(cat_names[ci], 12, ci == 0)
+		var tb: Button = theme.make_button(cat_names[ci], 12, ci == 0, "silk")
 		tb.focus_mode = Control.FOCUS_NONE
 		tb.pressed.connect(func() -> void:
 			compendium_category = cid
