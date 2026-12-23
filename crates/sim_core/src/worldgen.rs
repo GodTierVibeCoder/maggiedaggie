@@ -334,6 +334,29 @@ impl OverworldTerrain {
         }
     }
 
+    pub fn local_biome_for_world(self, world_id: &str) -> &'static str {
+        match world_id {
+            "jade_cloud_heaven" => match self {
+                Self::HighPeaks | Self::SnowPeaks | Self::Hills => "star_ruin_abyss",
+                _ => "jade_cloud_terrace",
+            },
+            "star_iron_battlefield" => match self {
+                Self::DeepWater | Self::HighPeaks => "star_ruin_abyss",
+                _ => "star_iron_warfront",
+            },
+            "eternal_night_nether_heaven" => match self {
+                Self::HighPeaks | Self::SnowPeaks => "star_ruin_abyss",
+                _ => "nether_moon_dominion",
+            },
+            "empyrean_court_capital" => match self {
+                Self::HighPeaks | Self::SnowPeaks | Self::DeepWater => "star_ruin_abyss",
+                _ => "empyrean_palace",
+            },
+            "mortal_jianghu" => self.local_biome(false),
+            _ => self.local_biome(true),
+        }
+    }
+
     /// Extra Overworld travel ticks when stepping onto this terrain on foot (`55..=180`).
     pub fn move_ticks(self) -> u64 {
         match self {

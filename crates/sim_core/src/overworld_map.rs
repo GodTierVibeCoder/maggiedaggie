@@ -379,6 +379,41 @@ pub fn seed_procedural_site_bonuses(sim: &mut Simulation, site_idx: usize) {
                 }
             }
         }
+        "imm_ascension_pool" => {
+            crate::surfaces::place_surface(sim.world_mut(), spot, SurfaceKind::SpiritSpring, None);
+            let _ = sim.spawn_item("high_spirit_stone", spot);
+            let _ = sim.spawn_creature("imm_fresh_ascendant", center.step(Direction::E), true);
+            let _ = sim.spawn_creature("imm_cloud_crane", center.step(Direction::N), true);
+        }
+        "imm_jade_mine" => {
+            crate::surfaces::place_surface(sim.world_mut(), spot, SurfaceKind::SpiritVein, None);
+            let _ = sim.spawn_item("immortal_spirit_jade", spot);
+            let _ = sim.spawn_item("heavenfall_star_iron", center.step(Direction::W));
+            let _ = sim.spawn_creature("imm_star_golem", center.step(Direction::E), true);
+        }
+        "imm_medicine_garden" => {
+            crate::surfaces::place_surface(sim.world_mut(), spot, SurfaceKind::SpiritSpring, None);
+            let _ = sim.spawn_item("golden_mutant_spirit_herb", spot);
+            let _ = sim.spawn_item("frost_lotus", center.step(Direction::S));
+            let _ = sim.spawn_creature("imm_crane_alchemist", center.step(Direction::E), true);
+        }
+        "imm_fallen_grotto" => {
+            let _ = sim.spawn_item("heaven_opening_pill", spot);
+            let _ = sim.spawn_item("immortal_spirit_jade", center.step(Direction::N));
+            let _ = sim.spawn_creature("imm_void_stalker", center.step(Direction::E), true);
+            let _ = sim.spawn_creature("imm_loose_hermit", center.step(Direction::W), true);
+        }
+        "imm_planar_bazaar" => {
+            let _ = sim.spawn_item("immortal_spirit_jade", spot);
+            let _ = sim.spawn_creature("imm_celestial_auctioneer", center.step(Direction::E), true);
+            let _ = sim.spawn_creature("imm_fox_courtesan", center.step(Direction::W), true);
+        }
+        "imm_astral_rift" => {
+            crate::surfaces::place_surface(sim.world_mut(), spot, SurfaceKind::Fire, None);
+            let _ = sim.spawn_item("earth_fire_essence", spot);
+            let _ = sim.spawn_creature("imm_astral_sentinel", center.step(Direction::E), true);
+            let _ = sim.spawn_creature("imm_eclipse_wraith", center.step(Direction::N), true);
+        }
         _ => {}
     }
 }
@@ -954,7 +989,7 @@ pub fn drop_into_skirmish_with_reason(
     }
     let player = sim.player().ok_or("No active protagonist.")?;
     let (ox, oy) = sim.world_state().player_overworld_pos();
-    let is_imm = sim.immortal_state().current_world != "mortal_jianghu";
+    let cur_world = sim.immortal_state().current_world.clone();
     let (terrain, faction) = {
         let mut ws = sim.world_mut().resource_mut::<WorldState>();
         ws.in_overworld_map = false;
@@ -964,7 +999,7 @@ pub fn drop_into_skirmish_with_reason(
     };
     despawn_roving_markers(sim.world_mut());
 
-    let biome_id = terrain.local_biome(is_imm);
+    let biome_id = terrain.local_biome_for_world(&cur_world);
     let reg = sim.content().clone();
     let mut biome = reg.biomes.get(biome_id).cloned().ok_or("Biome missing.")?;
     biome.floors = 1;
@@ -1420,7 +1455,7 @@ pub(crate) fn spawn_wilderness_chunk(sim: &mut Simulation, cur_world: &str, ox: 
     let reg = sim.content().clone();
     let terrain = sim.world_state().grid.get(ox, oy);
     let prov = sim.world_state().grid.province_at(ox, oy);
-    let pref = terrain.local_biome(cur_world != "mortal_jianghu");
+    let pref = terrain.local_biome_for_world(cur_world);
     let mut surface_biome = reg.biomes.get(pref).or_else(|| reg.biomes.values().next()).cloned().ok_or("No biome.")?;
     let cavern_id = if cur_world != "mortal_jianghu" {
         pref

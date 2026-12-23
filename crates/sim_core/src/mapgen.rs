@@ -1620,7 +1620,14 @@ impl SectArchetype {
 }
 
 pub fn sect_archetype_for(biome_id: &str, province: ClimateProvince, seed: u64) -> SectArchetype {
-    if matches!(biome_id, "jade_cloud_terrace" | "empyrean_palace" | "star_ruin_abyss") {
+    if matches!(
+        biome_id,
+        "jade_cloud_terrace"
+            | "empyrean_palace"
+            | "star_ruin_abyss"
+            | "star_iron_warfront"
+            | "nether_moon_dominion"
+    ) {
         SectArchetype::ImmortalCelestialIsle
     } else if biome_id == "black_wind_stronghold" || province == ClimateProvince::SunderedHeavenfallBadlands {
         SectArchetype::BanditCragFortress

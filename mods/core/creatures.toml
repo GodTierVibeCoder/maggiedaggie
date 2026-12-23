@@ -1520,3 +1520,422 @@ method = "empyrean_monarch_canon"
 techniques = ["sword_qi", "thunder_palm"]
 inventory = [{ item = "primordial_dragon_pearl" }, { item = "yaochi_peach_9k" }, { item = "nine_turn_celestial_elixir" }]
 insight = 300
+
+# --- Phase 14: Upper Realms Immortal NPCs (10) & Beasts/Threats (10) ---
+
+[[creature]]
+id = "imm_phoenix_guard"
+name = "Vermilion Phoenix Sentinel"
+sprite = "imm_phoenix_guard"
+description = "Crimson-armored guardian of the Zhuque caldera wielding a flame-rune halberd."
+glyph = "P"
+palette_index = 26
+max_hp = 290
+speed = 114
+damage = [22, 34]
+accuracy = 90
+armor = 12
+sight_radius = 12
+faction = "orthodox_court"
+ai = "neutral"
+body = "humanoid"
+realm = "earth_immortal"
+techniques = ["sword_qi", "thunder_palm"]
+inventory = [{ item = "immortal_spirit_jade", chance = 55 }]
+insight = 65
+
+[[creature]]
+id = "imm_taiyi_swordsman"
+name = "Taiyi Cloud-Edge Swordsman"
+sprite = "imm_taiyi_swordsman"
+description = "A serene immortal duelist accompanied by orbiting jade sword-rays."
+glyph = "S"
+palette_index = 30
+max_hp = 320
+speed = 122
+damage = [28, 42]
+accuracy = 94
+armor = 10
+sight_radius = 13
+faction = "orthodox_court"
+ai = "neutral"
+body = "humanoid"
+realm = "heaven_immortal"
+techniques = ["sword_qi", "cloud_step"]
+inventory = [{ item = "immortal_spirit_jade", chance = 60 }, { item = "nine_heavens_immortal_jian", chance = 12 }]
+insight = 85
+
+[[creature]]
+id = "imm_crane_alchemist"
+name = "Jade-Crane Pill Master"
+sprite = "imm_crane_alchemist"
+description = "White-bearded immortal apothecary carrying a gourd of warm celestial nectar."
+glyph = "A"
+palette_index = 20
+max_hp = 260
+speed = 108
+damage = [16, 26]
+accuracy = 88
+armor = 10
+sight_radius = 12
+faction = "orthodox_court"
+ai = "neutral"
+body = "humanoid"
+realm = "heaven_immortal"
+techniques = ["breath_of_renewal", "frost_needle"]
+inventory = [{ item = "heaven_opening_pill", chance = 55 }, { item = "immortal_spirit_jade", chance = 50 }]
+insight = 80
+
+[[creature]]
+id = "imm_star_titan"
+name = "Star-Forger Titan Smith"
+sprite = "imm_star_titan"
+description = "Towering meteor-clad immortal craftsman forging relics beneath crushing star gravity."
+glyph = "T"
+palette_index = 28
+max_hp = 480
+speed = 102
+damage = [32, 48]
+accuracy = 88
+armor = 20
+sight_radius = 11
+faction = "orthodox_court"
+ai = "neutral"
+body = "humanoid"
+realm = "golden_immortal"
+techniques = ["eight_extremities_collapse", "thunder_palm"]
+inventory = [{ item = "heavenfall_star_iron", chance = 65 }, { item = "immortal_spirit_jade", chance = 60 }]
+insight = 120
+
+[[creature]]
+id = "imm_baihu_marshal"
+name = "White-Tiger War Marshal"
+sprite = "imm_baihu_marshal"
+description = "Battle-scarred frontline commander draped in tiger pelt and slaughter-intent."
+glyph = "M"
+palette_index = 31
+max_hp = 440
+speed = 118
+damage = [34, 52]
+accuracy = 92
+armor = 16
+sight_radius = 13
+faction = "void_rebel_host"
+ai = "hostile"
+body = "humanoid"
+realm = "mystic_immortal"
+techniques = ["sword_qi", "thunder_palm"]
+inventory = [{ item = "immortal_spirit_jade", chance = 70 }, { item = "nether_shatter_dao", chance = 12 }]
+insight = 110
+
+[[creature]]
+id = "imm_fox_courtesan"
+name = "Nine-Tail Mirage Envoy"
+sprite = "imm_fox_courtesan"
+description = "Velvet-voiced fox immortal bearing a glowing jade ruyi beneath eternal moonlight."
+glyph = "F"
+palette_index = 27
+max_hp = 310
+speed = 126
+damage = [24, 36]
+accuracy = 94
+armor = 10
+sight_radius = 14
+faction = "censorate_clique"
+ai = "neutral"
+body = "humanoid"
+realm = "mystic_immortal"
+techniques = ["cloud_step", "frost_needle"]
+inventory = [{ item = "immortal_spirit_jade", chance = 65 }, { item = "soul_cleansing_incense", chance = 45 }]
+insight = 95
+
+[[creature]]
+id = "imm_nether_ghost_lord"
+name = "Nether-Moon Ghost Lord"
+sprite = "imm_nether_ghost_lord"
+description = "Crowned sovereign of eclipsed skies, drifting on cold yin mist with a lantern staff."
+glyph = "G"
+palette_index = 30
+max_hp = 520
+speed = 122
+damage = [36, 54]
+accuracy = 94
+armor = 18
+sight_radius = 14
+faction = "undead"
+ai = "hostile"
+body = "humanoid"
+tags = ["guardian"]
+realm = "taiyi_golden_immortal"
+techniques = ["frost_needle", "thunder_palm"]
+inventory = [{ item = "immortal_spirit_jade" }, { item = "nether_soul_shroud", chance = 15 }]
+insight = 150
+
+[[creature]]
+id = "imm_celestial_auctioneer"
+name = "Celestial Pavilion Auctioneer"
+sprite = "imm_celestial_auctioneer"
+description = "Gilded broker presiding over cross-planar jade ledgers and treasure halls."
+glyph = "C"
+palette_index = 29
+max_hp = 240
+speed = 110
+damage = [14, 22]
+accuracy = 88
+armor = 10
+sight_radius = 12
+faction = "orthodox_court"
+ai = "neutral"
+body = "humanoid"
+realm = "true_immortal"
+techniques = ["breath_of_renewal"]
+inventory = [{ item = "immortal_spirit_jade", chance = 80 }, { item = "high_spirit_stone", chance = 65 }]
+insight = 60
+
+[[creature]]
+id = "imm_loose_hermit"
+name = "Cloud-Drifting Loose Immortal"
+sprite = "imm_loose_hermit"
+description = "A patched-robe hermit carrying a fly-whisk who shuns Heavenly Court decrees."
+glyph = "H"
+palette_index = 19
+max_hp = 350
+speed = 118
+damage = [26, 38]
+accuracy = 92
+armor = 12
+sight_radius = 13
+faction = "jianghu"
+ai = "neutral"
+body = "humanoid"
+realm = "golden_immortal"
+techniques = ["sword_qi", "cloud_step"]
+inventory = [{ item = "immortal_spirit_jade", chance = 55 }, { item = "blood_ginseng", chance = 45 }]
+insight = 115
+
+[[creature]]
+id = "imm_fresh_ascendant"
+name = "Newly Ascended Cultivator"
+sprite = "imm_fresh_ascendant"
+description = "A breathless newcomer fresh from the Ascension Pool still adjusting to heavy immortal qi."
+glyph = "N"
+palette_index = 31
+max_hp = 190
+speed = 106
+damage = [14, 22]
+accuracy = 84
+armor = 8
+sight_radius = 11
+faction = "jianghu"
+ai = "neutral"
+body = "humanoid"
+realm = "true_immortal"
+techniques = ["sword_qi", "iron_palm"]
+inventory = [{ item = "high_spirit_stone", chance = 75 }, { item = "immortal_spirit_jade", chance = 30 }]
+insight = 40
+
+[[creature]]
+id = "imm_cloud_crane"
+name = "Auspicious Cloud Crane"
+sprite = "imm_cloud_crane"
+description = "Snow-winged immortal crane gliding across jade cloud terraces and spirit pines."
+glyph = "c"
+palette_index = 31
+max_hp = 180
+speed = 128
+damage = [15, 23]
+accuracy = 88
+armor = 6
+sight_radius = 13
+faction = "beasts"
+ai = "neutral"
+body = "spirit_beast_body"
+realm = "true_immortal"
+inventory = [{ item = "frost_lotus", chance = 35 }]
+insight = 35
+
+[[creature]]
+id = "imm_star_golem"
+name = "Astral Meteor Golem"
+sprite = "imm_star_golem"
+description = "Ancient bastion automaton animated by a glowing star-iron heart."
+glyph = "O"
+palette_index = 29
+max_hp = 380
+speed = 92
+damage = [26, 40]
+accuracy = 86
+armor = 22
+sight_radius = 10
+faction = "void_rebel_host"
+ai = "hostile"
+body = "automaton_body"
+realm = "earth_immortal"
+inventory = [{ item = "heavenfall_star_iron", chance = 65 }, { item = "immortal_spirit_jade", chance = 35 }]
+insight = 70
+
+[[creature]]
+id = "imm_void_stalker"
+name = "Star-Rift Void Stalker"
+sprite = "imm_void_stalker"
+description = "Scythe-clawed predator hunting fractured astral highways from between planes."
+glyph = "v"
+palette_index = 30
+max_hp = 300
+speed = 134
+damage = [28, 44]
+accuracy = 94
+armor = 10
+sight_radius = 14
+faction = "void_rebel_host"
+ai = "hostile"
+body = "spirit_beast_body"
+realm = "heaven_immortal"
+techniques = ["cloud_step"]
+inventory = [{ item = "immortal_spirit_jade", chance = 45 }, { item = "earth_fire_essence", chance = 35 }]
+insight = 82
+
+[[creature]]
+id = "imm_yin_fox_demon"
+name = "Lunar Yin Fox Fiend"
+sprite = "imm_yin_fox_demon"
+description = "Multi-tailed moon-spirit beast weaving chilly illusions through obsidian ruins."
+glyph = "x"
+palette_index = 26
+max_hp = 270
+speed = 130
+damage = [22, 34]
+accuracy = 92
+armor = 9
+sight_radius = 13
+faction = "beasts"
+ai = "hostile"
+body = "quadruped"
+realm = "heaven_immortal"
+techniques = ["frost_needle"]
+inventory = [{ item = "soul_cleansing_incense", chance = 35 }, { item = "immortal_spirit_jade", chance = 40 }]
+insight = 75
+
+[[creature]]
+id = "imm_thunder_lion"
+name = "Sky-Thunder Spirit Lion"
+sprite = "imm_thunder_lion"
+description = "Azure-gold guardian beast whose roar crackles with miniature tribulation arcs."
+glyph = "L"
+palette_index = 29
+max_hp = 420
+speed = 120
+damage = [32, 48]
+accuracy = 91
+armor = 16
+sight_radius = 12
+faction = "beasts"
+ai = "hostile"
+body = "quadruped"
+realm = "mystic_immortal"
+techniques = ["thunder_palm"]
+inventory = [{ item = "immortal_spirit_jade", chance = 55 }, { item = "thunder_marrow_ring", chance = 10 }]
+insight = 105
+
+[[creature]]
+id = "imm_bone_dragon"
+name = "Nether Bone Wyrm"
+sprite = "imm_bone_dragon"
+description = "Coiled pale-jade skeletal dragon haunting eclipsed nether trenches."
+glyph = "d"
+palette_index = 31
+max_hp = 540
+speed = 118
+damage = [38, 58]
+accuracy = 94
+armor = 20
+sight_radius = 14
+faction = "undead"
+ai = "hostile"
+body = "spirit_beast_body"
+realm = "golden_immortal"
+techniques = ["frost_needle"]
+inventory = [{ item = "immortal_spirit_jade", chance = 75 }, { item = "nether_bone_ring", chance = 12 }]
+insight = 135
+
+[[creature]]
+id = "imm_crimson_phoenix_chick"
+name = "Crimson Phoenix Fledgling"
+sprite = "imm_crimson_phoenix_chick"
+description = "A fiery fledgling hatched from caldera embers, spitting golden flame tufts."
+glyph = "p"
+palette_index = 27
+max_hp = 230
+speed = 126
+damage = [20, 32]
+accuracy = 90
+armor = 8
+sight_radius = 12
+faction = "beasts"
+ai = "hostile"
+body = "spirit_beast_body"
+realm = "earth_immortal"
+inventory = [{ item = "phoenix_nirvana_ash_core", chance = 20 }, { item = "immortal_spirit_jade", chance = 35 }]
+insight = 58
+
+[[creature]]
+id = "imm_jade_qilin_calf"
+name = "Auspicious Jade-Qilin Calf"
+sprite = "imm_jade_qilin_calf"
+description = "Rare cloud-hooved juvenile qilin wandering emerald peaks in search of spirit dew."
+glyph = "q"
+palette_index = 22
+max_hp = 280
+speed = 124
+damage = [20, 30]
+accuracy = 90
+armor = 12
+sight_radius = 13
+faction = "beasts"
+ai = "neutral"
+body = "quadruped"
+realm = "earth_immortal"
+inventory = [{ item = "golden_mutant_spirit_herb", chance = 30 }, { item = "immortal_spirit_jade", chance = 40 }]
+insight = 62
+
+[[creature]]
+id = "imm_eclipse_wraith"
+name = "Black-Sun Eclipse Wraith"
+sprite = "imm_eclipse_wraith"
+description = "A weeping masked apparition crowned by a ring of cold crimson eclipse fire."
+glyph = "w"
+palette_index = 26
+max_hp = 360
+speed = 122
+damage = [30, 46]
+accuracy = 93
+armor = 12
+sight_radius = 14
+faction = "undead"
+ai = "hostile"
+body = "humanoid"
+realm = "mystic_immortal"
+techniques = ["frost_needle"]
+inventory = [{ item = "immortal_spirit_jade", chance = 50 }, { item = "nether_bone_ring", chance = 8 }]
+insight = 98
+
+[[creature]]
+id = "imm_astral_sentinel"
+name = "Empyrean Astral Sentinel"
+sprite = "imm_astral_sentinel"
+description = "Diamond-cut floating guardian construct orbiting the zenith star-roads."
+glyph = "S"
+palette_index = 30
+max_hp = 600
+speed = 124
+damage = [40, 60]
+accuracy = 95
+armor = 24
+sight_radius = 15
+faction = "orthodox_court"
+ai = "hostile"
+body = "automaton_body"
+realm = "daluo_golden_immortal"
+techniques = ["sword_qi", "thunder_palm"]
+inventory = [{ item = "immortal_spirit_jade" }, { item = "empyrean_canon_manual", chance = 20 }]
+insight = 180

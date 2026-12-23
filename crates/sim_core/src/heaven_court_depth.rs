@@ -138,7 +138,7 @@ pub const IMMORTAL_CLANS: &[ImmortalClanTemplate] = &[
         plane_id: "star_iron_battlefield",
         goal: FactionGoal::Dominate,
         hq_name: "Star-Anvil Titan Bastion",
-        hq_biome: "star_ruin_abyss",
+        hq_biome: "star_iron_warfront",
         satellite_name: Some("Meteor-Ore Foundry"),
         base_power: 152,
         base_wealth: 132,
@@ -157,7 +157,7 @@ pub const IMMORTAL_CLANS: &[ImmortalClanTemplate] = &[
         plane_id: "star_iron_battlefield",
         goal: FactionGoal::Plunder,
         hq_name: "Baihu Fang Citadel",
-        hq_biome: "star_ruin_abyss",
+        hq_biome: "star_iron_warfront",
         satellite_name: Some("Iron-Gale Outpost"),
         base_power: 148,
         base_wealth: 118,
@@ -176,7 +176,7 @@ pub const IMMORTAL_CLANS: &[ImmortalClanTemplate] = &[
         plane_id: "star_iron_battlefield",
         goal: FactionGoal::RighteousOrder,
         hq_name: "Seventh-Star Sword Wall",
-        hq_biome: "star_ruin_abyss",
+        hq_biome: "star_iron_warfront",
         satellite_name: Some("Astral-Vigil Watch"),
         base_power: 134,
         base_wealth: 110,
@@ -195,7 +195,7 @@ pub const IMMORTAL_CLANS: &[ImmortalClanTemplate] = &[
         plane_id: "star_iron_battlefield",
         goal: FactionGoal::Plunder,
         hq_name: "Rift-Feather Roost",
-        hq_biome: "star_ruin_abyss",
+        hq_biome: "star_iron_warfront",
         satellite_name: Some("Tempest-Salvage Dock"),
         base_power: 130,
         base_wealth: 142,
@@ -215,7 +215,7 @@ pub const IMMORTAL_CLANS: &[ImmortalClanTemplate] = &[
         plane_id: "eternal_night_nether_heaven",
         goal: FactionGoal::WealthAndTrade,
         hq_name: "Moon-Veil Fox Palace",
-        hq_biome: "star_ruin_abyss",
+        hq_biome: "nether_moon_dominion",
         satellite_name: Some("Phantom-Lantern Bazaar"),
         base_power: 132,
         base_wealth: 168,
@@ -234,7 +234,7 @@ pub const IMMORTAL_CLANS: &[ImmortalClanTemplate] = &[
         plane_id: "eternal_night_nether_heaven",
         goal: FactionGoal::Dominate,
         hq_name: "North-Sea Kunpeng Trench",
-        hq_biome: "star_ruin_abyss",
+        hq_biome: "nether_moon_dominion",
         satellite_name: Some("Myriad-Venom Quay"),
         base_power: 150,
         base_wealth: 140,
@@ -253,7 +253,7 @@ pub const IMMORTAL_CLANS: &[ImmortalClanTemplate] = &[
         plane_id: "eternal_night_nether_heaven",
         goal: FactionGoal::Dominate,
         hq_name: "Black-Sun Demon Capital",
-        hq_biome: "star_ruin_abyss",
+        hq_biome: "nether_moon_dominion",
         satellite_name: Some("Bone-Scroll Archive"),
         base_power: 154,
         base_wealth: 136,
@@ -272,7 +272,7 @@ pub const IMMORTAL_CLANS: &[ImmortalClanTemplate] = &[
         plane_id: "eternal_night_nether_heaven",
         goal: FactionGoal::SecludedDao,
         hq_name: "Xuanwu Stillwater Citadel",
-        hq_biome: "jade_cloud_terrace",
+        hq_biome: "nether_moon_dominion",
         satellite_name: Some("Cold-Spring Crypt"),
         base_power: 128,
         base_wealth: 124,
@@ -884,47 +884,172 @@ pub fn build_full_immortal_continent(
         gate_rung_cleared: 0,
         footprint: Vec::new(),
     });
+    next_site_id += 1;
+
+    // 3b. Phase 14: 12 Minor Immortal Houses + 26 procedural Immortal landmarks -> 48 total sites.
+    let minor_house_prefixes = [
+        "Cloud-Mist", "Star-Chime", "Moon-Dew", "Golden-Reed", "Iron-Plume", "Frost-Bell",
+        "Azure-Vane", "Cinnabar", "Silver-Lantern", "Jade-Oar", "Thunder-Pine", "Violet-Crest",
+    ];
+    let minor_house_suffixes = ["Pavilion", "Manor", "Terrace", "Hermitage", "Hall", "Court"];
+    let mut occupied: BTreeSet<(i32, i32)> = sites.iter().map(|s| (s.x, s.y)).collect();
+    let pick_open_coord = |rng: &mut SimRng, occupied: &mut BTreeSet<(i32, i32)>, w: i32, h: i32| -> (i32, i32) {
+        for _ in 0..80 {
+            let tx = rng.range_inclusive(5, (w - 6).max(5));
+            let ty = rng.range_inclusive(5, (h - 6).max(5));
+            if occupied.iter().all(|&(ox, oy)| (ox - tx).abs() + (oy - ty).abs() >= 6) {
+                occupied.insert((tx, ty));
+                return (tx, ty);
+            }
+        }
+        let fallback_x = rng.range_inclusive(4, (w - 5).max(4));
+        let fallback_y = rng.range_inclusive(4, (h - 5).max(4));
+        occupied.insert((fallback_x, fallback_y));
+        (fallback_x, fallback_y)
+    };
+    let fac_cycle: Vec<String> = plane_clans.iter().map(|t| t.id.to_string()).collect();
+    for i in 0..12 {
+        let (mx, my) = pick_open_coord(&mut rng, &mut occupied, w, h);
+        grid.set(mx, my, OverworldTerrain::Road);
+        let hname = format!(
+            "{} {}",
+            minor_house_prefixes[i % minor_house_prefixes.len()],
+            minor_house_suffixes[(i + (plane_seed as usize)) % minor_house_suffixes.len()]
+        );
+        let fac = fac_cycle
+            .get(i % fac_cycle.len().max(1))
+            .cloned()
+            .unwrap_or_else(|| "orthodox_court".to_string());
+        sites.push(OverworldSite {
+            id: next_site_id,
+            name: hname,
+            kind: if i % 3 == 0 { SiteKind::MarketTown } else { SiteKind::Village },
+            faction: fac,
+            biome_id: primary_biome.clone(),
+            realm_biome: None,
+            x: mx,
+            y: my,
+            danger: 4 + ((i as u8) % 4),
+            prosperity: 75 + ((i as i32) * 3),
+            cleared: false,
+            active_event: None,
+            snapshot: None,
+            discovered: i < 4,
+            procedural_tag: Some("immortal_minor_house".to_string()),
+            gate_rung_cleared: 0,
+            footprint: Vec::new(),
+        });
+        next_site_id += 1;
+    }
+
+    let landmark_specs: &[(&str, &str, SiteKind, u8)] = &[
+        ("imm_ascension_pool", "Ascension Spirit Pool", SiteKind::Wilds, 5),
+        ("imm_ascension_pool", "Cloud-Step Baptism Pool", SiteKind::Wilds, 5),
+        ("imm_ascension_pool", "Golden-Gate Receiving Pool", SiteKind::Wilds, 6),
+        ("imm_ascension_pool", "Jade-Wash Arrival Spring", SiteKind::Wilds, 5),
+        ("imm_jade_mine", "Celestial Jade Seam", SiteKind::SecretRealm, 6),
+        ("imm_jade_mine", "Astral-Vein Quarry", SiteKind::SecretRealm, 7),
+        ("imm_jade_mine", "Star-Iron Excavation", SiteKind::SecretRealm, 7),
+        ("imm_jade_mine", "White-Jade Hollow", SiteKind::SecretRealm, 6),
+        ("imm_jade_mine", "Thunder-Ore Shaft", SiteKind::SecretRealm, 8),
+        ("imm_medicine_garden", "Cloud-Dew Herb Garden", SiteKind::Wilds, 5),
+        ("imm_medicine_garden", "Nine-Leaf Spirit Terrace", SiteKind::Wilds, 6),
+        ("imm_medicine_garden", "Crane-Song Apothecary Vale", SiteKind::Wilds, 5),
+        ("imm_medicine_garden", "Frost-Lotus Pool Garden", SiteKind::Wilds, 6),
+        ("imm_medicine_garden", "Immortal Ginseng Slope", SiteKind::Wilds, 7),
+        ("imm_fallen_grotto", "Shattered Daoist Grotto", SiteKind::SecretRealm, 7),
+        ("imm_fallen_grotto", "Forgotten Monarch Cave", SiteKind::SecretRealm, 8),
+        ("imm_fallen_grotto", "Cracked Sword Hermitage", SiteKind::SecretRealm, 7),
+        ("imm_fallen_grotto", "Star-Buried Study", SiteKind::SecretRealm, 8),
+        ("imm_fallen_grotto", "Dusty Pill Chamber", SiteKind::SecretRealm, 6),
+        ("imm_planar_bazaar", "Drifting Planar Bazaar", SiteKind::MarketTown, 4),
+        ("imm_planar_bazaar", "Cross-Heaven Auction Post", SiteKind::MarketTown, 5),
+        ("imm_planar_bazaar", "Lantern-Cloud Exchange", SiteKind::MarketTown, 4),
+        ("imm_planar_bazaar", "Loose-Immortal Trading Pier", SiteKind::MarketTown, 5),
+        ("imm_astral_rift", "Bleeding Astral Rift", SiteKind::SecretRealm, 9),
+        ("imm_astral_rift", "Void-Storm Tear", SiteKind::SecretRealm, 9),
+        ("imm_astral_rift", "Fractured Sky Seam", SiteKind::SecretRealm, 10),
+    ];
+    for (i, &(tag, name, kind, danger)) in landmark_specs.iter().enumerate() {
+        let (lx, ly) = pick_open_coord(&mut rng, &mut occupied, w, h);
+        let lm_biome = if matches!(tag, "imm_fallen_grotto" | "imm_astral_rift") {
+            "star_ruin_abyss".to_string()
+        } else {
+            primary_biome.clone()
+        };
+        let lm_fac = if matches!(tag, "imm_fallen_grotto" | "imm_astral_rift") {
+            "void_rebel_host".to_string()
+        } else {
+            fac_cycle
+                .get(i % fac_cycle.len().max(1))
+                .cloned()
+                .unwrap_or_else(|| "orthodox_court".to_string())
+        };
+        sites.push(OverworldSite {
+            id: next_site_id,
+            name: name.to_string(),
+            kind,
+            faction: lm_fac,
+            biome_id: lm_biome,
+            realm_biome: None,
+            x: lx,
+            y: ly,
+            danger,
+            prosperity: 60 + ((i as i32) % 4) * 15,
+            cleared: false,
+            active_event: None,
+            snapshot: None,
+            discovered: tag == "imm_ascension_pool" || tag == "imm_planar_bazaar",
+            procedural_tag: Some(tag.to_string()),
+            gate_rung_cleared: 0,
+            footprint: Vec::new(),
+        });
+        next_site_id += 1;
+    }
 
     // 4. Refresh multi-tile footprints and carve connected spirit-highways.
     refresh_site_footprints(&mut grid, &mut sites, Some(&factions), size, Some(reg));
     let mut sc = RoadPathScratch::new(w, h);
-    for site in sites.iter().skip(1) {
+    for site in sites.iter().skip(1).take(14) {
         carve_overworld_road(&mut grid, (cx, cy), (site.x, site.y), &mut sc);
     }
-    if sites.len() >= 5 {
-        for pair in sites.windows(2).skip(1).step_by(2) {
+    if sites.len() >= 10 {
+        for pair in sites.windows(2).skip(1).step_by(3).take(10) {
             carve_overworld_road(&mut grid, (pair[0].x, pair[0].y), (pair[1].x, pair[1].y), &mut sc);
         }
     }
 
-    // 5. Populate 24+ Immortal NPCs across the citadel and Mystical Clans.
+    // 5. Populate 48 Immortal NPCs across the citadel, Mystical Clans, minor houses, and landmarks.
     let mut npcs = Vec::new();
     let pool = reg.name_pools.get("jianghu_person");
     let fac_ids: Vec<String> = factions.keys().cloned().collect();
-    for i in 0..24 {
+    for i in 0..48 {
         let nid = 2_100_000u64 + i as u64;
         let fac = fac_ids
             .get(i % fac_ids.len().max(1))
             .cloned()
             .unwrap_or_else(|| "orthodox_court".to_string());
         let site_id = sites
-            .iter()
-            .find(|s| s.faction == fac)
+            .get(i % sites.len().max(1))
             .map_or(0, |s| s.id);
         let name = pool.map_or_else(|| format!("Immortal Elder #{}", i + 1), |p| crate::names::generate(p, &mut rng));
         let title = if i < 4 {
             "Clan Patriarch"
-        } else if i < 12 {
+        } else if i < 16 {
             "Immortal Elder"
-        } else {
+        } else if i < 32 {
             "Court Disciple"
+        } else if i < 40 {
+            "Planar Merchant"
+        } else {
+            "Loose Immortal"
         };
         npcs.push(BackgroundNpc {
             id: nid,
             name,
             faction: fac,
             site_id,
-            realm_idx: 11 + (i % 5),
+            realm_idx: 11 + (i % 7),
             age: 600 + (i as u32) * 180,
             lifespan: 80000,
             spouse: None,
