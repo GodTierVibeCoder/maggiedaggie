@@ -33,6 +33,25 @@ pub enum OathKind {
 }
 
 impl OathKind {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::NonAggression => "non_aggression",
+            Self::SpareOnSurrender => "spare_on_surrender",
+            Self::BloodTradePact => "blood_trade_pact",
+            Self::FidelityVow => "fidelity_vow",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "non_aggression" => Some(Self::NonAggression),
+            "spare_on_surrender" => Some(Self::SpareOnSurrender),
+            "blood_trade_pact" => Some(Self::BloodTradePact),
+            "fidelity_vow" => Some(Self::FidelityVow),
+            _ => None,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::NonAggression => "Non-Aggression Oath",
@@ -52,6 +71,45 @@ impl OathKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OathClause {
+    #[default]
+    Standard,
+    WhileWearingFootwear,
+    WhileUnmasked,
+    UnderOpenSky,
+}
+
+impl OathClause {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::WhileWearingFootwear => "footwear",
+            Self::WhileUnmasked => "unmasked",
+            Self::UnderOpenSky => "open_sky",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "footwear" | "while_wearing_footwear" => Self::WhileWearingFootwear,
+            "unmasked" | "while_unmasked" => Self::WhileUnmasked,
+            "open_sky" | "under_open_sky" => Self::UnderOpenSky,
+            _ => Self::Standard,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Standard => "Standard (All Conditions)",
+            Self::WhileWearingFootwear => "While Wearing Footwear",
+            Self::WhileUnmasked => "While Unmasked",
+            Self::UnderOpenSky => "Under Open Sky (Surface)",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeartDemonOath {
     pub id: u64,
@@ -63,6 +121,8 @@ pub struct HeartDemonOath {
     pub expires_day: Option<u32>,
     #[serde(default)]
     pub broken: bool,
+    #[serde(default)]
+    pub clause: OathClause,
 }
 
 impl HeartDemonOath {
@@ -76,6 +136,8 @@ impl HeartDemonOath {
 pub struct OathLedger {
     pub next_id: u64,
     pub oaths: Vec<HeartDemonOath>,
+    #[serde(default)]
+    pub loophole_last_day: BTreeMap<u64, u32>,
 }
 
 impl OathLedger {
@@ -123,6 +185,18 @@ impl OathLedger {
     }
 
     fn insert(&mut self, swearer: u64, counterparty: u64, kind: OathKind, sworn_day: u32, duration_days: Option<u32>) {
+        self.insert_with_clause(swearer, counterparty, kind, sworn_day, duration_days, OathClause::Standard);
+    }
+
+    fn insert_with_clause(
+        &mut self,
+        swearer: u64,
+        counterparty: u64,
+        kind: OathKind,
+        sworn_day: u32,
+        duration_days: Option<u32>,
+        clause: OathClause,
+    ) {
         self.next_id += 1;
         self.oaths.push(HeartDemonOath {
             id: self.next_id,
@@ -132,6 +206,7 @@ impl OathLedger {
             sworn_day,
             expires_day: duration_days.map(|d| sworn_day.saturating_add(d)),
             broken: false,
+            clause,
         });
     }
 }
@@ -169,6 +244,206 @@ fn combat_score(world: &World, e: Entity) -> i32 {
         .and_then(|c| reg.realms.get(&c.realm))
         .map_or(0, |r| r.order as i32);
     hp + armor * 4 + dmg * 3 + order * 12
+}
+
+pub fn tick_oath_loopholes(world: &mut World) {
+    let tick = world.get_resource::<GameTime>().map_or(0, |t| t.ticks);
+    let half_day = (crate::systems::TICKS_PER_DAY / 2).max(1);
+    if tick == 0 || !tick.is_multiple_of(half_day) {
+        return;
+    }
+    let today = cur_day(world);
+    let Some((player, psid, ppos)) = world.iter_entities().find_map(|er| {
+        if !er.contains::<DirectPlayerControl>() || er.contains::<Dead>() {
+            return None;
+        }
+        Some((er.id(), er.get::<StableId>()?.0, er.get::<GridPos>().copied()?))
+    }) else {
+        return;
+    };
+    let candidates: Vec<u64> = world
+        .get_resource::<OathLedger>()
+        .map(|l| {
+            l.oaths
+                .iter()
+                .filter(|o| {
+                    o.is_active(today)
+                        && matches!(o.kind, OathKind::NonAggression | OathKind::SpareOnSurrender)
+                        && (o.swearer == psid || o.counterparty == psid)
+                })
+                .map(|o| if o.swearer == psid { o.counterparty } else { o.swearer })
+                .filter(|npc_sid| l.loophole_last_day.get(npc_sid) != Some(&today))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect()
+        })
+        .unwrap_or_default();
+    for npc_sid in candidates {
+        let Some(npc_e) = world
+            .get_resource::<crate::social::StableIndex>()
+            .and_then(|idx| idx.get(StableId(npc_sid)))
+        else {
+            continue;
+        };
+        if world.get_entity(npc_e).is_err() || world.get::<Dead>(npc_e).is_some() {
+            continue;
+        }
+        if world.get::<GridPos>(npc_e).is_none_or(|gp| gp.chebyshev(ppos) > 8) {
+            continue;
+        }
+        let savvy = crate::interact::traits_of(world, npc_e)
+            .iter()
+            .any(|t| t.oath_loophole_savvy);
+        if !savvy {
+            continue;
+        }
+        let roll = splitmix64(today as u64 ^ npc_sid ^ tick) % 100;
+        if roll < 10 {
+            world.resource_mut::<OathLedger>().loophole_last_day.insert(npc_sid, today);
+            let spawn_spot = {
+                let map = world.resource::<crate::grid::TileMap>();
+                [
+                    crate::grid::GridPos::new(ppos.x + 2, ppos.y),
+                    crate::grid::GridPos::new(ppos.x - 2, ppos.y),
+                    crate::grid::GridPos::new(ppos.x, ppos.y + 2),
+                    crate::grid::GridPos::new(ppos.x, ppos.y - 2),
+                ]
+                .into_iter()
+                .find(|p| map.in_bounds(*p) && map.is_walkable(*p))
+            };
+            if let Some(sp) = spawn_spot
+                && world.resource::<ContentRegistry>().creatures.contains_key("jackal_bandit")
+            {
+                let cut_sid = {
+                    let mut n = world.resource_mut::<crate::sim::NextStableId>();
+                    n.0 += 1;
+                    StableId(n.0)
+                };
+                world.spawn((
+                    (
+                        cut_sid,
+                        CreatureKind("jackal_bandit".to_string()),
+                        DisplayName("Hired Loophole Cutthroat".to_string()),
+                        Appearance { glyph: 'b', palette_index: 26, sprite: Some("jackal_bandit".to_string()) },
+                        sp,
+                    ),
+                    (
+                        Energy { current: 0, speed: 100 },
+                        Health { current: 22, max: 22 },
+                        Combat { damage: crate::content::IntRange { min: 3, max: 6 }, accuracy: 70, armor: 1 },
+                        Faction("bandits".to_string()),
+                        Vision { radius: 8 },
+                    ),
+                    (
+                        BlocksMovement,
+                        HostileAi,
+                        Intent::default(),
+                        AutoTravel::default(),
+                        Viewshed::default(),
+                    ),
+                ));
+                let (nname, _) = label(world, npc_e);
+                push_log_seen(
+                    world,
+                    &[player, npc_e],
+                    format!(
+                        "{} grins: \"My oath forbade striking you by my own hand. Meet my hired cutthroat!\"",
+                        capitalize(&nname)
+                    ),
+                );
+            }
+        } else if roll < 20 {
+            world.resource_mut::<OathLedger>().loophole_last_day.insert(npc_sid, today);
+            place_surface(world, ppos, SurfaceKind::AlcoholSpill, Some(4));
+            place_surface(world, ppos.step(crate::grid::Direction::E), SurfaceKind::Fire, Some(5));
+            let (nname, _) = label(world, npc_e);
+            push_log_seen(
+                world,
+                &[player, npc_e],
+                format!(
+                    "{} grins: \"My oath forbade raising a hand against you. It said nothing about spilling wine beside a lantern!\"",
+                    capitalize(&nname)
+                ),
+            );
+        }
+    }
+}
+
+pub fn clause_currently_binds(world: &World, actor: Entity, clause: OathClause) -> bool {
+    match clause {
+        OathClause::Standard => true,
+        OathClause::WhileWearingFootwear => world.get::<Body>(actor).is_some_and(|b| {
+            b.parts
+                .iter()
+                .any(|p| matches!(p.kind.as_str(), "feet" | "foot" | "boots") && p.equipped.is_some())
+                || b.equipped().any(|it| {
+                    world.get::<ItemKind>(it).is_some_and(|k| {
+                        let s = k.0.as_str();
+                        s.contains("boot") || s.contains("sandal") || s.contains("shoe")
+                    })
+                })
+        }),
+        OathClause::WhileUnmasked => {
+            if world.get::<DirectPlayerControl>(actor).is_some() {
+                !crate::crime_justice::player_wears_mask_or_veil(world, actor)
+            } else {
+                true
+            }
+        }
+        OathClause::UnderOpenSky => world.resource::<crate::dungeon::Dungeon>().floor == 0,
+    }
+}
+
+/// Swear a Heart-Demon Oath with an optional Oath-Lawyer fine-print loophole clause.
+pub fn swear_oath_with_clause(
+    world: &mut World,
+    actor: Entity,
+    target: Entity,
+    kind: OathKind,
+    clause: OathClause,
+) -> Result<String, String> {
+    if clause != OathClause::Standard {
+        let wit = world
+            .get::<crate::persona_stats::PersonaStats>(actor)
+            .map_or(50, |p| p.wit);
+        let st = crate::skills::skill_level(world, actor, crate::skills::SkillId::SilverTongue);
+        if wit < 55 && st < 5 {
+            return Err("Need Wit 55+ or Silver Tongue Lv.5+ to weave a legalistic fine-print clause!".to_string());
+        }
+    }
+    swear_oath(world, actor, target, kind)?;
+    if clause == OathClause::Standard {
+        return Ok(format!("Swore standard {}.", kind.label()));
+    }
+    let wit = world
+        .get::<crate::persona_stats::PersonaStats>(actor)
+        .map_or(50, |p| p.wit);
+    let savvy = crate::interact::traits_of(world, target)
+        .iter()
+        .any(|t| t.oath_loophole_savvy);
+    if savvy && wit < 70 {
+        let msg = "They catch your fine-print wording and demand a Standard Heart-Demon Oath instead!".to_string();
+        push_log_seen(world, &[actor, target], msg.clone());
+        return Ok(msg);
+    }
+    if let Some(aid) = world.get::<StableId>(actor).map(|s| s.0)
+        && let Some(tid) = world.get::<StableId>(target).map(|s| s.0)
+        && let Some(o) = world
+            .resource_mut::<OathLedger>()
+            .oaths
+            .iter_mut()
+            .rev()
+            .find(|o| o.swearer == aid && o.counterparty == tid && o.kind == kind && !o.broken)
+    {
+        o.clause = clause;
+    }
+    let msg = format!(
+        "Swore {} with fine-print loophole: [{}].",
+        kind.label(),
+        clause.label()
+    );
+    push_log_seen(world, &[actor, target], msg.clone());
+    Ok(msg)
 }
 
 pub fn swear_oath(world: &mut World, actor: Entity, target: Entity, kind: OathKind) -> Result<(), String> {
@@ -209,13 +484,16 @@ pub fn swear_oath(world: &mut World, actor: Entity, target: Entity, kind: OathKi
                 return Err(format!("{} refuses to trust your truce at opinion {op}.", capitalize(&tname)));
             }
             note_names(world, &[actor, target]);
+            let honorable = crate::interact::traits_of(world, target).iter().any(|t| t.oath_honorable);
+            let dur = if honorable { 45 } else { 30 };
+            let mem_boost = if honorable { 30 } else { 20 };
             {
                 let mut ledger = world.resource_mut::<OathLedger>();
-                ledger.insert(aid, tid, OathKind::NonAggression, day, Some(30));
-                ledger.insert(tid, aid, OathKind::NonAggression, day, Some(30));
+                ledger.insert(aid, tid, OathKind::NonAggression, day, Some(dur));
+                ledger.insert(tid, aid, OathKind::NonAggression, day, Some(dur));
             }
             if has_memory(world, target) {
-                remember(world, target, actor, "bound by Heart-Demon Peace Oath", 20, true);
+                remember(world, target, actor, "bound by Heart-Demon Peace Oath", mem_boost, true);
             }
         }
         OathKind::SpareOnSurrender => {
@@ -315,7 +593,7 @@ pub fn check_direct_harm_oath_violation(world: &mut World, attacker: Entity, vic
         return;
     };
     let day = cur_day(world);
-    let violated: Vec<(u64, OathKind)> = world
+    let matches_list: Vec<(u64, OathKind, OathClause)> = world
         .resource::<OathLedger>()
         .oaths
         .iter()
@@ -325,8 +603,20 @@ pub fn check_direct_harm_oath_violation(world: &mut World, attacker: Entity, vic
                 && o.is_active(day)
                 && matches!(o.kind, OathKind::NonAggression | OathKind::SpareOnSurrender)
         })
-        .map(|o| (o.id, o.kind))
+        .map(|o| (o.id, o.kind, o.clause))
         .collect();
+    let mut violated = Vec::new();
+    for (id, kind, clause) in matches_list {
+        if clause_currently_binds(world, attacker, clause) {
+            violated.push((id, kind));
+        } else {
+            push_log_seen(
+                world,
+                &[attacker, victim],
+                format!("Fine-print loophole ({}) sidesteps your Heart-Demon Oath!", clause.label()),
+            );
+        }
+    }
     if let Some((_, kind)) = violated.first().copied() {
         let ids: Vec<u64> = violated.into_iter().map(|(id, _)| id).collect();
         trigger_oath_backlash(world, attacker, victim, &ids, kind);
@@ -338,7 +628,7 @@ pub fn check_threaten_oath_violation(world: &mut World, actor: Entity, target: E
         return;
     };
     let day = cur_day(world);
-    let violated: Vec<(u64, OathKind)> = world
+    let matches_list: Vec<(u64, OathKind, OathClause)> = world
         .resource::<OathLedger>()
         .oaths
         .iter()
@@ -348,8 +638,20 @@ pub fn check_threaten_oath_violation(world: &mut World, actor: Entity, target: E
                 && o.is_active(day)
                 && matches!(o.kind, OathKind::NonAggression | OathKind::SpareOnSurrender | OathKind::BloodTradePact)
         })
-        .map(|o| (o.id, o.kind))
+        .map(|o| (o.id, o.kind, o.clause))
         .collect();
+    let mut violated = Vec::new();
+    for (id, kind, clause) in matches_list {
+        if clause_currently_binds(world, actor, clause) {
+            violated.push((id, kind));
+        } else {
+            push_log_seen(
+                world,
+                &[actor, target],
+                format!("Fine-print loophole ({}) sidesteps your Heart-Demon Oath!", clause.label()),
+            );
+        }
+    }
     if let Some((_, kind)) = violated.first().copied() {
         let ids: Vec<u64> = violated.into_iter().map(|(id, _)| id).collect();
         trigger_oath_backlash(world, actor, target, &ids, kind);
@@ -361,13 +663,21 @@ pub fn check_romance_oath_violation(world: &mut World, actor: Entity, new_target
         return;
     };
     let day = cur_day(world);
-    let violated: Option<(u64, u64)> = world
+    let violated: Option<(u64, u64, OathClause)> = world
         .resource::<OathLedger>()
         .oaths
         .iter()
         .find(|o| o.swearer == aid && o.kind == OathKind::FidelityVow && o.counterparty != nid && o.is_active(day))
-        .map(|o| (o.id, o.counterparty));
-    if let Some((oath_id, partner_sid)) = violated {
+        .map(|o| (o.id, o.counterparty, o.clause));
+    if let Some((oath_id, partner_sid, clause)) = violated {
+        if !clause_currently_binds(world, actor, clause) {
+            push_log_seen(
+                world,
+                &[actor, new_target],
+                format!("Fine-print loophole ({}) sidesteps your Heart-Demon Oath!", clause.label()),
+            );
+            return;
+        }
         let partner = world
             .resource::<crate::social::StableIndex>()
             .get(StableId(partner_sid))
@@ -460,7 +770,140 @@ pub fn concealment_of(world: &World, person: Entity) -> u8 {
         .get::<StableId>(person)
         .and_then(|s| world.resource::<ObsessionLedger>().0.get(&s.0))
         .map_or(0, |e| e.concealment as u32);
-    trait_sum.max(entry_c).clamp(0, 95) as u8
+    let intox_pen = world
+        .get::<crate::persona_stats::PersonaStats>(person)
+        .map_or(0, |p| (p.intoxication / 3) as u32);
+    trait_sum.max(entry_c).saturating_sub(intox_pen).clamp(0, 95) as u8
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeepsakeShrineChoice {
+    ReclaimKeepsakes,
+    BlackmailAdmirer,
+    SignPortraitRideOrDie,
+}
+
+/// Confront an obsessive admirer's hidden Keepsake Shrine (reclaim items, blackmail, or sign a portrait).
+pub fn resolve_keepsake_shrine(
+    world: &mut World,
+    actor: Entity,
+    stalker_sid: u64,
+    choice: KeepsakeShrineChoice,
+) -> Result<String, String> {
+    let valid = world
+        .resource::<ObsessionLedger>()
+        .0
+        .get(&stalker_sid)
+        .is_some_and(|e| !e.stolen_keepsakes.is_empty() || e.obsession >= 45);
+    if !valid {
+        return Err("No hidden keepsake shrine belongs to that admirer yet.".to_string());
+    }
+    let msg = match choice {
+        KeepsakeShrineChoice::ReclaimKeepsakes => {
+            if let Some(entry) = world.resource_mut::<ObsessionLedger>().0.get_mut(&stalker_sid) {
+                entry.stolen_keepsakes.clear();
+                entry.obsession = entry.obsession.saturating_sub(15);
+            }
+            if let Some(mut w) = world.get_mut::<Wallet>(actor) {
+                w.copper += 25;
+            }
+            "You sweep your missing sandals and teacups off the secret shrine (+25c value reclaimed, -15 Obsession).".to_string()
+        }
+        KeepsakeShrineChoice::BlackmailAdmirer => {
+            if let Some(entry) = world.resource_mut::<ObsessionLedger>().0.get_mut(&stalker_sid) {
+                entry.concealment = 0;
+                entry.mask_slipped = true;
+            }
+            if let Some(mut w) = world.get_mut::<Wallet>(actor) {
+                w.copper += 80;
+            }
+            crate::cultivation::add_heart_demon(world, actor, 0, -6);
+            "You wave the embarrassing keepsake shrine under their nose (+80c hush money, -6 Karma, mask shattered)!".to_string()
+        }
+        KeepsakeShrineChoice::SignPortraitRideOrDie => {
+            if let Some(entry) = world.resource_mut::<ObsessionLedger>().0.get_mut(&stalker_sid) {
+                entry.obsession = 95;
+                entry.resolution = Some(ObsessionResolution::RideOrDie);
+            }
+            crate::persona_stats::adjust_sanity(world, actor, 10, "signed keepsake portrait");
+            if let Some(stalker_e) = world
+                .resource::<crate::social::StableIndex>()
+                .get(StableId(stalker_sid))
+            {
+                handle_jealousy_obsession(world, actor, stalker_e);
+            }
+            "You calmly autograph their creepy shrine portrait. Devotion locks into Ride-or-Die (+10 Sanity, rivals stir)!".to_string()
+        }
+    };
+    crate::systems::push_log(world, msg.clone());
+    Ok(msg)
+}
+
+/// Every 40 ticks, 2+ obsessive stalkers shadowing the player wage silent alley turf wars.
+pub fn tick_stalker_turf_wars(world: &mut World) {
+    let tick = world.get_resource::<GameTime>().map_or(0, |t| t.ticks);
+    if tick == 0 || !tick.is_multiple_of(40) {
+        return;
+    }
+    let Some((player, psid, ppos)) = world.iter_entities().find_map(|er| {
+        if !er.contains::<DirectPlayerControl>() || er.contains::<Dead>() {
+            return None;
+        }
+        Some((er.id(), er.get::<StableId>()?.0, er.get::<GridPos>().copied()?))
+    }) else {
+        return;
+    };
+    let stalkers: Vec<(Entity, u64, String)> = {
+        let ledger = &world.resource::<ObsessionLedger>().0;
+        let idx = world.resource::<crate::social::StableIndex>();
+        ledger
+            .values()
+            .filter(|e| {
+                e.target == psid
+                    && e.obsession >= 55
+                    && !matches!(e.resolution, Some(ObsessionResolution::Tempered | ObsessionResolution::RideOrDie))
+            })
+            .filter_map(|e| {
+                let ent = idx.get(StableId(e.holder))?;
+                if world.get_entity(ent).is_err()
+                    || world.get::<Dead>(ent).is_some()
+                    || world.get::<NeutralAi>(ent).is_none()
+                {
+                    return None;
+                }
+                let gp = world.get::<GridPos>(ent).copied()?;
+                if gp.chebyshev(ppos) < 3 {
+                    return None;
+                }
+                let nm = label(world, ent).0;
+                Some((ent, e.holder, nm))
+            })
+            .collect()
+    };
+    if stalkers.len() < 2 {
+        return;
+    }
+    let (a_e, a_sid, a_name) = stalkers[0].clone();
+    let (b_e, b_sid, b_name) = stalkers[1].clone();
+    if let Some(mut hp) = world.get_mut::<Health>(b_e)
+        && hp.current > 1
+    {
+        hp.current = (hp.current - 4).max(1);
+    }
+    note_names(world, &[a_e, b_e]);
+    world
+        .resource_mut::<SocialGraph>()
+        .bond(StableId(a_sid), StableId(b_sid), Bond::Rival);
+    push_log_seen(
+        world,
+        &[player],
+        format!(
+            "Shadow turf war: {} quietly sabotages {} around the corner (-4 HP) while both pretend not to follow you.",
+            capitalize(&a_name),
+            b_name
+        ),
+    );
 }
 
 pub fn obsession_toward(world: &World, holder: Entity, target: Entity) -> Option<ObsessionEntry> {
@@ -746,6 +1189,8 @@ pub fn rebuke_obsession(world: &mut World, actor: Entity, target: Entity) -> Res
                     spirit_stones: 0,
                     siphon_qi: false,
                     ancient_seal: false,
+                    array_skill: 0,
+                    hostile_array: false,
                 },
             ));
         }
@@ -1373,7 +1818,8 @@ impl crate::sim::Simulation {
             .world()
             .get_resource::<crate::ascension_paths::AscensionPathsState>()
             .is_some_and(|a| a.soul.soul_tier >= 3);
-        if hd < 25 && !has_xinmo {
+        let is_xinmo_species = crate::species::species_of(self.world(), player) == crate::species::PlayableSpecies::HeartDemon;
+        if hd < 25 && !has_xinmo && !is_xinmo_species {
             return Err("Heart-Demon must reach 25+ before intrusive Xinmo whispers speak.".to_string());
         }
         let npc_e = self
@@ -1396,9 +1842,25 @@ impl crate::sim::Simulation {
                 }
                 crate::cultivation::add_heart_demon(self.world_mut(), player, 6, 0);
                 remember(self.world_mut(), npc_e, player, "whispered chilling demonic threats", -18, true);
+                let ppos = self.player_pos().unwrap_or_default();
+                let witnessed = self.world().iter_entities().any(|e| {
+                    e.id() != player
+                        && e.id() != npc_e
+                        && e.contains::<NeutralAi>()
+                        && e.get::<Dead>().is_none()
+                        && e.get::<GridPos>().is_some_and(|gp| gp.chebyshev(ppos) <= 6)
+                });
+                let mut masq_note = String::new();
+                if witnessed
+                    && let Some(mut ap) = self.world_mut().get_resource_mut::<crate::ascension_paths::AscensionPathsState>()
+                    && ap.xinmo.stolen_identity_active
+                {
+                    ap.xinmo.masquerade = (ap.xinmo.masquerade - 12).max(0);
+                    masq_note = format!(" (-12% Masquerade -> {}%)", ap.xinmo.masquerade);
+                }
                 (
                     "\"Your pulse trembles like dry paper. Empty your sleeve before my shadow speaks twice.\"".to_string(),
-                    format!("{npc_name} recoils, eyes wide beneath the killing intent, and presses 18c into your palm with shaking fingers. (+6 Heart-Demon)"),
+                    format!("{npc_name} recoils, eyes wide beneath the killing intent, and presses 18c into your palm with shaking fingers. (+6 Heart-Demon{masq_note})"),
                 )
             }
             _ => {
@@ -1420,5 +1882,158 @@ impl crate::sim::Simulation {
         }
         crate::systems::push_log(self.world_mut(), format!("[Heart-Demon Whisper] {reply}"));
         Ok((player_line, reply))
+    }
+
+    /// Swear a Heart-Demon Oath with an optional Oath-Lawyer loophole clause (replay-safe).
+    pub fn swear_oath_clause(
+        &mut self,
+        target_sid: u64,
+        kind: OathKind,
+        clause: OathClause,
+    ) -> Result<String, String> {
+        self.swear_oath_clause_inner(target_sid, kind, clause, true)
+    }
+
+    pub(crate) fn swear_oath_clause_inner(
+        &mut self,
+        target_sid: u64,
+        kind: OathKind,
+        clause: OathClause,
+        record: bool,
+    ) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let target = self
+            .entity_by_id(StableId(target_sid))
+            .ok_or("Target is no longer present.")?;
+        let msg = swear_oath_with_clause(self.world_mut(), player, target, kind, clause)?;
+        if record {
+            self.push_replay(crate::save::ReplayCommand::SwearOathClause {
+                target_sid,
+                kind,
+                clause,
+            });
+        }
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_OATH_DISCIPLE_OR_TABLET);
+        Ok(msg)
+    }
+
+    /// Transmit Dao essence directly to an adjacent personal disciple (replay-safe).
+    pub fn impart_dao_to_disciple(&mut self, disciple_sid: u64) -> Result<String, String> {
+        self.impart_dao_to_disciple_inner(disciple_sid, true)
+    }
+
+    pub(crate) fn impart_dao_to_disciple_inner(
+        &mut self,
+        disciple_sid: u64,
+        record: bool,
+    ) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let disciple = self
+            .entity_by_id(StableId(disciple_sid))
+            .ok_or("Disciple is no longer present.")?;
+        let dname = label(self.world(), disciple).0;
+        impart_dao(self.world_mut(), player, disciple)?;
+        if record {
+            self.push_replay(crate::save::ReplayCommand::ImpartDaoDisciple { disciple_sid });
+        }
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_OATH_DISCIPLE_OR_TABLET);
+        Ok(format!("Imparted Dao essence to {dname}."))
+    }
+
+    /// Consume a carried tablet-enshrining item and place an Ancestral Spirit Tablet underfoot (replay-safe).
+    pub fn enshrine_carried_tablet(&mut self) -> Result<String, String> {
+        self.enshrine_carried_tablet_inner(true)
+    }
+
+    pub(crate) fn enshrine_carried_tablet_inner(&mut self, record: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let item_e = {
+            let reg = self.world().resource::<ContentRegistry>();
+            self.world().get::<Inventory>(player).and_then(|inv| {
+                inv.items.iter().copied().find(|&e| {
+                    self.world()
+                        .get::<ItemKind>(e)
+                        .and_then(|k| reg.items.get(&k.0))
+                        .is_some_and(|d| d.enshrines_tablet)
+                })
+            })
+        }
+        .ok_or("Carry an Ancestral Spirit Tablet item to enshrine it.")?;
+        let anc_name = enshrine_spirit_tablet(self.world_mut(), player)?;
+        if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+            inv.items.retain(|&e| e != item_e);
+        }
+        if let Ok(ent) = self.world_mut().get_entity_mut(item_e) {
+            ent.despawn();
+        }
+        let msg = format!("Enshrined Ancestral Spirit Tablet for {anc_name}!");
+        push_log_seen(self.world_mut(), &[player], msg.clone());
+        if record {
+            self.push_replay(crate::save::ReplayCommand::EnshrineCarriedTablet);
+        }
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_OATH_DISCIPLE_OR_TABLET);
+        Ok(msg)
+    }
+
+    /// Offer incense or copper offerings to an adjacent Ancestral Spirit Tablet (replay-safe).
+    pub fn offer_incense_to_tablet(&mut self, tablet_sid: u64) -> Result<String, String> {
+        self.offer_incense_to_tablet_inner(tablet_sid, true)
+    }
+
+    pub(crate) fn offer_incense_to_tablet_inner(
+        &mut self,
+        tablet_sid: u64,
+        record: bool,
+    ) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let tablet = self
+            .entity_by_id(StableId(tablet_sid))
+            .ok_or("That Spirit Tablet is no longer here.")?;
+        let anc_name = self
+            .world()
+            .get::<SpiritTablet>(tablet)
+            .map_or_else(|| "Ancestor".to_string(), |t| t.ancestor_name.clone());
+        offer_incense(self.world_mut(), player, tablet)?;
+        if record {
+            self.push_replay(crate::save::ReplayCommand::OfferIncenseTablet { tablet_sid });
+        }
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_OATH_DISCIPLE_OR_TABLET);
+        Ok(format!("Offered incense at {anc_name}'s Spirit Tablet."))
+    }
+
+    /// Embrace or rebuke an unveiled obsession toward the protagonist (replay-safe).
+    pub fn resolve_obsession_action(
+        &mut self,
+        target_sid: u64,
+        embrace: bool,
+    ) -> Result<String, String> {
+        self.resolve_obsession_action_inner(target_sid, embrace, true)
+    }
+
+    pub(crate) fn resolve_obsession_action_inner(
+        &mut self,
+        target_sid: u64,
+        embrace: bool,
+        record: bool,
+    ) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let target = self
+            .entity_by_id(StableId(target_sid))
+            .ok_or("That person is no longer present.")?;
+        let tname = label(self.world(), target).0;
+        let msg = if embrace {
+            embrace_devotion(self.world_mut(), player, target)?;
+            format!("Embraced {tname}'s obsessive devotion (Ride-or-Die).")
+        } else {
+            rebuke_obsession(self.world_mut(), player, target)?;
+            format!("Confronted and rebuked {tname}'s obsession.")
+        };
+        if record {
+            self.push_replay(crate::save::ReplayCommand::ResolveObsessionAction {
+                target_sid,
+                embrace,
+            });
+        }
+        Ok(msg)
     }
 }

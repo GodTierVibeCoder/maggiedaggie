@@ -215,7 +215,7 @@ pub(crate) fn spec_from_dict(spec: &Dictionary) -> CharacterSpec {
         .collect();
 
     let tut_ch = dict_i64(spec, "tutorial_chapter", 0);
-    let tutorial_chapter = (1..=12).contains(&tut_ch).then_some(tut_ch as u8);
+    let tutorial_chapter = (1..=20).contains(&tut_ch).then_some(tut_ch as u8);
     let tutorial_safe_practice = spec.get("tutorial_safe_practice").and_then(|v| v.try_to::<bool>().ok());
     CharacterSpec {
         name: (!name_s.trim().is_empty()).then(|| name_s.trim().to_string()),
@@ -287,7 +287,37 @@ impl XianluSim {
             let mut item = Dictionary::new();
             item.set("id", GString::from(bg.id));
             item.set("name", GString::from(bg.name));
+            item.set("role_tag", GString::from(bg.role_tag));
             item.set("description", GString::from(bg.description));
+            let mut kit: Vec<String> = Vec::new();
+            if let Some(w) = bg.replace_weapon {
+                kit.push(reg.items.get(w).map_or_else(|| w.replace('_', " "), |d| d.name.clone()));
+            }
+            for a in bg.equip_armor {
+                kit.push(reg.items.get(*a).map_or_else(|| a.replace('_', " "), |d| d.name.clone()));
+            }
+            for it in bg.items {
+                kit.push(reg.items.get(*it).map_or_else(|| it.replace('_', " "), |d| d.name.clone()));
+            }
+            if bg.bonus_copper > 0 {
+                kit.push(format!("+{}c", bg.bonus_copper));
+            }
+            item.set("gear_summary", GString::from(kit.join(", ").as_str()));
+            let mut perks: Vec<String> = bg
+                .starting_skills
+                .iter()
+                .map(|(sk, lv)| format!("{} Lv.{lv}", sk.name()))
+                .collect();
+            if let Some((fac, rep)) = bg.bonus_rep {
+                let fname = reg
+                    .factions
+                    .get(fac)
+                    .map(|f| f.name.clone())
+                    .or_else(|| sim_core::non_human_world::enclave_template(fac).map(|e| e.name.to_string()))
+                    .unwrap_or_else(|| fac.replace('_', " "));
+                perks.push(format!("{fname} {rep:+}"));
+            }
+            item.set("skills_summary", GString::from(perks.join(" · ").as_str()));
             bgs.push(&item);
         }
         d.set("backgrounds", bgs);
@@ -389,6 +419,26 @@ impl XianluSim {
             };
             item.set("category", GString::from(cat));
             item.set("tutorial", sc.tutorial_default);
+            let sp_enum = sim_core::species::PlayableSpecies::from_id(&sc.species);
+            item.set("species_label", GString::from(sp_enum.label()));
+            let start_s = if let Some(tpl) = sim_core::non_human_world::enclave_by_species(sp_enum) {
+                if sc.species != "human" && sc.species != "heart_demon" {
+                    tpl.name.to_string()
+                } else {
+                    sc.start_site_biome.replace('_', " ")
+                }
+            } else if !sc.start_site_biome.is_empty() {
+                sc.start_site_biome.replace('_', " ")
+            } else {
+                "Random Frontier".to_string()
+            };
+            item.set("start_summary", GString::from(start_s.as_str()));
+            let mut sp_perks: Vec<String> = Vec::new();
+            if sc.copper > 0 { sp_perks.push(format!("{}c", sc.copper)); }
+            if sc.spirit_stones > 0 { sp_perks.push(format!("{} stones", sc.spirit_stones)); }
+            if let Some(m) = &sc.method { sp_perks.push(m.replace('_', " ")); }
+            if sc.nemesis_grudge > 0 { sp_perks.push(format!("Hunted ({})", sc.nemesis_grudge)); }
+            item.set("perks_summary", GString::from(sp_perks.join(" · ").as_str()));
             scen_arr.push(&item);
         }
         d.set("scenarios", scen_arr);
@@ -672,13 +722,16 @@ impl XianluSim {
         if let Some(p) = portrait {
             tags.push(format!("cloth_ramp_{}", p.cloth % 7));
             if resolved_species == PlayableSpecies::Human {
-                tags.push(format!("skin_ramp_{}", p.skin % 7));
+                tags.push(format!("skin_ramp_{}", p.skin % 4));
             }
         }
-        if matches!(cspec.background.as_deref(), Some("fallen_clan" | "imperial_guard" | "wanderer" | "river_wanderer"))
-            || resolved_species == PlayableSpecies::Human
+        if resolved_species != PlayableSpecies::SwordSpirit
+            && (matches!(
+                cspec.background.as_deref(),
+                Some("fallen_clan" | "imperial_guard" | "wanderer" | "river_wanderer")
+            ) || resolved_species == PlayableSpecies::Human)
         {
-            tags.push("wep_sword".to_string());
+            tags.push("eq_jian".to_string());
         }
         let Some((w, h, idx_rgba)) = pre.sprites.index_rgba(sprite_key, &tags) else {
             return d;
@@ -972,6 +1025,7 @@ impl XianluSim {
                 fe.set_touch_options(self.touch_mode_override, self.touch_tap_mode_override);
                 fe.set_explore_stop_prefs(self.stop_explore_harvest_override, self.stop_explore_npc_override);
                 fe.game.autosave_enabled = true;
+                fe.game.sim.disable_replay_recording();
                 self.territory_cache = None;
                 self.fe = Some(fe);
                 GString::new()
@@ -1014,6 +1068,7 @@ impl XianluSim {
                 fe.set_touch_options(self.touch_mode_override, self.touch_tap_mode_override);
                 fe.set_explore_stop_prefs(self.stop_explore_harvest_override, self.stop_explore_npc_override);
                 fe.game.autosave_enabled = true;
+                fe.game.sim.disable_replay_recording();
                 self.territory_cache = None;
                 self.fe = Some(fe);
                 GString::new()
@@ -1093,6 +1148,76 @@ impl XianluSim {
             ledger.attach_custom_sects(&custom_sects, &pre.content, &mut grid, &mut sites, csize);
         }
         self.weaver = Some(HistoryWeaverPreview { seed: wseed, grid, sites, ledger });
+        self.weaver_snapshot_dict()
+    }
+
+    pub(crate) fn weaver_reroll_selective_impl(&mut self, mode: GString, cfg: Dictionary) -> Dictionary {
+        if self.weaver.is_none() {
+            let _ = self.weaver_configure_impl(cfg.clone());
+        }
+        let Some(pre) = self.preloaded.as_ref() else { return Dictionary::new() };
+        let m = mode.to_string();
+        let csize = sim_core::worldgen::ContinentSize::from_id(&dict_str(&cfg, "continent_size"));
+        let tgt = dict_i64(&cfg, "target_years", 400).clamp(50, 1000) as u32;
+        let density = parse_world_density(&cfg);
+        let custom_sects = parse_custom_sects(&cfg);
+        if let Some(wv) = self.weaver.as_mut() {
+            match m.as_str() {
+                "terrain" => {
+                    let next_seed = wv.seed.wrapping_add(9973).max(1);
+                    let (mut grid, mut sites) = sim_core::worldgen::generate_world_map_configured(
+                        next_seed,
+                        "Willow Ford",
+                        sim_core::world_sim::SiteKind::Village,
+                        "willow_ford",
+                        "river_village",
+                        Some("misty_bamboo_forest".to_string()),
+                        &pre.content,
+                        csize,
+                        density,
+                    );
+                    let mut ledger = sim_core::world_history::WorldHistoryLedger::new(next_seed, tgt);
+                    if !custom_sects.is_empty() {
+                        ledger.attach_custom_sects(&custom_sects, &pre.content, &mut grid, &mut sites, csize);
+                    }
+                    wv.seed = next_seed;
+                    wv.grid = grid;
+                    wv.sites = sites;
+                    wv.ledger = ledger;
+                }
+                "factions" => {
+                    let salt_seed = wv.seed.wrapping_add(31337).max(1);
+                    let (_g, mut sites) = sim_core::worldgen::generate_world_map_configured(
+                        salt_seed,
+                        "Willow Ford",
+                        sim_core::world_sim::SiteKind::Village,
+                        "willow_ford",
+                        "river_village",
+                        Some("misty_bamboo_forest".to_string()),
+                        &pre.content,
+                        csize,
+                        density,
+                    );
+                    let mut ledger = sim_core::world_history::WorldHistoryLedger::new(salt_seed, tgt);
+                    if !custom_sects.is_empty() {
+                        ledger.attach_custom_sects(&custom_sects, &pre.content, &mut wv.grid, &mut sites, csize);
+                    }
+                    wv.sites = sites;
+                    wv.ledger = ledger;
+                    wv.seed = salt_seed;
+                }
+                "history" => {
+                    let hseed = wv.seed.wrapping_add(7919).max(1);
+                    let mut ledger = sim_core::world_history::WorldHistoryLedger::new(hseed, tgt);
+                    if !custom_sects.is_empty() {
+                        ledger.attach_custom_sects(&custom_sects, &pre.content, &mut wv.grid, &mut wv.sites, csize);
+                    }
+                    ledger.step_years(&pre.content, &mut wv.grid, &mut wv.sites, tgt);
+                    wv.ledger = ledger;
+                }
+                _ => {}
+            }
+        }
         self.weaver_snapshot_dict()
     }
 

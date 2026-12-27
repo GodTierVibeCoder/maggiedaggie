@@ -39,7 +39,7 @@ pub fn build_hud(game: &mut Game, ui: &UiState) -> HudSnapshot {
             };
             let species_tag = game.sim.non_human_state().map_or_else(String::new, |st| {
                 let disguised = sim_core::species::is_socially_disguised(game.sim.world(), p.entity);
-                let b = st.hud_badge(disguised);
+                let b = st.hud_badge_with_world(game.sim.world(), disguised);
                 if b.is_empty() { String::new() } else { format!(" {b}") }
             });
             let pouch = game
@@ -283,7 +283,12 @@ fn relation_line(who: &str, view: &sim_core::social::RelationView) -> String {
     line
 }
 
-pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Option<ProfileSnapshot> {
+pub fn build_profile(
+    game: &mut Game,
+    sprites: &crate::sprites::SpriteIndexLibrary,
+    target: Entity,
+    active_tab: usize,
+) -> Option<ProfileSnapshot> {
     use sim_core::components::PartCondition;
     use sim_core::knowledge::*;
 
@@ -294,11 +299,8 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
     let highlight = roles.ui_highlight.0;
     let danger = roles.ui_danger.0;
 
-    let (portrait_size, portrait_rgba) = game
-        .sim
-        .portrait_image_viewed(target)
-        .and_then(|(_, img)| Some((img.size, img.to_rgba(&game.sim.content().portrait_style.as_ref()?.palette))))
-        .unwrap_or((0, Vec::new()));
+    let portrait_rgba = crate::ui::profile_studio::render_entity_portrait_rgba_with(game, sprites, target);
+    let portrait_size = if portrait_rgba.len() == 96 * 96 * 4 { 96 } else { 0 };
 
     let tab = active_tab.min(PROFILE_TABS.len() - 1);
     let known = if profile.is_player { KNOW_ALL } else { profile.knowledge_bits };
@@ -401,7 +403,9 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                     lines.push((format!("Active Qi Mishap: {}", notes.join(", ")), danger));
                 }
                 if let Some((hp, max)) = profile.health {
-                    lines.push((format!("Health: {hp}/{max}   Armor: {}   Speed: {}", profile.armor, profile.speed.unwrap_or(100)), text));
+                    let spd_val = profile.speed.unwrap_or(100);
+    let spd_mult = spd_val as f32 / 100.0;
+    lines.push((format!("Health: {hp}/{max}   Armor: {}   Speed: {spd_val} ({spd_mult:.2}x turns)", profile.armor), text));
                 }
             } else {
                 lines.push(("Cultivation & vitality: ??? (unfathomable aura, spar or Probe)".to_string(), dim));
@@ -573,7 +577,7 @@ pub fn build_profile(game: &mut Game, target: Entity, active_tab: usize) -> Opti
                         ));
                     } else if pol.mad_monk_asura {
                         lines.push((
-                            "Fallen Path: Mad Asura Monk (*Po Jie* · +35% Melee & 0-Qi Fist Power)".to_string(),
+                            "Fallen Path: Mad Asura Monk (Po Jie, +35% Melee & 0-Qi Fist Power)".to_string(),
                             danger,
                         ));
                     }

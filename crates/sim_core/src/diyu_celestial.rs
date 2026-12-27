@@ -1,8 +1,8 @@
 //! V3.12 Full 4-Plane Immortal Overworlds, Living Celestial Ministries & Ancient Clans/Demon Kingdoms,
 //! Lower-World Faith/Incense Fiefdoms, Physical Ascension Pool Spawns, Millennial Peach Banquet & Vault Heist Rebellion,
-//! Usurping the Celestial Emperor, Configurable 1:12–1:60 Time Dilation, and Ghost Underworld (*Diyu*) Reincarnation.
+//! Usurping the Celestial Emperor, Configurable 1:12-1:60 Time Dilation, and Ghost Underworld (Diyu) Reincarnation.
 
-use crate::components::{Cultivation, Dead, DisplayName, Faction, Health, Inventory, Persona, Qi, StableId};
+use crate::components::{Cultivation, Dead, DisplayName, Faction, Health, Inventory, Persona, Qi, StableId, Techniques};
 use crate::family::ClanState;
 use crate::grid::GridPos;
 use crate::immortal::ImmortalState;
@@ -11,7 +11,7 @@ use crate::sim::Simulation;
 use crate::social::{Memory, SocialGraph};
 use crate::systems::{GameTime, TICKS_PER_DAY, push_log};
 use crate::world_sim::{ChronicleEntry, WorldState};
-use bevy_ecs::prelude::{Resource, World};
+use bevy_ecs::prelude::{Entity, Resource, World};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,6 +117,37 @@ pub enum CelestialDiyuAction {
     SetCrossWorldTimeDilation(u8),
     DescendYellowSpringsSoulRescue,
     ReincarnateWithSealedMemories,
+    AwakenPastLifeTechnique(u8),
+}
+
+/// `(required_memory_pct, technique_id, display_title)` unlocked as reincarnation memory awakens.
+pub const PAST_LIFE_TECHNIQUES: &[(u8, &str, &str)] = &[
+    (25, "sword_qi", "Sword-Qi Remembrance"),
+    (50, "cloud_step", "Cloud-Step Muscle Memory"),
+    (75, "thunder_palm", "Thunder-Palm Flashback"),
+    (100, "eight_extremities_collapse", "Sovereign Mountain Collapse"),
+];
+
+/// Return `(req_pct, tech_id, resolved_title, unlocked, can_unlock)` for all 4 past-life techniques.
+pub fn past_life_technique_status(
+    world: &World,
+    actor: Entity,
+) -> Vec<(u8, &'static str, String, bool, bool)> {
+    let cd = world.resource::<CelestialDiyuState>();
+    let reg = world.resource::<crate::content::ContentRegistry>();
+    let _ = actor;
+    PAST_LIFE_TECHNIQUES
+        .iter()
+        .map(|&(req_pct, tech_id, fallback)| {
+            let name = reg
+                .techniques
+                .get(tech_id)
+                .map_or_else(|| fallback.to_string(), |t| format!("{} ({})", fallback, t.name));
+            let unlocked = cd.unlocked_past_life_techniques.iter().any(|t| t == tech_id);
+            let can_unlock = !unlocked && cd.awakened_memory_pct >= req_pct;
+            (req_pct, tech_id, name, unlocked, can_unlock)
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Resource, Serialize, Deserialize)]
@@ -137,6 +168,10 @@ pub struct CelestialDiyuState {
     pub reincarnation_cycle: u32,
     pub sealed_past_life_memories: bool,
     pub awakened_memory_pct: u8,
+    #[serde(default)]
+    pub flashback_stunned_sids: std::collections::BTreeSet<u64>,
+    #[serde(default)]
+    pub unlocked_past_life_techniques: Vec<String>,
 }
 
 impl Default for CelestialDiyuState {
@@ -179,6 +214,8 @@ impl Default for CelestialDiyuState {
             reincarnation_cycle: 0,
             sealed_past_life_memories: false,
             awakened_memory_pct: 0,
+            flashback_stunned_sids: std::collections::BTreeSet::new(),
+            unlocked_past_life_techniques: Vec::new(),
         }
     }
 }
@@ -388,7 +425,7 @@ impl Simulation {
                     imm.celestial_war_active = true;
                     imm.active_edict = Some("Imperial Arrest Edict: Great Sage Vault Thief".to_string());
                 }
-                self.world_mut().resource_mut::<WorldState>().legends.push(format!(
+                self.world_mut().resource_mut::<WorldState>().push_legend(format!(
                     "Day {day}: {player_name} stormed Laozi's Pill Furnace & the Peach Orchard in open Heavenly Rebellion!"
                 ));
                 format!("GREAT SAGE REBELLION #{heists}! Looted Nine-Turn Heavenly Elixirs, shattered Peach Banquets & ignited Heavenly War (Heat 100%)!")
@@ -410,7 +447,7 @@ impl Simulation {
                     imm.purge_heat = 0;
                     imm.merit += 100;
                 }
-                self.world_mut().resource_mut::<WorldState>().legends.push(format!(
+                self.world_mut().resource_mut::<WorldState>().push_legend(format!(
                     "Day {day}: {player_name} usurped the Jade Sovereign and ascended the Thirty-Third Empyrean Throne!"
                 ));
                 format!("THE THIRTY-THREE HEAVENS KNEEL! {player_name} usurped the Celestial Emperor and seized the Empyrean Mandate (+100 Merit)!")
@@ -464,6 +501,45 @@ impl Simulation {
                 };
                 crate::cultivation::recompute_stats(self.world_mut(), player);
                 format!("Stepped into Six-Paths Reincarnation Cycle #{cycle} in the same persistent world, reborn at age 16 with Sealed Past-Life Memories ({pct}% awakened)!")
+            }
+            CelestialDiyuAction::AwakenPastLifeTechnique(idx) => {
+                let &(req_pct, tech_id, title) = PAST_LIFE_TECHNIQUES
+                    .get(idx as usize)
+                    .ok_or("Unknown past-life technique slot.")?;
+                let (cur_pct, already) = {
+                    let cd = self.world().resource::<CelestialDiyuState>();
+                    (
+                        cd.awakened_memory_pct,
+                        cd.unlocked_past_life_techniques.iter().any(|t| t == tech_id),
+                    )
+                };
+                if already {
+                    return Err(format!("{title} is already awakened in this vessel."));
+                }
+                if cur_pct < req_pct {
+                    return Err(format!(
+                        "Need {req_pct}% awakened memory to unlock {title} (currently {cur_pct}%)."
+                    ));
+                }
+                self.world_mut()
+                    .resource_mut::<CelestialDiyuState>()
+                    .unlocked_past_life_techniques
+                    .push(tech_id.to_string());
+                if let Some(mut techs) = self.world_mut().get_mut::<Techniques>(player) {
+                    if !techs.0.iter().any(|t| t == tech_id) {
+                        techs.0.push(tech_id.to_string());
+                    }
+                } else {
+                    self.world_mut()
+                        .entity_mut(player)
+                        .insert(Techniques(vec![tech_id.to_string()]));
+                }
+                if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
+                    cult.progress += 15;
+                }
+                format!(
+                    "Past-life insight flashes through your meridians! Awakened [{title}] ({tech_id}, +15 cultivation progress)!"
+                )
             }
         };
 

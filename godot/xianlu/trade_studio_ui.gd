@@ -10,6 +10,7 @@ signal closed()
 
 var ui_theme
 var sim: XianluSim
+var top_safe_margin: float = 0.0
 var panel: Panel
 var title_lbl: Label
 var vendor_portrait: TextureRect
@@ -443,17 +444,18 @@ func apply_layout() -> void:
 	if panel == null:
 		return
 	var vp := get_viewport().get_visible_rect().size
+	var avail_h := maxf(180.0, vp.y - top_safe_margin - 10.0)
 	var w: float = clampf(vp.x - 20.0, 480.0, 1180.0)
-	var h: float = clampf(vp.y - 24.0, 316.0, 650.0)
+	var h: float = clampf(avail_h - 8.0, minf(avail_h, 240.0), 650.0)
 	if vp.x <= 840.0 or vp.y <= 420.0:
 		w = maxf(460.0, vp.x - 10.0)
-		h = maxf(310.0, vp.y - 10.0)
+		h = minf(avail_h, maxf(240.0, vp.y - top_safe_margin - 8.0))
 	panel.custom_minimum_size = Vector2(w, h)
 	panel.size = Vector2(w, h)
 	if _custom_pos.x < 0.0:
-		panel.position = Vector2(maxf(4.0, (vp.x - w) * 0.5), maxf(4.0, (vp.y - h) * 0.5))
+		panel.position = Vector2(maxf(4.0, (vp.x - w) * 0.5), top_safe_margin + maxf(2.0, (vp.y - top_safe_margin - h) * 0.5))
 	else:
-		panel.position = Vector2(clampf(_custom_pos.x, 2.0, maxf(2.0, vp.x - w)), clampf(_custom_pos.y, 2.0, maxf(2.0, vp.y - h)))
+		panel.position = Vector2(clampf(_custom_pos.x, 2.0, maxf(2.0, vp.x - w)), clampf(_custom_pos.y, top_safe_margin + 2.0, maxf(top_safe_margin + 2.0, vp.y - h)))
 
 
 func seed_demo_cart() -> void:
@@ -704,9 +706,15 @@ func _render_vendor_list() -> void:
 			vtags += "[FAKE] "
 		elif bool(it.get("unappraised", false)):
 			vtags += "[? MYSTERY] "
+		if bool(it.get("curio_hidden", false)):
+			vtags += "[?CURIO] "
+		elif bool(it.get("has_curio", false)):
+			vtags += "[CURIO] "
 		nm_lbl.text = "%s%s%s" % [vtags, str(it.get("name", "")), (" " + dlt if dlt != "" else "")]
 		if bool(it.get("counterfeit_exposed", false)):
 			nm_lbl.add_theme_color_override("font_color", Color.html("#f07f73"))
+		elif bool(it.get("has_curio", false)):
+			nm_lbl.add_theme_color_override("font_color", Color.html("#f2d06b"))
 		elif bool(it.get("unappraised", false)):
 			nm_lbl.add_theme_color_override("font_color", Color.html("#e6c36a"))
 		nm_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -715,6 +723,26 @@ func _render_vendor_list() -> void:
 		meta_lbl.text = "Stock ×%d · %dc · %.1f wt%s" % [sids.size(), unit, float(it.get("weight", 0.0)), (" · In cart: %d" % queued if queued > 0 else "")]
 		meta_lbl.add_theme_color_override("font_color", Color.html("#e6c36a"))
 		info.add_child(meta_lbl)
+		if bool(it.get("has_curio", false)):
+			var c_ep := str(it.get("curio_epithet", ""))
+			var c_pwr := str(it.get("curio_power", ""))
+			var c_drw := str(it.get("curio_drawback", ""))
+			var c_ori := str(it.get("curio_origin", ""))
+			var curio_lbl: Label = ui_theme.make_label(9)
+			curio_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			curio_lbl.text = "%s · %s%s" % [c_ep, c_pwr, (" | Quirk: " + c_drw if c_drw != "" else "")]
+			curio_lbl.add_theme_color_override("font_color", Color.html("#7ae8ff"))
+			info.add_child(curio_lbl)
+			var ctt := "Curio: %s\nPower: %s%s%s" % [
+				c_ep, c_pwr,
+				("\nQuirk: " + c_drw if c_drw != "" else ""),
+				("\nOrigin: " + c_ori if c_ori != "" else ""),
+			]
+			nm_lbl.tooltip_text = ctt
+			curio_lbl.tooltip_text = ctt
+			row.tooltip_text = ctt
+		elif bool(it.get("curio_hidden", false)):
+			row.tooltip_text = "Unappraised Curio: appraise to reveal its anomalous power & quirk."
 
 		var btn_box := HBoxContainer.new()
 		btn_box.add_theme_constant_override("separation", 2)
@@ -789,10 +817,16 @@ func _render_pack_list() -> void:
 			ptags += "[EXPOSED FAKE] "
 		elif is_fake:
 			ptags += "[FORGED 2.4×] "
+		if bool(it.get("curio_hidden", false)):
+			ptags += "[?CURIO] "
+		elif bool(it.get("has_curio", false)):
+			ptags += "[CURIO] "
 		nm_lbl.text = "%s%s" % [ptags, str(it.get("name", ""))]
 		nm_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if stolen or is_fake_exp:
 			nm_lbl.add_theme_color_override("font_color", Color.html("#f07f73"))
+		elif bool(it.get("has_curio", false)):
+			nm_lbl.add_theme_color_override("font_color", Color.html("#f2d06b"))
 		elif locked or is_fake:
 			nm_lbl.add_theme_color_override("font_color", Color.html("#e6c36a"))
 		info.add_child(nm_lbl)
@@ -801,6 +835,26 @@ func _render_pack_list() -> void:
 		meta_lbl.text = "×%d · %s · %.1f wt%s" % [sids.size(), price_txt, float(it.get("weight", 0.0)), (" · In cart: %d" % queued if queued > 0 else "")]
 		meta_lbl.add_theme_color_override("font_color", Color.html("#f07f73") if refused_st else (Color.html("#59c9a5") if sellable else ui_theme.role("ui_text_dim")))
 		info.add_child(meta_lbl)
+		if bool(it.get("has_curio", false)):
+			var p_ep := str(it.get("curio_epithet", ""))
+			var p_pwr := str(it.get("curio_power", ""))
+			var p_drw := str(it.get("curio_drawback", ""))
+			var p_ori := str(it.get("curio_origin", ""))
+			var pcur_lbl: Label = ui_theme.make_label(9)
+			pcur_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			pcur_lbl.text = "%s · %s%s" % [p_ep, p_pwr, (" | Quirk: " + p_drw if p_drw != "" else "")]
+			pcur_lbl.add_theme_color_override("font_color", Color.html("#7ae8ff"))
+			info.add_child(pcur_lbl)
+			var ptt := "Curio: %s\nPower: %s%s%s" % [
+				p_ep, p_pwr,
+				("\nQuirk: " + p_drw if p_drw != "" else ""),
+				("\nOrigin: " + p_ori if p_ori != "" else ""),
+			]
+			nm_lbl.tooltip_text = ptt
+			pcur_lbl.tooltip_text = ptt
+			row.tooltip_text = ptt
+		elif bool(it.get("curio_hidden", false)):
+			row.tooltip_text = "Unappraised Curio: appraise to reveal its anomalous power & quirk."
 
 		var btn_box := HBoxContainer.new()
 		btn_box.add_theme_constant_override("separation", 2)
@@ -888,6 +942,7 @@ func _render_cart_list(tot: Dictionary, is_cmp: bool) -> void:
 		var net := int(tot.net)
 		var net_txt := "Net: %dc" % net if net >= 0 else "Credit: +%dc" % (-net)
 		var sum_lbl: Label = ui_theme.make_label(10)
+		sum_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sum_lbl.text = "%s (Buy %dc · Sell %dc)" % [net_txt, int(tot.buy_tot), int(tot.sell_tot)]
 		sum_lbl.add_theme_color_override("font_color", Color.html("#e6c36a"))
 		cart_footer_box.add_child(sum_lbl)
@@ -990,6 +1045,7 @@ func _populate_haggle_widget(target: VBoxContainer, tot: Dictionary, compact_sty
 	vb.add_child(bar)
 
 	var hbtn: Button = ui_theme.make_button("Roll Haggle (Daily Bargaining)", 11, true, "lacquer")
+	hbtn.set_meta("tut_id", "btn:haggle")
 	hbtn.focus_mode = Control.FOCUS_NONE
 	hbtn.custom_minimum_size = Vector2(0, 28 if compact_style else 34)
 	hbtn.disabled = pat <= 15
@@ -1026,6 +1082,36 @@ func _render_auction() -> void:
 	_clear_children(auc_left_vbox)
 	_clear_children(auc_right_vbox)
 	var av: Dictionary = _last_data.get("auction", {})
+	var in_hall := bool(av.get("in_auction_hall", false))
+	var can_auc := bool(av.get("can_auction", false))
+	if in_hall:
+		var hbox: PanelContainer = ui_theme.make_panel(6, false)
+		auc_left_vbox.add_child(hbox)
+		var hvb := VBoxContainer.new()
+		hvb.add_theme_constant_override("separation", 4)
+		hbox.add_child(hvb)
+		var hinfo: Label = ui_theme.make_label(10)
+		hinfo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hinfo.text = "Inside Grand Velvet Auction Hall: mingle with seated rivals to Case Pockets or Ply Wine, or bid here."
+		hinfo.add_theme_color_override("font_color", Color.html("#e6c36a"))
+		hvb.add_child(hinfo)
+		var exb: Button = ui_theme.make_button("Step Back Outside Hall", 11, false, "lacquer")
+		exb.focus_mode = Control.FOCUS_NONE
+		exb.custom_minimum_size = Vector2(0, 30)
+		exb.pressed.connect(func() -> void:
+			_do_action("exit_auction_hall", {})
+			close_panel()
+		)
+		hvb.add_child(exb)
+	elif can_auc:
+		var enb: Button = ui_theme.make_button("Step Inside Grand Velvet Auction Hall", 11, true, "lacquer")
+		enb.focus_mode = Control.FOCUS_NONE
+		enb.custom_minimum_size = Vector2(0, 32)
+		enb.pressed.connect(func() -> void:
+			_do_action("enter_auction_hall", {})
+			close_panel()
+		)
+		auc_left_vbox.add_child(enb)
 	if not bool(av.get("active", false)):
 		var info: Label = ui_theme.make_label(12)
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1039,6 +1125,14 @@ func _render_auction() -> void:
 		auc_left_vbox.add_child(ob)
 	else:
 		var fin := bool(av.get("finished", false))
+		var tier_lbl := str(av.get("tier_label", "Shadow Curtain Market"))
+		var war_heat := int(av.get("war_heat", 0))
+		var war_txt := "Calm" if war_heat <= 0 else ("Heating Up" if war_heat == 1 else ("Fierce!" if war_heat == 2 else "Frenzy!!"))
+		var badge: Label = ui_theme.make_label(10)
+		badge.text = "%s · Bidding War: %s" % [tier_lbl, war_txt]
+		badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		badge.add_theme_color_override("font_color", Color.html("#ff7b70") if war_heat >= 2 else Color.html("#e6c36a"))
+		auc_left_vbox.add_child(badge)
 		var hdr: Label = ui_theme.make_label(13)
 		hdr.text = "Lot %d/%d, %s" % [int(av.get("active_lot", 0)) + (0 if fin else 1), int(av.get("total_lots", 0)), str(av.get("lot_title", ""))]
 		hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1066,6 +1160,11 @@ func _render_auction() -> void:
 			bint.custom_minimum_size = Vector2(0, 32)
 			bint.pressed.connect(func() -> void: _do_action("auction_intimidate", {}))
 			auc_left_vbox.add_child(bint)
+			var bgross: Button = ui_theme.make_button("Unmask / Exude Stench (Gross-Out)", 11, false, "lacquer")
+			bgross.focus_mode = Control.FOCUS_NONE
+			bgross.custom_minimum_size = Vector2(0, 32)
+			bgross.pressed.connect(func() -> void: _do_action("auction_gross_out", {}))
+			auc_left_vbox.add_child(bgross)
 			var bpass: Button = ui_theme.make_button("Pass / Settle Hammer", 11, false, "lacquer")
 			bpass.focus_mode = Control.FOCUS_NONE
 			bpass.custom_minimum_size = Vector2(0, 32)

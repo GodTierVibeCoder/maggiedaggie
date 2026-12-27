@@ -1,7 +1,7 @@
 use crate::{XianluSim, color, dict_roles, tile_code};
 use crate::view_models::{
     CompendiumEntryVm, DaoCompendiumVm, EndScreenVm, GaugeVm, HudVm, InventoryRowVm, InventoryVm,
-    MenuRowVm, MenuVm, ModalVm, ProfileVm, TextSlotVm, TutorialChapterVm, TutorialUiVm,
+    JitDaoTipVm, MenuRowVm, MenuVm, ModalVm, ProfileVm, TextSlotVm, TutorialChapterVm, TutorialUiVm,
 };
 use godot::prelude::*;
 use sim_core::{GridPos, Tile};
@@ -103,6 +103,8 @@ impl XianluSim {
             d.set("role_badge", GString::from(v.role_badge.as_deref().unwrap_or("")));
             d.set("role_title", GString::from(v.role_title.as_deref().unwrap_or("")));
             d.set("footprint", v.footprint_w.max(v.footprint_h).max(1) as i64);
+            d.set("intent_badge", GString::from(v.intent_badge.as_deref().unwrap_or("")));
+            d.set("elite_quirk", GString::from(v.elite_quirk.as_deref().unwrap_or("")));
             out.push(&d);
         }
         out
@@ -119,6 +121,33 @@ impl XianluSim {
             d.set("palette_index", o.palette_index as i64);
             d.set("sprite", GString::from(o.sprite.as_deref().unwrap_or("")));
             d.set("banner", GString::from(o.banner.as_deref().unwrap_or("")));
+            out.push(&d);
+        }
+        out
+    }
+
+    pub(crate) fn formation_zones_impl(&self) -> Array<Dictionary> {
+        let mut out = Array::new();
+        let Some(fe) = self.fe.as_ref() else { return out };
+        for z in fe.game.sim.formation_zone_views() {
+            let mut d = Dictionary::new();
+            d.set("x", z.x);
+            d.set("y", z.y);
+            d.set("radius", z.radius);
+            d.set("kind", GString::from(z.kind.as_str()));
+            d.set("def_id", GString::from(z.def_id.as_str()));
+            d.set("name", GString::from(z.name.as_str()));
+            d.set("palette_index", z.palette_index as i64);
+            d.set("charges", z.charges as i64);
+            d.set("spirit_stones", z.spirit_stones as i64);
+            d.set("siphon_qi", z.siphon_qi);
+            d.set("hostile", z.hostile);
+            d.set("badge", GString::from(z.badge.as_str()));
+            let mut links: Array<Vector2i> = Array::new();
+            for (lx, ly) in z.links {
+                links.push(Vector2i::new(lx, ly));
+            }
+            d.set("links", links);
             out.push(&d);
         }
         out
@@ -182,6 +211,24 @@ impl XianluSim {
         d.set("info", GString::from(snap.info.as_str()));
         let logs: Vec<GString> = snap.log_lines.iter().map(|s| GString::from(s.as_str())).collect();
         d.set("log_lines", PackedStringArray::from(logs.as_slice()));
+        if let Some(p) = fe.game.sim.player() {
+            let w = fe.game.sim.world();
+            let st = sim_core::martial_arts::active_stance(w, p);
+            d.set("martial_stance", GString::from(st.key()));
+            d.set("still_charges", sim_core::martial_arts::still_draw_charges(w, p) as i64);
+            d.set("swift_momentum", sim_core::martial_arts::swift_momentum_turns(w, p) as i64);
+            d.set("orbit_sword", GString::from(sim_core::martial_arts::has_orbiting_flying_sword(w, p).unwrap_or("")));
+            d.set("qinggong_vault", sim_core::martial_arts::can_cloud_vault(w, p));
+            d.set("qinggong_water", sim_core::swimming::can_skim_water(w, p));
+            let top = sim_core::martial_arts::highest_weapon_intent(w, p).map_or_else(String::new, |(k, t, _)| {
+                if t > 0 {
+                    format!("{} {}", k.label(), sim_core::martial_arts::intent_tier_roman(t))
+                } else {
+                    String::new()
+                }
+            });
+            d.set("top_intent", GString::from(top.as_str()));
+        }
         d
     }
 
@@ -385,6 +432,29 @@ impl XianluSim {
             }
         }
         let touch_ctx = fe.touch_context();
+        let (martial_stance, still_charges, swift_momentum, orbit_sword, qinggong_vault, qinggong_water, top_intent) =
+            if let Some(p) = fe.game.sim.player() {
+                let w = fe.game.sim.world();
+                let st = sim_core::martial_arts::active_stance(w, p);
+                let top = sim_core::martial_arts::highest_weapon_intent(w, p).map_or_else(String::new, |(k, t, _)| {
+                    if t > 0 {
+                        format!("{} {}", k.label(), sim_core::martial_arts::intent_tier_roman(t))
+                    } else {
+                        String::new()
+                    }
+                });
+                (
+                    st.key().to_string(),
+                    sim_core::martial_arts::still_draw_charges(w, p),
+                    sim_core::martial_arts::swift_momentum_turns(w, p),
+                    sim_core::martial_arts::has_orbiting_flying_sword(w, p).unwrap_or("").to_string(),
+                    sim_core::martial_arts::can_cloud_vault(w, p),
+                    sim_core::swimming::can_skim_water(w, p),
+                    top,
+                )
+            } else {
+                ("still".to_string(), 0, 0, String::new(), false, false, String::new())
+            };
         let vm = HudVm {
             status: s.status,
             status_danger: s.status_danger,
@@ -418,6 +488,17 @@ impl XianluSim {
             pending_tap_y: touch_ctx.pending_tap.map_or(0, |p| p.y),
             look_mode: fe.ui.mode == frontend::ui::InputMode::Look,
             targeting_mode: matches!(fe.ui.mode, frontend::ui::InputMode::Targeting(_)),
+            studio_unlocks: fe.game.sim.hud_studio_unlocks(),
+            martial_stance,
+            still_charges,
+            swift_momentum,
+            orbit_sword,
+            qinggong_vault,
+            qinggong_water,
+            top_intent,
+            teahouse_drink_label: fe.game.sim.teahouse().active_drink_label(),
+            teahouse_drink_turns: fe.game.sim.teahouse().drink_turns_left,
+            teahouse_hooks_count: fe.game.sim.teahouse().hooks.len(),
         };
         GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
     }
@@ -576,6 +657,8 @@ impl XianluSim {
             .into_iter()
             .map(|c| TutorialChapterVm {
                 chapter: c.chapter,
+                track: c.track,
+                track_order: c.track_order,
                 title: c.title.to_string(),
                 difficulty: c.difficulty.to_string(),
                 summary: c.summary.to_string(),
@@ -594,6 +677,21 @@ impl XianluSim {
                 let (has_target_tile, target_x, target_y) = s
                     .target_tile
                     .map_or((false, 0, 0), |(x, y)| (true, x, y));
+                let jit_tip = if (!s.active || s.completed) && !s.academy_mode {
+                    fe.game.sim.evaluate_jit_tip().map(|t| JitDaoTipVm {
+                        id: t.id.to_string(),
+                        title: t.title.to_string(),
+                        body: t.body.to_string(),
+                        compendium_cat: t.compendium_cat,
+                        compendium_query: t.compendium_query.to_string(),
+                    })
+                } else {
+                    None
+                };
+                let (guide_window, guide_tab, guide_control, guide_callout) = match s.window_guide {
+                    Some(g) => (g.window_id, g.tab_id, g.control_id, g.callout_text),
+                    None => (String::new(), String::new(), String::new(), String::new()),
+                };
                 TutorialUiVm {
                     active: s.active,
                     academy_mode: s.academy_mode,
@@ -612,6 +710,11 @@ impl XianluSim {
                     target_y,
                     target_tile_label: s.target_tile_label,
                     target_hud_action: s.target_hud_action,
+                    guide_window,
+                    guide_tab,
+                    guide_control,
+                    guide_callout,
+                    jit_tip,
                 }
             }
             None => TutorialUiVm {
@@ -632,6 +735,11 @@ impl XianluSim {
                 target_y: 0,
                 target_tile_label: String::new(),
                 target_hud_action: String::new(),
+                guide_window: String::new(),
+                guide_tab: String::new(),
+                guide_control: String::new(),
+                guide_callout: String::new(),
+                jit_tip: None,
             },
         };
         GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
@@ -653,21 +761,114 @@ impl XianluSim {
         }
     }
 
+    pub(crate) fn skip_tutorial_step_impl(&mut self) -> bool {
+        let Some(fe) = self.fe.as_mut() else { return false };
+        let ok = fe.game.sim.skip_tutorial_step();
+        if ok {
+            fe.game.revision += 1;
+            fe.ui.revision += 1;
+        }
+        ok
+    }
+
+    pub(crate) fn replay_tutorial_chapter_impl(&mut self) {
+        if let Some(fe) = self.fe.as_mut() {
+            fe.game.sim.replay_tutorial_chapter();
+            fe.game.revision += 1;
+            fe.ui.revision += 1;
+        }
+    }
+
+    pub(crate) fn dismiss_jit_tip_impl(&mut self, tip_id: GString) {
+        if let Some(fe) = self.fe.as_mut() {
+            fe.game.sim.dismiss_jit_tip(&tip_id.to_string());
+            fe.game.revision += 1;
+            fe.ui.revision += 1;
+        }
+    }
+
+    pub(crate) fn sync_dismissed_jit_tips_impl(&mut self, ids: PackedStringArray) {
+        if let Some(fe) = self.fe.as_mut() {
+            let list: Vec<String> = ids.as_slice().iter().map(|s| s.to_string()).collect();
+            fe.game.sim.sync_dismissed_jit_tips(&list);
+            fe.ui.revision += 1;
+        }
+    }
+
     pub(crate) fn dao_compendium_json_impl(&self, category: i32, query: GString) -> GString {
         let q = query.to_string();
-        let entries: Vec<CompendiumEntryVm> = sim_core::tutorial::query_dao_compendium(category, &q)
-            .into_iter()
-            .map(|e| CompendiumEntryVm {
-                category: e.category,
-                title: e.title.to_string(),
-                hotkeys: e.hotkeys.to_string(),
-                summary: e.summary.to_string(),
-                worked_example: e.worked_example.to_string(),
-            })
-            .collect();
+        let ql = q.trim().to_ascii_lowercase();
+        let mut entries: Vec<CompendiumEntryVm> = if category == 7 {
+            Vec::new()
+        } else {
+            sim_core::tutorial::query_dao_compendium(category, &q)
+                .into_iter()
+                .map(|e| CompendiumEntryVm {
+                    category: e.category,
+                    title: e.title.to_string(),
+                    hotkeys: e.hotkeys.to_string(),
+                    summary: e.summary.to_string(),
+                    worked_example: e.worked_example.to_string(),
+                })
+                .collect()
+        };
+        if category == 7 || (category <= 0 && !ql.is_empty()) {
+            let discovered_myths = self.fe.as_ref().and_then(|fe| {
+                fe.game
+                    .sim
+                    .world()
+                    .get_resource::<sim_core::lore_codex::LoreCodexState>()
+            });
+            for m in &sim_core::lore_codex::HANDCRAFTED_MYTHS {
+                if !ql.is_empty()
+                    && !m.title.to_ascii_lowercase().contains(&ql)
+                    && !m.summary.to_ascii_lowercase().contains(&ql)
+                    && !m.era.to_ascii_lowercase().contains(&ql)
+                {
+                    continue;
+                }
+                let tag = if discovered_myths.is_some_and(|lc| lc.discovered_myth_ids.contains(m.id)) {
+                    "Discovered in-world"
+                } else {
+                    "Foundational Myth"
+                };
+                entries.push(CompendiumEntryVm {
+                    category: 7,
+                    title: m.title.to_string(),
+                    hotkeys: format!("{} · {tag}", m.era),
+                    summary: m.summary.to_string(),
+                    worked_example: "Read ancient steles, shattered sect plaques & temple murals to uncover seed-specific chronicles.".to_string(),
+                });
+            }
+            if let Some(lc) = discovered_myths {
+                for ins in lc.discovered_inscriptions.iter().rev() {
+                    if !ql.is_empty()
+                        && !ins.title.to_ascii_lowercase().contains(&ql)
+                        && !ins.text.to_ascii_lowercase().contains(&ql)
+                    {
+                        continue;
+                    }
+                    entries.push(CompendiumEntryVm {
+                        category: 7,
+                        title: ins.title.clone(),
+                        hotkeys: format!("{} · {} · Day {}", ins.era, ins.spin.label(), ins.day + 1),
+                        summary: ins.text.clone(),
+                        worked_example: format!("Recorded at [{}, {}] from this world's history.", ins.x, ins.y),
+                    });
+                }
+            }
+        }
+        let mobile = self.fe.as_ref().is_some_and(|fe| fe.ui.touch_mode);
+        let control_groups = if category <= 0 || category == 8 {
+            frontend::ui::controls_catalog_json(mobile, &q)
+        } else {
+            serde_json::Value::Array(Vec::new())
+        };
+        if category == 8 {
+            entries.clear();
+        }
         let controls = if category <= 0 {
             let ql = q.trim().to_ascii_lowercase();
-            let mobile = self.fe.as_ref().is_some_and(|fe| fe.ui.touch_mode);
             let mut combined = Vec::new();
             if mobile {
                 for line in [
@@ -694,7 +895,7 @@ impl XianluSim {
         } else {
             Vec::new()
         };
-        let vm = DaoCompendiumVm { category, query: q, entries, controls };
+        let vm = DaoCompendiumVm { category, query: q, entries, controls, control_groups };
         GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
     }
 
@@ -709,6 +910,12 @@ impl XianluSim {
         use sim_core::world_sim::SiteKind;
         use std::collections::{BTreeMap, BTreeSet};
         let mut d = Dictionary::new();
+        if let Some(fe) = self.fe.as_mut()
+            && fe.game.sim.tutorial_state().active
+            && fe.game.sim.tutorial_ui_milestone("world_atlas")
+        {
+            fe.ui.revision = fe.ui.revision.saturating_add(1);
+        }
         let Some(fe) = self.fe.as_ref() else { return d };
         let sim = &fe.game.sim;
         let ws = sim.world_state();
@@ -760,7 +967,7 @@ impl XianluSim {
             )
         };
 
-        let cur_world_id = sim.immortal_state().current_world.clone();
+        let cur_world_id = sim.immortal_state().current_world.as_str();
         let sim_rev = fe.game.revision;
         let cache_hit = overlay_mode == 1
             && self.territory_cache.as_ref().is_some_and(|c| {
@@ -770,17 +977,9 @@ impl XianluSim {
                     && c.grid_dims == (w, h)
             });
 
-        let (fac_ids, fac_hq, war_pairs, mut owner_grid) = if overlay_mode == 1 && cache_hit {
-            let c = self.territory_cache.as_ref().expect("checked cache_hit");
-            (
-                c.fac_ids.clone(),
-                c.fac_hq.clone(),
-                c.war_pairs.clone(),
-                c.owner_grid.clone(),
-            )
-        } else if overlay_mode == 1 {
+        if overlay_mode == 1 && !cache_hit {
             let mut fac_ids: Vec<String> = Vec::new();
-            let mut fac_index: BTreeMap<String, usize> = BTreeMap::new();
+            let mut fac_index: BTreeMap<&str, usize> = BTreeMap::new();
             let mut fac_hq: BTreeMap<String, (i32, i32, String, usize)> = BTreeMap::new();
             let mut terr_sources: Vec<sim_core::regional_factions::TerritorySource> = Vec::new();
             let mut war_pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
@@ -788,12 +987,12 @@ impl XianluSim {
                 if s.faction.is_empty() || !is_well_known_site(s) {
                     continue;
                 }
-                let fidx = if let Some(&i) = fac_index.get(&s.faction) {
+                let fidx = if let Some(&i) = fac_index.get(s.faction.as_str()) {
                     i
                 } else {
                     let i = fac_ids.len();
                     fac_ids.push(s.faction.clone());
-                    fac_index.insert(s.faction.clone(), i);
+                    fac_index.insert(s.faction.as_str(), i);
                     i
                 };
                 let eff_pwr = sim.effective_faction_power(&s.faction);
@@ -815,9 +1014,9 @@ impl XianluSim {
                 }
             }
             for (fid, fdata) in &ws.factions {
-                if let Some(&ai) = fac_index.get(fid) {
+                if let Some(&ai) = fac_index.get(fid.as_str()) {
                     for opp in &fdata.wars {
-                        if let Some(&bi) = fac_index.get(opp) {
+                        if let Some(&bi) = fac_index.get(opp.as_str()) {
                             war_pairs.insert((ai.min(bi), ai.max(bi)));
                         }
                     }
@@ -825,7 +1024,7 @@ impl XianluSim {
             }
             for p in &sim.diplomacy().pacts {
                 if matches!(p.kind, sim_core::faction_wars::TreatyKind::War | sim_core::faction_wars::TreatyKind::Hostile)
-                    && let (Some(&ai), Some(&bi)) = (fac_index.get(&p.faction_a), fac_index.get(&p.faction_b))
+                    && let (Some(&ai), Some(&bi)) = (fac_index.get(p.faction_a.as_str()), fac_index.get(p.faction_b.as_str()))
                 {
                     war_pairs.insert((ai.min(bi), ai.max(bi)));
                 }
@@ -833,17 +1032,19 @@ impl XianluSim {
             let owner_grid = sim_core::regional_factions::compute_natural_territory_grid(&ws.grid, &terr_sources, world_seed);
             self.territory_cache = Some(crate::TerritoryGridCache {
                 sim_rev,
-                world_id: cur_world_id,
+                world_id: cur_world_id.to_string(),
                 world_seed,
                 grid_dims: (w, h),
-                fac_ids: fac_ids.clone(),
-                fac_hq: fac_hq.clone(),
-                war_pairs: war_pairs.clone(),
-                owner_grid: owner_grid.clone(),
+                fac_ids,
+                fac_hq,
+                war_pairs,
+                owner_grid,
             });
-            (fac_ids, fac_hq, war_pairs, owner_grid)
+        }
+        let tc = if overlay_mode == 1 {
+            self.territory_cache.as_ref()
         } else {
-            (Vec::new(), BTreeMap::new(), BTreeSet::new(), Vec::new())
+            None
         };
 
         let secret_realms: Vec<(i32, i32)> = if overlay_mode == 2 {
@@ -859,10 +1060,13 @@ impl XianluSim {
         let vein_grid: Vec<i32> = if overlay_mode == 2 {
             let mut vg = vec![0i32; (w * h) as usize];
             for &(dx, dy, _) in &ws.dongfu_parcels {
-                for yy in (dy - 9).max(0)..=(dy + 9).min(h - 1) {
-                    for xx in (dx - 9).max(0)..=(dx + 9).min(w - 1) {
+                let tier = sim_core::dongfu::dongfu_vein_tier_at(ws, dx, dy) as i32;
+                let mult = 1 + tier;
+                let rad = (9 + tier * 2).min(17);
+                for yy in (dy - rad).max(0)..=(dy + rad).min(h - 1) {
+                    for xx in (dx - rad).max(0)..=(dx + rad).min(w - 1) {
                         let md = (xx - dx).abs().max((yy - dy).abs());
-                        vg[(yy * w + xx) as usize] += (10 - md) * 5;
+                        vg[(yy * w + xx) as usize] += (rad + 1 - md) * (5 + mult);
                     }
                 }
             }
@@ -896,19 +1100,19 @@ impl XianluSim {
                             OverworldTerrain::SpiritMarsh => [42, 70, 62],
                             _ => [(pcol[0] as u16 / 2 + 24) as u8, (pcol[1] as u16 / 2 + 26) as u8, (pcol[2] as u16 / 2 + 24) as u8],
                         };
-                        let owner = owner_grid[(y * w + x) as usize];
-                        let mut c = if let Some(fidx) = owner {
-                            let fid = &fac_ids[fidx];
+                        let owner = tc.and_then(|c| c.owner_grid[(y * w + x) as usize]);
+                        let mut c = if let (Some(c), Some(fidx)) = (tc, owner) {
+                            let fid = &c.fac_ids[fidx];
                             let base = fac_color(fid);
                             let mut is_border = false;
                             let mut is_war_front = false;
                             for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
                                 if nx >= 0 && ny >= 0 && nx < w && ny < h {
-                                    let nb = owner_grid[(ny * w + nx) as usize];
+                                    let nb = c.owner_grid[(ny * w + nx) as usize];
                                     if nb != Some(fidx) {
                                         is_border = true;
                                         if let Some(nf) = nb
-                                            && war_pairs.contains(&(fidx.min(nf), fidx.max(nf)))
+                                            && c.war_pairs.contains(&(fidx.min(nf), fidx.max(nf)))
                                         {
                                             is_war_front = true;
                                         }
@@ -1088,7 +1292,8 @@ impl XianluSim {
                 }
             }
             let dip = sim.diplomacy();
-            for fid in &fac_ids {
+            if let Some(tc) = tc {
+            for fid in &tc.fac_ids {
                 let fc = fac_color(fid);
                 let fdata = ws.factions.get(fid);
                 let fname = fdata
@@ -1096,7 +1301,7 @@ impl XianluSim {
                     .unwrap_or_else(|| fid.replace('_', " "));
                 let fpower = sim.effective_faction_power(fid);
                 let ftier = sim_core::regional_factions::faction_tier_label(fid);
-                let (hx, hy, hname, scnt) = fac_hq.get(fid).cloned().unwrap_or((0, 0, String::new(), 0));
+                let (hx, hy, hname, scnt) = tc.fac_hq.get(fid).cloned().unwrap_or((0, 0, String::new(), 0));
                 let status = if !player_fac.is_empty() && *fid == player_fac {
                     "YOUR SECT"
                 } else if dip.pacts.iter().any(|p| {
@@ -1139,8 +1344,8 @@ impl XianluSim {
                 fd.set("status", GString::from(status));
                 factions_arr.push(&fd);
             }
+            }
         }
-        owner_grid.clear();
         for s in &ws.sites {
             let show_site = if overlay_mode == 1 {
                 is_well_known_site(s)
@@ -1246,12 +1451,7 @@ impl XianluSim {
                 st.founded.then(|| st.faction.clone())
             })
             .unwrap_or_default();
-        let quest_coords: std::collections::BTreeSet<(i32, i32)> = sim
-            .quest_log()
-            .quests
-            .iter()
-            .filter_map(|q| q.target_coords)
-            .collect();
+        let quests = &sim.quest_log().quests;
         let terr_note = ws
             .sites
             .iter()
@@ -1272,7 +1472,7 @@ impl XianluSim {
                         || (!player_fac.is_empty() && s.faction == player_fac)
                         || s.snapshot.is_some()
                         || explored
-                        || quest_coords.contains(&(s.x, s.y)))
+                        || quests.iter().any(|q| q.target_coords == Some((s.x, s.y))))
             })
             .filter_map(|s| {
                 let rad: i32 = match s.kind {

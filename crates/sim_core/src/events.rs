@@ -24,6 +24,7 @@ pub enum EventPriority {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SimEvent {
     Moved { entity: Entity, from: GridPos, to: GridPos },
+    CloudVault { actor: Entity, from: GridPos, obstacle: GridPos },
     ItemPickedUp { actor: Entity, item: Entity },
     ItemDropped { actor: Entity, item: Entity },
     /// Equip `item` on body part index `part` of `actor`.
@@ -36,6 +37,7 @@ pub enum SimEvent {
     TechniqueUsed { actor: Entity, slot: u8, target: GridPos },
     AttackAttempt { attacker: Entity, target: Entity },
     AimedAttackAttempt { attacker: Entity, target: Entity, aim: crate::components::AimTarget },
+    SmashProp { actor: Entity, target: Entity, damage: i32 },
     Damage { target: Entity, source: Option<Entity>, amount: i32 },
     Died { entity: Entity, killer: Option<Entity> },
     /// Free-form narrative line appended to the log after all mechanical events resolve.
@@ -45,7 +47,7 @@ pub enum SimEvent {
 impl SimEvent {
     pub fn priority(&self) -> EventPriority {
         match self {
-            SimEvent::Moved { .. } => EventPriority::Movement,
+            SimEvent::Moved { .. } | SimEvent::CloudVault { .. } => EventPriority::Movement,
             SimEvent::ItemPickedUp { .. }
             | SimEvent::ItemDropped { .. }
             | SimEvent::ItemEquipped { .. }
@@ -54,7 +56,9 @@ impl SimEvent {
             SimEvent::ItemThrown { .. } => EventPriority::Attack,
             SimEvent::Meditated { .. } | SimEvent::BreakthroughAttempted { .. } => EventPriority::Cultivation,
             SimEvent::TechniqueUsed { .. } => EventPriority::Attack,
-            SimEvent::AttackAttempt { .. } | SimEvent::AimedAttackAttempt { .. } => EventPriority::Attack,
+            SimEvent::AttackAttempt { .. }
+            | SimEvent::AimedAttackAttempt { .. }
+            | SimEvent::SmashProp { .. } => EventPriority::Attack,
             SimEvent::Damage { .. } => EventPriority::Damage,
             SimEvent::Died { .. } => EventPriority::Death,
             SimEvent::Message(_) => EventPriority::Narrative,

@@ -21,6 +21,48 @@ use sim_core::storage_stacking::{gear_delta_for, item_locked};
 use sim_core::{Action, Entity, GridPos};
 use std::collections::BTreeMap;
 
+/// Structured JSON view of loaded mods, validation errors, quarantine list, and definition overrides.
+pub fn format_mod_report_json(
+    r: &sim_core::content::ModValidationReport,
+    mods_dir: &str,
+) -> String {
+    let loaded_mods: Vec<Value> = r
+        .loaded_mods
+        .iter()
+        .map(|m| {
+            json!({
+                "id": m.id,
+                "name": m.name,
+                "version": m.version,
+                "description": m.description,
+                "dependencies": m.dependencies,
+            })
+        })
+        .collect();
+    let errors: Vec<String> = r.errors.iter().map(|e| e.to_string()).collect();
+    let overrides: Vec<String> = r.overrides.iter().take(32).cloned().collect();
+    json!({
+        "ok": true,
+        "mods_dir": mods_dir,
+        "loaded_count": r.loaded_mods.len(),
+        "error_count": r.errors.len(),
+        "quarantined_count": r.quarantined_mods.len(),
+        "override_count": r.overrides.len(),
+        "loaded_mods": loaded_mods,
+        "quarantined_mods": r.quarantined_mods,
+        "errors": errors,
+        "overrides": overrides,
+    })
+    .to_string()
+}
+
+impl Frontend {
+    /// Return structured Mod Manager diagnostics for the active frontend run.
+    pub fn mod_manager_json(&self) -> String {
+        format_mod_report_json(&self.game.mod_report, "")
+    }
+}
+
 fn find_entity_by_sid(fe: &Frontend, sid: u64) -> Option<Entity> {
     if sid == 0 {
         return None;
@@ -151,10 +193,19 @@ fn auction_view_json(fe: &mut Frontend, player: Entity) -> Value {
         .take(16)
         .collect();
 
+    let in_hall = fe.game.sim.in_auction_hall();
+    let estate_boxes_carried = fe.game.sim.world().get::<Inventory>(player).map_or(0usize, |inv| {
+        inv.items
+            .iter()
+            .filter(|&&e| fe.game.sim.world().get::<ItemKind>(e).is_some_and(|k| k.0 == "cursed_estate_box"))
+            .count()
+    });
     let Some(av) = fe.game.sim.auction_view() else {
         return json!({
             "active": false,
             "can_auction": can_auction,
+            "in_auction_hall": in_hall,
+            "estate_boxes_carried": estate_boxes_carried,
             "finished": false,
             "consignable_items": consignable,
         });
@@ -191,6 +242,8 @@ fn auction_view_json(fe: &mut Frontend, player: Entity) -> Value {
     json!({
         "active": true,
         "can_auction": can_auction,
+        "in_auction_hall": in_hall,
+        "estate_boxes_carried": estate_boxes_carried,
         "finished": av.finished,
         "session_day": av.session_day,
         "lot_title": av.lot_title,
@@ -211,6 +264,9 @@ fn auction_view_json(fe: &mut Frontend, player: Entity) -> Value {
         "bidders": bidders,
         "won_by_npcs": won_by_npcs,
         "consignable_items": consignable,
+        "tier": av.tier,
+        "tier_label": av.tier_label,
+        "war_heat": av.war_heat,
     })
 }
 
@@ -223,11 +279,7 @@ impl Frontend {
             find_entity_by_sid(self, sid)
         };
         let Some(e) = target else { return Vec::new() };
-        self.game
-            .sim
-            .portrait_image_viewed(e)
-            .and_then(|(_, img)| Some(img.to_rgba(&self.game.sim.content().portrait_style.as_ref()?.palette)))
-            .unwrap_or_default()
+        self.render_entity_portrait_rgba(e)
     }
 
     /// Split-pane JSON snapshot for the Trade, Batch Cart, Live Haggle & 3-Round Auction Studio.
@@ -294,8 +346,8 @@ impl Frontend {
         let restock_days = self.game.sim.restock_days_remaining(m_sid);
 
         let is_fence = sim_core::crime_justice::is_underworld_fence(world, merchant);
-        // Group identical vendor items into clean stacks.
-        let mut v_groups: BTreeMap<(String, String, u64, String, bool, bool, bool), Value> = BTreeMap::new();
+        // Group identical vendor items into clean stacks (keep distinct procedural curios separate).
+        let mut v_groups: BTreeMap<(String, String, u64, String, bool, bool, bool, String), Value> = BTreeMap::new();
         if let Some(minv) = world.get::<Inventory>(merchant) {
             for &it in &minv.items {
                 let Some(price) = sim_core::interact::buy_price_copper(world, player, merchant, it) else {
@@ -308,6 +360,20 @@ impl Frontend {
                 let unappraised = inst_opt.is_some_and(|i| i.unappraised);
                 let counterfeit = inst_opt.is_some_and(|i| i.counterfeit);
                 let counterfeit_exposed = inst_opt.is_some_and(|i| i.counterfeit_exposed);
+                let curio_opt = inst_opt.and_then(|i| i.curio.as_ref());
+                let (has_curio, curio_hidden, curio_epithet, curio_origin, curio_power, curio_drawback, curio_key) =
+                    if let Some(c) = curio_opt {
+                        if unappraised {
+                            (false, true, String::new(), String::new(), String::new(), String::new(), "HIDDEN".to_string())
+                        } else {
+                            let pwr = c.power.label();
+                            let drw = c.quirk_drawback.map(|d| d.label().to_string()).unwrap_or_default();
+                            let ck = format!("{}|{}|{}|{}", c.epithet, pwr, drw, c.origin_tag);
+                            (true, false, c.epithet.clone(), c.origin_tag.clone(), pwr, drw, ck)
+                        }
+                    } else {
+                        (false, false, String::new(), String::new(), String::new(), String::new(), String::new())
+                    };
                 let disp_price = if counterfeit_exposed {
                     (price / 5).max(1)
                 } else {
@@ -324,16 +390,18 @@ impl Frontend {
                     unappraised,
                     counterfeit,
                     counterfeit_exposed,
+                    curio_key.clone(),
                 );
                 let sprite = def.sprite.clone().unwrap_or_else(|| def_id.clone());
                 let sprite_tags = sim_core::furniture::sprite_tags_for_material_item(reg, inst_opt, &def_id).join(",");
                 let entry = v_groups.entry(key).or_insert_with(|| {
                     json!({
                         "group_key": format!(
-                            "v:{def_id}:{qual}:{disp_price}:{}{}{}",
+                            "v:{def_id}:{qual}:{disp_price}:{}{}{}:{}",
                             if unappraised { "U" } else { "-" },
                             if counterfeit { "F" } else { "-" },
-                            if counterfeit_exposed { "E" } else { "-" }
+                            if counterfeit_exposed { "E" } else { "-" },
+                            curio_key
                         ),
                         "def_id": def_id,
                         "name": name,
@@ -347,6 +415,12 @@ impl Frontend {
                         "unappraised": unappraised,
                         "counterfeit": counterfeit,
                         "counterfeit_exposed": counterfeit_exposed,
+                        "has_curio": has_curio,
+                        "curio_hidden": curio_hidden,
+                        "curio_epithet": curio_epithet,
+                        "curio_origin": curio_origin,
+                        "curio_power": curio_power,
+                        "curio_drawback": curio_drawback,
                         "sids": [],
                     })
                 });
@@ -356,8 +430,8 @@ impl Frontend {
             }
         }
 
-        // Group player's carried items (including locked & [Stolen] items marked clearly).
-        let mut p_groups: BTreeMap<(String, String, u64, String, bool, bool, bool, bool), Value> = BTreeMap::new();
+        // Group player's carried items (including locked & [Stolen] items marked clearly; keep distinct curios separate).
+        let mut p_groups: BTreeMap<(String, String, u64, String, bool, bool, bool, bool, String), Value> = BTreeMap::new();
         if let Some(pinv) = world.get::<Inventory>(player) {
             for &it in &pinv.items {
                 if sim_core::items::currency_kind_of(world, it).is_some() {
@@ -368,10 +442,25 @@ impl Frontend {
                 let Some(sid) = world.get::<StableId>(it).map(|s| s.0) else { continue };
                 let locked = item_locked(world, it);
                 let inst_opt = world.get::<ItemInstance>(it);
+                let unappraised = inst_opt.is_some_and(|i| i.unappraised);
                 let stolen = inst_opt.is_some_and(|i| i.is_stolen());
                 let stolen_from = inst_opt.and_then(|i| i.stolen_from.clone()).unwrap_or_default();
                 let counterfeit = inst_opt.is_some_and(|i| i.counterfeit);
                 let counterfeit_exposed = inst_opt.is_some_and(|i| i.counterfeit_exposed);
+                let curio_opt = inst_opt.and_then(|i| i.curio.as_ref());
+                let (has_curio, curio_hidden, curio_epithet, curio_origin, curio_power, curio_drawback, curio_key) =
+                    if let Some(c) = curio_opt {
+                        if unappraised {
+                            (false, true, String::new(), String::new(), String::new(), String::new(), "HIDDEN".to_string())
+                        } else {
+                            let pwr = c.power.label();
+                            let drw = c.quirk_drawback.map(|d| d.label().to_string()).unwrap_or_default();
+                            let ck = format!("{}|{}|{}|{}", c.epithet, pwr, drw, c.origin_tag);
+                            (true, false, c.epithet.clone(), c.origin_tag.clone(), pwr, drw, ck)
+                        }
+                    } else {
+                        (false, false, String::new(), String::new(), String::new(), String::new(), String::new())
+                    };
                 let refused_stolen = stolen && !is_fence;
                 let launder_cost = if stolen { sim_core::crime_justice::launder_fee_copper(world, it) } else { 0 };
                 let sell_price = sim_core::interact::sell_price_copper(world, player, merchant, it).unwrap_or(0);
@@ -388,17 +477,19 @@ impl Frontend {
                     stolen,
                     counterfeit,
                     counterfeit_exposed,
+                    curio_key.clone(),
                 );
                 let sprite = def.sprite.clone().unwrap_or_else(|| def_id.clone());
                 let sprite_tags = sim_core::furniture::sprite_tags_for_material_item(reg, inst_opt, &def_id).join(",");
                 let entry = p_groups.entry(key).or_insert_with(|| {
                     json!({
                         "group_key": format!(
-                            "p:{def_id}:{qual}:{sell_price}:{}{}{}{}",
+                            "p:{def_id}:{qual}:{sell_price}:{}{}{}{}:{}",
                             if locked { "L" } else { "U" },
                             if stolen { "S" } else { "-" },
                             if counterfeit { "F" } else { "-" },
-                            if counterfeit_exposed { "E" } else { "-" }
+                            if counterfeit_exposed { "E" } else { "-" },
+                            curio_key
                         ),
                         "def_id": def_id,
                         "name": name,
@@ -415,6 +506,13 @@ impl Frontend {
                         "launder_cost": launder_cost,
                         "counterfeit": counterfeit,
                         "counterfeit_exposed": counterfeit_exposed,
+                        "unappraised": unappraised,
+                        "has_curio": has_curio,
+                        "curio_hidden": curio_hidden,
+                        "curio_epithet": curio_epithet,
+                        "curio_origin": curio_origin,
+                        "curio_power": curio_power,
+                        "curio_drawback": curio_drawback,
                         "sellable": sellable,
                         "sids": [],
                     })
@@ -538,6 +636,74 @@ impl Frontend {
                     self.game.revision += 1;
                     Ok(msg)
                 }
+                "enter_auction_hall" => {
+                    let msg = self.game.sim.furniture_action(
+                        0,
+                        sim_core::furniture::FurnitureAction::EnterAuctionHall,
+                    )?;
+                    self.game.generation += 1;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "exit_auction_hall" => {
+                    let msg = self.game.sim.furniture_action(
+                        0,
+                        sim_core::furniture::FurnitureAction::ExitAuctionHall,
+                    )?;
+                    self.game.generation += 1;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "gu_pit_20" => {
+                    let msg = self.game.sim.enter_gu_pit_match(20, false)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "gu_pit_spike" => {
+                    let msg = self.game.sim.enter_gu_pit_match(30, true)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_ware_venom_larva" => {
+                    let msg = self.game.sim.studio_buy_ghost_market_ware("venom_larva")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_ware_fox_mask" => {
+                    let msg = self.game.sim.studio_buy_ghost_market_ware("fox_mask")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_ware_gu_jar" => {
+                    let msg = self.game.sim.studio_buy_ghost_market_ware("gu_jar")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_ware_mirage_silk" => {
+                    let msg = self.game.sim.studio_buy_ghost_market_ware("mirage_silk")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_barter_lifespan" => {
+                    let msg = self.game.sim.ghost_market_weird_barter("lifespan_relic")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_barter_biaoju" => {
+                    let msg = self.game.sim.ghost_market_weird_barter("biaoju_merit_mask")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_barter_shadow" => {
+                    let msg = self.game.sim.ghost_market_weird_barter("mortgage_shadow")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_barter_chalice" => {
+                    let msg = self.game.sim.ghost_market_weird_barter("mirage_chalice")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
                 "auction_bid_min" => {
                     let msg = self.game.sim.auction_bid(false)?;
                     self.game.revision += 1;
@@ -550,6 +716,11 @@ impl Frontend {
                 }
                 "auction_intimidate" => {
                     let msg = self.game.sim.auction_intimidate()?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "auction_gross_out" => {
+                    let msg = self.game.sim.auction_unmask_stench()?;
                     self.game.revision += 1;
                     Ok(msg)
                 }
@@ -569,6 +740,12 @@ impl Frontend {
                     let idx = payload.get("idx").and_then(Value::as_u64).unwrap_or(0) as u8;
                     let msg = self.game.sim.auction_stalk_winner(idx)?;
                     self.game.generation += 1;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "crack_estate_box" => {
+                    let sid = payload.get("sid").and_then(Value::as_u64).unwrap_or(0);
+                    let msg = self.game.sim.crack_estate_mystery_box(sid)?;
                     self.game.revision += 1;
                     Ok(msg)
                 }
@@ -633,7 +810,8 @@ impl Frontend {
                 .world()
                 .get_resource::<sim_core::ascension_paths::AscensionPathsState>()
                 .is_some_and(|a| a.soul.soul_tier >= 3);
-            if hd >= 25 || has_xinmo {
+            let is_xinmo_sp = self.game.sim.player_species() == sim_core::species::PlayableSpecies::HeartDemon;
+            if hd >= 25 || has_xinmo || is_xinmo_sp {
                 topics.push(json!({
                     "id": "whisper_0",
                     "label": "[Heart-Demon Whisper] \"Empty your sleeve before my shadow speaks twice.\"",
@@ -679,11 +857,34 @@ impl Frontend {
             .get::<SpiritRoot>(npc)
             .and_then(|r| reg.spirit_roots.get(&r.0).map(|d| d.name.clone()))
             .unwrap_or_default();
-        let known_info = match (traits_line.is_empty(), root_name.is_empty()) {
-            (false, false) => format!("Traits: {traits_line} · Root: {root_name}"),
-            (false, true) => format!("Traits: {traits_line}"),
-            (true, false) => format!("Root: {root_name}"),
-            (true, true) => "No hidden traits probed yet, tap Probe Aura.".to_string(),
+        let known_info = {
+            let mut parts: Vec<String> = Vec::new();
+            let nh_opt = world.get::<sim_core::species::NonHumanState>(npc);
+            let hid_opt = world.get::<sim_core::non_human_world::HiddenNonHuman>(npc);
+            if let Some(nh) = nh_opt {
+                if let Some(h) = hid_opt {
+                    if h.revealed {
+                        parts.push(format!(
+                            "True Form: {} [{}]",
+                            nh.species.label(),
+                            if h.secret_kept { "Secret Kept" } else { "Disguised" }
+                        ));
+                    }
+                } else {
+                    parts.push(format!("Open {}", nh.species.label()));
+                }
+            }
+            if !traits_line.is_empty() {
+                parts.push(format!("Traits: {traits_line}"));
+            }
+            if !root_name.is_empty() {
+                parts.push(format!("Root: {root_name}"));
+            }
+            if parts.is_empty() {
+                "No hidden traits probed yet, tap Probe Aura.".to_string()
+            } else {
+                parts.join(" · ")
+            }
         };
 
         let mut role_badge = role_label_for(&kind, &name).to_string();
@@ -694,12 +895,26 @@ impl Frontend {
             role_badge = "Sect Trial Proctor".to_string();
         } else if recruiter_lead.is_some() {
             role_badge = "Sect Envoy Recruiter".to_string();
+        } else if world.get::<sim_core::components::AuctionGuest>(npc).is_some() {
+            role_badge = "Auction Guest".to_string();
+        }
+        let sig_comp_mark = world
+            .get::<sim_core::components::SignatureCompanionMark>(npc)
+            .map(|m| m.0);
+        if let Some(cid) = sig_comp_mark {
+            role_badge = format!("Signature Ally · {}", cid.epithet());
         }
         let mut greeting = match mood {
             Mood::Warm => format!("\"Ah, well met again! What brings you to {role_badge} today?\""),
             Mood::Cold => "\"Keep your voice low and state your business plainly.\"".to_string(),
             Mood::Neutral => format!("\"{name} nods cautiously. Speak what is on your mind.\""),
         };
+        if let Some(cid) = sig_comp_mark
+            && let Some(ms) = world.get_resource::<sim_core::main_saga::MainSagaState>()
+            && let Some(cs) = ms.companions.get(&cid)
+        {
+            greeting = cid.stage_greeting(cs.arc_stage, cs.recruited).to_string();
+        }
         if let Some(ref lead) = recruiter_lead {
             greeting = format!(
                 "\"Seeking a mountain gate? {} lies at [{},{}]. Claim my Trial Invitation Writ and speak to the Gate Examiner there in person!\"",
@@ -771,7 +986,75 @@ impl Frontend {
             chips.push(json!({ "id": "open_trade", "label": "Open Trade Stall", "accent": true }));
         }
         if kind == "shadow_broker" {
-            chips.push(json!({ "id": "open_auction", "label": "3-Round Auction", "accent": true }));
+            if self.game.sim.in_auction_hall() {
+                chips.push(json!({ "id": "open_auction", "label": "3-Round Auction", "accent": true }));
+                chips.push(json!({ "id": "exit_auction_hall", "label": "Leave Auction Hall", "accent": false }));
+            } else {
+                chips.push(json!({ "id": "enter_auction_hall", "label": "Step Into Auction Hall", "accent": true }));
+                chips.push(json!({ "id": "open_auction", "label": "3-Round Auction", "accent": false }));
+            }
+            chips.push(json!({
+                "id": "gu_pit_20",
+                "label": "Gu-Pit Wager (20c)",
+                "accent": false,
+                "tooltip": "Enter your best active Gu (or Wild Bamboo Cricket) in the 3-round betting ring."
+            }));
+            chips.push(json!({
+                "id": "gu_pit_spike",
+                "label": "Gu-Pit: Liquor Spike (30c)",
+                "accent": false,
+                "tooltip": "Risk 25% DQ for a combat boost if carrying aged spirit wine or a Liquor Worm."
+            }));
+            if sim_core::ecology_phenomena::is_ghost_market_open_now(world) {
+                chips.push(json!({
+                    "id": "ghost_ware_venom_larva",
+                    "label": "Ghost: Venom Larva (16c)",
+                    "accent": true,
+                    "tooltip": "Midnight Ghost Market reagent for Gu refining."
+                }));
+                chips.push(json!({
+                    "id": "ghost_ware_fox_mask",
+                    "label": "Ghost: Fox Mask (45c)",
+                    "accent": true,
+                    "tooltip": "Nocturnal porcelain mask for disguise & stealth."
+                }));
+                chips.push(json!({
+                    "id": "ghost_ware_gu_jar",
+                    "label": "Ghost: Gu Jar (50c)",
+                    "accent": true,
+                    "tooltip": "Hundred-Venom Gu Jar needed to refine aperture Gu worms."
+                }));
+                chips.push(json!({
+                    "id": "ghost_ware_mirage_silk",
+                    "label": "Ghost: Mirage Silk (95c)",
+                    "accent": false,
+                    "tooltip": "Face-Changing Mirage Silk worn to slip past hostile eyes."
+                }));
+                chips.push(json!({
+                    "id": "ghost_barter_lifespan",
+                    "label": "Barter: 3yr -> Ward Relic",
+                    "accent": false,
+                    "tooltip": "Trade 3 years of lifespan for a spectral ward relic."
+                }));
+                chips.push(json!({
+                    "id": "ghost_barter_biaoju",
+                    "label": "Barter: 15 Merit -> Silk",
+                    "accent": false,
+                    "tooltip": "Spend 15 Biaoju Escort Merit for Face-Changing Mirage Silk."
+                }));
+                chips.push(json!({
+                    "id": "ghost_barter_shadow",
+                    "label": "Barter: Pawn Shadow (+180c)",
+                    "accent": false,
+                    "tooltip": "Gain 180c and +20 stealth for 7 days; avoid Orthodox Heart-Mirrors."
+                }));
+                chips.push(json!({
+                    "id": "ghost_barter_chalice",
+                    "label": "Barter: Mirage Chalice (25c)",
+                    "accent": false,
+                    "tooltip": "Expires into sand at dawn unless flipped to mortals first."
+                }));
+            }
         }
         let emp = self.game.sim.mortal_empire();
         if name == "Vermilion Gate Warden" && !emp.city_gate_cleared && !emp.is_court_protected() {
@@ -794,10 +1077,76 @@ impl Frontend {
             chips.push(json!({ "id": "eavesdrop", "label": "Eavesdrop Secrets", "accent": true }));
         }
         if world.get::<NeutralAi>(npc).is_some() {
+            let nh_opt = world.get::<sim_core::species::NonHumanState>(npc);
+            let hid_opt = world.get::<sim_core::non_human_world::HiddenNonHuman>(npc);
+            if let Some(h) = hid_opt
+                && !h.revealed
+            {
+                let can_sense = sim_core::non_human_world::can_sense_hidden_non_human(world, player, npc);
+                chips.push(json!({ "id": "probe_true_form", "label": "Probe True Form (Divine Sense)", "accent": can_sense }));
+            } else if nh_opt.is_some() {
+                if let Some(h) = hid_opt
+                    && !h.secret_kept
+                {
+                    chips.push(json!({ "id": "keep_secret", "label": "Keep Their Secret (+18 Bond)", "accent": true }));
+                    chips.push(json!({ "id": "expose_non_human", "label": "Expose to Guards!", "accent": false }));
+                }
+                if world.get::<sim_core::components::Companion>(npc).is_none() {
+                    chips.push(json!({ "id": "recruit_non_human", "label": "Recruit Non-Human Ally", "accent": true }));
+                }
+                if self.game.sim.sect_founded() && world.get::<sim_core::sect::ColonistAi>(npc).is_none() {
+                    chips.push(json!({ "id": "invite_non_human_sect", "label": "Invite to My Sect", "accent": false }));
+                }
+            }
+            if self.game.sim.player_species() == sim_core::species::PlayableSpecies::HeartDemon
+                && world.get::<sim_core::dungeon::RealmGuardian>(npc).is_none()
+                && world.get::<sim_core::components::Companion>(npc).is_none()
+            {
+                let seeded = self
+                    .game
+                    .sim
+                    .ascension_paths()
+                    .xinmo
+                    .seeded_hosts
+                    .iter()
+                    .any(|s| s.sid == actual_sid);
+                chips.push(json!({ "id": "xinmo_anchor_host", "label": "Slip Into Mind-Sea", "accent": true }));
+                chips.push(json!({
+                    "id": "xinmo_plant_seed",
+                    "label": if seeded { "Seed Planted" } else { "Plant Demon-Seed" },
+                    "accent": !seeded,
+                }));
+            }
             chips.push(json!({ "id": "learn_skill", "label": "Learn Skill", "accent": false }));
             chips.push(json!({ "id": "give_gift", "label": "Give Gift", "accent": false }));
             chips.push(json!({ "id": "spar", "label": "Friendly Spar", "accent": false }));
             chips.push(json!({ "id": "pickpocket", "label": "Case Pockets (Steal)", "accent": false }));
+            chips.push(json!({ "id": "ply_wine", "label": "Ply Spirit Wine", "accent": false }));
+            chips.push(json!({ "id": "oath_footwear", "label": "Oath: Footwear Clause", "accent": false }));
+            if sim_core::persona_stats::is_foundation_or_higher(world, player) {
+                if world.get::<sim_core::components::CagedCaptive>(npc).is_some()
+                    || world.get::<sim_core::components::ImpostorState>(npc).is_some()
+                {
+                    chips.push(json!({ "id": "sculpt_patsy", "label": "Sculpt My Face (Patsy)", "accent": true }));
+                } else {
+                    chips.push(json!({ "id": "sculpt_clinic", "label": "Jade Visage Clinic", "accent": false }));
+                }
+            }
+            if world
+                .get_resource::<sim_core::oaths::ObsessionLedger>()
+                .and_then(|l| l.0.get(&actual_sid))
+                .is_some_and(|e| !e.stolen_keepsakes.is_empty() || e.obsession >= 45)
+            {
+                chips.push(json!({ "id": "keepsake_reclaim", "label": "Reclaim Keepsakes", "accent": false }));
+                chips.push(json!({ "id": "keepsake_blackmail", "label": "Blackmail Shrine (+80c)", "accent": true }));
+                chips.push(json!({ "id": "keepsake_sign", "label": "Sign Portrait (Ride-or-Die)", "accent": false }));
+            }
+            if world
+                .get::<sim_core::persona_stats::PersonaStats>(player)
+                .is_some_and(|p| p.sanity <= 35)
+            {
+                chips.push(json!({ "id": "unhinged_sermon", "label": "Unhinged Dao Sermon", "accent": true }));
+            }
             if sim_core::crime_justice::is_underworld_fence(world, npc)
                 && !sim_core::crime_justice::carried_stolen_items(world, player).is_empty()
             {
@@ -808,6 +1157,70 @@ impl Frontend {
             {
                 chips.push(json!({ "id": "settle_warrant", "label": "Settle Warrant / Surrender", "accent": true }));
             }
+            if world.get::<sim_core::components::LandTaxCollector>(npc).is_some_and(|t| !t.paid) {
+                chips.push(json!({ "id": "redirect_bailiff", "label": "Redirect Bailiff to Rival", "accent": true }));
+            }
+            if world.get::<sim_core::components::WildlifeAi>(npc).is_some()
+                || matches!(kind.as_str(), "wild_boar" | "elder_spirit_boar" | "wolf" | "canal_koi" | "spirit_deer" | "crane")
+            {
+                chips.push(json!({ "id": "translate_beast", "label": "Translate Beast", "accent": true }));
+            }
+            if matches!(kind.as_str(), "vagrant_beggar_elder" | "beggar_disciple") {
+                chips.push(json!({ "id": "beggar_scam_manual", "label": "Buy 'Peerless Manual' (10c)", "accent": true }));
+            }
+            if matches!(kind.as_str(), "sect_disciple" | "villager")
+                && self.game.sim.wacky_mini().mlm_active
+            {
+                chips.push(json!({ "id": "mlm_pitch_npc", "label": "Pitch Downline Slip (10c)", "accent": true }));
+            }
+            if matches!(kind.as_str(), "merchant" | "villager")
+                && sim_core::wacky_mini::is_rain_cartel_active(world)
+                && world.get::<Inventory>(player).is_some_and(|inv| {
+                    inv.items.iter().any(|&e| {
+                        world
+                            .get::<ItemKind>(e)
+                            .is_some_and(|k| matches!(k.0.as_str(), "bamboo_hat" | "spirit_umbrella"))
+                    })
+                })
+            {
+                chips.push(json!({ "id": "hawk_rain_gear", "label": "Sell Rain Gear (300% Storm!)", "accent": true }));
+            }
+        }
+        if let Some(cid) = sig_comp_mark
+            && let Some(ms) = world.get_resource::<sim_core::main_saga::MainSagaState>()
+            && let Some(cs) = ms.companions.get(&cid)
+        {
+            if !cs.recruited {
+                chips.push(json!({
+                    "id": "sig_comp_recruit",
+                    "label": format!("Recruit {} (Signature Ally)", cid.name()),
+                    "accent": true
+                }));
+            } else if cs.arc_stage < 3 {
+                chips.push(json!({
+                    "id": "sig_comp_advance",
+                    "label": format!("Advance {} Arc ({}/3)", cid.name(), cs.arc_stage),
+                    "accent": true
+                }));
+            }
+        }
+        if let Some(ms) = world.get_resource::<sim_core::main_saga::MainSagaState>()
+            && ms.act != sim_core::main_saga::SagaAct::EpilogueComplete
+            && (sig_comp_mark.is_some()
+                || matches!(kind.as_str(), "village_elder" | "sect_elder" | "monastic_abbot"))
+        {
+            let lbl = if ms.act == sim_core::main_saga::SagaAct::Act2ThreeBrokenLintels
+                && ms.lintels_visited.len() < 3
+            {
+                format!("Main Saga: Lintels {}/3", ms.lintels_visited.len())
+            } else {
+                format!("Main Saga: {}", ms.act.label())
+            };
+            chips.push(json!({
+                "id": "saga_advance",
+                "label": lbl,
+                "accent": false
+            }));
         }
         chips.push(json!({ "id": "probe", "label": "Probe Aura", "accent": false }));
         chips.push(json!({ "id": "quests", "label": "Quests (J)", "accent": false }));
@@ -863,6 +1276,74 @@ impl Frontend {
                 "open_auction" => {
                     let msg = self.game.sim.open_auction()?;
                     open_trade_tab = Some("auction");
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "enter_auction_hall" => {
+                    let msg = self.game.sim.furniture_action(
+                        0,
+                        sim_core::furniture::FurnitureAction::EnterAuctionHall,
+                    )?;
+                    self.game.generation += 1;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "exit_auction_hall" => {
+                    let msg = self.game.sim.furniture_action(
+                        0,
+                        sim_core::furniture::FurnitureAction::ExitAuctionHall,
+                    )?;
+                    self.game.generation += 1;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "gu_pit_20" => {
+                    let msg = self.game.sim.enter_gu_pit_match(20, false)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "gu_pit_spike" => {
+                    let msg = self.game.sim.enter_gu_pit_match(30, true)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_ware_venom_larva" => {
+                    let msg = self.game.sim.studio_buy_ghost_market_ware("venom_larva")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_ware_fox_mask" => {
+                    let msg = self.game.sim.studio_buy_ghost_market_ware("fox_mask")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_ware_gu_jar" => {
+                    let msg = self.game.sim.studio_buy_ghost_market_ware("gu_jar")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_ware_mirage_silk" => {
+                    let msg = self.game.sim.studio_buy_ghost_market_ware("mirage_silk")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_barter_lifespan" => {
+                    let msg = self.game.sim.ghost_market_weird_barter("lifespan_relic")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_barter_biaoju" => {
+                    let msg = self.game.sim.ghost_market_weird_barter("biaoju_merit_mask")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_barter_shadow" => {
+                    let msg = self.game.sim.ghost_market_weird_barter("mortgage_shadow")?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "ghost_barter_chalice" => {
+                    let msg = self.game.sim.ghost_market_weird_barter("mirage_chalice")?;
                     self.game.revision += 1;
                     Ok(msg)
                 }
@@ -934,6 +1415,41 @@ impl Frontend {
                         .map_or_else(|| "Divine Sense probes their aura.".to_string(), |e| e.text.clone());
                     Ok(msg)
                 }
+                "probe_true_form" => {
+                    let msg = self.game.sim.probe_npc_true_form(npc_sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "keep_secret" => {
+                    let msg = self.game.sim.keep_non_human_secret(npc_sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "expose_non_human" => {
+                    let msg = self.game.sim.expose_non_human_npc(npc_sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "recruit_non_human" => {
+                    let msg = self.game.sim.recruit_non_human_ally(npc_sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "invite_non_human_sect" => {
+                    let msg = self.game.sim.invite_non_human_to_sect(npc_sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "xinmo_anchor_host" => {
+                    let msg = self.game.sim.anchor_live_host_target(npc_sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "xinmo_plant_seed" => {
+                    let msg = self.game.sim.plant_demon_seed_on(npc_sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
                 "beg_alms" => {
                     let msg = self.game.sim.beg_for_alms()?;
                     self.game.revision += 1;
@@ -951,6 +1467,126 @@ impl Frontend {
                         .resource_mut::<sim_core::crime_justice::CrimeJusticeState>()
                         .pending_ui_request = Some(format!("pocket:{npc_sid}"));
                     Ok("Opening Pocket-Casing inspector...".to_string())
+                }
+                "ply_wine" => {
+                    let player = self.game.sim.player().ok_or("No active protagonist.")?;
+                    let msg = sim_core::persona_stats::ply_npc_with_wine(self.game.sim.world_mut(), player, npc)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "oath_footwear" => {
+                    let player = self.game.sim.player().ok_or("No active protagonist.")?;
+                    let msg = sim_core::oaths::swear_oath_with_clause(
+                        self.game.sim.world_mut(),
+                        player,
+                        npc,
+                        sim_core::oaths::OathKind::NonAggression,
+                        sim_core::oaths::OathClause::WhileWearingFootwear,
+                    )?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "redirect_bailiff" => {
+                    let msg = self.game.sim.redirect_bailiff_to_rival(npc_sid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "translate_beast" => {
+                    let msg = self.game.sim.translate_nearby_beast()?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "beggar_scam_manual" => {
+                    let msg = self.game.sim.buy_old_beggar_manual(1)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "mlm_pitch_npc" => {
+                    let msg = self.game.sim.mlm_recruit_disciple()?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "hawk_rain_gear" => {
+                    let msg = self.game.sim.hawk_umbrellas_in_storm()?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "sig_comp_recruit" => {
+                    let cid = self
+                        .game
+                        .sim
+                        .world()
+                        .get::<sim_core::components::SignatureCompanionMark>(npc)
+                        .map(|m| m.0)
+                        .ok_or("Not a signature companion.")?;
+                    let msg = self.game.sim.recruit_signature_companion(cid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "sig_comp_advance" => {
+                    let cid = self
+                        .game
+                        .sim
+                        .world()
+                        .get::<sim_core::components::SignatureCompanionMark>(npc)
+                        .map(|m| m.0)
+                        .ok_or("Not a signature companion.")?;
+                    let msg = self.game.sim.trigger_companion_arc_beat(cid)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "saga_advance" => {
+                    let msg = self.game.sim.trigger_saga_beat()?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "sculpt_clinic" => {
+                    let msg = self.game.sim.sculpt_npc_visage(npc_sid, false)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "sculpt_patsy" => {
+                    let msg = self.game.sim.sculpt_npc_visage(npc_sid, true)?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "keepsake_reclaim" => {
+                    let player = self.game.sim.player().ok_or("No active protagonist.")?;
+                    let msg = sim_core::oaths::resolve_keepsake_shrine(
+                        self.game.sim.world_mut(),
+                        player,
+                        npc_sid,
+                        sim_core::oaths::KeepsakeShrineChoice::ReclaimKeepsakes,
+                    )?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "keepsake_blackmail" => {
+                    let player = self.game.sim.player().ok_or("No active protagonist.")?;
+                    let msg = sim_core::oaths::resolve_keepsake_shrine(
+                        self.game.sim.world_mut(),
+                        player,
+                        npc_sid,
+                        sim_core::oaths::KeepsakeShrineChoice::BlackmailAdmirer,
+                    )?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "keepsake_sign" => {
+                    let player = self.game.sim.player().ok_or("No active protagonist.")?;
+                    let msg = sim_core::oaths::resolve_keepsake_shrine(
+                        self.game.sim.world_mut(),
+                        player,
+                        npc_sid,
+                        sim_core::oaths::KeepsakeShrineChoice::SignPortraitRideOrDie,
+                    )?;
+                    self.game.revision += 1;
+                    Ok(msg)
+                }
+                "unhinged_sermon" => {
+                    let msg = self.game.sim.deliver_unhinged_sermon()?;
+                    self.game.revision += 1;
+                    Ok(msg)
                 }
                 "launder_all" => {
                     let msg = self.game.sim.launder_stolen_items(npc_sid, &[])?;
@@ -1004,8 +1640,10 @@ impl Frontend {
         let (title, tabs, active_tab, kind_opt, actions): (&str, Vec<(&str, &str)>, &str, Option<PanelKind>, Vec<Value>) =
             match hub_id {
                 "quests" => {
-                    if self.game.sim.tutorial_state().active {
-                        self.game.sim.tutorial_ui_milestone("social_panel");
+                    if self.game.sim.tutorial_state().active
+                        && self.game.sim.tutorial_ui_milestone("social_panel")
+                    {
+                        self.ui.revision = self.ui.revision.saturating_add(1);
                     }
                     (
                         "Quests & Commissions Hub (J)",
@@ -1020,8 +1658,11 @@ impl Frontend {
                 }
                 "sect" => {
                     if self.game.sim.tutorial_state().active {
-                        self.game.sim.tutorial_ui_milestone("social_panel");
-                        self.game.sim.tutorial_ui_milestone("sect_panel");
+                        let a = self.game.sim.tutorial_ui_milestone("social_panel");
+                        let b = self.game.sim.tutorial_ui_milestone("sect_panel");
+                        if a || b {
+                            self.ui.revision = self.ui.revision.saturating_add(1);
+                        }
                     }
                     let tab = if tab_id.is_empty() { "hall" } else { tab_id };
                     let (kind, acts) = match tab {
@@ -1061,11 +1702,14 @@ impl Frontend {
                 "jianghu" => {
                     let tab = if tab_id.is_empty() { "tianji" } else { tab_id };
                     if self.game.sim.tutorial_state().active {
-                        match tab {
+                        let changed = match tab {
                             "clan" => self.game.sim.tutorial_ui_milestone("clan_panel"),
                             "tianji" => self.game.sim.tutorial_ui_milestone("tianji_panel"),
                             "physician" => self.game.sim.tutorial_ui_milestone("dianxue_panel"),
-                            _ => {}
+                            _ => false,
+                        };
+                        if changed {
+                            self.ui.revision = self.ui.revision.saturating_add(1);
                         }
                     }
                     let (kind, acts) = match tab {
@@ -1112,8 +1756,10 @@ impl Frontend {
                 }
                 "world" => {
                     let tab = if tab_id.is_empty() { "empire" } else { tab_id };
-                    if self.game.sim.tutorial_state().active {
-                        self.game.sim.tutorial_ui_milestone("world_panel");
+                    if self.game.sim.tutorial_state().active
+                        && self.game.sim.tutorial_ui_milestone("world_panel")
+                    {
+                        self.ui.revision = self.ui.revision.saturating_add(1);
                     }
                     let (kind, acts) = match tab {
                         "chronicles" => (
@@ -1169,6 +1815,7 @@ impl Frontend {
                         json!({ "cmd": "open_retire_wizard", "label": "Retire Cultivator (New Char, Same World)" }),
                         json!({ "cmd": "open_settings", "label": "Settings & Touch Controls" }),
                         json!({ "cmd": "open_controls", "label": "Controls & Dao Compendium (?)" }),
+                        json!({ "cmd": "open_mods", "label": "Mod Manager & Diagnostics ([)" }),
                         json!({ "cmd": "open_tutorials", "label": "Tutorial Academy" }),
                         json!({ "cmd": "return_title", "label": "Return to Title Screen" }),
                     ],
@@ -1283,7 +1930,7 @@ impl Frontend {
                 let msg = self.game.save().unwrap_or_else(|e| format!("Save failed: {e}"));
                 Ok(msg)
             }
-            "open_save_manager" | "open_retire_wizard" | "open_settings" | "open_controls" | "open_tutorials" | "open_dev_sandbox" | "return_title" => {
+            "open_save_manager" | "open_retire_wizard" | "open_settings" | "open_controls" | "open_mods" | "open_tutorials" | "open_dev_sandbox" | "return_title" => {
                 godot_action = Some(cmd.to_string());
                 Ok(String::new())
             }

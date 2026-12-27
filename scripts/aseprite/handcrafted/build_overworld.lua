@@ -252,11 +252,17 @@ end
 -- 17. ow_secret_realm (48x48)
 do
   local c = K.new(48, 48)
-  K.rect_bevel(c, 10, 34, 28, 9, 14, 4, 2)
-  K.fill_poly(c, { { 8, 34 }, { 14, 10 }, { 24, 6 }, { 34, 10 }, { 40, 34 } }, 4)
+  K.ellipse(c, 24, 43, 16, 3.2, 1)
+  K.rect_bevel(c, 9, 35, 30, 8, 15, 4, 2)
+  K.line(c, 19, 35, 29, 35, 31) -- jade step lip
+  K.fill_poly(c, { { 7, 35 }, { 13, 10 }, { 24, 5 }, { 35, 10 }, { 41, 35 } }, 4)
+  K.fill_poly(c, { { 7, 35 }, { 13, 10 }, { 24, 5 }, { 24, 35 } }, 13)
+  K.rect_bevel(c, 13, 16, 3, 19, 15, 13, 2)
+  K.rect_bevel(c, 32, 16, 3, 19, 14, 4, 1)
   K.ellipse(c, 24, 24, 10, 11, 30, true)
   K.ellipse(c, 24, 24, 5, 6, 31, true)
-  K.star_mote(c, 24, 10, false, 31, 30)
+  K.px(c, 24, 4, 29); K.star_mote(c, 24, 9, true, 31, 30)
+  K.star_mote(c, 12, 18, false, 31, 30); K.star_mote(c, 36, 18, false, 31, 30)
   K.save_sprite(c, "ow_secret_realm", { outline_glow = false })
 end
 
@@ -274,32 +280,49 @@ end
 -- 19. ow_village (48x48)
 do
   local c = K.new(48, 48)
-  K.rect_bevel(c, 10, 26, 28, 15, 31, 15, 11)
-  roof_tier(c, 24, 15, 16, 11, 29, 28, 10, 11)
-  K.rect(c, 21, 32, 6, 9, 8)
-  K.rect(c, 14, 30, 4, 4, 29, true); K.rect(c, 30, 30, 4, 4, 29, true)
+  K.ellipse(c, 24, 42, 18, 3.5, 1)
+  K.rect_bevel(c, 9, 26, 30, 15, 31, 15, 11)
+  K.line(c, 9, 39, 38, 39, 13) -- stone foundation plinth
+  K.rect(c, 10, 26, 2, 15, 9); K.rect(c, 36, 26, 2, 15, 8) -- timber corner posts
+  roof_tier(c, 24, 14, 17, 12, 29, 28, 10, 11)
+  K.ellipse(c, 24, 13, 2, 1.5, 29) -- ridge finial
+  K.rect(c, 21, 32, 6, 9, 8); K.line(c, 24, 32, 24, 40, 1)
+  K.rect(c, 13, 30, 5, 5, 29, true); K.rect(c, 30, 30, 5, 5, 29, true)
+  K.line(c, 15, 30, 15, 34, 8); K.line(c, 32, 30, 32, 34, 8) -- window lattice
+  K.px(c, 19, 30, 26, true); K.px(c, 29, 30, 26, true) -- door lanterns
   K.save_sprite(c, "ow_village", { outline_glow = false })
 end
 
 -- 20. ow_bandit_stronghold (48x48)
 do
   local c = K.new(48, 48)
+  K.ellipse(c, 24, 43, 19, 3.4, 1)
   for px = 6, 38, 6 do
-    K.fill_poly(c, { { px, 42 }, { px, 22 }, { px + 3, 17 }, { px + 5, 22 }, { px + 5, 42 } }, (px % 12 == 0) and 11 or 9)
+    K.fill_poly(c, { { px, 42 }, { px, 22 }, { px + 3, 16 }, { px + 5, 22 }, { px + 5, 42 } }, (px % 12 == 0) and 11 or 9)
+    K.line(c, px, 22, px, 41, 10)
   end
-  K.rect(c, 19, 30, 10, 12, 1)
-  K.line(c, 13, 20, 13, 8, 10); K.rect(c, 14, 9, 10, 6, 25); K.px(c, 18, 11, 29)
+  K.line(c, 6, 26, 42, 26, 8); K.line(c, 6, 36, 42, 36, 8) -- lashed crossbeams
+  K.rect_bevel(c, 18, 29, 12, 13, 10, 8, 1)
+  K.rect(c, 20, 31, 8, 11, 1)
+  K.line(c, 13, 21, 13, 7, 10); K.px(c, 13, 6, 29)
+  K.rect(c, 14, 8, 11, 6, 25); K.line(c, 14, 8, 24, 8, 27); K.px(c, 19, 11, 29)
+  K.px(c, 17, 30, 26, true); K.px(c, 30, 30, 26, true) -- gate torches
   K.save_sprite(c, "ow_bandit_stronghold")
 end
 
 -- 21. ow_dongfu_estate (48x48)
 do
   local c = K.new(48, 48)
-  K.fill_poly(c, { { 6, 42 }, { 10, 14 }, { 24, 8 }, { 38, 14 }, { 42, 42 } }, 14)
-  K.fill_poly(c, { { 6, 42 }, { 10, 14 }, { 24, 8 }, { 24, 42 } }, 15)
-  K.rect_bevel(c, 16, 24, 16, 18, 29, 28, 24)
+  K.ellipse(c, 24, 43, 19, 3.5, 1)
+  K.fill_poly(c, { { 5, 42 }, { 10, 14 }, { 24, 7 }, { 38, 14 }, { 43, 42 } }, 14)
+  K.fill_poly(c, { { 5, 42 }, { 10, 14 }, { 24, 7 }, { 24, 42 } }, 15)
+  K.line(c, 10, 14, 24, 7, 31); K.line(c, 24, 7, 38, 14, 13)
+  K.rect_bevel(c, 15, 23, 18, 19, 29, 28, 24)
+  K.rect_bevel(c, 17, 19, 14, 5, 23, 20, 17) -- jade plaque lintel
+  K.line(c, 20, 21, 28, 21, 29)
   K.rect(c, 19, 27, 10, 15, 1)
-  K.ellipse(c, 24, 34, 3.0, 4.0, 30, true)
+  K.ellipse(c, 24, 34, 3.2, 4.2, 30, true)
+  K.px(c, 14, 27, 29, true); K.px(c, 34, 27, 29, true)
   K.save_sprite(c, "ow_dongfu_estate", { outline_glow = false })
 end
 
@@ -327,32 +350,45 @@ end
 -- 24. ow_ancient_tomb (48x48)
 do
   local c = K.new(48, 48)
-  K.fill_poly(c, { { 6, 40 }, { 14, 18 }, { 34, 18 }, { 42, 40 } }, 9)
-  K.rect_bevel(c, 15, 26, 18, 14, 14, 4, 2)
-  K.rect(c, 20, 30, 8, 10, 1)
-  K.wisp(c, 13, 18, 31, 30); K.wisp(c, 35, 16, 31, 30)
+  K.ellipse(c, 24, 42, 19, 3.5, 1)
+  K.fill_poly(c, { { 5, 40 }, { 14, 17 }, { 34, 17 }, { 43, 40 } }, 9)
+  K.fill_poly(c, { { 5, 40 }, { 14, 17 }, { 24, 17 }, { 24, 40 } }, 10)
+  K.line(c, 14, 17, 34, 17, 11)
+  K.rect_bevel(c, 14, 25, 20, 15, 15, 13, 2)
+  K.rect_bevel(c, 17, 22, 14, 4, 14, 4, 1)
+  K.rect(c, 20, 29, 8, 11, 1)
+  K.line(c, 18, 11, 24, 11, 28); K.line(c, 21, 9, 21, 16, 28) -- cracked stone marker
+  K.wisp(c, 12, 18, 31, 30); K.wisp(c, 36, 16, 31, 30)
   K.save_sprite(c, "ow_ancient_tomb", { outline_glow = false })
 end
 
 -- 25. ow_qiyu_stele (48x48)
 do
   local c = K.new(48, 48)
-  K.rect_bevel(c, 12, 37, 24, 6, 29, 28, 24)
-  K.fill_poly(c, { { 15, 37 }, { 15, 12 }, { 24, 6 }, { 33, 12 }, { 33, 37 } }, 19)
-  K.rect_bevel(c, 17, 14, 14, 23, 23, 20, 17)
-  for _, sy in ipairs({ 18, 24, 30 }) do K.line(c, 21, sy, 27, sy, 29) end
-  K.star_mote(c, 24, 10, false, 31, 30)
+  K.ellipse(c, 24, 43, 15, 3.0, 1)
+  K.rect_bevel(c, 11, 36, 26, 7, 31, 29, 24)
+  K.line(c, 11, 39, 36, 39, 28)
+  K.fill_poly(c, { { 15, 36 }, { 15, 12 }, { 24, 5 }, { 33, 12 }, { 33, 36 } }, 19)
+  K.rect_bevel(c, 17, 13, 14, 23, 23, 20, 17)
+  K.rect(c, 19, 15, 10, 19, 18)
+  for _, sy in ipairs({ 18, 23, 28, 32 }) do K.line(c, 21, sy, 27, sy, 29) end
+  K.ellipse(c, 24, 9, 2.5, 2.0, 29)
+  K.star_mote(c, 24, 9, true, 31, 30)
   K.save_sprite(c, "ow_qiyu_stele", { outline_glow = false })
 end
 
 -- 26. ow_sealed_ruin (48x48)
 do
   local c = K.new(48, 48)
-  K.rect_bevel(c, 8, 36, 32, 7, 14, 4, 2)
-  K.rect_bevel(c, 11, 14, 7, 22, 15, 13, 4)
-  K.rect_bevel(c, 30, 18, 7, 18, 14, 4, 2)
+  K.ellipse(c, 24, 43, 18, 3.2, 1)
+  K.rect_bevel(c, 7, 36, 34, 7, 15, 13, 2)
+  K.rect_bevel(c, 10, 13, 8, 23, 15, 13, 4)
+  K.rect_bevel(c, 30, 17, 8, 19, 14, 4, 2)
+  K.rect_bevel(c, 9, 11, 10, 3, 29, 28, 24) -- capstones
+  K.rect_bevel(c, 29, 15, 10, 3, 29, 28, 24)
   K.line(c, 11, 14, 36, 32, 29); K.line(c, 11, 32, 36, 18, 29) -- sealing chains
-  K.star_mote(c, 24, 25, false, 31, 26)
+  K.ellipse(c, 24, 25, 3.5, 3.5, 26, true)
+  K.star_mote(c, 24, 25, true, 31, 26)
   K.save_sprite(c, "ow_sealed_ruin", { outline_glow = false })
 end
 
@@ -503,11 +539,16 @@ end
 -- 39. ow_capital_palace (48x64)
 do
   local c = K.new(48, 64)
+  K.ellipse(c, 24, 61, 21, 3.2, 1)
   K.rect_bevel(c, 4, 51, 40, 10, 31, 15, 13)
+  K.rect_bevel(c, 18, 53, 12, 8, 15, 13, 4) -- marble imperial steps
+  K.line(c, 18, 56, 29, 56, 4); K.line(c, 18, 59, 29, 59, 4)
   K.rect_bevel(c, 7, 33, 34, 18, 26, 25, 24)
+  for _, px in ipairs({ 10, 16, 31, 37 }) do K.line(c, px, 33, px, 50, 29) end -- crimson-gold pillars
   roof_tier(c, 24, 22, 20, 11, 31, 29, 28, 24)
   K.rect_bevel(c, 12, 14, 24, 9, 26, 25, 24)
   roof_tier(c, 24, 4, 15, 10, 31, 29, 28, 24)
+  K.line(c, 24, 1, 24, 4, 31); K.px(c, 24, 1, 29) -- dragon spire finial
   K.rect(c, 19, 41, 10, 10, 1); K.px(c, 24, 37, 29)
   K.save_sprite(c, "ow_capital_palace")
 end
@@ -515,27 +556,34 @@ end
 -- 40. ow_monastery (48x64)
 do
   local c = K.new(48, 64)
-  K.rect_bevel(c, 10, 45, 28, 16, 29, 28, 24)
+  K.ellipse(c, 24, 61, 17, 3.0, 1)
+  K.rect_bevel(c, 9, 45, 30, 16, 29, 28, 24)
+  K.line(c, 12, 46, 12, 60, 24); K.line(c, 35, 46, 35, 60, 24)
   roof_tier(c, 24, 36, 17, 9, 27, 25, 24, 29)
   K.rect_bevel(c, 14, 26, 20, 10, 29, 28, 24)
+  K.px(c, 24, 30, 26, true) -- meditation lantern
   roof_tier(c, 24, 18, 14, 8, 27, 25, 24, 29)
   K.rect_bevel(c, 18, 10, 12, 8, 29, 28, 24)
   roof_tier(c, 24, 3, 10, 7, 31, 29, 28, 24)
-  K.rect(c, 21, 52, 6, 9, 25)
-  K.save_sprite(c, "ow_monastery")
+  K.line(c, 24, 1, 24, 3, 31); K.px(c, 24, 0, 29) -- lotus finial
+  K.rect(c, 21, 52, 6, 9, 25); K.line(c, 24, 52, 24, 60, 29)
+  K.save_sprite(c, "ow_monastery", { outline_glow = false })
 end
 
 -- 41. ow_immortal_palace (48x72)
 do
   local c = K.new(48, 72)
   -- Floating jade cloud base
-  K.dither_ellipse(c, 24, 62, 19, 7, 31, 30, 14, true)
+  K.dither_ellipse(c, 24, 62, 20, 7.5, 31, 30, 14, true)
   K.rect_bevel(c, 8, 43, 32, 18, 31, 30, 14)
+  for _, px in ipairs({ 12, 17, 30, 35 }) do K.line(c, px, 43, px, 60, 29) end -- celestial pillars
   roof_tier(c, 24, 32, 19, 11, 31, 29, 28, 30)
   K.rect_bevel(c, 12, 22, 24, 10, 31, 23, 18)
   roof_tier(c, 24, 12, 15, 10, 31, 29, 28, 30)
   K.rect_bevel(c, 18, 6, 12, 6, 31, 29, 28)
-  K.star_mote(c, 24, 4, true, 31, 30)
+  K.line(c, 24, 2, 24, 6, 31)
+  K.star_mote(c, 24, 3, true, 31, 30)
+  K.star_mote(c, 8, 32, false, 31, 30); K.star_mote(c, 40, 32, false, 31, 30)
   K.rect(c, 20, 50, 8, 11, 30, true)
   K.save_sprite(c, "ow_immortal_palace", { outline_glow = false })
 end
@@ -543,15 +591,19 @@ end
 -- 42. ow_sect_gate (48x72)
 do
   local c = K.new(48, 72)
-  K.rect_bevel(c, 6, 62, 36, 7, 31, 15, 13)
+  K.ellipse(c, 24, 69, 20, 3.0, 1)
+  K.rect_bevel(c, 5, 62, 38, 7, 31, 15, 13)
   K.rect_bevel(c, 9, 28, 6, 34, 26, 25, 24)
   K.rect_bevel(c, 33, 28, 6, 34, 26, 25, 24)
+  K.line(c, 11, 28, 11, 61, 29); K.line(c, 35, 28, 35, 61, 29) -- gilt pillar ribs
   K.rect_bevel(c, 11, 24, 26, 6, 29, 28, 24)
   roof_tier(c, 24, 15, 19, 9, 23, 20, 16, 29)
   roof_tier(c, 24, 5, 13, 9, 23, 20, 17, 29)
+  K.line(c, 24, 2, 24, 5, 29); K.px(c, 24, 2, 31) -- gate finial
   K.rect_bevel(c, 17, 22, 14, 7, 31, 29, 24) -- sect plaque
   K.px(c, 24, 25, 25)
-  K.star_mote(c, 24, 42, false, 31, 30)
+  K.px(c, 15, 32, 29, true); K.px(c, 33, 32, 29, true) -- gate lanterns
+  K.star_mote(c, 24, 42, true, 31, 30)
   K.save_sprite(c, "ow_sect_gate", { outline_glow = false })
 end
 

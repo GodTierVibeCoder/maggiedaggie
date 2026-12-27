@@ -175,6 +175,12 @@ pub struct ActiveBrigSentence {
     pub remaining_days: u8,
     pub chest_pos: GridPos,
     pub forfeited_stolen_sids: BTreeSet<u64>,
+    #[serde(default)]
+    pub cellmate_sid: Option<u64>,
+    #[serde(default)]
+    pub cellmate_name: String,
+    #[serde(default)]
+    pub cellmate_freed: bool,
 }
 
 impl Default for ActiveBrigSentence {
@@ -185,6 +191,9 @@ impl Default for ActiveBrigSentence {
             remaining_days: 2,
             chest_pos: GridPos::new(1, 1),
             forfeited_stolen_sids: BTreeSet::new(),
+            cellmate_sid: None,
+            cellmate_name: String::new(),
+            cellmate_freed: false,
         }
     }
 }
@@ -201,6 +210,10 @@ pub struct CrimeJusticeState {
     pub pending_arrest: Option<PendingArrestConfrontation>,
     pub active_sentence: Option<ActiveBrigSentence>,
     pub pending_capture_guard: Option<u64>,
+    #[serde(default)]
+    pub framed_arrests: u32,
+    #[serde(default)]
+    pub stench_hesitate_until: u64,
     /// Tracks active UI request triggered from context menus (e.g. "pocket:<sid>").
     #[serde(skip)]
     pub pending_ui_request: Option<String>,
@@ -699,6 +712,12 @@ pub fn report_witnessed_crime(
     }
 
     let (new_alert, spawn_tier, post_bounty, total_heat) = {
+        let heat_red = crate::main_saga::signature_companion_heat_reduction_pct(sim.world());
+        let eff_heat_add = if heat_red > 0 {
+            heat_add.saturating_mul(100u64.saturating_sub(heat_red)) / 100
+        } else {
+            heat_add
+        };
         let mut cj = sim.world_mut().resource_mut::<CrimeJusticeState>();
         let ledger = cj.ledgers.entry(key.clone()).or_insert_with(|| SettlementCrimeLedger {
             faction: faction.to_string(),
@@ -706,9 +725,9 @@ pub fn report_witnessed_crime(
         });
         ledger.faction = faction.to_string();
         if mask_active {
-            ledger.masked_heat_copper = ledger.masked_heat_copper.saturating_add(heat_add);
+            ledger.masked_heat_copper = ledger.masked_heat_copper.saturating_add(eff_heat_add);
         } else {
-            ledger.unmasked_heat_copper = ledger.unmasked_heat_copper.saturating_add(heat_add);
+            ledger.unmasked_heat_copper = ledger.unmasked_heat_copper.saturating_add(eff_heat_add);
         }
         ledger.add_charge(charge);
         ledger.last_crime_pos = Some(crime_pos);
@@ -724,7 +743,8 @@ pub fn report_witnessed_crime(
         if need_spawn {
             ledger.reinforcements_spawned_tier = ledger.alert.code();
         }
-        let need_bounty = ledger.alert == AlertLevel::MartialLockdown && !ledger.bounty_posted;
+        let need_bounty = (ledger.alert == AlertLevel::MartialLockdown || (!mask_active && ledger.unmasked_heat_copper >= 100))
+            && !ledger.bounty_posted;
         if need_bounty {
             ledger.bounty_posted = true;
         }
@@ -735,6 +755,18 @@ pub fn report_witnessed_crime(
             ledger.active_heat(mask_active),
         )
     };
+    crate::jianghu_code::on_crime_committed(sim.world_mut(), faction, charge, heat_add, mask_active);
+    if !mask_active && total_heat >= 50 {
+        let cname = format!("Catcher of {}", faction.replace('_', " "));
+        crate::nemesis::mint_social_nemesis(
+            sim.world_mut(),
+            &cname,
+            "imperial_guard",
+            faction,
+            40,
+            "wanted on active town warrant",
+        );
+    }
 
     if new_alert == AlertLevel::Suspicious {
         if gongs_all_muffled && severity >= 2 {
@@ -1201,7 +1233,20 @@ pub fn tick_crime_and_guards(sim: &mut Simulation) {
             .find(|g| g.6 && g.2.chebyshev(ppos) <= 2)
             .cloned()
     {
-        queue_arrest_confrontation(sim, gsid, &gname, tier, &faction, &key, compass_pierced);
+        let hygiene = sim
+            .world()
+            .get::<PersonaStats>(player)
+            .map_or(85, |p| p.hygiene);
+        let stench_cd = sim.world().resource::<CrimeJusticeState>().stench_hesitate_until;
+        if tier == 1 && hygiene <= 15 && now >= stench_cd {
+            sim.world_mut().resource_mut::<CrimeJusticeState>().stench_hesitate_until = now + 15;
+            push_log(
+                sim.world_mut(),
+                "The watchman gags at your corpse-stench and refuses to touch you without bamboo tongs!",
+            );
+        } else if tier > 1 || hygiene > 15 {
+            queue_arrest_confrontation(sim, gsid, &gname, tier, &faction, &key, compass_pierced);
+        }
     }
 }
 
@@ -1439,6 +1484,7 @@ impl Simulation {
             self.push_replay(ReplayCommand::CaseNpcPockets(npc_sid));
         }
         let nname = label(self.world(), npc).0;
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_CRIME_OR_STEALTH);
         Ok(format!("Casing {nname}'s sleeves and belt pouch..."))
     }
 
@@ -1551,9 +1597,31 @@ impl Simulation {
         if epi_susp != 0 {
             factors.push(format!("Epithet Suspicion ({:+}%)", -epi_susp));
         }
+        let (_, _, _, gu_susp, _, _) = crate::gu_worms::active_gu_bonuses(self.world(), player);
+        let shadow_veil_bonus = if crate::dao_creation::active_custom_method(self.world(), player)
+            .is_some_and(|m| m.dao_law == crate::dao_creation::ScriptureLaw::ShadowVeil)
+        {
+            10
+        } else {
+            0
+        };
+        let cur_day = self.world().resource::<GameTime>().day() as u32;
+        let shadow_mortgaged = self
+            .world()
+            .get_resource::<crate::ecology_phenomena::EcologyPhenomenaState>()
+            .is_some_and(|e| e.shadow_mortgaged_until_day >= cur_day && e.shadow_mortgaged_until_day > 0);
+        let shadow_bonus = if shadow_mortgaged {
+            factors.push("Shadow Mortgaged (+20%)".to_string());
+            20
+        } else {
+            0
+        };
         let base_chance = 48 + pp_lv * 2 + st_lv + (wit - 40) / 5 + tod_bonus + weather_bonus
             + mask_bonus
             + sleep_bonus
+            + gu_susp / 2
+            + shadow_veil_bonus
+            + shadow_bonus
             - epi_susp
             - t_realm * 9
             - t_vig * 2
@@ -1722,11 +1790,13 @@ impl Simulation {
                 practice(self.world_mut(), player, SkillId::Pickpocketing, 5);
                 practice(self.world_mut(), player, SkillId::BreathStealth, 3);
                 crate::cultivation::add_heart_demon(self.world_mut(), player, 2, -2);
+                let auc_loss = if bonus_stone.is_empty() { stolen_c } else { stolen_c + 100 };
+                let auc_note = crate::commerce::auction_hall::on_auction_guest_pickpocketed(self.world_mut(), npc, auc_loss);
                 self.world_mut()
                     .resource_mut::<ScenePopupQueue>()
                     .push_floating(ppos, format!("+{stolen_c}c"), "loot");
                 format!(
-                    "Silk-fingers! Lifted {stolen_c}c{bonus_stone} from {t_name}'s pouch unseen ({roll} ≤ {}%).",
+                    "Silk-fingers! Lifted {stolen_c}c{bonus_stone} from {t_name}'s pouch unseen ({roll} ≤ {}%).{auc_note}",
                     entry.chance_pct
                 )
             } else {
@@ -1775,11 +1845,16 @@ impl Simulation {
                 } else {
                     format!(" (+{} treasures sealed inside!)", nested.len())
                 };
+                let auc_note = crate::commerce::auction_hall::on_auction_guest_pickpocketed(
+                    self.world_mut(),
+                    npc,
+                    entry.est_value,
+                );
                 self.world_mut()
                     .resource_mut::<ScenePopupQueue>()
                     .push_floating(ppos, format!("Stole {}", entry.name), "loot");
                 format!(
-                    "Cloud-sleeve! You lifted [{}] from {t_name}{extra}, marked [STOLEN] ({roll} ≤ {}%).",
+                    "Cloud-sleeve! You lifted [{}] from {t_name}{extra}, marked [STOLEN] ({roll} ≤ {}%).{auc_note}",
                     entry.name, entry.chance_pct
                 )
             }
@@ -1838,6 +1913,7 @@ impl Simulation {
         if record {
             self.push_replay(ReplayCommand::PickpocketTarget { npc_sid, item_sid });
         }
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_CRIME_OR_STEALTH);
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }
@@ -1961,6 +2037,7 @@ impl Simulation {
         if record {
             self.push_replay(ReplayCommand::CrimeArrestChoice(choice));
         }
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_CRIME_OR_STEALTH);
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }
@@ -2408,7 +2485,7 @@ impl Simulation {
                 let roll = self.world_mut().resource_mut::<SimRng>().range_inclusive(1, 20);
                 let dc = if def_id == "sect_bell_tower" { 16 } else { 12 };
                 let total = roll + st * 3 + ft * 2 + wit / 5 + if has_cloth { 10 } else { 0 };
-                if total >= dc {
+                let msg = if total >= dc {
                     self.world_mut()
                         .resource_mut::<CrimeJusticeState>()
                         .muffled_gongs
@@ -2426,7 +2503,9 @@ impl Simulation {
                         .unwrap_or_else(|| current_settlement_faction(self.world()));
                     let _ = report_witnessed_crime(self, &fac, fpos, "Tampering with alarm gong", 15, 1);
                     format!("Your hand slips with a dull scrape ({total} vs DC {dc}), watchmen glance suspiciously toward the gong!")
-                }
+                };
+                crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_CRIME_OR_STEALTH);
+                msg
             }
             FurnitureAction::RingAlarmGong => {
                 if is_gong_muffled(self.world(), fsid) {
@@ -2465,7 +2544,13 @@ impl Simulation {
                         em.insert(AutoTravel(Some(fpos)));
                     }
                 }
-                "BOOOONG! You strike the alarm gong as a decoy, nearby watchmen rush toward the sound!".to_string()
+                let framed_msgs = trigger_hot_potato_frisk(self.world_mut(), fpos);
+                let mut out = "BOOOONG! You strike the alarm gong as a decoy, nearby watchmen rush toward the sound!".to_string();
+                if !framed_msgs.is_empty() {
+                    out.push(' ');
+                    out.push_str(&framed_msgs.join(" "));
+                }
+                out
             }
             _ => String::new(),
         }
@@ -2507,6 +2592,165 @@ impl Simulation {
         self.player()
             .is_some_and(|p| player_has_item_kind(self.world(), p, "stone_stele_rubbing"))
     }
+
+    /// Reverse-pickpocket: slip an unlocked carried item silently into an adjacent NPC's sleeve.
+    pub fn plant_item_on_target(&mut self, npc_sid: u64, item_sid: u64) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let ppos = self.player_pos().ok_or("Nowhere to stand.")?;
+        let npc = find_entity_by_sid(self.world(), npc_sid).ok_or("Target is no longer here.")?;
+        if self.world().get::<Dead>(npc).is_some() {
+            return Err("Cannot plant items on a corpse.".to_string());
+        }
+        let npos = self.world().get::<GridPos>(npc).copied().ok_or("Target has no position.")?;
+        if ppos.chebyshev(npos) > 1 {
+            return Err("Step directly beside them to slip an item into their sleeve.".to_string());
+        }
+        let item_e = find_entity_by_sid(self.world(), item_sid).ok_or("Item not found in your pack.")?;
+        let in_bag = self
+            .world()
+            .get::<Inventory>(player)
+            .is_some_and(|inv| inv.items.contains(&item_e));
+        if !in_bag {
+            return Err("Only unequipped carried items can be planted.".to_string());
+        }
+        if crate::storage_stacking::item_locked(self.world(), item_e) {
+            return Err("Unlock that item before planting it.".to_string());
+        }
+        if self.world().get::<ItemInstance>(item_e).is_some_and(|i| i.bound_to.is_some()) {
+            return Err("Blood-bound treasures refuse to slip into another's sleeve.".to_string());
+        }
+        if self.world().resource::<crate::family::ClanState>().heirlooms.contains(&item_sid) {
+            return Err("Clan heirlooms cannot be planted as evidence.".to_string());
+        }
+        let pp_lv = skill_level(self.world(), player, SkillId::Pickpocketing) as i32;
+        let st_lv = skill_level(self.world(), player, SkillId::BreathStealth) as i32;
+        let wit = self.world().get::<PersonaStats>(player).map_or(50, |p| p.wit as i32);
+        let t_vig = skill_level(self.world(), npc, SkillId::DivineVigilance) as i32;
+        let t_realm = self
+            .world()
+            .get::<Cultivation>(npc)
+            .and_then(|c| self.content().realms.get(&c.realm))
+            .map_or(0, |r| r.order as i32);
+        let chance = (58 + pp_lv * 2 + st_lv + (wit - 40) / 5 - t_vig * 2 - t_realm * 6).clamp(15, 95) as u32;
+        let roll = self.world_mut().resource_mut::<SimRng>().range_inclusive(1, 100) as u32;
+        let tname = label(self.world(), npc).0;
+        let iname = crate::items::display_name(self.world(), item_e);
+        if roll <= chance {
+            if let Some(mut pinv) = self.world_mut().get_mut::<Inventory>(player) {
+                pinv.items.retain(|&x| x != item_e);
+            }
+            if let Some(mut ninv) = self.world_mut().get_mut::<Inventory>(npc) {
+                ninv.items.push(item_e);
+            } else {
+                self.world_mut()
+                    .entity_mut(npc)
+                    .insert(Inventory { items: vec![item_e], ..Default::default() });
+            }
+            practice(self.world_mut(), player, SkillId::Pickpocketing, 4);
+            practice(self.world_mut(), player, SkillId::BreathStealth, 2);
+            let msg = format!(
+                "Slipped {iname} silently into {tname}'s sleeve! Ring an alarm gong to watch constables frisk them."
+            );
+            crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_CRIME_OR_STEALTH);
+            push_log(self.world_mut(), msg.clone());
+            Ok(msg)
+        } else {
+            let t_fac = self
+                .world()
+                .get::<Faction>(npc)
+                .map(|f| f.0.clone())
+                .unwrap_or_else(|| current_settlement_faction(self.world()));
+            if crate::social::has_memory(self.world(), npc) {
+                remember(self.world_mut(), npc, player, "tried to plant contraband on me", -15, false);
+            }
+            let alarm = report_witnessed_crime(self, &t_fac, ppos, "Reverse-Pickpocket Tampering", 15, 1);
+            let msg = format!("Caught! {tname} grabs your wrist as you try to slip {iname} in. {alarm}");
+            push_log(self.world_mut(), msg.clone());
+            Err(msg)
+        }
+    }
+}
+
+/// Hot-Potato Arrest: when an alarm gong rings, frisk nearby non-constable NPCs carrying `[Stolen]` or counterfeit goods.
+pub fn trigger_hot_potato_frisk(world: &mut World, gong_pos: GridPos) -> Vec<String> {
+    let player_sid = world
+        .iter_entities()
+        .find_map(|er| er.contains::<DirectPlayerControl>().then(|| er.get::<StableId>().map(|s| s.0)))
+        .flatten();
+    let day = world.resource::<GameTime>().day() as u32;
+    let suspects: Vec<(Entity, u64, String, Vec<Entity>)> = world
+        .iter_entities()
+        .filter_map(|er| {
+            let e = er.id();
+            if er.contains::<DirectPlayerControl>() || er.get::<Dead>().is_some() {
+                return None;
+            }
+            let kind = er.get::<CreatureKind>().map(|k| k.0.as_str()).unwrap_or("");
+            if constable_tier_of(kind) > 0 {
+                return None;
+            }
+            if er.get::<GridPos>().is_none_or(|p| p.chebyshev(gong_pos) > 14) {
+                return None;
+            }
+            let inv = er.get::<Inventory>()?;
+            let bad: Vec<Entity> = inv
+                .items
+                .iter()
+                .copied()
+                .filter(|&it| {
+                    world
+                        .get::<ItemInstance>(it)
+                        .is_some_and(|i| i.is_stolen() || i.counterfeit)
+                })
+                .collect();
+            if bad.is_empty() {
+                return None;
+            }
+            let sid = er.get::<StableId>().map_or(0, |s| s.0);
+            let name = label(world, e).0;
+            Some((e, sid, name, bad))
+        })
+        .collect();
+
+    let mut out = Vec::new();
+    for (ne, nsid, nname, bad_items) in suspects {
+        if let Some(mut inv) = world.get_mut::<Inventory>(ne) {
+            inv.items.retain(|it| !bad_items.contains(it));
+        }
+        for it in bad_items {
+            if world.get_entity(it).is_ok() {
+                world.despawn(it);
+            }
+        }
+        world
+            .entity_mut(ne)
+            .remove::<HostileAi>()
+            .insert((NeutralAi, CombatStatus { stunned_turns: 25, rooted_turns: 25 }));
+        world.resource_mut::<CrimeJusticeState>().framed_arrests = world
+            .resource::<CrimeJusticeState>()
+            .framed_arrests
+            .saturating_add(1);
+        let oath_ok = player_sid.is_some_and(|psid| {
+            world
+                .resource::<crate::oaths::OathLedger>()
+                .has_non_aggression(psid, nsid, day)
+        });
+        let oath_note = if oath_ok {
+            crate::titles_epithets::award_player_epithet(world, "hot_potato_framer");
+            " (Your literal Heart-Demon Oath stays 100% unbroken!)"
+        } else {
+            ""
+        };
+        let msg = format!(
+            "Constables tackle {nname} after finding contraband tucked in their sleeve!{oath_note}"
+        );
+        push_log(world, msg.clone());
+        world
+            .resource_mut::<ScenePopupQueue>()
+            .push_toast(msg.clone(), "warn");
+        out.push(msg);
+    }
+    out
 }
 
 pub fn clear_settlement_warrant(world: &mut World, settlement_key: &str, faction: &str) {

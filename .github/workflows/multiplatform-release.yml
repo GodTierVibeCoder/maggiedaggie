@@ -52,7 +52,7 @@ jobs:
           cp /tmp/tpl/linux_release.x86_64 dist/xianlu-linux/xianlu.x86_64
           chmod +x dist/xianlu-linux/xianlu.x86_64
           cp target/release/libgodot_bridge.so dist/xianlu-linux/libgodot_bridge.so
-          cp godot/xianlu/*.gd godot/xianlu/main.tscn godot/xianlu/palette.gdshader godot/xianlu/icon.* dist/xianlu-linux/
+          cp godot/xianlu/*.gd godot/xianlu/main.tscn godot/xianlu/*.gdshader godot/xianlu/icon.* dist/xianlu-linux/
           cp godot/xianlu/scenes/*.tscn dist/xianlu-linux/scenes/
           cp -r godot/xianlu/assets dist/xianlu-linux/assets
           sed '/\[autoload\]/,/^$/d;/\[editor_plugins\]/,/^$/d' godot/xianlu/project.godot > dist/xianlu-linux/project.godot

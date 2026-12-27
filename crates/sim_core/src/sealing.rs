@@ -214,7 +214,12 @@ pub fn tick_sealing_arrays(world: &mut World) {
             }
         }
 
-        if !on_spirit_vein(world, fpos) {
+        let locked_prison = crate::crafts::formation_in_resonance(
+            world,
+            arr_e,
+            crate::crafts::GrandResonance::HeavenLockingPrison,
+        );
+        if !on_spirit_vein(world, fpos) && (!locked_prison || tick.is_multiple_of(90)) {
             let next = stones.saturating_sub(1);
             if let Some(mut pf) = world.get_mut::<PlacedFormation>(arr_e) {
                 pf.spirit_stones = next;
@@ -229,6 +234,16 @@ pub fn tick_sealing_arrays(world: &mut World) {
                         rec.grudge = (rec.grudge + 35).min(100);
                     }
                 }
+                if let Some(mut pq) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>() {
+                    pq.push_vfx(crate::scene_popups::VfxEvent::CellBurst {
+                        cx: fpos.x,
+                        cy: fpos.y,
+                        cells: vec![(fpos.x, fpos.y)],
+                        motif: "ink_seal".to_string(),
+                        color_slot: 26,
+                        shockwave: true,
+                    });
+                }
                 push_log_seen(
                     world,
                     &[arr_e],
@@ -237,8 +252,8 @@ pub fn tick_sealing_arrays(world: &mut World) {
                 if world.get_entity(arr_e).is_ok() {
                     world.despawn(arr_e);
                 }
-            } else if tick.is_multiple_of(180) && world.resource_mut::<SimRng>().chance(22) {
-                // Faction rescue attempt when holding a named prisoner without endless vein lock.
+            } else if !locked_prison && tick.is_multiple_of(180) && world.resource_mut::<SimRng>().chance(22) {
+                // Faction rescue attempt when holding a named prisoner without endless vein lock or illusion veil.
                 spawn_rescue_raider(world, fpos, prisoners[0]);
             }
         }
@@ -255,15 +270,17 @@ fn spawn_rescue_raider(world: &mut World, seal_pos: GridPos, prisoner: Entity) {
         "jackal_bandit"
     };
     let Some(def) = world.resource::<ContentRegistry>().creatures.get(kind).cloned() else { return };
-    let map = world.resource::<TileMap>().clone();
-    let spot = Direction::ALL
-        .iter()
-        .map(|d| {
-            let (dx, dy) = d.delta();
-            GridPos::new(seal_pos.x + dx * 3, seal_pos.y + dy * 3)
-        })
-        .find(|p| map.in_bounds(*p) && map.is_walkable(*p))
-        .unwrap_or(seal_pos);
+    let spot = {
+        let map = world.resource::<TileMap>();
+        Direction::ALL
+            .iter()
+            .map(|d| {
+                let (dx, dy) = d.delta();
+                GridPos::new(seal_pos.x + dx * 3, seal_pos.y + dy * 3)
+            })
+            .find(|p| map.in_bounds(*p) && map.is_walkable(*p))
+            .unwrap_or(seal_pos)
+    };
     let sid = {
         let mut n = world.resource_mut::<crate::sim::NextStableId>();
         n.0 += 1;
@@ -361,15 +378,16 @@ impl crate::sim::Simulation {
                 }
             }
             SealingArrayAction::Dismantle => {
+                let flag_id = crate::crafts::formation_flag_item_for(self.world(), &pf.def_id);
                 if self.world().get_entity(array).is_ok() {
                     self.world_mut().despawn(array);
                 }
-                let _ = self.spawn_item_entity("sealing_array_banner", None).map(|item| {
+                let _ = self.spawn_item_entity(&flag_id, None).map(|item| {
                     if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
                         inv.items.push(item);
                     }
                 });
-                "You collapse the Sealing Array pillars and recover the banner.".to_string()
+                format!("You collapse the Sealing Array pillars and recover [{flag_id}].")
             }
         };
         self.push_replay(crate::save::ReplayCommand::SealingArrayAction { array: arr_sid, act });
@@ -435,6 +453,16 @@ impl crate::sim::Simulation {
                     && self.world().get_entity(se).is_ok()
                 {
                     self.world_mut().despawn(se);
+                }
+                if let Some(mut pq) = self.world_mut().get_resource_mut::<crate::scene_popups::ScenePopupQueue>() {
+                    pq.push_vfx(crate::scene_popups::VfxEvent::CellBurst {
+                        cx: epos.x,
+                        cy: epos.y,
+                        cells: vec![(epos.x, epos.y)],
+                        motif: "ink_seal".to_string(),
+                        color_slot: if info.righteous { 29 } else { 26 },
+                        shockwave: true,
+                    });
                 }
                 self.world_mut().entity_mut(prisoner).remove::<AncientPrisoner>();
                 if info.righteous {

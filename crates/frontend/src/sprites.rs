@@ -13,17 +13,27 @@ mod embedded_sprites {
     include!(concat!(env!("OUT_DIR"), "/embedded_sprites.rs"));
 }
 
-/// A sprite stored as palette slots (`None` = transparent).
+/// Sentinel byte representing a transparent pixel inside packed [`IndexedSprite::pixels`].
+pub const TRANSPARENT_SLOT: u8 = u8::MAX;
+
+/// A sprite stored as packed palette slots (`TRANSPARENT_SLOT` = transparent, 1 byte/pixel).
 #[derive(Debug, Clone)]
 pub struct IndexedSprite {
     pub width: u32,
     pub height: u32,
-    pub pixels: Vec<Option<u8>>,
+    pub pixels: Vec<u8>,
+}
+
+fn pack_pixels(opt_pixels: Vec<Option<u8>>) -> Vec<u8> {
+    opt_pixels
+        .into_iter()
+        .map(|p| p.unwrap_or(TRANSPARENT_SLOT))
+        .collect()
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct SpriteIndexLibrary {
-    sources: BTreeMap<String, IndexedSprite>,
+    sources: std::sync::Arc<BTreeMap<String, IndexedSprite>>,
     /// Problems found while loading (unreadable files etc.), reported at startup.
     pub problems: Vec<String>,
 }
@@ -67,9 +77,8 @@ impl SpriteIndexLibrary {
             match image::load_from_memory_with_format(bytes, image::ImageFormat::Png) {
                 Ok(img) => {
                     let rgba = img.to_rgba8();
-                    let pixels = quantize_rgba_image(&rgba, reference);
-                    library
-                        .sources
+                    let pixels = pack_pixels(quantize_rgba_image(&rgba, reference));
+                    std::sync::Arc::make_mut(&mut library.sources)
                         .insert(key.to_string(), IndexedSprite { width: rgba.width(), height: rgba.height(), pixels });
                 }
                 Err(e) => library.problems.push(format!("embedded sprites/{key}.png: {e}")),
@@ -115,9 +124,8 @@ impl SpriteIndexLibrary {
                 match image::load_from_memory(&bytes) {
                     Ok(img) => {
                         let rgba = img.to_rgba8();
-                        let pixels = quantize_rgba_image(&rgba, reference);
-                        library
-                            .sources
+                        let pixels = pack_pixels(quantize_rgba_image(&rgba, reference));
+                        std::sync::Arc::make_mut(&mut library.sources)
                             .insert(key, IndexedSprite { width: rgba.width(), height: rgba.height(), pixels });
                     }
                     Err(e) => library.problems.push(format!("mods/{mod_name}/sprites/{key}.png: {e}")),
@@ -164,10 +172,9 @@ impl SpriteIndexLibrary {
                     _ => [8, 9, 10, 11],    // earthen ink / dusk slate
                 };
                 for px in &mut pixels {
-                    if let Some(s) = *px
-                        && (12..=15).contains(&s)
-                    {
-                        *px = Some(target_ramp[(s - 12) as usize]);
+                    let s = *px;
+                    if s != TRANSPARENT_SLOT && (12..=15).contains(&s) {
+                        *px = target_ramp[(s - 12) as usize];
                     }
                 }
             }
@@ -187,10 +194,9 @@ impl SpriteIndexLibrary {
                     _ => [12, 13, 14, 15],  // Spirit-Silk / Amethyst
                 };
                 for px in &mut pixels {
-                    if let Some(s) = *px
-                        && (12..=15).contains(&s)
-                    {
-                        *px = Some(target_ramp[(s - 12) as usize]);
+                    let s = *px;
+                    if s != TRANSPARENT_SLOT && (12..=15).contains(&s) {
+                        *px = target_ramp[(s - 12) as usize];
                     }
                 }
             }
@@ -199,29 +205,26 @@ impl SpriteIndexLibrary {
                 && let Some(skin_str) = tag.strip_prefix("skin_ramp_")
                 && let Ok(skin_idx) = skin_str.parse::<usize>()
             {
-                let target_skin: [u8; 3] = match skin_idx % 7 {
-                    0 => [28, 31, 31], // fair porcelain
-                    1 => [28, 29, 31], // warm bronze / honey
-                    2 => [9, 11, 28],  // deep amber
-                    3 => [22, 23, 30], // yin ghost frost
-                    4 => [18, 20, 22], // plant spirit jade
-                    5 => [10, 28, 29], // automaton bronze
-                    _ => [13, 14, 15], // stone/sword spirit
+                let target_skin: [u8; 2] = match skin_idx % 7 {
+                    0 => [29, 31], // fair porcelain (warm gold shadow + cream highlight)
+                    1 => [28, 31], // warm fair ivory (amber shadow + cream highlight)
+                    2 => [28, 29], // warm golden honey (handcrafted V2 default)
+                    3 => [28, 28], // deep sunlit tan (warm amber, red-free across all 15 biomes)
+                    4 => [18, 20], // plant spirit jade (non-human override)
+                    5 => [10, 28], // automaton bronze (non-human override)
+                    _ => [13, 14], // stone/sword spirit (non-human override)
                 };
                 for (idx, px) in pixels.iter_mut().enumerate() {
                     let x = idx as u32 % base.width;
                     let y = idx as u32 / base.width;
-                    let is_eye_sparkle = (x == 21 || x == 26) && y == 12;
-                    let in_head = (7..=20).contains(&y) && (16..=32).contains(&x);
-                    let in_hand = (29..=33).contains(&y) && !(19..=29).contains(&x);
-                    if !is_eye_sparkle
-                        && (in_head || in_hand)
-                        && let Some(s) = *px
-                    {
-                        match s {
-                            28 => *px = Some(target_skin[0]),
-                            29 => *px = Some(target_skin[1]),
-                            31 => *px = Some(target_skin[2]),
+                    let is_eye_sparkle = (x == 21 || x == 25 || x == 26) && (y == 11 || y == 12);
+                    let in_head = ((9..=17).contains(&y) && (18..=28).contains(&x))
+                        || (y == 18 && (21..=24).contains(&x));
+                    let in_hand = (25..=28).contains(&y) && ((11..=16).contains(&x) || (30..=35).contains(&x));
+                    if !is_eye_sparkle && (in_head || in_hand) {
+                        match *px {
+                            28 => *px = target_skin[0],
+                            29 => *px = target_skin[1],
                             _ => {}
                         }
                     }
@@ -230,22 +233,22 @@ impl SpriteIndexLibrary {
             match tag.as_str() {
                 "bronze_skin_tint" => {
                     for px in &mut pixels {
-                        if matches!(px, Some(22..=23 | 31)) {
-                            *px = Some(19); // jade-bronze sheen
+                        if matches!(*px, 22..=23 | 31) {
+                            *px = 19; // jade-bronze sheen
                         }
                     }
                 }
                 "withered_tint" => {
                     for px in &mut pixels {
-                        if matches!(px, Some(31)) {
-                            *px = Some(13); // ash-pale hollow
+                        if *px == 31 {
+                            *px = 13; // ash-pale hollow
                         }
                     }
                 }
                 "eye_tint" => {
                     for px in &mut pixels {
-                        if *px == Some(30) {
-                            *px = Some(23); // ghost-pale eyes
+                        if *px == 30 {
+                            *px = 23; // ghost-pale eyes
                         }
                     }
                 }
@@ -258,7 +261,7 @@ impl SpriteIndexLibrary {
                     && overlay.height == base.height
                 {
                     for (dst, src) in pixels.iter_mut().zip(&overlay.pixels) {
-                        if src.is_some() {
+                        if *src != TRANSPARENT_SLOT {
                             *dst = *src;
                         }
                     }
@@ -267,10 +270,11 @@ impl SpriteIndexLibrary {
         }
 
         let mut rgba = Vec::with_capacity(pixels.len() * 4);
-        for px in pixels {
-            match px {
-                Some(slot) => rgba.extend_from_slice(&[slot, slot, slot, 255]),
-                None => rgba.extend_from_slice(&[0, 0, 0, 0]),
+        for slot in pixels {
+            if slot != TRANSPARENT_SLOT {
+                rgba.extend_from_slice(&[slot, slot, slot, 255]);
+            } else {
+                rgba.extend_from_slice(&[0, 0, 0, 0]);
             }
         }
         Some((base.width, base.height, rgba))
@@ -278,7 +282,7 @@ impl SpriteIndexLibrary {
 
     #[cfg(test)]
     pub(crate) fn insert_test(&mut self, key: &str, sprite: IndexedSprite) {
-        self.sources.insert(key.to_string(), sprite);
+        std::sync::Arc::make_mut(&mut self.sources).insert(key.to_string(), sprite);
     }
 }
 
@@ -373,8 +377,8 @@ mod tests {
     #[test]
     fn sprite_modifier_overlays_and_tints_apply_cleanly() {
         let mut lib = SpriteIndexLibrary::default();
-        lib.insert_test("wanderer", IndexedSprite { width: 2, height: 1, pixels: vec![Some(31), None] });
-        lib.insert_test("overlay_extra_arm", IndexedSprite { width: 2, height: 1, pixels: vec![None, Some(28)] });
+        lib.insert_test("wanderer", IndexedSprite { width: 2, height: 1, pixels: vec![31, TRANSPARENT_SLOT] });
+        lib.insert_test("overlay_extra_arm", IndexedSprite { width: 2, height: 1, pixels: vec![TRANSPARENT_SLOT, 28] });
 
         let (w, h, rgba) = lib.index_rgba("wanderer", &["bronze_skin_tint".into(), "extra_arm".into()]).unwrap();
         assert_eq!((w, h), (2, 1));
@@ -385,19 +389,69 @@ mod tests {
     #[test]
     fn cloth_and_skin_ramps_apply_to_humanoid_sprites_without_touching_eye_sparkle() {
         let mut lib = SpriteIndexLibrary::default();
-        let mut pixels = vec![None; 48 * 48];
+        let mut pixels = vec![TRANSPARENT_SLOT; 48 * 48];
         // Garment pixel at (24, 24) using slot 12 -> cloth_ramp_1 sets [24,25,26,27] -> 24
-        pixels[24 * 48 + 24] = Some(12);
-        // Face pixel at (24, 13) using slot 29 -> skin_ramp_2 [9, 11, 28] -> 11
-        pixels[13 * 48 + 24] = Some(29);
-        // Eye sparkle at (21, 12) using slot 31 -> must remain 31
-        pixels[12 * 48 + 21] = Some(31);
+        pixels[24 * 48 + 24] = 12;
+        // Face highlight pixel at (24, 13) using slot 29
+        pixels[13 * 48 + 24] = 29;
+        // V2 neck bottom row pixel at (22, 18) using slot 28
+        pixels[18 * 48 + 22] = 28;
+        // V2 right hand pixel at (32, 26) using slot 28
+        pixels[26 * 48 + 32] = 28;
+        // Both eye sparkles at (21, 12) and (25, 12) using slot 31 -> must remain 31
+        pixels[12 * 48 + 21] = 31;
+        pixels[12 * 48 + 25] = 31;
+        // White collar pixel at (22, 19) using slot 31 -> must remain 31 (outside V2 head mask)
+        pixels[19 * 48 + 22] = 31;
         lib.insert_test("wanderer", IndexedSprite { width: 48, height: 48, pixels });
 
-        let (_, _, rgba) = lib.index_rgba("wanderer", &["cloth_ramp_1".into(), "skin_ramp_2".into()]).unwrap();
-        assert_eq!(rgba[(24 * 48 + 24) * 4], 24);
-        assert_eq!(rgba[(13 * 48 + 24) * 4], 11);
-        assert_eq!(rgba[(12 * 48 + 21) * 4], 31);
+        let (_, _, rgba_fair) = lib.index_rgba("wanderer", &["cloth_ramp_1".into(), "skin_ramp_0".into()]).unwrap();
+        assert_eq!(rgba_fair[(24 * 48 + 24) * 4], 24);
+        assert_eq!(rgba_fair[(13 * 48 + 24) * 4], 31);
+        assert_eq!(rgba_fair[(18 * 48 + 22) * 4], 29);
+        assert_eq!(rgba_fair[(26 * 48 + 32) * 4], 29);
+        assert_eq!(rgba_fair[(12 * 48 + 21) * 4], 31);
+        assert_eq!(rgba_fair[(12 * 48 + 25) * 4], 31);
+        assert_eq!(rgba_fair[(19 * 48 + 22) * 4], 31);
+
+        // Deep sunlit tan (skin_ramp_3) must stay on biome-safe amber slot 28 (never crimson/coral 25/27).
+        let (_, _, rgba_tan) = lib.index_rgba("wanderer", &["skin_ramp_3".into()]).unwrap();
+        assert_eq!(rgba_tan[(13 * 48 + 24) * 4], 28);
+        assert_eq!(rgba_tan[(18 * 48 + 22) * 4], 28);
+        assert_eq!(rgba_tan[(26 * 48 + 32) * 4], 28);
+        assert_eq!(rgba_tan[(12 * 48 + 21) * 4], 31);
+        assert_eq!(rgba_tan[(12 * 48 + 25) * 4], 31);
+        assert_eq!(rgba_tan[(19 * 48 + 22) * 4], 31);
+    }
+
+    #[test]
+    fn phase17_overlays_wildlife_homestead_and_tools_load_and_composite() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let content = sim_core::load_mods_dir(&mods_dir).unwrap();
+        let reference = content.palettes.get(sim_core::content::REFERENCE_PALETTE).unwrap();
+        let lib = SpriteIndexLibrary::load(&mods_dir, &reference.colors);
+        let overlays = [
+            "eq_jian", "eq_dao", "eq_spear", "eq_staff", "eq_fan",
+            "hat_douli", "hat_crown", "hat_hood", "hat_mask",
+            "cloak_crimson", "cloak_jade",
+            "mut_qi_halo", "mut_demon_horns", "mut_crystal_arms", "prosthetic_bronze",
+        ];
+        for ov in overlays {
+            assert!(lib.has(&format!("overlay_{ov}")), "missing overlay_{ov}.png");
+        }
+        for sp in [
+            "spirit_deer", "wild_boar", "canal_koi", "cave_bat", "mountain_crane",
+            "furn_herb_bed", "furn_koi_pond", "furn_relic_rack", "furn_sparring_dummy",
+            "furn_wayside_shrine", "furn_campfire",
+            "woodcutter_axe", "spirit_pickaxe", "jade_sickle", "spirit_gourd_item", "lightning_rod_flag",
+        ] {
+            assert!(lib.has(sp), "missing phase17 sprite `{sp}`");
+        }
+        let (_, _, base) = lib.index_rgba("wanderer", &[]).unwrap();
+        let (_, _, comp) = lib
+            .index_rgba("wanderer", &["eq_jian".into(), "hat_douli".into(), "mut_qi_halo".into()])
+            .unwrap();
+        assert_ne!(base, comp, "compositing overlays must visibly alter wanderer pixels");
     }
 
     #[test]

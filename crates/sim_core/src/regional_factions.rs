@@ -402,6 +402,9 @@ pub fn faction_heraldic_rgb(fid: &str) -> [u8; 3] {
             if let Some(itpl) = crate::heaven_court_depth::immortal_clan_template(other) {
                 return itpl.color;
             }
+            if let Some(etpl) = crate::non_human_world::enclave_template(other) {
+                return etpl.color;
+            }
             let mut h: u64 = 0xcbf2_9ce4_8422_2325;
             for b in other.bytes() {
                 h ^= b as u64;
@@ -436,7 +439,10 @@ pub fn is_great_power_faction(fid: &str, player_fac: &str) -> bool {
     if fid == "player_sect" || (!player_fac.is_empty() && fid == player_fac) {
         return true;
     }
-    if is_regional_minor_faction(fid) || fid == "black_wind_bandits" {
+    if is_regional_minor_faction(fid)
+        || crate::non_human_world::is_non_human_enclave_faction(fid)
+        || fid == "black_wind_bandits"
+    {
         return false;
     }
     true

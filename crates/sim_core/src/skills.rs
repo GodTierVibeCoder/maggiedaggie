@@ -248,7 +248,7 @@ impl SkillId {
             Self::ScarBody => "Hardens skin when fighting through severe wounds below 35% HP.",
             Self::QiControl => "Extends maximum qi pool and softens qi-technique casting waste.",
             Self::MeridianTempering => "Helps meditate open blocked meridians faster and shields against deviation tears.",
-            Self::HeartCalm => "Resists Heart Demon corruption, Yandere enthrallment, and *Duoshe* possession.",
+            Self::HeartCalm => "Resists Heart Demon corruption, Yandere enthrallment, and Duoshe possession.",
             Self::ArrayComprehension => "Strengthens Sealing Arrays, Ward arrays, and Custom Art comprehension.",
             Self::PoisonStomach => "Softens pill toxicity buildup from swallowing medicinal & forbidden elixirs.",
             Self::FurnaceTamer => "Stabilizes pill refinement, forging, and furnace work.",
@@ -595,7 +595,7 @@ pub fn max_rider_level(world: &World, actor: Entity, rider: SkillRider) -> u16 {
         .unwrap_or(0)
 }
 
-fn add_dao_points_for_skill(world: &mut World, actor: Entity, dao: &str, pts: u32) {
+pub fn add_dao_points_for_skill(world: &mut World, actor: Entity, dao: &str, pts: u32) {
     if pts == 0 {
         return;
     }
@@ -706,6 +706,7 @@ pub fn skill_xp_multiplier_pct(world: &World, actor: Entity, id: SkillId) -> u32
     if world.get::<LearnedSkills>(actor).is_some_and(|ls| ls.tea_incense_xp_turns > 0) {
         pct += 40;
     }
+    pct += crate::teahouse::active_drink_xp_bonus_pct(world, actor);
     // 5. Room Feng Shui & matching Sect Peak alignment (+25% each).
     if high_feng_shui {
         pct += 25;
@@ -1043,7 +1044,13 @@ pub fn seed_npc_skills_and_signature(world: &mut World, entity: Entity, creature
             0,
             Some("thunder"),
         ),
-        "lantern_moth" | "bronze_spider" | "elder_spirit_boar" | "bronze_puppet" | "sentient_pill" => (
+        "lantern_moth"
+        | "bronze_spider"
+        | "elder_spirit_boar"
+        | "bronze_puppet"
+        | "jade_automaton_puppet"
+        | "star_golem_puppet"
+        | "sentient_pill" => (
             &[SkillId::BreathStealth, SkillId::BeastWhispering],
             &[SkillId::PoisonStomach, SkillId::DivineVigilance],
             0,
@@ -1413,7 +1420,35 @@ impl crate::sim::Simulation {
             }
         }
 
-        let new_lv = awaken_or_boost(self.world_mut(), player, skill, offer.teacher_level);
+        let new_lv = if offer.your_level < 15 {
+            awaken_or_boost(self.world_mut(), player, skill, offer.teacher_level)
+        } else {
+            // Above Lv.15, tuition grants a scaled 35% level-XP chunk instead of skipping 47k XP per click.
+            match skill {
+                SkillRef::Core(sid) => {
+                    let chunk = (sid.xp_for_next(offer.your_level) * 35 / 100).max(20);
+                    practice(self.world_mut(), player, sid, chunk);
+                    skill_level(self.world(), player, sid)
+                }
+                SkillRef::Unique(uid) => {
+                    let chunk = (SkillId::Swordplay.xp_for_next(offer.your_level) * 35 / 100).max(20);
+                    let mut lv_out = offer.your_level;
+                    if let Some(mut ls) = self.world_mut().get_mut::<LearnedSkills>(player)
+                        && let Some(e) = ls.unique.get_mut(&uid)
+                        && e.level < offer.teacher_level
+                    {
+                        e.xp = e.xp.saturating_add(chunk);
+                        let need = SkillId::Swordplay.xp_for_next(e.level);
+                        if e.xp >= need {
+                            e.xp -= need;
+                            e.level = (e.level + 1).min(offer.teacher_level);
+                        }
+                        lv_out = e.level;
+                    }
+                    lv_out
+                }
+            }
+        };
         self.push_replay(crate::save::ReplayCommand::LearnSkillFromNpc { npc: npc_sid, skill });
         let (tname, _) = label(self.world(), npc);
         let verb = if extort { "wrest" } else { "learn" };

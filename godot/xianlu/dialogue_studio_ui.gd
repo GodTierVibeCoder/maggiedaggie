@@ -289,6 +289,10 @@ func refresh() -> void:
 		var b: Button = ui_theme.make_button(str(ch.get("label", "")), 10, bool(ch.get("accent", false)), "silk")
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(0, 28)
+		b.disabled = bool(ch.get("disabled", false))
+		var ch_tip := str(ch.get("tooltip", ""))
+		if ch_tip != "":
+			b.tooltip_text = ch_tip
 		b.pressed.connect(func() -> void: _do_action(cid, ""))
 		chips_row.add_child(b)
 
@@ -343,7 +347,7 @@ func _do_action(act: String, arg: String) -> void:
 			visible = false
 			pocket_casing_requested.emit(npc_sid)
 			return
-		if act in ["sect_merit", "learn_skill", "give_gift", "settle_warrant"]:
+		if act in ["sect_merit", "learn_skill", "give_gift", "settle_warrant", "enter_auction_hall", "exit_auction_hall"]:
 			visible = false
 			closed.emit()
 			return

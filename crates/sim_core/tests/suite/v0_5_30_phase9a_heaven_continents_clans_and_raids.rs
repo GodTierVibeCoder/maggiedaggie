@@ -59,6 +59,8 @@ fn clan_heritages_phoenix_revive_and_apex_boss_footprint() {
     let player = sim.controlled_creature().expect("player");
     let hp_before = sim.world().get::<Health>(player).unwrap().max;
 
+    // Earn standing (+40) before claiming clan heritage (no free shortcut skip).
+    sim.world_mut().resource_mut::<sim_core::social::Reputation>().add("imm_clan_phoenix_zhuque", 45);
     let msg = sim
         .heaven_court_action(HeavenCourtAction::ClaimClanHeritage("imm_clan_phoenix_zhuque".to_string()))
         .expect("claim phoenix heritage");
@@ -97,6 +99,17 @@ fn exam_dossiers_fengshen_shrines_and_avatar_descent() {
     sim.heaven_court_action(HeavenCourtAction::AnswerCelestialDisputation(1)).unwrap();
     sim.heaven_court_action(HeavenCourtAction::AnswerCelestialDisputation(2)).unwrap();
     assert_eq!(sim.heaven_depth().exam_stage, 2);
+    // Defeat the Examiner Guard legitimately before completing Stage 2.
+    if let Some(dsid) = sim.heaven_depth().exam_duel_sid {
+        let de = sim
+            .world()
+            .iter_entities()
+            .find(|e| e.get::<sim_core::components::StableId>().is_some_and(|s| s.0 == dsid))
+            .map(|e| e.id());
+        if let Some(ent) = de {
+            sim.world_mut().entity_mut(ent).insert(sim_core::components::Dead);
+        }
+    }
     sim.heaven_court_action(HeavenCourtAction::CompleteExamDuel).unwrap();
     assert_eq!(sim.heaven_depth().exam_stage, 3);
     assert!(sim.immortal_state().merit >= 200);

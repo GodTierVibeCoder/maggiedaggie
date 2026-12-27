@@ -46,12 +46,14 @@ var _latest_save_slot_id := "quicksave"
 # Character Creation Screen (hosted in char_wizard_ui.gd)
 var char_panel: PanelContainer
 
-# 12-Chapter Tutorial Academy Screen
+# 20-Chapter Tutorial Academy Screen
 var tutorial_panel: PanelContainer
 var tut_left_scroll: ScrollContainer
 var tut_steps_scroll: ScrollContainer
 var tut_detail_panel: PanelContainer
 var tut_heading_lbl: Label
+var tut_progress_lbl: Label
+var tut_next_btn: Button
 var tut_chap_title_lbl: Label
 var tut_chap_diff_lbl: Label
 var tut_chap_sum_lbl: Label
@@ -86,10 +88,75 @@ func build(_ui_layer: CanvasLayer, theme, callbacks: Dictionary) -> void:
 	_build_char_create_screen()
 
 
+class TitleAtmosphereLayer extends Control:
+	var _t := 0.0
+	var _accum := 0.0
+	var _motes: Array[Vector4] = []  # x_norm, y_norm, speed, phase
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+		for i in 22:
+			var fx := fposmod(float(i) * 0.6180339 + 0.07, 1.0)
+			var fy := fposmod(float(i) * 0.3719 + 0.12, 1.0)
+			var spd := 0.012 + fposmod(float(i) * 0.13, 0.022)
+			var ph := float(i) * 1.37
+			_motes.append(Vector4(fx, fy, spd, ph))
+
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
+		_t += delta
+		_accum += delta
+		if _accum >= 0.033:
+			_accum = 0.0
+			queue_redraw()
+
+	func _draw() -> void:
+		var sz := size
+		if sz.x <= 1.0 or sz.y <= 1.0:
+			return
+		# Subtle drifting twilight mist bands across lower third
+		var mist_y1 := sz.y * 0.72 + sin(_t * 0.35) * 8.0
+		var mist_y2 := sz.y * 0.84 + cos(_t * 0.25) * 6.0
+		draw_rect(Rect2(0.0, mist_y1, sz.x, 34.0), Color(0.24, 0.38, 0.50, 0.11), true)
+		draw_rect(Rect2(0.0, mist_y2, sz.x, 42.0), Color(0.18, 0.28, 0.42, 0.14), true)
+		# Floating golden lantern motes & pale-jade spirit wisps
+		for i in _motes.size():
+			var m := _motes[i]
+			var px := fposmod(m.x + sin(_t * 0.45 + m.w) * 0.018, 1.0) * sz.x
+			var py := fposmod(m.y - _t * m.z, 1.0) * sz.y
+			var alpha := 0.32 + 0.38 * (0.5 + 0.5 * sin(_t * 1.9 + m.w))
+			var col := Color(0.98, 0.84, 0.46, alpha) if (i % 3 != 0) else Color(0.56, 0.94, 0.86, alpha * 0.85)
+			draw_rect(Rect2(roundf(px), roundf(py), 3.0, 3.0), col, true)
+			draw_rect(Rect2(roundf(px) - 2.0, roundf(py) - 2.0, 7.0, 7.0), Color(col.r, col.g, col.b, alpha * 0.18), true)
+
+
 func _build_title_screen() -> void:
 	title_backdrop = ColorRect.new()
 	title_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_backdrop.color = Color(0.035, 0.05, 0.10, 1.0)
 	add_child(title_backdrop)
+
+	var pano_tex: Texture2D = _theme._load_ui_tex("title_panorama")
+	if pano_tex != null:
+		var pano := TextureRect.new()
+		pano.texture = pano_tex
+		pano.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pano.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pano.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		pano.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		pano.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_backdrop.add_child(pano)
+
+		var scrim := ColorRect.new()
+		scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+		scrim.color = Color(0.03, 0.05, 0.09, 0.28)
+		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_backdrop.add_child(scrim)
+
+	var atmo := TitleAtmosphereLayer.new()
+	title_backdrop.add_child(atmo)
 
 	title_scroll = ScrollContainer.new()
 	title_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -145,15 +212,15 @@ func _build_title_screen() -> void:
 	)
 	tvbox.add_child(title_btn_saves)
 
-	title_btn_new = _theme.make_button("New Journey ,  Character Creation", 16, true)
+	title_btn_new = _theme.make_button("New Journey: Character Creation", 16, true)
 	title_btn_new.pressed.connect(func() -> void: _callbacks.open_char_create.call(false))
 	tvbox.add_child(title_btn_new)
 
-	title_btn_sect = _theme.make_button("Found a Sect ,  Colony Focus Mode", 16, false)
+	title_btn_sect = _theme.make_button("Found a Sect: Colony Focus Mode", 16, false)
 	title_btn_sect.pressed.connect(func() -> void: _callbacks.open_char_create.call(true))
 	tvbox.add_child(title_btn_sect)
 
-	title_btn_tutorials = _theme.make_button("Tutorials ,  12-Chapter Academy", 16, true)
+	title_btn_tutorials = _theme.make_button("Tutorials: 20-Chapter Academy", 16, true)
 	title_btn_tutorials.pressed.connect(func() -> void: open_tutorial_academy(selected_tutorial_chapter))
 	tvbox.add_child(title_btn_tutorials)
 
@@ -169,11 +236,11 @@ func _build_title_screen() -> void:
 	title_btn_controls.pressed.connect(func() -> void: _callbacks.open_title_modal.call("controls"))
 	tvbox.add_child(title_btn_controls)
 
-	title_btn_settings = _theme.make_button("Settings ,  UI Scale, Touch & Mods", 15, false)
+	title_btn_settings = _theme.make_button("Settings: UI Scale, Touch & Mods", 15, false)
 	title_btn_settings.pressed.connect(func() -> void: _callbacks.open_settings.call())
 	tvbox.add_child(title_btn_settings)
 
-	title_btn_mods = _theme.make_button("Mod Validation Report", 15, false)
+	title_btn_mods = _theme.make_button("Mod Manager", 15, false)
 	title_btn_mods.pressed.connect(func() -> void: _callbacks.open_title_modal.call("mod_report"))
 	tvbox.add_child(title_btn_mods)
 
@@ -252,13 +319,22 @@ func show_title() -> Dictionary:
 	var has_save := bool(info.get("has_quicksave", false))
 	var save_cnt := int(info.get("save_count", 0))
 	_latest_save_slot_id = str(info.get("latest_slot_id", "quicksave"))
+	var qsum := str(info.get("quicksave_summary", ""))
 	title_btn_continue.disabled = not has_save
-	title_save_lbl.text = str(info.get("quicksave_summary", "")) if has_save else "(No saves found yet, start a New Journey or Import Save)"
+	if has_save:
+		var cname := qsum.split("·")[0].strip_edges()
+		title_btn_continue.text = ("Continue Journey: %s" % cname) if cname != "" else "Continue Journey"
+		title_save_lbl.text = qsum
+		title_save_lbl.add_theme_color_override("font_color", Color.html("#f2d891"))
+	else:
+		title_btn_continue.text = "Continue Journey"
+		title_save_lbl.text = "(No saves found yet, start a New Journey or Import Save)"
+		title_save_lbl.add_theme_color_override("font_color", Color.html("#98b0be"))
 	if title_btn_saves != null:
 		title_btn_saves.text = "Load & Manage Saves (%d)" % save_cnt if save_cnt > 0 else "Load & Manage Saves (Import)"
 	var m_cnt := int(info.get("mod_count", 0))
 	var m_err := int(info.get("mod_errors", 0))
-	title_btn_mods.text = "Mod Validation Report (%d mods, %d errors)" % [m_cnt, m_err]
+	title_btn_mods.text = "Mod Manager (%d mods, %d errors)" % [m_cnt, m_err]
 	title_meta.text = "%s   |   %s   |   Mods: %d (%d error(s))" % [XIANLU_VERSION, str(info.get("biome_name", "Xianlu")), m_cnt, m_err]
 	return info
 
@@ -394,7 +470,8 @@ func retheme(bg_col: Color, panel_col: Color, hi_col: Color, text_col: Color, di
 			if l_node is Label:
 				(l_node as Label).add_theme_color_override("font_color", text_col)
 		for i in tut_chap_btns.size():
-			_theme.restyle_button(tut_chap_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, (i + 1) == selected_tutorial_chapter, 13)
+			var btn_ch := int(tut_chap_btns[i].get_meta("chapter_id", i + 1))
+			_theme.restyle_button(tut_chap_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, btn_ch == selected_tutorial_chapter, 13)
 		_theme.restyle_button(tut_back_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 14)
 		_theme.restyle_button(tut_comp_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 14)
 		_theme.restyle_button(tut_start_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 15)
@@ -423,24 +500,53 @@ func _build_tutorial_screen() -> void:
 	tut_heading_lbl = _theme.make_label(22)
 	tut_heading_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tut_heading_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tut_heading_lbl.text = "Xianlu Tutorial Academy, 12 Hands-On Chapters (Zero-Reward Sandbox)"
+	tut_heading_lbl.text = "Xianlu Tutorial Academy, 20 Hands-On Chapters (Zero-Reward Sandbox)"
 	outer.add_child(tut_heading_lbl)
 
-	var tier_row := HBoxContainer.new()
-	tier_row.add_theme_constant_override("separation", 8)
+	var prog_row := HBoxContainer.new()
+	prog_row.add_theme_constant_override("separation", 10)
+	outer.add_child(prog_row)
+	tut_progress_lbl = _theme.make_label(13)
+	tut_progress_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tut_progress_lbl.text = "Academy Mastery: 0 / 20 Completed"
+	prog_row.add_child(tut_progress_lbl)
+	tut_next_btn = _theme.make_button("Suggested Next: Ch. 1", 12, true)
+	tut_next_btn.pressed.connect(func() -> void:
+		var nxt := _first_incomplete_chapter()
+		selected_tutorial_chapter = nxt
+		tut_tier_tab = _tier_for_chapter(nxt)
+		_refresh_tutorial_academy()
+	)
+	prog_row.add_child(tut_next_btn)
+
+	var tier_row := HFlowContainer.new()
+	tier_row.add_theme_constant_override("h_separation", 8)
+	tier_row.add_theme_constant_override("v_separation", 4)
+	tier_row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	tier_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	outer.add_child(tier_row)
-	for ti in 2:
+	var track_names := [
+		"1. Foundations (5)",
+		"2. World & Combat (5)",
+		"3. Core & Jianghu (5)",
+		"4. Grandmaster (5)",
+	]
+	for ti in 4:
 		var t_idx := ti
-		var t_cap := "Beginner (Ch. 1–6)" if ti == 0 else "Masterclasses (Ch. 7–12)"
-		var tbtn: Button = _theme.make_button(t_cap, 13, ti == 0)
-		tbtn.custom_minimum_size = Vector2(0, 34)
+		var tbtn: Button = _theme.make_button(track_names[ti], 13, ti == 0)
+		tbtn.custom_minimum_size = Vector2(120, 32)
 		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tbtn.pressed.connect(func() -> void:
 			tut_tier_tab = t_idx
-			if tut_tier_tab == 0 and selected_tutorial_chapter > 6:
-				selected_tutorial_chapter = 1
-			elif tut_tier_tab == 1 and selected_tutorial_chapter < 7:
-				selected_tutorial_chapter = 7
+			var tr_list := _chapters_in_track(t_idx)
+			if not tr_list.is_empty():
+				var cur_in_track := false
+				for tc in tr_list:
+					if int(tc.get("chapter", 0)) == selected_tutorial_chapter:
+						cur_in_track = true
+						break
+				if not cur_in_track:
+					selected_tutorial_chapter = int(tr_list[0].get("chapter", 1))
 			_refresh_tutorial_academy()
 		)
 		tier_row.add_child(tbtn)
@@ -463,17 +569,19 @@ func _build_tutorial_screen() -> void:
 	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_col.add_theme_constant_override("separation", 8)
 	tut_left_scroll.add_child(left_col)
-	for i in 12:
-		var ch := i + 1
-		var btn: Button = _theme.make_button("Chapter %d" % ch, 13, i == 0)
+	for i in 20:
+		var btn: Button = _theme.make_button("Chapter %d" % (i + 1), 13, i == 0)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.custom_minimum_size = Vector2(0, 40)
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		btn.visible = (i < 6)
+		btn.set_meta("chapter_id", i + 1)
+		btn.visible = false
+		var b_ref := btn
 		btn.pressed.connect(func() -> void:
-			selected_tutorial_chapter = ch
-			tut_tier_tab = 1 if ch >= 7 else 0
+			var ch_id := int(b_ref.get_meta("chapter_id", 1))
+			selected_tutorial_chapter = ch_id
+			tut_tier_tab = _tier_for_chapter(ch_id)
 			_refresh_tutorial_academy()
 		)
 		left_col.add_child(btn)
@@ -541,15 +649,26 @@ func _build_tutorial_screen() -> void:
 	tut_comp_btn.pressed.connect(func() -> void:
 		if _callbacks.has("open_compendium"):
 			var ch_cat := selected_tutorial_chapter
-			if ch_cat >= 7:
-				match ch_cat:
-					7: ch_cat = 3
-					8: ch_cat = 4
-					9: ch_cat = 5
-					10: ch_cat = 1
-					11: ch_cat = 2
-					12: ch_cat = 6
-					_: ch_cat = 0
+			match ch_cat:
+				1: ch_cat = 1
+				2: ch_cat = 2
+				3: ch_cat = 3
+				4: ch_cat = 4
+				5: ch_cat = 5
+				6: ch_cat = 4
+				7: ch_cat = 2
+				8: ch_cat = 1
+				9: ch_cat = 1
+				10: ch_cat = 6
+				11: ch_cat = 2
+				12: ch_cat = 3
+				13: ch_cat = 5
+				14: ch_cat = 5
+				15: ch_cat = 5
+				16: ch_cat = 6
+				17: ch_cat = 6
+				18: ch_cat = 5
+				_: ch_cat = 0
 			_callbacks.open_compendium.call(ch_cat)
 		else:
 			_callbacks.open_title_modal.call("controls")
@@ -563,9 +682,50 @@ func _build_tutorial_screen() -> void:
 	foot.add_child(tut_start_btn)
 
 
+func _tier_for_chapter(ch: int) -> int:
+	for c in tut_chapters_cache:
+		if c is Dictionary and int(c.get("chapter", 0)) == ch:
+			return clampi(int(c.get("track", 0)), 0, 3)
+	match ch:
+		1, 2, 3, 4, 5: return 0
+		6, 7, 8, 9, 10: return 1
+		11, 12, 13, 14, 15: return 2
+		_: return 3
+
+
+func _chapters_in_track(track_idx: int) -> Array:
+	var list: Array = []
+	for c in tut_chapters_cache:
+		if c is Dictionary and int(c.get("track", _tier_for_chapter(int(c.get("chapter", 1))))) == track_idx:
+			list.append(c)
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var oa := int(a.get("track_order", int(a.get("chapter", 0))))
+		var ob := int(b.get("track_order", int(b.get("chapter", 0))))
+		if oa != ob:
+			return oa < ob
+		return int(a.get("chapter", 0)) < int(b.get("chapter", 0))
+	)
+	return list
+
+
+func _first_incomplete_chapter() -> int:
+	for ti in 4:
+		var tr_list := _chapters_in_track(ti)
+		for c in tr_list:
+			var ch := int(c.get("chapter", 1))
+			var done := bool(_callbacks.is_tutorial_completed.call(ch)) if _callbacks.has("is_tutorial_completed") else false
+			if not done:
+				return ch
+	for ch in range(1, 21):
+		var done := bool(_callbacks.is_tutorial_completed.call(ch)) if _callbacks.has("is_tutorial_completed") else false
+		if not done:
+			return ch
+	return 1
+
+
 func open_tutorial_academy(select_ch := 1) -> void:
-	selected_tutorial_chapter = clampi(select_ch, 1, 12)
-	tut_tier_tab = 1 if selected_tutorial_chapter >= 7 else 0
+	selected_tutorial_chapter = clampi(select_ch, 1, 20)
+	tut_tier_tab = _tier_for_chapter(selected_tutorial_chapter)
 	title_backdrop.visible = false
 	char_panel.visible = false
 	if tutorial_panel != null:
@@ -589,14 +749,30 @@ func _refresh_tutorial_academy() -> void:
 		if parsed is Array and not parsed.is_empty():
 			tut_chapters_cache = parsed
 			_tut_cache_mobile = is_mobile
-	for i in mini(tut_chap_btns.size(), tut_chapters_cache.size()):
-		var c: Dictionary = tut_chapters_cache[i]
-		var ch := int(c.get("chapter", i + 1))
-		var done := bool(_callbacks.is_tutorial_completed.call(ch)) if _callbacks.has("is_tutorial_completed") else false
-		var marker := "▸ " if ch == selected_tutorial_chapter else ""
-		var prefix := "[OK] " if done else ""
-		tut_chap_btns[i].text = "%s%s%s" % [marker, prefix, str(c.get("title", "Chapter %d" % ch))]
-		tut_chap_btns[i].visible = (i < 6) if tut_tier_tab == 0 else (i >= 6)
+	var total_ch := maxi(20, tut_chapters_cache.size())
+	var done_count := 0
+	for ch_i in range(1, total_ch + 1):
+		if _callbacks.has("is_tutorial_completed") and bool(_callbacks.is_tutorial_completed.call(ch_i)):
+			done_count += 1
+	if tut_progress_lbl != null:
+		tut_progress_lbl.text = "Academy Mastery: %d / %d Completed" % [done_count, total_ch]
+	if tut_next_btn != null:
+		var nxt_ch := _first_incomplete_chapter()
+		tut_next_btn.text = "All Mastered!" if done_count >= total_ch else ("Suggested Next: Ch. %d" % nxt_ch)
+		tut_next_btn.disabled = done_count >= total_ch
+	var tr_list := _chapters_in_track(tut_tier_tab)
+	for i in tut_chap_btns.size():
+		if i < tr_list.size():
+			var c: Dictionary = tr_list[i]
+			var ch := int(c.get("chapter", i + 1))
+			var done := bool(_callbacks.is_tutorial_completed.call(ch)) if _callbacks.has("is_tutorial_completed") else false
+			var marker := "▸ " if ch == selected_tutorial_chapter else ""
+			var prefix := "[OK] " if done else ""
+			tut_chap_btns[i].set_meta("chapter_id", ch)
+			tut_chap_btns[i].text = "%s%s%s" % [marker, prefix, str(c.get("title", "Chapter %d" % ch))]
+			tut_chap_btns[i].visible = true
+		else:
+			tut_chap_btns[i].visible = false
 	var sel_idx := clampi(selected_tutorial_chapter - 1, 0, maxi(0, tut_chapters_cache.size() - 1))
 	if sel_idx < tut_chapters_cache.size():
 		var cur: Dictionary = tut_chapters_cache[sel_idx]
@@ -630,7 +806,8 @@ func _refresh_tutorial_academy() -> void:
 	for ti in tut_tier_btns.size():
 		_theme.restyle_button(tut_tier_btns[ti], bg_col, panel_col, hi_col, text_col, dim_col, ti == tut_tier_tab, 13)
 	for i in tut_chap_btns.size():
-		_theme.restyle_button(tut_chap_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, (i + 1) == selected_tutorial_chapter, 13)
+		var btn_ch := int(tut_chap_btns[i].get_meta("chapter_id", i + 1))
+		_theme.restyle_button(tut_chap_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, btn_ch == selected_tutorial_chapter, 13)
 	_theme.restyle_button(tut_start_btn, bg_col, panel_col, hi_col, text_col, dim_col, true, 15)
 	_theme.configure_touch_scroll(tut_left_scroll)
 	_theme.configure_touch_scroll(tut_steps_scroll)
@@ -639,14 +816,17 @@ func _refresh_tutorial_academy() -> void:
 func _start_selected_tutorial() -> void:
 	if sim == null:
 		return
-	var err := sim.start_custom_game(mods_dir, {
+	var spec := {
 		"seed": maxi(1, abs(char_world_seed)),
 		"unbound_sandbox": true,
 		"continent_size": "compact",
 		"history_years": 150,
 		"tutorial_chapter": selected_tutorial_chapter,
 		"tutorial_safe_practice": tut_safe_chk.button_pressed,
-	})
+	}
+	if selected_tutorial_chapter == 1:
+		spec["biome"] = "river_village"
+	var err := sim.start_custom_game(mods_dir, spec)
 	if err != "":
 		tut_chap_diff_lbl.text = "Startup error: %s" % err
 		return
@@ -656,3 +836,13 @@ func _start_selected_tutorial() -> void:
 func set_dev_sandbox_enabled(on: bool) -> void:
 	if title_btn_dev_arena != null:
 		title_btn_dev_arena.visible = on
+
+
+func cleanup_refs() -> void:
+	if char_wizard != null and char_wizard.has_method("cleanup_refs"):
+		char_wizard.cleanup_refs()
+	tut_chapters_cache.clear()
+	_last_eval.clear()
+	_callbacks.clear()
+	_theme = null
+	sim = null

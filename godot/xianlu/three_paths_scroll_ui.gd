@@ -928,3 +928,12 @@ func _draw() -> void:
 	var dst_pos := Vector2(maxf(0.0, (sz.x - dst_sz.x) * 0.5), maxf(0.0, (sz.y - dst_sz.y) * 0.5))
 	_last_dst = Rect2(dst_pos.floor(), dst_sz.floor())
 	draw_texture_rect(_tex, _last_dst, false)
+
+
+func _exit_tree() -> void:
+	cleanup_refs()
+
+
+func cleanup_refs() -> void:
+	_img = null
+	_tex = null

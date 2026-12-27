@@ -52,6 +52,26 @@ pub struct DiyuContinuityState {
     pub yin_chilled_turns: u32,
     pub pending_revival_trigger: bool,
     pub retired_cultivators_count: u32,
+    #[serde(default)]
+    pub living_rescue_mode: bool,
+    #[serde(default)]
+    pub sin_mirror_roasted: bool,
+    #[serde(default)]
+    pub meng_po_bottles_taken: u32,
+    #[serde(default)]
+    pub spilled_sleeve_reincarnation: bool,
+    #[serde(default)]
+    pub tax_liability_resurrected: bool,
+    /// Batch F: Procedural Ten-Hall decree active during this Diyu corpse-run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_hall_decree: Option<crate::proc_systems::DiyuHallDecree>,
+}
+
+/// Phase 24: True while the player has escaped Diyu without a Censor resurrecting their tax liability.
+pub fn is_legally_dead_tax_exempt(world: &World) -> bool {
+    world
+        .get_resource::<DiyuContinuityState>()
+        .is_some_and(|st| st.hell_grudge_escapes >= 1 && !st.tax_liability_resurrected)
 }
 
 impl DiyuContinuityState {
@@ -62,6 +82,13 @@ impl DiyuContinuityState {
             _ => "Heibai Wuchang + Ten-Hall Yama Sovereign (+85%)",
         }
     }
+}
+
+pub fn is_yin_chilled(world: &World, e: Entity) -> bool {
+    world.get::<DirectPlayerControl>(e).is_some()
+        && world
+            .get_resource::<DiyuContinuityState>()
+            .is_some_and(|st| st.yin_chilled_turns > 0)
 }
 
 pub fn is_spectral_diyu_item(world: &World, item: Entity) -> bool {
@@ -220,6 +247,10 @@ fn choose_sanctuary_site(ws: &WorldState, death_xy: (i32, i32), player_fac: &str
 }
 
 fn freeze_current_local_snapshot(world: &mut World) {
+    freeze_current_local_snapshot_keeping(world, &std::collections::BTreeSet::new());
+}
+
+fn freeze_current_local_snapshot_keeping(world: &mut World, keep: &std::collections::BTreeSet<Entity>) {
     let old_map = world.resource::<TileMap>().clone();
     let active_explored = tileset_rows(&world.resource::<PlayerVision>().explored, &old_map);
     let active_surfaces = std::mem::take(&mut *world.resource_mut::<SurfaceMap>());
@@ -230,7 +261,7 @@ fn freeze_current_local_snapshot(world: &mut World) {
     let mut staying: Vec<(u64, Entity)> = world
         .query::<(Entity, &StableId)>()
         .iter(world)
-        .filter(|(e, _)| world.get::<DirectPlayerControl>(*e).is_none())
+        .filter(|(e, _)| world.get::<DirectPlayerControl>(*e).is_none() && !keep.contains(e))
         .map(|(e, id)| (id.0, e))
         .collect();
     staying.sort();
@@ -314,6 +345,15 @@ fn reset_personal_protagonist_resources(world: &mut World) {
         cj.resist_cooldown_until_tick = 0;
         cj.ledgers.clear();
     }
+    if let Some(mut jc) = world.get_resource_mut::<crate::jianghu_code::JianghuCodeState>() {
+        jc.face = 50;
+        jc.public_renown = 20;
+        jc.secret_karma = 0;
+        jc.unmasked_hypocrite = false;
+        jc.evidence.clear();
+        jc.life_debts.clear();
+        jc.blood_feuds.clear();
+    }
 }
 
 /// Per-turn *Diyu* chamber progression & Yin-Chill / Hell Grudge night hunter tick.
@@ -341,7 +381,12 @@ pub fn tick_diyu_trial_world(world: &mut World) {
                 pq.push_toast(msg.clone(), "info");
             }
             push_log(world, msg);
-        } else if stage == 2 && !r2_alive {
+            let _ = crate::proc_events::maybe_trigger_proc_event(
+                world,
+                crate::proc_events::EventTriggerContext::DiyuUnderworld,
+            );
+        }
+        if world.resource::<DiyuContinuityState>().diyu_stage == 2 && !r2_alive {
             world.resource_mut::<TileMap>().set(GridPos::new(35, 12), Tile::JadeFloor);
             world.resource_mut::<DiyuContinuityState>().diyu_stage = 3;
             let msg = "The Hell Wardens fall! Yama's Judgment Hall opens, strike your name from the Book of Life & Death!".to_string();
@@ -582,6 +627,7 @@ impl Simulation {
             dst.return_site_id = return_site;
             dst.pending_revival_trigger = false;
         }
+        let _ = crate::main_saga::trigger_companion_setpiece_banter(self.world_mut(), "diyu");
 
         // Lend & auto-equip the chosen dissolving spectral starter weapon.
         if let Ok(weap) = self.spawn_item(&chosen_wid, GridPos::new(3, 12)) {
@@ -621,9 +667,32 @@ impl Simulation {
         {
             dn.0 = "Book of Life & Death Pedestal [ Interact to Revive ]".to_string();
         }
+        let _ = crate::furniture::spawn_furniture(
+            self.world_mut(),
+            "meng_po_cauldron",
+            Some("bronze"),
+            GridPos::new(7, 10),
+            Some("undead"),
+            false,
+            None,
+        );
+        let _ = crate::furniture::spawn_furniture(
+            self.world_mut(),
+            "six_paths_wheel",
+            Some("spirit_jade"),
+            GridPos::new(47, 15),
+            Some("undead"),
+            false,
+            None,
+        );
 
         // Realm-scaled Underworld Wardens across the 3 halls!
         let escapes = st.hell_grudge_escapes;
+        let decree = crate::proc_systems::roll_diyu_hall_decree(self.seed(), escapes);
+        let decree_surf = decree.floor_surface();
+        self.world_mut().resource_mut::<DiyuContinuityState>().active_hall_decree = Some(decree);
+        crate::surfaces::place_surface(self.world_mut(), GridPos::new(26, 12), decree_surf, Some(60));
+        push_log(self.world_mut(), format!("[Ten Halls Decree] Entering the {}!", decree.label()));
         let w_hp = (p_max_hp * 42 / 100).max(12);
         let base_lo = (p_dmg_min * 65 / 100).max(2);
         let base_hi = (p_dmg_max * 75 / 100).max(base_lo + 2);
@@ -714,18 +783,71 @@ impl Simulation {
         let player = self.player().ok_or("No soul entity found.")?;
         strip_spectral_diyu_weapons(self.world_mut(), player);
 
-        let (return_site, death_xy, death_zone, new_escapes) = {
+        let (return_site, death_xy, death_zone, new_escapes, was_living_rescue) = {
             let mut st = self.world_mut().resource_mut::<DiyuContinuityState>();
+            let was_lr = st.living_rescue_mode;
             st.in_diyu_trial = false;
+            st.living_rescue_mode = false;
             st.diyu_stage = 0;
             st.pending_revival_trigger = false;
             st.hell_grudge_escapes += 1;
             st.yin_chilled_turns = 45;
-            (st.return_site_id, st.death_overworld_xy, st.death_zone_label.clone(), st.hell_grudge_escapes)
+            (
+                st.return_site_id,
+                st.death_overworld_xy,
+                st.death_zone_label.clone(),
+                st.hell_grudge_escapes,
+                was_lr,
+            )
         };
         // Mark active_skirmish so travel_to_site_with discards the temporary Diyu map cleanly.
         self.world_mut().resource_mut::<WorldState>().active_skirmish = Some(death_xy);
         let _ = self.travel_to_site_with(return_site, false, false);
+
+        if was_living_rescue {
+            let rescued_name = {
+                let mut clan = self.world_mut().resource_mut::<crate::family::ClanState>();
+                clan.ancestors
+                    .pop()
+                    .map(|a| a.name)
+                    .unwrap_or_else(|| "Restless Clan Ancestor Spirit".to_string())
+            };
+            self.world_mut()
+                .resource_mut::<CelestialDiyuState>()
+                .souls_rescued_book_of_life += 1;
+            self.world_mut()
+                .resource_mut::<CelestialDiyuState>()
+                .in_diyu_yellow_springs = false;
+            if let Some(p) = self.player() {
+                let ppos = self.world().get::<GridPos>(p).copied().unwrap_or(GridPos::new(10, 10));
+                let psid = self.world().get::<StableId>(p).map_or(1, |s| s.0);
+                let cur_comps = self
+                    .world()
+                    .iter_entities()
+                    .filter(|er| er.get::<Dead>().is_none() && er.get::<Companion>().is_some_and(|c| c.leader == psid))
+                    .count();
+                let cap = crate::companions::max_companion_party_cap(self.world(), p).0;
+                if cur_comps < cap && self.content().creatures.contains_key("sect_disciple") {
+                    let spot = self.nearest_free_cell_except(ppos, &[p]).unwrap_or(ppos);
+                    if let Ok(ce) = self.spawn_creature("sect_disciple", spot, false) {
+                        if let Some(mut dn) = self.world_mut().get_mut::<DisplayName>(ce) {
+                            dn.0 = format!("Rescued Ancestor Spirit ({rescued_name})");
+                        }
+                        self.world_mut()
+                            .entity_mut(ce)
+                            .remove::<HostileAi>()
+                            .remove::<NeutralAi>()
+                            .insert((ProperName, Companion { leader: psid }));
+                    }
+                }
+            }
+            crate::titles_epithets::award_player_epithet(self.world_mut(), "ghost_gate_defier");
+            let msg = format!(
+                "Living Diyu jailbreak complete! Rescued [{rescued_name}] from the Book of Life & Death (Escape #{new_escapes})!"
+            );
+            push_log(self.world_mut(), msg.clone());
+            return Ok(msg);
+        }
 
         if let Some(p) = self.player() {
             crate::cultivation::recompute_stats(self.world_mut(), p);
@@ -803,6 +925,13 @@ impl Simulation {
         let old_player = self.player().ok_or("No fallen protagonist found.")?;
         let old_name = self.world().get::<DisplayName>(old_player).map_or_else(|| "Wanderer".to_string(), |d| d.0.clone());
         let old_pos = self.world().get::<GridPos>(old_player).copied().unwrap_or(GridPos::new(10, 10));
+        let old_species = crate::species::species_of(self.world(), old_player);
+        let old_creature_id = self
+            .world()
+            .get::<CreatureKind>(old_player)
+            .map(|k| k.0.clone())
+            .filter(|id| self.content().creatures.contains_key(id))
+            .unwrap_or_else(|| "wanderer".to_string());
         self.world_mut().entity_mut(old_player).remove::<DirectPlayerControl>();
         self.world_mut().resource_mut::<WorldState>().overworld_party.clear();
         freeze_current_local_snapshot(self.world_mut());
@@ -811,7 +940,15 @@ impl Simulation {
         // Move to Site 0 (starting village sanctuary) and spawn a fresh Age-16 vessel.
         self.load_site_for_new_soul(0);
         let spawn = self.nearest_free_cell_except(GridPos::new(10, 10), &[]).unwrap_or(old_pos);
-        let new_p = self.spawn_creature("wanderer", spawn, true).map_err(|e| format!("{e}"))?;
+        let new_p = self
+            .spawn_creature(&old_creature_id, spawn, true)
+            .or_else(|_| self.spawn_creature("wanderer", spawn, true))
+            .map_err(|e| format!("{e}"))?;
+        if old_species != crate::species::PlayableSpecies::Human {
+            self.world_mut()
+                .entity_mut(new_p)
+                .insert(crate::species::NonHumanState::new(old_species));
+        }
         let lowest = self.content().lowest_realm().map_or_else(|| "qi_condensation".to_string(), |r| r.id.clone());
         if let Some(mut persona) = self.world_mut().get_mut::<Persona>(new_p) {
             persona.age = 16;
@@ -826,8 +963,16 @@ impl Simulation {
         if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(new_p) {
             cult.realm = lowest;
             cult.stage = 0;
-            cult.progress = 20 + (cycle.min(4) * 10);
+            let mem_bonus = if pct >= 50 { pct as u32 } else { 0 };
+            cult.progress = 20 + (cycle.min(4) * 10) + mem_bonus;
         }
+        let mem_note = if pct >= 50 {
+            format!(" Past-life insight surges back (+{pct} cultivation progress)! (Past-life technique memory ready to awaken in Ten-Hall Diyu!)")
+        } else if pct >= 25 {
+            " (Past-life technique memory ready to awaken in Ten-Hall Diyu!)".to_string()
+        } else {
+            String::new()
+        };
         {
             let mut st = self.world_mut().resource_mut::<DiyuContinuityState>();
             st.in_diyu_trial = false;
@@ -846,7 +991,339 @@ impl Simulation {
         if record {
             self.push_replay(ReplayCommand::DeathDrinkMengPo);
         }
-        let msg = format!("Drank Meng Po's soup, reborn at Age 16 in the same living world (Cycle #{cycle}, {pct}% memory awakened)!");
+        let msg = format!("Drank Meng Po's soup, reborn at Age 16 in the same living world (Cycle #{cycle}, {pct}% memory awakened)!{mem_note}");
+        push_log(self.world_mut(), msg.clone());
+        if let Some(clue) = self
+            .world()
+            .get_resource::<crate::legacy_arts::LegacyArtsState>()
+            .and_then(|la| {
+                la.inheritance_caves
+                    .iter()
+                    .find(|c| c.claimed_by.is_none())
+                    .map(|c| format!("A lingering dream points to an unclaimed Inheritance Cave at {} [{},{}].", c.site_name, c.overworld_xy.0, c.overworld_xy.1))
+            })
+        {
+            push_log(self.world_mut(), clue);
+        }
+        Ok(msg)
+    }
+
+    /// Phase 24: Walk into the playable 52x24 Ten-Hall Diyu alive to jailbreak a soul.
+    pub fn enter_living_diyu_jailbreak(&mut self) -> Result<String, String> {
+        if self.all_players_dead() {
+            return Err("Fallen souls should use the Death Screen Diyu defiance path.".to_string());
+        }
+        if self.world().resource::<DiyuContinuityState>().in_diyu_trial {
+            return Err("Already inside the Ten Halls of Diyu.".to_string());
+        }
+        let player = self.player().ok_or("No active protagonist.")?;
+        let is_yin_ghost = crate::species::species_of(self.world(), player) == crate::species::PlayableSpecies::YinGhost;
+        let has_soul = self.world().get::<ThreePaths>(player).is_some_and(|p| p.soul_stage >= 1);
+        let has_escape = self.world().resource::<DiyuContinuityState>().hell_grudge_escapes >= 1;
+        let in_ys = self.world().resource::<CelestialDiyuState>().in_diyu_yellow_springs;
+        let has_pass = self.world().get::<Inventory>(player).is_some_and(|inv| {
+            inv.items.iter().any(|&it| {
+                self.world()
+                    .get::<ItemKind>(it)
+                    .is_some_and(|k| matches!(k.0.as_str(), "counterfeit_joss_paper" | "soul_cleansing_incense"))
+            })
+        });
+        if !(is_yin_ghost || has_soul || has_escape || in_ys || has_pass) {
+            return Err(
+                "Need Yin-Ghost nature, Soul Stage 1+, prior Diyu escape, or Counterfeit Joss Paper / Soul-Cleansing Incense to enter Diyu alive."
+                    .to_string(),
+            );
+        }
+        let return_site = self.world_state().current_site;
+        let ow_xy = self.world_state().player_overworld_pos();
+        let p_max_hp = self.world().get::<Health>(player).map_or(24, |h| h.max);
+        let (base_lo, base_hi) = self
+            .world()
+            .get::<Combat>(player)
+            .map(|c| ((c.damage.min * 65 / 100).max(2), (c.damage.max * 75 / 100).max(4)))
+            .unwrap_or((2, 5));
+
+        let mut keep = std::collections::BTreeSet::new();
+        keep.insert(player);
+        if let Some(inv) = self.world().get::<Inventory>(player) {
+            keep.extend(inv.items.iter().copied());
+        }
+        if let Some(body) = self.world().get::<Body>(player) {
+            keep.extend(body.equipped());
+        }
+        freeze_current_local_snapshot_keeping(self.world_mut(), &keep);
+
+        let map = build_diyu_trial_map();
+        {
+            let w = self.world_mut();
+            w.entity_mut(player).insert((GridPos::new(3, 12), AutoTravel(None), Intent(None)));
+            w.insert_resource(ActiveBiome("yellow_springs_diyu".to_string()));
+            w.insert_resource(ZoneName("Ten-Hall Diyu (Living Soul Rescue)".to_string()));
+            w.insert_resource(Dungeon::default());
+            w.insert_resource(map.clone());
+            w.insert_resource(SurfaceMap::default());
+            w.insert_resource(PlayerVision::for_map(&map));
+            crate::poi_directory::reset_floor_directory(w);
+            let mut dst = w.resource_mut::<DiyuContinuityState>();
+            dst.in_diyu_trial = true;
+            dst.living_rescue_mode = true;
+            dst.diyu_stage = 1;
+            dst.return_site_id = return_site;
+            dst.death_overworld_xy = ow_xy;
+            dst.sin_mirror_roasted = false;
+            dst.meng_po_bottles_taken = 0;
+            w.resource_mut::<CelestialDiyuState>().in_diyu_yellow_springs = true;
+            crate::tutorial::mark_milestone(w, crate::tutorial::MS_HEAVEN_OR_DIYU_ACT);
+        }
+        let _ = crate::main_saga::trigger_companion_setpiece_banter(self.world_mut(), "diyu");
+        let _ = crate::furniture::spawn_furniture(
+            self.world_mut(),
+            "jasper_heart_mirror",
+            Some("spirit_jade"),
+            GridPos::new(26, 7),
+            Some("undead"),
+            false,
+            None,
+        );
+        let _ = crate::furniture::spawn_furniture(
+            self.world_mut(),
+            "book_of_life_and_death_pedestal",
+            Some("spirit_jade"),
+            GridPos::new(47, 12),
+            Some("undead"),
+            false,
+            None,
+        );
+        let _ = crate::furniture::spawn_furniture(
+            self.world_mut(),
+            "meng_po_cauldron",
+            Some("bronze"),
+            GridPos::new(7, 10),
+            Some("undead"),
+            false,
+            None,
+        );
+        let _ = crate::furniture::spawn_furniture(
+            self.world_mut(),
+            "six_paths_wheel",
+            Some("spirit_jade"),
+            GridPos::new(47, 15),
+            Some("undead"),
+            false,
+            None,
+        );
+        let w_hp = (p_max_hp * 42 / 100).max(12);
+        for (i, pos) in [GridPos::new(13, 10), GridPos::new(13, 14)].into_iter().enumerate() {
+            if let Ok(e) = self.spawn_creature("diyu_yin_wraith", pos, false) {
+                scale_diyu_warden(
+                    self.world_mut(),
+                    e,
+                    w_hp,
+                    base_lo,
+                    base_hi,
+                    Some(if i == 0 { "Naihe Bridge Wraith" } else { "Cold-Lantern Shade" }),
+                );
+            }
+        }
+        let r2_hp = (p_max_hp * 62 / 100).max(18);
+        if let Ok(ox) = self.spawn_creature("diyu_ox_head_warden", GridPos::new(28, 10), false) {
+            scale_diyu_warden(self.world_mut(), ox, r2_hp, base_lo + 1, base_hi + 2, None);
+        }
+        if let Ok(hf) = self.spawn_creature("diyu_horse_face_warden", GridPos::new(28, 14), false) {
+            scale_diyu_warden(self.world_mut(), hf, r2_hp, base_lo + 1, base_hi + 2, None);
+        }
+        if let Ok(boss) = self.spawn_creature("diyu_horse_face_warden", GridPos::new(43, 12), false) {
+            let bhp = (p_max_hp * 82 / 100).max(20);
+            scale_diyu_warden(
+                self.world_mut(),
+                boss,
+                bhp,
+                base_lo + 2,
+                base_hi + 4,
+                Some("Chief Bailiff Cui of the Book"),
+            );
+        }
+        self.refresh_vision();
+        let msg = "You slip alive across Naihe Bridge into the 52x24 Ten Halls of Diyu! Keep all your gear, bribe bailiffs, bottle Meng Po's soup, and strike your ancestor from the Book!".to_string();
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Phase 24: Trigger Room 2's Karmic Sin-Mirror Roast reading real player karma, heat & grudges.
+    pub fn trigger_karmic_sin_mirror_roast(&mut self) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let karma = self.world().get::<Cultivation>(player).map_or(0, |c| c.karma);
+        let heat: u64 = self
+            .world()
+            .get_resource::<crate::crime_justice::CrimeJusticeState>()
+            .map_or(0, |cj| {
+                cj.ledgers
+                    .values()
+                    .map(|l| l.unmasked_heat_copper + l.masked_heat_copper)
+                    .sum()
+            });
+        let sticky_count = self
+            .world()
+            .get::<crate::titles_epithets::EarnedTitles>(player)
+            .map_or(0, |et| {
+                et.true_epithets.iter().filter(|e| e.sticky).count()
+                    + et.masked_epithets.iter().filter(|e| e.sticky).count()
+            });
+        let bad_memories: i32 = {
+            let psid = self.world().get::<StableId>(player).copied().unwrap_or(StableId(1));
+            let now = self.world().resource::<GameTime>().ticks;
+            let fade = TICKS_PER_DAY * 30;
+            self.world()
+                .resource::<crate::social::SocialGraph>()
+                .relations
+                .values()
+                .filter_map(|m| m.get(&psid.0))
+                .map(|r| r.opinion(now, fade))
+                .filter(|&op| op < 0)
+                .sum()
+        };
+        self.world_mut().resource_mut::<DiyuContinuityState>().sin_mirror_roasted = true;
+        if karma < 20 || heat > 0 {
+            let ppos = self.player_pos().unwrap_or(GridPos::new(26, 8));
+            let spot = self.nearest_free_cell_except(ppos, &[player]).unwrap_or(ppos);
+            if self.content().creatures.contains_key("diyu_yin_wraith")
+                && let Ok(we) = self.spawn_creature("diyu_yin_wraith", spot, false)
+            {
+                scale_diyu_warden(self.world_mut(), we, 16, 2, 5, Some("Ghostly Sin-Witness"));
+            }
+            let msg = format!(
+                "SIN-MIRROR ROAST! Karma {karma}, Heat {heat}c, {sticky_count} sticky blunder(s), grudge score {bad_memories}: a Ghostly Sin-Witness leaps from the mirror reciting your stolen buns!"
+            );
+            push_log(self.world_mut(), msg.clone());
+            Ok(msg)
+        } else {
+            if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
+                cult.progress = cult.progress.saturating_add(20);
+            }
+            let msg = format!(
+                "The Karmic Sin-Mirror gleams warmly over your clean conscience (Karma {karma}, Heat 0c): +20 Dao progress!"
+            );
+            push_log(self.world_mut(), msg.clone());
+            Ok(msg)
+        }
+    }
+
+    /// Phase 24: Bribe Ox-Head and Horse-Face with Counterfeit Joss Paper or 25c to unseal Diyu gates.
+    pub fn bribe_diyu_warden_joss(&mut self) -> Result<String, String> {
+        if !self.world().resource::<DiyuContinuityState>().in_diyu_trial {
+            return Err("Enter the Ten Halls of Diyu first.".to_string());
+        }
+        let player = self.player().ok_or("No active protagonist.")?;
+        let joss_opt = self.world().get::<Inventory>(player).and_then(|inv| {
+            inv.items.iter().copied().find(|&it| {
+                self.world()
+                    .get::<ItemKind>(it)
+                    .is_some_and(|k| k.0 == "counterfeit_joss_paper")
+            })
+        });
+        let used = if let Some(je) = joss_opt {
+            if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                inv.items.retain(|&x| x != je);
+            }
+            let _ = self.world_mut().despawn(je);
+            "a fistful of Counterfeit Joss Paper"
+        } else {
+            let paid = self
+                .world_mut()
+                .get_mut::<Wallet>(player)
+                .is_some_and(|mut w| w.pay_copper_value(25));
+            if !paid {
+                return Err("Need Counterfeit Joss Paper or 25c copper to bribe the Diyu wardens.".to_string());
+            }
+            "25c copper"
+        };
+        let wardens: Vec<Entity> = self
+            .world()
+            .iter_entities()
+            .filter(|er| {
+                er.contains::<HostileAi>()
+                    && er.get::<Dead>().is_none()
+                    && er.get::<GridPos>().is_some_and(|p| p.x < 35)
+            })
+            .map(|er| er.id())
+            .collect();
+        let n = wardens.len();
+        for we in wardens {
+            self.world_mut()
+                .entity_mut(we)
+                .remove::<HostileAi>()
+                .insert(NeutralAi);
+        }
+        tick_diyu_trial_world(self.world_mut());
+        let msg = format!(
+            "You slip {used} into Ox-Head's sleeve! {n} warden(s) look away pretending to inspect paperwork, unsealing the gates!"
+        );
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Phase 24: Bottle smuggled Meng Po Soup to throw at Nemeses and wipe their grudges.
+    pub fn bottle_meng_po_soup(&mut self) -> Result<String, String> {
+        let allowed = {
+            let st = self.world().resource::<DiyuContinuityState>();
+            let in_ys = self.world().resource::<CelestialDiyuState>().in_diyu_yellow_springs;
+            (st.in_diyu_trial || in_ys || st.hell_grudge_escapes >= 1) && st.meng_po_bottles_taken < 2
+        };
+        if !allowed {
+            return Err("Visit Diyu's Yellow Springs (or escape once) and keep under 2 bottled scoops per trip.".to_string());
+        }
+        let player = self.player().ok_or("No active protagonist.")?;
+        let ppos = self.player_pos().unwrap_or(GridPos::new(10, 10));
+        let bottle = self
+            .spawn_item("bottled_meng_po_soup", ppos)
+            .map_err(|e| format!("{e}"))?;
+        self.world_mut().entity_mut(bottle).remove::<GridPos>();
+        if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+            inv.items.push(bottle);
+        }
+        let cnt = {
+            let mut st = self.world_mut().resource_mut::<DiyuContinuityState>();
+            st.meng_po_bottles_taken += 1;
+            st.meng_po_bottles_taken
+        };
+        let msg = format!("You quietly ladled Bottled Meng Po Soup into a jade gourd ({cnt}/2 taken)!");
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Phase 24: Spilled-Sleeve Reincarnation keeps all skills/techniques at 100% memory, but puts Heibai Wuchang on your tail.
+    pub fn death_drink_meng_po_spilled_sleeve(&mut self) -> Result<String, String> {
+        let in_diyu = self.world().resource::<DiyuContinuityState>().in_diyu_trial;
+        if !self.all_players_dead() && !in_diyu {
+            return Err("Only a soul at Meng Po's cauldron (dead or inside Diyu) can dump the soup into their sleeve.".to_string());
+        }
+        let old_p = self.player().ok_or("No protagonist found.")?;
+        let saved_techs = self.world().get::<Techniques>(old_p).cloned();
+        let saved_skills = self.world().get::<crate::skills::LearnedSkills>(old_p).cloned();
+        if !self.all_players_dead() {
+            if let Some(mut hp) = self.world_mut().get_mut::<Health>(old_p) {
+                hp.current = 0;
+            }
+            self.world_mut().entity_mut(old_p).insert(Dead);
+        }
+        let _ = self.death_drink_meng_po_inner(false)?;
+        if let Some(new_p) = self.player() {
+            if let Some(t) = saved_techs {
+                self.world_mut().entity_mut(new_p).insert(t);
+            }
+            if let Some(sk) = saved_skills {
+                self.world_mut().entity_mut(new_p).insert(sk);
+            }
+        }
+        self.world_mut()
+            .resource_mut::<CelestialDiyuState>()
+            .awakened_memory_pct = 100;
+        {
+            let mut st = self.world_mut().resource_mut::<DiyuContinuityState>();
+            st.spilled_sleeve_reincarnation = true;
+            st.hell_grudge_escapes = 3;
+        }
+        let msg = "Sleight-of-hand! You dumped Meng Po's soup into your sleeve! Reborn at Age 16 with 100% memories, skills & arts intact (Heibai Wuchang warranty hunters dispatched!).".to_string();
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }
@@ -1016,23 +1493,45 @@ impl Simulation {
             format!("{new_name} enters the exact same world{}.", if clamped_yrs > 0 { format!(" (+{clamped_yrs} yrs)") } else { String::new() })
         };
         push_log(self.world_mut(), msg.clone());
+        if let Some(clue) = self
+            .world()
+            .get_resource::<crate::legacy_arts::LegacyArtsState>()
+            .and_then(|la| {
+                la.inheritance_caves
+                    .iter()
+                    .find(|c| c.claimed_by.is_none())
+                    .map(|c| format!("Travelers speak of a sealed Inheritance Cave at {} [{},{}].", c.site_name, c.overworld_xy.0, c.overworld_xy.1))
+            })
+        {
+            push_log(self.world_mut(), clue);
+        }
         Ok(msg)
     }
 
     /// Load a site snapshot (or regenerate fresh biome floor 0) cleanly for a new protagonist soul.
     fn load_site_for_new_soul(&mut self, site_id: u16) {
-        let (biome_id, site_name, restored) = {
+        let (biome_id, site_name, site_prov, site_span, realm_biome, restored) = {
             let mut ws = self.world_mut().resource_mut::<WorldState>();
             let idx = (site_id as usize).min(ws.sites.len().saturating_sub(1));
             ws.in_overworld_map = false;
             ws.active_skirmish = None;
             ws.overworld_pos = None;
             ws.current_site = ws.sites.get(idx).map_or(0, |s| s.id);
-            if let Some(s) = ws.sites.get_mut(idx) {
-                s.discovered = true;
-                (s.biome_id.clone(), s.name.clone(), s.snapshot.take())
+            if let Some((sx, sy, span, bid, sname, rbiome)) = ws
+                .sites
+                .get(idx)
+                .map(|s| (s.x, s.y, s.tile_span().max(1), s.biome_id.clone(), s.name.clone(), s.realm_biome.clone()))
+            {
+                let prov = ws.grid.province_at(sx, sy);
+                let snap = if let Some(s) = ws.sites.get_mut(idx) {
+                    s.discovered = true;
+                    s.snapshot.take()
+                } else {
+                    None
+                };
+                (bid, sname, prov, span, rbiome, snap)
             } else {
-                ("river_village".to_string(), "Willow Ford".to_string(), None)
+                ("river_village".to_string(), "Willow Ford".to_string(), crate::worldgen::ClimateProvince::CentralJadePlains, 2, None, None)
             }
         };
         if let Some(mut snap) = restored {
@@ -1072,24 +1571,45 @@ impl Simulation {
             }
             let _ = crate::save::spawn_entities(self.world_mut(), &snap.active_entities);
         } else if let Some(bdef) = self.content().biomes.get(&biome_id).cloned() {
-            let layout = crate::dungeon::floor_layout(
-                &bdef,
-                self.world().resource::<crate::rng::WorldSeed>().0.wrapping_add(site_id as u64),
-                0,
-                bdef.floors,
-            );
+            let mut biomes = vec![biome_id.clone(); if realm_biome.is_some() { 1 } else { bdef.floors.max(1) as usize }];
+            let mut zone_names = vec![site_name.clone(); biomes.len()];
+            if let Some(rb_id) = &realm_biome
+                && let Some(rb) = self.content().biomes.get(rb_id)
+            {
+                let n = rb.floors.max(1) as usize;
+                biomes.extend(std::iter::repeat_n(rb_id.clone(), n));
+                zone_names.extend(std::iter::repeat_n(rb.name.clone(), n));
+            }
+            let total = biomes.len().min(u8::MAX as usize) as u8;
+            let site_seed = self.world().resource::<crate::rng::WorldSeed>().0.wrapping_add(site_id as u64);
+            let mut layout = crate::furniture::floor_layout_for_site(&bdef, site_seed, 0, total, site_prov, site_span);
+            if bdef.map.style == crate::content::MapStyle::RoomsAndCorridors {
+                crate::mapgen::carve_surface_edge_trails(&mut layout.map);
+            }
             let map = layout.map.clone();
             {
                 let w = self.world_mut();
                 w.insert_resource(ActiveBiome(biome_id.clone()));
                 w.insert_resource(ZoneName(site_name));
-                w.insert_resource(Dungeon::default());
+                w.insert_resource(Dungeon {
+                    floor: 0,
+                    total,
+                    cleared: false,
+                    stored: Vec::new(),
+                    biomes,
+                    zone_names,
+                    seed_offset: site_id as u64,
+                    cleared_at_tick: None,
+                    last_surface_tick: None,
+                    refresh_cycle: 0,
+                    realm_profile: None,
+                });
                 w.insert_resource(map.clone());
                 w.insert_resource(SurfaceMap::default());
                 w.insert_resource(PlayerVision::for_map(&map));
                 crate::poi_directory::reset_floor_directory(w);
             }
-            let _ = self.populate_floor(&bdef, &layout, 0, bdef.floors);
+            let _ = self.populate_floor(&bdef, &layout, 0, total);
         }
     }
 }

@@ -496,6 +496,44 @@ pub fn comprehend_ascension_stele(world: &mut World, actor: Entity) -> String {
     "You trace the carved Dao marks on the Ascension Stele (+45 Realm Progress, +25 Soul & Crown XP, -8 Heart Demon).".to_string()
 }
 
+/// Phase 24: Carve cheeky Dao-graffiti onto an existing Ascension Stele, angering its ancestor phantom.
+pub fn vandalize_ascension_stele(
+    sim: &mut Simulation,
+    player: Entity,
+    stele_pos: GridPos,
+) -> Result<String, String> {
+    {
+        let mut hd = sim.world_mut().resource_mut::<crate::heaven_court_depth::HeavenCourtDepthState>();
+        hd.stele_graffiti_count = hd.stele_graffiti_count.saturating_add(1);
+    }
+    crate::titles_epithets::award_player_epithet(sim.world_mut(), "stele_graffiti_menace");
+    if let Some(mut ap) = sim.world_mut().get_resource_mut::<AscensionPathsState>() {
+        ap.soul.soul_exp += 30;
+    }
+    if let Some(mut cult) = sim.world_mut().get_mut::<Cultivation>(player) {
+        cult.progress = cult.progress.saturating_add(25);
+    }
+    let spot = Direction::ALL
+        .iter()
+        .map(|d| stele_pos.step(*d))
+        .find(|p| sim.tile_map().is_walkable(*p))
+        .unwrap_or(stele_pos);
+    if sim.content().creatures.contains_key("diyu_yin_wraith")
+        && let Ok(pe) = sim.spawn_creature("diyu_yin_wraith", spot, false)
+    {
+        if let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(pe) {
+            dn.0 = "Offended Ancestor Sword-Intent Phantom".to_string();
+        }
+        sim.world_mut()
+            .entity_mut(pe)
+            .remove::<NeutralAi>()
+            .insert((ProperName, HostileAi));
+    }
+    let msg = "You carve 'Founder's footwork is stiff, fixed it' across the Ascension Stele! An outraged Sword-Intent Phantom erupts (+30 Soul XP, +25 Progress)!".to_string();
+    crate::systems::push_log(sim.world_mut(), msg.clone());
+    Ok(msg)
+}
+
 /// Temper legs and spine beside a wild `nine_earth_gravity_stele`.
 pub fn temper_at_gravity_stele(world: &mut World, actor: Entity) -> String {
     if let Some(mut hp) = world.get_mut::<Health>(actor) {

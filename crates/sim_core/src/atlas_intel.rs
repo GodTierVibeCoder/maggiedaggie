@@ -94,6 +94,27 @@ pub struct AtlasRetiredPin {
     pub title: String,
 }
 
+/// Pulsing amber divination omen pin forecasting meteors, mirages, ghost markets, or beast tides.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AtlasOmenPin {
+    pub id: u32,
+    /// `"meteor"` | `"mirage"` | `"ghost_market"` | `"beast_tide"`
+    pub kind: String,
+    pub label: String,
+    pub x: i32,
+    pub y: i32,
+    pub expires_day: u32,
+}
+
+pub const ATLAS_PROVINCES: [crate::worldgen::ClimateProvince; 6] = [
+    crate::worldgen::ClimateProvince::CentralJadePlains,
+    crate::worldgen::ClimateProvince::NorthernFrozenPeaks,
+    crate::worldgen::ClimateProvince::SouthernMiasmaRainforest,
+    crate::worldgen::ClimateProvince::WesternSaltDesert,
+    crate::worldgen::ClimateProvince::SunderedHeavenfallBadlands,
+    crate::worldgen::ClimateProvince::EasternDragonSea,
+];
+
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AtlasIntelState {
@@ -105,6 +126,12 @@ pub struct AtlasIntelState {
     pub charted_provinces: BTreeSet<String>,
     pub corpse_pins: Vec<AtlasCorpsePin>,
     pub retired_pins: Vec<AtlasRetiredPin>,
+    #[serde(default)]
+    pub omen_pins: Vec<AtlasOmenPin>,
+    #[serde(default)]
+    pub active_chains: Vec<crate::proc_systems::RumorChain>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_crisis: Option<crate::proc_systems::WorldCrisis>,
 }
 
 /// Shared Fog-of-Intel check deciding whether a site projects political borders & appears on
@@ -133,7 +160,9 @@ pub fn is_faction_site_known_on_atlas(
         .get(s.y as usize)
         .and_then(|r| r.as_bytes().get(s.x as usize))
         .is_some_and(|&b| b == b'1' || b == b'#');
-    if explored {
+    if explored
+        && (s.discovered || !crate::non_human_world::is_non_human_enclave_faction(&s.faction))
+    {
         return true;
     }
     if crate::regional_factions::is_great_power_faction(&s.faction, player_fac) {
@@ -147,9 +176,11 @@ pub fn is_faction_site_known_on_atlas(
     {
         return true;
     }
-    // Charted provinces reveal minor satellite villages while keeping hidden bandit dens fogged.
+    // Charted provinces reveal minor satellite villages while keeping hidden bandit dens and secret non-human enclaves fogged.
     let prov_id = ws.grid.province_at(s.x, s.y).id();
-    s.kind != SiteKind::BanditFortress && intel.charted_provinces.contains(prov_id)
+    s.kind != SiteKind::BanditFortress
+        && !crate::non_human_world::is_non_human_enclave_faction(&s.faction)
+        && intel.charted_provinces.contains(prov_id)
 }
 
 /// Pure deterministic hash (FNV-1a 64-bit), never touches `SimRng`.
@@ -566,12 +597,199 @@ impl Simulation {
         self.atlas_intel_action_inner(act, rumor_id, true)
     }
 
+    /// Project up to 3 active divination omen pins (`meteor`, `mirage`, `ghost_market`, `beast_tide`)
+    /// onto the World Atlas and prune expired pins.
+    pub fn divine_atlas_omens(&mut self) -> Result<String, String> {
+        let cur_day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY) as u32;
+        let seed = self.world().resource::<WorldSeed>().0;
+        let (w, h) = (self.world_state().grid.width(), self.world_state().grid.height());
+        let mut added = 0usize;
+        let mut new_pins: Vec<AtlasOmenPin> = Vec::new();
+        {
+            let eco = self.world().resource::<EcologyPhenomenaState>();
+            let mut next_id = self
+                .world()
+                .resource::<AtlasIntelState>()
+                .omen_pins
+                .iter()
+                .map(|p| p.id)
+                .max()
+                .unwrap_or(0)
+                + 1;
+            if let Some(prov) = eco.active_beast_tide_province {
+                let (nx, ny) = match prov {
+                    crate::worldgen::ClimateProvince::CentralJadePlains => (0.50f32, 0.45f32),
+                    crate::worldgen::ClimateProvince::NorthernFrozenPeaks => (0.45, 0.14),
+                    crate::worldgen::ClimateProvince::SouthernMiasmaRainforest => (0.30, 0.80),
+                    crate::worldgen::ClimateProvince::WesternSaltDesert => (0.16, 0.48),
+                    crate::worldgen::ClimateProvince::SunderedHeavenfallBadlands => (0.72, 0.78),
+                    crate::worldgen::ClimateProvince::EasternDragonSea => (0.84, 0.34),
+                };
+                new_pins.push(AtlasOmenPin {
+                    id: next_id,
+                    kind: "beast_tide".to_string(),
+                    label: format!("Beast Tide: {}", prov.name()),
+                    x: (nx * w as f32) as i32,
+                    y: (ny * h as f32) as i32,
+                    expires_day: cur_day + 7,
+                });
+                next_id += 1;
+            }
+            for ts in eco.timed_sites.iter().take(2) {
+                if let Some(site) = self.world_state().sites.iter().find(|s| s.id == ts.site_id) {
+                    let kind = match ts.kind.as_str() {
+                        "mirage" => "mirage",
+                        "ghost_market" => "ghost_market",
+                        _ => "meteor",
+                    };
+                    new_pins.push(AtlasOmenPin {
+                        id: next_id,
+                        kind: kind.to_string(),
+                        label: site.name.clone(),
+                        x: site.x,
+                        y: site.y,
+                        expires_day: ts.expires_day.max(cur_day + 3),
+                    });
+                    next_id += 1;
+                }
+            }
+            if new_pins.is_empty() {
+                let mut rng = crate::rng::SimRng::derive(seed, 0x0AE1_0000u64 ^ u64::from(cur_day / 3));
+                let kinds = [("meteor", "Heavenfall Meteor Omen"), ("mirage", "Mirage City Shimmer"), ("ghost_market", "Nocturnal Ghost Market")];
+                for &(k, lbl) in kinds.iter().take(2) {
+                    let span_x = ((w - 8).max(1)) as u32;
+                    let span_y = ((h - 8).max(1)) as u32;
+                    let ox = 4 + rng.below(span_x) as i32;
+                    let oy = 4 + rng.below(span_y) as i32;
+                    new_pins.push(AtlasOmenPin {
+                        id: next_id,
+                        kind: k.to_string(),
+                        label: lbl.to_string(),
+                        x: ox,
+                        y: oy,
+                        expires_day: cur_day + 6,
+                    });
+                    next_id += 1;
+                }
+            }
+        }
+        let mut intel = self.world_mut().resource_mut::<AtlasIntelState>();
+        intel.omen_pins.retain(|p| p.expires_day >= cur_day);
+        for np in new_pins {
+            if intel.omen_pins.len() >= 4 {
+                break;
+            }
+            if !intel.omen_pins.iter().any(|p| p.kind == np.kind && p.x == np.x && p.y == np.y) {
+                intel.omen_pins.push(np);
+                added += 1;
+            }
+        }
+        let total = intel.omen_pins.len();
+        let msg = if added > 0 {
+            format!("Divination projected {added} Omen Pin(s) onto the World Atlas ({total} active).")
+        } else {
+            format!("All {total} active Omen Pin(s) are already charted on the World Atlas.")
+        };
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Purchase a Cartographer's Province Chart (65c) revealing non-hidden settlements & terrain
+    /// across the chosen `ATLAS_PROVINCES[prov_idx]`.
+    pub fn buy_province_chart(&mut self, prov_idx: usize) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let prov = ATLAS_PROVINCES
+            .get(prov_idx)
+            .copied()
+            .ok_or("Invalid province index.")?;
+        let pid = prov.id().to_string();
+        if self.world().resource::<AtlasIntelState>().charted_provinces.contains(&pid) {
+            return Ok(format!("{} is already charted on your Atlas.", prov.name()));
+        }
+        let paid = self
+            .world_mut()
+            .get_mut::<Wallet>(player)
+            .is_some_and(|mut w| w.pay_copper_value(65));
+        if !paid {
+            return Err("Need 65c (or equivalent silver/spirit stones) for a Province Chart.".to_string());
+        }
+        let (w, h) = (self.world_state().grid.width(), self.world_state().grid.height());
+        let mut revealed_sites = 0usize;
+        {
+            let mut ws = self.world_mut().resource_mut::<WorldState>();
+            let ws_ref = &mut *ws;
+            let grid_ref = &ws_ref.grid;
+            let mut coords_to_reveal = Vec::new();
+            for s in &mut ws_ref.sites {
+                if grid_ref.province_at(s.x, s.y) == prov
+                    && s.kind != SiteKind::BanditFortress
+                    && !crate::non_human_world::is_non_human_enclave_faction(&s.faction)
+                {
+                    if !s.discovered {
+                        s.discovered = true;
+                        revealed_sites += 1;
+                    }
+                    coords_to_reveal.push((s.x, s.y));
+                }
+            }
+            for (sx, sy) in coords_to_reveal {
+                for dy in -1i32..=1 {
+                    for dx in -1i32..=1 {
+                        let nx = sx + dx;
+                        let ny = sy + dy;
+                        if nx >= 0
+                            && ny >= 0
+                            && nx < w
+                            && ny < h
+                            && let Some(row) = ws.overworld_explored.get_mut(ny as usize)
+                        {
+                            let bytes = unsafe { row.as_bytes_mut() };
+                            if let Some(b) = bytes.get_mut(nx as usize) && *b == b'0' {
+                                *b = b'1';
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.world_mut()
+            .resource_mut::<AtlasIntelState>()
+            .charted_provinces
+            .insert(pid);
+        let msg = format!(
+            "Bought {} Chart (-65c): revealed {revealed_sites} public landmark(s) on your Atlas!",
+            prov.name()
+        );
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
     pub(crate) fn atlas_intel_action_inner(
         &mut self,
         act: &str,
         rumor_id: u32,
         record_replay: bool,
     ) -> Result<String, String> {
+        if act == "divine_omens" {
+            let msg = self.divine_atlas_omens()?;
+            if record_replay {
+                self.push_replay(ReplayCommand::AtlasIntelAction {
+                    act: act.to_string(),
+                    rumor_id,
+                });
+            }
+            return Ok(msg);
+        }
+        if act == "buy_province_chart" {
+            let msg = self.buy_province_chart(rumor_id as usize)?;
+            if record_replay {
+                self.push_replay(ReplayCommand::AtlasIntelAction {
+                    act: act.to_string(),
+                    rumor_id,
+                });
+            }
+            return Ok(msg);
+        }
         let player = self.player().ok_or("No active protagonist.")?;
         let (target_key, target_title, already_pinned) = self
             .world()

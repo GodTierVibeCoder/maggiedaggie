@@ -269,6 +269,11 @@ impl TileMap {
         self.iter().find(|(_, t)| *t == tile).map(|(p, _)| p)
     }
 
+    /// Fast linear check for whether any cell on this map holds `tile`.
+    pub fn contains_tile(&self, tile: Tile) -> bool {
+        self.tiles.contains(&tile)
+    }
+
     pub fn width(&self) -> i32 {
         self.width
     }

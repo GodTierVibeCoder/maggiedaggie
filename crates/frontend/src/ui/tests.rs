@@ -244,11 +244,13 @@
         // Profile Tab 4 (`4. Skills & Arts`) renders both Skills & Original Dao Arts cleanly.
         fe.ui.mode = InputMode::Profile(player);
         fe.ui.profile_tab = 3;
-        let snap = build_profile(&mut fe.game, player, 3).unwrap();
+        let snap = build_profile(&mut fe.game, &fe.sprites, player, 3).unwrap();
         let all_lines: Vec<&str> = snap.lines.iter().map(|(l, _)| l.as_str()).collect();
         assert!(all_lines.iter().any(|l| l.contains("SKILLS:")));
         assert!(all_lines.iter().any(|l| l.contains("ORIGINAL DAO ARTS & SCRIPTURES:")));
-        assert!(all_lines.iter().any(|l| l.contains("Sword Martial Strike")));
+        let art_name = fe.game.sim.custom_arts_view()[0].name.clone();
+        assert!(!art_name.is_empty() && art_name != "Sword Martial Strike", "expected poetic generated name, got: {art_name}");
+        assert!(all_lines.iter().any(|l| l.contains(&art_name)), "profile should display generated art name '{art_name}'");
     }
 
     #[test]
@@ -727,18 +729,19 @@
         .unwrap();
         assert_eq!(err_res["ok"], false);
 
-        // 3. Promote to Core Formation with Sword Dao comprehension & blank jade slip.
+        // 3. Promote to Core Formation with strong Sword Dao comprehension & blank jade slip.
         {
             let w = fe.game.sim.world_mut();
             w.get_mut::<sim_core::components::Cultivation>(player).unwrap().realm = "core_formation".into();
             w.get_mut::<sim_core::components::DaoMastery>(player)
                 .unwrap()
                 .daos
-                .insert("sword".into(), 120);
+                .insert("sword".into(), 260);
         }
         sim_core::cultivation::recompute_stats(fe.game.sim.world_mut(), player);
         if let Some(mut qi) = fe.game.sim.world_mut().get_mut::<sim_core::components::Qi>(player) {
-            qi.current = qi.max.max(40);
+            qi.max = qi.max.max(120);
+            qi.current = qi.max;
         }
         let slip = fe.game.sim.spawn_item("blank_jade_slip", ppos).unwrap();
         fe.game.sim.submit(Action::PickUp(slip));
@@ -763,6 +766,9 @@
         assert_eq!(founded[0]["name"], "Jade Gale Slash");
         let art_id = founded[0]["id"].as_str().unwrap().to_string();
 
+        if let Some(mut qi) = fe.game.sim.world_mut().get_mut::<sim_core::components::Qi>(player) {
+            qi.current = qi.max;
+        }
         let rev_res: serde_json::Value =
             serde_json::from_str(&fe.cultivation_studio_action("revise_custom_art", &art_id, 0)).unwrap();
         assert_eq!(rev_res["ok"], true, "revise_custom_art failed: {rev_res}");
@@ -779,9 +785,14 @@
         });
         assert!(has_inscribed, "transcribe_custom_art should create inscribed_jade_slip");
 
-        // 5. Found a custom scripture, switch away, then adopt it back via studio action.
+        // 5. Found a custom scripture (after recovery cooldown), switch away, then adopt it back via studio action.
+        fe.game
+            .sim
+            .world_mut()
+            .resource_mut::<sim_core::dao_creation::CustomArtsRegistry>()
+            .next_forge_day = 0;
         if let Some(mut qi) = fe.game.sim.world_mut().get_mut::<sim_core::components::Qi>(player) {
-            qi.current = qi.max.max(40);
+            qi.current = qi.max;
         }
         let mk_m: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action(
             "create_custom_art",
@@ -811,4 +822,761 @@
         assert_eq!(ad_res["ok"], true, "adopt_custom_method failed: {ad_res}");
         let v_ad: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_json()).unwrap();
         assert_eq!(v_ad["custom_arts_forge"]["active_method_id"], meth_id);
+
+        // 6. Read-only preview & name-roll actions MUST NOT bump ui.revision.
+        let rev_before = fe.ui.revision;
+        let pv_spec = serde_json::json!({
+            "name": "",
+            "kind": "qi_bolt",
+            "dao": "sword",
+            "element": "metal",
+            "delivery": "cleave_arc",
+            "payloads": ["armor_weiya_pierce"],
+            "vows": ["weapon_locked_jian"]
+        });
+        let pv_res: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action(
+            "preview_custom_art",
+            &pv_spec.to_string(),
+            0,
+        ))
+        .unwrap();
+        assert_eq!(pv_res["ok"], true, "preview failed: {pv_res}");
+        assert_eq!(fe.ui.revision, rev_before, "preview_custom_art must NOT bump ui.revision");
+        assert_eq!(pv_res["forecast"]["preview_cells"].as_array().unwrap().len(), 3);
+
+        let roll_res: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action(
+            "roll_custom_art_name",
+            &pv_spec.to_string(),
+            3,
+        ))
+        .unwrap();
+        assert_eq!(roll_res["ok"], true, "roll failed: {roll_res}");
+        assert_eq!(fe.ui.revision, rev_before, "roll_custom_art_name must NOT bump ui.revision");
+        assert!(!roll_res["name"].as_str().unwrap_or("").is_empty());
+
+        // 7. Rename and Forget actions update studio state cleanly.
+        let ren_res: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action(
+            "rename_custom_art",
+            &serde_json::json!({ "id": art_id, "name": "Tempest Gale Cut", "callout": "CUT!" }).to_string(),
+            0,
+        ))
+        .unwrap();
+        assert_eq!(ren_res["ok"], true, "rename failed: {ren_res}");
+        let v_ren: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_json()).unwrap();
+        let renamed_entry = v_ren["custom_arts_forge"]["founded"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["id"] == art_id)
+            .unwrap();
+        assert_eq!(renamed_entry["name"], "Tempest Gale Cut");
+        assert_eq!(renamed_entry["callout"], "CUT!");
+
+        let fg_res: serde_json::Value =
+            serde_json::from_str(&fe.cultivation_studio_action("forget_custom_art", &art_id, 0)).unwrap();
+        assert_eq!(fg_res["ok"], true, "forget failed: {fg_res}");
+        let v_fg: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_json()).unwrap();
+        assert!(
+            v_fg["custom_arts_forge"]["founded"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|a| a["id"] != art_id),
+            "forgotten art must disappear from founded list"
+        );
+
+        // 8. Tier 3 & 4 Studio Actions: synergy preview, payload swap, Art Fusion, Stele engrave & teach ally.
+        let syn_spec = serde_json::json!({
+            "name": "",
+            "kind": "footwork_leap",
+            "dao": "sword",
+            "element": "metal",
+            "delivery": "dash_through",
+            "payloads": ["kill_refund", "armor_weiya_pierce"],
+            "vows": ["weapon_locked_jian"]
+        });
+        let syn_pv: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action(
+            "preview_custom_art",
+            &syn_spec.to_string(),
+            0,
+        ))
+        .unwrap();
+        assert_eq!(syn_pv["forecast"]["synergy_label"], "Shadowless Flash-Step");
+
+        fe.game.sim.world_mut().resource_mut::<sim_core::dao_creation::CustomArtsRegistry>().next_forge_day = 0;
+        if let Some(mut qi) = fe.game.sim.world_mut().get_mut::<sim_core::components::Qi>(player) {
+            qi.current = qi.max;
+        }
+        let mk_a: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action(
+            "create_custom_art",
+            &syn_spec.to_string(),
+            0,
+        ))
+        .unwrap();
+        assert_eq!(mk_a["ok"], true, "mk_a failed: {mk_a}");
+        let art_a = fe.game.sim.world().resource::<sim_core::dao_creation::CustomArtsRegistry>().techniques.keys().next().unwrap().clone();
+        fe.game.sim.world_mut().resource_mut::<sim_core::dao_creation::CustomArtsRegistry>().techniques.get_mut(&art_a).unwrap().practice_uses = 30;
+        if let Some(mut qi) = fe.game.sim.world_mut().get_mut::<sim_core::components::Qi>(player) {
+            qi.current = qi.max;
+        }
+        let rev_a: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action("revise_custom_art", &art_a, 0)).unwrap();
+        assert_eq!(rev_a["ok"], true, "rev_a failed: {rev_a}");
+        let sw_res: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action(
+            "swap_custom_art_payload",
+            &serde_json::json!({ "id": art_a, "old_payload": "armor_weiya_pierce", "new_payload": "venom_burn_dot" }).to_string(),
+            0,
+        ))
+        .unwrap();
+        assert_eq!(sw_res["ok"], true, "swap failed: {sw_res}");
+
+        // Found sect & engrave art_a on Stele, then teach to a companion.
+        fe.game.sim.world_mut().resource_mut::<sim_core::sect::SectState>().founded = true;
+        let en_res: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action("engrave_sect_stele", &art_a, 0)).unwrap();
+        assert_eq!(en_res["ok"], true, "engrave failed: {en_res}");
+
+        let comp = fe.game.sim.spawn_creature("sect_disciple", sim_core::GridPos::new(ppos.x + 1, ppos.y), false).unwrap();
+        let comp_sid = fe.game.sim.world().get::<sim_core::components::StableId>(comp).unwrap().0;
+        let lead_sid = fe.game.sim.world().get::<sim_core::components::StableId>(player).unwrap().0;
+        fe.game.sim.world_mut().entity_mut(comp).insert((
+            sim_core::components::Companion { leader: lead_sid },
+            sim_core::companions::CompanionOrder::default(),
+        ));
+        if let Some(mut qi) = fe.game.sim.world_mut().get_mut::<sim_core::components::Qi>(player) {
+            qi.current = qi.max;
+        }
+        let tc_res: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action(
+            "teach_custom_art",
+            &serde_json::json!({ "art_id": art_a, "target_sid": comp_sid }).to_string(),
+            0,
+        ))
+        .unwrap();
+        assert_eq!(tc_res["ok"], true, "teach failed: {tc_res}");
+
+        // Create second art and Fuse (Heji).
+        fe.game.sim.world_mut().resource_mut::<sim_core::dao_creation::CustomArtsRegistry>().next_forge_day = 0;
+        if let Some(mut qi) = fe.game.sim.world_mut().get_mut::<sim_core::components::Qi>(player) {
+            qi.current = qi.max;
+        }
+        let spec_b = serde_json::json!({
+            "name": "Tempest Thrust",
+            "kind": "martial_strike",
+            "dao": "sword",
+            "element": "water",
+            "delivery": "single_strike",
+            "payloads": ["stun_impact"]
+        });
+        let mk_b: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action("create_custom_art", &spec_b.to_string(), 0)).unwrap();
+        assert_eq!(mk_b["ok"], true, "mk_b failed: {mk_b}");
+        let art_b = fe.game.sim.world().resource::<sim_core::dao_creation::CustomArtsRegistry>().techniques.keys().find(|k| **k != art_a).unwrap().clone();
+        if let Some(mut qi) = fe.game.sim.world_mut().get_mut::<sim_core::components::Qi>(player) {
+            qi.current = qi.max;
+        }
+        let fu_res: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action(
+            "fuse_custom_arts",
+            &serde_json::json!({ "art_a": art_a, "art_b": art_b, "name": "Supreme Flash" }).to_string(),
+            0,
+        ))
+        .unwrap();
+        assert_eq!(fu_res["ok"], true, "fuse failed: {fu_res}");
+    }
+
+    #[test]
+    fn non_humanoid_entities_render_framed_96x96_sprite_portraits() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 42, None, false, false, false).unwrap();
+        let ppos = fe.game.sim.player_pos().unwrap();
+        let beast_id = if fe.game.sim.content().creatures.contains_key("spirit_wolf") {
+            "spirit_wolf"
+        } else if fe.game.sim.content().creatures.contains_key("mountain_boar") {
+            "mountain_boar"
+        } else {
+            fe.game
+                .sim
+                .content()
+                .creatures
+                .keys()
+                .find(|k| !k.contains("wanderer") && !k.contains("villager"))
+                .expect("at least one beast")
+                .as_str()
+                .to_string()
+                .leak()
+        };
+        let beast = fe
+            .game
+            .sim
+            .spawn_creature(beast_id, sim_core::GridPos::new(ppos.x + 1, ppos.y), false)
+            .expect("spawn beast");
+        let beast_sid = fe
+            .game
+            .sim
+            .world()
+            .get::<sim_core::components::StableId>(beast)
+            .unwrap()
+            .0;
+        fe.ui.mode = InputMode::Profile(beast);
+        let p_rgba = fe.character_profile_portrait_rgba();
+        assert_eq!(p_rgba.len(), 96 * 96 * 4, "profile portrait must be 96x96 RGBA");
+        let e_rgba = fe.entity_portrait_rgba(beast_sid);
+        assert_eq!(e_rgba.len(), 96 * 96 * 4, "entity portrait must be 96x96 RGBA");
+        assert_eq!(p_rgba, e_rgba, "both endpoints must produce identical framed portrait");
+        let first_px = [p_rgba[0], p_rgba[1], p_rgba[2]];
+        let distinct = p_rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|px| [px[0], px[1], px[2]] != first_px)
+            .count();
+        assert!(distinct > 400, "framed sprite portrait should have rich non-background pixels ({distinct})");
+    }
+
+    #[test]
+    fn pillar2_quest_log_and_dialogue_studio_surface_main_saga_and_signature_companion() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 2026, None, false, false, false).unwrap();
+
+        // QuestLog shows Main Saga header cleanly without opening a popup.
+        fe.ui.mode = InputMode::Modal(PanelKind::QuestLog);
+        let modal = fe.modal_snapshot().expect("quest log modal");
+        let joined = modal
+            .lines
+            .iter()
+            .map(|(l, _)| l.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(joined.contains("Main Saga: The Sundered Firmament"), "{joined}");
+        assert!(joined.contains("Act I: The Cracked Sky-Seal"), "{joined}");
+
+        // DialogueStudio for Shen Qinghe shows recruit + Main Saga chips.
+        let shen_sid = fe
+            .game
+            .sim
+            .world()
+            .iter_entities()
+            .find(|er| {
+                er.get::<sim_core::components::SignatureCompanionMark>()
+                    .is_some_and(|m| m.0 == sim_core::main_saga::SignatureCompanionId::ShenQinghe)
+            })
+            .and_then(|er| er.get::<sim_core::components::StableId>().map(|s| s.0))
+            .expect("shen spawned on site 0");
+        let json_str = fe.dialogue_studio_json(shen_sid);
+        let val: serde_json::Value = serde_json::from_str(&json_str).expect("valid json");
+        let chip_ids: Vec<&str> = val["chips"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|c| c["id"].as_str())
+            .collect();
+        assert!(chip_ids.contains(&"sig_comp_recruit"), "missing recruit chip: {chip_ids:?}");
+        assert!(chip_ids.contains(&"saga_advance"), "missing saga chip: {chip_ids:?}");
+        assert!(
+            val["greeting"].as_str().unwrap_or("").contains("cracked seal"),
+            "unexpected greeting: {:?}",
+            val["greeting"]
+        );
+
+        let rec_res = fe.dialogue_studio_action(shen_sid, "sig_comp_recruit", "");
+        assert!(rec_res.contains("\"ok\":true"), "recruit failed: {rec_res}");
+        let json_after = fe.dialogue_studio_json(shen_sid);
+        let val_after: serde_json::Value = serde_json::from_str(&json_after).expect("valid json");
+        let chip_ids_after: Vec<&str> = val_after["chips"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|c| c["id"].as_str())
+            .collect();
+        assert!(chip_ids_after.contains(&"sig_comp_advance"), "missing advance chip: {chip_ids_after:?}");
+    }
+
+    #[test]
+    fn formation_right_click_menu_exposes_inspect_recharge_and_dismantle() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 42, None, false, false, false).unwrap();
+        let player = fe.game.sim.player().unwrap();
+        let ppos = fe.game.sim.player_pos().unwrap();
+        sim_core::crafts::deploy_formation(fe.game.sim.world_mut(), player, "hermit_illusion_veil").unwrap();
+        let arr_e = fe
+            .game
+            .sim
+            .world_mut()
+            .query::<(sim_core::Entity, &sim_core::components::PlacedFormation)>()
+            .iter(fe.game.sim.world())
+            .find(|(_, pf)| pf.def_id == "hermit_illusion_veil")
+            .unwrap()
+            .0;
+
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenTileMenu(ppos));
+        let root_menu = fe.menu_snapshot().unwrap();
+        assert!(root_menu.rows.iter().any(|(l, _)| l.contains("Array:")), "expected Array submenu row: {:?}", root_menu.rows);
+
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenTileSubmenu(ppos, TileSubcategory::Formation(arr_e)));
+        let sub_menu = fe.menu_snapshot().unwrap();
+        assert!(sub_menu.rows.iter().any(|(l, _)| l.contains("Inspect Array")));
+        assert!(sub_menu.rows.iter().any(|(l, _)| l.contains("Recharge")));
+        assert!(sub_menu.rows.iter().any(|(l, _)| l.contains("Pack Up / Dismantle")));
+        for (row, _) in &sub_menu.rows {
+            assert!(row.chars().count() <= 58, "formation menu row too long: {row}");
+        }
+    }
+
+    #[test]
+    fn treasure_forge_studio_json_and_actions_cover_all_gear_upgrades() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 77, None, false, false, false).unwrap();
+        let player = fe.game.sim.player().unwrap();
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Health>(player).unwrap().max = 60;
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Health>(player).unwrap().current = 60;
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Wallet>(player).unwrap().add(sim_core::components::CurrencyKind::SpiritStone, 8);
+        let ppos = fe.game.sim.player_pos().unwrap();
+        let iron = fe.game.sim.spawn_item("spirit_iron_ore", ppos).unwrap();
+        fe.game.sim.world_mut().entity_mut(iron).remove::<sim_core::GridPos>();
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Inventory>(player).unwrap().items.push(iron);
+        let sword = fe.game.sim.spawn_item("spirit_iron_jian", ppos).unwrap();
+        fe.game.sim.world_mut().entity_mut(sword).remove::<sim_core::GridPos>();
+        if let Some(mut inst) = fe.game.sim.world_mut().get_mut::<sim_core::components::ItemInstance>(sword) {
+            inst.grade = "spirit".to_string();
+        }
+        let sword_sid = fe.game.sim.world().get::<sim_core::components::StableId>(sword).unwrap().0;
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Inventory>(player).unwrap().items.push(sword);
+
+        let raw = fe.crafting_studio_json();
+        let parsed: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(parsed["ok"], true);
+        assert!(!parsed["enchantments_catalog"].as_array().unwrap().is_empty());
+        assert!(!parsed["socket_gems_catalog"].as_array().unwrap().is_empty());
+        assert!(parsed["upgradable"].as_array().unwrap().iter().any(|g| g["sid"].as_u64() == Some(sword_sid)));
+
+        let sid_s = sword_sid.to_string();
+        for (act, batch, mat) in [
+            ("refine", 1, ""),
+            ("inscribe", 0, "keen_edge"),
+            ("socket_gem", 0, "spirit_stone"),
+            ("blood_bind", 0, ""),
+            ("commune_spirit", 0, ""),
+            ("unsocket_gem", 0, ""),
+            ("erase_inscription", 0, ""),
+        ] {
+            let out = fe.crafting_studio_action(act, &sid_s, batch, mat);
+            let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+            assert_eq!(v["ok"], true, "action {act} failed: {out}");
+        }
+
+        // Also ensure +9 items stay visible in Treasure Forge JSON.
+        if let Some(mut inst) = fe.game.sim.world_mut().get_mut::<sim_core::components::ItemInstance>(sword) {
+            inst.refinement = 9;
+        }
+        let parsed9: serde_json::Value = serde_json::from_str(&fe.crafting_studio_json()).unwrap();
+        let entry = parsed9["upgradable"].as_array().unwrap().iter().find(|g| g["sid"].as_u64() == Some(sword_sid)).expect("+9 item still listed");
+        assert_eq!(entry["can_refine"], false);
+        assert!(entry["spirit"].is_object());
+    }
+
+    #[test]
+    fn crop_and_herb_bed_right_click_menus_expose_water_infuse_and_tend() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 515, None, false, false, false).unwrap();
+        let ppos = fe.game.sim.player_pos().unwrap();
+        let crop_pos = GridPos::new(ppos.x + 1, ppos.y);
+        let bed_pos = GridPos::new(ppos.x - 1, ppos.y);
+
+        {
+            let mut tm = fe.game.sim.world_mut().resource_mut::<sim_core::grid::TileMap>();
+            if tm.in_bounds(crop_pos) {
+                tm.set(crop_pos, sim_core::Tile::Floor);
+            }
+            if tm.in_bounds(bed_pos) {
+                tm.set(bed_pos, sim_core::Tile::Floor);
+            }
+        }
+        let player = fe.game.sim.player().unwrap();
+        *fe.game.sim.world_mut().get_mut::<GridPos>(player).unwrap() = crop_pos;
+        let _ = sim_core::crafts::plant_crop(fe.game.sim.world_mut(), player, "lingzhi");
+        *fe.game.sim.world_mut().get_mut::<GridPos>(player).unwrap() = ppos;
+        let bed = sim_core::furniture::spawn_furniture(
+            fe.game.sim.world_mut(),
+            "spirit_herb_bed",
+            Some("wood"),
+            bed_pos,
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+        let bed_sid = fe.game.sim.world().get::<sim_core::components::StableId>(bed).unwrap().0;
+        fe.game.sim.refresh_vision();
+
+        // Right-clicking adjacent crop shows Crop submenu with Water, Infuse Spirit Stone, Inspect.
+        let (crop_e, _, _) = fe.game.sim.crop_at(crop_pos).expect("adjacent crop");
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenTileMenu(crop_pos));
+        let root_menu = fe.menu_snapshot().unwrap();
+        assert!(root_menu.rows.iter().any(|(l, _)| l.contains("Crop:")), "expected Crop submenu row: {:?}", root_menu.rows);
+
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenTileSubmenu(crop_pos, TileSubcategory::Crop(crop_e)));
+        let crop_menu = fe.menu_snapshot().unwrap();
+        assert!(crop_menu.rows.iter().any(|(l, _)| l.contains("Water Roots")), "missing Water Roots: {:?}", crop_menu.rows);
+        assert!(crop_menu.rows.iter().any(|(l, _)| l.contains("Infuse Spirit Stone")), "missing Infuse: {:?}", crop_menu.rows);
+        assert!(crop_menu.rows.iter().any(|(l, _)| l.contains("Inspect Soil")), "missing Inspect Soil: {:?}", crop_menu.rows);
+
+        // Herb bed submenu exposes Plant, Tend/Harvest, and Infuse.
+        execute(&mut fe.game, &mut fe.ui, MenuCommand::OpenTileSubmenu(bed_pos, TileSubcategory::FurnitureMenu(bed_pos, bed_sid)));
+        let bed_menu = fe.menu_snapshot().unwrap();
+        assert!(bed_menu.rows.iter().any(|(l, _)| l.contains("Plant Spirit Seed")), "missing Plant: {:?}", bed_menu.rows);
+        assert!(bed_menu.rows.iter().any(|(l, _)| l.contains("Water & Tend")), "missing Tend: {:?}", bed_menu.rows);
+        assert!(bed_menu.rows.iter().any(|(l, _)| l.contains("Infuse Herb Bed")), "missing Infuse: {:?}", bed_menu.rows);
+    }
+
+    #[test]
+    fn profile_studio_exposes_mutations_mishap_purge_and_refine() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 616, None, false, false, false).unwrap();
+        let player = fe.game.sim.player().unwrap();
+        fe.game.sim.dev_sandbox_action("demo_mutations_deviation", "").unwrap();
+        fe.ui.mode = InputMode::Profile(player);
+        fe.ui.profile_tab = 1;
+
+        let raw = fe.character_profile_studio_json("all", -1);
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["body"]["active_mishap"]["active"], true);
+        let ov_muts = v["overview"]["mutations"].as_array().unwrap();
+        let body_muts = v["body"]["mutations"].as_array().unwrap();
+        assert_eq!(ov_muts.len(), 3);
+        assert_eq!(body_muts.len(), 3);
+
+        // Stabilize mishap
+        let r_stab: serde_json::Value = serde_json::from_str(&fe.character_profile_studio_action("stabilize_mishap", 0, 0)).unwrap();
+        assert_eq!(r_stab["ok"], true, "stabilize failed: {r_stab}");
+
+        // Refine crimson_qi_fever (index 1) -> asura_demon_horns
+        let fever_idx = body_muts
+            .iter()
+            .position(|m| m["id"].as_str() == Some("crimson_qi_fever"))
+            .unwrap() as i32;
+        let r_ref: serde_json::Value = serde_json::from_str(&fe.character_profile_studio_action("refine_mutation", fever_idx, 0)).unwrap();
+        assert_eq!(r_ref["ok"], true, "refine failed: {r_ref}");
+
+        // Purge cracked_meridians
+        let raw2: serde_json::Value = serde_json::from_str(&fe.character_profile_studio_json("all", -1)).unwrap();
+        assert_eq!(raw2["body"]["active_mishap"]["active"], false);
+        let cm_idx = raw2["body"]["mutations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|m| m["id"].as_str() == Some("cracked_meridians"))
+            .unwrap() as i32;
+        let r_purge: serde_json::Value = serde_json::from_str(&fe.character_profile_studio_action("purge_deviation", cm_idx, 0)).unwrap();
+        assert_eq!(r_purge["ok"], true, "purge failed: {r_purge}");
+    }
+
+    #[test]
+    fn cultivation_studio_ring_soul_card_json_and_actions_work() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 717, None, false, false, false).unwrap();
+        fe.game.sim.dev_sandbox_action("demo_ring_soul", "").unwrap();
+
+        let raw: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_json()).unwrap();
+        let rings = raw["ring_souls"].as_array().unwrap();
+        assert_eq!(rings.len(), 1);
+        let sid = rings[0]["sid"].as_u64().unwrap();
+        assert_eq!(rings[0]["trust"].as_u64(), Some(45));
+        assert_eq!(rings[0]["erosion"].as_u64(), Some(42));
+        assert_eq!(rings[0]["can_breakthrough_aid"].as_bool(), Some(false));
+
+        for act in ["NourishMentor", "CalmErosion", "SeekGuidance", "MentorBreakthroughAid"] {
+            let arg = format!("{act}|{sid}");
+            let out: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_action("ring_soul_act", &arg, 0)).unwrap();
+            assert_eq!(out["ok"], true, "ring_soul_act {act} failed: {out}");
+        }
+        let after: serde_json::Value = serde_json::from_str(&fe.cultivation_studio_json()).unwrap();
+        assert_eq!(after["ring_souls"][0]["breakthrough_aid_used"], true);
+    }
+
+    #[test]
+    fn clan_studio_exposes_oaths_disciples_tablets_and_obsessions() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 808, None, false, false, false).unwrap();
+        fe.game
+            .sim
+            .dev_sandbox_action("demo_oaths_disciples_tablets", "")
+            .unwrap();
+
+        let raw: serde_json::Value =
+            serde_json::from_str(&fe.jianghu_studio_json("clan", "")).unwrap();
+        assert_eq!(raw["ok"], true);
+        assert_eq!(raw["oath_lawyer_ready"], true);
+        assert!(!raw["oaths_ledger"].as_array().unwrap().is_empty());
+        assert_eq!(raw["personal_disciples"]["count"], 1);
+        assert_eq!(raw["spirit_tablets"]["carried_tablets"], 1);
+        assert!(!raw["spirit_tablets"]["tablets"].as_array().unwrap().is_empty());
+        assert_eq!(raw["unveiled_obsessions"].as_array().unwrap().len(), 1);
+
+        let dsid = raw["personal_disciples"]["list"][0]["sid"].as_i64().unwrap();
+        let tsid = raw["spirit_tablets"]["tablets"][0]["sid"].as_i64().unwrap();
+        let osid = raw["unveiled_obsessions"][0]["sid"].as_i64().unwrap();
+        assert!(!raw["adjacent_oath_targets"].as_array().unwrap().is_empty());
+
+        for (act, arg1, arg2) in [
+            ("impart_dao", dsid, ""),
+            ("offer_incense", tsid, ""),
+            ("enshrine_tablet", 0, ""),
+            ("embrace_obsession", osid, ""),
+            ("swear_oath_clause", dsid, "blood_trade_pact|unmasked"),
+        ] {
+            let out: serde_json::Value =
+                serde_json::from_str(&fe.jianghu_studio_action("clan", act, arg1, arg2)).unwrap();
+            assert_eq!(out["ok"], true, "clan action {act} failed: {out}");
+        }
+    }
+
+    #[test]
+    fn architect_palette_exposes_dongfu_estate_dashboard_and_actions() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 909, None, false, false, false).unwrap();
+        fe.game
+            .sim
+            .dev_sandbox_action("demo_dongfu_estate", "")
+            .unwrap();
+
+        let raw: serde_json::Value =
+            serde_json::from_str(&fe.architect_palette_json("estate", "", -1, -1)).unwrap();
+        assert_eq!(raw["ok"], true);
+        let est = &raw["estate"];
+        assert!(est["vein_accrued_copper"].as_u64().unwrap_or(0) >= 180);
+        assert_eq!(est["can_attune_resonance"], true);
+        assert_eq!(est["current_room"]["enclosed"], true);
+        assert!(!est["rooms"].as_array().unwrap().is_empty());
+        assert!(est["estates"].as_array().unwrap().len() >= 2);
+
+        let h_out: serde_json::Value =
+            serde_json::from_str(&fe.architect_palette_action("harvest_vein", "estate", "", -1, -1))
+                .unwrap();
+        assert_eq!(h_out["ok"], true, "harvest_vein failed: {h_out}");
+        let a_out: serde_json::Value =
+            serde_json::from_str(&fe.architect_palette_action("attune_resonance", "estate", "", -1, -1))
+                .unwrap();
+        assert_eq!(a_out["ok"], true, "attune_resonance failed: {a_out}");
+    }
+
+    #[test]
+    fn nemesis_studio_exposes_captives_cells_and_actions() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 919, None, false, false, false).unwrap();
+        fe.game
+            .sim
+            .dev_sandbox_action("demo_captives_cells", "")
+            .unwrap();
+
+        let raw: serde_json::Value =
+            serde_json::from_str(&fe.jianghu_studio_json("nemeses", "")).unwrap();
+        assert_eq!(raw["ok"], true);
+        let cp = &raw["captives_panel"];
+        assert!(cp["chains_carried"].as_u64().unwrap_or(0) >= 2);
+        let cap_sid = cp["captives"][0]["sid"].as_i64().unwrap();
+        let shk_sid = cp["shackleable"][0]["sid"].as_i64().unwrap();
+
+        for (act, sid) in [
+            ("shackle_captive", shk_sid),
+            ("captive_interrogate", cap_sid),
+            ("captive_release", cap_sid),
+            ("captive_ransom", shk_sid),
+        ] {
+            let out: serde_json::Value =
+                serde_json::from_str(&fe.jianghu_studio_action("nemeses", act, sid, "")).unwrap();
+            assert_eq!(out["ok"], true, "nemeses action {act} failed: {out}");
+        }
+    }
+
+    #[test]
+    fn physician_studio_exposes_forbidden_organs_and_actions() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 920, None, false, false, false).unwrap();
+        fe.game
+            .sim
+            .dev_sandbox_action("demo_forbidden_organs", "")
+            .unwrap();
+
+        let raw: serde_json::Value =
+            serde_json::from_str(&fe.jianghu_studio_json("physician", "")).unwrap();
+        assert_eq!(raw["ok"], true);
+        let fo = &raw["forbidden_organs"];
+        assert_eq!(fo["chimera_root_id"], "thunder_root");
+        assert!(fo["talismans"].as_u64().unwrap_or(0) >= 2);
+        assert!(!fo["carried_organs"].as_array().unwrap().is_empty());
+        assert!(!fo["nearby_bodies"].as_array().unwrap().is_empty());
+        assert!(!fo["corpse_thralls"].as_array().unwrap().is_empty());
+        assert!(!fo["watchers"].as_array().unwrap().is_empty());
+
+        let corpse_sid = fo["nearby_bodies"][0]["sid"].as_i64().unwrap();
+        let core_item_sid = fo["carried_organs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["kind"] == "golden_core")
+            .unwrap()["sid"]
+            .as_i64()
+            .unwrap();
+
+        let h_out: serde_json::Value = serde_json::from_str(&fe.jianghu_studio_action(
+            "physician",
+            "harvest_organ",
+            corpse_sid,
+            "spirit_root",
+        ))
+        .unwrap();
+        assert_eq!(h_out["ok"], true, "harvest_organ failed: {h_out}");
+
+        let g_out: serde_json::Value = serde_json::from_str(&fe.jianghu_studio_action(
+            "physician",
+            "graft_organ",
+            core_item_sid,
+            "",
+        ))
+        .unwrap();
+        assert_eq!(g_out["ok"], true, "graft_organ failed: {g_out}");
+
+        let r_out: serde_json::Value = serde_json::from_str(&fe.jianghu_studio_action(
+            "physician",
+            "raise_corpse_thrall",
+            corpse_sid,
+            "",
+        ))
+        .unwrap();
+        assert_eq!(r_out["ok"], true, "raise_corpse_thrall failed: {r_out}");
+    }
+
+    #[test]
+    fn almanac_duel_desk_and_hud_badges_work_end_to_end() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 921, None, false, false, false).unwrap();
+        fe.game
+            .sim
+            .dev_sandbox_action("demo_duels_pacts_mishaps", "")
+            .unwrap();
+
+        let hud: serde_json::Value = serde_json::from_str(&fe.hud_phase3_status_json()).unwrap();
+        assert_eq!(hud["qi_mishap"]["reversed_turns"], 12);
+        assert_eq!(hud["qi_mishap"]["leaky_sword_turns"], 15);
+        assert_eq!(hud["duel_pact_alert"]["rival_name"], "Young Master Yan Qing");
+
+        let alm: serde_json::Value =
+            serde_json::from_str(&fe.jianghu_studio_json("almanac", "")).unwrap();
+        assert_eq!(alm["ok"], true);
+        let dd = &alm["duel_desk"];
+        assert!(!dd["duel_pacts"].as_array().unwrap().is_empty());
+        assert!(!dd["nearby_impostors"].as_array().unwrap().is_empty());
+        assert_eq!(dd["qi_mishap"]["reversed_turns"], 12);
+
+        let imp_sid = dd["nearby_impostors"][0]["sid"].as_i64().unwrap();
+        let pact_idx = dd["duel_pacts"][0]["idx"].as_i64().unwrap();
+
+        for (act, arg1, arg2) in [
+            ("visit_teahouse", 0, ""),
+            ("duel_bet_self", 50, ""),
+            ("live_duel_pact", pact_idx, ""),
+        ] {
+            let out: serde_json::Value =
+                serde_json::from_str(&fe.jianghu_studio_action("almanac", act, arg1, arg2))
+                    .unwrap();
+            assert_eq!(out["ok"], true, "almanac action {act} failed: {out}");
+        }
+
+        let hud2: serde_json::Value = serde_json::from_str(&fe.hud_phase3_status_json()).unwrap();
+        assert!(hud2["active_duel"].is_object(), "expected active_duel badge after starting live duel: {hud2}");
+
+        for (act, arg1, arg2) in [("concede_duel", 0, ""), ("impostor_act", imp_sid, "decoy")] {
+            let out: serde_json::Value =
+                serde_json::from_str(&fe.jianghu_studio_action("almanac", act, arg1, arg2))
+                    .unwrap();
+            assert_eq!(out["ok"], true, "almanac action {act} failed: {out}");
+        }
+    }
+
+    #[test]
+    fn controls_catalog_and_mod_manager_json_are_structured_and_searchable() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 922, None, false, false, false).unwrap();
+
+        let all = crate::ui::controls_catalog_json(false, "");
+        let groups = all.as_array().expect("control groups array");
+        assert!(groups.len() >= 6);
+        let serialized = all.to_string();
+        for key in ["F8", "F9", "Shift+P", "Shift+L", "["] {
+            assert!(serialized.contains(key), "missing keybind {key} in controls catalog");
+        }
+
+        let touch = crate::ui::controls_catalog_json(true, "Touch");
+        assert!(!touch.as_array().unwrap().is_empty());
+
+        let chimera = crate::ui::controls_catalog_json(false, "Chimera");
+        let c_str = chimera.to_string();
+        assert!(c_str.contains("Shift+P"), "expected Shift+P for Chimera query: {c_str}");
+
+        let mm: serde_json::Value = serde_json::from_str(&fe.mod_manager_json()).unwrap();
+        assert_eq!(mm["ok"], true);
+        assert!(mm["loaded_count"].as_u64().unwrap_or(0) >= 1);
+        assert_eq!(mm["error_count"], 0);
+        assert!(
+            mm["loaded_mods"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|m| m["id"] == "core"),
+            "expected core mod in loaded_mods: {mm}"
+        );
+
+        let sys_json: serde_json::Value =
+            serde_json::from_str(&fe.hub_studio_json("system", "system")).unwrap();
+        assert!(
+            sys_json["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["cmd"] == "open_mods"),
+            "expected open_mods in System Hub actions"
+        );
+        let open_res: serde_json::Value =
+            serde_json::from_str(&fe.hub_studio_action("system", "system", "open_mods")).unwrap();
+        assert_eq!(open_res["godot_action"], "open_mods");
+    }
+
+    #[test]
+    fn backlog_gems_studio_json_and_actions_work_end_to_end() {
+        let mods_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+        let mut fe = Frontend::load(&mods_dir, 923, None, false, false, false).unwrap();
+        fe.game
+            .sim
+            .dev_sandbox_action("demo_backlog_gems", "")
+            .unwrap();
+
+        let diyu: serde_json::Value =
+            serde_json::from_str(&fe.heaven_court_studio_json("diyu", "")).unwrap();
+        assert!(diyu["past_life_unlocks"].as_array().unwrap().len() == 4);
+        let aw: serde_json::Value = serde_json::from_str(&fe.heaven_court_studio_action(
+            "diyu",
+            "awaken_past_life_tech",
+            0,
+            "",
+        ))
+        .unwrap();
+        assert_eq!(aw["ok"], true, "awaken_past_life_tech failed: {aw}");
+
+        let dec: serde_json::Value = serde_json::from_str(&fe.heaven_court_studio_action(
+            "fiefs",
+            "issue_faith_decree",
+            0,
+            "",
+        ))
+        .unwrap();
+        assert_eq!(dec["ok"], true, "issue_faith_decree failed: {dec}");
+        let fiefs: serde_json::Value =
+            serde_json::from_str(&fe.heaven_court_studio_json("fiefs", "")).unwrap();
+        assert!(fiefs["active_faith_decree"].is_object());
+
+        let natal: serde_json::Value =
+            serde_json::from_str(&fe.jianghu_studio_json("natal", "")).unwrap();
+        let pill_sid = natal["runaway_pills"]["active_pills"][0]["sid"]
+            .as_i64()
+            .unwrap();
+        let lure: serde_json::Value =
+            serde_json::from_str(&fe.jianghu_studio_action("natal", "lure_pill", pill_sid, ""))
+                .unwrap();
+        assert_eq!(lure["ok"], true, "lure_pill failed: {lure}");
     }

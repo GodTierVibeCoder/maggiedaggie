@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/sim_core", "crates/frontend", "crates/sprite_tool", "crates/godot_bridge"]
+members = ["crates/sim_core", "crates/frontend", "crates/sprite_tool", "crates/godot_bridge", "crates/music_tool"]
 
 [workspace.package]
 version = "0.5.30"

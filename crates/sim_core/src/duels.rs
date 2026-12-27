@@ -18,6 +18,8 @@ pub struct ActiveHonorDuel {
     pub tournament_round: Option<u8>,
     #[serde(default)]
     pub foul_committed: bool,
+    #[serde(default)]
+    pub duel_pact_idx: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,13 +46,8 @@ pub enum ImpostorAction {
 }
 
 fn render_rumor(deed: &str, distortion: u8, hero: &str) -> String {
-    match distortion {
-        0 => format!("Teahouse whispers say {hero} {deed}."),
-        1 => format!("Tea-table storytellers swear {hero} single-handedly {deed} with one hand behind their back!"),
-        _ => format!(
-            "A wildly drunk bard insists three-headed {hero} rode a golden crane across ten peaks and {deed} without spilling tea!"
-        ),
-    }
+    let salt = deed.len() as u64 ^ hero.len() as u64;
+    crate::proc_systems::compose_jianghu_rumor(deed, distortion, hero, salt.wrapping_mul(0x9E37), distortion as u32 + 1)
 }
 
 /// Record a notable deed in the Teahouse Rumor Mill cleanly.
@@ -65,12 +62,13 @@ pub fn record_deed(world: &mut World, deed: &str) {
     let base = deed.to_string();
     if !ws.deeds_recorded.contains(&base) {
         ws.deeds_recorded.push(base.clone());
+        if ws.deeds_recorded.len() > 80 {
+            let overflow = ws.deeds_recorded.len() - 80;
+            ws.deeds_recorded.drain(0..overflow);
+        }
     }
     let rendered = render_rumor(&base, 0, &hero);
-    ws.rumors.push(RumorEntry { day, distortion: 0, base_deed: base, rendered });
-    if ws.rumors.len() > 24 {
-        ws.rumors.remove(0);
-    }
+    ws.push_rumor(RumorEntry { day, distortion: 0, base_deed: base, rendered });
 }
 
 /// Age rumors over simulated days so tales grow hilariously taller.
@@ -84,6 +82,54 @@ pub fn escalate_rumors(ws: &mut WorldState, hero_name: &str, days: u32) {
             r.rendered = render_rumor(&r.base_deed, r.distortion, hero_name);
         }
     }
+}
+
+fn resolve_player_honor_concession(world: &mut World, duel: &ActiveHonorDuel, player: Entity) -> String {
+    let opp = world
+        .query_filtered::<(Entity, &StableId), With<HonorDuelist>>()
+        .iter(world)
+        .find(|(_, id)| id.0 == duel.opponent_id)
+        .map(|(e, _)| e);
+    if let Some(oe) = opp {
+        world
+            .entity_mut(oe)
+            .remove::<HostileAi>()
+            .remove::<HonorDuelist>()
+            .insert(NeutralAi);
+    }
+    let mut ws = world.resource_mut::<WorldState>();
+    ws.active_duel = None;
+    ws.active_tournament = None;
+    if let Some(mut pol) = world.get_resource_mut::<crate::sect_politics::SectPoliticsState>() {
+        pol.tournament.active = false;
+        pol.tournament.active_opponent_sid = None;
+    }
+    if let Some(pidx) = duel.duel_pact_idx
+        && let Some(mut lb) = world.get_resource_mut::<crate::living_bonds::LivingBondsState>()
+        && let Some(pact) = lb.duel_pacts.get_mut(pidx)
+    {
+        pact.resolved = true;
+        pact.won = false;
+    }
+    let mut payout_note = String::new();
+    if let Some(bet) = world
+        .get_resource_mut::<crate::living_bonds::LivingBondsState>()
+        .and_then(|mut lb| lb.active_duel_bet.take())
+        && !bet.bet_on_self
+    {
+        let mult = if bet.masked { 4 } else { 2 };
+        let win_amt = bet.wager * mult;
+        if let Some(mut w) = world.get_mut::<Wallet>(player) {
+            w.receive_copper_value(win_amt);
+        }
+        if bet.masked {
+            payout_note = format!(" Masked Match-Fixing 4:1 payout: +{win_amt}c!");
+        } else {
+            payout_note = format!(" Teahouse dive wager paid +{win_amt}c!");
+            crate::titles_epithets::award_player_epithet(world, "three_year_runaway");
+        }
+    }
+    payout_note
 }
 
 /// Called from `systems::handle_damage` during an active legal 1v1 Honor Duel (`!foul_committed`).
@@ -115,36 +161,27 @@ pub fn try_resolve_honor_duel_yield(world: &mut World, target: Entity, _source: 
     };
 
     if is_player {
-        // Clean concession to sect/tournament opponent.
-        let opp = world
-            .query_filtered::<(Entity, &StableId), With<HonorDuelist>>()
-            .iter(world)
-            .find(|(_, id)| id.0 == duel.opponent_id)
-            .map(|(e, _)| e);
-        if let Some(oe) = opp {
-            world.entity_mut(oe).remove::<HostileAi>().remove::<HonorDuelist>().insert(NeutralAi);
-        }
-        let mut ws = world.resource_mut::<WorldState>();
-        ws.active_duel = None;
-        ws.active_tournament = None;
-        if let Some(mut pol) = world.get_resource_mut::<crate::sect_politics::SectPoliticsState>() {
-            pol.tournament.active = false;
-            pol.tournament.active_opponent_sid = None;
-        }
+        let payout_note = resolve_player_honor_concession(world, &duel, player);
         push_log(
             world,
-            "You stagger at 15% qi and cup your fists in defeat, your opponent halts their blade cleanly under Jianghu honor!",
+            format!("You stagger at 15% qi and cup your fists in defeat, your opponent halts their blade cleanly under Jianghu honor!{payout_note}"),
         );
         return true;
     }
 
     // Player won the 1v1 Honor Bout!
     let duelist_info = world.get::<HonorDuelist>(target).cloned();
+    if let Some(opp_pos) = world.get::<GridPos>(target).copied() {
+        crate::martial_arts::emit_ink_slash_finisher(world, opp_pos, "YIELD", 29);
+    }
+    crate::martial_arts::gain_weapon_intent(world, player, crate::martial_arts::WeaponIntentKind::Sword, 8, "winning an honorable 1v1 duel");
     world.entity_mut(target).remove::<HostileAi>().remove::<HonorDuelist>().insert(NeutralAi);
     if let Some(mut intent) = world.get_mut::<Intent>(target) {
         intent.0 = None;
     }
     crate::social::remember(world, target, player, "fought an honorable 1v1 duel", 15, true);
+    crate::jianghu_code::add_face(world, 8);
+    crate::jianghu_code::add_public_renown(world, 6);
     crate::persona_stats::grow_persona_stat(
         world,
         player,
@@ -196,6 +233,7 @@ pub fn try_resolve_honor_duel_yield(world: &mut World, target: Entity, _source: 
                     rung: next_round,
                     tournament_round: Some(next_round),
                     foul_committed: false,
+                    duel_pact_idx: None,
                 });
                 push_log(
                     world,
@@ -246,6 +284,41 @@ pub fn try_resolve_honor_duel_yield(world: &mut World, target: Entity, _source: 
         return true;
     }
 
+    if let Some(pidx) = duel.duel_pact_idx {
+        let mut rname = "your rival".to_string();
+        let mut bet_win = 0u64;
+        if let Some(mut lb) = world.get_resource_mut::<crate::living_bonds::LivingBondsState>() {
+            if let Some(pact) = lb.duel_pacts.get_mut(pidx) {
+                pact.resolved = true;
+                pact.won = true;
+                rname = pact.rival_name.clone();
+            }
+            if let Some(bet) = lb.active_duel_bet.take()
+                && bet.bet_on_self
+            {
+                bet_win = bet.wager * 2;
+            }
+        }
+        if let Some(mut clan) = world.get_resource_mut::<crate::family::ClanState>() {
+            clan.reputation += 25;
+        }
+        if let Some(mut tj) = world.get_resource_mut::<crate::tianji_scrolls::TianjiState>() {
+            tj.street_fame += 20;
+        }
+        if bet_win > 0
+            && let Some(mut w) = world.get_mut::<Wallet>(player)
+        {
+            w.receive_copper_value(bet_win);
+        }
+        world.resource_mut::<WorldState>().active_duel = None;
+        let bet_note = if bet_win > 0 { format!(" (+{bet_win}c bet payout!)") } else { String::new() };
+        push_log(
+            world,
+            format!("You defeat {rname} live before ten thousand witnesses, redeeming your Three-Year Duel Pact (+25 Clan Rep, +20 Street Fame)!{bet_note}"),
+        );
+        return true;
+    }
+
     // Mountain-Gate Honor Ladder Rung victory!
     let rung = duelist_info.map_or(duel.rung, |d| d.rung);
     let fac = duel.sect_faction.clone();
@@ -288,6 +361,8 @@ pub fn breach_honor_duel(world: &mut World, reason: &str) {
         crate::cultivation::add_heart_demon(world, player, 10, -12);
     }
     crate::social::add_reputation(world, &fac, -20);
+    crate::jianghu_code::add_face(world, -15);
+    crate::jianghu_code::add_secret_karma(world, 12);
     let guards: Vec<Entity> = world
         .query_filtered::<(Entity, &Faction), (With<NeutralAi>, Without<Dead>)>()
         .iter(world)
@@ -466,9 +541,11 @@ impl crate::sim::Simulation {
             rung,
             tournament_round: None,
             foul_committed: false,
+            duel_pact_idx: None,
         });
         self.refresh_vision();
         self.push_replay(crate::save::ReplayCommand::StartGateChallenge);
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_DUEL_OR_PILL_LURE);
         let msg = format!("Gong! You salute the {sname} gate, {title} (Rung {rung}/4) steps out for a legal 1v1 duel!");
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
@@ -521,6 +598,7 @@ impl crate::sim::Simulation {
                 rung: 1,
                 tournament_round: Some(1),
                 foul_committed: false,
+                duel_pact_idx: None,
             });
         }
         self.refresh_vision();
@@ -555,10 +633,15 @@ impl crate::sim::Simulation {
             return Err("Need 5c for a pot of spirit tea at the teahouse.".to_string());
         }
         crate::skills::activate_tea_incense_buff(self.world_mut(), player, 120);
-        crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::SilverTongue, 2);
+        let cur_day = self.world().resource::<GameTime>().day() as u32 + 1;
+        let fresh_day = self.world().resource::<WorldState>().last_teahouse_day < cur_day;
+        if fresh_day {
+            self.world_mut().resource_mut::<WorldState>().last_teahouse_day = cur_day;
+            crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::SilverTongue, 2);
+        }
 
-        // Reveal one hidden Overworld site on every teahouse visit if any remain!
-        let lead = {
+        // Reveal one hidden Overworld site once per game day!
+        let lead = if fresh_day {
             let mut ws = self.world_mut().resource_mut::<WorldState>();
             let (ox, oy) = ws.player_overworld_pos();
             ws.sites
@@ -569,6 +652,8 @@ impl crate::sim::Simulation {
                     s.discovered = true;
                     format!("Teahouse secret lead -> {} ({}) at Overworld [{},{}]!", s.name, s.kind.label(), s.x, s.y)
                 })
+        } else {
+            None
         };
 
         // Pick latest exaggerated rumor or synthesize local lore.
@@ -614,6 +699,10 @@ impl crate::sim::Simulation {
         }
         let msg = parts.join(" | ");
         self.refresh_vision();
+        let _ = crate::wacky_mini::maybe_trigger_organic_world_event(
+            self.world_mut(),
+            crate::wacky_mini::OrganicEventContext::TeahouseVisit,
+        );
         self.push_replay(crate::save::ReplayCommand::VisitTeahouse);
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
@@ -655,6 +744,37 @@ impl crate::sim::Simulation {
             }
         };
         self.push_replay(crate::save::ReplayCommand::ImpostorAction { target: isid, act });
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// StableId wrapper around [`Self::impostor_action`].
+    pub fn impostor_action_by_sid(&mut self, imp_sid: u64, act: ImpostorAction) -> Result<String, String> {
+        let imp = self
+            .entity_by_id(StableId(imp_sid))
+            .ok_or_else(|| "Impostor not found nearby.".to_string())?;
+        self.impostor_action(imp, act)
+    }
+
+    /// Voluntarily cup fists and concede an active legal 1v1 Honor Duel cleanly.
+    pub fn concede_honor_duel(&mut self) -> Result<String, String> {
+        self.concede_honor_duel_inner(true)
+    }
+
+    pub(crate) fn concede_honor_duel_inner(&mut self, record: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let Some(duel) = self.world_state().active_duel.clone() else {
+            return Err("No active honor duel to concede.".to_string());
+        };
+        if duel.foul_committed {
+            return Err("Honor was already broken in this fight; concession is no longer accepted.".to_string());
+        }
+        let payout_note = resolve_player_honor_concession(self.world_mut(), &duel, player);
+        self.refresh_vision();
+        if record {
+            self.push_replay(crate::save::ReplayCommand::ConcedeHonorDuel);
+        }
+        let msg = format!("You cup your fists and concede the 1v1 honor bout cleanly!{payout_note}");
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

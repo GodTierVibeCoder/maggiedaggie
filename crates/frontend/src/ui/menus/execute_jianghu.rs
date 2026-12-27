@@ -422,6 +422,7 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
                     kind,
                     dao,
                     element: None,
+                    ..Default::default()
                 };
                 match game.sim.create_custom_art(spec) {
                     Ok(msg) => {
@@ -468,6 +469,23 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
             }
             Err(e) => ui.info = vec![e],
         },
+        MenuCommand::FormationAct(array, act) => match game.sim.formation_action(array, act) {
+            Ok(msg) => {
+                game.revision += 1;
+                if game.sim.all_players_dead() {
+                    game.outcome = AdvanceOutcome::PlayerDead;
+                }
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::CropAct(crop, act) => match game.sim.crop_action(crop, act) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
         MenuCommand::AncientPrisonerAct(prisoner, act) => match game.sim.ancient_prisoner_action(prisoner, act) {
             Ok(msg) => {
                 game.revision += 1;
@@ -480,12 +498,14 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
         },
         MenuCommand::OpenRingSoulMenu(ring) => {
             use sim_core::possession::RingSoulAction as R;
-            let note = game
+            let ring_opt = game
                 .sim
                 .world()
                 .get::<sim_core::components::ItemInstance>(ring)
-                .and_then(|i| i.ring_soul.as_ref())
-                .map(|r| format!("{} [{}] ({}% erosion)", short_label(&r.mentor_name, 22), r.dao, r.erosion));
+                .and_then(|i| i.ring_soul.as_ref());
+            let note = ring_opt
+                .map(|r| format!("{} [{}] ({}% ero, {}% trust)", short_label(&r.mentor_name, 16), r.dao, r.erosion, r.trust));
+            let aid_ready = ring_opt.is_some_and(|r| r.trust >= 60 && !r.breakthrough_aid_used);
             let mut entries = Vec::new();
             if let Some(header) = note {
                 entries.push(MenuItem::new(header, MenuCommand::Close));
@@ -493,6 +513,11 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
             entries.push(MenuItem::new("Seek Dao Guidance (+Dao/+Soul)", MenuCommand::RingSoulAct(ring, R::SeekGuidance)));
             entries.push(MenuItem::new("Learn Ring's Secret Art", MenuCommand::RingSoulAct(ring, R::LearnSecretSkill)));
             entries.push(MenuItem::new("Borrow Ring Power (+Qi/+HP)", MenuCommand::RingSoulAct(ring, R::BorrowPower)));
+            entries.push(MenuItem::new("Nourish Ring Soul (+Trust, 1S)", MenuCommand::RingSoulAct(ring, R::NourishMentor)));
+            entries.push(MenuItem::new("Calm Soul Erosion (-30%, 1S/Incense)", MenuCommand::RingSoulAct(ring, R::CalmErosion)));
+            if aid_ready {
+                entries.push(MenuItem::new("Ancestor Breakthrough Aid (+12%)", MenuCommand::RingSoulAct(ring, R::MentorBreakthroughAid)));
+            }
             entries.push(MenuItem::new("Exorcise Remnant Soul", MenuCommand::RingSoulAct(ring, R::Exorcise)));
             entries.push(MenuItem::new("← Back", MenuCommand::OpenItemMenu(ring)));
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
@@ -536,6 +561,15 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
             Err(e) => ui.info = vec![e],
         },
         MenuCommand::PossessBody(target) => match game.sim.possess_body(target) {
+            Ok(msg) => {
+                game.outcome = game.sim.advance_until_input();
+                game.generation += 1;
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ReturnOriginalBody => match game.sim.return_to_original_body() {
             Ok(msg) => {
                 game.outcome = game.sim.advance_until_input();
                 game.generation += 1;
@@ -803,10 +837,28 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
                     }
                     game.revision += 1;
                     ui.reset_with_info(vec![msg]);
+                    if act == sim_core::furniture::FurnitureAction::InspectStorage {
+                        ui.active_storage_chest_sid = Some(sid);
+                        ui.pending_storage_open = Some(sid);
+                    }
                 }
                 Err(e) => ui.info = vec![e],
             }
         }
+        MenuCommand::StorytellerAct(sid, act) => match game.sim.storyteller_action(sid, act, true) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::DrinkingDuel(sid) => match game.sim.challenge_drinking_duel(sid, true) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
         MenuCommand::HarvestNode(node) => match game.sim.harvest_node(node) {
             Ok(msg) => {
                 game.revision += 1;
@@ -899,6 +951,41 @@ pub(super) fn execute_jianghu(game: &mut Game, ui: &mut UiState, command: MenuCo
             Err(e) => ui.info = vec![e],
         },
         MenuCommand::PlaceFurnitureKit(kit, pos) => match game.sim.place_furniture_kit(kit, pos) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::SettleWithGlance(sid) => match game.sim.settle_with_glance(sid, true) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::SpareBindLifeDebt(sid) => match game.sim.spare_and_bind_debt(sid, true) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::SilenceWitnessEvidence(eid) => match game.sim.silence_witness_evidence(eid, true) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::HiddenSweeperAct(sid, humble) => match game.sim.interact_hidden_sweeper(sid, humble, true) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ImpartChuanGong(sid) => match game.sim.impart_chuan_gong(sid, true) {
             Ok(msg) => {
                 game.revision += 1;
                 ui.reset_with_info(vec![msg]);

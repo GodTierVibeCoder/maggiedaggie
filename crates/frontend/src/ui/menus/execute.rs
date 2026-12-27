@@ -87,6 +87,18 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         MenuCommand::Save => {
             ui.info = vec![game.save().unwrap_or_else(|e| format!("Save failed: {e}"))];
         }
+        MenuCommand::SetMartialStance(stance) => {
+            if let Ok(msg) = game.sim.set_player_martial_stance(stance) {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+        }
+        MenuCommand::CycleMartialStance => {
+            if let Ok(next) = game.sim.cycle_player_martial_stance() {
+                game.revision += 1;
+                ui.info = vec![format!("Stance: {} ({})", next.label(), next.summary())];
+            }
+        }
         MenuCommand::Load => match game.load() {
             Ok(msg) => ui.reset_with_info(vec![msg]),
             Err(e) => ui.info = vec![format!("Load failed: {e}")],
@@ -212,7 +224,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::BeginOath(target) => {
-            use sim_core::oaths::OathKind;
+            use sim_core::oaths::{OathClause, OathKind};
             let mut entries = vec![
                 MenuItem::new(
                     format!("Swear {}, {}", OathKind::NonAggression.label(), OathKind::NonAggression.clause_summary()),
@@ -231,11 +243,52 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                     MenuCommand::Act(Action::SwearOath(target, OathKind::FidelityVow)),
                 ),
             ];
+            if let Some(player) = game.sim.controlled_creature() {
+                let wit = game
+                    .sim
+                    .world()
+                    .get::<sim_core::persona_stats::PersonaStats>(player)
+                    .map_or(50, |p| p.wit);
+                let st = sim_core::skills::skill_level(
+                    game.sim.world(),
+                    player,
+                    sim_core::skills::SkillId::SilverTongue,
+                );
+                if wit >= 55 || st >= 5 {
+                    entries.push(MenuItem::new(
+                        "Non-Aggression [While Wearing Footwear]",
+                        MenuCommand::SwearOathClause(target, OathKind::NonAggression, OathClause::WhileWearingFootwear),
+                    ));
+                    entries.push(MenuItem::new(
+                        "Non-Aggression [While Unmasked]",
+                        MenuCommand::SwearOathClause(target, OathKind::NonAggression, OathClause::WhileUnmasked),
+                    ));
+                    entries.push(MenuItem::new(
+                        "Non-Aggression [Under Open Sky]",
+                        MenuCommand::SwearOathClause(target, OathKind::NonAggression, OathClause::UnderOpenSky),
+                    ));
+                    entries.push(MenuItem::new(
+                        "Blood-Sealed Trade Pact [While Unmasked]",
+                        MenuCommand::SwearOathClause(target, OathKind::BloodTradePact, OathClause::WhileUnmasked),
+                    ));
+                }
+            }
             if let Some(tile) = ui.last_menu_anchor.and_then(|(t, _)| t) {
                 entries.push(MenuItem::new("← Back", MenuCommand::OpenTileMenu(tile)));
             }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(ContextMenu::sub(ui, None, entries));
+        }
+        MenuCommand::SwearOathClause(target, kind, clause) => {
+            if let Some(sid) = game.sim.world().get::<sim_core::components::StableId>(target).map(|s| s.0) {
+                match game.sim.swear_oath_clause(sid, kind, clause) {
+                    Ok(msg) => ui.info = vec![msg],
+                    Err(err) => ui.info = vec![err],
+                }
+                game.revision += 1;
+                ui.revision = ui.revision.saturating_add(1);
+            }
+            ui.menu = None;
         }
         MenuCommand::OpenFamilyTree => {
             ui.mode = InputMode::Modal(PanelKind::FamilyTree);

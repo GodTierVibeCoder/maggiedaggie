@@ -96,6 +96,37 @@ pub enum AiKind {
     Neutral,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TacticalArchetype {
+    #[default]
+    Standard,
+    Skirmisher,
+    Ambusher,
+    PackFlanker,
+    ArrayCaster,
+    ShieldBearer,
+    SelfPreserver,
+    Berserker,
+    Looter,
+}
+
+impl TacticalArchetype {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Standard => "Standard",
+            Self::Skirmisher => "Skirmisher",
+            Self::Ambusher => "Ambusher",
+            Self::PackFlanker => "Pack Flanker",
+            Self::ArrayCaster => "Array Caster",
+            Self::ShieldBearer => "Shield-Bearer",
+            Self::SelfPreserver => "Self-Preserver",
+            Self::Berserker => "Berserker",
+            Self::Looter => "Looter",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreatureDef {
@@ -119,6 +150,8 @@ pub struct CreatureDef {
     pub faction: String,
     #[serde(default)]
     pub ai: AiKind,
+    #[serde(default)]
+    pub tactic: TacticalArchetype,
     /// Body plan id (`[[body_plan]]`). Creatures without one can't equip items.
     #[serde(default)]
     pub body: Option<String>,
@@ -849,6 +882,9 @@ pub struct UseEffect {
     /// Points cleared from accumulated heart demons.
     #[serde(default)]
     pub clear_heart_demon: u32,
+    /// If true, clears active qi mishap, removes 25 pill toxicity, and purges 1 harmful deviation mutation.
+    #[serde(default)]
+    pub cure_deviation: bool,
     #[serde(default)]
     pub message: Option<String>,
 }
@@ -904,6 +940,15 @@ pub struct MutationDef {
     /// Optional sprite modifier key (overlay / tint / sub-sprite).
     #[serde(default)]
     pub sprite_tag: Option<String>,
+    /// True if this mutation is a harmful qi-deviation flaw that can be purged by detox pills or acupuncture.
+    #[serde(default)]
+    pub harmful: bool,
+    /// Optional mutation id this trait can be refined/transmuted into at high meridian control.
+    #[serde(default)]
+    pub refines_into: Option<String>,
+    /// Percentage modifier applied to maximum qi pool (e.g. -15 for qi leak, +15 for radiant halo).
+    #[serde(default)]
+    pub qi_pct_bonus: i32,
     #[serde(default)]
     pub modifiers: StatModifiers,
     /// Body parts the mutation grows (e.g. a third arm and hand â†’ an extra equipment slot).
@@ -1916,6 +1961,10 @@ impl Default for GameRules {
     }
 }
 
+fn default_true_ac() -> bool {
+    true
+}
+
 /// Which items auto-explore picks up on its own.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize, bevy_ecs::prelude::Resource)]
 #[serde(deny_unknown_fields)]
@@ -1931,11 +1980,24 @@ pub struct AutoCollectRules {
     /// Liquid containers are only collected if they hold one of these liquids (empty = any).
     #[serde(default)]
     pub liquids: Vec<String>,
+    /// Automatically tuck newly picked-up items into owned specialty pouches / storage rings.
+    #[serde(default)]
+    pub auto_bag_on_pickup: bool,
+    /// Always grab procedural `[CURIO]` items regardless of quality/value filters.
+    #[serde(default = "default_true_ac")]
+    pub always_collect_curios: bool,
 }
 
 impl Default for AutoCollectRules {
     fn default() -> Self {
-        Self { categories: ItemCategory::ALL.to_vec(), min_value_per_weight: 0.0, min_quality: None, liquids: Vec::new() }
+        Self {
+            categories: ItemCategory::ALL.to_vec(),
+            min_value_per_weight: 0.0,
+            min_quality: None,
+            liquids: Vec::new(),
+            auto_bag_on_pickup: false,
+            always_collect_curios: true,
+        }
     }
 }
 

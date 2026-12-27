@@ -14,7 +14,7 @@ local specs = {
   {
     id = "wanderer", cloth_ramp = true,
     robe = { 14, 13, 12 }, sash = { 26, 25, 24 }, trim = { 29, 28 },
-    back_prop = "back_jian", front_prop = "hip_hilt", head_ribbon = true,
+    head_ribbon = true,
     hair_hat = "topknot", face = "friendly",
     pendant = "jade", robe_style = "hanfu",
   },
@@ -234,7 +234,12 @@ local specs = {
   },
 }
 
+local only = app.params and app.params.only
+local built = 0
 for _, spec in ipairs(specs) do
-  K.draw_humanoid(spec)
+  if not only or only == "" or only == spec.id then
+    K.draw_humanoid(spec)
+    built = built + 1
+  end
 end
-print(string.format("BUILT %d HANDCRAFTED HUMANOID SPRITES.", #specs))
+print(string.format("BUILT %d HANDCRAFTED HUMANOID SPRITES.", built))

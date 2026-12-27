@@ -97,8 +97,8 @@ fn phase12_adult_heirs_paths_letters_and_tianji_prodigy_roll() {
     assert_eq!(sim.living_bonds().roaming_heirs.len(), 1);
     assert_eq!(sim.living_bonds().jade_letters.len(), 1);
 
-    // Advance 8 days -> roaming heir ages, sends a new jade-slip letter, and ascends onto Tianji Prodigy Scroll!
-    sim.world_mut().resource_mut::<GameTime>().ticks = TICKS_PER_DAY * 8;
+    // Advance 31 days (aligned 30d/yr clock) -> roaming heir ages, sends a new jade-slip letter, and ascends onto Tianji Prodigy Scroll!
+    sim.world_mut().resource_mut::<GameTime>().ticks = TICKS_PER_DAY * 31;
     tick_living_bonds(sim.world_mut());
 
     assert!(sim.living_bonds().jade_letters.len() >= 2);

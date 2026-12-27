@@ -1,6 +1,7 @@
 //! V3.6 Rootless Body-Tempering Ascension (*Ti Xiu*), Pure Soul Sovereign & Playable Heart Demon (*Xinmo*).
 
 use crate::components::*;
+use crate::content::ContentRegistry;
 use crate::dungeon::{Dungeon, floor_layout, rows_to_tileset, tileset_rows};
 use crate::fov::TileSet;
 use crate::grid::{GridPos, Tile, TileMap};
@@ -80,14 +81,14 @@ impl BodyTemperingRealm {
     pub const fn required_crucible(self) -> i32 {
         match self {
             Self::Untempered => 60,
-            Self::SinewAndSkin => 135,
-            Self::BronzeBones => 260,
-            Self::IronViscera => 480,
-            Self::VisceralBloodFurnace => 820,
-            Self::GoldenJadeMarrow => 1350,
-            Self::DiamondVajraSovereign => 2150,
-            Self::DragonElephantSaint => 3300,
-            Self::UndyingMartialSaint => 5000,
+            Self::SinewAndSkin => 120,
+            Self::BronzeBones => 220,
+            Self::IronViscera => 380,
+            Self::VisceralBloodFurnace => 620,
+            Self::GoldenJadeMarrow => 920,
+            Self::DiamondVajraSovereign => 1350,
+            Self::DragonElephantSaint => 1950,
+            Self::UndyingMartialSaint => 2800,
             Self::ShatterVoidBodyGod => 0,
         }
     }
@@ -217,9 +218,9 @@ pub fn body_path_lifespan_floor(world: &World, actor: Entity) -> u32 {
     let Some(ap) = world.get_resource::<AscensionPathsState>() else { return 0 };
     if ap.tixiu.unbound_flesh_tier >= 1 {
         return match ap.tixiu.unbound_flesh_tier {
-            1 => 2_500,
-            2 => 8_000,
-            3 => 25_000,
+            1 => 1_500,
+            2 => 4_200,
+            3 => 12_000,
             _ => 99_999,
         };
     }
@@ -379,6 +380,8 @@ pub struct TiXiuTrack {
     pub exhaustion_turns: u16,
     #[serde(default)]
     pub dharma_totem: YaoDharmaTotem,
+    #[serde(default)]
+    pub body_stance_ticks: u8,
 }
 
 impl Default for TiXiuTrack {
@@ -401,6 +404,7 @@ impl Default for TiXiuTrack {
             overdrive_turns: 0,
             exhaustion_turns: 0,
             dharma_totem: YaoDharmaTotem::None,
+            body_stance_ticks: 0,
         }
     }
 }
@@ -451,6 +455,8 @@ pub struct SoulSovereignTrack {
     pub yin_soul_turns: u16,
     #[serde(default)]
     pub decoy_sids: Vec<u64>,
+    #[serde(default)]
+    pub soul_stance_ticks: u8,
 }
 
 impl Default for SoulSovereignTrack {
@@ -475,6 +481,7 @@ impl Default for SoulSovereignTrack {
             yin_soul_anchor_pos: None,
             yin_soul_turns: 0,
             decoy_sids: Vec::new(),
+            soul_stance_ticks: 0,
         }
     }
 }
@@ -491,6 +498,86 @@ pub const fn soul_tier_required_exp(tier: u8) -> i32 {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum XinmoHostImpulse {
+    #[default]
+    Observe,
+    ProvokeRival,
+    SeekSolitude,
+    HoardGreed,
+}
+
+impl XinmoHostImpulse {
+    pub const ALL: [Self; 4] = [
+        Self::Observe,
+        Self::ProvokeRival,
+        Self::SeekSolitude,
+        Self::HoardGreed,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Observe => "observe",
+            Self::ProvokeRival => "provoke_rival",
+            Self::SeekSolitude => "seek_solitude",
+            Self::HoardGreed => "hoard_greed",
+        }
+    }
+
+    pub fn from_id(s: &str) -> Self {
+        match s {
+            "provoke_rival" => Self::ProvokeRival,
+            "seek_solitude" => Self::SeekSolitude,
+            "hoard_greed" => Self::HoardGreed,
+            _ => Self::Observe,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Observe => "Observe Silently",
+            Self::ProvokeRival => "Provoke Wrath",
+            Self::SeekSolitude => "Seek Solitude",
+            Self::HoardGreed => "Feed Greed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct XinmoDemonSeed {
+    pub sid: u64,
+    pub name: String,
+    pub realm: String,
+    pub faction: String,
+    pub site_id: u32,
+    pub site_name: String,
+    pub sprite: String,
+    pub portrait: Option<Portrait>,
+    pub planted_day: u32,
+    pub ripeness: u8,
+    pub is_synthetic: bool,
+}
+
+impl Default for XinmoDemonSeed {
+    fn default() -> Self {
+        Self {
+            sid: 0,
+            name: "Dormant Vessel".to_string(),
+            realm: "qi_condensation".to_string(),
+            faction: "willow_ford".to_string(),
+            site_id: 0,
+            site_name: "Unknown".to_string(),
+            sprite: "wanderer".to_string(),
+            portrait: None,
+            planted_day: 1,
+            ripeness: 10,
+            is_synthetic: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct XinmoTrack {
@@ -504,6 +591,17 @@ pub struct XinmoTrack {
     pub in_mind_sea: bool,
     pub return_pos: Option<GridPos>,
     pub saved_outer_snapshot: Option<Box<SiteSnapshot>>,
+    // Phase 20D: True Parasitic Heart Demon state
+    pub riding_host: bool,
+    pub host_sid: Option<u64>,
+    pub host_faction: String,
+    pub host_sprite: Option<String>,
+    pub true_demon_name: String,
+    pub stolen_identity_active: bool,
+    pub whisper_impulse: XinmoHostImpulse,
+    pub seeded_hosts: Vec<XinmoDemonSeed>,
+    pub vessels_claimed: u32,
+    pub suspicion_warnings: u8,
 }
 
 impl Default for XinmoTrack {
@@ -519,6 +617,16 @@ impl Default for XinmoTrack {
             in_mind_sea: false,
             return_pos: None,
             saved_outer_snapshot: None,
+            riding_host: false,
+            host_sid: None,
+            host_faction: String::new(),
+            host_sprite: None,
+            true_demon_name: String::new(),
+            stolen_identity_active: false,
+            whisper_impulse: XinmoHostImpulse::Observe,
+            seeded_hosts: Vec::new(),
+            vessels_claimed: 0,
+            suspicion_warnings: 0,
         }
     }
 }
@@ -653,6 +761,306 @@ pub fn on_shackled_exertion(world: &mut World, attacker: Entity) {
     if worn {
         crate::skills::practice(world, attacker, crate::skills::SkillId::Weightlifting, 2);
     }
+}
+
+/// Phase 20D: Physically seize a target NPC vessel (stealing name, portrait, sprite,
+/// realm if higher, faction, wallet, gear, and social bonds, despawning the original NPC).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn steal_npc_vessel_body(
+    world: &mut World,
+    content: &ContentRegistry,
+    player: Entity,
+    target_sid: Option<u64>,
+    fallback_name: &str,
+    fallback_realm: &str,
+    fallback_faction: &str,
+    fallback_sprite: Option<&str>,
+    fallback_portrait: Option<Portrait>,
+    initial_masquerade: i32,
+) -> String {
+    let player_sid = world.get::<StableId>(player).map_or(0, |s| s.0);
+    let player_ord = world
+        .get::<Cultivation>(player)
+        .and_then(|c| content.realms.get(&c.realm))
+        .map_or(0, |r| r.order);
+
+    let live_host = target_sid.and_then(|ts| {
+        world
+            .iter_entities()
+            .find(|e| {
+                e.id() != player
+                    && e.get::<Dead>().is_none()
+                    && e.get::<StableId>().is_some_and(|s| s.0 == ts)
+            })
+            .map(|e| e.id())
+    });
+
+    let mut final_name = fallback_name.to_string();
+    let mut final_realm = fallback_realm.to_string();
+    let mut final_faction = fallback_faction.to_string();
+    let mut final_sprite = fallback_sprite.map(str::to_string);
+    let mut vessel_pos = world.get::<GridPos>(player).copied().unwrap_or_default();
+
+    if let Some(he) = live_host {
+        if let Some(gp) = world.get::<GridPos>(he).copied() {
+            vessel_pos = gp;
+        }
+        let h_name = world.get::<DisplayName>(he).map(|d| d.0.clone());
+        let h_app = world.get::<Appearance>(he).cloned();
+        let h_port = world.get::<Portrait>(he).cloned();
+        let h_pers = world.get::<Persona>(he).cloned();
+        let h_realm = world.get::<Cultivation>(he).map(|c| c.realm.clone());
+        let h_root = world.get::<SpiritRoot>(he).cloned();
+        let h_phys = world.get::<InnatePhysiques>(he).cloned();
+        let h_fac = world.get::<Faction>(he).map(|f| f.0.clone());
+        let h_wallet = world.get::<Wallet>(he).copied();
+
+        let mut stolen_items: Vec<Entity> = world
+            .get::<Inventory>(he)
+            .map(|inv| inv.items.clone())
+            .unwrap_or_default();
+        if let Some(body) = world.get::<Body>(he) {
+            for it in body.equipped() {
+                if !stolen_items.contains(&it) {
+                    stolen_items.push(it);
+                }
+            }
+        }
+        for &it in &stolen_items {
+            if let Ok(mut iem) = world.get_entity_mut(it) {
+                iem.remove::<GridPos>();
+            }
+        }
+        if let Some(mut pinv) = world.get_mut::<Inventory>(player) {
+            for it in stolen_items {
+                if !pinv.items.contains(&it) {
+                    pinv.items.push(it);
+                }
+            }
+        }
+        if let Some(w) = h_wallet {
+            if let Some(mut pw) = world.get_mut::<Wallet>(player) {
+                pw.copper = pw.copper.saturating_add(w.copper);
+                pw.low_stones = pw.low_stones.saturating_add(w.low_stones);
+                pw.mid_stones = pw.mid_stones.saturating_add(w.mid_stones);
+                pw.high_stones = pw.high_stones.saturating_add(w.high_stones);
+                pw.immortal_jade = pw.immortal_jade.saturating_add(w.immortal_jade);
+            } else {
+                world.entity_mut(player).insert(w);
+            }
+        }
+        if let Some(nm) = h_name {
+            final_name = nm.clone();
+            world.entity_mut(player).insert(DisplayName(nm));
+        }
+        if let Some(app) = h_app {
+            final_sprite = app.sprite.clone();
+            world.entity_mut(player).insert(app);
+        }
+        if let Some(port) = h_port {
+            world.entity_mut(player).insert(port);
+        }
+        if let Some(pers) = h_pers {
+            world.entity_mut(player).insert(pers);
+        }
+        if let Some(ref r_id) = h_realm {
+            final_realm = r_id.clone();
+            let t_ord = content.realms.get(r_id).map_or(0, |r| r.order);
+            if t_ord > player_ord
+                && let Some(mut c) = world.get_mut::<Cultivation>(player)
+            {
+                c.realm = r_id.clone();
+            }
+        }
+        if let Some(rt) = h_root {
+            world.entity_mut(player).insert(rt);
+        }
+        if let Some(ph) = h_phys {
+            world.entity_mut(player).insert(ph);
+        }
+        if let Some(ref fac) = h_fac {
+            final_faction = fac.clone();
+            world.entity_mut(player).insert(Faction(fac.clone()));
+            if !fac.is_empty()
+                && let Some(mut rep) = world.get_resource_mut::<crate::social::Reputation>()
+            {
+                let cur = rep.get(fac);
+                if cur < 15 {
+                    rep.add(fac, 15 - cur);
+                }
+            }
+        }
+        // Remap SocialGraph ties from victim onto the player (no self-links).
+        if let Some(ts) = target_sid
+            && player_sid != 0
+            && ts != player_sid
+            && let Some(mut sg) = world.get_resource_mut::<crate::social::SocialGraph>()
+        {
+            if let Some(outgoing) = sg.relations.remove(&ts) {
+                for (other, rel) in outgoing {
+                    if other == player_sid || other == ts {
+                        continue;
+                    }
+                    let dst = sg.relations.entry(player_sid).or_default().entry(other).or_default();
+                    dst.bonds.extend(rel.bonds.iter().copied());
+                    for mem in &rel.memories {
+                        if !dst.memories.iter().any(|m| m.reason == mem.reason) {
+                            dst.memories.push(mem.clone());
+                        }
+                    }
+                }
+            }
+            let inbound_keys: Vec<u64> = sg.relations.keys().copied().collect();
+            for other in inbound_keys {
+                if other == player_sid || other == ts {
+                    continue;
+                }
+                let removed = sg
+                    .relations
+                    .get_mut(&other)
+                    .and_then(|map| map.remove(&ts));
+                if let Some(rel) = removed {
+                    let dst = sg.relations.entry(other).or_default().entry(player_sid).or_default();
+                    dst.bonds.extend(rel.bonds.iter().copied());
+                    for mem in rel.memories {
+                        if !dst.memories.iter().any(|m| m.reason == mem.reason) {
+                            dst.memories.push(mem);
+                        }
+                    }
+                }
+            }
+            sg.names.insert(player_sid, final_name.clone());
+        }
+        world.entity_mut(player).insert((vessel_pos, BlocksMovement));
+        if let Ok(em) = world.get_entity_mut(he) {
+            em.despawn();
+        }
+    } else {
+        if !final_name.is_empty() {
+            world.entity_mut(player).insert(DisplayName(final_name.clone()));
+        }
+        if let Some(ref sp) = final_sprite
+            && let Some(mut app) = world.get_mut::<Appearance>(player)
+        {
+            app.sprite = Some(sp.clone());
+        }
+        if let Some(port) = fallback_portrait {
+            world.entity_mut(player).insert(port);
+        }
+        if !final_faction.is_empty() {
+            world.entity_mut(player).insert(Faction(final_faction.clone()));
+        }
+        let f_ord = content.realms.get(&final_realm).map_or(0, |r| r.order);
+        if f_ord > player_ord
+            && content.realms.contains_key(&final_realm)
+            && let Some(mut c) = world.get_mut::<Cultivation>(player)
+        {
+            c.realm = final_realm.clone();
+        }
+        world.entity_mut(player).insert(BlocksMovement);
+    }
+
+    if let Some(mut ap) = world.get_resource_mut::<AscensionPathsState>() {
+        ap.xinmo.riding_host = false;
+        ap.xinmo.seized_body = true;
+        ap.xinmo.stolen_identity_active = true;
+        ap.xinmo.masquerade = initial_masquerade.clamp(0, 100);
+        ap.xinmo.vessels_claimed = ap.xinmo.vessels_claimed.saturating_add(1);
+        ap.xinmo.suspicion_warnings = 0;
+        ap.xinmo.host_sid = target_sid;
+        ap.xinmo.host_name = final_name.clone();
+        ap.xinmo.host_realm = final_realm.clone();
+        ap.xinmo.host_faction = final_faction;
+        ap.xinmo.host_sprite = final_sprite;
+        ap.xinmo.demon_seeds = ap.xinmo.seeded_hosts.len() as u8;
+    }
+    if let Some(mut nh) = world.get_mut::<NonHumanState>(player) {
+        nh.live_host_sid = target_sid;
+    }
+    crate::cultivation::recompute_stats(world, player);
+    if let Some(mut pv) = world.get_resource_mut::<PlayerVision>() {
+        pv.has_player = true;
+    }
+    world
+        .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+        .push_vfx(crate::scene_popups::VfxEvent::CellBurst {
+            cx: vessel_pos.x,
+            cy: vessel_pos.y,
+            cells: vec![(vessel_pos.x, vessel_pos.y)],
+            motif: "soul_ring".to_string(),
+            color_slot: 27,
+            shockwave: true,
+        });
+    final_name
+}
+
+/// Phase 20D: On lethal damage to a Heart Demon player with planted Demon-Seeds,
+/// shatter the doomed vessel and escape into the ripest dormant seed body.
+pub fn try_xinmo_seed_escape_on_death(world: &mut World, dead_player: Entity) -> bool {
+    if world.get::<DirectPlayerControl>(dead_player).is_none()
+        || species_of(world, dead_player) != PlayableSpecies::HeartDemon
+    {
+        return false;
+    }
+    let popped = {
+        let Some(mut ap) = world.get_resource_mut::<AscensionPathsState>() else {
+            return false;
+        };
+        if !ap.xinmo.seeded_hosts.is_empty() {
+            let best_idx = ap
+                .xinmo
+                .seeded_hosts
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, s)| (s.ripeness, s.sid))
+                .map(|(i, _)| i)
+                .unwrap_or(0);
+            let s = ap.xinmo.seeded_hosts.remove(best_idx);
+            ap.xinmo.demon_seeds = ap.xinmo.seeded_hosts.len() as u8;
+            Some(s)
+        } else if ap.xinmo.demon_seeds > 0 {
+            ap.xinmo.demon_seeds -= 1;
+            Some(XinmoDemonSeed {
+                name: "Dormant Demon-Seed".to_string(),
+                realm: ap.xinmo.host_realm.clone(),
+                faction: ap.xinmo.host_faction.clone(),
+                is_synthetic: true,
+                ..Default::default()
+            })
+        } else {
+            None
+        }
+    };
+    let Some(seed) = popped else { return false };
+    let content = world.resource::<ContentRegistry>().clone();
+    let vname = steal_npc_vessel_body(
+        world,
+        &content,
+        dead_player,
+        (seed.sid != 0).then_some(seed.sid),
+        &seed.name,
+        &seed.realm,
+        &seed.faction,
+        Some(seed.sprite.as_str()),
+        seed.portrait.clone(),
+        78,
+    );
+    if let Some(mut hp) = world.get_mut::<Health>(dead_player) {
+        hp.current = (hp.max * 75 / 100).max(1);
+    }
+    let pos = world.get::<GridPos>(dead_player).copied().unwrap_or_default();
+    world
+        .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+        .push_vfx(crate::scene_popups::VfxEvent::TribulationPillar {
+            x: pos.x,
+            y: pos.y,
+            shockwave: true,
+        });
+    push_log(
+        world,
+        format!("Death shatters your shell, yet your Xinmo consciousness flares into dormant Demon-Seed [{vname}] (75% HP, 78% Masquerade)!"),
+    );
+    true
 }
 
 /// Thunder lightning or Blood-Furnace Body-Saints shatter a Heart Demon's Social Masquerade.
@@ -1419,6 +1827,7 @@ impl Simulation {
                         cleared_at_tick: None,
                         last_surface_tick: None,
                         refresh_cycle: 0,
+                        realm_profile: None,
                     });
                     w.insert_resource(layout.map.clone());
                 }
@@ -1436,10 +1845,16 @@ impl Simulation {
                 if let Ok(foe) = self.spawn_creature(foe_id, foe_spot, false)
                     && is_xinmo
                 {
-                    let erosion = self.ascension_paths().xinmo.erosion;
+                    let (erosion, host_realm, impulse) = {
+                        let xm = &self.ascension_paths().xinmo;
+                        (xm.erosion, xm.host_realm.clone(), xm.whisper_impulse)
+                    };
+                    let realm_ord = self.content().realms.get(&host_realm).map_or(0, |r| r.order);
+                    let realm_scale = (100 + (realm_ord as i32) * 18).clamp(100, 280);
+                    let sol_pen = if impulse == XinmoHostImpulse::SeekSolitude { 15 } else { 0 };
+                    let mult = (100 - erosion / 2 - sol_pen).clamp(25, 100);
                     if let Some(mut hp) = self.world_mut().get_mut::<Health>(foe) {
-                        let mult = (100 - erosion / 2).clamp(35, 100);
-                        hp.max = (hp.max * mult / 100).max(12);
+                        hp.max = ((hp.max * realm_scale / 100) * mult / 100).max(12);
                         hp.current = hp.max;
                     }
                 }
@@ -1505,23 +1920,33 @@ impl Simulation {
                         pem.insert((safe_pos, AutoTravel(None), Intent(None)));
                     }
                 }
-                let host_realm = {
+                let (host_sid, host_name, host_realm, host_faction, host_sprite) = {
                     let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
                     ap.xinmo.in_mind_sea = false;
-                    if is_xinmo {
-                        ap.xinmo.seized_body = true;
-                        ap.xinmo.masquerade = 92;
-                    }
-                    ap.xinmo.host_realm.clone()
+                    (
+                        ap.xinmo.host_sid,
+                        ap.xinmo.host_name.clone(),
+                        ap.xinmo.host_realm.clone(),
+                        ap.xinmo.host_faction.clone(),
+                        ap.xinmo.host_sprite.clone(),
+                    )
                 };
                 if is_xinmo {
-                    let has_realm = self.content().realms.contains_key(&host_realm);
-                    if has_realm && let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
-                        c.realm = host_realm.clone();
-                    }
-                    crate::cultivation::recompute_stats(self.world_mut(), player);
+                    let content = self.content().clone();
+                    let seized = steal_npc_vessel_body(
+                        self.world_mut(),
+                        &content,
+                        player,
+                        host_sid,
+                        &host_name,
+                        &host_realm,
+                        &host_faction,
+                        host_sprite.as_deref(),
+                        None,
+                        92,
+                    );
                     self.refresh_vision();
-                    format!("Natal Soul shattered! You seize the host vessel & {host_realm} cultivation (Social Masquerade 92%)!")
+                    format!("Natal Soul shattered! You steal {seized}'s body, {host_realm} cultivation & social life (Masquerade 92%)!")
                 } else {
                     if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
                         c.heart_demon = c.heart_demon.saturating_sub(35);
@@ -1534,31 +1959,62 @@ impl Simulation {
             AscensionPathAction::MaintainMasquerade => {
                 let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
                 ap.xinmo.masquerade = (ap.xinmo.masquerade + 22).min(100);
+                ap.xinmo.suspicion_warnings = 0;
                 format!("Smoothed mortal expressions & Qi veil (Social Masquerade {}%).", ap.xinmo.masquerade)
             }
             AscensionPathAction::PlantDemonSeed => {
-                let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
-                if ap.xinmo.demon_seeds >= 5 {
-                    return Err("Maximum 5 Dormant Demon-Seeds can be anchored concurrently.".to_string());
+                let ppos = self.player_pos().unwrap_or_default();
+                let existing: BTreeSet<u64> = self
+                    .ascension_paths()
+                    .xinmo
+                    .seeded_hosts
+                    .iter()
+                    .map(|s| s.sid)
+                    .collect();
+                let target_sid = self
+                    .world()
+                    .iter_entities()
+                    .filter(|e| {
+                        e.id() != player
+                            && e.get::<Dead>().is_none()
+                            && e.contains::<NeutralAi>()
+                            && e.get::<crate::dungeon::RealmGuardian>().is_none()
+                            && e.get::<StableId>().is_some_and(|s| !existing.contains(&s.0))
+                    })
+                    .min_by_key(|e| {
+                        let d = e.get::<GridPos>().map_or(999, |gp| gp.chebyshev(ppos));
+                        (d, e.get::<StableId>().map_or(0, |s| s.0))
+                    })
+                    .and_then(|e| e.get::<StableId>().map(|s| s.0));
+                if let Some(sid) = target_sid {
+                    self.plant_demon_seed_on_inner(sid)?
+                } else {
+                    let day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY) as u32 + 1;
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    if ap.xinmo.seeded_hosts.len() >= 5 {
+                        return Err("Maximum 5 Dormant Demon-Seeds can be anchored concurrently.".to_string());
+                    }
+                    let next_num = ap.xinmo.seeded_hosts.len() + 1;
+                    let next_realm = ap.xinmo.host_realm.clone();
+                    ap.xinmo.seeded_hosts.push(XinmoDemonSeed {
+                        sid: 0,
+                        name: format!("Wandering Disciple #{next_num}"),
+                        realm: next_realm,
+                        faction: "willow_ford".to_string(),
+                        site_id: 0,
+                        site_name: "Jianghu".to_string(),
+                        sprite: "wanderer".to_string(),
+                        portrait: None,
+                        planted_day: day,
+                        ripeness: 15,
+                        is_synthetic: true,
+                    });
+                    ap.xinmo.demon_seeds = ap.xinmo.seeded_hosts.len() as u8;
+                    format!("Planted a hidden Xinmo Demon-Seed in a passing disciple ({}/5 anchored).", ap.xinmo.demon_seeds)
                 }
-                ap.xinmo.demon_seeds += 1;
-                format!("Planted a hidden Xinmo Demon-Seed in a passing disciple ({}/5 anchored).", ap.xinmo.demon_seeds)
             }
             AscensionPathAction::BodyHopDemonSeed => {
-                let left = {
-                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
-                    if ap.xinmo.demon_seeds == 0 {
-                        return Err("No dormant Demon-Seeds planted to escape into!".to_string());
-                    }
-                    ap.xinmo.demon_seeds -= 1;
-                    ap.xinmo.seized_body = true;
-                    ap.xinmo.masquerade = 85;
-                    ap.xinmo.demon_seeds
-                };
-                if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
-                    h.current = h.max;
-                }
-                format!("Body-hopped through a dormant Demon-Seed into a fresh vessel! ({left} seeds left, full HP, 85% Masquerade).")
+                self.body_hop_to_seed_inner(0)?
             }
             AscensionPathAction::ContinueAsHeartDemon => {
                 self.world_mut().entity_mut(player).insert(NonHumanState::new(PlayableSpecies::HeartDemon));
@@ -1667,7 +2123,9 @@ impl Simulation {
         };
         let shackles_bonus = if shackles { 1 } else { 0 };
         let forge_bonus = if near_forge { 1 } else { 0 };
-        let per_tick_cp = shattered_dantian_vow_multiplier(self.world(), player, 1 + shackles_bonus + forge_bonus);
+        let body_tier = self.world().resource::<AscensionPathsState>().tixiu.realm.tier() as i32;
+        let scaled_base = (1 + shackles_bonus + forge_bonus) * (1 + body_tier / 2);
+        let per_tick_cp = shattered_dantian_vow_multiplier(self.world(), player, scaled_base);
 
         let ticks_start = self.world().resource::<GameTime>().ticks;
         let saved_replay = self.take_replay_log();
@@ -1675,7 +2133,7 @@ impl Simulation {
         let mut ran = 0u32;
         let mut stop_reason = "completed";
 
-        for i in 0..steps {
+        for _i in 0..steps {
             let Some(p) = self.player() else {
                 stop_reason = "lost protagonist";
                 break;
@@ -1705,13 +2163,17 @@ impl Simulation {
             self.submit(crate::Action::Wait);
             let _ = self.advance_until_input();
             ran += 1;
-            let turn_n = i + 1;
+            let body_tick = {
+                let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                ap.tixiu.body_stance_ticks = ap.tixiu.body_stance_ticks.wrapping_add(1);
+                ap.tixiu.body_stance_ticks
+            };
 
-            if turn_n % 12 == 0 || (steps == 1 && i == 0) {
+            if body_tick.is_multiple_of(12) {
                 let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
                 ap.tixiu.crucible_progress += per_tick_cp;
             }
-            if turn_n % 16 == 0 {
+            if body_tick.is_multiple_of(16) {
                 {
                     let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
                     ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + 1).min(ap.tixiu.max_blood_vitality);
@@ -1720,7 +2182,7 @@ impl Simulation {
                     crate::skills::practice(self.world_mut(), p_now, crate::skills::SkillId::ScarBody, 1);
                 }
             }
-            if turn_n % 24 == 0
+            if body_tick.is_multiple_of(24)
                 && let Some(p_now) = self.player()
                 && let Some(mut h) = self.world_mut().get_mut::<Health>(p_now)
             {
@@ -1825,7 +2287,7 @@ impl Simulation {
         let mut ran = 0u32;
         let mut stop_reason = "completed";
 
-        for i in 0..steps {
+        for _i in 0..steps {
             let Some(p) = self.player() else {
                 stop_reason = "lost protagonist";
                 break;
@@ -1855,17 +2317,21 @@ impl Simulation {
             self.submit(crate::Action::Wait);
             let _ = self.advance_until_input();
             ran += 1;
-            let turn_n = i + 1;
+            let soul_tick = {
+                let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                ap.soul.soul_stance_ticks = ap.soul.soul_stance_ticks.wrapping_add(1);
+                ap.soul.soul_stance_ticks
+            };
 
-            if turn_n % 14 == 0 || (steps == 1 && i == 0) {
+            if soul_tick.is_multiple_of(14) {
                 let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
                 ap.soul.soul_exp += per_tick_exp;
             }
-            if turn_n % 10 == 0 {
+            if soul_tick.is_multiple_of(10) {
                 let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
                 ap.soul.soul_force = (ap.soul.soul_force + 1).min(ap.soul.max_soul_force);
             }
-            if turn_n % 48 == 0 {
+            if soul_tick.is_multiple_of(48) {
                 if let Some(p_now) = self.player() {
                     if let Some(mut ps) = self.world_mut().get_mut::<crate::persona_stats::PersonaStats>(p_now) {
                         ps.sanity = ps.sanity.saturating_sub(1).max(30);

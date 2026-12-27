@@ -13,6 +13,33 @@ local K = dofile(this_dir() .. "/draw_kit.lua")
 -- Material-ramp shorthand (slots 12..15 are dynamically tinted by mat_ramp_*)
 local M_HI, M_MID, M_SHD, M_DK = 15, 14, 13, 12
 
+-- Grounded V2 polish wrapper: preserves mat_ramp slots 12..15, adds subtle specular & rim contrast.
+local orig_save_sprite = K.save_sprite
+K.save_sprite = function(c, name, opts)
+  local protected = {
+    [K.C(12)] = true, [K.C(13)] = true, [K.C(14)] = true, [K.C(15)] = true,
+    [K.C(0)] = true, [K.C(1)] = true, [K.C(30)] = true, [K.C(31)] = true,
+  }
+  local glints = 0
+  for y = 1, c.h - 2 do
+    for x = 1, c.w - 2 do
+      local col = c.img:getPixel(x, y)
+      if K.pc.rgbaA(col) > 0 and not protected[col] then
+        local up = K.pc.rgbaA(c.img:getPixel(x, y - 1))
+        local lf = K.pc.rgbaA(c.img:getPixel(x - 1, y))
+        local dn = K.pc.rgbaA(c.img:getPixel(x, y + 1))
+        if up == 0 and lf == 0 and glints < 5 and (x + y) % 3 == 0 then
+          c.img:drawPixel(x, y, K.C(31))
+          glints = glints + 1
+        elseif dn == 0 and y >= 24 then
+          c.img:drawPixel(x, y, K.C(1))
+        end
+      end
+    end
+  end
+  orig_save_sprite(c, name, opts)
+end
+
 -- Helper: cast-shadow ellipse on ground under furniture
 local function shadow_base(c, cy, rx, ry)
   K.ellipse(c, 24, cy or 41, rx or 16, ry or 4, 1)
@@ -660,10 +687,12 @@ end
 -- node_bamboo
 do
   local c = K.new(48, 48)
+  shadow_base(c, 42, 15, 3)
   for _, bx in ipairs({ { 14, 12 }, { 23, 6 }, { 33, 10 } }) do
     K.rect_bevel(c, bx[1], bx[2], 5, 42 - bx[2], 22, 19, 16)
-    for gy = bx[2] + 6, 38, 7 do K.line(c, bx[1] - 1, gy, bx[1] + 5, gy, 16) end
+    for gy = bx[2] + 6, 38, 7 do K.line(c, bx[1] - 1, gy, bx[1] + 5, gy, 16); K.px(c, bx[1] + 1, gy - 1, 23) end
     K.fill_poly(c, { { bx[1] + 4, bx[2] + 6 }, { bx[1] + 12, bx[2] + 2 }, { bx[1] + 7, bx[2] + 9 } }, 20)
+    K.px(c, bx[1] + 10, bx[2] + 3, 23)
   end
   K.save_sprite(c, "node_bamboo")
 end
@@ -682,11 +711,13 @@ end
 -- node_herb_patch
 do
   local c = K.new(48, 48)
+  shadow_base(c, 37, 17, 4)
   K.ellipse(c, 24, 34, 17, 7, 9)
   for _, hx in ipairs({ 13, 21, 29, 35 }) do
     K.line(c, hx, 33, hx, 20, 18)
     K.ellipse(c, hx - 3, 25, 3.2, 2.0, 20); K.ellipse(c, hx + 3, 24, 3.2, 2.0, 19)
     K.ellipse(c, hx, 18, 2.8, 2.8, (hx == 21 or hx == 35) and 29 or 27)
+    K.px(c, hx - 1, 17, 31)
   end
   K.save_sprite(c, "node_herb_patch")
 end
@@ -694,16 +725,19 @@ end
 -- node_jade
 do
   local c = K.new(48, 48)
+  shadow_base(c, 40, 17, 3)
   K.fill_poly(c, { { 8, 38 }, { 14, 18 }, { 28, 12 }, { 40, 22 }, { 38, 40 } }, 13)
   K.fill_poly(c, { { 18, 34 }, { 22, 12 }, { 30, 16 }, { 28, 34 } }, 20)
+  K.line(c, 22, 12, 28, 34, 23)
   K.fill_poly(c, { { 26, 36 }, { 31, 19 }, { 38, 24 }, { 33, 36 } }, 22)
-  K.star_mote(c, 24, 18, false, 31, 30)
+  K.star_mote(c, 24, 18, true, 31, 30)
   K.save_sprite(c, "node_jade", { outline_glow = false })
 end
 
 -- node_ore
 do
   local c = K.new(48, 48)
+  shadow_base(c, 40, 17, 3)
   K.fill_poly(c, { { 8, 39 }, { 12, 18 }, { 25, 11 }, { 38, 20 }, { 40, 39 } }, 13)
   K.fill_poly(c, { { 12, 18 }, { 25, 11 }, { 23, 39 }, { 8, 39 } }, 14)
   for _, v in ipairs({ { 16, 22 }, { 28, 25 }, { 21, 32 }, { 33, 33 } }) do
@@ -715,20 +749,24 @@ end
 -- node_rock
 do
   local c = K.new(48, 48)
+  shadow_base(c, 40, 18, 3)
   K.fill_poly(c, { { 7, 38 }, { 11, 20 }, { 24, 12 }, { 37, 19 }, { 41, 38 } }, 13)
   K.fill_poly(c, { { 11, 20 }, { 24, 12 }, { 25, 38 }, { 7, 38 } }, 14)
   K.line(c, 19, 17, 25, 29, 4); K.line(c, 27, 22, 34, 31, 4)
+  K.px(c, 15, 17, 31); K.px(c, 21, 14, 31)
   K.save_sprite(c, "node_rock")
 end
 
 -- node_tree
 do
   local c = K.new(48, 48)
-  shadow_base(c, 42, 13, 3)
+  shadow_base(c, 42, 14, 3)
   K.rect_bevel(c, 20, 26, 8, 16, 11, 9, 8)
+  K.line(c, 22, 27, 22, 40, 10)
   K.dither_ellipse(c, 24, 17, 15, 11, 22, 19, 16)
   K.dither_ellipse(c, 14, 21, 8, 7, 20, 18, 16)
   K.dither_ellipse(c, 34, 20, 8, 7, 19, 17, 16)
+  K.px(c, 19, 11, 23); K.px(c, 23, 9, 23); K.px(c, 13, 17, 22)
   K.save_sprite(c, "node_tree")
 end
 

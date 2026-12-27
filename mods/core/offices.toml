@@ -59,3 +59,34 @@ min_realm = "daluo_golden_immortal"
 merit_required = 500
 stipend_stones = 100
 authority = "Sign Imperial Decrees reshaping mortal and immortal realms alike."
+
+# Phase 24: Rank-0 insult offices inspired by Journey to the West.
+[[office]]
+id = "bimawen_cloud_stable_keeper"
+name = "Bimawen Cloud-Stable Keeper"
+ministry = "Ministry of Astral Stables"
+rank = 0
+min_realm = "true_immortal"
+merit_required = 0
+stipend_stones = 1
+authority = "Muck fiery Qilin stalls and keep the ten thousand astral horses latched."
+
+[[office]]
+id = "south_gate_incense_sweeper"
+name = "South-Gate Incense Sweeper"
+ministry = "Ministry of Celestial Works"
+rank = 0
+min_realm = "true_immortal"
+merit_required = 0
+stipend_stones = 1
+authority = "Sweep jade ash from Nantianmen Gate while pretending it is an honor."
+
+[[office]]
+id = "registrar_of_damp_clouds"
+name = "Registrar of Damp Clouds"
+ministry = "Ministry of Rain & Fog"
+rank = 0
+min_realm = "true_immortal"
+merit_required = 0
+stipend_stones = 1
+authority = "Log every suspicious mist drifting across the Jade Cloud terraces."

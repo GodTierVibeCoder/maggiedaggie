@@ -9,7 +9,6 @@ use crate::grid::{Direction, GridPos, Tile, TileMap};
 use crate::{cultivation, items};
 use crate::rng::SimRng;
 use bevy_ecs::prelude::*;
-use std::collections::BTreeSet;
 
 pub const TICKS_PER_DAY: u64 = 960;
 
@@ -122,6 +121,10 @@ pub fn update_vision(
     cursors: Query<&GridPos, With<crate::sect::CommanderCursor>>,
     furniture_blocks: Query<(&GridPos, &PlacedFurniture)>,
     mut prev_door_hash: Local<u64>,
+    mut closed_doors: Local<TileSet>,
+    surfaces: Option<Res<crate::surfaces::SurfaceMap>>,
+    wd_state: Option<Res<crate::world_depth::WorldDepthState>>,
+    ws_res: Option<Res<crate::world_sim::WorldState>>,
     mut seers: Query<(
         &GridPos,
         &Vision,
@@ -138,7 +141,11 @@ pub fn update_vision(
     npcs: Query<(&StableId, &GridPos), (With<CreatureKind>, Without<Dead>, Without<DirectPlayerControl>)>,
 ) {
     let map_changed = map.is_changed();
-    let mut closed_doors = BTreeSet::new();
+    if map_changed || closed_doors.dims() != (map.width(), map.height()) {
+        *closed_doors = TileSet::for_map(&map);
+    } else {
+        closed_doors.clear();
+    }
     let mut door_hash = 0x9E37_79B9u64;
     for (p, pf) in &furniture_blocks {
         if content.furniture.get(&pf.def_id).is_some_and(|d| {
@@ -148,8 +155,37 @@ pub fn update_vision(
             door_hash = door_hash.rotate_left(7) ^ (((p.x as u64) << 16) ^ (p.y as u64).wrapping_mul(31));
         }
     }
+    if let Some(smap) = surfaces.as_deref() {
+        for (p, sc) in &smap.0 {
+            if sc.kind == crate::surfaces::SurfaceKind::SteamFog {
+                closed_doors.insert(*p);
+                door_hash = door_hash.rotate_left(5) ^ (((p.x as u64) << 20) ^ (p.y as u64).wrapping_mul(47));
+            }
+        }
+    }
     let doors_changed = *prev_door_hash != door_hash;
     *prev_door_hash = door_hash;
+    let weather_fov_pen = if let (Some(wd), Some(ws)) = (wd_state.as_deref(), ws_res.as_deref()) {
+        if !ws.overland_active {
+            if let Some(ov) = wd.weather_override {
+                ov.fov_penalty()
+            } else if wd.province_weather.is_empty() {
+                crate::world_depth::WeatherKind::Clear.fov_penalty()
+            } else {
+                let (wx, wy) = ws.player_overworld_pos();
+                let pkey = format!("{:?}", ws.grid.province_at(wx, wy));
+                wd.province_weather
+                    .get(&pkey)
+                    .copied()
+                    .unwrap_or(crate::world_depth::WeatherKind::Clear)
+                    .fov_penalty()
+            }
+        } else {
+            0
+        }
+    } else {
+        0
+    };
     let surface = content
         .biomes
         .get(&active_biome.0)
@@ -168,13 +204,13 @@ pub fn update_vision(
     let has_cursor = cursors.iter().next().is_some();
     for cpos in &cursors {
         *has_player = true;
-        visible.union_with(&compute_fov_with(&map, *cpos, 12, |p| closed_doors.contains(&p)));
+        visible.union_with(&compute_fov_with(&map, *cpos, 12, |p| closed_doors.contains(p)));
     }
     for (pos, vision, mut viewshed, is_player, is_colonist, dead, cultivation, paths, sched) in &mut seers {
         if dead && !is_player {
             continue;
         }
-        let effective_radius = if night {
+        let base_r = if night {
             if !is_player && sched.is_some_and(|s| s.night_watch) {
                 vision.radius.max(6)
             } else if !is_player && sched.is_some_and(|s| !s.night_watch && pos.chebyshev(s.bed_pos) <= 1) {
@@ -185,9 +221,16 @@ pub fn update_vision(
         } else {
             vision.radius
         };
+        let sense_mit = cultivation.and_then(|c| content.realms.get(&c.realm)).map_or(0, |r| r.sense_radius)
+            + paths.map_or(0, |p| p.soul_stage as i32 * 2);
+        let effective_radius = if weather_fov_pen > 0 && surface && sense_mit < 4 {
+            (base_r - weather_fov_pen).max(2)
+        } else {
+            base_r
+        };
         let key = (*pos, effective_radius);
         if map_changed || doors_changed || viewshed.computed_for != Some(key) {
-            viewshed.visible = compute_fov_with(&map, *pos, effective_radius, |p| closed_doors.contains(&p));
+            viewshed.visible = compute_fov_with(&map, *pos, effective_radius, |p| closed_doors.contains(p));
             viewshed.computed_for = Some(key);
         }
         if is_player || (has_cursor && is_colonist) {
@@ -225,6 +268,7 @@ pub fn decide_auto_travel(
     content: Res<ContentRegistry>,
     world_state: Option<Res<crate::world_sim::WorldState>>,
     mut log: ResMut<MessageLog>,
+    mut occupied: Local<TileSet>,
     mut travellers: Query<
         (&GridPos, &Faction, Option<&Viewshed>, &mut Intent, &mut AutoTravel, Has<DirectPlayerControl>),
         Without<Dead>,
@@ -259,16 +303,21 @@ pub fn decide_auto_travel(
         return;
     }
 
-    let occupied: BTreeSet<GridPos> = others
-        .iter()
-        .filter(|(e, .., pf)| *e != actor && !pf.is_some_and(|f| crate::furniture::is_unlocked_closed_door(&content, f)))
-        .map(|(_, p, ..)| *p)
-        .collect();
+    if occupied.dims() != (map.width(), map.height()) {
+        *occupied = TileSet::for_map(&map);
+    } else {
+        occupied.clear();
+    }
+    for (e, p, .., pf) in &others {
+        if e != actor && !pf.is_some_and(|f| crate::furniture::is_unlocked_closed_door(&content, f)) {
+            occupied.insert(*p);
+        }
+    }
     let path = match world_state.as_deref() {
         Some(ws) if ws.in_overworld_map && !ws.grid.is_empty() => {
-            ws.grid.find_road_preferred_path(pos, goal, &map, |p| occupied.contains(&p))
+            ws.grid.find_road_preferred_path(pos, goal, &map, |p| occupied.contains(p))
         }
-        _ => map.find_dry_preferred_path(pos, goal, |p| occupied.contains(&p)),
+        _ => map.find_dry_preferred_path(pos, goal, |p| occupied.contains(p)),
     };
     match path {
         Some(path) if !path.is_empty() => {
@@ -283,262 +332,13 @@ pub fn decide_auto_travel(
     }
 }
 
-/// Hostile AI: attack adjacent enemies, chase visible ones, cower/flee from unleashed *Weiya*,
-/// otherwise wander.
-#[allow(clippy::too_many_arguments)]
+/// Hostile AI: delegates to `tactical_ai::decide_hostile_turn` (8 data-driven archetypes,
+/// 1-turn windup intents, Weiya fear, giant-boss telegraphs, and elite quirks).
 pub fn decide_ai_action(
-    current: Res<CurrentActor>,
-    map: Res<TileMap>,
-    content: Res<ContentRegistry>,
-    time: Res<GameTime>,
-    social: Res<crate::social::SocialGraph>,
-    ascension: Option<Res<crate::ascension_paths::AscensionPathsState>>,
-    tutorial: Option<Res<crate::tutorial::TutorialState>>,
-    mut telegraphs: Option<ResMut<crate::tactical_realms::PendingTelegraphs>>,
-    mut rng: ResMut<SimRng>,
+    world: &mut World,
     mut weiya_cd: Local<std::collections::BTreeMap<(u64, u64), u64>>,
-    mut log: ResMut<MessageLog>,
-    mut popups: ResMut<crate::scene_popups::ScenePopupQueue>,
-    mut ai: Query<
-        (
-            &StableId,
-            &DisplayName,
-            &GridPos,
-            &Faction,
-            &Viewshed,
-            Option<&Cultivation>,
-            Option<&CorpsePuppet>,
-            Option<&HonorDuelist>,
-            Option<&crate::dungeon::RealmGuardian>,
-            Option<&CreatureKind>,
-            Option<&MultiTileFootprint>,
-            &mut Intent,
-        ),
-        (With<HostileAi>, Without<Dead>),
-    >,
-    others: Query<
-        (
-            Entity,
-            &StableId,
-            &DisplayName,
-            &GridPos,
-            &Faction,
-            Option<&Cultivation>,
-            Option<&AuraStance>,
-            Option<&crate::persona_stats::PersonaStats>,
-            Has<DirectPlayerControl>,
-            Option<&MultiTileFootprint>,
-        ),
-        (With<BlocksMovement>, Without<Dead>),
-    >,
 ) {
-    let Some(actor) = current.0 else { return };
-    let Ok((a_sid, a_name, pos, faction, viewshed, a_cult, a_puppet, a_duelist, a_boss, a_kind, a_fp, mut intent)) =
-        ai.get_mut(actor)
-    else {
-        return;
-    };
-    if intent.0.is_some() {
-        return;
-    }
-    let pos = *pos;
-    let a_fp = a_fp.copied().unwrap_or(MultiTileFootprint { width: 1, height: 1 });
-    let my_tier = a_cult
-        .and_then(|c| content.realms.get(&c.realm))
-        .map_or(0, |r| r.order);
-    let immune_fear = a_puppet.is_some()
-        || a_duelist.is_some()
-        || a_boss.is_some()
-        || a_kind.is_some_and(|k| k.0 == "bronze_puppet");
-
-    let target = others
-        .iter()
-        .filter(|(e, o_sid, _, p, f, ..)| {
-            *e != actor
-                && viewshed.visible.contains(**p)
-                && (f.0 != faction.0
-                    || social.get(*a_sid, **o_sid).is_some_and(|r| {
-                        r.bonds.contains(&crate::social::Bond::Enemy)
-                            || r.bonds.contains(&crate::social::Bond::Nemesis)
-                    }))
-        })
-        .min_by_key(|(_, id, _, p, ..)| (a_fp.chebyshev_to(pos, **p), **id))
-        .map(|(e, o_sid, o_name, p, _, o_cult, o_stance, o_pstats, o_player, _o_fp)| {
-            let mut o_tier = o_cult
-                .and_then(|c| content.realms.get(&c.realm))
-                .map_or(0, |r| r.order);
-            if o_player
-                && let Some(ap) = ascension.as_deref()
-            {
-                let body_equiv: u32 = match ap.tixiu.realm.tier() {
-                    0 => 0,
-                    1 => 1,
-                    2 => 2,
-                    3 => 3,
-                    4 => 4,
-                    5 => 5,
-                    6 => 7,
-                    7 => 9,
-                    8 => 10,
-                    _ => 11,
-                };
-                let soul_equiv: u32 = match ap.soul.soul_tier {
-                    0 => 0,
-                    1 => 2,
-                    2 => 4,
-                    3 => 6,
-                    4 => 8,
-                    5 => 10,
-                    _ => 11,
-                };
-                o_tier = o_tier.max(body_equiv).max(soul_equiv);
-            }
-            let stance = o_stance.copied().unwrap_or(AuraStance::Restrained);
-            let pres = o_pstats.map_or(50, |s| s.presence);
-            let max_rad = if pres >= 85 { 7 } else { 6 };
-            let frightened = !immune_fear
-                && stance == AuraStance::Unleashed
-                && o_tier >= my_tier + 2
-                && pos.chebyshev(*p) <= max_rad;
-            (e, o_sid.0, o_name.0.clone(), *p, frightened, o_player)
-        });
-    let occupied: BTreeSet<GridPos> = {
-        let mut s = BTreeSet::new();
-        for (e, _, _, p, _, _, _, _, _, fp) in others.iter() {
-            if e == actor {
-                continue;
-            }
-            if let Some(fp) = fp {
-                fp.for_each_tile(*p, |t| {
-                    s.insert(t);
-                });
-            } else {
-                s.insert(*p);
-            }
-        }
-        s
-    };
-    let free = |p: GridPos| {
-        let mut ok = true;
-        a_fp.for_each_tile(p, |t| {
-            if !map.is_walkable(t) || occupied.contains(&t) {
-                ok = false;
-            }
-        });
-        ok
-    };
-
-    let in_tutorial = tutorial.as_deref().is_some_and(|t| t.active);
-    if in_tutorial && a_kind.is_some_and(|k| k.0 == "bronze_puppet") {
-        intent.0 = Some(Action::Wait);
-        return;
-    }
-
-    let action = match target {
-        Some((_, o_sid, o_name, tpos, true, o_player)) => {
-            let cd = weiya_cd.get(&(a_sid.0, o_sid)).copied().unwrap_or(0);
-            if time.ticks >= cd {
-                weiya_cd.insert((a_sid.0, o_sid), time.ticks + 30);
-                let whose = if o_player {
-                    "your".to_string()
-                } else {
-                    format!("{o_name}'s")
-                };
-                log.push(
-                    time.ticks,
-                    format!(
-                        "{} trembles before {whose} unleashed Realm Pressure and backs away!",
-                        capitalize(&a_name.0)
-                    ),
-                );
-                popups.push_floating(pos, "Cowers! (Weiya)", "weiya");
-            }
-            if in_tutorial {
-                Action::Wait
-            } else {
-                best_step_away(pos, tpos, free).map_or(Action::Wait, Action::Move)
-            }
-        }
-        Some((target, _, _, tpos, false, _)) if a_fp.chebyshev_to(pos, tpos) <= 1 => Action::Attack(target),
-        Some((_, _, _, tpos, false, _)) => {
-            if in_tutorial {
-                Action::Wait
-            } else if (a_fp.width >= 2 || a_fp.height >= 2 || a_boss.is_some())
-                && a_fp.chebyshev_to(pos, tpos) <= 5
-                && time.ticks.is_multiple_of(4)
-                && let Some(pt) = telegraphs.as_mut()
-                && !pt.entries.iter().any(|t| t.source_sid == a_sid.0)
-            {
-                let shape = if time.ticks.is_multiple_of(8) {
-                    crate::tactical_realms::TelegraphShape::Cross5
-                } else {
-                    crate::tactical_realms::TelegraphShape::Ring3x3
-                };
-                let cells: Vec<GridPos> = shape
-                    .cells_around(tpos)
-                    .into_iter()
-                    .filter(|p| map.in_bounds(*p))
-                    .collect();
-                pt.next_id = pt.next_id.wrapping_add(1);
-                let tid = pt.next_id;
-                let dmg = 14 + my_tier as i32 * 4;
-                pt.entries.push(crate::tactical_realms::GroundTelegraph {
-                    id: tid,
-                    source_sid: a_sid.0,
-                    label: format!("{} Crush", capitalize(&a_name.0)),
-                    center: tpos,
-                    cells,
-                    turns_left: 2,
-                    damage: dmg,
-                    element: None,
-                    is_tribulation: false,
-                });
-                log.push(
-                    time.ticks,
-                    format!("Danger! {} winds up a crushing strike (2 turns to dodge)!", capitalize(&a_name.0)),
-                );
-                popups.push_floating(tpos, "Telegraph! (2t)", "danger");
-                Action::Wait
-            } else {
-                best_step_toward(pos, tpos, free).map_or(Action::Wait, Action::Move)
-            }
-        }
-        None => {
-            if in_tutorial || rng.chance(content.rules.ai_idle_wait_percent) {
-                Action::Wait
-            } else {
-                let dir = Direction::ALL[rng.below(8) as usize];
-                if free(pos.step(dir)) { Action::Move(dir) } else { Action::Wait }
-            }
-        }
-    };
-    intent.0 = Some(action);
-}
-
-/// Greedy single step that strictly increases distance from `threat`.
-fn best_step_away(from: GridPos, threat: GridPos, free: impl Fn(GridPos) -> bool) -> Option<Direction> {
-    let current = (from.chebyshev(threat), from.distance_sq(threat));
-    Direction::ALL
-        .into_iter()
-        .map(|d| (d, from.step(d)))
-        .filter(|(_, p)| free(*p))
-        .map(|(d, p)| (d, (p.chebyshev(threat), p.distance_sq(threat))))
-        .filter(|(_, score)| *score > current)
-        .max_by_key(|(_, score)| *score)
-        .map(|(d, _)| d)
-}
-
-/// Greedy single step that strictly reduces distance to `target`.
-fn best_step_toward(from: GridPos, target: GridPos, free: impl Fn(GridPos) -> bool) -> Option<Direction> {
-    let current = (from.chebyshev(target), from.distance_sq(target));
-    Direction::ALL
-        .into_iter()
-        .map(|d| (d, from.step(d)))
-        .filter(|(_, p)| free(*p))
-        .map(|(d, p)| (d, (p.chebyshev(target), p.distance_sq(target))))
-        .filter(|(_, score)| *score < current)
-        .min_by_key(|(_, score)| *score)
-        .map(|(d, _)| d)
+    crate::tactical_ai::decide_hostile_turn(world, &mut weiya_cd);
 }
 
 /// Neutral AI: daily routine (potter near home by day, gather toward square at dusk,
@@ -550,16 +350,18 @@ pub fn decide_neutral_action(
     content: Res<ContentRegistry>,
     obsession: Res<crate::oaths::ObsessionLedger>,
     tutorial: Option<Res<crate::tutorial::TutorialState>>,
+    ascension: Option<Res<crate::ascension_paths::AscensionPathsState>>,
     mut rng: ResMut<SimRng>,
-    mut ai: Query<(&GridPos, &StableId, Option<&Home>, Option<&NpcSchedule>, &mut Intent), (With<NeutralAi>, Without<Dead>)>,
+    mut occupied: Local<TileSet>,
+    mut ai: Query<(&GridPos, &StableId, Option<&Home>, Option<&NpcSchedule>, Option<&SignatureCompanionMark>, &mut Intent), (With<NeutralAi>, Without<Dead>)>,
     blockers: Query<(Entity, &StableId, &GridPos, Option<&PlacedFurniture>), (With<BlocksMovement>, Without<Dead>)>,
 ) {
     let Some(actor) = current.0 else { return };
-    let Ok((pos, sid, home, sched_opt, mut intent)) = ai.get_mut(actor) else { return };
+    let Ok((pos, sid, home, sched_opt, sig_mark, mut intent)) = ai.get_mut(actor) else { return };
     if intent.0.is_some() {
         return;
     }
-    if tutorial.as_deref().is_some_and(|t| t.active) {
+    if tutorial.as_deref().is_some_and(|t| t.active) || sig_mark.is_some() {
         intent.0 = Some(Action::Wait);
         return;
     }
@@ -567,15 +369,20 @@ pub fn decide_neutral_action(
     let home = home.map_or(pos, |h| h.0);
     let sched = sched_opt.copied();
     let square = map.find(Tile::StairsDown).unwrap_or(home);
-    let occupied: BTreeSet<GridPos> = blockers
-        .iter()
-        .filter(|(e, .., pf)| *e != actor && !pf.is_some_and(|f| crate::furniture::is_unlocked_closed_door(&content, f)))
-        .map(|(_, _, p, _)| *p)
-        .collect();
-    let free = |p: GridPos| map.is_walkable(p) && !map.get(p).is_water() && !occupied.contains(&p);
+    if occupied.dims() != (map.width(), map.height()) {
+        *occupied = TileSet::for_map(&map);
+    } else {
+        occupied.clear();
+    }
+    for (e, .., p, pf) in &blockers {
+        if e != actor && !pf.is_some_and(|f| crate::furniture::is_unlocked_closed_door(&content, f)) {
+            occupied.insert(*p);
+        }
+    }
+    let free = |p: GridPos| map.is_walkable(p) && !map.get(p).is_water() && !occupied.contains(p);
 
     let path_step = |goal: GridPos| -> Option<Action> {
-        map.find_dry_preferred_path(pos, goal, |p| p != goal && occupied.contains(&p))
+        map.find_dry_preferred_path(pos, goal, |p| p != goal && occupied.contains(p))
             .and_then(|path| path.first().copied())
             .and_then(|next| Direction::toward(pos, next).map(Action::Move))
     };
@@ -605,6 +412,36 @@ pub fn decide_neutral_action(
         };
         intent.0 = Some(action);
         return;
+    }
+
+    let xinmo_impulse = ascension
+        .as_deref()
+        .filter(|a| a.xinmo.riding_host && a.xinmo.host_sid == Some(sid.0))
+        .map(|a| a.xinmo.whisper_impulse);
+    if let Some(imp) = xinmo_impulse {
+        use crate::ascension_paths::XinmoHostImpulse;
+        if imp == XinmoHostImpulse::Observe {
+            intent.0 = Some(Action::Wait);
+            return;
+        }
+        let target_opt = match imp {
+            XinmoHostImpulse::SeekSolitude => Some(sched.map_or(home, |s| s.bed_pos)),
+            XinmoHostImpulse::HoardGreed => Some(sched.map_or(square, |s| s.work_pos)),
+            XinmoHostImpulse::ProvokeRival => blockers
+                .iter()
+                .filter(|(e, osid, _, pf)| *e != actor && osid.0 != sid.0 && pf.is_none())
+                .min_by_key(|(_, _, p, _)| p.chebyshev(pos))
+                .map(|(_, _, p, _)| *p),
+            XinmoHostImpulse::Observe => None,
+        };
+        if let Some(tg) = target_opt {
+            if pos.chebyshev(tg) > 1 {
+                intent.0 = Some(path_step(tg).unwrap_or(Action::Wait));
+            } else {
+                intent.0 = Some(Action::Wait);
+            }
+            return;
+        }
     }
 
     let action = if let Some(s) = sched {
@@ -719,6 +556,7 @@ pub struct ResolveEnv<'w> {
     current: Res<'w, CurrentActor>,
     map: ResMut<'w, TileMap>,
     content: Res<'w, ContentRegistry>,
+    biome: Res<'w, crate::sim::ActiveBiome>,
     time: Res<'w, GameTime>,
     dungeon: Res<'w, crate::dungeon::Dungeon>,
     world_state: Res<'w, crate::world_sim::WorldState>,
@@ -750,6 +588,7 @@ pub fn resolve_intent(
             Option<&QiMishap>,
             Option<&MultiTileFootprint>,
             Option<&mut CombatStatus>,
+            (Option<&Qi>, Option<&Techniques>, Option<&crate::skills::LearnedSkills>, Option<&Cultivation>),
         ),
         Without<Dead>,
     >,
@@ -758,13 +597,12 @@ pub fn resolve_intent(
         (With<BlocksMovement>, Without<Dead>, Without<PlacedFurniture>, Without<HarvestableNode>),
     >,
     mut furn_props: Query<(Entity, &GridPos, &DisplayName, &mut PlacedFurniture, &mut Appearance), (Without<Dead>, Without<HarvestableNode>)>,
-    harvest_nodes: Query<(&GridPos, &DisplayName), With<HarvestableNode>>,
     mut cages: Query<(Entity, &GridPos, &mut PlacedFormation)>,
     prison_doors: Query<&GridPos, With<PrisonDoor>>,
 ) {
-    let ResolveEnv { current, mut map, content, time, dungeon, world_state, crime, mut med, asc } = env;
+    let ResolveEnv { current, mut map, content, biome, time, dungeon, world_state, crime, mut med, asc } = env;
     let Some(actor) = current.0 else { return };
-    let Ok((pos, sid, faction, mut intent, mut travel, is_player, actor_hostile, is_cursor, mishap, actor_fp, mut combat_status)) = actors.get_mut(actor) else {
+    let Ok((pos, sid, faction, mut intent, mut travel, is_player, actor_hostile, is_cursor, mishap, actor_fp, mut combat_status, vault_extra)) = actors.get_mut(actor) else {
         return;
     };
     let pos = *pos;
@@ -894,6 +732,21 @@ pub fn resolve_intent(
                             commands.entity(fe).remove::<BlocksMovement>();
                             log.push(time.ticks, format!("Your forged Arms smash the bolted {} open!", fname.0));
                             outcome.spent = true;
+                        } else if is_player
+                            && content
+                                .biomes
+                                .get(&biome.0)
+                                .is_some_and(|b| b.kind == crate::content::BiomeKind::Realm)
+                            && pf.basement_id.is_none()
+                            && !crate::furniture::is_protected_furniture_id(&pf.def_id)
+                            && !content
+                                .furniture
+                                .get(&pf.def_id)
+                                .is_some_and(|d| d.category == crate::content::FurnitureCategory::Trapdoor)
+                        {
+                            queue.push(SimEvent::SmashProp { actor, target: fe, damage: 24 });
+                            travel.0 = None;
+                            outcome.spent = true;
                         } else if is_player {
                             log.push(time.ticks, format!("The {} is bolted shut.", fname.0));
                             travel.0 = None;
@@ -909,19 +762,26 @@ pub fn resolve_intent(
                     }
                     return;
                 } else if blocks_furn {
-                    if is_player {
-                        log.push(time.ticks, format!("The {} is in the way.", fname.0));
+                    let in_realm = content
+                        .biomes
+                        .get(&biome.0)
+                        .is_some_and(|b| b.kind == crate::content::BiomeKind::Realm);
+                    let smashable = pf.basement_id.is_none()
+                        && !crate::furniture::is_protected_furniture_id(&pf.def_id)
+                        && !content
+                            .furniture
+                            .get(&pf.def_id)
+                            .is_some_and(|d| d.category == crate::content::FurnitureCategory::Trapdoor);
+                    if is_player && in_realm && smashable {
+                        queue.push(SimEvent::SmashProp { actor, target: fe, damage: 24 });
+                        travel.0 = None;
+                        outcome.spent = true;
+                    } else if is_player {
+                        log.push(time.ticks, format!("The {} is in the way (right-click to smash).", fname.0));
                         travel.0 = None;
                     }
                     return;
                 }
-            }
-            if let Some((_, nname)) = harvest_nodes.iter().find(|(p, _)| **p == to) {
-                if is_player {
-                    log.push(time.ticks, format!("The {} blocks your path (right-click to harvest).", nname.0));
-                    travel.0 = None;
-                }
-                return;
             }
             let occupant = occupants.iter().find(|(e, p, _, _, _, fp)| {
                 if *e == actor {
@@ -1012,6 +872,58 @@ pub fn resolve_intent(
                             pending_overland.0 = Some((dx, dy, pos));
                             travel.0 = None;
                             return;
+                        }
+                    }
+                    if is_player
+                        && !is_cursor
+                        && actor_fp.width == 1
+                        && actor_fp.height == 1
+                        && map.in_bounds(to)
+                    {
+                        let (qi_opt, techs_opt, skills_opt, cult_opt) = vault_extra;
+                        let foundation = content.realms.get("foundation_establishment").map_or(3, |r| r.order);
+                        let is_foundation = cult_opt
+                            .and_then(|c| content.realms.get(&c.realm))
+                            .is_some_and(|r| r.order >= foundation);
+                        let has_cloud_step = techs_opt.is_some_and(|t| t.0.iter().any(|id| id == "cloud_step"));
+                        let qg_lv = skills_opt.map_or(0, |s| s.level(crate::skills::SkillId::QinggongLightness));
+                        let can_water_stride = has_cloud_step || qg_lv >= 3 || is_foundation;
+                        if can_water_stride && map.get(to) == Tile::LotusPond {
+                            queue.push(SimEvent::Moved { entity: actor, from: pos, to });
+                            outcome.spent = true;
+                            return;
+                        }
+                        let can_vault = has_cloud_step || qg_lv >= 2 || is_foundation;
+                        let allow_wall = qg_lv >= 5 || is_foundation;
+                        if can_vault && crate::martial_arts::is_vaultable_tile(&map, to, allow_wall) {
+                            let dx = (to.x - pos.x).signum();
+                            let dy = (to.y - pos.y).signum();
+                            let land = GridPos::new(to.x + dx, to.y + dy);
+                            let land_occ = occupants.iter().any(|(e, p, _, _, _, fp)| {
+                                e != actor
+                                    && fp
+                                        .copied()
+                                        .unwrap_or(MultiTileFootprint { width: 1, height: 1 })
+                                        .covers(*p, land)
+                            });
+                            let land_furn = furn_props.iter().any(|(_, p, _, pf, _)| {
+                                *p == land
+                                    && content.furniture.get(&pf.def_id).is_some_and(|d| {
+                                        if d.category == crate::content::FurnitureCategory::Door {
+                                            pf.closed
+                                        } else {
+                                            d.blocks_movement
+                                        }
+                                    })
+                            });
+                            let unbound_free = asc.as_ref().is_some_and(|a| a.tixiu.unbound_flesh_tier >= 1);
+                            let has_qi = unbound_free || qi_opt.is_some_and(|q| q.current >= 2);
+                            if map.in_bounds(land) && map.is_walkable(land) && !land_occ && !land_furn && has_qi {
+                                queue.push(SimEvent::CloudVault { actor, from: pos, obstacle: to });
+                                travel.0 = None;
+                                outcome.spent = true;
+                                return;
+                            }
                         }
                     }
                     if is_player {
@@ -1146,10 +1058,13 @@ pub fn resolve_intent(
 pub fn process_events(world: &mut World) {
     while let Some(event) = world.resource_mut::<EventQueue>().pop() {
         match event {
-            SimEvent::Moved { entity, to, .. } => {
+            SimEvent::Moved { entity, from, to } => {
                 if let Some(mut pos) = world.get_mut::<GridPos>(entity) {
                     *pos = to;
                 }
+                crate::martial_arts::on_water_stride_step(world, entity, to);
+                crate::surfaces::resolve_ice_sheet_slide(world, entity, from, to);
+                crate::heaven_court_depth::on_true_body_step(world, entity, to);
                 items::absorb_ground_currency(world, entity, to);
                 crate::mishaps::trigger_leaky_sword_qi(world, entity, None);
                 crate::weiya::check_player_overlord_pressure(world, entity);
@@ -1169,6 +1084,15 @@ pub fn process_events(world: &mut World) {
                     crate::continuity::tick_diyu_trial_world(world);
                 }
             }
+            SimEvent::CloudVault { actor, from, obstacle } => {
+                if let Some(land) = crate::martial_arts::try_cloud_vault(world, actor, from, obstacle) {
+                    crate::martial_arts::on_water_stride_step(world, actor, land);
+                    crate::surfaces::resolve_ice_sheet_slide(world, actor, from, land);
+                    crate::heaven_court_depth::on_true_body_step(world, actor, land);
+                    items::absorb_ground_currency(world, actor, land);
+                    crate::weiya::check_player_overlord_pressure(world, actor);
+                }
+            }
             SimEvent::ItemPickedUp { actor, item } => items::handle_picked_up(world, actor, item),
             SimEvent::ItemDropped { actor, item } => items::handle_dropped(world, actor, item),
             SimEvent::ItemEquipped { actor, item, part } => items::handle_equipped(world, actor, item, part),
@@ -1180,6 +1104,11 @@ pub fn process_events(world: &mut World) {
             SimEvent::TechniqueUsed { actor, slot, target } => cultivation::handle_technique(world, actor, slot, target),
             SimEvent::AttackAttempt { attacker, target } => handle_attack(world, attacker, target, None),
             SimEvent::AimedAttackAttempt { attacker, target, aim } => handle_attack(world, attacker, target, Some(aim)),
+            SimEvent::SmashProp { actor, target, damage } => {
+                if let Ok((true, _)) = crate::furniture::damage_destructible_furniture(world, actor, target, damage) {
+                    invalidate_all_viewsheds(world);
+                }
+            }
             SimEvent::Damage { target, source, amount } => handle_damage(world, target, source, amount),
             SimEvent::Died { entity, killer } => handle_death(world, entity, killer),
             SimEvent::Message(text) => push_log(world, text),
@@ -1240,6 +1169,9 @@ pub(crate) fn push_log_seen(world: &mut World, who: &[Entity], text: impl Into<S
 
 fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Option<AimTarget>) {
     if !is_alive(world, attacker) || !is_alive(world, target) {
+        return;
+    }
+    if crate::martial_medicine::trigger_latent_flaw(world, attacker) {
         return;
     }
     let Some(combat) = world.get::<Combat>(attacker).copied() else { return };
@@ -1398,11 +1330,45 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
                     (Some(ap), Some(lp)) if ap.chebyshev(*lp) <= 6
                 )
         });
+    let att_stealth_bonus = world.get::<TacticalState>(attacker).is_some_and(|t| t.stealth_ready);
+    if att_stealth_bonus
+        && let Some(mut ts) = world.get_mut::<TacticalState>(attacker)
+    {
+        ts.stealth_ready = false;
+        ts.cooldown = ts.cooldown.max(2);
+    }
+    let att_is_flanker = world
+        .get::<CreatureKind>(attacker)
+        .and_then(|k| world.resource::<ContentRegistry>().creatures.get(&k.0))
+        .is_some_and(|d| d.tactic == crate::content::TacticalArchetype::PackFlanker);
+    let flank_bonus = if att_is_flanker
+        && let (Some(ap), Some(tp), Some(afac)) = (
+            world.get::<GridPos>(attacker).copied(),
+            world.get::<GridPos>(target).copied(),
+            world.get::<Faction>(attacker).map(|f| f.0.clone()),
+        )
+    {
+        world.iter_entities().any(|er| {
+            er.id() != attacker
+                && er.id() != target
+                && er.get::<Dead>().is_none()
+                && er.get::<Faction>().is_some_and(|f| f.0 == afac)
+                && er.get::<GridPos>().is_some_and(|op| {
+                    op.chebyshev(tp) <= 1
+                        && (ap.x - tp.x) * (op.x - tp.x) + (ap.y - tp.y) * (op.y - tp.y) <= 0
+                })
+        })
+    } else {
+        false
+    };
     let fervor_dmg_pct = (if ride_or_die { 20 } else { 0 })
         + if attacker_low && frenzy_lv > 0 { 15 + frenzy_lv * 5 } else { 0 }
+        + if att_stealth_bonus { 45 } else { 0 }
+        + if flank_bonus { 25 } else { 0 }
         + bleed_lv * 6;
     let fervor_acc = (if ride_or_die { 10 } else { 0 })
         + weapon_skill_lv * 2
+        + if flank_bonus { 15 } else { 0 }
         + if attacker_low && frenzy_lv > 0 { 8 + frenzy_lv * 2 } else { 0 };
     let target_max_hp = world.get::<Health>(target).map_or(20, |h| h.max);
     let aim_penalty = aim.map_or(0, AimTarget::acc_penalty);
@@ -1413,45 +1379,205 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
     } else {
         cultivation::innate_attack_bonus(world, attacker) as i64
     };
-    let innate_atk = innate_atk_base
-        + (cultivation::innate_attack_bonus(world, attacker) as i64 * att_gear.atk_resonance_pct as i64) / 100;
-    for (w_entity, w_name, damage, acc_mod, dmg_pct) in strikes {
+    let innate_atk = if weapons.is_empty() {
+        0
+    } else {
+        innate_atk_base + (innate_atk_base * att_gear.atk_resonance_pct as i64) / 100
+    };
+    for (strike_idx, (w_entity, w_name, damage, acc_mod, dmg_pct)) in strikes.into_iter().enumerate() {
+        let strike_innate_atk = if strike_idx == 0 {
+            innate_atk
+        } else {
+            // Extra off-hand/multi-arm limbs still feel awesome without multiplying innate ATK 4x.
+            innate_atk * 40 / 100
+        };
         if !is_alive(world, target) {
             break;
         }
         let pierce = w_entity
             .and_then(|we| crate::weiya::weapon_or_item_pierces_weiya(world, we))
             .or_else(|| att_gear.weiya_pierce.then_some(crate::weiya::WeiyaPierceSource::HeavenlyImmortalRelic));
-        let effective_acc = (combat.accuracy as i32 + acc_mod + aim_penalty + fervor_acc - evasion_lv as i32 * 2).clamp(5, 100) as u32;
+        let att_yin_acc = if crate::continuity::is_yin_chilled(world, attacker) { -10 } else { 0 };
+        let att_intox = world
+            .get::<crate::persona_stats::PersonaStats>(attacker)
+            .map_or(0, |p| p.intoxication);
+        let tgt_intox = world
+            .get::<crate::persona_stats::PersonaStats>(target)
+            .map_or(0, |p| p.intoxication);
+        let intox_acc_mod = (if att_intox >= 35 { -5 } else { 0 }) + (if tgt_intox >= 35 { -6 } else { 0 });
+        let intox_dmg_pct = if att_intox >= 35 { 10 } else { 0 };
+        let sword_heart_pct = if weapon_skill == Some(crate::skills::SkillId::Swordplay)
+            && crate::dao_creation::active_custom_method(world, attacker)
+                .is_some_and(|m| m.dao_law == crate::dao_creation::ScriptureLaw::SwordHeart)
+        {
+            10
+        } else {
+            0
+        } + if weapon_skill == Some(crate::skills::SkillId::Swordplay) {
+            crate::main_saga::signature_companion_sword_dmg_pct(world, attacker)
+        } else {
+            0
+        };
+        let att_weaken_pct = crate::martial_medicine::acupoint_weaken_pct(world, attacker);
+        let spirit_pct = crate::chaos::sword_spirit_damage_pct(world, attacker, w_entity);
+        let target_yin_pct = if crate::continuity::is_yin_chilled(world, target) { 20 } else { 0 };
+        let (title_dmg_pct, _, _, _) = crate::titles_epithets::active_official_title_perk(world, attacker);
+        let victim_meridian_broken = world.get::<Body>(target).is_some_and(|b| {
+            b.parts.iter().any(|p| p.internal && matches!(p.condition, PartCondition::Damaged | PartCondition::Blocked))
+        });
+        let meridian_breaker_hit = victim_meridian_broken
+            && crate::cultivation::has_keystone(world, attacker, crate::cultivation::BuildKeystone::MeridianBreaker);
+        let att_tactic = world
+            .get::<CreatureKind>(attacker)
+            .and_then(|k| world.resource::<ContentRegistry>().creatures.get(&k.0))
+            .map(|d| d.tactic);
+        let victim_cc = world
+            .get::<CombatStatus>(target)
+            .is_some_and(|cs| cs.stunned_turns > 0 || cs.rooted_turns > 0);
+        let punish_pct = if victim_cc
+            && matches!(
+                att_tactic,
+                Some(crate::content::TacticalArchetype::Ambusher | crate::content::TacticalArchetype::PackFlanker)
+            )
+        {
+            30
+        } else {
+            0
+        };
+        let att_stance = crate::martial_arts::active_stance(world, attacker);
+        let def_stance = crate::martial_arts::active_stance(world, target);
+        let still_charges = if att_stance == crate::martial_arts::MartialStance::Still {
+            crate::martial_arts::still_draw_charges(world, attacker)
+        } else {
+            0
+        };
+        let swift_mom = if att_stance == crate::martial_arts::MartialStance::Swift {
+            crate::martial_arts::swift_momentum_turns(world, attacker)
+        } else {
+            0
+        };
+        let intent_kind = crate::martial_arts::intent_kind_from_skill(weapon_skill);
+        let intent_tier = crate::martial_arts::weapon_intent_tier(world, attacker, intent_kind);
+        let stance_acc_mod = match att_stance {
+            crate::martial_arts::MartialStance::Fierce => -8,
+            crate::martial_arts::MartialStance::Swift => 8,
+            crate::martial_arts::MartialStance::Still => still_charges as i32 * 10,
+            crate::martial_arts::MartialStance::Yielding => 0,
+        } + intent_tier as i32 * 3
+            - if def_stance == crate::martial_arts::MartialStance::Yielding { 10 } else { 0 };
+        let stance_dmg_pct = match att_stance {
+            crate::martial_arts::MartialStance::Fierce => 15,
+            crate::martial_arts::MartialStance::Yielding => -10,
+            crate::martial_arts::MartialStance::Swift => if swift_mom > 0 { 15 } else { 0 },
+            crate::martial_arts::MartialStance::Still => still_charges as i32 * 20,
+        } + intent_tier as i32 * 8;
+        let stance_crit_bonus = if att_stance == crate::martial_arts::MartialStance::Swift { 10 } else { 0 };
+        let teahouse_dmg = crate::teahouse::active_drink_melee_bonus(world, attacker) as i64;
+        let rev_burst_pct = crate::manuals::mode_combat_burst_pct(world, attacker);
+        let effective_acc = (combat.accuracy as i32 + acc_mod + aim_penalty + fervor_acc + att_yin_acc + intox_acc_mod + stance_acc_mod - evasion_lv as i32 * 2).clamp(5, 100) as u32;
         let (hit, is_crit, pre_armor, post_armor, heavy_trauma) = {
             let mut rng = world.resource_mut::<SimRng>();
             let hit = rng.chance(effective_acc);
-            let crit = hit && att_gear.crit_chance > 0 && rng.chance(att_gear.crit_chance as u32);
+            let crit_chance = (att_gear.crit_chance + stance_crit_bonus).clamp(0, 95) as u32;
+            let crit = hit && crit_chance > 0 && rng.chance(crit_chance);
             let roll = rng.range_inclusive(damage.min, damage.max) as i64
-                + innate_atk
+                + strike_innate_atk
                 + body_strike as i64
                 + (weapon_skill_lv / 2) as i64
                 + species_dmg as i64
                 + war_dmg as i64
                 + path_dmg as i64
-                + fabao_dmg as i64;
-            let eff_dmg_pct = (dmg_pct as i32 + demonic_pct + fervor_dmg_pct) as i64;
+                + fabao_dmg as i64
+                + teahouse_dmg;
+            let eff_dmg_pct = (dmg_pct as i32
+                + demonic_pct
+                + fervor_dmg_pct
+                + att_weaken_pct
+                + sword_heart_pct
+                + spirit_pct
+                + target_yin_pct
+                + intox_dmg_pct
+                + title_dmg_pct
+                + punish_pct
+                + stance_dmg_pct
+                + rev_burst_pct
+                + if meridian_breaker_hit { 30 } else { 0 })
+            .max(10) as i64;
             let base_scaled = if eff_dmg_pct == 100 { roll } else { (roll * eff_dmg_pct + 50) / 100 };
             let scaled = if crit { base_scaled * 150 / 100 } else { base_scaled };
             let amount = (scaled - armor as i64).clamp(0, i32::MAX as i64) as i32;
             let heavy = hit && (amount as i64) >= ((target_max_hp as i64) * 35 / 100).max(6) && rng.chance(25);
             (hit, crit, scaled.clamp(0, i32::MAX as i64) as i32, amount, heavy)
         };
+        if hit && still_charges > 0
+            && let Some(mut mc) = world.get_mut::<crate::martial_arts::MartialChoreography>(attacker)
+        {
+            mc.still_draw_charges = 0;
+        }
+        if hit && post_armor > 0 {
+            crate::manuals::on_reversed_hit(world, attacker);
+        }
         let amount = if hit && (post_armor > 0 || pre_armor > 0) {
             crate::weiya::resolve_combat_weiya(world, attacker, target, post_armor, pre_armor, pierce).0
         } else {
             post_armor
+        };
+        let amount = if hit && amount > 0 && def_stance == crate::martial_arts::MartialStance::Still {
+            let reduced = ((amount as i64) * 82 / 100).max(1) as i32;
+            if let Some(mut mc) = world.get_mut::<crate::martial_arts::MartialChoreography>(target) {
+                mc.still_draw_charges = (mc.still_draw_charges + 1).min(3);
+            } else {
+                world.entity_mut(target).insert(crate::martial_arts::MartialChoreography {
+                    stance: crate::martial_arts::MartialStance::Still,
+                    still_draw_charges: 1,
+                    ..Default::default()
+                });
+            }
+            reduced
+        } else {
+            amount
         };
         let target_bell_turns = crate::ascension_paths::active_vajra_bell_turns(world, target);
         let amount = if hit && amount > 0 && target_bell_turns > 0 {
             let t_unbound = crate::ascension_paths::unbound_flesh_tier_of(world, target);
             let red = if t_unbound >= 1 { 50 + (t_unbound as i32 * 5).min(20) } else { 35 };
             ((amount as i64) * (100 - red as i64) / 100).max(1) as i32
+        } else {
+            amount
+        };
+        let target_braced = world.get::<TacticalState>(target).is_some_and(|t| t.braced_turns > 0);
+        let guard_breaker = aim.is_some()
+            || att_gear.armor_rend_pct > 0
+            || pierce_lv > 0
+            || heavy_lv >= 3
+            || att_stance == crate::martial_arts::MartialStance::Fierce
+            || crate::ascension_paths::unbound_flesh_tier_of(world, attacker) > 0;
+        let mut braced_reflect: Option<i32> = None;
+        let mut broke_brace = false;
+        let amount = if hit && amount > 0 && target_braced {
+            if guard_breaker {
+                broke_brace = true;
+                if let Some(mut ts) = world.get_mut::<TacticalState>(target) {
+                    ts.braced_turns = 0;
+                    if ts.intent == Some(EnemyIntentKind::Brace) {
+                        ts.intent = None;
+                    }
+                }
+                crate::surfaces::apply_stun(world, target, 1);
+                if let Some(tp) = world.get::<GridPos>(target).copied() {
+                    world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(tp, "GUARD BREAK!", "smash");
+                    crate::martial_arts::emit_ink_slash_finisher(world, tp, "BREAK", 28);
+                }
+                push_log_seen(world, &[attacker, target], format!("{} shatters {}'s Iron Brace, leaving them stunned!", capitalize(&a_name), t_name));
+                amount
+            } else {
+                let refl = ((pre_armor.max(amount) * 35) / 100).max(2);
+                braced_reflect = Some(refl);
+                if let Some(tp) = world.get::<GridPos>(target).copied() {
+                    world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(tp, "BRACED!", "status");
+                }
+                (amount / 2).max(1)
+            }
         } else {
             amount
         };
@@ -1472,6 +1598,18 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
         if !hit {
             let verb = if a_is_player { "miss" } else { "misses" };
             push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}."));
+            if def_stance == crate::martial_arts::MartialStance::Yielding
+                && attacker != target
+                && world.resource_mut::<SimRng>().chance(30)
+            {
+                let riposte = (world.get::<Combat>(target).map_or(4, |c| (c.damage.min + c.damage.max) / 2)).max(3);
+                world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: attacker, source: Some(target), amount: riposte });
+                if let Some(ap) = world.get::<GridPos>(attacker).copied() {
+                    world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(ap, "YIELDING RIPOSTE!", "callout");
+                }
+                push_log_seen(world, &[attacker, target], format!("{} turns the miss aside in a Yielding Riposte for {riposte} damage!", capitalize(&t_name)));
+                crate::martial_arts::gain_weapon_intent(world, target, crate::martial_arts::WeaponIntentKind::Fist, 2, "turning aside a blow");
+            }
         } else if amount == 0 {
             let verb = if a_is_player { "hit" } else { "hits" };
             push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with}, but the blow glances off."));
@@ -1486,6 +1624,31 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
             let aim_note = aim.map_or_else(String::new, |a| format!(" (aimed at {})", a.label()));
             let crit_note = if is_crit { " Critical strike!" } else { "" };
             push_log_seen(world, &[attacker, target], format!("{attacker_text} {verb} {t_name}{with}{aim_note} for {amount} damage.{crit_note}"));
+            if let (Some(apos), Some(tpos)) = (world.get::<GridPos>(attacker).copied(), world.get::<GridPos>(target).copied()) {
+                let actor_sid = world.get::<StableId>(attacker).map_or(0, |s| s.0);
+                let mut q = world.resource_mut::<crate::scene_popups::ScenePopupQueue>();
+                q.push_vfx(crate::scene_popups::VfxEvent::Lunge {
+                    actor_sid, from_x: apos.x, from_y: apos.y, to_x: tpos.x, to_y: tpos.y, color_slot: if is_crit { 29 } else { 31 },
+                });
+                q.push_vfx(crate::scene_popups::VfxEvent::CellBurst {
+                    cx: tpos.x, cy: tpos.y, cells: vec![(tpos.x, tpos.y)], motif: if is_crit { "sword_crescent" } else { "blood_slash" }.to_string(), color_slot: if is_crit { 29 } else { 26 }, shockwave: is_crit,
+                });
+                if is_crit {
+                    q.push_vfx(crate::scene_popups::VfxEvent::CameraPulse { shake_px: 4, duration_ms: 140, flash_slot: 29 });
+                    q.push_floating(tpos, "CRIT!", "crit");
+                }
+            }
+            if let Some(tpos) = world.get::<GridPos>(target).copied() {
+                let target_hp_now = world.get::<Health>(target).map_or(0, |h| h.current);
+                if still_charges >= 3 {
+                    world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(tpos, "ONE-STROKE DRAW!", "crit");
+                    crate::martial_arts::emit_ink_slash_finisher(world, tpos, "SEVER", 29);
+                } else if is_crit && amount >= target_hp_now {
+                    crate::martial_arts::emit_ink_slash_finisher(world, tpos, "SEVER", 26);
+                }
+            }
+            let intent_xp = if broke_brace { 5 } else if is_crit { 4 } else { 2 };
+            crate::martial_arts::gain_weapon_intent(world, attacker, intent_kind, intent_xp, "sharpening martial intent in combat");
             if let Some(we) = w_entity
                 && let Some(inst) = world.get::<ItemInstance>(we).cloned()
             {
@@ -1508,7 +1671,112 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
                 }
             }
             world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount });
+            if punish_pct > 0 && let Some(tp) = world.get::<GridPos>(target).copied() {
+                world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(tp, "PUNISH!", "crit");
+            }
+            if meridian_breaker_hit {
+                if let Some(mut vq) = world.get_mut::<Qi>(target) {
+                    vq.current = vq.current.saturating_sub(3);
+                }
+                if let Some(tp) = world.get::<GridPos>(target).copied() {
+                    world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(tp, "MERIDIAN BREAK!", "qi");
+                }
+            }
+            if crate::cultivation::has_keystone(world, attacker, crate::cultivation::BuildKeystone::GuSwarmHost) {
+                let gu_rank = world
+                    .get_resource::<crate::natal_alchemy::NatalAlchemyState>()
+                    .map_or(0, |na| na.gu_rank as i32);
+                let venom = 4 + gu_rank * 2;
+                world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount: venom });
+                if let Some(tp) = world.get::<GridPos>(target).copied()
+                    && world.resource::<crate::surfaces::SurfaceMap>().get(tp).is_some_and(|c| c.kind == crate::surfaces::SurfaceKind::PoisonMist)
+                    && let Some(mut h) = world.get_mut::<Health>(attacker)
+                {
+                    h.current = (h.current + 2).min(h.max);
+                }
+            }
+            if attacker != target
+                && is_alive(world, target)
+                && crate::cultivation::has_keystone(world, target, crate::cultivation::BuildKeystone::SwordIntentCounter)
+                && world.resource_mut::<SimRng>().chance(35)
+            {
+                let riposte = (amount * 40 / 100).max(2);
+                world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: attacker, source: Some(target), amount: riposte });
+                if let Some(ap) = world.get::<GridPos>(attacker).copied() {
+                    world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(ap, "SWORD RIPOSTE!", "callout");
+                }
+                push_log_seen(world, &[attacker, target], format!("{}'s Sword-Intent flashes back in a {riposte}-damage riposte!", capitalize(&t_name)));
+            }
+            if a_is_player && is_alive(world, target) {
+                let now_t = world.resource::<GameTime>().ticks;
+                let psid = world.get::<StableId>(attacker).copied();
+                let tpos_opt = world.get::<GridPos>(target).copied();
+                if let (Some(psid), Some(tpos)) = (psid, tpos_opt) {
+                    let helper = world.iter_entities().find_map(|er| {
+                        let c = er.get::<Companion>()?;
+                        if c.leader != psid.0 || er.get::<Dead>().is_some() {
+                            return None;
+                        }
+                        let gp = er.get::<GridPos>().copied()?;
+                        if gp.chebyshev(tpos) > 1 {
+                            return None;
+                        }
+                        let cd = er.get::<crate::companions::CompanionOrder>().map_or(0, |o| o.assist_cooldown_tick);
+                        if now_t < cd {
+                            return None;
+                        }
+                        let csid = er.get::<StableId>().copied()?;
+                        let avg = er.get::<Combat>().map_or(6, |cb| ((cb.damage.min + cb.damage.max) / 2).max(4));
+                        let cname = er.get::<DisplayName>().map_or_else(|| "Companion".to_string(), |d| d.0.clone());
+                        Some((er.id(), csid, avg, cname))
+                    });
+                    if let Some((ce, csid, avg, cname)) = helper {
+                        let bonded = world.resource::<crate::social::SocialGraph>().get(psid, csid).is_some_and(|r| {
+                            r.bonds.contains(&crate::social::Bond::Spouse) || r.bonds.contains(&crate::social::Bond::SwornSibling)
+                        });
+                        if bonded || world.resource_mut::<SimRng>().chance(40) {
+                            let bonus = (avg / 2).max(3);
+                            world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(ce), amount: bonus });
+                            if let Some(mut ord) = world.get_mut::<crate::companions::CompanionOrder>(ce) {
+                                ord.assist_cooldown_tick = now_t + 50;
+                            } else {
+                                world.entity_mut(ce).insert(crate::companions::CompanionOrder { assist_cooldown_tick: now_t + 50, ..Default::default() });
+                            }
+                            world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(tpos, "BOND COMBO!", "callout");
+                            push_log_seen(world, &[attacker, target], format!("{cname} follows up with a synchronized Bond Combo for +{bonus} damage!"));
+                        }
+                    }
+                }
+            }
+            if att_stealth_bonus && let Some(tp) = world.get::<GridPos>(target).copied() {
+                world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(tp, "AMBUSH!", "crit");
+                push_log_seen(world, &[attacker, target], format!("{} strikes from cover for a devastating ambush (+45%)!", capitalize(&a_name)));
+            }
+            if flank_bonus && let Some(tp) = world.get::<GridPos>(target).copied() {
+                world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(tp, "FLANK!", "pierce");
+                push_log_seen(world, &[attacker, target], format!("{} catches {t_name} in a flanking pincer (+25%)!", capitalize(&a_name)));
+            }
+            if let Some(refl) = braced_reflect
+                && is_alive(world, attacker)
+            {
+                world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: attacker, source: Some(target), amount: refl });
+                push_log_seen(world, &[attacker, target], format!("{}'s Iron Brace rebounds {refl} damage back onto {attacker_text}!", capitalize(&t_name)));
+            }
+            if world.get::<TacticalState>(target).is_some_and(|t| t.quirk == Some(EliteQuirk::LightningRetaliating))
+                && is_alive(world, attacker)
+            {
+                let shock = (amount / 4).max(3);
+                world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: attacker, source: Some(target), amount: shock });
+                if world.resource_mut::<SimRng>().chance(30) {
+                    crate::surfaces::apply_stun(world, attacker, 1);
+                }
+                if let Some(ap) = world.get::<GridPos>(attacker).copied() {
+                    world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(ap, "THUNDER COUNTER!", "qi");
+                }
+                push_log_seen(world, &[attacker, target], format!("{}'s Lightning-Retaliating ward shocks {attacker_text} for {shock} damage!", capitalize(&t_name)));
+            }
             crate::gear::trigger_combat_gear_procs(world, attacker, target, amount, &att_gear, &def_gear);
+            crate::species::apply_blade_inscription_procs(world, attacker, target, amount);
             crate::crucible_soul_depth::on_arms_counter_shock(world, target, attacker, amount);
             if target_bell_turns > 0 && is_alive(world, attacker) {
                 let t_unbound = crate::ascension_paths::unbound_flesh_tier_of(world, target);
@@ -1550,11 +1818,15 @@ fn handle_attack(world: &mut World, attacker: Entity, target: Entity, aim: Optio
                 {
                     ap.tixiu.blood_vitality = (ap.tixiu.blood_vitality + 2).min(ap.tixiu.max_blood_vitality);
                 }
+                let target_is_1x1 = world
+                    .get::<MultiTileFootprint>(target)
+                    .is_none_or(|f| f.width == 1 && f.height == 1);
                 let do_kb = ((amount as i64) >= ((target_max_hp as i64) * 45 / 100).max(10) && body_strike >= 2)
                     || (heavy_lv >= 1 && world.resource_mut::<SimRng>().chance(heavy_lv as u32 * 4))
-                    || (att_unbound >= 1 && world.resource_mut::<SimRng>().chance(50));
+                    || (att_unbound >= 1 && world.resource_mut::<SimRng>().chance(50))
+                    || (att_stance == crate::martial_arts::MartialStance::Fierce && target_is_1x1);
                 if do_kb {
-                    knockback_entity(world, attacker, target, amount + body_strike + heavy_lv as i32, false);
+                    knockback_entity(world, attacker, target, amount + body_strike + heavy_lv as i32, att_stance == crate::martial_arts::MartialStance::Fierce);
                 }
             }
         }
@@ -1630,7 +1902,8 @@ fn resolve_aimed_effect(world: &mut World, attacker: Entity, target: Entity, aim
     }
 }
 
-/// Push `target` 1 tile away from `attacker`, smashing through destructible interior walls under heavy impact.
+/// Push `target` 1 tile away from `attacker`, smashing through destructible interior walls or doors,
+/// splashing/sweeping across water/rapids, and igniting flammable bamboo or alcohol spills.
 pub fn knockback_entity(world: &mut World, attacker: Entity, target: Entity, force: i32, forced_slam: bool) {
     if !is_alive(world, target) {
         return;
@@ -1640,9 +1913,9 @@ pub fn knockback_entity(world: &mut World, attacker: Entity, target: Entity, for
     };
     let Some(dir) = Direction::toward(apos, tpos) else { return };
     let dest = tpos.step(dir);
-    let occupied = {
+    let occupied_e: Option<Entity> = {
         let mut q = world.query_filtered::<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>();
-        q.iter(world).any(|(e, p)| e != target && *p == dest)
+        q.iter(world).find(|(e, p)| *e != target && **p == dest).map(|(e, _)| e)
     };
     let (w, h, tile) = {
         let map = world.resource::<TileMap>();
@@ -1652,18 +1925,184 @@ pub fn knockback_entity(world: &mut World, attacker: Entity, target: Entity, for
         (map.width(), map.height(), map.get(dest))
     };
     let (t_name, _) = label(world, target);
+
+    // 1. Smash through interactive dungeon set-pieces or closed doors.
+    if let Some(oe) = occupied_e
+        && world.get::<PlacedFurniture>(oe).is_some_and(|pf| crate::tactical_realms::is_dungeon_setpiece_def(&pf.def_id))
+    {
+        let _ = crate::tactical_realms::trigger_dungeon_setpiece(world, attacker, oe, None);
+        let slam_wall_ks = crate::cultivation::has_keystone(world, attacker, crate::cultivation::BuildKeystone::RootlessWallSlam);
+        let earth_res = matches!(crate::dongfu::dongfu_elemental_resonance(world, attacker), Some((crate::content::Element::Earth, _)));
+        let mut wall_dmg = 4;
+        if earth_res {
+            wall_dmg = (wall_dmg * 120 + 50) / 100;
+        }
+        if slam_wall_ks {
+            wall_dmg = (wall_dmg * 150 + 50) / 100;
+            crate::surfaces::apply_stun(world, target, 1);
+        }
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount: wall_dmg });
+        push_log_seen(world, &[attacker, target], format!("{} is hurled straight into the dungeon fixture (+4 impact damage)!", capitalize(&t_name)));
+        return;
+    }
+    if let Some(oe) = occupied_e
+        && world.get::<PlacedFurniture>(oe).is_some_and(|pf| {
+            pf.closed
+                && world
+                    .resource::<ContentRegistry>()
+                    .furniture
+                    .get(&pf.def_id)
+                    .is_some_and(|d| d.category == crate::content::FurnitureCategory::Door)
+        })
+    {
+        if let Some(mut pf) = world.get_mut::<PlacedFurniture>(oe) {
+            pf.closed = false;
+            pf.hp = (pf.hp - 15).max(0);
+        }
+        if let Some(mut app) = world.get_mut::<Appearance>(oe) {
+            app.sprite = Some("furn_door_open".to_string());
+        }
+        world.entity_mut(oe).remove::<BlocksMovement>();
+        if let Some(mut p) = world.get_mut::<GridPos>(target) {
+            *p = dest;
+        }
+        let slam_wall_ks = crate::cultivation::has_keystone(world, attacker, crate::cultivation::BuildKeystone::RootlessWallSlam);
+        let earth_res = matches!(crate::dongfu::dongfu_elemental_resonance(world, attacker), Some((crate::content::Element::Earth, _)));
+        let mut door_dmg = 3;
+        if earth_res {
+            door_dmg = (door_dmg * 120 + 50) / 100;
+        }
+        if slam_wall_ks {
+            door_dmg = (door_dmg * 150 + 50) / 100;
+        }
+        let door_stun = if slam_wall_ks { 2 } else { 1 };
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount: door_dmg });
+        match world.get_mut::<CombatStatus>(target) {
+            Some(mut cs) => cs.stunned_turns = cs.stunned_turns.max(door_stun),
+            None => {
+                world.entity_mut(target).insert(CombatStatus { stunned_turns: door_stun, rooted_turns: 0 });
+            }
+        }
+        invalidate_all_viewsheds(world);
+        let target_sid = world.get::<StableId>(target).map_or(0, |s| s.0);
+        {
+            let mut q = world.resource_mut::<crate::scene_popups::ScenePopupQueue>();
+            q.push_vfx(crate::scene_popups::VfxEvent::Slide {
+                entity_sid: target_sid, from_x: tpos.x, from_y: tpos.y, to_x: dest.x, to_y: dest.y, impact: "door".to_string(),
+            });
+            q.push_vfx(crate::scene_popups::VfxEvent::CameraPulse { shake_px: 4, duration_ms: 140, flash_slot: 28 });
+            q.push_floating(dest, "DOOR SMASH!", "smash");
+        }
+        crate::skills::practice(world, attacker, crate::skills::SkillId::HeavyImpact, 2);
+        push_log_seen(world, &[attacker, target], format!("{} slams straight through a closed door in a burst of splinters!", capitalize(&t_name)));
+        return;
+    }
+
+    let occupied = occupied_e.is_some();
     if tile.is_walkable() && !occupied {
         if let Some(mut p) = world.get_mut::<GridPos>(target) {
             *p = dest;
         }
         crate::skills::practice(world, attacker, crate::skills::SkillId::HeavyImpact, 1);
+
+        // 2. Water / SwiftRiver splash, bridge plunge hazards, and downstream sweep.
+        let src_tile = world.resource::<TileMap>().get(tpos);
+        let dest_surf = world.get_resource::<crate::surfaces::SurfaceMap>().and_then(|sm| sm.0.get(&dest).map(|c| c.kind));
+        if src_tile == Tile::Bridge
+            && (matches!(tile, Tile::SwiftRiver | Tile::CanalWater)
+                || matches!(dest_surf, Some(crate::surfaces::SurfaceKind::MagmaPool | crate::surfaces::SurfaceKind::FrostVent)))
+        {
+            let plunge_dmg = if dest_surf == Some(crate::surfaces::SurfaceKind::MagmaPool) { 16 } else { 12 };
+            world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount: plunge_dmg });
+            crate::surfaces::apply_stun(world, target, 2);
+            world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(dest, "PLUNGED!", "smash");
+            push_log_seen(world, &[attacker, target], format!("{} is knocked off the narrow bridge into perilous depths (-{plunge_dmg} HP, stunned 2t)!", capitalize(&t_name)));
+            return;
+        }
+        if matches!(tile, Tile::CanalWater | Tile::SwiftRiver | Tile::LotusPond) {
+            crate::surfaces::place_surface(world, dest, crate::surfaces::SurfaceKind::Water, Some(6));
+            let target_sid = world.get::<StableId>(target).map_or(0, |s| s.0);
+            let mut end_pos = dest;
+            if tile == Tile::SwiftRiver {
+                let sweep = dest.step(Direction::E);
+                if world.resource::<TileMap>().in_bounds(sweep) && world.resource::<TileMap>().get(sweep).is_walkable() {
+                    if let Some(mut p) = world.get_mut::<GridPos>(target) {
+                        *p = sweep;
+                        end_pos = sweep;
+                    }
+                    let mut q = world.resource_mut::<crate::scene_popups::ScenePopupQueue>();
+                    q.push_vfx(crate::scene_popups::VfxEvent::Slide {
+                        entity_sid: target_sid, from_x: tpos.x, from_y: tpos.y, to_x: end_pos.x, to_y: end_pos.y, impact: "water".to_string(),
+                    });
+                    q.push_floating(end_pos, "SWEPT!", "status");
+                    push_log_seen(world, &[attacker, target], format!("{} splashes into the rapids and is swept downstream!", capitalize(&t_name)));
+                    return;
+                }
+            }
+            let mut q = world.resource_mut::<crate::scene_popups::ScenePopupQueue>();
+            q.push_vfx(crate::scene_popups::VfxEvent::Slide {
+                entity_sid: target_sid, from_x: tpos.x, from_y: tpos.y, to_x: end_pos.x, to_y: end_pos.y, impact: "water".to_string(),
+            });
+            q.push_floating(end_pos, "SPLASH!", "status");
+            push_log_seen(world, &[attacker, target], format!("{} splashes heavily into the water!", capitalize(&t_name)));
+            return;
+        }
+
+        // 3. Fire / AlcoholSpill / MagmaPool ignition combo.
+        let surface_kind = world.get_resource::<crate::surfaces::SurfaceMap>().and_then(|sm| sm.0.get(&dest).map(|c| c.kind));
+        if matches!(
+            surface_kind,
+            Some(crate::surfaces::SurfaceKind::Fire | crate::surfaces::SurfaceKind::AlcoholSpill | crate::surfaces::SurfaceKind::MagmaPool)
+        ) {
+            crate::surfaces::place_surface(world, dest, crate::surfaces::SurfaceKind::Fire, Some(6));
+            let target_sid = world.get::<StableId>(target).map_or(0, |s| s.0);
+            let mut q = world.resource_mut::<crate::scene_popups::ScenePopupQueue>();
+            q.push_vfx(crate::scene_popups::VfxEvent::Slide {
+                entity_sid: target_sid, from_x: tpos.x, from_y: tpos.y, to_x: dest.x, to_y: dest.y, impact: "fire".to_string(),
+            });
+            q.push_floating(dest, "IGNITED!", "smash");
+            world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount: 3 });
+            push_log_seen(world, &[attacker, target], format!("{} skids into blazing flames (+3 fire damage)!", capitalize(&t_name)));
+            return;
+        }
+
         push_log_seen(world, &[attacker, target], format!("The force knocks {} backward!", t_name));
+    } else if world.resource::<TileMap>().get(tpos) == Tile::Bridge && matches!(tile, Tile::CliffEdge | Tile::LotusPond) {
+        let plunge_dmg = if tile == Tile::CliffEdge { 16 } else { 12 };
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount: plunge_dmg });
+        crate::surfaces::apply_stun(world, target, 2);
+        world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(dest, "PLUNGED!", "smash");
+        push_log_seen(world, &[attacker, target], format!("{} is hurled against the bridge rail above perilous depths (-{plunge_dmg} HP, stunned 2t)!", capitalize(&t_name)));
+    } else if tile == Tile::BambooGrove && (forced_slam || force >= 8) {
+        // Knocking someone into a bamboo grove ignites the dry stalks in a brushfire burst.
+        crate::surfaces::place_surface(world, tpos, crate::surfaces::SurfaceKind::Fire, Some(5));
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount: 3 });
+        push_log_seen(world, &[attacker, target], format!("{} crashes into the dry bamboo grove, sparking a sudden blaze (+3 fire damage)!", capitalize(&t_name)));
     } else if tile == Tile::Wall && dest.x > 0 && dest.y > 0 && dest.x + 1 < w && dest.y + 1 < h && (forced_slam || force >= 10) {
         world.resource_mut::<TileMap>().set(dest, Tile::Floor);
         if let Some(mut p) = world.get_mut::<GridPos>(target) {
             *p = dest;
         }
-        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount: 4 });
+        let slam_wall_ks = crate::cultivation::has_keystone(world, attacker, crate::cultivation::BuildKeystone::RootlessWallSlam);
+        let earth_res = matches!(crate::dongfu::dongfu_elemental_resonance(world, attacker), Some((crate::content::Element::Earth, _)));
+        let mut wall_dmg = 4;
+        if earth_res {
+            wall_dmg = (wall_dmg * 120 + 50) / 100;
+        }
+        if slam_wall_ks {
+            wall_dmg = (wall_dmg * 150 + 50) / 100;
+            crate::surfaces::apply_stun(world, target, 1);
+        }
+        world.resource_mut::<EventQueue>().push(SimEvent::Damage { target, source: Some(attacker), amount: wall_dmg });
+        let target_sid = world.get::<StableId>(target).map_or(0, |s| s.0);
+        {
+            let mut q = world.resource_mut::<crate::scene_popups::ScenePopupQueue>();
+            q.push_vfx(crate::scene_popups::VfxEvent::Slide {
+                entity_sid: target_sid, from_x: tpos.x, from_y: tpos.y, to_x: dest.x, to_y: dest.y, impact: "wall".to_string(),
+            });
+            q.push_vfx(crate::scene_popups::VfxEvent::CameraPulse { shake_px: 5, duration_ms: 160, flash_slot: 14 });
+            q.push_floating(dest, "WALL SMASH!", "smash");
+        }
         crate::skills::practice(world, attacker, crate::skills::SkillId::HeavyImpact, 2);
         push_log_seen(
             world,
@@ -1673,11 +2112,66 @@ pub fn knockback_entity(world: &mut World, attacker: Entity, target: Entity, for
     }
 }
 
-fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amount: i32) {
+/// Push lethal-capable damage through the canonical `SimEvent::Damage` bus so Faith Shield,
+/// honor-duel yields, revives, Nemesis tracking, and death/loot always fire (zero 0-HP zombies).
+pub fn deal_systemic_damage(world: &mut World, target: Entity, source: Option<Entity>, amount: i32) {
+    let dmg = amount.max(1);
+    world.resource_mut::<EventQueue>().push(SimEvent::Damage {
+        target,
+        source,
+        amount: dmg,
+    });
+    process_events(world);
+}
+
+pub(crate) fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amount: i32) {
     if !is_alive(world, target) || crate::nemesis::player_is_captive(world, target) {
         return;
     }
-    let amount = crate::heaven_court_depth::absorb_faith_shield(world, target, amount);
+    let mut amount = crate::heaven_court_depth::absorb_faith_shield(world, target, amount);
+    if amount > 0 && world.get::<DirectPlayerControl>(target).is_some() {
+        let p_max = world.get::<Health>(target).map_or(20, |h| h.max.max(1));
+        if amount >= (p_max * 20 / 100).max(5)
+            && let (Some(psid), Some(ppos)) = (world.get::<StableId>(target).copied(), world.get::<GridPos>(target).copied())
+        {
+            let now_t = world.resource::<GameTime>().ticks;
+            let guard_opt = world.iter_entities().find_map(|er| {
+                let c = er.get::<Companion>()?;
+                if c.leader != psid.0 || er.get::<Dead>().is_some() {
+                    return None;
+                }
+                let gp = er.get::<GridPos>().copied()?;
+                if gp.chebyshev(ppos) > 2 {
+                    return None;
+                }
+                let chp = er.get::<Health>()?;
+                if chp.current * 100 < chp.max.max(1) * 40 {
+                    return None;
+                }
+                let cd = er.get::<crate::companions::CompanionOrder>().map_or(0, |o| o.assist_cooldown_tick);
+                if now_t < cd {
+                    return None;
+                }
+                let cname = er.get::<DisplayName>().map_or_else(|| "Companion".to_string(), |d| d.0.clone());
+                Some((er.id(), gp, cname))
+            });
+            if let Some((ge, gpos, gname)) = guard_opt {
+                let intercepted = (amount * 35 / 100).max(1);
+                amount -= intercepted;
+                let guard_taken = (intercepted / 2).max(1);
+                if let Some(mut gh) = world.get_mut::<Health>(ge) {
+                    gh.current = (gh.current - guard_taken).max(1);
+                }
+                if let Some(mut ord) = world.get_mut::<crate::companions::CompanionOrder>(ge) {
+                    ord.assist_cooldown_tick = now_t + 60;
+                } else {
+                    world.entity_mut(ge).insert(crate::companions::CompanionOrder { assist_cooldown_tick: now_t + 60, ..Default::default() });
+                }
+                world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(gpos, "GUARD INTERCEPT!", "status");
+                push_log_seen(world, &[target], format!("{gname} steps in to intercept {intercepted} damage for you (-{guard_taken} HP)!"));
+            }
+        }
+    }
     let Some(mut health) = world.get_mut::<Health>(target) else { return };
     let hp_before = health.current;
     health.current -= amount.max(0);
@@ -1704,6 +2198,9 @@ fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amou
     if amount > 0
         && let Some(src) = source
     {
+        if world.get::<DisguisedOldMonster>(target).is_some_and(|dm| !dm.unveiled) {
+            let _ = crate::chaos::unveil_old_monster(world, src, target, false);
+        }
         crate::nemesis::record_mistreatment(world, src, target);
     }
     if crate::sect_trials::try_resolve_sect_trial_combat(world, target, source) {
@@ -1716,15 +2213,109 @@ fn handle_damage(world: &mut World, target: Entity, source: Option<Entity>, amou
         if !crate::heaven_court_depth::try_phoenix_nirvana_revive(world, target)
             && !crate::crucible_soul_depth::try_soul_fenshen_vessel_revive(world, target)
             && !crate::gu_worms::try_spring_autumn_cicada_revive(world, target)
+            && !crate::species::try_seed_clone_death_revive(world, target)
             && !crate::possession::try_ring_bailout(world, target)
         {
             world.resource_mut::<EventQueue>().push(SimEvent::Died { entity: target, killer: source });
         }
     } else if amount > 0 {
+        // Interrupt Self-Preserver healing windup on hit.
+        if world.get::<TacticalState>(target).is_some_and(|t| t.intent == Some(EnemyIntentKind::Heal))
+            && let Some(mut ts) = world.get_mut::<TacticalState>(target)
+        {
+            ts.intent = None;
+            ts.cooldown = ts.cooldown.max(2);
+            let tpos_opt = world.get::<GridPos>(target).copied();
+            if let Some(tp) = tpos_opt {
+                world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(tp, "INTERRUPTED!", "callout");
+            }
+            let tname = label(world, target).0;
+            push_log_seen(world, &[target], format!("{}'s healing elixir is knocked loose and interrupted!", capitalize(&tname)));
+        }
+        // Elite Quirk: Mirror-Splitting spawns one fragile mirror clone at <= 50% HP.
+        if hp_after * 2 <= hp_max
+            && world.get::<TacticalState>(target).is_some_and(|t| t.quirk == Some(EliteQuirk::MirrorSplitting) && !t.quirk_triggered)
+        {
+            spawn_mirror_split_clone(world, target);
+        }
+        // Pillar 3: Boss Phase-2 transition at <= 50% HP for Realm Guardians, 2x2 bosses, or Core+ Nemeses.
+        if hp_after * 2 <= hp_max && world.get::<TacticalState>(target).is_none_or(|t| !t.boss_phase2) {
+            let is_guardian = world.get::<crate::dungeon::RealmGuardian>(target).is_some();
+            let is_giant = world.get::<MultiTileFootprint>(target).is_some_and(|f| f.width >= 2 || f.height >= 2);
+            let is_high_nemesis = world.get::<crate::nemesis::NemesisMark>(target).is_some()
+                && world.get::<Cultivation>(target).is_some_and(|c| {
+                    world.resource::<ContentRegistry>().realms.get(&c.realm).is_some_and(|r| r.order >= 4)
+                });
+            if is_guardian || is_giant || is_high_nemesis {
+                crate::tactical_ai::trigger_boss_phase2(world, target);
+            }
+        }
         crate::crucible_soul_depth::on_yin_soul_anchor_or_decoy_hit(world, target, source, amount);
         crate::tianji_scrolls::on_wearer_heavy_hit(world, target, amount, hp_max);
         crate::nemesis::try_flee(world, target, source, hp_before, hp_after, hp_max);
     }
+}
+
+fn spawn_mirror_split_clone(world: &mut World, original: Entity) {
+    if let Some(mut ts) = world.get_mut::<TacticalState>(original) {
+        ts.quirk_triggered = true;
+    }
+    let Some(pos) = world.get::<GridPos>(original).copied() else { return };
+    let orig_name = world.get::<DisplayName>(original).map_or_else(|| "Phantom".to_string(), |d| d.0.clone());
+    let kind = world.get::<CreatureKind>(original).map(|k| k.0.clone()).unwrap_or_default();
+    let app = world.get::<Appearance>(original).cloned();
+    let fac = world.get::<Faction>(original).map(|f| f.0.clone()).unwrap_or_else(|| "monsters".to_string());
+    let hp_max = world.get::<Health>(original).map_or(20, |h| (h.max * 30 / 100).max(8));
+    let combat = world.get::<Combat>(original).copied().unwrap_or(Combat { damage: crate::content::IntRange { min: 2, max: 4 }, accuracy: 70, armor: 0 });
+    let energy = world.get::<Energy>(original).copied().unwrap_or(Energy { current: 0, speed: 100 });
+    let vision = world.get::<Vision>(original).copied().unwrap_or(Vision { radius: 6 });
+
+    let spawn_spot = Direction::ALL
+        .iter()
+        .map(|d| pos.step(*d))
+        .find(|p| {
+            world.resource::<TileMap>().in_bounds(*p)
+                && world.resource::<TileMap>().is_walkable(*p)
+                && !world.iter_entities().any(|er| {
+                    er.get::<Dead>().is_none()
+                        && er.get::<BlocksMovement>().is_some()
+                        && er.get::<GridPos>().copied() == Some(*p)
+                })
+        });
+    let Some(spot) = spawn_spot else { return };
+    let nid = {
+        let mut n = world.resource_mut::<crate::sim::NextStableId>();
+        n.0 += 1;
+        StableId(n.0)
+    };
+    world.spawn((
+        (
+            nid,
+            CreatureKind(kind),
+            DisplayName(format!("Mirror Phantom ({orig_name})")),
+            app.unwrap_or(Appearance { glyph: '?', palette_index: 30, sprite: None }),
+            spot,
+            Energy { current: 0, speed: energy.speed },
+            Health { current: hp_max, max: hp_max },
+            Combat { damage: combat.damage, accuracy: combat.accuracy, armor: combat.armor / 2 },
+        ),
+        (
+            Faction(fac),
+            vision,
+            BlocksMovement,
+            HostileAi,
+            Intent::default(),
+            AutoTravel::default(),
+            Viewshed::default(),
+            TacticalState { quirk: None, quirk_triggered: true, ..Default::default() },
+        ),
+    ));
+    let mut q = world.resource_mut::<crate::scene_popups::ScenePopupQueue>();
+    q.push_vfx(crate::scene_popups::VfxEvent::CellBurst {
+        cx: spot.x, cy: spot.y, cells: vec![(spot.x, spot.y)], motif: "void_shockwave".to_string(), color_slot: 30, shockwave: true,
+    });
+    q.push_floating(spot, "MIRROR SPLIT!", "status");
+    push_log_seen(world, &[original], format!("{} splits into a shimmering Mirror Phantom at half health!", capitalize(&orig_name)));
 }
 
 pub(crate) fn handle_death(world: &mut World, entity: Entity, killer: Option<Entity>) {
@@ -1740,10 +2331,19 @@ pub(crate) fn handle_death(world: &mut World, entity: Entity, killer: Option<Ent
     if crate::nemesis::try_capture_player(world, entity, killer) {
         return;
     }
+    if crate::ascension_paths::try_xinmo_seed_escape_on_death(world, entity) {
+        return;
+    }
     if crate::possession::try_player_duoshe_on_death(world, entity) {
         return;
     }
     crate::nemesis::on_death(world, entity, killer);
+    crate::main_saga::on_entity_death(world, entity);
+    if let Some(vsid) = world.get::<StableId>(entity).map(|s| s.0)
+        && let Some(mut pt) = world.get_resource_mut::<crate::tactical_realms::PendingTelegraphs>()
+    {
+        pt.entries.retain(|t| t.source_sid != vsid);
+    }
     if let Some(killer) = killer
         && is_alive(world, killer)
     {
@@ -1789,6 +2389,14 @@ pub(crate) fn handle_death(world: &mut World, entity: Entity, killer: Option<Ent
         if is_beast_or_guardian {
             crate::skills::practice(world, killer, crate::skills::SkillId::OrganButchery, 1);
         }
+        if crate::cultivation::has_keystone(world, killer, crate::cultivation::BuildKeystone::SoulSovereign) {
+            if let Some(mut kq) = world.get_mut::<Qi>(killer) {
+                kq.current = (kq.current + 2).min(kq.max);
+            }
+            if let Some(kp) = world.get::<GridPos>(killer).copied() {
+                world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_floating(kp, "SOUL HARVEST! +2 Qi", "qi");
+            }
+        }
         if world.get::<crate::dungeon::RealmGuardian>(entity).is_some()
             || world.get::<crate::nemesis::NemesisMark>(entity).is_some()
         {
@@ -1820,13 +2428,17 @@ pub(crate) fn handle_death(world: &mut World, entity: Entity, killer: Option<Ent
             );
         }
     }
+    crate::commerce::auction_hall::on_auction_guest_death(world, entity);
     crate::oaths::record_fallen_elder_ancestor(world, entity);
+    crate::heaven_court_depth::on_heaven_court_entity_death(world, entity);
+    crate::ecology_phenomena::on_ecology_entity_death(world, entity);
     if let Some(killer) = killer
         && is_alive(world, killer)
     {
         crate::mortal_empire::on_imperial_casualty(world, killer, entity);
     }
     crate::dungeon::on_creature_death(world, entity, killer);
+    crate::jianghu_code::on_entity_death(world, entity, killer);
     let (name, is_player) = label(world, entity);
     let seen = witnessed(world, &[entity]);
     let corpse = if is_player { None } else { crate::organs::should_leave_corpse(world, entity) };
@@ -1902,6 +2514,16 @@ fn grant_rescue_gratitude(world: &mut World, killer: Entity, slain: Entity) {
         crate::oaths::nudge_obsession(world, witness, killer, 25, false);
         if killer_is_player {
             crate::social::add_reputation(world, &fac, 5);
+            crate::jianghu_code::add_public_renown(world, 5);
+            let wsid = world.get::<StableId>(witness).map_or(0, |s| s.0);
+            let (wn, _) = label(world, witness);
+            crate::jianghu_code::record_life_debt(
+                world,
+                wsid,
+                wn,
+                fac.clone(),
+                "rescued from mortal peril".to_string(),
+            );
         }
         let (w_name, _) = label(world, witness);
         push_log_seen(world, &[witness, killer], format!("{} owes you a debt of gratitude.", capitalize(&w_name)));

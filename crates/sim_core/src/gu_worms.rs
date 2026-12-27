@@ -158,6 +158,11 @@ pub fn active_gu_bonuses(world: &World, actor: Entity) -> (i32, i32, i32, i32, i
     let Some(na) = world.get_resource::<NatalAlchemyState>() else {
         return (0, 0, 0, 0, 0, 0);
     };
+    let order = world
+        .get::<Cultivation>(actor)
+        .and_then(|c| world.resource::<crate::content::ContentRegistry>().realms.get(&c.realm))
+        .map_or(0, |r| r.order);
+    let r_mult = (1 + (order as i32 / 3) * (order as i32 / 2)).max(1);
     let mut dmg = 0;
     let mut arm = 0;
     let mut qi = 0;
@@ -171,11 +176,11 @@ pub fn active_gu_bonuses(world: &World, actor: Entity) -> (i32, i32, i32, i32, i
         let r = g.rank as i32;
         match g.species {
             GuSpecies::LiquorWorm => med += 15 * r,
-            GuSpecies::BlackBoarGu => dmg += 3 * r,
-            GuSpecies::JadeSkinGu => arm += 2 * r,
+            GuSpecies::BlackBoarGu => dmg += 3 * r * r_mult,
+            GuSpecies::JadeSkinGu => arm += 2 * r * r_mult,
             GuSpecies::StealthScalesGu => susp += 10 * r,
-            GuSpecies::ChainsawCentipedeGu => dmg += 4 * r,
-            GuSpecies::BloodSkullGu => qi += 4 * r,
+            GuSpecies::ChainsawCentipedeGu => dmg += 4 * r * r_mult,
+            GuSpecies::BloodSkullGu => qi += 4 * r * r_mult,
             GuSpecies::SpringAutumnCicada => luck -= 10,
             GuSpecies::MoonlightGu => {}
         }
@@ -621,18 +626,112 @@ impl Simulation {
                 if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
                     q.current -= 3;
                 }
-                let dmg = 6 + rank as i32 * 6;
+                let base_dmg = 6 + rank as i32 * 6;
+                let dmg = base_dmg.max(crate::cultivation::realm_scale_atk(self.world(), player) * (40 + rank as i32 * 12) / 100);
                 let tname = self.world().get::<DisplayName>(target_e).map_or_else(|| "foe".to_string(), |n| n.0.clone());
-                if let Some(mut hp) = self.world_mut().get_mut::<Health>(target_e) {
-                    hp.current = (hp.current - dmg).max(0);
-                }
+                crate::systems::deal_systemic_damage(self.world_mut(), target_e, Some(player), dmg);
                 format!("Moonlight Gu crescent sliced {tname} for {dmg} damage!")
             }
         };
 
+        crate::cultivation::recompute_stats_preserve_vitals(self.world_mut(), player);
         if record {
             self.push_replay(crate::save::ReplayCommand::GuAct(act));
         }
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Phase 23: Underground Spirit-Cricket & Gu-Pit 3-Round Betting Ring!
+    pub fn enter_gu_pit_match(&mut self, wager_copper: u64, spike_with_liquor: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        if wager_copper < 10 {
+            return Err("Minimum Gu-Pit wager is 10c.".to_string());
+        }
+        let paid = self
+            .world_mut()
+            .get_mut::<crate::components::Wallet>(player)
+            .is_some_and(|mut w| w.pay_copper_value(wager_copper));
+        if !paid {
+            return Err(format!("Need {wager_copper}c to enter the Gu-Pit betting ring."));
+        }
+        let (champ_name, champ_rank, is_chainsaw, has_liquor_worm) = {
+            let na = self.world().resource::<NatalAlchemyState>();
+            let has_lw = na.gu_roster.iter().any(|g| g.species == GuSpecies::LiquorWorm && !g.dormant);
+            if let Some(best) = na
+                .gu_roster
+                .iter()
+                .filter(|g| !g.dormant)
+                .max_by_key(|g| g.rank)
+            {
+                (
+                    best.species.label().to_string(),
+                    best.rank as i32,
+                    best.species == GuSpecies::ChainsawCentipedeGu,
+                    has_lw,
+                )
+            } else {
+                ("Wild Bamboo Cricket".to_string(), 1, false, has_lw)
+            }
+        };
+        let has_wine = self.world().get::<Inventory>(player).is_some_and(|inv| {
+            inv.items
+                .iter()
+                .any(|&e| self.world().get::<ItemKind>(e).is_some_and(|k| k.0 == "aged_spirit_wine"))
+        });
+        let spike_bonus = if spike_with_liquor && (has_wine || has_liquor_worm) { 3 } else { 0 };
+        let dq = spike_bonus > 0 && self.world_mut().resource_mut::<crate::rng::SimRng>().chance(25);
+        let fence_chew = is_chainsaw
+            && champ_rank >= 2
+            && self.world_mut().resource_mut::<crate::rng::SimRng>().chance(25);
+
+        let msg = if fence_chew {
+            let payout = (wager_copper * 3) / 2;
+            if let Some(mut w) = self.world_mut().get_mut::<crate::components::Wallet>(player) {
+                w.receive_copper_value(payout);
+            }
+            let skey = crate::crime_justice::current_settlement_key(self.world());
+            self.world_mut()
+                .resource_mut::<crate::crime_justice::CrimeJusticeState>()
+                .ledgers
+                .entry(skey)
+                .or_default()
+                .unmasked_heat_copper += 12;
+            format!(
+                "CHAOS! Your Rank-{champ_rank} {champ_name} chews straight through the pit fence and scatters spectators (+{payout}c, +12 heat)!"
+            )
+        } else if dq {
+            let mut na = self.world_mut().resource_mut::<NatalAlchemyState>();
+            na.gu_pit_losses += 1;
+            "DISQUALIFIED! The pit referee smells liquor on your champion and confiscates your wager!".to_string()
+        } else {
+            let mut player_wins = 0u8;
+            for round in 1..=3 {
+                let p_roll = self.world_mut().resource_mut::<crate::rng::SimRng>().range_inclusive(1, 10)
+                    + champ_rank * 2
+                    + spike_bonus;
+                let foe_roll = self.world_mut().resource_mut::<crate::rng::SimRng>().range_inclusive(1, 10) + round + 1;
+                if p_roll >= foe_roll {
+                    player_wins += 1;
+                }
+            }
+            if player_wins >= 2 {
+                let payout = wager_copper * 2;
+                if let Some(mut w) = self.world_mut().get_mut::<crate::components::Wallet>(player) {
+                    w.receive_copper_value(payout);
+                }
+                self.world_mut().resource_mut::<NatalAlchemyState>().gu_pit_wins += 1;
+                format!(
+                    "VICTORY ({player_wins}/3 rounds)! Your Rank-{champ_rank} {champ_name} sweeps the pit (+{payout}c payout)!"
+                )
+            } else {
+                self.world_mut().resource_mut::<NatalAlchemyState>().gu_pit_losses += 1;
+                format!(
+                    "DEFEAT ({player_wins}/3 rounds). Your Rank-{champ_rank} {champ_name} limps back into its jar (-{wager_copper}c)."
+                )
+            }
+        };
+        self.world_mut().resource_mut::<NatalAlchemyState>().gu_pit_last_log = msg.clone();
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

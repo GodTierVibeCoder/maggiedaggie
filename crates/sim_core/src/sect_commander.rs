@@ -9,7 +9,7 @@ use crate::sim::Simulation;
 use crate::systems::{GameTime, TICKS_PER_DAY, push_log};
 use bevy_ecs::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -105,6 +105,14 @@ pub struct SectCommanderState {
     pub expeditions: Vec<SectExpedition>,
     pub drama_events: Vec<DiscipleDramaEvent>,
     pub peak_specs: Vec<PeakSpecialization>,
+    #[serde(default)]
+    pub undercover_spy_sids: BTreeSet<u64>,
+    #[serde(default)]
+    pub converted_spy_sids: BTreeSet<u64>,
+    #[serde(default)]
+    pub spy_sabotage_log: Vec<String>,
+    #[serde(default)]
+    pub last_festival_day: u32,
 }
 
 impl Default for SectCommanderState {
@@ -122,8 +130,66 @@ impl Default for SectCommanderState {
             expeditions: Vec::new(),
             drama_events: Vec::new(),
             peak_specs: Vec::new(),
+            undercover_spy_sids: BTreeSet::new(),
+            converted_spy_sids: BTreeSet::new(),
+            spy_sabotage_log: Vec::new(),
+            last_festival_day: 0,
         }
     }
+}
+
+fn find_sect_treasury_entity(world: &World) -> Option<Entity> {
+    let saved_sid = world.get_resource::<SectState>().and_then(|s| s.treasury_chest_sid);
+    world.iter_entities().find_map(|er| {
+        let pf = er.get::<PlacedFurniture>()?;
+        let sid = er.get::<StableId>()?.0;
+        let matches = saved_sid == Some(sid)
+            || (pf.owner_faction.as_deref() == Some("player_sect") && pf.def_id == "iron_vault_chest");
+        matches.then_some(er.id())
+    })
+}
+
+fn treasury_has_healing_pill(world: &World) -> bool {
+    let Some(te) = find_sect_treasury_entity(world) else {
+        return false;
+    };
+    let Some(inv) = world.get::<Inventory>(te) else {
+        return false;
+    };
+    let reg = world.resource::<crate::content::ContentRegistry>();
+    inv.items.iter().any(|&ie| {
+        world
+            .get::<ItemKind>(ie)
+            .and_then(|k| reg.items.get(&k.0))
+            .is_some_and(|d| d.on_use.as_ref().is_some_and(|u| u.heal > 0))
+    })
+}
+
+fn take_healing_pill_from_treasury(world: &mut World) -> bool {
+    let Some(te) = find_sect_treasury_entity(world) else {
+        return false;
+    };
+    let pill = {
+        let reg = world.resource::<crate::content::ContentRegistry>();
+        world.get::<Inventory>(te).and_then(|inv| {
+            inv.items.iter().copied().find(|&ie| {
+                world
+                    .get::<ItemKind>(ie)
+                    .and_then(|k| reg.items.get(&k.0))
+                    .is_some_and(|d| d.on_use.as_ref().is_some_and(|u| u.heal > 0))
+            })
+        })
+    };
+    let Some(pe) = pill else {
+        return false;
+    };
+    if let Some(mut inv) = world.get_mut::<Inventory>(te) {
+        inv.items.retain(|&x| x != pe);
+    }
+    if let Ok(ent) = world.get_entity_mut(pe) {
+        ent.despawn();
+    }
+    true
 }
 
 const APP_NAMES: &[&str] = &[
@@ -145,15 +211,20 @@ const APP_ROOTS: &[&str] = &[
     "Heavenly Thunder Variant (Rare!)",
 ];
 
-fn make_applicant(id: u64, day: u32, slot: usize) -> GateApplicant {
+fn make_applicant(id: u64, day: u32, slot: usize, world_seed: u64) -> GateApplicant {
+    let mut rng = crate::rng::SimRng::derive(
+        world_seed ^ id.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (day as u64).wrapping_mul(0x517C_C1B7_2722_0A95),
+        crate::rng::streams::PROC_EVENTS,
+    );
     let idx = (id as usize + day as usize + slot * 3) % APP_NAMES.len();
     let ridx = (id as usize + slot * 2) % APP_ROOTS.len();
     let talent = (52 + ((id.wrapping_mul(17) + slot as u64 * 11) % 44)) as u8;
-    let is_rival_spy = id.is_multiple_of(4);
-    let bio = if is_rival_spy {
-        "Carries crisp handwriting and an unusually clean travel writ from a rival valley."
-    } else {
-        "Orphaned mountain youth seeking steady dao mentorship and shelter."
+    let is_rival_spy = rng.below(100) < 22;
+    let bio = match rng.below(4) {
+        0 => "Orphaned mountain youth seeking steady dao mentorship and shelter.",
+        1 => "Carries crisp handwriting and an unusually clean travel writ from a distant valley.",
+        2 => "Former herb-picker whose boots are oddly clean for someone crossing the muddy pass.",
+        _ => "Quiet wanderer with calloused sword-hands and a modest bundle of dried rations.",
     };
     GateApplicant {
         id,
@@ -180,6 +251,7 @@ pub fn tick_sect_commander(world: &mut World) {
     world.resource_mut::<SectCommanderState>().last_day = cur_day;
 
     // 1. Refresh gate applicants every 3 days if gate is open.
+    let world_seed = world.get_resource::<crate::rng::WorldSeed>().map_or(0, |s| s.0);
     let gate_locked = world.resource::<SectCommanderState>().gate_locked;
     if !gate_locked && (cur_day.is_multiple_of(3) || world.resource::<SectCommanderState>().gate_applicants.is_empty()) {
         let mut sc = world.resource_mut::<SectCommanderState>();
@@ -187,7 +259,7 @@ pub fn tick_sect_commander(world: &mut World) {
             let slot = sc.gate_applicants.len();
             sc.next_id = sc.next_id.wrapping_add(1);
             let nid = sc.next_id;
-            sc.gate_applicants.push(make_applicant(nid, cur_day, slot));
+            sc.gate_applicants.push(make_applicant(nid, cur_day, slot, world_seed));
         }
     }
 
@@ -211,10 +283,25 @@ pub fn tick_sect_commander(world: &mut World) {
         }
     }
     if !completed_msgs.is_empty() {
-        let mut st = world.resource_mut::<SectState>();
-        st.spirit_stones += completed_stones;
-        st.herb_stock += completed_herbs;
-        st.prestige += 5 * completed_msgs.len() as i32;
+        {
+            let mut st = world.resource_mut::<SectState>();
+            st.spirit_stones += completed_stones;
+            st.herb_stock += completed_herbs;
+            st.prestige += 5 * completed_msgs.len() as i32;
+        }
+        if completed_herbs > 0
+            && let Some(te) = find_sect_treasury_entity(world)
+            && world.get::<Inventory>(te).is_some_and(|i| i.items.len() < 40)
+            && world.resource::<crate::content::ContentRegistry>().items.contains_key("blood_ginseng")
+        {
+            for _ in 0..completed_herbs.min(3) {
+                if let Some(ie) = crate::items::spawn_standard_item(world, "blood_ginseng")
+                    && let Some(mut inv) = world.get_mut::<Inventory>(te)
+                {
+                    inv.items.push(ie);
+                }
+            }
+        }
         for m in completed_msgs {
             push_log(world, m);
         }
@@ -222,7 +309,7 @@ pub fn tick_sect_commander(world: &mut World) {
 
     // 3. Update disciple moods from stipend & pill stocks; spawn drama every 5 days.
     let stipend = world.resource::<SectCommanderState>().stipend_level;
-    let has_pills = world.resource::<SectState>().pill_stock > 0;
+    let has_pills = world.resource::<SectState>().pill_stock > 0 || treasury_has_healing_pill(world);
     let disciples: Vec<(u64, String)> = world
         .iter_entities()
         .filter(|e| !e.contains::<Dead>() && e.contains::<ColonistAi>())
@@ -264,6 +351,146 @@ pub fn tick_sect_commander(world: &mut World) {
             });
         }
     }
+
+    // Surface any pending enemy siege threat on player_sect as a Commander drama event.
+    let siege_alert = world
+        .get_resource_mut::<crate::world_sim::WorldState>()
+        .and_then(|mut ws| ws.pending_sect_siege.take());
+    if let Some((att_name, _sday)) = siege_alert {
+        let mut sc = world.resource_mut::<SectCommanderState>();
+        sc.next_id = sc.next_id.wrapping_add(1);
+        let eid = sc.next_id;
+        sc.drama_events.push(DiscipleDramaEvent {
+            id: eid,
+            disciple_sid: 0,
+            disciple_name: att_name.clone(),
+            kind: "Mountain-Gate Siege Warning".to_string(),
+            summary: format!("{att_name} vanguard banners probe your Mountain-Gate Arrays! Rally disciples or reinforce defenses."),
+            choices: vec![
+                "Mobilize Ward Arrays (+Loyalty, -Resources)".to_string(),
+                "Hold Gates Silently (Save Resources)".to_string(),
+            ],
+        });
+        push_log(world, format!("[Siege Alert] {att_name} probes your Mountain-Gate Arrays!"));
+    }
+
+    // Yearly festival morale & recruitment boost inside founded sects.
+    if let Some(fest) = crate::festivals::active_festival(world) {
+        let last_f = world.resource::<SectCommanderState>().last_festival_day;
+        if cur_day > last_f.saturating_add(2) {
+            let mut sc = world.resource_mut::<SectCommanderState>();
+            sc.last_festival_day = cur_day;
+            for (sid, _) in &disciples {
+                let m = sc.disciple_moods.entry(*sid).or_insert(72);
+                *m = (*m + 8).clamp(15, 100);
+            }
+            if sc.gate_applicants.len() < 4 {
+                sc.next_id = sc.next_id.wrapping_add(1);
+                let nid = sc.next_id;
+                sc.gate_applicants.push(make_applicant(nid, cur_day, 3, world_seed));
+            }
+            push_log(
+                world,
+                format!(
+                    "Festival spirits lift the sect during {} (+8 disciple mood)!",
+                    fest.label()
+                ),
+            );
+        }
+    }
+
+    tick_sect_spies(world, cur_day);
+    let _ = crate::proc_events::maybe_trigger_proc_event(
+        world,
+        crate::proc_events::EventTriggerContext::SectColony,
+    );
+}
+
+/// Phase 23: Undercover rival spies either pull slapstick sabotage or undergo a tearful Cozy-Sect Defection!
+pub fn tick_sect_spies(world: &mut World, cur_day: u32) {
+    let spies: Vec<u64> = world
+        .resource::<SectCommanderState>()
+        .undercover_spy_sids
+        .iter()
+        .copied()
+        .collect();
+    if spies.is_empty() {
+        return;
+    }
+    let koi_harmony = world
+        .get_resource::<crate::furniture::HomesteadState>()
+        .map_or(0, |h| h.koi_harmony);
+    let stipend = world.resource::<SectCommanderState>().stipend_level;
+    for dsid in spies {
+        let info = world.iter_entities().find_map(|er| {
+            if er.get::<Dead>().is_some() || !er.get::<StableId>().is_some_and(|s| s.0 == dsid) {
+                return None;
+            }
+            let pos = er.get::<GridPos>().copied().unwrap_or(GridPos::new(1, 1));
+            let nm = er.get::<DisplayName>().map_or_else(|| "Disciple".to_string(), |d| d.0.clone());
+            Some((er.id(), pos, nm))
+        });
+        let Some((ent, spos, name)) = info else {
+            continue;
+        };
+        let mood = world
+            .resource::<SectCommanderState>()
+            .disciple_moods
+            .get(&dsid)
+            .copied()
+            .unwrap_or(72);
+        let mentored = world
+            .resource::<SectCommanderState>()
+            .mentor_pairs
+            .contains_key(&dsid);
+        let good_room = matches!(
+            crate::dongfu::evaluate_feng_shui(world, spos).grade,
+            crate::dongfu::FengShuiGrade::AuspiciousAbode | crate::dongfu::FengShuiGrade::SupremeGrottoHeaven
+        );
+        if stipend >= 2 && mentored && (mood >= 85 || koi_harmony >= 10 || good_room) {
+            {
+                let mut sc = world.resource_mut::<SectCommanderState>();
+                sc.undercover_spy_sids.remove(&dsid);
+                sc.converted_spy_sids.insert(dsid);
+                let note = format!(
+                    "Tearful Cozy-Sect Defection! {name} confesses they were a rival spy, burns their secret orders, and mails their old patriarch a fake map to a Sundering Anomaly!"
+                );
+                sc.spy_sabotage_log.push(note.clone());
+                push_log(world, note);
+            }
+            if let Some(mut ai) = world.get_mut::<ColonistAi>(ent) {
+                ai.loyalty = 95;
+            }
+            world.resource_mut::<SectState>().prestige += 10;
+            continue;
+        }
+        let note = match cur_day % 3 {
+            0 => {
+                crate::surfaces::place_surface(world, spos, crate::surfaces::SurfaceKind::PoisonMist, Some(4));
+                let mut st = world.resource_mut::<SectState>();
+                if st.herb_stock > 0 {
+                    st.herb_stock -= 1;
+                }
+                "Slapstick Sabotage: Someone swapped pill-hall herbs for laxative weeds (Suspicious Bowel-Cleansing Pills leave trailing miasma)!".to_string()
+            }
+            1 => {
+                let mut sc = world.resource_mut::<SectCommanderState>();
+                for m in sc.disciple_moods.values_mut() {
+                    *m = (*m - 4).max(15);
+                }
+                "Slapstick Sabotage: Someone shoved an incense altar right beside a wine vat for maximum Feng Shui clash!".to_string()
+            }
+            _ => {
+                let mut sc = world.resource_mut::<SectCommanderState>();
+                if let Some(ex) = sc.expeditions.iter_mut().find(|e| !e.completed && e.loot_stones > 3) {
+                    ex.loot_stones -= 3;
+                }
+                "Slapstick Sabotage: A suspiciously neat carrier pigeon leaked your sect expedition route!".to_string()
+            }
+        };
+        world.resource_mut::<SectCommanderState>().spy_sabotage_log.push(note.clone());
+        push_log(world, note);
+    }
 }
 
 impl Simulation {
@@ -286,6 +513,7 @@ impl Simulation {
             let _ = self.found_sect(None)?;
         }
         let cur_day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY) as u32;
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_SECT_COMMANDER_ACTION);
         let msg = match act {
             "embody" => return self.embody_sect_member_inner(arg1.max(0) as u64, record),
             "return_commander" => return self.return_to_sect_commander(),
@@ -310,7 +538,8 @@ impl Simulation {
                     .find(|e| e.get::<StableId>().is_some_and(|s| s.0 == dsid) && e.contains::<ColonistAi>())
                     .map(|e| e.id())
                     .ok_or("Disciple not found.")?;
-                let next_rank = match self.world().get::<ColonistAi>(ent).unwrap().rank {
+                let cur_rank = self.world().get::<ColonistAi>(ent).ok_or("Disciple not found.")?.rank;
+                let next_rank = match cur_rank {
                     SectRank::Sweeper => SectRank::OuterDisciple,
                     SectRank::OuterDisciple => SectRank::InnerDisciple,
                     SectRank::InnerDisciple => SectRank::CoreDisciple,
@@ -318,7 +547,9 @@ impl Simulation {
                     SectRank::Elder => SectRank::YoungSectMaster,
                     SectRank::YoungSectMaster | SectRank::Patriarch => SectRank::Patriarch,
                 };
-                self.world_mut().get_mut::<ColonistAi>(ent).unwrap().rank = next_rank;
+                if let Some(mut ca) = self.world_mut().get_mut::<ColonistAi>(ent) {
+                    ca.rank = next_rank;
+                }
                 self.world_mut().resource_mut::<SectCommanderState>().disciple_moods.entry(dsid).and_modify(|m| *m = (*m + 10).min(100)).or_insert(85);
                 format!("Promoted disciple to {}!", next_rank.label())
             }
@@ -329,12 +560,13 @@ impl Simulation {
                 "Paired master and apprentice in the Sect Registry.".to_string()
             }
             "refresh_gate" => {
+                let world_seed = self.world().get_resource::<crate::rng::WorldSeed>().map_or(0, |s| s.0);
                 let mut sc = self.world_mut().resource_mut::<SectCommanderState>();
                 sc.gate_applicants.clear();
                 for slot in 0..3 {
                     sc.next_id = sc.next_id.wrapping_add(1);
                     let nid = sc.next_id;
-                    sc.gate_applicants.push(make_applicant(nid, cur_day, slot));
+                    sc.gate_applicants.push(make_applicant(nid, cur_day, slot, world_seed));
                 }
                 "Called fresh applicants up to the Mountain Gate.".to_string()
             }
@@ -375,7 +607,9 @@ impl Simulation {
                     },
                 ));
                 if app.is_rival_spy {
-                    self.world_mut().resource_mut::<SectCommanderState>().inner_demon_risk.insert(dsid, 45);
+                    let mut sc = self.world_mut().resource_mut::<SectCommanderState>();
+                    sc.inner_demon_risk.insert(dsid, 45);
+                    sc.undercover_spy_sids.insert(dsid);
                 }
                 format!("Recruited {} into your sect!", app.name)
             }
@@ -433,6 +667,13 @@ impl Simulation {
             "set_doctrine" => {
                 let d = SectLawDoctrine::from_id(arg2);
                 self.world_mut().resource_mut::<SectCommanderState>().doctrine = d;
+                if let Some(mut pol) = self.world_mut().get_resource_mut::<crate::sect_politics::SectPoliticsState>() {
+                    pol.doctrine = match d {
+                        SectLawDoctrine::Righteous => crate::sect_politics::SectDoctrine::OrthodoxRighteous,
+                        SectLawDoctrine::Pragmatic => crate::sect_politics::SectDoctrine::SecludedScholarly,
+                        SectLawDoctrine::Demonic => crate::sect_politics::SectDoctrine::RuthlessDemonic,
+                    };
+                }
                 format!("Sect Law Doctrine set to {}.", d.label())
             }
             "set_stipend" => {
@@ -469,14 +710,26 @@ impl Simulation {
                     sc.drama_events.remove(idx)
                 };
                 if choice == 0 {
-                    let mut st = self.world_mut().resource_mut::<SectState>();
-                    if st.pill_stock > 0 {
-                        st.pill_stock -= 1;
+                    let used_stock = {
+                        let mut st = self.world_mut().resource_mut::<SectState>();
+                        if st.pill_stock > 0 {
+                            st.pill_stock -= 1;
+                            true
+                        } else {
+                            false
+                        }
+                    };
+                    let used_note = if used_stock {
+                        ""
+                    } else if take_healing_pill_from_treasury(self.world_mut()) {
+                        " [from Sect Treasury Coffer]"
                     } else {
+                        let mut st = self.world_mut().resource_mut::<SectState>();
                         st.spirit_stones = (st.spirit_stones - 12).max(0);
-                    }
+                        ""
+                    };
                     self.world_mut().resource_mut::<SectCommanderState>().disciple_moods.entry(ev.disciple_sid).and_modify(|m| *m = (*m + 14).min(100)).or_insert(88);
-                    format!("Granted {}'s {} (+14 Mood).", ev.disciple_name, ev.kind)
+                    format!("Granted {}'s {} (+14 Mood){used_note}.", ev.disciple_name, ev.kind)
                 } else {
                     self.world_mut().resource_mut::<SectCommanderState>().disciple_moods.entry(ev.disciple_sid).and_modify(|m| *m = (*m - 10).max(10)).or_insert(55);
                     format!("Denied {}'s {} (-10 Mood, treasury preserved).", ev.disciple_name, ev.kind)
@@ -504,6 +757,15 @@ impl Simulation {
                     ],
                 });
                 format!("{} submitted a bottleneck petition.", first.1)
+            }
+            "audit_spies" => {
+                tick_sect_spies(self.world_mut(), cur_day);
+                let sc = self.world().resource::<SectCommanderState>();
+                format!(
+                    "Sect Spy Registry checked ({} active undercover, {} cozy-converted).",
+                    sc.undercover_spy_sids.len(),
+                    sc.converted_spy_sids.len()
+                )
             }
             _ => return Err(format!("Unknown sect commander action: {act}")),
         };

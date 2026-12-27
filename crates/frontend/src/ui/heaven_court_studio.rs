@@ -34,6 +34,11 @@ impl Frontend {
     }
 
     pub fn heaven_court_studio_json(&mut self, tab: &str, _sub_arg: &str) -> String {
+        if self.game.sim.tutorial_state().active
+            && self.game.sim.tutorial_ui_milestone("world_panel")
+        {
+            self.ui.revision = self.ui.revision.saturating_add(1);
+        }
         let player = self.game.sim.controlled_creature();
         let (player_realm, player_karma) = player
             .and_then(|p| self.game.sim.world().get::<Cultivation>(p))
@@ -236,6 +241,11 @@ impl Frontend {
             "quota_heat": hd.quota_enforcer_heat,
             "total_immortal_clans": IMMORTAL_CLANS.len(),
         });
+        let diyu_st = self.game.sim.diyu_continuity();
+        let legally_dead_exempt = sim_core::continuity::is_legally_dead_tax_exempt(self.game.sim.world());
+        let banquet_active = hd.active_raid.as_ref().is_some_and(|r| {
+            r.kind == sim_core::heaven_court_depth::CelestialRaidKind::MillennialPeachBanquet
+        });
         let extra = json!({
             "claimed_heritages": hd.claimed_heritages,
             "apex_boss_id": apex_boss_id_for_world(&cur_world),
@@ -264,18 +274,67 @@ impl Frontend {
             "souls_rescued": cd.souls_rescued_book_of_life,
             "reincarnation_cycle": cd.reincarnation_cycle,
             "awakened_memory_pct": cd.awakened_memory_pct,
-            "active_clan_trial": hd.active_clan_trial.as_ref().map(|t| json!({
-                "clan_id": t.clan_id,
-                "completed": t.completed,
-            })),
+            "active_clan_trial": hd.active_clan_trial.as_ref().map(|t| {
+                let ready = self.game.sim.is_clan_trial_ready_to_complete();
+                json!({
+                    "clan_id": t.clan_id,
+                    "completed": t.completed,
+                    "guardian_alive": !ready,
+                    "guardian_sid": t.guardian_sid,
+                })
+            }),
+            "exam_duel_alive": hd.exam_stage == 2 && !self.game.sim.is_exam_duel_ready_to_complete(),
             "completed_clan_trials": hd.completed_clan_trials,
             "immortal_branch_sect_plane": hd.immortal_branch_sect_plane,
             "relayed_mortal_roster": hd.relayed_mortal_roster,
             "field_ledger_raids_done": hd.field_ledger_raids_done,
         });
-        if let (Some(dst), Some(src)) = (out.as_object_mut(), extra.as_object()) {
-            for (k, v) in src {
-                dst.insert(k.clone(), v.clone());
+        let phase24 = json!({
+            "stable_manure_mucked": hd.stable_manure_mucked,
+            "cloud_stables_unlatched": hd.cloud_stables_unlatched,
+            "tax_exempt_shrine_active": hd.tax_exempt_shrine_active,
+            "banquet_active": banquet_active,
+            "banquet_table_flipped": hd.banquet_table_flipped,
+            "franchised_weasel_shrines": hd.franchised_weasel_shrines,
+            "stele_graffiti_count": hd.stele_graffiti_count,
+            "celestial_hr_recruiter_sent": hd.celestial_hr_recruiter_sent,
+            "earth_bound_envoys_defeated": hd.earth_bound_envoys_defeated,
+            "living_rescue_mode": diyu_st.living_rescue_mode,
+            "sin_mirror_roasted": diyu_st.sin_mirror_roasted,
+            "meng_po_bottles_taken": diyu_st.meng_po_bottles_taken,
+            "legally_dead_tax_exempt": legally_dead_exempt,
+            "faith_decrees_issued": hd.faith_decrees_issued,
+            "active_faith_decree": hd.active_faith_decree.as_ref().map(|dec| json!({
+                "kind": dec.kind,
+                "title": dec.title,
+                "summary": dec.summary,
+                "issued_day": dec.issued_day,
+                "expires_day": dec.expires_day,
+            })),
+            "past_life_unlocks": player.map(|p| {
+                sim_core::diyu_celestial::past_life_technique_status(self.game.sim.world(), p)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(idx, (req_pct, tech_id, name, unlocked, can_unlock))| {
+                        json!({
+                            "idx": idx,
+                            "req_pct": req_pct,
+                            "tech_id": tech_id,
+                            "name": name,
+                            "unlocked": unlocked,
+                            "can_unlock": can_unlock,
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            }).unwrap_or_default(),
+        });
+        if let Some(dst) = out.as_object_mut() {
+            for src in [extra, phase24] {
+                if let Some(map) = src.as_object() {
+                    for (k, v) in map {
+                        dst.insert(k.clone(), v.clone());
+                    }
+                }
             }
         }
         out.to_string()
@@ -388,6 +447,46 @@ impl Frontend {
                 close_into_map = true;
                 self.game.sim.celestial_diyu_action(CelestialDiyuAction::ReincarnateWithSealedMemories)
             }
+            "awaken_past_life_tech" => self
+                .game
+                .sim
+                .celestial_diyu_action(CelestialDiyuAction::AwakenPastLifeTechnique(arg1.clamp(0, 3) as u8)),
+            "issue_faith_decree" => self
+                .game
+                .sim
+                .heaven_court_action(HeavenCourtAction::IssueCrossWorldFaithDecree(arg1.clamp(0, 3) as u8)),
+            "muck_stables" => self.game.sim.muck_cloud_stables(),
+            "unlatch_stables" => {
+                close_into_map = true;
+                self.game.sim.unlatch_cloud_stables()
+            }
+            "claim_tax_exempt" => self.game.sim.claim_tax_exempt_shrine(),
+            "enter_peach_banquet" => {
+                close_into_map = true;
+                self.game.sim.enter_peach_banquet_hall()
+            }
+            "banquet_seating" => self.game.sim.banquet_sabotage_action("seating"),
+            "banquet_spike" => self.game.sim.banquet_sabotage_action("spike_nectar"),
+            "banquet_flip_table" => {
+                close_into_map = true;
+                self.game.sim.banquet_sabotage_action("flip_table")
+            }
+            "shrine_suplex_weasel" => {
+                close_into_map = true;
+                self.game.sim.resolve_fake_god_shrine(arg1.max(0) as u16, false)
+            }
+            "shrine_franchise_weasel" => self.game.sim.resolve_fake_god_shrine(arg1.max(0) as u16, true),
+            "enter_living_diyu" => {
+                close_into_map = true;
+                self.game.sim.enter_living_diyu_jailbreak()
+            }
+            "bribe_diyu_joss" => self.game.sim.bribe_diyu_warden_joss(),
+            "bottle_meng_po" => self.game.sim.bottle_meng_po_soup(),
+            "spilled_sleeve_reincarnate" => {
+                close_into_map = true;
+                self.game.sim.death_drink_meng_po_spilled_sleeve()
+            }
+            "zen_glare_exam" => self.game.sim.heaven_court_action(HeavenCourtAction::AnswerCelestialDisputation(9)),
             _ => Err(format!("Unknown Heaven/Court action: {act}")),
         };
 

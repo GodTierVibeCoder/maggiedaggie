@@ -410,6 +410,115 @@ pub fn passive_label(id: &str) -> &'static str {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArtifactSpiritTier {
+    pub label: &'static str,
+    pub res_mult_pct: i32,
+    pub stat_pct_bonus: i64,
+    pub flat_bonus: i32,
+    pub crit_chance: i32,
+    pub qi_on_hit: i32,
+    pub next_opinion: Option<i32>,
+}
+
+pub fn artifact_spirit_tier(opinion: i32) -> ArtifactSpiritTier {
+    if opinion >= 90 {
+        ArtifactSpiritTier {
+            label: "Soul-Linked",
+            res_mult_pct: 128,
+            stat_pct_bonus: 28,
+            flat_bonus: 3,
+            crit_chance: 6,
+            qi_on_hit: 2,
+            next_opinion: None,
+        }
+    } else if opinion >= 60 {
+        ArtifactSpiritTier {
+            label: "Harmonized",
+            res_mult_pct: 118,
+            stat_pct_bonus: 18,
+            flat_bonus: 2,
+            crit_chance: 4,
+            qi_on_hit: 0,
+            next_opinion: Some(90),
+        }
+    } else if opinion >= 25 {
+        ArtifactSpiritTier {
+            label: "Awakened",
+            res_mult_pct: 110,
+            stat_pct_bonus: 10,
+            flat_bonus: 1,
+            crit_chance: 0,
+            qi_on_hit: 0,
+            next_opinion: Some(60),
+        }
+    } else {
+        ArtifactSpiritTier {
+            label: "Dormant",
+            res_mult_pct: 100,
+            stat_pct_bonus: 0,
+            flat_bonus: 0,
+            crit_chance: 0,
+            qi_on_hit: 0,
+            next_opinion: Some(25),
+        }
+    }
+}
+
+pub fn artifact_spirit_opinion(world: &World, spirit_id: u64, wielder: Entity) -> i32 {
+    let Some(wid) = world.get::<StableId>(wielder).copied() else {
+        return 0;
+    };
+    let now = world.resource::<GameTime>().ticks;
+    let fade = world.resource::<ContentRegistry>().rules.memory_fade_ticks;
+    world
+        .resource::<crate::social::SocialGraph>()
+        .get(StableId(spirit_id), wid)
+        .map_or(0, |r| r.opinion(now, fade))
+}
+
+pub fn five_phase_generates(a: crate::content::Element, b: crate::content::Element) -> bool {
+    use crate::content::Element as E;
+    matches!(
+        (a, b),
+        (E::Wood, E::Fire)
+            | (E::Fire, E::Earth)
+            | (E::Earth, E::Metal)
+            | (E::Metal, E::Water)
+            | (E::Water, E::Wood)
+    )
+}
+
+pub fn item_elemental_harmony(reg: &ContentRegistry, inst: &ItemInstance) -> Option<String> {
+    let elems: Vec<crate::content::Element> = inst
+        .enchantments
+        .iter()
+        .filter_map(|eid| reg.enchantments.get(eid).and_then(|e| e.element))
+        .collect();
+    if elems.len() >= 2 {
+        let (e1, e2) = (elems[0], elems[1]);
+        if five_phase_generates(e1, e2) {
+            return Some(format!("Five-Phase Harmony ({e1:?} -> {e2:?}, +6% Res)"));
+        }
+        if five_phase_generates(e2, e1) {
+            return Some(format!("Five-Phase Harmony ({e2:?} -> {e1:?}, +6% Res)"));
+        }
+    }
+    if let Some(mat_elem) = inst
+        .material_id
+        .as_deref()
+        .and_then(|mid| reg.materials.get(mid))
+        .and_then(|m| m.element)
+    {
+        for e in elems {
+            if e == mat_elem || five_phase_generates(mat_elem, e) || five_phase_generates(e, mat_elem) {
+                return Some(format!("Material Harmony ({e:?}, +6% Res)"));
+            }
+        }
+    }
+    None
+}
+
 /// Under-realmed or cracked penalty factor (`50` = half, `100` = full).
 fn penalty_scale_pct(world: &World, item: Entity, wielder: Option<Entity>) -> i32 {
     let reg = world.resource::<ContentRegistry>();
@@ -459,6 +568,9 @@ pub fn item_resonance_pct(world: &World, item: Entity, wielder: Option<Entity>) 
             extra += s.socket_resonance_pct;
         }
     }
+    if item_elemental_harmony(reg, inst).is_some() {
+        extra += 6;
+    }
     let mut total = (base + extra).max(0);
     if let Some(owner) = inst.bound_to {
         let wid = wielder.and_then(|w| world.get::<StableId>(w).map(|s| s.0));
@@ -468,18 +580,9 @@ pub fn item_resonance_pct(world: &World, item: Entity, wielder: Option<Entity>) 
             total /= 2;
         }
     }
-    if let (Some(sid), Some(w)) = (inst.spirit_id, wielder)
-        && let Some(wid) = world.get::<StableId>(w).copied()
-    {
-        let now = world.resource::<GameTime>().ticks;
-        let fade = reg.rules.memory_fade_ticks;
-        let op = world
-            .resource::<crate::social::SocialGraph>()
-            .get(StableId(sid), wid)
-            .map_or(0, |r| r.opinion(now, fade));
-        if op >= 25 {
-            total = total * 110 / 100;
-        }
+    if let (Some(sid), Some(w)) = (inst.spirit_id, wielder) {
+        let tier = artifact_spirit_tier(artifact_spirit_opinion(world, sid, w));
+        total = total * tier.res_mult_pct / 100;
     }
     let pscale = penalty_scale_pct(world, item, wielder);
     (total * pscale / 100).max(0)
@@ -590,6 +693,38 @@ pub fn equipped_gear_summary(world: &World, actor: Entity) -> EquippedGearSummar
                     }
                 }
             }
+            if let Some(sid) = inst.spirit_id {
+                let tier = artifact_spirit_tier(artifact_spirit_opinion(world, sid, actor));
+                out.crit_chance += tier.crit_chance;
+                out.qi_on_hit += tier.qi_on_hit;
+            }
+            if let Some(curio) = &inst.curio {
+                match &curio.power {
+                    crate::proc_systems::CurioPower::BloodthirstyEdge => {
+                        out.atk_resonance_pct += 20;
+                        out.lifesteal_pct += 6;
+                    }
+                    crate::proc_systems::CurioPower::SpiritSiphon => {
+                        out.qi_on_hit += 4;
+                    }
+                    crate::proc_systems::CurioPower::WeiyaNullifier => {
+                        out.weiya_pierce = true;
+                    }
+                    crate::proc_systems::CurioPower::TribulationAttractor => {
+                        out.tribulation_ward_pct += 25;
+                    }
+                    crate::proc_systems::CurioPower::SoulWhisperer => {
+                        out.accuracy_bonus += 6;
+                    }
+                    crate::proc_systems::CurioPower::PhaseBlinkOnHit
+                    | crate::proc_systems::CurioPower::SurfacePainter(_)
+                    | crate::proc_systems::CurioPower::GuFeeder
+                    | crate::proc_systems::CurioPower::CorpseEcho
+                    | crate::proc_systems::CurioPower::DaoResonator(_) => {
+                        out.atk_resonance_pct += 10;
+                    }
+                }
+            }
         }
         if def.tags.iter().any(|t| t == "weiya_pierce") {
             out.weiya_pierce = true;
@@ -632,10 +767,10 @@ pub fn equipped_gear_summary(world: &World, actor: Entity) -> EquippedGearSummar
         }
     }
 
-    out.atk_resonance_pct = out.atk_resonance_pct.clamp(0, 300);
-    out.def_resonance_pct = out.def_resonance_pct.clamp(0, 220);
-    out.hp_pct = out.hp_pct.clamp(0, 250);
-    out.qi_pct = out.qi_pct.clamp(0, 250);
+    out.atk_resonance_pct = out.atk_resonance_pct.clamp(0, 140);
+    out.def_resonance_pct = out.def_resonance_pct.clamp(0, 130);
+    out.hp_pct = out.hp_pct.clamp(0, 160);
+    out.qi_pct = out.qi_pct.clamp(0, 180);
     out.crit_chance = out.crit_chance.clamp(0, 65);
     out.lifesteal_pct = out.lifesteal_pct.clamp(0, 45);
     out.armor_rend_pct = out.armor_rend_pct.clamp(0, 65);
@@ -684,6 +819,14 @@ pub fn item_passive_summary(world: &World, item: Entity, wielder: Option<Entity>
                     passives.insert(p);
                 }
             }
+        }
+        if item_elemental_harmony(reg, inst).is_some() {
+            parts.push("Harmony +6% Res".to_string());
+        }
+        if let (Some(sid), Some(w)) = (inst.spirit_id, wielder) {
+            let tier = artifact_spirit_tier(artifact_spirit_opinion(world, sid, w));
+            crit += tier.crit_chance;
+            qih += tier.qi_on_hit;
         }
     }
     if hp != 0 { parts.push(format!("{hp:+}% HP")); }

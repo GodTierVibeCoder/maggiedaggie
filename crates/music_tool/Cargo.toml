@@ -1,0 +1,13 @@
+[package]
+name = "music_tool"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+claxon = "0.4"
+hound = "3.5"
+vorbis_rs = "0.5"
+
+[lints]
+workspace = true

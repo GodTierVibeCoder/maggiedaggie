@@ -87,6 +87,17 @@ fn phase15_clan_trial_treasury_heaven_board_and_censor_raid() {
         .expect("trial starts");
     assert!(start_msg.contains("Bloodline Trial begun"));
     assert!(sim.heaven_depth().active_clan_trial.is_some());
+    // Defeat the Bloodline Trial Guardian legitimately before completing the trial.
+    if let Some(gsid) = sim.heaven_depth().active_clan_trial.as_ref().and_then(|t| t.guardian_sid) {
+        let ge = sim
+            .world()
+            .iter_entities()
+            .find(|e| e.get::<sim_core::components::StableId>().is_some_and(|s| s.0 == gsid))
+            .map(|e| e.id());
+        if let Some(ent) = ge {
+            sim.world_mut().entity_mut(ent).insert(sim_core::components::Dead);
+        }
+    }
 
     let done_msg = sim
         .heaven_court_action(HeavenCourtAction::CompleteClanBloodlineTrial)
@@ -156,6 +167,9 @@ fn phase15_immortal_branch_sect_relay_altar_and_embody_heir_roundtrip() {
         tianji_ranked: true,
         ascended_to_heaven: false,
         current_region: "Central Jade Plains".to_string(),
+        portrait_seed: 99_001,
+        skills: Vec::new(),
+        equipped_def_ids: Vec::new(),
     });
 
     // Found Immortal Branch Sect and relay mortal kin upward.

@@ -25,6 +25,10 @@ impl TileSet {
         Self::new(map.width(), map.height())
     }
 
+    pub fn dims(&self) -> (i32, i32) {
+        (self.width, self.height)
+    }
+
     fn index(&self, pos: GridPos) -> Option<usize> {
         (pos.x >= 0 && pos.y >= 0 && pos.x < self.width && pos.y < self.height)
             .then(|| (pos.y * self.width + pos.x) as usize)

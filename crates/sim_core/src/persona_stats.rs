@@ -1,4 +1,4 @@
-//! Social & psychological persona attributes (`Beauty`, `Presence`, `Wit`,
+﻿//! Social & psychological persona attributes (`Beauty`, `Presence`, `Wit`,
 //! `Constitution`, `Willpower`, `Fortune`, `Hygiene`, `Sanity`), double-edged
 //! mortal Beauty reactions, veil concealment, Foundation+ Bone-Sculpting,
 //! Immortal-Realm Beauty Neutralization (+Sundering Dread), and `"Mad Daoist"`
@@ -41,6 +41,9 @@ pub struct PersonaStats {
     /// Permanent bone-sculpting scar/botch count (creates Dread in Immortal Realm).
     #[serde(default)]
     pub sculpt_botches: u8,
+    /// Drunkenness level (`0..=100`). Boosts reckless swings, drops Wit & concealment, fuels fire-breath.
+    #[serde(default)]
+    pub intoxication: u8,
 }
 
 impl Default for PersonaStats {
@@ -55,6 +58,7 @@ impl Default for PersonaStats {
             hygiene: 85,
             sanity: 90,
             sculpt_botches: 0,
+            intoxication: 0,
         }
     }
 }
@@ -170,6 +174,7 @@ pub fn generate_persona_stats(
         hygiene: rng.range_inclusive(70, 95) as u8,
         sanity,
         sculpt_botches: 0,
+        intoxication: 0,
     }
 }
 
@@ -816,11 +821,342 @@ pub fn grow_persona_stat(world: &mut World, who: Entity, attr: PersonaAttr, raw_
         push_log(
             world,
             format!(
-                "★ Persona Milestone Unlocked: [{title}] ({} {new_val}, {})!",
+                "â˜… Persona Milestone Unlocked: [{title}] ({} {new_val}, {})!",
                 attr.label(),
                 attr.milestone_perk_desc()
             ),
         );
     }
     delta
+}
+
+/// Adjust an entity's `intoxication` (`0..=100`), inserting default `PersonaStats` if absent.
+pub fn adjust_intoxication(world: &mut World, actor: Entity, delta: i32) -> u8 {
+    let next = {
+        let cur = world.get::<PersonaStats>(actor).map_or(0, |p| p.intoxication as i32);
+        (cur + delta).clamp(0, 100) as u8
+    };
+    if let Some(mut ps) = world.get_mut::<PersonaStats>(actor) {
+        ps.intoxication = next;
+    } else if world.get_entity(actor).is_ok() {
+        world.entity_mut(actor).insert(PersonaStats {
+            intoxication: next,
+            ..Default::default()
+        });
+    }
+    if delta > 0 && next >= 75 && world.get::<DirectPlayerControl>(actor).is_some() {
+        push_log(world, "Spirit wine burns hot in your belly (Intoxication 75+): your breath smells fiercely flammable!");
+    }
+    next
+}
+
+/// Ply an adjacent NPC with carried spirit wine to loosen their lips for secrets, yandere slips, or Nemesis leaks.
+pub fn ply_npc_with_wine(world: &mut World, actor: Entity, npc: Entity) -> Result<String, String> {
+    if world.get_entity(npc).is_err() || world.get::<Dead>(npc).is_some() {
+        return Err("Target is no longer alive.".to_string());
+    }
+    let (Some(apos), Some(npos)) = (world.get::<GridPos>(actor).copied(), world.get::<GridPos>(npc).copied()) else {
+        return Err("Step closer to share a cup.".to_string());
+    };
+    if apos.chebyshev(npos) > 2 {
+        return Err("Step within 2 tiles to pour wine for them.".to_string());
+    }
+    let wine_e = world
+        .get::<Inventory>(actor)
+        .and_then(|inv| {
+            inv.items.iter().copied().find(|&it| {
+                !crate::storage_stacking::item_locked(world, it)
+                    && world
+                        .get::<ItemKind>(it)
+                        .is_some_and(|k| k.0 == "aged_spirit_wine" || k.0.contains("wine"))
+            })
+        })
+        .ok_or("Carry an unlocked bottle of aged spirit wine first.")?;
+    if let Some(mut inv) = world.get_mut::<Inventory>(actor) {
+        inv.items.retain(|&x| x != wine_e);
+    }
+    if world.get_entity(wine_e).is_ok() {
+        world.despawn(wine_e);
+    }
+    let intox = adjust_intoxication(world, npc, 45);
+    if crate::social::has_memory(world, npc) {
+        crate::social::remember(world, npc, actor, "shared fine spirit wine", 10, true);
+    }
+    let nname = world.get::<DisplayName>(npc).map_or_else(|| "your guest".to_string(), |n| n.0.clone());
+    let nsid = world.get::<StableId>(npc).map_or(0, |s| s.0);
+    let mut leak = String::new();
+    if intox >= 50 {
+        let is_obs = world
+            .get_resource::<crate::oaths::ObsessionLedger>()
+            .and_then(|l| l.0.get(&nsid))
+            .is_some_and(|e| e.obsession >= 25);
+        if is_obs {
+            if let Some(entry) = world.resource_mut::<crate::oaths::ObsessionLedger>().0.get_mut(&nsid) {
+                entry.concealment = entry.concealment.saturating_sub(25);
+                entry.mask_slipped = true;
+            }
+            crate::knowledge::reveal_to_player(world, npc, crate::knowledge::KNOW_INNER_HEART);
+            leak = format!(" Slurring warmly, {nname} lets a yandere confession slip straight past their poker face!");
+        } else {
+            let leaked_nem = world
+                .get_resource_mut::<crate::nemesis::NemesisBoard>()
+                .and_then(|mut nb| {
+                    let rec = nb.records.iter_mut().find(|r| r.is_active() && r.revealed < 2)?;
+                    rec.revealed = rec.revealed.saturating_add(1);
+                    rec.knows_player = true;
+                    Some(rec.name.clone())
+                });
+            if let Some(rname) = leaked_nem {
+                leak = format!(" Drunk and loose-lipped, {nname} blurts out intel on your rival {rname}!");
+            } else {
+                let site_hint = world.get_resource_mut::<crate::world_sim::WorldState>().and_then(|mut ws| {
+                    let s = ws.sites.iter_mut().find(|s| !s.discovered)?;
+                    s.discovered = true;
+                    Some(format!("{} at [{},{}]", s.name, s.x, s.y))
+                });
+                if let Some(sh) = site_hint {
+                    leak = format!(" Half-drunk, {nname} sketches the hidden road to {sh} on a napkin!");
+                } else {
+                    leak = format!(" {nname} giggles incoherently about three-legged spirit frogs.");
+                }
+            }
+        }
+    }
+    let auction_note = crate::commerce::auction_hall::on_auction_guest_plied_wine(world, npc);
+    let msg = format!("Poured spirit wine for {nname} (Intoxication {intox}/100, +10 opinion).{leak}{auction_note}");
+    push_log(world, msg.clone());
+    Ok(msg)
+}
+
+/// Belch flammable spirit-wine mist when `Intoxication >= 75`, igniting near braziers, hearths, or fires.
+pub fn belch_flammable_breath(world: &mut World, actor: Entity) -> Result<String, String> {
+    let intox = world.get::<PersonaStats>(actor).map_or(0, |p| p.intoxication);
+    if intox < 75 {
+        return Err("Drink more spirit wine first (need Intoxication 75+).".to_string());
+    }
+    let pos = world.get::<GridPos>(actor).copied().ok_or("Nowhere to stand.")?;
+    adjust_intoxication(world, actor, -25);
+    let spill_pos = crate::grid::Direction::ALL
+        .into_iter()
+        .map(|d| pos.step(d))
+        .find(|p| world.resource::<crate::grid::TileMap>().in_bounds(*p) && world.resource::<crate::grid::TileMap>().is_walkable(*p))
+        .unwrap_or(pos);
+    crate::surfaces::place_surface(world, spill_pos, SurfaceKind::AlcoholSpill, Some(4));
+    let has_fire_surface = {
+        let sm = world.resource::<SurfaceMap>();
+        (-2..=2).any(|dy| {
+            (-2..=2).any(|dx| sm.get(GridPos::new(pos.x + dx, pos.y + dy)).is_some_and(|c| c.kind == SurfaceKind::Fire))
+        })
+    };
+    let has_burner = world.iter_entities().any(|er| {
+        er.get::<GridPos>().is_some_and(|gp| gp.chebyshev(pos) <= 2)
+            && er.get::<crate::components::PlacedFurniture>().is_some_and(|pf| {
+                let id = pf.def_id.as_str();
+                id.contains("brazier") || id.contains("hearth") || id.contains("cauldron") || id.contains("campfire")
+            })
+    });
+    let msg = if has_fire_surface || has_burner {
+        crate::surfaces::place_surface(world, spill_pos, SurfaceKind::Fire, Some(5));
+        let foes: Vec<Entity> = world
+            .iter_entities()
+            .filter(|er| {
+                er.id() != actor
+                    && er.contains::<crate::components::HostileAi>()
+                    && er.get::<Dead>().is_none()
+                    && er.get::<Health>().is_some()
+                    && er.get::<GridPos>().is_some_and(|gp| gp.chebyshev(pos) <= 2)
+            })
+            .map(|er| er.id())
+            .collect();
+        let hits = foes.len();
+        for fe in foes {
+            world.resource_mut::<crate::events::EventQueue>().push(crate::events::SimEvent::Damage {
+                target: fe,
+                source: Some(actor),
+                amount: 10,
+            });
+        }
+        if hits > 0 {
+            crate::systems::process_events(world);
+        }
+        format!("WHOOSH! Your drunken wine-belch catches a spark and erupts into Spirit Fire ({hits} foe(s) scorched for 10 dmg)!")
+    } else {
+        "You belch a flammable cloud of aged wine vapor onto the floor!".to_string()
+    };
+    push_log(world, msg.clone());
+    Ok(msg)
+}
+
+impl Simulation {
+    /// Shady Back-Alley Bone-Sculpting Clinic (profit/botch -> Nemesis) OR Witness Protection Patsy (copy your face).
+    pub fn sculpt_npc_visage(&mut self, target_sid: u64, copy_player_face: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        if !is_foundation_or_higher(self.world(), player) {
+            return Err("Bone-Sculpting requires Foundation Establishment or higher.".to_string());
+        }
+        if self.world().get::<Qi>(player).is_none_or(|q| q.current < 4) {
+            return Err("Requires 4 Qi to reshape living facial bones.".to_string());
+        }
+        let ppos = self.player_pos().unwrap_or_default();
+        let target = self
+            .world()
+            .iter_entities()
+            .find(|er| {
+                er.id() != player
+                    && er.get::<Dead>().is_none()
+                    && er.get::<StableId>().is_some_and(|s| s.0 == target_sid)
+            })
+            .map(|er| er.id())
+            .ok_or("Target is no longer nearby.")?;
+        if self.world().get::<GridPos>(target).is_none_or(|gp| gp.chebyshev(ppos) > 2) {
+            return Err("Step within 2 tiles of your patient.".to_string());
+        }
+        if copy_player_face {
+            let valid_patsy = self.world().get::<crate::components::CagedCaptive>(target).is_some()
+                || self.world().get::<crate::components::ImpostorState>(target).is_some();
+            if !valid_patsy {
+                return Err("Witness Protection face-copying requires a shackled captive or caught impostor.".to_string());
+            }
+            if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
+                q.current -= 4;
+            }
+            let pname = self.world().get::<DisplayName>(player).map_or_else(|| "Wanderer".to_string(), |n| n.0.clone());
+            let pport = self.world().get::<Portrait>(player).cloned();
+            if let Some(pp) = pport {
+                self.world_mut().entity_mut(target).insert(pp);
+            }
+            self.world_mut().entity_mut(target).insert(DisplayName(format!("Double of {pname}")));
+            let skey = crate::crime_justice::current_settlement_key(self.world());
+            let fac = crate::crime_justice::current_settlement_faction(self.world());
+            crate::crime_justice::clear_settlement_warrant(self.world_mut(), &skey, &fac);
+            if let Some(mut tj) = self.world_mut().get_resource_mut::<crate::tianji_scrolls::TianjiState>() {
+                tj.unmasked_bounty = 0;
+            }
+            let msg = format!("Carved your own face onto a patsy (\"Double of {pname}\") and shoved them toward patrol: local warrant and bounty cleared!");
+            push_log(self.world_mut(), msg.clone());
+            return Ok(msg);
+        }
+
+        // Mode A: Shady Jade Visage Clinic.
+        if self.world().get::<crate::components::NeutralAi>(target).is_none() {
+            return Err("Only peaceful clients sit still for the Jade Visage Clinic.".to_string());
+        }
+        if crate::interact::opinion(self.world(), target, player) < -10 {
+            return Err("They refuse to let you near their cheekbones with bone needles.".to_string());
+        }
+        let salve_e = self.world().get::<Inventory>(player).and_then(|inv| {
+            inv.items.iter().copied().find(|&it| {
+                self.world().get::<ItemKind>(it).is_some_and(|k| k.0 == "jade_bone_sculpting_salve")
+            })
+        });
+        if let Some(se) = salve_e {
+            if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                inv.items.retain(|&x| x != se);
+            }
+            if self.world().get_entity(se).is_ok() {
+                self.world_mut().despawn(se);
+            }
+        }
+        if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
+            q.current -= 4;
+        }
+        let stats = self.world().get::<PersonaStats>(player).copied().unwrap_or_default();
+        let chance = (52 + (stats.wit as i32 / 5) + (stats.fortune as i32 / 10) + if salve_e.is_some() { 30 } else { 0 }).clamp(20, 95) as u32;
+        let ok = self.world_mut().resource_mut::<SimRng>().chance(chance);
+        let tname = self.world().get::<DisplayName>(target).map_or_else(|| "Client".to_string(), |n| n.0.clone());
+        let tkind = self.world().get::<crate::components::CreatureKind>(target).map_or_else(|| "villager".to_string(), |k| k.0.clone());
+        let tfac = self.world().get::<Faction>(target).map_or_else(|| "jianghu".to_string(), |f| f.0.clone());
+        if ok {
+            if let Some(mut p) = self.world_mut().get_mut::<Portrait>(target) {
+                p.parts.retain(|id| id != "mark_scar");
+            }
+            if let Some(mut ps) = self.world_mut().get_mut::<PersonaStats>(target) {
+                ps.beauty = (ps.beauty + 25).min(96);
+            }
+            if let Some(mut w) = self.world_mut().get_mut::<crate::components::Wallet>(player) {
+                w.copper += 150;
+            }
+            if crate::social::has_memory(self.world(), target) {
+                crate::social::remember(self.world_mut(), target, player, "sculpted me a peerless jade visage", 35, true);
+            }
+            let msg = format!("Flawless clinic work! {tname} weeps with joy and pays 150c (+35 opinion).");
+            push_log(self.world_mut(), msg.clone());
+            Ok(msg)
+        } else {
+            if let Some(mut p) = self.world_mut().get_mut::<Portrait>(target) {
+                if let Some(idx) = PortraitSlot::GENERATED.iter().position(|&sl| sl == PortraitSlot::Mark)
+                    && idx < p.parts.len()
+                {
+                    p.parts[idx] = "mark_scar".to_string();
+                } else {
+                    p.parts.push("mark_scar".to_string());
+                }
+            }
+            if let Some(mut ps) = self.world_mut().get_mut::<PersonaStats>(target) {
+                ps.beauty = (ps.beauty - 40).max(-100);
+            }
+            crate::nemesis::mint_social_nemesis(
+                self.world_mut(),
+                &tname,
+                &tkind,
+                &tfac,
+                100,
+                "mangled my face in a back-alley bone-sculpting clinic",
+            );
+            crate::titles_epithets::award_player_epithet(self.world_mut(), "butcher_of_jade_faces");
+            let msg = format!("CRACK! Botched {tname}'s cheekbones permanently! They swear eternal blood-vengeance (Nemesis grudge 100)!");
+            push_log(self.world_mut(), msg.clone());
+            Ok(msg)
+        }
+    }
+
+    /// Mad Daoist Psychosis action: deliver an unhinged sermon that drains sanity and makes bandits/watchmen back away.
+    pub fn deliver_unhinged_sermon(&mut self) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let sanity = self.world().get::<PersonaStats>(player).map_or(90, |p| p.sanity);
+        if sanity > 35 {
+            return Err("Your mind is far too lucid for an unhinged Dao sermon (need Sanity <= 35).".to_string());
+        }
+        let ppos = self.player_pos().unwrap_or_default();
+        let witnesses: Vec<(Entity, String, bool)> = self
+            .world()
+            .iter_entities()
+            .filter(|er| {
+                er.id() != player
+                    && er.get::<Dead>().is_none()
+                    && er.get::<GridPos>().is_some_and(|gp| gp.chebyshev(ppos) <= 6)
+            })
+            .map(|er| {
+                let kind = er.get::<crate::components::CreatureKind>().map_or_else(String::new, |k| k.0.clone());
+                let is_neutral = er.contains::<crate::components::NeutralAi>();
+                (er.id(), kind, is_neutral)
+            })
+            .collect();
+        let mut calmed = 0u32;
+        let mut saw_neutral = false;
+        for (ne, kind, is_neutral) in witnesses {
+            if is_neutral {
+                saw_neutral = true;
+            }
+            adjust_sanity(self.world_mut(), ne, -15, "unhinged Dao sermon");
+            let tier = crate::crime_justice::constable_tier_of(&kind);
+            if self.world().get::<crate::components::HostileAi>(ne).is_some()
+                && (kind == "jackal_bandit" || (1..=2).contains(&tier))
+            {
+                self.world_mut()
+                    .entity_mut(ne)
+                    .remove::<crate::components::HostileAi>()
+                    .insert(crate::components::NeutralAi);
+                calmed += 1;
+            }
+        }
+        if saw_neutral {
+            crate::titles_epithets::award_player_epithet(self.world_mut(), "turnip_slaying_lunatic");
+        }
+        let msg = format!(
+            "\"Step back, mortals! My left sandal speaks the Heavenly Dao!\" {calmed} hostile(s) slowly back away in sheer bewilderment."
+        );
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
 }

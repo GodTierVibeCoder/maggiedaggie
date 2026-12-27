@@ -52,10 +52,10 @@ pub fn compute_destiny_points(reg: &ContentRegistry, spec: &CharacterSpec) -> (i
     let mut breakdown = Vec::new();
     let mut spent = 0i32;
 
-    if chosen_sp != default_sp && chosen_sp != PlayableSpecies::Human {
+    if chosen_sp != default_sp && chosen_sp != PlayableSpecies::Human && spec.scenario.as_deref() != Some("lone_wanderer") {
         let sp_cost = match chosen_sp {
-            PlayableSpecies::SwordSpirit | PlayableSpecies::BronzeAutomaton => 3,
-            _ => 2,
+            PlayableSpecies::SwordSpirit | PlayableSpecies::BronzeAutomaton => 2,
+            _ => 1,
         };
         spent += sp_cost;
         breakdown.push((format!("Species ({})", chosen_sp.label()), sp_cost));
@@ -347,7 +347,7 @@ pub fn apply_scenario_setup_with_mode(
             let already_on_floor = sim.world_mut().query::<&NemesisMark>().iter(sim.world()).any(|m| m.0 == nid);
             if !already_on_floor {
                 let spot = sim.player_pos().unwrap_or_default().step(Direction::S);
-                let _ = sim.spawn_creature("bandit_raider", spot, false).map(|e| {
+                let _ = sim.spawn_creature("jackal_bandit", spot, false).map(|e| {
                     sim.world_mut().entity_mut(e).insert(NemesisMark(nid));
                 });
             }
@@ -470,6 +470,20 @@ pub fn apply_scenario_setup_with_mode(
                         flaws: Vec::new(),
                         creator_name: fs.patriarch_name.clone(),
                         revisions: 0,
+                        delivery: crate::dao_creation::ArtDelivery::PiercingLine,
+                        payloads: vec![crate::dao_creation::ArtPayload::ArmorWeiyaPierce],
+                        vows: Vec::new(),
+                        power_scale: 105,
+                        vfx_motif: crate::dao_creation::ArtVfxMotif::SwordCrescent,
+                        vfx_color: 29,
+                        callout: String::new(),
+                        budget_used: 0,
+                        budget_cap: 0,
+                        practice_uses: 0,
+                        evolution_milestone: String::new(),
+                        secondary_dao: None,
+                        fused_from: Vec::new(),
+                        fame_kills: 0,
                     },
                 );
                 let inv_items = sim.world().get::<Inventory>(player).map(|i| i.items.clone()).unwrap_or_default();
@@ -494,8 +508,149 @@ pub fn apply_scenario_setup_with_mode(
         }
         "biaoju_escort_guard" => {
             sim.world_mut().resource_mut::<crate::biaoju_caravan::BiaojuState>().tally_merit = 10;
+            grant_origin_skill(sim, player, crate::skills::SkillId::SabreCleaving, 3);
+        }
+        "town_master_carpenter" => {
+            grant_origin_skill(sim, player, crate::skills::SkillId::Logging, 3);
+            grant_origin_skill(sim, player, crate::skills::SkillId::Mining, 3);
+        }
+        "river_canal_boatman" => {
+            grant_origin_skill(sim, player, crate::skills::SkillId::Fishing, 3);
+        }
+        "disgraced_alchemist_apprentice" => {
+            grant_origin_skill(sim, player, crate::skills::SkillId::Herbalism, 3);
+            grant_origin_skill(sim, player, crate::skills::SkillId::FurnaceTamer, 3);
+        }
+        "bamboo_mist_gu_tamer" => {
+            grant_origin_skill(sim, player, crate::skills::SkillId::PoisonStomach, 3);
+            grant_origin_skill(sim, player, crate::skills::SkillId::BeastWhispering, 3);
+        }
+        "jade_capital_censor_clerk" => {
+            grant_origin_skill(sim, player, crate::skills::SkillId::Appraisal, 3);
+            grant_origin_skill(sim, player, crate::skills::SkillId::SilverTongue, 3);
+        }
+        "fallen_noble_house_remnant" => {
+            grant_origin_skill(sim, player, crate::skills::SkillId::Swordplay, 3);
+        }
+        "jade_ruin_treasure_hunter" => {
+            grant_origin_skill(sim, player, crate::skills::SkillId::ArrayComprehension, 3);
+            grant_origin_skill(sim, player, crate::skills::SkillId::Appraisal, 3);
+        }
+        "feral_mountain_yao" | "awakened_tomb_jiangshi" | "sundered_ruin_automaton" | "shattered_peak_sword_spirit" | "shrine_lotus_deity" => {
+            if let Some(tpl) = crate::non_human_world::enclave_by_species(species) {
+                let _ = sim.chart_non_human_enclave_rumor(tpl.id);
+                let sid_opt = sim.world_state().sites.iter().find(|s| s.faction == tpl.id).map(|s| s.id);
+                if let Some(sid) = sid_opt {
+                    let _ = sim.travel_to_site_with(sid, false, false);
+                }
+            }
+            let _ = sim.bind_racial_hotbar_skill();
+        }
+        "enclave_peace_envoy" => {
+            let _ = sim.chart_non_human_enclave_rumor("enclave_yao_court");
+            let _ = sim.chart_non_human_enclave_rumor("enclave_banyan_grove");
+            sim.world_mut().resource_mut::<Reputation>().add("enclave_yao_court", 15);
+            sim.world_mut().resource_mut::<Reputation>().add("enclave_banyan_grove", 15);
+            grant_origin_skill(sim, player, crate::skills::SkillId::SilverTongue, 3);
+        }
+        "rebellious_sword_heir" => {
+            grant_origin_skill(sim, player, crate::skills::SkillId::Swordplay, 4);
+            if let Some(ppos) = sim.player_pos()
+                && let Some(spot) = sim.nearest_free_cell_except(ppos.step(Direction::E), &[player])
+                && let Ok(se) = sim.spawn_creature("playable_sword_spirit", spot, false)
+            {
+                let psid = sim.world().get::<StableId>(player).map_or(0, |s| s.0);
+                sim.world_mut().entity_mut(se).insert((
+                    DisplayName("Bound Relic Blade-Spirit".to_string()),
+                    NonHumanState::new(PlayableSpecies::SwordSpirit),
+                    Companion { leader: psid },
+                ));
+            }
+        }
+        "fallen_imperial_prince" => {
+            grant_origin_skill(sim, player, crate::skills::SkillId::SilverTongue, 3);
+            crate::nemesis::mint_social_nemesis(
+                sim.world_mut(),
+                "Censor Imperialis Yan",
+                "imperial_guard",
+                "mortal_imperial_court",
+                55,
+                "hunts the exiled Dragon-Blood Prince",
+            );
+        }
+        "wandering_guqin_physician" => {
+            grant_origin_skill(sim, player, crate::skills::SkillId::GuqinMusic, 3);
+            grant_origin_skill(sim, player, crate::skills::SkillId::Herbalism, 3);
+        }
+        "parasitic_heart_demon" => {
+            let true_nm = sim
+                .world()
+                .get::<DisplayName>(player)
+                .map_or_else(|| "Nameless Xinmo".to_string(), |d| d.0.clone());
+            sim.world_mut()
+                .resource_mut::<crate::ascension_paths::AscensionPathsState>()
+                .xinmo
+                .true_demon_name = true_nm;
+            let ppos = sim.player_pos().unwrap_or_default();
+            let spot = sim.nearest_free_cell_except(ppos.step(Direction::E), &[player]).unwrap_or(ppos);
+            let leisure_spot = sim.nearest_free_cell_except(spot.step(Direction::S).step(Direction::S), &[player]).unwrap_or(spot);
+            let bed_spot = sim.nearest_free_cell_except(spot.step(Direction::W).step(Direction::W), &[player]).unwrap_or(spot);
+            let hsid = if let Ok(he) = sim.spawn_creature("sect_disciple", spot, false) {
+                let hport = crate::portrait::build_custom_portrait(
+                    sim.content(),
+                    sim.seed() ^ 0x4148,
+                    0,
+                    Persona { sex: Sex::Male, age: 24 },
+                    PlayableSpecies::Human,
+                    None,
+                );
+                let mut cult = sim.world().get::<Cultivation>(he).cloned().unwrap_or(Cultivation {
+                    realm: "foundation_establishment".to_string(),
+                    stage: 1,
+                    progress: 0,
+                    method: None,
+                    breakthrough_aid: 0,
+                    heart_demon: 0,
+                    karma: 0,
+                    golden_core_grade: None,
+                    pill_repeats: Default::default(),
+                    last_spar_day: 0,
+                    last_train_day: 0,
+                });
+                cult.realm = "foundation_establishment".to_string();
+                cult.stage = 1;
+                sim.world_mut().entity_mut(he).insert((
+                    DisplayName("Senior Disciple Lin Xuan".to_string()),
+                    cult,
+                    Faction("azure_cloud_sect".to_string()),
+                    Wallet { copper: 45, low_stones: 2, ..Default::default() },
+                    NpcSchedule { work_pos: spot, leisure_pos: leisure_spot, bed_pos: bed_spot, night_watch: false },
+                ));
+                if let Some(hp) = hport {
+                    sim.world_mut().entity_mut(he).insert(hp);
+                }
+                sim.world().get::<StableId>(he).map_or(0, |s| s.0)
+            } else {
+                0
+            };
+            if hsid != 0 {
+                let _ = sim.anchor_live_host_target(hsid);
+            }
+            let _ = sim.bind_racial_hotbar_skill();
         }
         _ => {}
     }
     crate::destiny::apply_destiny_boons_and_flaws(sim, player, spec);
+}
+
+fn grant_origin_skill(sim: &mut crate::sim::Simulation, actor: bevy_ecs::prelude::Entity, id: crate::skills::SkillId, min_lv: u16) {
+    if sim.world().get::<crate::skills::LearnedSkills>(actor).is_none() {
+        sim.world_mut().entity_mut(actor).insert(crate::skills::LearnedSkills::default());
+    }
+    if let Some(mut ls) = sim.world_mut().get_mut::<crate::skills::LearnedSkills>(actor) {
+        let entry = ls.core.entry(id).or_default();
+        if entry.level < min_lv {
+            entry.level = min_lv;
+        }
+    }
 }

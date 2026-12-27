@@ -10,7 +10,10 @@ mod atlas_overlay;
 mod char_weaver;
 mod continuity_companions;
 mod crime_justice;
+mod music_synth;
+mod music_v2;
 mod saves_mods;
+mod sfx_synth;
 mod snapshots_atlas;
 mod view_models;
 
@@ -389,6 +392,11 @@ impl XianluSim {
     }
 
     #[func]
+    fn mod_manager_json(&mut self, mods_dir: GString) -> GString {
+        self.mod_manager_json_impl(mods_dir)
+    }
+
+    #[func]
     fn controls_preview(&self) -> Dictionary {
         self.controls_preview_impl()
     }
@@ -529,8 +537,9 @@ impl XianluSim {
         }
         let (px, py) = ws.player_overworld_pos();
         let terrain = ws.grid.get(px, py);
-        let mounted = sim.player_has_mount();
-        match terrain {
+        let active_m = sim_core::world_depth::active_mount(sim.world());
+        let mounted = sim.player_has_mount() || active_m.is_some();
+        let base: f64 = match terrain {
             sim_core::worldgen::OverworldTerrain::Road => {
                 if mounted { 0.56 } else { 0.64 }
             }
@@ -542,10 +551,14 @@ impl XianluSim {
             sim_core::worldgen::OverworldTerrain::Hills
             | sim_core::worldgen::OverworldTerrain::SpiritMarsh
             | sim_core::worldgen::OverworldTerrain::River => 1.20,
-            sim_core::worldgen::OverworldTerrain::DeepWater
-            | sim_core::worldgen::OverworldTerrain::HighPeaks
+            sim_core::worldgen::OverworldTerrain::DeepWater => {
+                sim.current_season().sailing_delay_mult() as f64
+            }
+            sim_core::worldgen::OverworldTerrain::HighPeaks
             | sim_core::worldgen::OverworldTerrain::SnowPeaks => 1.0,
-        }
+        };
+        let mount_mult = active_m.map_or(1.0, |m| (m.speed_mult_pct as f64 / 100.0).clamp(0.45, 1.0));
+        (base * mount_mult).clamp(0.40, 1.60)
     }
 
     #[func]
@@ -619,6 +632,11 @@ impl XianluSim {
     }
 
     #[func]
+    fn formation_zones(&self) -> Array<Dictionary> {
+        self.formation_zones_impl()
+    }
+
+    #[func]
     fn sprite_index_image(&self, key: GString, tags_csv: GString) -> Dictionary {
         self.sprite_index_image_impl(key, tags_csv)
     }
@@ -636,6 +654,41 @@ impl XianluSim {
     #[func]
     fn biome_id(&self) -> GString {
         self.biome_id_impl()
+    }
+
+    #[func]
+    fn time_of_day_id(&self) -> GString {
+        let Some(fe) = self.fe.as_ref() else {
+            return GString::from("day");
+        };
+        let phase = fe
+            .game
+            .sim
+            .world()
+            .resource::<sim_core::systems::GameTime>()
+            .time_of_day();
+        GString::from(match phase {
+            sim_core::systems::TimeOfDay::Dawn => "dawn",
+            sim_core::systems::TimeOfDay::Day => "day",
+            sim_core::systems::TimeOfDay::Dusk => "dusk",
+            sim_core::systems::TimeOfDay::Night => "night",
+        })
+    }
+
+    #[func]
+    fn toggle_spirit_gourd(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("No active simulation.");
+        };
+        match fe.game.sim.toggle_spirit_gourd() {
+            Ok(msg) => GString::from(msg),
+            Err(err) => GString::from(err),
+        }
+    }
+
+    #[func]
+    fn in_overworld_map(&self) -> bool {
+        self.fe.as_ref().is_some_and(|fe| fe.game.sim.in_overworld_map())
     }
 
     #[func]
@@ -749,6 +802,26 @@ impl XianluSim {
     }
 
     #[func]
+    fn skip_tutorial_step(&mut self) -> bool {
+        self.skip_tutorial_step_impl()
+    }
+
+    #[func]
+    fn replay_tutorial_chapter(&mut self) {
+        self.replay_tutorial_chapter_impl()
+    }
+
+    #[func]
+    fn dismiss_jit_tip(&mut self, tip_id: GString) {
+        self.dismiss_jit_tip_impl(tip_id)
+    }
+
+    #[func]
+    fn sync_dismissed_jit_tips(&mut self, ids: PackedStringArray) {
+        self.sync_dismissed_jit_tips_impl(ids)
+    }
+
+    #[func]
     fn dao_compendium_json(&self, category: i32, query: GString) -> GString {
         self.dao_compendium_json_impl(category, query)
     }
@@ -813,7 +886,7 @@ impl XianluSim {
     }
 
     #[func]
-    fn hud_phase3_status_json(&self) -> GString {
+    fn hud_phase3_status_json(&mut self) -> GString {
         self.hud_phase3_status_json_impl()
     }
 
@@ -855,6 +928,11 @@ impl XianluSim {
     #[func]
     fn weaver_configure(&mut self, cfg: Dictionary) -> Dictionary {
         self.weaver_configure_impl(cfg)
+    }
+
+    #[func]
+    fn weaver_reroll_selective(&mut self, mode: GString, cfg: Dictionary) -> Dictionary {
+        self.weaver_reroll_selective_impl(mode, cfg)
     }
 
     #[func]
@@ -1238,6 +1316,72 @@ impl XianluSim {
     }
 
     #[func]
+    fn world_depth_json(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.world_depth_json())
+    }
+
+    #[func]
+    fn world_depth_action(&mut self, act: GString, arg1: i64, arg2: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.world_depth_action(&act.to_string(), arg1, &arg2.to_string()))
+    }
+
+    #[func]
+    fn active_weather_id(&self) -> GString {
+        let Some(fe) = self.fe.as_ref() else {
+            return GString::from("clear");
+        };
+        GString::from(fe.game.sim.active_weather().id())
+    }
+
+    #[func]
+    fn active_festival_id(&self) -> GString {
+        let Some(fe) = self.fe.as_ref() else {
+            return GString::from("");
+        };
+        GString::from(fe.game.sim.active_festival().map_or("", |f| f.id()))
+    }
+
+    #[func]
+    fn season_weather_badge(&self) -> GString {
+        let Some(fe) = self.fe.as_ref() else {
+            return GString::from("");
+        };
+        let sim = &fe.game.sim;
+        let s = sim.current_season().label();
+        let w = sim.active_weather().label();
+        let fest_tail = sim
+            .active_festival()
+            .map_or_else(String::new, |f| format!(" · {}", f.short_badge()));
+        if let Some(m) = sim_core::world_depth::active_mount(sim.world()) {
+            GString::from(format!("{s} · {w}{fest_tail} · [{}]", m.name).as_str())
+        } else {
+            GString::from(format!("{s} · {w}{fest_tail}").as_str())
+        }
+    }
+
+    #[func]
+    fn species_studio_json(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.species_studio_json())
+    }
+
+    #[func]
+    fn species_studio_action(&mut self, act: GString, arg1: i64, arg2: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.species_studio_action(&act.to_string(), arg1, &arg2.to_string()))
+    }
+
+    #[func]
     fn dev_sandbox_action(&mut self, cmd: GString, arg: GString) -> GString {
         let Some(fe) = self.fe.as_mut() else {
             return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
@@ -1261,5 +1405,198 @@ impl XianluSim {
             Err(err) => serde_json::json!({ "ok": false, "message": err, "zone_changed": false }),
         };
         GString::from(out.to_string().as_str())
+    }
+
+    // --- Stereo Xianxia/Wuxia Soundtrack Synth & Dynamic Tension ---
+
+    #[func]
+    fn music_sample_rate(&self) -> i32 {
+        music_synth::MUSIC_SAMPLE_RATE as i32
+    }
+
+    #[func]
+    fn synth_music_track_pcm(&self, mood: GString) -> PackedByteArray {
+        let bytes = music_synth::render_music_track_pcm(&mood.to_string());
+        PackedByteArray::from(bytes.as_slice())
+    }
+
+    #[func]
+    fn sfx_sample_rate(&self) -> i32 {
+        sfx_synth::SFX_SAMPLE_RATE as i32
+    }
+
+    #[func]
+    fn sfx_variant_count(&self, cue: GString) -> i32 {
+        sfx_synth::sfx_variant_count(&cue.to_string()) as i32
+    }
+
+    #[func]
+    fn synth_sfx_pcm(&self, cue: GString, variant: i32, pan_pct: i32) -> PackedByteArray {
+        let bytes = sfx_synth::render_sfx_pcm(&cue.to_string(), variant.max(0) as u32, pan_pct);
+        PackedByteArray::from(bytes.as_slice())
+    }
+
+    #[func]
+    fn music_tension_level(&self) -> i32 {
+        let Some(fe) = self.fe.as_ref() else {
+            return 0;
+        };
+        let sim = &fe.game.sim;
+        let world = sim.world();
+        if world
+            .get_resource::<sim_core::cultivation::TribulationState>()
+            .is_some_and(|t| t.active.is_some())
+        {
+            return 3;
+        }
+        let Some(ppos) = world.iter_entities().find_map(|er| {
+            (er.contains::<sim_core::components::DirectPlayerControl>()
+                && er.get::<sim_core::components::Dead>().is_none())
+            .then(|| er.get::<sim_core::grid::GridPos>().copied())
+            .flatten()
+        }) else {
+            return 0;
+        };
+        let reg = sim.content();
+        let mut close_hostiles = 0i32;
+        let mut any_near = false;
+        let mut near_teahouse = false;
+        for er in world.iter_entities() {
+            if let (Some(pos), Some(pf)) = (
+                er.get::<sim_core::grid::GridPos>().copied(),
+                er.get::<sim_core::components::PlacedFurniture>(),
+            ) && ppos.chebyshev(pos) <= 6
+                && matches!(
+                    pf.def_id.as_str(),
+                    "teahouse_rumor_table" | "storyteller_drum_stand" | "tea_table"
+                )
+            {
+                near_teahouse = true;
+            }
+            if er.get::<sim_core::components::Dead>().is_some()
+                || !er.contains::<sim_core::components::HostileAi>()
+            {
+                continue;
+            }
+            let Some(pos) = er.get::<sim_core::grid::GridPos>().copied() else {
+                continue;
+            };
+            let dist = ppos.chebyshev(pos);
+            if dist > 10 {
+                continue;
+            }
+            if er.contains::<sim_core::nemesis::NemesisMark>()
+                || er.get::<sim_core::components::CreatureKind>().is_some_and(|ck| {
+                    reg.creatures
+                        .get(&ck.0)
+                        .is_some_and(|def| def.tags.iter().any(|t| t == "boss" || t == "guardian"))
+                })
+            {
+                return 3;
+            }
+            if er
+                .get::<sim_core::components::TacticalState>()
+                .is_some_and(|ts| ts.quirk.is_some())
+            {
+                return 2;
+            }
+            if dist <= 7 {
+                close_hostiles += 1;
+            }
+            if dist <= 6 {
+                any_near = true;
+            }
+        }
+        if close_hostiles >= 3 {
+            2
+        } else if any_near {
+            1
+        } else if !sim.in_overworld_map() && near_teahouse {
+            -1
+        } else {
+            0
+        }
+    }
+
+    #[func]
+    fn teahouse_summary_json(&self) -> GString {
+        let Some(fe) = self.fe.as_ref() else {
+            return GString::from("{}");
+        };
+        let th = fe.game.sim.teahouse();
+        let val = serde_json::json!({
+            "active_drink": th.active_drink_label(),
+            "drink_turns_left": th.drink_turns_left,
+            "hooks_count": th.hooks.len(),
+            "chapters_heard": th.chapters_heard,
+            "drinking_duels_won": th.drinking_duels_won,
+            "furniture_hurled": th.furniture_hurled,
+            "rumor_fame_bonus": th.rumor_fame_bonus,
+            "hooks": th.hooks.iter().map(|h| serde_json::json!({
+                "kind": h.kind.label(),
+                "title": h.title,
+                "detail": h.detail,
+                "coord": h.target_coord,
+            })).collect::<Vec<_>>(),
+        });
+        GString::from(val.to_string().as_str())
+    }
+
+    #[func]
+    fn teahouse_furniture_sid(&self, def_id: GString) -> i64 {
+        let Some(fe) = self.fe.as_ref() else {
+            return 0;
+        };
+        let want = def_id.to_string();
+        let world = fe.game.sim.world();
+        let ppos = world
+            .iter_entities()
+            .find_map(|er| {
+                (er.contains::<sim_core::components::DirectPlayerControl>()
+                    && er.get::<sim_core::components::Dead>().is_none())
+                .then(|| er.get::<sim_core::grid::GridPos>().copied())
+                .flatten()
+            })
+            .unwrap_or(sim_core::grid::GridPos::new(0, 0));
+        world
+            .iter_entities()
+            .filter_map(|er| {
+                let pf = er.get::<sim_core::components::PlacedFurniture>()?;
+                if pf.def_id != want {
+                    return None;
+                }
+                let sid = er.get::<sim_core::components::StableId>()?.0;
+                let pos = er.get::<sim_core::grid::GridPos>().copied()?;
+                Some((ppos.chebyshev(pos), sid))
+            })
+            .min_by_key(|(d, _)| *d)
+            .map_or(0, |(_, sid)| sid as i64)
+    }
+
+    #[func]
+    fn exec_teahouse_furniture_action(&mut self, target_sid: i64, act_key: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("No game active.");
+        };
+        use sim_core::furniture::FurnitureAction as FA;
+        let act = match act_key.to_string().as_str() {
+            "sip_longjing" => FA::SipLongjingTea,
+            "sip_bamboo" => FA::SipBambooWine,
+            "sip_sorghum" => FA::SipSorghumLiquor,
+            "drinking_duel" => FA::TavernDrinkingDuel,
+            "hurl" => FA::HurlFurniture,
+            "listen" => FA::StorytellerListen,
+            "praise" => FA::StorytellerPraise,
+            "smear" => FA::StorytellerSmear,
+            "legend" => FA::StorytellerLegend,
+            other => return GString::from(format!("Unknown teahouse action: {other}").as_str()),
+        };
+        match fe.game.sim.furniture_action(target_sid.max(0) as u64, act) {
+            Ok(msg) => {
+                fe.game.revision += 1;
+                GString::from(msg.as_str())
+            }
+            Err(e) => GString::from(format!("ERR:{e}").as_str()),
+        }
     }
 }

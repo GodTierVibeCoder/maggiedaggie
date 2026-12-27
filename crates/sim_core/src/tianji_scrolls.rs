@@ -1,11 +1,15 @@
 //! V3.7 Rumor-Driven Jianghu Leaderboards (*Tianji Scrolls*), Dynamic Epithets,
 //! Thousand-Faces Dual-Identity Masks, Shadow Contracts, NPC Crusade Coalitions & Grand Tournaments.
 
-use crate::components::{Cultivation, DirectPlayerControl, DisplayName, Inventory, ItemKind, Wallet};
+use crate::components::{
+    CreatureKind, Cultivation, Dead, DirectPlayerControl, DisplayName, Home, HostileAi, Inventory,
+    ItemKind, NeutralAi, Wallet,
+};
+use crate::grid::GridPos;
 use crate::sim::Simulation;
 use crate::systems::{GameTime, TICKS_PER_DAY, push_log};
 use crate::world_sim::WorldState;
-use bevy_ecs::prelude::{Resource, World};
+use bevy_ecs::prelude::{Component, Entity, Resource, World};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -92,6 +96,8 @@ pub struct TianjiState {
     pub tournament_champion: Option<String>,
     pub tournaments_won: u16,
     pub active_rumors_planted: u16,
+    #[serde(default)]
+    pub forged_rank_heat: bool,
 }
 
 impl Default for TianjiState {
@@ -237,6 +243,7 @@ impl Default for TianjiState {
             tournament_champion: None,
             tournaments_won: 0,
             active_rumors_planted: 0,
+            forged_rank_heat: false,
         }
     }
 }
@@ -863,5 +870,217 @@ impl Simulation {
         }
         let masked_img = crate::portrait::compose(self.content(), &masked_portrait, persona, &muts);
         (true_img, masked_img)
+    }
+
+    /// Bribe Tianji scribes (50c) to forge yourself onto #1 Prodigy Roll (-18% face discounts, heat risk).
+    pub fn forge_tianji_prodigy_rank(&mut self) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let paid = self
+            .world_mut()
+            .get_mut::<Wallet>(player)
+            .is_some_and(|mut w| w.pay_copper_value(50));
+        if !paid {
+            return Err("Need 50c to bribe Tianji scribes to forge your Prodigy Scroll ranking.".to_string());
+        }
+        let pname = self
+            .world()
+            .get::<DisplayName>(player)
+            .map_or_else(|| "Wanderer".to_string(), |n| n.0.clone());
+        let realm_name = self
+            .world()
+            .get::<Cultivation>(player)
+            .and_then(|c| self.content().realms.get(&c.realm))
+            .map_or_else(|| "Qi Condensation".to_string(), |r| r.name.clone());
+        let mut tj = self.world_mut().resource_mut::<TianjiState>();
+        let alias = tj.active_identity(&pname);
+        tj.merchant_face_discount_pct = 18;
+        tj.street_fame += 15;
+        tj.forged_rank_heat = true;
+        tj.entries.retain(|e| !(e.is_player && e.board == RankingBoard::ProdigyRoll));
+        for e in tj.entries.iter_mut().filter(|e| e.board == RankingBoard::ProdigyRoll) {
+            e.rank = e.rank.saturating_add(1);
+        }
+        tj.entries.push(RankEntry {
+            rank: 1,
+            board: RankingBoard::ProdigyRoll,
+            name: alias.clone(),
+            title_or_relic: "Self-Appointed #1 Prodigy".to_string(),
+            faction: "jianghu".to_string(),
+            realm_or_grade: realm_name,
+            power_score: 999,
+            revealed: true,
+            is_player: true,
+            eliminated: false,
+        });
+        tj.entries.sort_by_key(|e| (e.board, e.rank));
+        let msg = format!("Bribed Tianji scribes (50c)! [{alias}] now gleams as forged #1 Prodigy (-18% face discounts, +15 fame)!");
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Wear the Thousand-Faces Mask to impersonate a Nemesis: skim their stipend or spark a civil war.
+    pub fn impersonate_nemesis_with_mask(&mut self, nemesis_id: u64, spark_civil_war: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let has_mask = self.world().resource::<TianjiState>().mask_active
+            || self.world().get::<Inventory>(player).is_some_and(|inv| {
+                inv.items.iter().any(|&e| {
+                    self.world()
+                        .get::<ItemKind>(e)
+                        .is_some_and(|k| k.0 == "thousand_faces_mask")
+                })
+            });
+        if !has_mask {
+            return Err("Activate or carry a Thousand-Faces Mask to impersonate a Nemesis.".to_string());
+        }
+        let target_info = {
+            let nb = self.world().resource::<crate::nemesis::NemesisBoard>();
+            let rec = if nemesis_id == 0 {
+                nb.records.iter().find(|r| r.is_active())
+            } else {
+                nb.records.iter().find(|r| r.id == nemesis_id && r.is_active())
+            };
+            let Some(r) = rec else {
+                return Err("No active Nemesis available to impersonate.".to_string());
+            };
+            (r.id, r.name.clone(), r.rank, r.faction.clone(), r.blood_brother)
+        };
+        let (aid, aname, arank, afac, bb_opt) = target_info;
+        if !spark_civil_war {
+            let stipend = 65 + arank as u64 * 20;
+            if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                w.receive_copper_value(stipend);
+            }
+            if let Some(rec) = self.world_mut().resource_mut::<crate::nemesis::NemesisBoard>().get_mut(aid) {
+                rec.grudge = (rec.grudge + 15).min(100);
+                rec.knows_player = true;
+            }
+            let msg = format!("Wearing {aname}'s face, you stroll into their treasury and skim +{stipend}c stipend!");
+            push_log(self.world_mut(), msg.clone());
+            Ok(msg)
+        } else {
+            let victim_opt = {
+                let nb = self.world().resource::<crate::nemesis::NemesisBoard>();
+                bb_opt
+                    .and_then(|bid| nb.records.iter().find(|r| r.id == bid && r.is_active()).map(|r| (r.id, r.name.clone())))
+                    .or_else(|| {
+                        nb.records
+                            .iter()
+                            .find(|r| r.id != aid && r.is_active() && r.faction == afac)
+                            .map(|r| (r.id, r.name.clone()))
+                    })
+                    .or_else(|| {
+                        nb.records
+                            .iter()
+                            .find(|r| r.id != aid && r.is_active())
+                            .map(|r| (r.id, r.name.clone()))
+                    })
+            };
+            let Some((vid, vname)) = victim_opt else {
+                return Err("Need a second active Nemesis to spark a civil war.".to_string());
+            };
+            {
+                let mut nb = self.world_mut().resource_mut::<crate::nemesis::NemesisBoard>();
+                if let Some(a) = nb.get_mut(aid) {
+                    a.blood_brother = None;
+                    a.grudge = (a.grudge + 25).min(100);
+                }
+                if let Some(v) = nb.get_mut(vid) {
+                    v.blood_brother = None;
+                    v.grudge = (v.grudge + 25).min(100);
+                    v.level = v.level.saturating_sub(1).max(1);
+                }
+            }
+            let day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY) as u32 + 1;
+            let msg = format!("Disguised as {aname}, you insulted {vname} in public, sparking a Nemesis civil war!");
+            self.world_mut()
+                .resource_mut::<WorldState>()
+                .push_chronicle(day, "Impostor War", msg.clone());
+            push_log(self.world_mut(), msg.clone());
+            Ok(msg)
+        }
+    }
+}
+
+/// Marker ensuring a bandit only reacts to your intimidating Tianji fame once.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoweredBandit;
+
+/// Every 5 ticks when `bandits_cower` is active, nearby weaker hostile bandits either surrender tribute or mock your epithet.
+pub fn tick_bandit_cower(world: &mut World) {
+    let tick = world.get_resource::<GameTime>().map_or(0, |t| t.ticks);
+    if tick == 0 || !tick.is_multiple_of(5) {
+        return;
+    }
+    let cower_on = world
+        .get_resource::<TianjiState>()
+        .is_some_and(|tj| tj.bandits_cower);
+    if !cower_on {
+        return;
+    }
+    let Some((player, ppos, p_ord)) = world.iter_entities().find_map(|er| {
+        if !er.contains::<DirectPlayerControl>() || er.contains::<Dead>() {
+            return None;
+        }
+        let pos = er.get::<GridPos>().copied()?;
+        let ord = er
+            .get::<Cultivation>()
+            .and_then(|c| world.resource::<crate::content::ContentRegistry>().realms.get(&c.realm))
+            .map_or(0, |r| r.order);
+        Some((er.id(), pos, ord))
+    }) else {
+        return;
+    };
+    let epi_op = crate::titles_epithets::active_epithet_modifiers(world, player).opinion_delta;
+    let reg = world.resource::<crate::content::ContentRegistry>();
+    let targets: Vec<(Entity, GridPos, String)> = world
+        .iter_entities()
+        .filter_map(|er| {
+            let ok = er.id() != player
+                && er.contains::<HostileAi>()
+                && er.get::<Dead>().is_none()
+                && er.get::<CoweredBandit>().is_none()
+                && er.get::<CreatureKind>().is_some_and(|ck| {
+                    let k = ck.0.as_str();
+                    k.contains("bandit") || k.contains("jackal")
+                })
+                && er
+                    .get::<Cultivation>()
+                    .and_then(|c| reg.realms.get(&c.realm))
+                    .map_or(0, |r| r.order)
+                    <= p_ord;
+            if !ok {
+                return None;
+            }
+            let gp = *er.get::<GridPos>()?;
+            if gp.chebyshev(ppos) > 6 {
+                return None;
+            }
+            Some((
+                er.id(),
+                gp,
+                er.get::<DisplayName>().map_or_else(|| "bandit".to_string(), |n| n.0.clone()),
+            ))
+        })
+        .collect();
+    for (be, bpos, bname) in targets {
+        if epi_op >= 0 {
+            world
+                .entity_mut(be)
+                .remove::<HostileAi>()
+                .insert((NeutralAi, Home(bpos), CoweredBandit));
+            if let Some(mut w) = world.get_mut::<Wallet>(player) {
+                w.copper += 15;
+            }
+            push_log(
+                world,
+                format!("Recognizing your Tianji fame, {bname} drops 15 copper cash and scrambles aside!"),
+            );
+        } else {
+            world.entity_mut(be).insert(CoweredBandit);
+            push_log(
+                world,
+                format!("{bname} scoffs at your notorious epithet and raises their blade anyway!"),
+            );
+        }
     }
 }

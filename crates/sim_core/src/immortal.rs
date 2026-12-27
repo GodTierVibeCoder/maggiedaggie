@@ -6,11 +6,10 @@
 
 use crate::components::*;
 use crate::content::{BiomeKind, ContentRegistry, Tier};
-use crate::dungeon::{Dungeon, RealmGuardian, floor_layout, rows_to_tileset, tileset_rows};
+use crate::dungeon::{Dungeon, RealmGuardian, rows_to_tileset, tileset_rows};
 use crate::family::{AncestorEntry, ClanState};
 use crate::fov::TileSet;
 use crate::grid::{GridPos, Tile, TileMap};
-use crate::items::total_armor;
 use crate::rng::{SimRng, streams};
 use crate::save::{EntitySave, ReplayCommand, save_entity, spawn_entities};
 use crate::sim::{ActiveBiome, Simulation, ZoneName};
@@ -166,15 +165,47 @@ pub fn world_qi_density_percent(world: &World) -> u32 {
 /// Merit awards when slaying Immortal Rebel foes or guarding the Court.
 pub fn on_immortal_enemy_slain(world: &mut World, victim: Entity, killer: Option<Entity>) {
     crate::heaven_court_depth::on_celestial_boss_or_raid_slain(world, victim, killer);
-    let vfac = world.get::<Faction>(victim).map(|f| f.0.clone());
-    if vfac.as_deref() != Some("void_rebel_host") {
-        return;
-    }
     let from_player_side = killer.is_some_and(|k| {
         world.get::<DirectPlayerControl>(k).is_some()
             || world.get::<Companion>(k).is_some()
             || world.get::<crate::sect::ColonistAi>(k).is_some()
     });
+    if from_player_side
+        && world
+            .get::<CreatureKind>(victim)
+            .is_some_and(|k| k.0 == "karma_chain_enforcer")
+        && world.resource::<ImmortalState>().earth_bound_sovereign
+    {
+        let recruit_now = {
+            let mut hd = world.resource_mut::<crate::heaven_court_depth::HeavenCourtDepthState>();
+            hd.earth_bound_envoys_defeated = hd.earth_bound_envoys_defeated.saturating_add(1);
+            if hd.earth_bound_envoys_defeated >= 3 && !hd.celestial_hr_recruiter_sent {
+                hd.celestial_hr_recruiter_sent = true;
+                true
+            } else {
+                false
+            }
+        };
+        if recruit_now {
+            world.resource_mut::<ImmortalState>().merit += 100;
+            if let Some(p) = world
+                .query_filtered::<Entity, With<DirectPlayerControl>>()
+                .iter(world)
+                .next()
+                && let Some(mut w) = world.get_mut::<Wallet>(p)
+            {
+                w.add(CurrencyKind::ImmortalSpiritJade, 2);
+            }
+            push_log(
+                world,
+                "Heaven's Celestial HR Recruiter arrives sheepishly with a Rank-4 signing bonus (+100 Merit, +2 Immortal Jade) begging you to ascend!",
+            );
+        }
+    }
+    let vfac = world.get::<Faction>(victim).map(|f| f.0.clone());
+    if vfac.as_deref() != Some("void_rebel_host") {
+        return;
+    }
     if !from_player_side {
         return;
     }
@@ -336,6 +367,11 @@ fn step_stored_mortal_plane(world: &mut World, mortal_days: u32) {
     let cur_world = world.resource::<ImmortalState>().current_world.clone();
 
     let mut newly_ascended: Vec<AscendedKin> = Vec::new();
+    if let Some(mut hs) = world.get_resource_mut::<crate::furniture::HomesteadState>() {
+        for jar in &mut hs.buried_wines {
+            jar.dilation_bonus_days = jar.dilation_bonus_days.saturating_add(mortal_days);
+        }
+    }
     {
         let mut imm = world.resource_mut::<ImmortalState>();
         let bless_bonus = ((imm.tribulation_blessings + imm.smuggled_altar_blessings) * 8).min(35);
@@ -404,7 +440,7 @@ fn step_stored_mortal_plane(world: &mut World, mortal_days: u32) {
                 let desc_name = name_pool
                     .as_ref()
                     .map_or_else(|| format!("Descendant #{}", ws.last_simulated_day), |p| crate::names::generate(p, &mut rng));
-                ws.legends.push(format!(
+                ws.push_legend(format!(
                     "Mortal Year {}: {desc_name} of {clan_label} shattered the Tribulation Gate and ascended!",
                     mday / 30 + 1
                 ));
@@ -713,36 +749,38 @@ impl Simulation {
             }
         }
 
-        // Nine-Heavens Ascension Tribulation damage test mitigated by armor & ThreePaths!
-        let armor = total_armor(self.world(), player);
+        // Nine-Heavens Ascension Tribulation damage test scaled to % of max HP, mitigated by wards & ThreePaths!
+        let max_hp = self.world().get::<Health>(player).map_or(100, |h| h.max.max(20));
+        let ward_pct = crate::gear::equipped_gear_summary(self.world(), player).tribulation_ward_pct.clamp(0, 55);
         let paths = self.world().get::<ThreePaths>(player).copied().unwrap_or_default();
-        let mit = armor + (paths.body_stage as i32 + paths.soul_stage as i32) * 15;
-        let trib_dmg = (180 - mit).max(10);
+        let path_mit = ((paths.body_stage as i32 + paths.soul_stage as i32) * 3).min(25);
+        let eff_pct = (42 - ward_pct / 2 - path_mit).clamp(15, 45);
+        let trib_dmg = (max_hp as i64 * eff_pct as i64 / 100).max(10) as i32;
         {
             let mut hp = self.world_mut().get_mut::<Health>(player).ok_or("No mortal body.")?;
             hp.current = (hp.current - trib_dmg).max(1);
         }
 
-        // Transform into True Immortal and unlock Immortal cultivation scripture if capped below.
+        // Transform into True Immortal and unlock lower-heaven starter canon if capped below.
         let upgrade_method = {
             let reg = self.content();
-            let cult = self.world().get::<Cultivation>(player).unwrap();
-            let cap_low = cult
-                .method
-                .as_ref()
-                .and_then(|m| reg.methods.get(m))
-                .and_then(|m| reg.realms.get(&m.max_realm))
-                .is_none_or(|r| r.tier == Tier::Mortal);
-            cap_low && reg.methods.contains_key("empyrean_monarch_canon")
+            self.world().get::<Cultivation>(player).is_some_and(|cult| {
+                let cap_low = cult
+                    .method
+                    .as_ref()
+                    .and_then(|m| reg.methods.get(m))
+                    .and_then(|m| reg.realms.get(&m.max_realm))
+                    .is_none_or(|r| r.tier == Tier::Mortal);
+                cap_low && reg.methods.contains_key("jade_cloud_entry_verse")
+            })
         };
-        {
-            let mut cult = self.world_mut().get_mut::<Cultivation>(player).unwrap();
+        if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
             cult.realm = "true_immortal".to_string();
             cult.stage = 0;
             cult.progress = 0;
             cult.breakthrough_aid = 0;
             if upgrade_method {
-                cult.method = Some("empyrean_monarch_canon".to_string());
+                cult.method = Some("jade_cloud_entry_verse".to_string());
             }
         }
         crate::cultivation::recompute_stats(self.world_mut(), player);
@@ -774,7 +812,7 @@ impl Simulation {
         {
             let day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
             let mut ws = self.world_mut().resource_mut::<WorldState>();
-            ws.legends.push(format!("Day {day}: {p_name} shattered the sky and ascended into the Immortal Realm!"));
+            ws.push_legend(format!("Day {day}: {p_name} shattered the sky and ascended into the Immortal Realm!"));
         }
         let player_karma = self.world().get::<Cultivation>(player).map_or(0, |c| c.karma);
         let karma_merit = (player_karma.max(0) / 2).min(50);
@@ -923,7 +961,9 @@ impl Simulation {
                 let total = biomes.len().min(u8::MAX as usize) as u8;
                 let base_seed = self.seed();
                 let world_seed = base_seed ^ ((reg.worlds[target_world].time_ratio as u64 + 7).wrapping_mul(0xD6E8_FEB8_6659_FD93));
-                let layout = floor_layout(&biome, world_seed, 0, total);
+                let site_prov = ws.grid.province_at(site.x, site.y);
+                let site_span = site.tile_span().max(1);
+                let layout = crate::furniture::floor_layout_for_site(&biome, world_seed, 0, total, site_prov, site_span);
                 {
                     let w = self.world_mut();
                     w.insert_resource(ws);
@@ -940,6 +980,7 @@ impl Simulation {
                         cleared_at_tick: None,
                         last_surface_tick: None,
                         refresh_cycle: 0,
+                        realm_profile: None,
                     });
                     w.insert_resource(layout.map.clone());
                     crate::poi_directory::reset_floor_directory(w);

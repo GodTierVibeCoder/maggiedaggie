@@ -9,11 +9,14 @@
 //! - Tab 4: Currency Pouch, Spatial Rings & Auto-Sort Containers, Stacked Pack Preview
 //! - Tab 5: Attitude / Obsession, Clan Lineage, Personal Disciples, `-100..+100` Faction Standing & History
 
+use crate::game::Game;
 use crate::input::Frontend;
+use crate::sprites::SpriteIndexLibrary;
 use crate::ui::InputMode;
 use serde_json::{Value, json};
 use sim_core::components::{
-    Body, ItemInstance, ItemKind, PartCondition, QiMishap, StableId,
+    Body, CorpsePuppet, CreatureKind, Dead, HarvestableNode, HostileAi, InnatePhysiques,
+    ItemInstance, ItemKind, Mutations, PartCondition, PlacedFurniture, QiMishap, StableId,
 };
 use sim_core::items::{display_name, effective_armor, effective_damage, item_def};
 use sim_core::knowledge::{
@@ -126,7 +129,267 @@ fn skill_category_key(cat_label: &str) -> &'static str {
     }
 }
 
+/// Render a 96x96 RGBA portrait for any entity.
+/// Preserves the 24-layer humanoid 3-state identity portrait when present, and otherwise
+/// synthesizes a framed pixel-art portrait card from the entity's sprite (beast, monster,
+/// automaton, puppet, furniture, harvest node, or item).
+pub fn render_entity_portrait_rgba_with(
+    game: &Game,
+    sprites: &SpriteIndexLibrary,
+    target: Entity,
+) -> Vec<u8> {
+    if let Some(style) = game.sim.content().portrait_style.as_ref()
+        && let Some((_, img)) = game.sim.portrait_image_viewed(target)
+    {
+        return img.to_rgba(&style.palette);
+    }
+
+    const SZ: usize = 96;
+    let world = game.sim.world();
+    let reg = game.sim.content();
+
+    let is_hostile = world.get::<HostileAi>(target).is_some()
+        || world.get::<sim_core::dungeon::RealmGuardian>(target).is_some()
+        || world.get::<sim_core::nemesis::NemesisMark>(target).is_some();
+    let is_creature = world.get::<CreatureKind>(target).is_some();
+    let is_undead = world.get::<CorpsePuppet>(target).is_some()
+        || world.get::<Dead>(target).is_some()
+        || world
+            .get::<CreatureKind>(target)
+            .and_then(|ck| reg.creatures.get(&ck.0))
+            .is_some_and(|def| {
+                def.tags
+                    .iter()
+                    .any(|t| matches!(t.as_str(), "undead" | "spirit" | "ghost"))
+            });
+
+    let (bg_edge, bg_core, border_col): ([u8; 3], [u8; 3], [u8; 3]) = if is_hostile {
+        ([0x13, 0x0b, 0x10], [0x2a, 0x14, 0x1d], [0xa0, 0x52, 0x52])
+    } else if is_undead {
+        ([0x0c, 0x0e, 0x1a], [0x1b, 0x20, 0x38], [0x72, 0x7e, 0xb0])
+    } else {
+        ([0x0b, 0x13, 0x18], [0x17, 0x28, 0x30], [0x52, 0x90, 0x88])
+    };
+    let corner_col: [u8; 3] = [0xc8, 0xa6, 0x5a];
+
+    let mut rgba = vec![0u8; SZ * SZ * 4];
+    for y in 0..SZ {
+        let dy = (y as f32 - 46.0) / 48.0;
+        for x in 0..SZ {
+            let dx = (x as f32 - 48.0) / 48.0;
+            let dist = (dx * dx + dy * dy).sqrt().clamp(0.0, 1.0);
+            let t = 1.0 - dist;
+            let idx = (y * SZ + x) * 4;
+            rgba[idx] = (bg_edge[0] as f32 + (bg_core[0] as f32 - bg_edge[0] as f32) * t) as u8;
+            rgba[idx + 1] = (bg_edge[1] as f32 + (bg_core[1] as f32 - bg_edge[1] as f32) * t) as u8;
+            rgba[idx + 2] = (bg_edge[2] as f32 + (bg_core[2] as f32 - bg_edge[2] as f32) * t) as u8;
+            rgba[idx + 3] = 255;
+        }
+    }
+
+    // 1px inner border at inset 2..94 + silk-gold corner ticks.
+    for i in 2..94 {
+        for &(bx, by) in &[(i, 2), (i, 93), (2, i), (93, i)] {
+            let idx = (by * SZ + bx) * 4;
+            rgba[idx] = border_col[0];
+            rgba[idx + 1] = border_col[1];
+            rgba[idx + 2] = border_col[2];
+        }
+    }
+    for d in 2..8 {
+        for &(cx, cy) in &[
+            (d, 2),
+            (2, d),
+            (93 - (d - 2), 2),
+            (93, d),
+            (d, 93),
+            (2, 93 - (d - 2)),
+            (93 - (d - 2), 93),
+            (93, 93 - (d - 2)),
+        ] {
+            let idx = (cy * SZ + cx) * 4;
+            rgba[idx] = corner_col[0];
+            rgba[idx + 1] = corner_col[1];
+            rgba[idx + 2] = corner_col[2];
+        }
+    }
+
+    // Grounded soft shadow ellipse for creatures.
+    if is_creature {
+        for y in 72..=84 {
+            let dy = (y as f32 - 78.0) / 5.0;
+            for x in 24..=72 {
+                let dx = (x as f32 - 48.0) / 22.0;
+                let r2 = dx * dx + dy * dy;
+                if r2 < 1.0 {
+                    let a = (1.0 - r2) * 0.48;
+                    let idx = (y * SZ + x) * 4;
+                    rgba[idx] = (rgba[idx] as f32 * (1.0 - a)) as u8;
+                    rgba[idx + 1] = (rgba[idx + 1] as f32 * (1.0 - a)) as u8;
+                    rgba[idx + 2] = (rgba[idx + 2] as f32 * (1.0 - a)) as u8;
+                }
+            }
+        }
+    }
+
+    // Resolve sprite key & dynamic tags.
+    let (sprite_key, sprite_tags): (String, Vec<String>) = if let Some(ck) = world.get::<CreatureKind>(target) {
+        let sk = reg
+            .creatures
+            .get(&ck.0)
+            .and_then(|d| d.sprite.clone())
+            .unwrap_or_else(|| ck.0.clone());
+        let mut tags: Vec<String> = world
+            .get::<Mutations>(target)
+            .map(|m| {
+                m.0.iter()
+                    .filter_map(|id| reg.mutations.get(id).and_then(|d| d.sprite_tag.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(phys) = world.get::<InnatePhysiques>(target) {
+            tags.extend(
+                phys.0
+                    .iter()
+                    .filter_map(|id| reg.physiques.get(id).and_then(|d| d.sprite_tag.clone())),
+            );
+        }
+        if world.get::<CorpsePuppet>(target).is_some() {
+            tags.push("withered_tint".to_string());
+            tags.push("eye_tint".to_string());
+        }
+        (sk, tags)
+    } else if let Some(pf) = world.get::<PlacedFurniture>(target) {
+        let sk = reg
+            .furniture
+            .get(&pf.def_id)
+            .map(|d| d.sprite.clone())
+            .unwrap_or_else(|| pf.def_id.clone());
+        (sk, sim_core::furniture::sprite_tags_for_furniture(reg, pf))
+    } else if let Some(hn) = world.get::<HarvestableNode>(target) {
+        (hn.node_kind.clone(), sim_core::furniture::sprite_tags_for_harvest_node(reg, hn))
+    } else if let Some(ik) = world.get::<ItemKind>(target) {
+        let sk = reg
+            .items
+            .get(&ik.0)
+            .and_then(|d| d.sprite.clone())
+            .unwrap_or_else(|| ik.0.clone());
+        let inst = world.get::<ItemInstance>(target);
+        (sk, sim_core::furniture::sprite_tags_for_material_item(reg, inst, &ik.0))
+    } else {
+        (String::new(), Vec::new())
+    };
+
+    let pal = game.palette_colors();
+    let is_silhouette = game.sim.portrait_identity_state(target)
+        == sim_core::portrait::PortraitIdentityState::UnknownSilhouette;
+
+    if !sprite_key.is_empty()
+        && let Some((sw, sh, idx_rgba)) = sprites.index_rgba(&sprite_key, &sprite_tags)
+    {
+        let sw_u = sw as usize;
+        let sh_u = sh as usize;
+        let mut min_x = sw_u;
+        let mut min_y = sh_u;
+        let mut max_x = 0usize;
+        let mut max_y = 0usize;
+        for sy in 0..sh_u {
+            for sx in 0..sw_u {
+                if idx_rgba[(sy * sw_u + sx) * 4 + 3] > 0 {
+                    min_x = min_x.min(sx);
+                    min_y = min_y.min(sy);
+                    max_x = max_x.max(sx);
+                    max_y = max_y.max(sy);
+                }
+            }
+        }
+        if min_x <= max_x && min_y <= max_y {
+            let bw = max_x - min_x + 1;
+            let bh = max_y - min_y + 1;
+            let scale = (68 / bw.max(bh).max(1)).clamp(1, 4);
+            let dst_x0 = (SZ.saturating_sub(bw * scale)) / 2;
+            let dst_y0 = if is_creature {
+                77usize.saturating_sub(bh * scale).max(6)
+            } else {
+                (SZ.saturating_sub(bh * scale)) / 2
+            };
+            let is_opaque = |sx: isize, sy: isize| -> bool {
+                if sx < 0 || sy < 0 || sx >= sw_u as isize || sy >= sh_u as isize {
+                    return false;
+                }
+                idx_rgba[(sy as usize * sw_u + sx as usize) * 4 + 3] > 0
+            };
+            for by in 0..bh {
+                for bx in 0..bw {
+                    let sx = min_x + bx;
+                    let sy = min_y + by;
+                    let sidx = (sy * sw_u + sx) * 4;
+                    let sa = idx_rgba[sidx + 3];
+                    if sa == 0 {
+                        continue;
+                    }
+                    let (cr, cg, cb) = if is_silhouette {
+                        let edge = !is_opaque(sx as isize - 1, sy as isize)
+                            || !is_opaque(sx as isize + 1, sy as isize)
+                            || !is_opaque(sx as isize, sy as isize - 1)
+                            || !is_opaque(sx as isize, sy as isize + 1);
+                        if edge { (0x64, 0x78, 0x8c) } else { (0x18, 0x20, 0x2c) }
+                    } else {
+                        let slot = (idx_rgba[sidx] as usize).min(pal.len().saturating_sub(1));
+                        let c = pal.get(slot).copied().unwrap_or(sim_core::content::Rgb8 {
+                            r: 220,
+                            g: 220,
+                            b: 220,
+                        });
+                        (c.r, c.g, c.b)
+                    };
+                    for oy in 0..scale {
+                        let py = dst_y0 + by * scale + oy;
+                        if py >= SZ - 3 {
+                            continue;
+                        }
+                        for ox in 0..scale {
+                            let px = dst_x0 + bx * scale + ox;
+                            if !(3..SZ - 3).contains(&px) {
+                                continue;
+                            }
+                            let didx = (py * SZ + px) * 4;
+                            rgba[didx] = cr;
+                            rgba[didx + 1] = cg;
+                            rgba[didx + 2] = cb;
+                            rgba[didx + 3] = 255;
+                        }
+                    }
+                }
+            }
+            return rgba;
+        }
+    }
+
+    // Fallback centered diamond Dao emblem if no sprite exists.
+    for y in 26..=66 {
+        let dy = (y as i32 - 46).abs();
+        for x in 28..=68 {
+            let dx = (x as i32 - 48).abs();
+            let manh = dx + dy;
+            if (14..=18).contains(&manh) || manh <= 5 {
+                let col = if manh <= 5 { corner_col } else { border_col };
+                let idx = (y * SZ + x) * 4;
+                rgba[idx] = col[0];
+                rgba[idx + 1] = col[1];
+                rgba[idx + 2] = col[2];
+            }
+        }
+    }
+    rgba
+}
+
 impl Frontend {
+    /// Render a 96x96 RGBA portrait for any entity (humanoid 24-layer portrait or framed sprite card).
+    pub fn render_entity_portrait_rgba(&self, target: Entity) -> Vec<u8> {
+        render_entity_portrait_rgba_with(&self.game, &self.sprites, target)
+    }
+
     /// Currently open `InputMode::Profile(entity)` entity if still alive.
     pub fn active_profile_target(&self) -> Option<Entity> {
         let InputMode::Profile(e) = self.ui.mode else {
@@ -135,17 +398,14 @@ impl Frontend {
         self.game.sim.world().get_entity(e).ok().map(|_| e)
     }
 
-    /// 96×96 RGBA portrait bytes for the currently inspected profile target using
-    /// Phase 5's 3-State Identity Engine (`KnownFace`, `MaskedFigure`, `UnknownSilhouette`).
+    /// 96x96 RGBA portrait bytes for the currently inspected profile target using
+    /// Phase 5's 3-State Identity Engine, falling back to a framed sprite portrait card
+    /// for beasts, monsters, automatons, puppets, items, and props.
     pub fn character_profile_portrait_rgba(&mut self) -> Vec<u8> {
         let Some(target) = self.active_profile_target() else {
             return Vec::new();
         };
-        self.game
-            .sim
-            .portrait_image_viewed(target)
-            .and_then(|(_, img)| Some(img.to_rgba(&self.game.sim.content().portrait_style.as_ref()?.palette)))
-            .unwrap_or_default()
+        self.render_entity_portrait_rgba(target)
     }
 
     /// Full split-pane JSON snapshot for `CharacterProfileUI` (`Status [f]`).
@@ -348,11 +608,8 @@ impl Frontend {
                 json!({ "key": "Fortune", "value": ps.fortune, "note": "Qiyu encounters, drops & pill luck" }),
             ];
         }
-        let mishap_warning = self
-            .game
-            .sim
-            .world()
-            .get::<QiMishap>(target)
+        let mishap_opt = self.game.sim.world().get::<QiMishap>(target).copied();
+        let mishap_warning = mishap_opt
             .map(|m| {
                 let mut notes = Vec::new();
                 if m.reversed_turns > 0 {
@@ -364,6 +621,85 @@ impl Frontend {
                 notes.join(" · ")
             })
             .unwrap_or_default();
+        let active_mishap_json = {
+            let active = mishap_opt.is_some();
+            let rev_t = mishap_opt.map_or(0, |m| m.reversed_turns);
+            let leak_t = mishap_opt.map_or(0, |m| m.leaky_sword_turns);
+            let can_stab = is_player && (active || profile.heart_demon >= 15);
+            json!({
+                "active": active,
+                "reversed_turns": rev_t,
+                "leaky_sword_turns": leak_t,
+                "summary": mishap_warning,
+                "can_stabilize": can_stab,
+            })
+        };
+        let mutations_json: Vec<Value> = {
+            let reg = self.game.sim.content();
+            let owned_ids: Vec<String> = self
+                .game
+                .sim
+                .world()
+                .get::<Mutations>(target)
+                .map(|m| m.0.clone())
+                .unwrap_or_default();
+            owned_ids
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, mid)| {
+                    let def = reg.mutations.get(mid)?;
+                    let mut mp = Vec::new();
+                    if def.modifiers.max_hp != 0 {
+                        mp.push(format!("{:+} HP", def.modifiers.max_hp));
+                    }
+                    if def.modifiers.attack != 0 {
+                        mp.push(format!("{:+} ATK", def.modifiers.attack));
+                    }
+                    if def.modifiers.defense != 0 {
+                        mp.push(format!("{:+} DEF", def.modifiers.defense));
+                    }
+                    if def.modifiers.speed != 0 {
+                        mp.push(format!("{:+} SPD", def.modifiers.speed));
+                    }
+                    if def.modifiers.accuracy != 0 {
+                        mp.push(format!("{:+} ACC", def.modifiers.accuracy));
+                    }
+                    if def.modifiers.sight_radius != 0 {
+                        mp.push(format!("{:+} Sight", def.modifiers.sight_radius));
+                    }
+                    if def.qi_pct_bonus != 0 {
+                        mp.push(format!("{:+}% Qi", def.qi_pct_bonus));
+                    }
+                    let mods_txt = if mp.is_empty() { "Special Trait".to_string() } else { mp.join(" · ") };
+                    let (refines_into_id, refines_into_name, can_refine) = match def.refines_into.as_deref() {
+                        Some(nid) => {
+                            let nname = reg.mutations.get(nid).map_or_else(|| nid.to_string(), |nd| nd.name.clone());
+                            let already = owned_ids.iter().any(|x| x == nid);
+                            (nid.to_string(), nname, is_player && !already)
+                        }
+                        None => (String::new(), String::new(), false),
+                    };
+                    let kind_str = match def.kind {
+                        sim_core::content::MutationKind::Physical => "physical",
+                        sim_core::content::MutationKind::Mental => "mental",
+                    };
+                    Some(json!({
+                        "idx": idx,
+                        "id": mid,
+                        "name": def.name,
+                        "badge": def.badge,
+                        "kind": kind_str,
+                        "harmful": def.harmful,
+                        "description": def.description,
+                        "modifiers_text": mods_txt,
+                        "refines_into_id": refines_into_id,
+                        "refines_into_name": refines_into_name,
+                        "can_purge": is_player && def.harmful,
+                        "can_refine": can_refine,
+                    }))
+                })
+                .collect()
+        };
 
         let physiques_json: Vec<Value> = if root_known {
             profile
@@ -530,7 +866,7 @@ impl Frontend {
                     pol.precept_violations
                 ));
             } else if pol.mad_monk_asura {
-                sect_ethos_notes.push("Fallen Path: Mad Asura Monk (*Po Jie* · +35% Melee & 0-Qi Fist Power)".to_string());
+                sect_ethos_notes.push("Fallen Path: Mad Asura Monk (Po Jie, +35% Melee & 0-Qi Fist Power)".to_string());
             }
             if pol.beggar_knots > 0 {
                 sect_ethos_notes.push(format!(
@@ -830,6 +1166,7 @@ impl Frontend {
             "traits": traits_json,
             "origin_desc": profile.description,
             "mishap_warning": mishap_warning,
+            "mutations": mutations_json.clone(),
             "pending_tribulation": if (known & KNOW_REALM_HP) != 0 { profile.pending_tribulation.clone().unwrap_or_default() } else { String::new() },
             "golden_core": if (known & KNOW_REALM_HP) != 0 { profile.golden_core.clone().unwrap_or_default() } else { String::new() },
         });
@@ -861,6 +1198,8 @@ impl Frontend {
             "swap_slot_kind": swap_slot_kind,
             "swap_candidates": swap_candidates,
             "internal_meridians": internal_meridians,
+            "mutations": mutations_json,
+            "active_mishap": active_mishap_json,
             "active_sets": active_sets_json,
             "gear_summary": body_tab_gear_summary,
         });
@@ -870,6 +1209,8 @@ impl Frontend {
             "method_name": m_name,
             "method_elem": m_elem,
             "golden_core": profile.golden_core.clone().unwrap_or_default(),
+            "cultivation_mode": self.game.sim.manual_fragments().mode.label(),
+            "biguan_epiphanies": self.game.sim.cultivation_rituals().biguan_epiphanies,
             "body_stage": body_stage,
             "soul_stage": soul_stage,
             "karma": profile.karma,
@@ -879,6 +1220,49 @@ impl Frontend {
             "sect_ethos_notes": sect_ethos_notes,
             "oaths": profile.active_oaths,
         });
+        let martial_json = {
+            let world = self.game.sim.world();
+            let stance = sim_core::martial_arts::active_stance(world, target);
+            let draw_charges = sim_core::martial_arts::still_draw_charges(world, target);
+            let momentum = sim_core::martial_arts::swift_momentum_turns(world, target);
+            let can_vault = sim_core::martial_arts::can_cloud_vault(world, target);
+            let can_water = sim_core::swimming::can_skim_water(world, target);
+            let orbit_key = sim_core::martial_arts::has_orbiting_flying_sword(world, target).unwrap_or("");
+            let intents: Vec<Value> = [
+                sim_core::martial_arts::WeaponIntentKind::Sword,
+                sim_core::martial_arts::WeaponIntentKind::Saber,
+                sim_core::martial_arts::WeaponIntentKind::Fist,
+                sim_core::martial_arts::WeaponIntentKind::Spear,
+                sim_core::martial_arts::WeaponIntentKind::Zither,
+            ]
+            .into_iter()
+            .filter_map(|k| {
+                let exp = sim_core::martial_arts::weapon_intent_exp(world, target, k);
+                if exp == 0 {
+                    return None;
+                }
+                let tier = sim_core::martial_arts::intent_tier_from_exp(exp);
+                Some(json!({
+                    "kind": k.label(),
+                    "tier": tier,
+                    "title": sim_core::martial_arts::intent_tier_title(tier),
+                    "roman": sim_core::martial_arts::intent_tier_roman(tier),
+                    "exp": exp,
+                }))
+            })
+            .collect();
+            json!({
+                "stance": stance.label(),
+                "stance_key": stance.key(),
+                "stance_summary": stance.summary(),
+                "still_charges": draw_charges,
+                "swift_momentum": momentum,
+                "can_vault": can_vault,
+                "can_water": can_water,
+                "orbit_sword": orbit_key,
+                "intents": intents,
+            })
+        };
         let skills_tab = json!({
             "known": skills_known,
             "filter": if filter_low.is_empty() { "all".to_string() } else { filter_low },
@@ -891,6 +1275,7 @@ impl Frontend {
             "techniques": techniques_json,
             "daos": daos_json,
             "custom_arts": custom_arts_json,
+            "martial": martial_json,
         });
         let wealth_tab = json!({
             "known": gear_known,
@@ -902,6 +1287,75 @@ impl Frontend {
             "containers": containers_json,
             "carried": carried_json,
         });
+        let jianghu_code_json = if is_player {
+            let jc = self.game.sim.jianghu_code();
+            let evs: Vec<Value> = jc
+                .evidence
+                .iter()
+                .map(|e| {
+                    json!({
+                        "id": e.id,
+                        "witness_name": e.witness_name,
+                        "holder_faction": e.holder_faction,
+                        "deed": e.deed,
+                        "day": e.day,
+                        "destroyed": e.destroyed,
+                    })
+                })
+                .collect();
+            let debts: Vec<Value> = jc
+                .life_debts
+                .iter()
+                .map(|d| {
+                    json!({
+                        "id": d.id,
+                        "debtor_name": d.debtor_name,
+                        "faction": d.faction,
+                        "reason": d.reason,
+                        "day_owed": d.day_owed,
+                        "repaid": d.repaid,
+                    })
+                })
+                .collect();
+            let feuds: Vec<Value> = jc
+                .blood_feuds
+                .iter()
+                .map(|f| {
+                    json!({
+                        "id": f.id,
+                        "avenger_name": f.avenger_name,
+                        "slain_kin": f.slain_kin,
+                        "faction": f.faction,
+                        "days_elapsed": f.days_elapsed,
+                        "maturity_days": f.maturity_days,
+                        "realm_tier": f.realm_tier,
+                        "matured": f.days_elapsed >= f.maturity_days,
+                        "emerged": f.emerged,
+                        "resolved": f.resolved,
+                    })
+                })
+                .collect();
+            json!({
+                "face": jc.face,
+                "face_label": jc.face_tier_label(),
+                "glance_ready": jc.face >= sim_core::jianghu_code::GLANCE_MIN_FACE,
+                "public_renown": jc.public_renown,
+                "secret_karma": jc.secret_karma,
+                "is_weijunzi": jc.is_weijunzi_hypocrite(),
+                "unmasked_hypocrite": jc.unmasked_hypocrite,
+                "hypocrite_scandals": jc.hypocrite_scandals,
+                "can_expose": jc.is_weijunzi_hypocrite() || jc.active_evidence_count() > 0,
+                "glances_settled": jc.glances_settled,
+                "debts_repaid": jc.debts_repaid,
+                "feuds_resolved": jc.feuds_resolved,
+                "in_overworld": self.game.sim.in_overworld_map(),
+                "evidence": evs,
+                "life_debts": debts,
+                "blood_feuds": feuds,
+            })
+        } else {
+            Value::Null
+        };
         let bonds_tab = json!({
             "known_relations": is_player || (known & KNOW_RELATIONS) != 0,
             "attitude_toward_player": attitude_json,
@@ -912,6 +1366,7 @@ impl Frontend {
             "obsession": obsession_json,
             "factions": factions_json,
             "relations": relations_json,
+            "jianghu_code": jianghu_code_json,
         });
 
         let mut root = serde_json::Map::new();
@@ -1123,6 +1578,86 @@ impl Frontend {
                     .title_epithet_action(sim_core::titles_epithets::TitleEpithetAction::SpinNewLegend {
                         masked: mask_on,
                     }) {
+                    Ok(msg) => {
+                        self.game.revision += 1;
+                        self.ui.revision = self.ui.revision.saturating_add(1);
+                        json!({ "ok": true, "message": msg }).to_string()
+                    }
+                    Err(err) => json!({ "ok": false, "message": err }).to_string(),
+                }
+            }
+            "call_life_debt" => match self.game.sim.call_in_life_debt(item_sid, true) {
+                Ok(msg) => {
+                    self.game.revision += 1;
+                    self.ui.revision = self.ui.revision.saturating_add(1);
+                    json!({ "ok": true, "message": msg }).to_string()
+                }
+                Err(err) => json!({ "ok": false, "message": err }).to_string(),
+            },
+            "silence_evidence" => match self.game.sim.silence_witness_evidence(item_sid, true) {
+                Ok(msg) => {
+                    self.game.revision += 1;
+                    self.ui.revision = self.ui.revision.saturating_add(1);
+                    json!({ "ok": true, "message": msg }).to_string()
+                }
+                Err(err) => json!({ "ok": false, "message": err }).to_string(),
+            },
+            "expose_hypocrite" => match self.game.sim.expose_hypocrite_scandal(true) {
+                Ok(msg) => {
+                    self.game.revision += 1;
+                    self.ui.revision = self.ui.revision.saturating_add(1);
+                    json!({ "ok": true, "message": msg }).to_string()
+                }
+                Err(err) => json!({ "ok": false, "message": err }).to_string(),
+            },
+            "summon_blood_feud" => match self.game.sim.spawn_blood_feud_avenger(item_sid, true) {
+                Ok(msg) => {
+                    self.game.revision += 1;
+                    self.ui.revision = self.ui.revision.saturating_add(1);
+                    json!({ "ok": true, "message": msg }).to_string()
+                }
+                Err(err) => json!({ "ok": false, "message": err }).to_string(),
+            },
+            "stabilize_mishap" => match self.game.sim.mutation_action(sim_core::cultivation::MutationAction::StabilizeMishap, "") {
+                Ok(msg) => {
+                    self.game.revision += 1;
+                    self.ui.revision = self.ui.revision.saturating_add(1);
+                    json!({ "ok": true, "message": msg }).to_string()
+                }
+                Err(err) => json!({ "ok": false, "message": err }).to_string(),
+            },
+            "purge_deviation" => {
+                let mid = self.game.sim.player().and_then(|p| {
+                    self.game
+                        .sim
+                        .world()
+                        .get::<Mutations>(p)
+                        .and_then(|m| m.0.get(arg_idx.max(0) as usize).cloned())
+                });
+                let Some(mid) = mid else {
+                    return json!({ "ok": false, "message": "Deviation entry not found." }).to_string();
+                };
+                match self.game.sim.mutation_action(sim_core::cultivation::MutationAction::PurgeDeviation, &mid) {
+                    Ok(msg) => {
+                        self.game.revision += 1;
+                        self.ui.revision = self.ui.revision.saturating_add(1);
+                        json!({ "ok": true, "message": msg }).to_string()
+                    }
+                    Err(err) => json!({ "ok": false, "message": err }).to_string(),
+                }
+            }
+            "refine_mutation" => {
+                let mid = self.game.sim.player().and_then(|p| {
+                    self.game
+                        .sim
+                        .world()
+                        .get::<Mutations>(p)
+                        .and_then(|m| m.0.get(arg_idx.max(0) as usize).cloned())
+                });
+                let Some(mid) = mid else {
+                    return json!({ "ok": false, "message": "Mutation entry not found." }).to_string();
+                };
+                match self.game.sim.mutation_action(sim_core::cultivation::MutationAction::RefineMutation, &mid) {
                     Ok(msg) => {
                         self.game.revision += 1;
                         self.ui.revision = self.ui.revision.saturating_add(1);

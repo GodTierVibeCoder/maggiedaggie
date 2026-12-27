@@ -1,6 +1,6 @@
 # Aseprite Sprite & Portrait Workflow
 
-Xianlu supports two-way editing with Aseprite (`1.3.x+`) using the exact same 32-color `reference` palette, 64-color portrait palette, and biome palettes defined in `mods/core/*.toml`.
+Xianlu supports two-way editing with Aseprite (`1.3.x+`) using the exact same 32-color `reference` palette, 64-color portrait palette, and biome palettes defined in `mods/core/*.toml`. All `485` core sprites (including `96x96` `2x2` apex bosses, character overlays, and `9-slice` UI frames) are authored through this pipeline.
 
 ## 1. One-Command Setup
 
@@ -20,9 +20,9 @@ If Aseprite was already open during setup, click `File -> Scripts -> Rescan Scri
 
 ## 2. Inside the Aseprite UI
 
-- **Palettes**: Open the Palette Options menu -> `Presets`:
+- **Palettes:** Open the Palette Options menu -> `Presets`:
   - `Xianlu 32 Reference` (standard game tiles, items, entities, bosses)
-  - `Xianlu 64 Portraits` (96x96 portrait parts)
+  - `Xianlu 64 Portraits` (`96x96` portrait parts)
   - `Xianlu Biome: <Biome Name>` (every biome from `mods/core/biomes.toml`)
 - **Scripts** (`File -> Scripts -> Xianlu`):
   - `New Xianlu Sprite`: creates a layered file (`Sketch (Hidden)`, `Outline`, `Shadows`, `Base`, `Highlights`, `Glow`) with the right grid and palette.
@@ -31,9 +31,13 @@ If Aseprite was already open during setup, click `File -> Scripts -> Rescan Scri
   - `Snap to Xianlu 32-Color Palette`: quantizes the active cel or all visible cels to exact reference slots with binary alpha.
   - `Add Slot-0 Ink Outline`: generates a 4-neighbor `#0b0a12` outline on an `Outline` layer beneath `Base`.
 
-Note: layers whose names start with `Sketch` or `Guide` are ignored during export so you can keep rough linework right inside your `.aseprite` source file.
+Layers whose names start with `Sketch` or `Guide` are ignored during export, so you can keep rough linework right inside your `.aseprite` source file.
 
-## 3. CLI Workflows
+## 3. UI 9-Slice Frames & Title Art
+
+The 5-material dark-mode pixel UI (`lacquer`, `silk`, `jade`, `vermilion`, `obsidian` outer frames, cards, button states, and `chop_seal`) and the `320x180` animated twilight title panorama live under `art/aseprite/` and build scripts in `scripts/aseprite/` (such as `build_phase16_ui_frames.lua` and `build_phase17_title_art.lua`).
+
+## 4. CLI Workflows
 
 ### Import an existing sprite for hand-editing
 ```powershell
@@ -71,7 +75,7 @@ Note: Aseprite requires `--script-param` arguments **before** `--script`.
 python scripts/aseprite_sync_palettes.py
 ```
 
-## 4. Interaction with `sprite_tool`
+## 5. Interaction with `sprite_tool`
 
 `crates/sprite_tool` automatically detects editable sources in `art/aseprite/<name>.aseprite` (or `.ase`). Whenever an Aseprite source exists for a sprite, `sprite_tool` preserves its exported `mods/core/sprites/<name>.png` instead of overwriting it from `art/sprites/<name>.txt`, and still includes it on biome preview sheets.
 

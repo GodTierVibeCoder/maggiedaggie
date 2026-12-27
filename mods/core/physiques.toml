@@ -52,7 +52,7 @@ weight = 2
 id = "jade_heart"
 name = "Undimmed Jade Heart"
 kind = "physique"
-description = "Clear as temple springwater. Whispering heart demons find only half a purchase here."
+description = "Clear as well water. Heart demons only get half a grip on a mind like this."
 modifiers = { accuracy = 5, sight_radius = 1 }
 heart_demon_percent = 50
 heritable = true

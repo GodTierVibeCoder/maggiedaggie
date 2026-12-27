@@ -5,6 +5,7 @@ var host_ctrl: Control
 var ui_theme
 var on_dismissed: Callable
 
+const MAX_EMBLEM_CACHE := 24
 var _emblem_cache: Dictionary = {}
 var scene_overlay: ColorRect
 var scene_panel: PanelContainer
@@ -40,7 +41,7 @@ func bring_to_front() -> void:
 
 func _make_emblem_texture(icon_kind: String) -> ImageTexture:
 	var key: String = icon_kind
-	if key != "body" and key != "soul" and key != "sect" and key != "limit_break":
+	if key != "body" and key != "soul" and key != "sect" and key != "limit_break" and key != "scroll":
 		key = "qi"
 	if _emblem_cache.has(key):
 		return _emblem_cache[key] as ImageTexture
@@ -79,6 +80,12 @@ func _make_emblem_texture(icon_kind: String) -> ImageTexture:
 		ring_c = Color.html("#caa95c")
 		rim_c = Color.html("#f2da8c")
 		core_c = Color.html("#ebfff5")
+	elif key == "scroll":
+		bg_c = Color.html("#240d0c")
+		sub_c = Color.html("#6e221e")
+		ring_c = Color.html("#f0805c")
+		rim_c = Color.html("#f2da8c")
+		core_c = Color.html("#fff5dc")
 
 	var set_p := func(x: int, y: int, c: Color) -> void:
 		if x >= 0 and x < size_p and y >= 0 and y < size_p:
@@ -183,6 +190,17 @@ func _make_emblem_texture(icon_kind: String) -> ImageTexture:
 			set_p.call(bx - int(diag.x), by - int(diag.y), Color.html("#fff7dc"))
 		# Shatter shock ring
 		draw_ring.call(12, Color.html("#ffd97d"), 3)
+	elif key == "scroll":
+		# Crimson storyteller clapper & ivory scroll medallion
+		fill_r.call(16, 15, 32, 33, Color.html("#f2da8c"))
+		fill_r.call(18, 17, 30, 31, Color.html("#fff3d4"))
+		fill_r.call(14, 14, 34, 16, Color.html("#8c3c26"))
+		fill_r.call(14, 32, 34, 34, Color.html("#8c3c26"))
+		fill_r.call(20, 20, 28, 21, Color.html("#5c241b"))
+		fill_r.call(20, 23, 27, 24, Color.html("#8c3c26"))
+		fill_r.call(20, 26, 28, 27, Color.html("#5c241b"))
+		fill_r.call(30, 12, 32, 26, Color.html("#e04f3e"))
+		set_p.call(31, 13, Color.html("#fff5dc"))
 		# Radiant golden-bronze Asura fist
 		fill_r.call(19, 28, 29, 36, Color.html("#1a0704"))
 		fill_r.call(20, 28, 28, 35, Color.html("#a33a1a"))
@@ -211,6 +229,9 @@ func _make_emblem_texture(icon_kind: String) -> ImageTexture:
 		fill_r.call(21, 18, 27, 20, Color.html("#f2da8c"))
 
 	var tex := ImageTexture.create_from_image(img)
+	if _emblem_cache.size() >= MAX_EMBLEM_CACHE:
+		var oldest := str(_emblem_cache.keys()[0])
+		_emblem_cache.erase(oldest)
 	_emblem_cache[key] = tex
 	return tex
 
@@ -273,21 +294,32 @@ func _build_scene_popup() -> void:
 	scene_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(scene_sub_lbl)
 
+	var body_scroll := ScrollContainer.new()
+	body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	ui_theme.configure_touch_scroll(body_scroll)
+	vb.add_child(body_scroll)
+	var body_vb := VBoxContainer.new()
+	body_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_vb.add_theme_constant_override("separation", 6)
+	body_scroll.add_child(body_vb)
+
 	scene_flavor_lbl = ui_theme.make_label(10)
 	scene_flavor_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vb.add_child(scene_flavor_lbl)
+	body_vb.add_child(scene_flavor_lbl)
 
 	scene_stats_grid = GridContainer.new()
 	scene_stats_grid.columns = 2
 	scene_stats_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scene_stats_grid.add_theme_constant_override("h_separation", 6)
 	scene_stats_grid.add_theme_constant_override("v_separation", 5)
-	vb.add_child(scene_stats_grid)
+	body_vb.add_child(scene_stats_grid)
 
 	scene_tail_box = VBoxContainer.new()
 	scene_tail_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scene_tail_box.add_theme_constant_override("separation", 4)
-	vb.add_child(scene_tail_box)
+	body_vb.add_child(scene_tail_box)
 
 	scene_ok_btn = ui_theme.make_button("★ Continue on the Dao", 11, true, "vermilion")
 	scene_ok_btn.pressed.connect(dismiss)
@@ -305,10 +337,12 @@ func dismiss() -> void:
 
 func _infer_scene_icon(scene: Dictionary) -> String:
 	var raw_icon: String = str(scene.get("icon", "")).to_lower()
-	if raw_icon in ["qi", "body", "soul", "sect", "limit_break"]:
+	if raw_icon in ["qi", "body", "soul", "sect", "limit_break", "scroll"]:
 		return raw_icon
 	var low_title: String = str(scene.get("title", "")).to_lower()
 	var low_kind: String = str(scene.get("kind", "")).to_lower()
+	if low_kind in ["storyteller_chapter", "biguan_chronicle", "manual_assembled"]:
+		return "scroll"
 	if low_kind == "limit_break" or low_title.contains("limit shattered"):
 		return "limit_break"
 	if low_kind == "sect_induction":
@@ -408,6 +442,11 @@ func show_scene(scene: Dictionary) -> void:
 		accent = Color.html("#a87bf5")
 	elif icon_kind == "sect":
 		accent = Color.html("#caa95c")
+	elif icon_kind == "scroll":
+		accent = Color.html("#f0805c")
+		border_c = Color.html("#f2da8c")
+		bg_c = Color.html("#1b0c0c")
+		seal_bg = Color.html("#120707")
 
 	# Explicit post-palette styling so magenta fallback can never occur
 	ui_theme.set_panel_bg(scene_panel, bg_c, border_c)
@@ -512,3 +551,11 @@ func show_scene(scene: Dictionary) -> void:
 
 	layout()
 	host_ctrl.call_deferred("_layout_scene_popup")
+
+
+func cleanup_refs() -> void:
+	_emblem_cache.clear()
+	_scene_card_labels.clear()
+	host_ctrl = null
+	ui_theme = null
+	on_dismissed = Callable()

@@ -60,6 +60,12 @@ pub struct RoamingHeirRecord {
     pub tianji_ranked: bool,
     pub ascended_to_heaven: bool,
     pub current_region: String,
+    #[serde(default)]
+    pub portrait_seed: u64,
+    #[serde(default)]
+    pub skills: Vec<(String, u16)>,
+    #[serde(default)]
+    pub equipped_def_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +88,13 @@ pub enum HeirPath {
     SendToRoamJianghu,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DuelMatchBet {
+    pub wager: u64,
+    pub bet_on_self: bool,
+    pub masked: bool,
+}
+
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LivingBondsState {
@@ -92,6 +105,8 @@ pub struct LivingBondsState {
     pub duel_pacts: Vec<ThreeYearDuelPact>,
     pub roaming_heirs: Vec<RoamingHeirRecord>,
     pub jade_letters: Vec<JadeSlipLetter>,
+    #[serde(default)]
+    pub active_duel_bet: Option<DuelMatchBet>,
 }
 
 const REGIONS: &[&str] = &[
@@ -198,7 +213,7 @@ pub fn tick_living_bonds(world: &mut World) {
     // 1. Every 4 in-game days, generate 1 proactive living-bond event (capped at 3 queued).
     if cur_day >= 4 && cur_day.is_multiple_of(4) && pending_len < 3 {
         let comp_name = world
-            .query_filtered::<&DisplayName, (With<Companion>, Without<Dead>)>()
+            .query_filtered::<&DisplayName, (With<Companion>, Without<crate::components::MercenaryTag>, Without<Dead>)>()
             .iter(world)
             .next()
             .map(|d| d.0.clone());
@@ -239,8 +254,8 @@ pub fn tick_living_bonds(world: &mut World) {
         push_log(world, "A personal family or companion matter awaits in your Clan Studio (t).");
     }
 
-    // 2. Every 7 days, advance roaming adult heirs: age, realm, letters, and Tianji Prodigy Scroll!
-    if cur_day >= last_heir_day.saturating_add(7) {
+    // 2. Every 30 days (aligned with world_sim.rs 30d/yr clock), advance roaming adult heirs.
+    if cur_day >= last_heir_day.saturating_add(30) {
         world.resource_mut::<LivingBondsState>().last_heir_tick_day = cur_day;
         let updates: Vec<(u64, String, usize, bool, String)> = {
             let mut lb = world.resource_mut::<LivingBondsState>();
@@ -252,7 +267,7 @@ pub fn tick_living_bonds(world: &mut World) {
                 if (h.age % 2) == 0 && h.realm_idx < 10 {
                     h.realm_idx += 1;
                 }
-                let r_idx = (h.npc_id as usize + (cur_day as usize / 7)) % REGIONS.len();
+                let r_idx = (h.npc_id as usize + (cur_day as usize / 30)) % REGIONS.len();
                 h.current_region = REGIONS[r_idx].to_string();
                 let should_rank = h.realm_idx >= 3 && !h.tianji_ranked;
                 if should_rank {
@@ -445,6 +460,14 @@ impl Simulation {
                     won: false,
                 });
                 self.world_mut().resource_mut::<ClanState>().reputation += 10;
+                crate::nemesis::mint_social_nemesis(
+                    self.world_mut(),
+                    &ev.actor_name,
+                    "sect_disciple",
+                    "azure_cloud_sect",
+                    55,
+                    "humiliated in broken-engagement 3-year duel pact",
+                );
                 format!("You write in blood: \"Three Years Hence, We Meet at the Peak!\" Duel pact set with {} for Day {due_day} (+10 Clan Rep).", ev.actor_name)
             }
             (LivingBondEventKind::BrokenEngagementDrama, _) => {
@@ -465,6 +488,14 @@ impl Simulation {
                         .remove::<NeutralAi>()
                         .insert((HostileAi, DisplayName(ev.actor_name.clone())));
                 }
+                crate::nemesis::mint_social_nemesis(
+                    self.world_mut(),
+                    &ev.actor_name,
+                    kind,
+                    "azure_cloud_sect",
+                    60,
+                    "clashed after broken engagement insult",
+                );
                 format!("{} draws steel in outrage! Defend your honor!", ev.actor_name)
             }
         };
@@ -542,6 +573,29 @@ impl Simulation {
                     });
                     nid
                 };
+                let portrait_seed = self.world().get::<StableId>(heir_e).map_or(npc_id, |s| s.0);
+                let heir_skills: Vec<(String, u16)> = self
+                    .world()
+                    .get::<crate::skills::LearnedSkills>(heir_e)
+                    .map(|ls| {
+                        ls.core
+                            .iter()
+                            .filter(|(_, p)| p.level > 0)
+                            .map(|(k, p)| (k.name().to_string(), p.level))
+                            .take(6)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let equipped_def_ids: Vec<String> = self
+                    .world()
+                    .get::<Body>(heir_e)
+                    .map(|b| {
+                        b.equipped()
+                            .filter_map(|ie| self.world().get::<ItemKind>(ie).map(|k| k.0.clone()))
+                            .take(6)
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 if let Ok(ent) = self.world_mut().get_entity_mut(heir_e) {
                     ent.despawn();
                 }
@@ -555,6 +609,9 @@ impl Simulation {
                     tianji_ranked: false,
                     ascended_to_heaven: false,
                     current_region: REGIONS[0].to_string(),
+                    portrait_seed,
+                    skills: heir_skills,
+                    equipped_def_ids,
                 });
                 lb.next_id = lb.next_id.wrapping_add(1);
                 let lid = lb.next_id;
@@ -632,6 +689,111 @@ impl Simulation {
         }
         let msg = format!("You defeat {rname} before ten thousand witnesses, redeeming your Three-Year Duel Pact (+25 Clan Rep, +20 Street Fame)!");
         push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Place a Teahouse bet (`10..=500c`) on your upcoming live Three-Year Duel (masked dives pay 4:1!).
+    pub fn place_teahouse_duel_bet(&mut self, bet_on_self: bool, wager: u64) -> Result<String, String> {
+        self.place_teahouse_duel_bet_inner(bet_on_self, wager, true)
+    }
+
+    pub(crate) fn place_teahouse_duel_bet_inner(&mut self, bet_on_self: bool, wager: u64, record: bool) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        if !(10..=500).contains(&wager) {
+            return Err("Teahouse duel wagers must be between 10c and 500c.".to_string());
+        }
+        let paid = self
+            .world_mut()
+            .get_mut::<Wallet>(player)
+            .is_some_and(|mut w| w.pay_copper_value(wager));
+        if !paid {
+            return Err(format!("Need {wager}c to place that teahouse duel wager."));
+        }
+        let masked = self
+            .world()
+            .get_resource::<TianjiState>()
+            .is_some_and(|t| t.mask_active);
+        self.world_mut()
+            .resource_mut::<LivingBondsState>()
+            .active_duel_bet = Some(DuelMatchBet {
+            wager,
+            bet_on_self,
+            masked,
+        });
+        if record {
+            self.push_replay(ReplayCommand::PlaceDuelBet { bet_on_self, wager });
+        }
+        let msg = if bet_on_self {
+            format!("Wagered {wager}c on your own victory (2:1 payout).")
+        } else if masked {
+            format!("Slipped a masked {wager}c wager AGAINST yourself at the teahouse (4:1 payout if you take a dive)!")
+        } else {
+            format!("Wagered {wager}c against yourself (2:1 payout, risky reputation hit).")
+        };
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_DUEL_OR_PILL_LURE);
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Spawn a live 1v1 Honor Duelist rival on the map for a scheduled Three-Year Duel Pact.
+    pub fn start_live_three_year_duel(&mut self, pact_idx: usize) -> Result<String, String> {
+        self.start_live_three_year_duel_inner(pact_idx, true)
+    }
+
+    pub(crate) fn start_live_three_year_duel_inner(&mut self, pact_idx: usize, record: bool) -> Result<String, String> {
+        let _player = self.player().ok_or("No active protagonist.")?;
+        if self.world_state().active_duel.is_some() {
+            return Err("Finish your current honor bout first.".to_string());
+        }
+        let ppos = self.player_pos().ok_or("Nowhere to stand.")?;
+        let (rname, fac_id) = {
+            let lb = self.world().resource::<LivingBondsState>();
+            let p = lb.duel_pacts.get(pact_idx).ok_or("Duel pact not found.")?;
+            if p.resolved {
+                return Err("Duel pact already fulfilled.".to_string());
+            }
+            (p.rival_name.clone(), p.faction_id.clone())
+        };
+        let spot = Direction::ALL
+            .into_iter()
+            .map(|d| ppos.step(d))
+            .find(|pos| self.tile_map().in_bounds(*pos) && self.tile_map().is_walkable(*pos))
+            .unwrap_or(ppos);
+        let ckind = if self.content().creatures.contains_key("sect_disciple") {
+            "sect_disciple"
+        } else {
+            "jackal_bandit"
+        };
+        let opp = self.spawn_creature(ckind, spot, false).map_err(|e| format!("{e}"))?;
+        let osid = self.world().get::<StableId>(opp).map_or(0, |s| s.0);
+        self.world_mut()
+            .entity_mut(opp)
+            .remove::<NeutralAi>()
+            .insert((
+                HostileAi,
+                DisplayName(rname.clone()),
+                ProperName,
+                HonorDuelist {
+                    sect_faction: fac_id.clone(),
+                    rung: 1,
+                    tournament_round: None,
+                },
+            ));
+        self.world_mut().resource_mut::<WorldState>().active_duel = Some(crate::duels::ActiveHonorDuel {
+            opponent_id: osid,
+            sect_faction: fac_id,
+            rung: 1,
+            tournament_round: None,
+            foul_committed: false,
+            duel_pact_idx: Some(pact_idx),
+        });
+        self.refresh_vision();
+        if record {
+            self.push_replay(ReplayCommand::StartLiveDuelPact(pact_idx));
+        }
+        let msg = format!("The crowd parts! {rname} draws steel before you for your live Three-Year Duel!");
+        push_log(self.world_mut(), msg.clone());
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_DUEL_OR_PILL_LURE);
         Ok(msg)
     }
 }

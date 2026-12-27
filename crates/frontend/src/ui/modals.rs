@@ -438,9 +438,15 @@ pub fn build_modal_with_tab(game: &mut Game, kind: PanelKind, chronicles_tab: us
             let qlog = game.sim.quest_log();
             let pol = game.sim.sect_politics();
             let title = format!("Jianghu Quest Log & Reputation Tiers, {} (Shift+J / Esc)", pol.enrolled_name);
-            let mut lines = vec![
-                ("Reputation Privilege Tiers across Jianghu Factions:".to_string(), highlight),
-            ];
+            let mut lines = Vec::new();
+            let saga_lines = sim_core::main_saga::saga_summary_lines(game.sim.world());
+            for (si, sl) in saga_lines.into_iter().enumerate() {
+                lines.push((sl, if si == 0 { highlight } else { text }));
+            }
+            if !lines.is_empty() {
+                lines.push((String::new(), text));
+            }
+            lines.push(("Reputation Privilege Tiers across Jianghu Factions:".to_string(), highlight));
             for f in game.sim.world_state().factions.values() {
                 let sc = game.sim.world().resource::<sim_core::social::Reputation>().get(&f.id);
                 let tier = sim_core::quests::ReputationTier::from_score(sc);
@@ -991,30 +997,30 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         ("  Backspace                                  : POI & NPC Finder (search & auto-walk to spotted elders, shops, boards & stairs)".to_string(), text),
         ("  f                                          : Character Profile (96x96 portrait, titles/epithets, gear swap, roots, meridians, wounds)".to_string(), text),
         ("  Right-click adjacent NPC / Look -> Enter   : Chat, Trade, Gift, Spar, Train, Recruit, Bonds, Court, Marry".to_string(), text),
-        ("  t                                          : Clan & Family Tree (heirs, heirlooms, ancestral hall & succession on death)".to_string(), text),
+        ("  t                                          : Clan & Lineage (Oaths, Disciples, Spirit Tablets, Heirs & Heirlooms)".to_string(), text),
         (String::new(), text),
         ("5. Jianghu Overworld, Sect Colony & Immortal Realm".to_string(), highlight),
         ("  Tab / F7                                   : Overworld Travel between sites / Jianghu Chronicles, Factions & Legends".to_string(), text),
         ("  Walk into N/S/E/W map border               : Hike tile-by-tile onto neighboring overland wilderness & towns".to_string(), text),
-        ("  F8                                         : Nemesis Hierarchy Board (ranks, grudges, scars, blood brothers)".to_string(), text),
+        ("  F8                                         : Nemesis Hierarchy Board (Captives & Cells, Grudges, Scars, Blood-Brothers)".to_string(), text),
         ("  Right-click Corpse / Captive / Broker      : Organ Alchemy & Puppets / Prison Breaks & Cages / Auctions".to_string(), text),
         ("  F4 / Shift+C                               : Party & Companions Studio (doctrines, auto-pill, gear & breakthroughs)".to_string(), text),
-        ("  F6 / F9                                    : Sect Hall & Grand Tournament / Dockable Dongfu Architect Brush Palette".to_string(), text),
+        ("  F6 / F9                                    : Sect Hall & Grand Tournament / Dongfu Architect & Spirit Vein Estate".to_string(), text),
         ("  j (or Shift+J)                             : Open Quest Journal & Commissions (Esc or j closes)".to_string(), text),
         ("  Shift+I / Shift+M                          : Jade Imperial Palace (Longqi & Throne) / World Atlas".to_string(), text),
         ("  Shift+B                                    : Ti Xiu Body-Tempering, Pure Soul Sovereign & Xinmo Mind-Sea".to_string(), text),
-        ("  Shift+L                                    : Tianji Continental Leaderboards, Bounties, Epithets & Dual Masks".to_string(), text),
+        ("  Shift+L                                    : Tianji Leaderboards, Dual Masks & Jianghu Almanac (Duels, 3-Yr Pacts)".to_string(), text),
         ("  Shift+W                                    : Faction Diplomacy, Treaties, Caravans & Mountain-Gate Sieges".to_string(), text),
         ("  Shift+N                                    : Emergent Alchemy, Natal Benming Fabao, Puppets & Gu Jars".to_string(), text),
-        ("  Shift+P                                    : Five-Phase Chemistry, Dianxue, Physician, Bloodline & Spirit-Ice".to_string(), text),
+        ("  Shift+P                                    : Dianxue, Chemistry, Forbidden Organ Alchemy, Chimera Roots & Thralls".to_string(), text),
         ("  Shift+E                                    : Beast Ecology, Tides, Mounts, Flames, Mijing & Hexagram Divination".to_string(), text),
         ("  U / ] (Shift+U for Court tab)              : Pixel-Map Immortal Planes, Empyrean Court & Ten-Hall Diyu Studio (16 Clans, Raids, Shrines)".to_string(), text),
         (String::new(), text),
         ("6. Camera, System & Modding".to_string(), highlight),
         ("  Mouse Wheel or - / +                       : Zoom camera out / in".to_string(), text),
-        ("  [                                          : Mod Validation Report & Quarantine diagnostics".to_string(), text),
+        ("  [                                          : Mod Manager & Validation Diagnostics (Import, Paste, Reload & Quarantine)".to_string(), text),
         ("  F2 / F3 / F5                               : Quicksave / Quickload / New World".to_string(), text),
-        ("  ? or F1 / Esc                              : Toggle Controls Guide / Open System Menu".to_string(), text),
+        ("  ? or F1 / Esc                              : Toggle Controls Studio / Open System Menu".to_string(), text),
         (String::new(), text),
         ("Survival Tip: Carry healing pills & meridian balm, fill Qi before bottlenecks, and retreat upstairs if outnumbered.".to_string(), dim),
     ];
@@ -1023,6 +1029,110 @@ pub fn build_controls_modal(highlight: u8, text: u8, dim: u8) -> ModalSnapshot {
         lines,
         footer: "Use mouse wheel to scroll long lists   |   Esc or ? / F1 to close".to_string(),
     }
+}
+
+/// Structured, searchable controls catalog for the dedicated visual Controls tab in Godot.
+pub fn controls_catalog_json(touch_mode: bool, query: &str) -> serde_json::Value {
+    let mut groups: Vec<(&'static str, Vec<(&'static str, &'static str)>)> = Vec::new();
+    if touch_mode {
+        groups.push((
+            "Touch HUD & Mobile Controls",
+            vec![
+                ("8-Way D-Pad", "Walk step-by-step (center dot waits a turn)."),
+                ("Quick Pills", "Talk, NPC Menu, Use, Get, Stairs, Here, Back."),
+                ("Tap Adjacent", "Talk to villagers, strike enemies, harvest or use props."),
+                ("Tap Distant", "Preview destination tile (tap again to confirm walk)."),
+                ("Tap-and-Hold", "Open right-click context menu (or 2-finger quick tap)."),
+                ("1-Finger Drag / 2-Finger Pinch", "Pan camera or scroll menus / zoom camera."),
+                ("Top Grip Bars", "Drag floating studio and modal windows across the screen."),
+            ],
+        ));
+    }
+    groups.extend([
+        (
+            "1. Movement, Mouse & Exploration",
+            vec![
+                ("WASD+QEZC / Arrows / Numpad", "Step or bump-attack hostiles (optional Vi keys hjklyubn in Settings)."),
+                ("Left-Click / o", "Pathfind to clicked tile or toggle Auto-Explore."),
+                ("Right-Click", "Open subcategorized context menu (Back returns up a level)."),
+                (". / Space / > / <", "Wait 1 turn / Descend or Ascend stairs."),
+                ("x (Enter: menu, t: travel)", "Look & Inspect mode anywhere in view or memory."),
+                ("p", "Configure Auto-Collect loot rules."),
+            ],
+        ),
+        (
+            "2. Inventory, Relics & Craftsmanship",
+            vec![
+                ("g / , / i", "Pick up item underfoot / Open Inventory panel."),
+                ("a-z / Click Row", "Wield, wear, consume, throw, drop, or inspect carried items."),
+                ("Item Relic Actions", "Refine (+1..+9), Inscribe, Socket core/stone, Blood-Bind, Commune, Heirloom."),
+                ("PgUp / PgDn", "Turn Inventory pages."),
+            ],
+        ),
+        (
+            "3. Cultivation, Techniques & Crafting",
+            vec![
+                ("m", "Meditate to restore HP/Qi and gather insight (watch bottlenecks)."),
+                ("v", "Cultivation menu (breakthroughs, seclusion, 3 Paths, wounds)."),
+                ("1-9 then Tab / Click / Enter", "Aim & unleash Technique (Tab cycles hostiles; Esc cancels)."),
+                ("r", "Crafting & Alchemy (pills, forging, arrays, herbs, puppets, beasts)."),
+                ("Shift+B", "Ti Xiu Body-Tempering, Pure Soul Sovereign & Xinmo Mind-Sea."),
+            ],
+        ),
+        (
+            "4. Character, Romance & Clan Lineage",
+            vec![
+                ("Backspace", "POI & NPC Finder (search and auto-walk to spotted elders, shops, stairs)."),
+                ("f", "Character Profile (96x96 portrait, titles, roots, meridians, wounds, mishap purge)."),
+                ("Right-Click NPC", "Chat, Trade, Gift, Spar, Train, Recruit, Bonds, Court, Marry."),
+                ("t", "Clan & Lineage (Oaths, Personal Disciples, Spirit Tablets, Heirs & Heirlooms)."),
+            ],
+        ),
+        (
+            "5. Jianghu, Sect, Estate & Immortal Studios",
+            vec![
+                ("Tab / M / Shift+M", "Overworld Travel & 3-Tier Fog-of-Intel Continental World Atlas."),
+                ("F4 / Shift+C", "Party & Companions Studio (doctrines, auto-pill, gear, breakthroughs)."),
+                ("F6 / F9", "Sect Hall & Tournament / Dongfu Architect & Spirit Vein Estate Dashboard."),
+                ("F7 / j", "Jianghu Chronicles & Legends / Quest Journal & Commissions."),
+                ("F8", "Nemesis Hierarchy Board (Captives & Stronghold Cells, Grudges, Blood-Brothers)."),
+                ("Shift+N", "Emergent Alchemy, Natal Benming Fabao, Puppets & Gu Jars."),
+                ("Shift+P", "Physician, Dianxue, Forbidden Organ Alchemy, Chimera Roots & Corpse Thralls."),
+                ("Shift+L", "Tianji Leaderboards, Dual Masks & Jianghu Almanac (Honor Duels, 3-Yr Pacts)."),
+                ("Shift+W / Shift+I / Shift+E", "Diplomacy & Sieges / Jade Imperial Palace / Beast Ecology & Divination."),
+                ("U / ] (Shift+U: Court)", "Pixel-Map Immortal Planes, Empyrean Court & Ten-Hall Diyu Studio."),
+            ],
+        ),
+        (
+            "6. Camera, System & Modding",
+            vec![
+                ("Mouse Wheel / - / +", "Zoom camera out or in."),
+                ("[", "Mod Manager & Validation Diagnostics (Import, Paste, Reload & Quarantine)."),
+                ("F2 / F3 / F5", "Quicksave / Quickload / New World."),
+                ("? / F1 / Esc", "Toggle Controls Studio / Open System Menu or close window."),
+            ],
+        ),
+    ]);
+
+    let ql = query.trim().to_ascii_lowercase();
+    let mut out = Vec::new();
+    for (title, entries) in groups {
+        let title_match = !ql.is_empty() && title.to_ascii_lowercase().contains(&ql);
+        let filtered: Vec<serde_json::Value> = entries
+            .into_iter()
+            .filter(|(k, d)| {
+                ql.is_empty()
+                    || title_match
+                    || k.to_ascii_lowercase().contains(&ql)
+                    || d.to_ascii_lowercase().contains(&ql)
+            })
+            .map(|(k, d)| serde_json::json!({ "keys": k, "desc": d }))
+            .collect();
+        if !filtered.is_empty() {
+            out.push(serde_json::json!({ "title": title, "entries": filtered }));
+        }
+    }
+    serde_json::Value::Array(out)
 }
 
 

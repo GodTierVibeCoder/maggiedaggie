@@ -1,5 +1,5 @@
 class_name ArchitectPaletteUI
-extends CanvasLayer
+extends Control
 ## Phase 7 (v0.5.30): Non-blocking right-docked Dongfu Architect Brush Palette (F9).
 ## Allows live map hover Feng Shui room-grade delta preview and one-click tile painting
 ## while WASD movement and camera stay fully active.
@@ -9,6 +9,7 @@ signal sect_studio_requested()
 signal closed()
 
 const CAT_DEFS := [
+	["estate", "Estate"],
 	["floor", "Floors"],
 	["wall", "Walls/Dig"],
 	["station", "Stations"],
@@ -42,7 +43,9 @@ var panel: Panel
 var stock_lbl: Label
 var overlay_btn: Button
 var deed_btn: Button
+var vein_btn: Button
 var cat_btns: Dictionary = {}
+var brush_scroll: ScrollContainer
 var brush_vbox: VBoxContainer
 var preview_title: Label
 var preview_body: Label
@@ -54,7 +57,9 @@ var _custom_pos := Vector2(-1.0, -1.0)
 func setup(p_theme, p_sim: XianluSim) -> void:
 	ui_theme = p_theme
 	sim = p_sim
-	layer = 24
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	z_index = 35
 	visible = false
 	_build_ui()
 
@@ -123,9 +128,22 @@ func _build_ui() -> void:
 	deed_btn.pressed.connect(func() -> void: _palette_act("buy_deed"))
 	top_acts.add_child(deed_btn)
 
-	# 5 Category Tabs
-	var crow := HBoxContainer.new()
-	crow.add_theme_constant_override("separation", 3)
+	var vein_row := HBoxContainer.new()
+	vein_row.add_theme_constant_override("separation", 4)
+	vb.add_child(vein_row)
+	vein_btn = ui_theme.make_button("Nurture Vein -> Rk 1 (200c)", 10, true, "vermilion")
+	vein_btn.focus_mode = Control.FOCUS_NONE
+	vein_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
+	vein_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vein_btn.clip_text = true
+	vein_btn.pressed.connect(func() -> void: _palette_act("upgrade_vein"))
+	vein_row.add_child(vein_btn)
+
+	# 6 Category Tabs (3x2 grid so all fit cleanly on desktop and mobile)
+	var crow := GridContainer.new()
+	crow.columns = 3
+	crow.add_theme_constant_override("h_separation", 3)
+	crow.add_theme_constant_override("v_separation", 3)
 	vb.add_child(crow)
 	for cd in CAT_DEFS:
 		var ck: String = cd[0]
@@ -148,15 +166,15 @@ func _build_ui() -> void:
 		crow.add_child(cb)
 		cat_btns[ck] = cb
 
-	var scr := ScrollContainer.new()
-	scr.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scr.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	ui_theme.configure_touch_scroll(scr)
-	vb.add_child(scr)
+	brush_scroll = ScrollContainer.new()
+	brush_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	brush_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	ui_theme.configure_touch_scroll(brush_scroll)
+	vb.add_child(brush_scroll)
 	brush_vbox = VBoxContainer.new()
 	brush_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brush_vbox.add_theme_constant_override("separation", 4)
-	scr.add_child(brush_vbox)
+	brush_scroll.add_child(brush_vbox)
 
 	# Bottom Live Feng Shui Hover Delta Card
 	var pcard: PanelContainer = ui_theme.make_card("vermilion", 8, 6)
@@ -200,12 +218,14 @@ func apply_layout() -> void:
 	if panel == null:
 		return
 	var vp := get_viewport().get_visible_rect().size
-	var w := 308.0
-	var h := clampf(vp.y - 310.0, 320.0, 412.0)
+	var is_cmp := vp.y < 520.0 or vp.x < 920.0
+	var w := clampf(vp.x * 0.36, 224.0, 288.0) if is_cmp else 348.0
+	var h := clampf(vp.y - 72.0, 210.0, 320.0) if is_cmp else clampf(vp.y - 220.0, 340.0, 480.0)
 	panel.custom_minimum_size = Vector2(w, h)
 	panel.size = Vector2(w, h)
 	if _custom_pos.x < 0.0:
-		panel.position = Vector2(maxf(8.0, vp.x - w - 12.0), 198.0)
+		var py := 48.0 if is_cmp else 198.0
+		panel.position = Vector2(maxf(6.0, vp.x - w - (8.0 if is_cmp else 12.0)), py)
 	else:
 		panel.position = Vector2(clampf(_custom_pos.x, 2.0, maxf(2.0, vp.x - w)), clampf(_custom_pos.y, 2.0, maxf(2.0, vp.y - h)))
 
@@ -224,7 +244,7 @@ func set_hover_tile(tx: int, ty: int) -> void:
 func paint_at_tile(tx: int, ty: int) -> Dictionary:
 	if sim == null or not visible:
 		return {"ok": false}
-	if active_cat == "sect":
+	if active_cat in ["sect", "estate"]:
 		return {"ok": false}
 	var raw: String = sim.architect_palette_action("paint", active_cat, active_arg, tx, ty)
 	var parsed: Variant = JSON.parse_string(raw)
@@ -272,12 +292,28 @@ func refresh() -> void:
 		return
 
 	var deed_on := bool(parsed.get("deed_owned", false))
-	stock_lbl.text = "Copper: %dc · Plank: %d · Stone: %d · Jade: %d\nParcel Deed: %s" % [
-		int(parsed.get("copper", 0)), int(parsed.get("planks", 0)),
+	var wealth := int(parsed.get("copper", 0))
+	var vtier := int(parsed.get("vein_tier", 0))
+	var vname := str(parsed.get("vein_name", "Dormant Earth"))
+	var vmed := int(parsed.get("vein_med_pct", 0))
+	var vmax := bool(parsed.get("vein_maxed", false))
+	var vcost := int(parsed.get("vein_next_cost", 0))
+	stock_lbl.text = "Wealth: %dc · Plank: %d · Stone: %d · Jade: %d\nDeed: %s · Vein Rk %d: %s (+%d%% Med)" % [
+		wealth, int(parsed.get("planks", 0)),
 		int(parsed.get("stones", 0)), int(parsed.get("jade", 0)),
 		"OWNED" if deed_on else "Unclaimed",
+		vtier, vname, vmed,
 	]
 	deed_btn.visible = not deed_on
+	if vmax:
+		vein_btn.text = "Spirit Vein: Rank 5 MAX"
+		vein_btn.disabled = true
+	elif not deed_on:
+		vein_btn.text = "Buy Deed to Nurture Vein (%dc)" % vcost
+		vein_btn.disabled = true
+	else:
+		vein_btn.text = "Nurture Vein -> Rk %d (%dc)" % [vtier + 1, vcost]
+		vein_btn.disabled = wealth < vcost
 	overlay_btn.text = "Feng Shui: ON" if bool(parsed.get("feng_shui_overlay", false)) else "Feng Shui: OFF"
 
 	for c in brush_vbox.get_children():
@@ -285,12 +321,18 @@ func refresh() -> void:
 		c.queue_free()
 
 	match active_cat:
+		"estate":
+			_render_estate_dashboard(parsed)
 		"floor":
+			var _first_fl := true
 			for fb in FLOOR_BRUSHES:
 				var fkey: String = fb[0]
 				var b := _mk_brush_btn(fb[1], active_arg == fkey, func() -> void:
 					active_arg = fkey
 					refresh())
+				if _first_fl:
+					b.set_meta("tut_id", "btn:architect_build")
+					_first_fl = false
 				brush_vbox.add_child(b)
 		"wall":
 			for wb in WALL_BRUSHES:
@@ -329,6 +371,127 @@ func refresh() -> void:
 				sect_studio_requested.emit()))
 
 	_apply_preview_dict(parsed.get("preview", {}))
+
+
+func _mk_estate_card(title_txt: String, border_col: Color) -> VBoxContainer:
+	var c: PanelContainer = ui_theme.make_card("vermilion", 8, 6)
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sb := c.get_theme_stylebox("panel")
+	if sb is StyleBoxFlat:
+		var dup := (sb as StyleBoxFlat).duplicate()
+		dup.border_color = border_col
+		c.add_theme_stylebox_override("panel", dup)
+	brush_vbox.add_child(c)
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 3)
+	c.add_child(vb)
+	var tl: Label = ui_theme.make_label(11)
+	tl.text = title_txt
+	tl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	tl.add_theme_color_override("font_color", border_col.lightened(0.18))
+	vb.add_child(tl)
+	return vb
+
+
+func _mk_estate_lbl(txt: String, col: Color, wrap: bool = true, sz: int = 10) -> Label:
+	var l: Label = ui_theme.make_label(sz)
+	l.text = txt
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+func _render_estate_dashboard(parsed: Dictionary) -> void:
+	var est: Dictionary = parsed.get("estate", {})
+	var deed_on := bool(parsed.get("deed_owned", false))
+	var vtier := int(parsed.get("vein_tier", 0))
+	var vname := str(parsed.get("vein_name", "Dormant Earth"))
+	var vmed := int(parsed.get("vein_med_pct", 0))
+	var vfs := int(parsed.get("vein_fs_bonus", 0))
+	var valch := int(est.get("vein_alchemy_bonus", 0))
+	var vbt := int(est.get("vein_bt_bonus", 0))
+	var vyield := int(est.get("vein_daily_yield", 0))
+	var vacc_d := int(est.get("vein_accrued_days", 0))
+	var vacc_c := int(est.get("vein_accrued_copper", 0))
+	var calms_hd := bool(est.get("vein_calms_hd", false))
+	var veil_on := bool(est.get("illusion_veil", false))
+	var res_elem := str(est.get("resonance_element", ""))
+	var res_tier := int(est.get("resonance_tier", 0))
+	var can_attune := bool(est.get("can_attune_resonance", false))
+
+	# 1. Parcel, Deed & Resonance Card
+	var pvb := _mk_estate_card("Parcel, Deed & Resonance", Color.html("#d4af5c"))
+	pvb.add_child(_mk_estate_lbl("Parcel [%d, %d] · %s" % [int(est.get("parcel_x", 0)), int(est.get("parcel_y", 0)), str(est.get("jurisdiction", "Unclaimed Wilds"))], Color.html("#f4eedf"), true, 10))
+	pvb.add_child(_mk_estate_lbl("Deed: %s · Illusion Veil: %s" % ["OWNED" if deed_on else "Unclaimed", "Active" if veil_on else "None"], Color.html("#7edfd4") if deed_on else Color.html("#c8d0d6"), true, 10))
+	var res_txt := ("%s-Element (Tier %d)" % [res_elem, res_tier]) if res_tier >= 1 and res_elem != "" else "Unattuned"
+	pvb.add_child(_mk_estate_lbl("Dongfu Resonance: %s" % res_txt, Color.html("#f2d06b") if res_tier >= 1 else Color.html("#a4b8c4"), false, 10))
+	if can_attune:
+		var ab: Button = ui_theme.make_button("Attune Dongfu Resonance", 10, true, "vermilion")
+		ab.focus_mode = Control.FOCUS_NONE
+		ab.autowrap_mode = TextServer.AUTOWRAP_OFF
+		ab.pressed.connect(func() -> void: _palette_act("attune_resonance"))
+		pvb.add_child(ab)
+
+	# 2. Spirit Vein & Essence Card
+	var vvb := _mk_estate_card("Spirit Vein & Essence", Color.html("#52c9b2"))
+	vvb.add_child(_mk_estate_lbl("Rank %d · %s" % [vtier, vname], Color.html("#f4eedf"), true, 10))
+	var hd_note := " · Calms Heart-Demon" if calms_hd else ""
+	vvb.add_child(_mk_estate_lbl("Med +%d%% · FS +%d · Alch +%d · BT +%d%% · Yield %dc/d%s" % [vmed, vfs, valch, vbt, vyield, hd_note], Color.html("#a9d6cc"), true, 10))
+	var hlbl := ("Harvest Essence (+%dc · %dd)" % [vacc_c, vacc_d]) if vacc_c > 0 else ("Collected Today" if vtier >= 1 else "Nurture Vein to Rk 1+")
+	var hb: Button = ui_theme.make_button(hlbl, 10, vacc_c > 0, "vermilion")
+	hb.set_meta("tut_id", "btn:dongfu_harvest_vein")
+	hb.focus_mode = Control.FOCUS_NONE
+	hb.autowrap_mode = TextServer.AUTOWRAP_OFF
+	hb.disabled = vacc_c <= 0
+	hb.pressed.connect(func() -> void: _palette_act("harvest_vein"))
+	vvb.add_child(hb)
+
+	# 3. Current Room Feng Shui Card
+	var cr: Dictionary = est.get("current_room", {})
+	var gshort := str(cr.get("grade_short", "Balanced"))
+	var gcol := Color.html("#f2c86b") if gshort == "Supreme" else (Color.html("#59c9a5") if gshort == "Auspicious" else (Color.html("#ff7870") if gshort == "Baleful" else Color.html("#7edfd4")))
+	var fvb := _mk_estate_card("Current Room Feng Shui", gcol)
+	var enc_txt := "Enclosed" if bool(cr.get("enclosed", false)) else "Open Air"
+	fvb.add_child(_mk_estate_lbl("%s · %s (%+d pts) · %d tiles · %s" % [str(cr.get("role", "Chamber")), gshort, int(cr.get("score", 0)), int(cr.get("room_tiles", 0)), enc_txt], gcol.lightened(0.22), true, 10))
+	fvb.add_child(_mk_estate_lbl("Bonus: Med +%d%% · Alchemy +%d" % [int(cr.get("meditation_pct", 0)), int(cr.get("alchemy_bonus", 0))], Color.html("#cfd8de"), false, 10))
+	var clashes: Array[String] = []
+	if bool(cr.get("scorching_wood_clash", false)):
+		clashes.append("Scorching Wood Clash")
+	if bool(cr.get("molten_slag_clash", false)):
+		clashes.append("Molten Slag Clash")
+	if bool(cr.get("element_clash", false)):
+		clashes.append("Element Clash")
+	if not clashes.is_empty():
+		fvb.add_child(_mk_estate_lbl("⚠ " + " · ".join(clashes), Color.html("#ff7870"), true, 10))
+	var notes: Array = cr.get("notes", [])
+	if notes.is_empty():
+		fvb.add_child(_mk_estate_lbl("No special room modifiers detected.", Color.html("#8da0ad"), true, 9))
+	else:
+		for n in notes:
+			fvb.add_child(_mk_estate_lbl("• " + str(n), Color.html("#cfd8de"), true, 9))
+
+	# 4. Floor Rooms & Owned Estates Cards
+	var rvb := _mk_estate_card("Floor Rooms & Owned Estates", Color.html("#7ea8d8"))
+	var rooms: Array = est.get("rooms", [])
+	rvb.add_child(_mk_estate_lbl("Enclosed Rooms on Floor (%d):" % rooms.size(), Color.html("#a4c8f0"), false, 10))
+	if rooms.is_empty():
+		rvb.add_child(_mk_estate_lbl("  (None explored yet)", Color.html("#8da0ad"), false, 9))
+	else:
+		for rm in rooms:
+			var ctag := " [CLASH]" if bool(rm.get("has_clash", false)) else ""
+			var rcol := Color.html("#ff8e86") if bool(rm.get("has_clash", false)) else Color.html("#dce4ea")
+			rvb.add_child(_mk_estate_lbl("• %s · %s (%+d) · %dt%s" % [str(rm.get("role", "")), str(rm.get("grade_short", "")), int(rm.get("score", 0)), int(rm.get("tiles", 0)), ctag], rcol, true, 9))
+
+	var estates: Array = est.get("estates", [])
+	rvb.add_child(_mk_estate_lbl("Owned Dongfu Estates (%d):" % estates.size(), Color.html("#f2d891"), false, 10))
+	if estates.is_empty():
+		rvb.add_child(_mk_estate_lbl("  (No deeded or built parcels yet)", Color.html("#8da0ad"), false, 9))
+	else:
+		for eo in estates:
+			var htag := " [HERE]" if bool(eo.get("is_here", false)) else ""
+			var dtag := "Deed" if bool(eo.get("deeded", false)) else "Unclaimed"
+			rvb.add_child(_mk_estate_lbl("• [%d,%d] · %s · Vein Rk %d · %d builds%s" % [int(eo.get("x", 0)), int(eo.get("y", 0)), dtag, int(eo.get("vein_tier", 0)), int(eo.get("builds", 0)), htag], Color.html("#f4eedf") if bool(eo.get("is_here", false)) else Color.html("#c8d0d6"), true, 9))
 
 
 func _apply_preview_dict(pv: Variant) -> void:

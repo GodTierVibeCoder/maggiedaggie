@@ -255,3 +255,94 @@ fn named_people_are_not_called_the() {
     assert!(log.contains("Mo Shan hits you") || log.contains("Mo Shan misses you"), "{log}");
     assert!(!log.contains("the Mo Shan"), "{log}");
 }
+
+#[test]
+fn equipped_weapons_and_headgear_emit_single_non_duplicate_overlays() {
+    use sim_core::components::Body;
+    let mut sim = scenario(77, open_room());
+    let player = sim.spawn_creature("wanderer", GridPos::new(2, 2), true).unwrap();
+    sim.advance();
+
+    let weapon_tags = |sim: &mut Simulation, e: sim_core::Entity| -> Vec<String> {
+        sim.entity_views()
+            .into_iter()
+            .find(|v| v.entity == e)
+            .unwrap()
+            .sprite_tags
+            .into_iter()
+            .filter(|t| t.starts_with("eq_") || t.starts_with("wep_"))
+            .collect()
+    };
+    let head_tags = |sim: &mut Simulation, e: sim_core::Entity| -> Vec<String> {
+        sim.entity_views()
+            .into_iter()
+            .find(|v| v.entity == e)
+            .unwrap()
+            .sprite_tags
+            .into_iter()
+            .filter(|t| t.starts_with("hat_") || t.starts_with("mask_"))
+            .collect()
+    };
+    let equip_on_part = |sim: &mut Simulation, part_id: &str, item_id: &str| {
+        let item = sim.spawn_item(item_id, GridPos::new(2, 2)).unwrap();
+        let body = sim.world_mut().get_mut::<Body>(player).unwrap();
+        let mut body = body;
+        let part = body.parts.iter_mut().find(|p| p.id == part_id).unwrap();
+        part.equipped = Some(item);
+    };
+    let clear_part = |sim: &mut Simulation, part_id: &str| {
+        let mut body = sim.world_mut().get_mut::<Body>(player).unwrap();
+        let part = body.parts.iter_mut().find(|p| p.id == part_id).unwrap();
+        part.equipped = None;
+    };
+
+    // 1. Starting wanderer with rusted_jian emits exactly eq_jian (never legacy wep_*).
+    assert_eq!(weapon_tags(&mut sim, player), vec!["eq_jian".to_string()]);
+
+    // 2. Unequipped emits zero weapon overlays.
+    clear_part(&mut sim, "right_hand");
+    clear_part(&mut sim, "left_hand");
+    assert!(weapon_tags(&mut sim, player).is_empty());
+
+    // 3. Each weapon archetype emits only its single matching eq_* tag.
+    for (item_id, expected_tag) in [
+        ("notched_dao", "eq_dao"),
+        ("constable_iron_spear", "eq_spear"),
+        ("bamboo_beating_staff", "eq_staff"),
+        ("iron_rib_scholar_fan", "eq_fan"),
+    ] {
+        equip_on_part(&mut sim, "right_hand", item_id);
+        assert_eq!(
+            weapon_tags(&mut sim, player),
+            vec![expected_tag.to_string()],
+            "expected only {expected_tag} for {item_id}"
+        );
+        clear_part(&mut sim, "right_hand");
+    }
+
+    // 4. Dual-wielding emits at most 1 weapon overlay tag (right hand wins).
+    equip_on_part(&mut sim, "right_hand", "rusted_jian");
+    equip_on_part(&mut sim, "left_hand", "notched_dao");
+    assert_eq!(weapon_tags(&mut sim, player), vec!["eq_jian".to_string()]);
+
+    // 5. Headgear / masks emit only 1 tag (never double-stacking hat_douli / hat_mask).
+    for (item_id, expected_tag) in [
+        ("bamboo_hat", "hat_bamboo"),
+        ("silk_face_veil", "mask_veil"),
+        ("porcelain_fox_mask", "mask_fox"),
+    ] {
+        equip_on_part(&mut sim, "head", item_id);
+        assert_eq!(
+            head_tags(&mut sim, player),
+            vec![expected_tag.to_string()],
+            "expected only {expected_tag} for {item_id}"
+        );
+        clear_part(&mut sim, "head");
+    }
+
+    // 6. Baked-weapon NPCs emit zero weapon overlay tags.
+    let guard = sim.spawn_creature("imperial_guard", GridPos::new(5, 2), false).unwrap();
+    let bandit = sim.spawn_creature("jackal_bandit", GridPos::new(6, 2), false).unwrap();
+    assert!(weapon_tags(&mut sim, guard).is_empty(), "imperial_guard has baked weapon");
+    assert!(weapon_tags(&mut sim, bandit).is_empty(), "jackal_bandit has baked weapon");
+}

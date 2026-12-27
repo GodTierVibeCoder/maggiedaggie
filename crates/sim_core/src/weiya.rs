@@ -252,9 +252,12 @@ pub fn is_intimidated_by(world: &World, subject: Entity, overlord: Entity) -> bo
     }
     // Mindless constructs, honor duelists, and sealed realm bosses do not flee in terror.
     if world.get::<CorpsePuppet>(subject).is_some()
+        || world.get::<crate::components::ConstructPuppet>(subject).is_some()
         || world.get::<HonorDuelist>(subject).is_some()
         || world.get::<RealmGuardian>(subject).is_some()
-        || world.get::<CreatureKind>(subject).is_some_and(|k| k.0 == "bronze_puppet")
+        || world.get::<CreatureKind>(subject).is_some_and(|k| {
+            matches!(k.0.as_str(), "bronze_puppet" | "jade_automaton_puppet" | "star_golem_puppet")
+        })
     {
         return false;
     }

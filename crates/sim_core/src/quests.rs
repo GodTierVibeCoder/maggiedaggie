@@ -73,6 +73,8 @@ pub enum QuestStream {
     PersonalNpcVow,
     WorldEventCall,
     SectEntranceTrial,
+    MainSaga,
+    CompanionArc,
 }
 
 impl QuestStream {
@@ -83,6 +85,8 @@ impl QuestStream {
             Self::PersonalNpcVow => "Personal Vow",
             Self::WorldEventCall => "World Event Call",
             Self::SectEntranceTrial => "Sect Entrance Trial",
+            Self::MainSaga => "Main Saga",
+            Self::CompanionArc => "Companion Arc",
         }
     }
 }
@@ -96,6 +100,8 @@ pub enum QuestObjectiveKind {
     ClearRivalThreat,
     CompleteSectTrialStage,
     EscortBiaojuCaravan,
+    AdvanceMainSaga,
+    AdvanceCompanionArc,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,7 +165,7 @@ impl Default for QuestLog {
 
 impl QuestLog {
     pub fn seed_initial_commissions(&mut self, sect_faction: &str) {
-        if !self.quests.is_empty() {
+        if self.quests.iter().any(|q| !matches!(q.stream, QuestStream::MainSaga | QuestStream::CompanionArc)) {
             return;
         }
         let seeds = [
@@ -388,13 +394,27 @@ impl Simulation {
         }
         self.world_mut().resource_mut::<SectPoliticsState>().merit += merit;
         add_reputation(self.world_mut(), &fac, rep);
+        // Scale quest cultivation & Dao insight rewards to current realm stage so quests stay meaningful past Core!
+        let (cult_gain, dao_gain) = {
+            let stage_req = self
+                .world()
+                .get::<Cultivation>(player)
+                .and_then(|c| self.content().realms.get(&c.realm))
+                .map_or(80, |r| r.progress_per_stage);
+            let pct = (8 + (star as u32) * 2).clamp(8, 18);
+            ((stage_req * pct / 100).max(12), (3 + star as u32).clamp(3, 8))
+        };
+        if crate::cultivation::can_progress(self.world(), player) {
+            crate::cultivation::add_progress(self.world_mut(), player, cult_gain);
+        }
+        crate::skills::add_dao_points_for_skill(self.world_mut(), player, "sword", dao_gain);
         let tier = reputation_tier_for(self.world(), &fac);
         if record_replay {
             self.push_replay(ReplayCommand::QuestAction { quest_id, claim: true });
         }
         let _day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY) + 1;
         let msg = format!(
-            "Completed '{title}'! +{cop}c, +{stones} Spirit Stones, +{merit} Merit, +{rep} Rep ({}: {}){biaoju_note}.",
+            "Completed '{title}'! +{cop}c, +{stones} Spirit Stones, +{merit} Merit, +{rep} Rep, +{cult_gain} Progress, +{dao_gain} Dao ({}: {}){biaoju_note}.",
             fac,
             tier.label()
         );

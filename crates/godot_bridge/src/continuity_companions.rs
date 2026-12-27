@@ -5,7 +5,7 @@ use crate::XianluSim;
 use godot::prelude::*;
 use serde_json::{Value, json};
 use sim_core::AdvanceOutcome;
-use sim_core::companions::{CompanionDoctrine, CompanionOrder, active_companion_count, max_companion_party_cap};
+use sim_core::companions::{CompanionOrder, active_companion_count, max_companion_party_cap};
 use sim_core::components::{
     Body, Companion, Cultivation, Dead, DirectPlayerControl, DisplayName, Health, Inventory,
     ItemKind, Portrait, Qi, StableId,
@@ -151,48 +151,11 @@ impl XianluSim {
         }
     }
 
-    pub(crate) fn hud_phase3_status_json_impl(&self) -> GString {
-        let Some(fe) = self.fe.as_ref() else {
+    pub(crate) fn hud_phase3_status_json_impl(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
             return GString::from("{}");
         };
-        let sim = &fe.game.sim;
-        let world = sim.world();
-        let st = sim.diyu_continuity();
-        let leader = world
-            .iter_entities()
-            .find_map(|er| er.contains::<DirectPlayerControl>().then_some(er.id()));
-        let mut comps: Vec<Value> = Vec::new();
-        if let Some(le) = leader {
-            let lsid = world.get::<StableId>(le).map_or(0, |s| s.0);
-            for er in world.iter_entities() {
-                if er.get::<Dead>().is_some() {
-                    continue;
-                }
-                if er.get::<Companion>().is_none_or(|c| c.leader != lsid) {
-                    continue;
-                }
-                let sid = er.get::<StableId>().map_or(0, |s| s.0);
-                let name = er.get::<DisplayName>().map_or_else(|| "Companion".to_string(), |d| d.0.clone());
-                let (hp, max_hp) = er.get::<Health>().map_or((0, 1), |h| (h.current, h.max.max(1)));
-                let doc = er.get::<CompanionOrder>().map_or("Guard", |o| match o.doctrine {
-                    CompanionDoctrine::Aggressive => "Agg",
-                    CompanionDoctrine::GuardLeader => "Guard",
-                    CompanionDoctrine::SupportRanged => "Supp",
-                    CompanionDoctrine::HoldEvadeTribulation => "Hold",
-                });
-                comps.push(json!({ "sid": sid, "name": name, "hp": hp, "max_hp": max_hp, "doc": doc }));
-            }
-        }
-        comps.sort_by_key(|v| v["sid"].as_u64().unwrap_or(0));
-        let out = json!({
-            "in_diyu_trial": st.in_diyu_trial,
-            "diyu_stage": st.diyu_stage,
-            "yin_chilled_turns": st.yin_chilled_turns,
-            "hell_grudge_escapes": st.hell_grudge_escapes,
-            "companions": comps,
-        })
-        .to_string();
-        GString::from(out.as_str())
+        GString::from(fe.hud_phase3_status_json().as_str())
     }
 
     pub(crate) fn companion_studio_json_impl(&self) -> GString {
@@ -269,9 +232,76 @@ impl XianluSim {
                         .collect()
                 })
                 .unwrap_or_default();
+            let cid = er
+                .get::<sim_core::components::CreatureKind>()
+                .map_or_else(String::new, |k| k.0.clone());
+            let c_sprite = sim
+                .content()
+                .creatures
+                .get(&cid)
+                .and_then(|d| d.sprite.clone())
+                .unwrap_or_else(|| cid.clone());
+            let is_c = sim_core::companions::is_construct_companion(world, e);
+            let is_b = sim_core::companions::is_beast_companion(world, e);
+            let kind_tag = if is_c {
+                "construct"
+            } else if is_b {
+                "beast"
+            } else {
+                "cultivator"
+            };
+            let construct_val = if is_c {
+                let cp = er.get::<sim_core::components::ConstructPuppet>().cloned().unwrap_or_default();
+                let st_id = if cp.tier >= 3 { "mid_spirit_stone" } else { "spirit_stone" };
+                let (p_ore, c_ore) = sim_core::crafts::count_craft_material(world, player, "spirit_iron_ore");
+                let (p_core, c_core) = sim_core::crafts::count_craft_material(world, player, "beast_core");
+                let (p_st, c_st) = sim_core::crafts::count_craft_material(world, player, st_id);
+                let (p_rep1, c_rep1) = sim_core::crafts::count_craft_material(world, player, "spirit_stone");
+                let (p_rep2, c_rep2) = sim_core::crafts::count_craft_material(world, player, "spirit_iron_ore");
+                let can_up = cp.tier < 5;
+                let st_lbl = if cp.tier >= 3 { "Mid SS" } else { "SS" };
+                json!({
+                    "tier": cp.tier,
+                    "tier_tag": sim_core::companions::puppet_tier_tag(cp.tier),
+                    "core_charge": cp.core_charge,
+                    "overclock_turns": cp.overclock_turns,
+                    "can_upgrade": can_up,
+                    "upgrade_cost_text": format!("2 Ore, 1 Core, 1 {st_lbl}"),
+                    "repair_ready": p_rep1.saturating_add(c_rep1).saturating_add(p_rep2).saturating_add(c_rep2) > 0,
+                    "upgrade_ready": can_up
+                        && p_ore.saturating_add(c_ore) >= 2
+                        && p_core.saturating_add(c_core) >= 1
+                        && p_st.saturating_add(c_st) >= 1,
+                })
+            } else {
+                Value::Null
+            };
+            let beast_val = if is_b {
+                let tb = er.get::<sim_core::components::TamedBeast>().cloned().unwrap_or_default();
+                let feed_ready = ["spirit_beast_bait", "beast_core", "blood_ginseng", "lingzhi", "meat_bun"]
+                    .iter()
+                    .any(|id| {
+                        let (p, c) = sim_core::crafts::count_craft_material(world, player, id);
+                        p.saturating_add(c) > 0
+                    });
+                json!({
+                    "stage": tb.bloodline_stage,
+                    "stage_label": sim_core::companions::beast_stage_label(tb.bloodline_stage),
+                    "xp": tb.bloodline_xp,
+                    "next_xp": sim_core::companions::beast_next_xp(tb.bloodline_stage),
+                    "affinity": tb.affinity,
+                    "feed_ready": feed_ready,
+                })
+            } else {
+                Value::Null
+            };
             party.push(json!({
                 "sid": sid,
                 "name": name,
+                "sprite": c_sprite,
+                "kind_tag": kind_tag,
+                "construct": construct_val,
+                "beast": beast_val,
                 "realm": realm,
                 "progress": prog,
                 "hp": hp,
@@ -288,6 +318,38 @@ impl XianluSim {
             }));
         }
         party.sort_by_key(|v| v["sid"].as_u64().unwrap_or(0));
+
+        let has_beast_bag = sim_core::companions::player_has_beast_bag(world, player);
+        let stow_cap = sim_core::companions::menagerie_stow_cap(world, player);
+        let stowed_list: Vec<Value> = world
+            .resource::<sim_core::companions::MenagerieState>()
+            .stowed
+            .iter()
+            .map(|sc| {
+                let (ktag, sub) = if let Some(cp) = &sc.construct {
+                    (
+                        "construct",
+                        format!("{} · Charge {}/100", sim_core::companions::puppet_tier_tag(cp.tier), cp.core_charge),
+                    )
+                } else if let Some(tb) = &sc.beast {
+                    (
+                        "beast",
+                        format!("{} · {}", tb.affinity, sim_core::companions::beast_stage_label(tb.bloodline_stage)),
+                    )
+                } else {
+                    ("cultivator", "Stowed".to_string())
+                };
+                json!({
+                    "sid": sc.sid,
+                    "name": sc.name,
+                    "kind_tag": ktag,
+                    "sprite": sc.sprite,
+                    "hp": sc.hp,
+                    "max_hp": sc.max_hp.max(sc.hp).max(1),
+                    "subtitle": sub,
+                })
+            })
+            .collect();
 
         let giveable: Vec<Value> = world
             .get::<Inventory>(player)
@@ -329,6 +391,11 @@ impl XianluSim {
             "cap": cap,
             "cap_reason": cap_reason,
             "party": party,
+            "menagerie": {
+                "has_beast_bag": has_beast_bag,
+                "stow_cap": stow_cap,
+                "stowed": stowed_list,
+            },
             "player_items": giveable,
         })
         .to_string();
@@ -356,21 +423,12 @@ impl XianluSim {
         let mut d = Dictionary::new();
         let Some(fe) = self.fe.as_ref() else { return d };
         let Some(ent) = fe.game.sim.entity_by_id(StableId(comp_sid.max(0) as u64)) else { return d };
-        let Some(img) = fe.game.sim.portrait_image(ent) else { return d };
-        let reg = fe.game.sim.content();
-        let Some(colors) = reg
-            .portrait_style
-            .as_ref()
-            .map(|s| s.palette.as_slice())
-            .or_else(|| reg.palettes.get(sim_core::content::REFERENCE_PALETTE).map(|p| p.colors.as_slice()))
-            .or_else(|| reg.biomes.values().next().map(|b| b.palette.as_slice()))
-        else {
-            return d;
-        };
-        let rgba = img.to_rgba(colors);
-        d.set("width", img.size as i64);
-        d.set("height", img.size as i64);
-        d.set("rgba", PackedByteArray::from(rgba.as_slice()));
+        let rgba = fe.render_entity_portrait_rgba(ent);
+        if rgba.len() == 96 * 96 * 4 {
+            d.set("width", 96i64);
+            d.set("height", 96i64);
+            d.set("rgba", PackedByteArray::from(rgba.as_slice()));
+        }
         d
     }
 }

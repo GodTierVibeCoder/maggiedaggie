@@ -783,7 +783,10 @@ impl Simulation {
         let knots = self.world().resource::<SectPoliticsState>().beggar_knots;
         let fortune = self.world().get::<crate::persona_stats::PersonaStats>(player).map_or(50, |p| p.fortune as u32);
         let roll = self.world_mut().resource_mut::<SimRng>().range_inclusive(1, 100) as u32;
-        let copper = 4 + knots as u64 * 5 + self.world_mut().resource_mut::<SimRng>().range_inclusive(0, 12) as u64;
+        let mut copper = 4 + knots as u64 * 5 + self.world_mut().resource_mut::<SimRng>().range_inclusive(0, 12) as u64;
+        if crate::ecology_phenomena::active_hexagram(self.world()) == Some(6) {
+            copper *= 2;
+        }
         if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
             w.receive_copper_value(copper);
         }
@@ -1039,6 +1042,17 @@ impl Simulation {
             }
         };
         self.world_mut().resource_mut::<SectPoliticsState>().politics_log.push(msg.clone());
+        if let CouncilMotion::ShiftDoctrine(d) = motion
+            && let Some(mut sc) = self.world_mut().get_resource_mut::<crate::sect_commander::SectCommanderState>()
+        {
+            sc.doctrine = match d {
+                SectDoctrine::OrthodoxRighteous => crate::sect_commander::SectLawDoctrine::Righteous,
+                SectDoctrine::SecludedScholarly | SectDoctrine::ExpansionistHegemon => {
+                    crate::sect_commander::SectLawDoctrine::Pragmatic
+                }
+                SectDoctrine::RuthlessDemonic => crate::sect_commander::SectLawDoctrine::Demonic,
+            };
+        }
         if record_replay {
             self.push_replay(ReplayCommand::CouncilVote { motion, bribe_stones });
         }
@@ -1282,7 +1296,7 @@ impl Simulation {
                 pol.precepts_active = false;
                 pol.mad_monk_asura = true;
                 pol.precept_violations = 3;
-                let note = "Shattered your own incense vows, cast out as a fierce Mad Asura Monk (*Kuang Seng*, +35% melee & 0-Qi Fist damage)!".to_string();
+                let note = "You broke your temple vows and got thrown out as a Mad Asura Monk (Kuang Seng, +35% melee & 0-Qi Fist damage).".to_string();
                 pol.politics_log.push(note.clone());
                 note
             }
@@ -1381,6 +1395,7 @@ impl Simulation {
                             rung: 1,
                             tournament_round: Some(1),
                             foul_committed: false,
+                            duel_pact_idx: None,
                         });
                 }
                 format!("7-Year Grand Sect Tournament begun! Quarterfinal challenger [{first_name}] stepped onto the lei-tai!")
@@ -1401,21 +1416,19 @@ impl Simulation {
                     )
                 };
                 let _ = active;
-                // Mark active spawned HonorDuelist defeated/yielding cleanly on the local map.
+                // Require challenger to be defeated/yielded on the lei-tai before advancing.
                 let opp_sid_opt = self.world().resource::<SectPoliticsState>().tournament.active_opponent_sid;
                 if let Some(osid) = opp_sid_opt {
-                    let ent = self
-                        .world_mut()
-                        .query_filtered::<(Entity, &StableId), With<Health>>()
-                        .iter(self.world())
-                        .find(|(_, s)| s.0 == osid)
-                        .map(|(e, _)| e);
-                    if let Some(oe) = ent {
-                        self.world_mut()
-                            .entity_mut(oe)
-                            .remove::<HostileAi>()
-                            .remove::<HonorDuelist>()
-                            .insert(NeutralAi);
+                    let still_hostile = self
+                        .world()
+                        .iter_entities()
+                        .any(|e| {
+                            e.get::<StableId>().is_some_and(|s| s.0 == osid)
+                                && e.get::<Dead>().is_none()
+                                && (e.contains::<HostileAi>() || e.contains::<HonorDuelist>())
+                        });
+                    if still_hostile {
+                        return Err("Defeat your tournament challenger on the lei-tai arena first!".to_string());
                     }
                 }
                 self.world_mut().resource_mut::<crate::world_sim::WorldState>().active_duel = None;
@@ -1484,6 +1497,7 @@ impl Simulation {
                                 rung: next_round,
                                 tournament_round: Some(next_round),
                                 foul_committed: false,
+                                duel_pact_idx: None,
                             });
                     }
                     format!("Won Round {cur_round}/3 against [{opp_name}]! Advancing to Round {next_round}/3 vs [{next_name}]!")

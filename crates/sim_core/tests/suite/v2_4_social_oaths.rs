@@ -286,7 +286,7 @@ fn heart_demon_oaths_enforce_backlash_and_respect_literal_wording_loopholes() {
     );
     assert!(
         sim.world().resource::<OathLedger>().has_non_aggression(pid, fid, 0),
-        "tribulation lightning is Heaven's hand, not swearer's — oath remains unbroken!"
+        "tribulation lightning is Heaven's hand, not swearer's, so oath remains unbroken"
     );
     assert_eq!(sim.world().get::<Cultivation>(player).unwrap().heart_demon, 0);
 
@@ -391,6 +391,89 @@ fn personal_disciples_cap_at_three_impart_dao_and_ancestral_spirit_tablets_guard
     assert!(hit_or_slain, "Spirit Tablet remnant sword-qi should strike nearby hostile");
 
     // Save/load preserves OathLedger, ObsessionLedger, and SpiritTablet!
+    let json = sim.save().to_json();
+    let mut loaded = Simulation::load(content(), &SaveGame::from_json(&json).unwrap()).unwrap();
+    assert_eq!(loaded.state_hash(), sim.state_hash());
+}
+
+#[test]
+fn oaths_disciples_tablets_studio_actions_and_replay_roundtrip() {
+    use sim_core::oaths::{OathClause, OathKind, clause_currently_binds};
+    let mut sim = Simulation::with_map(content(), 901, "weeping_jade_caverns", room()).unwrap();
+    let player = sim.spawn_creature("wanderer", GridPos::new(5, 3), true).unwrap();
+    let disc = sim.spawn_creature("villager", GridPos::new(4, 3), false).unwrap();
+    let admirer = sim.spawn_creature("villager", GridPos::new(6, 3), false).unwrap();
+    sim.advance();
+    let player_sid = sim.world().get::<StableId>(player).unwrap().0;
+    let disc_sid = sim.world().get::<StableId>(disc).unwrap().0;
+    let adm_sid = sim.world().get::<StableId>(admirer).unwrap().0;
+
+    // Grant Wit, Realm, Qi, offerings, technique, and tablet item.
+    sim.world_mut().get_mut::<sim_core::persona_stats::PersonaStats>(player).unwrap().wit = 72;
+    sim.world_mut().get_mut::<Cultivation>(player).unwrap().realm = "qi_condensation".to_string();
+    sim.world_mut().get_mut::<Qi>(player).unwrap().max = 40;
+    sim.world_mut().get_mut::<Qi>(player).unwrap().current = 40;
+    sim.world_mut().get_mut::<sim_core::components::Wallet>(player).unwrap().copper = 100;
+    sim.world_mut().get_mut::<Cultivation>(disc).unwrap().realm = "body_tempering".to_string();
+    sim.world_mut().get_mut::<Cultivation>(disc).unwrap().last_train_day = 0;
+    {
+        let mut graph = sim.world_mut().resource_mut::<sim_core::social::SocialGraph>();
+        graph.names.insert(player_sid, "Protagonist".to_string());
+        graph.names.insert(disc_sid, "Shen Xiao".to_string());
+        graph.names.insert(adm_sid, "Su Wan'er".to_string());
+        graph.bond(StableId(player_sid), StableId(disc_sid), Bond::Disciple);
+    }
+
+    // 1. Swear Oath-Lawyer loophole clause & verify live binding toggle (barefoot vs footwear).
+    let sw_msg = sim
+        .swear_oath_clause(disc_sid, OathKind::NonAggression, OathClause::WhileWearingFootwear)
+        .unwrap();
+    assert!(sw_msg.contains("While Wearing Footwear"), "unexpected msg: {sw_msg}");
+    // Barefoot player does not bind on WhileWearingFootwear.
+    assert!(!clause_currently_binds(sim.world(), player, OathClause::WhileWearingFootwear));
+    assert!(clause_currently_binds(sim.world(), player, OathClause::Standard));
+
+    // 2. Impart Dao to personal disciple.
+    let imp_msg = sim.impart_dao_to_disciple(disc_sid).unwrap();
+    assert!(imp_msg.contains("Imparted Dao"), "unexpected msg: {imp_msg}");
+    assert_eq!(sim.world().get::<Cultivation>(disc).unwrap().breakthrough_aid, 20);
+
+    // 3. Enshrine carried tablet and offer incense via studio APIs.
+    let tab_it = sim.spawn_item("ancestral_spirit_tablet", GridPos::new(5, 3)).unwrap();
+    sim.world_mut().get_mut::<Inventory>(player).unwrap().items.push(tab_it);
+    let inc_it = sim.spawn_item("soul_cleansing_incense", GridPos::new(5, 3)).unwrap();
+    sim.world_mut().get_mut::<Inventory>(player).unwrap().items.push(inc_it);
+    let en_msg = sim.enshrine_carried_tablet().unwrap();
+    assert!(en_msg.contains("Enshrined Ancestral Spirit Tablet"), "unexpected msg: {en_msg}");
+    let tab_sid = sim
+        .world_mut()
+        .query::<(&StableId, &SpiritTablet)>()
+        .iter(sim.world())
+        .next()
+        .unwrap()
+        .0
+        .0;
+    let inc_msg = sim.offer_incense_to_tablet(tab_sid).unwrap();
+    assert!(inc_msg.contains("Offered incense"), "unexpected msg: {inc_msg}");
+
+    // 4. Resolve unveiled obsession.
+    sim.world_mut().resource_mut::<ObsessionLedger>().0.insert(
+        adm_sid,
+        sim_core::oaths::ObsessionEntry {
+            holder: adm_sid,
+            target: player_sid,
+            obsession: 60,
+            concealment: 10,
+            mask_slipped: true,
+            stolen_keepsakes: vec!["Silk Ribbon".to_string()],
+            last_event_day: 0,
+            resolution: None,
+        },
+    );
+    let obs_msg = sim.resolve_obsession_action(adm_sid, true).unwrap();
+    assert!(obs_msg.contains("Ride-or-Die"), "unexpected msg: {obs_msg}");
+
+    // 5. Save/load roundtrip preserves exact state hash.
     let json = sim.save().to_json();
     let mut loaded = Simulation::load(content(), &SaveGame::from_json(&json).unwrap()).unwrap();
     assert_eq!(loaded.state_hash(), sim.state_hash());

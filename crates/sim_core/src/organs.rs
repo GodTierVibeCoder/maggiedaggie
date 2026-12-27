@@ -37,6 +37,165 @@ fn creature_realm_order(world: &World, entity: Entity) -> u32 {
         .map_or(0, |r| r.order)
 }
 
+/// Compute the percent chance (5..=75) of tearing a meridian when grafting a Spirit Root.
+pub fn graft_meridian_risk_pct(world: &World, actor: Entity) -> u32 {
+    let butchery = skill_level(world, actor, SkillId::OrganButchery) as i32;
+    let body_stage = world.get::<ThreePaths>(actor).map_or(0, |p| p.body_stage as i32);
+    (55 - butchery * 4 - body_stage * 5).clamp(5, 75) as u32
+}
+
+/// A nearby NPC bonded with or sharing a faction with a grafted organ's or thrall's donor.
+#[derive(Debug, Clone)]
+pub struct StolenQiWatcher {
+    pub sid: u64,
+    pub name: String,
+    pub faction: String,
+    pub dist: i32,
+    pub donor_name: String,
+    pub obs_sense: i32,
+    pub pierces_veil: bool,
+    pub via_puppet: bool,
+    pub already_knows: bool,
+}
+
+/// Snapshot of an actor's stolen-qi aura concealment and nearby donor-kin observers.
+#[derive(Debug, Clone)]
+pub struct AuraVeilSnapshot {
+    pub organ_butchery_lv: u16,
+    pub breath_stealth_lv: u16,
+    pub bearer_sense: i32,
+    pub conceal_threshold: i32,
+    pub meridian_risk_pct: u32,
+    pub unbound_hybrid_warning: bool,
+    pub watchers: Vec<StolenQiWatcher>,
+}
+
+/// Compute an actor's aura concealment telemetry and list nearby watchers who share donor provenance.
+pub fn aura_veil_snapshot(world: &World, actor: Entity) -> AuraVeilSnapshot {
+    let organ_butchery_lv = skill_level(world, actor, SkillId::OrganButchery);
+    let breath_stealth_lv = skill_level(world, actor, SkillId::BreathStealth);
+    let bearer_sense = aura_sense_score(world, actor);
+    let conceal_threshold = bearer_sense + (breath_stealth_lv as i32) * 3;
+    let meridian_risk_pct = graft_meridian_risk_pct(world, actor);
+    let unbound_hybrid_warning = world.get::<DirectPlayerControl>(actor).is_some()
+        && world
+            .get_resource::<crate::ascension_paths::AscensionPathsState>()
+            .is_some_and(|ap| ap.tixiu.unbound_flesh_tier >= 1);
+
+    let mut watchers = Vec::new();
+    let (Some(actor_sid), Some(apos)) = (
+        world.get::<StableId>(actor).copied(),
+        world.get::<GridPos>(actor).copied(),
+    ) else {
+        return AuraVeilSnapshot {
+            organ_butchery_lv,
+            breath_stealth_lv,
+            bearer_sense,
+            conceal_threshold,
+            meridian_risk_pct,
+            unbound_hybrid_warning,
+            watchers,
+        };
+    };
+
+    let mut sources: Vec<(u64, String, String, bool)> = Vec::new();
+    if let Some(g) = world.get::<GraftedOrgans>(actor) {
+        for rec in &g.records {
+            sources.push((
+                rec.donor_id,
+                rec.donor_name.clone(),
+                rec.donor_faction.clone(),
+                false,
+            ));
+        }
+    }
+    for er in world.iter_entities() {
+        if er.contains::<Dead>() {
+            continue;
+        }
+        if let (Some(puppet), Some(comp)) = (er.get::<CorpsePuppet>(), er.get::<Companion>())
+            && comp.leader == actor_sid.0
+        {
+            sources.push((
+                puppet.donor_id,
+                puppet.donor_name.clone(),
+                puppet.donor_faction.clone(),
+                true,
+            ));
+        }
+    }
+
+    if !sources.is_empty() {
+        let graph = world.resource::<SocialGraph>();
+        let mut seen: BTreeSet<(u64, String)> = BTreeSet::new();
+        for er in world.iter_entities() {
+            let obs = er.id();
+            if obs == actor
+                || er.contains::<Dead>()
+                || er.contains::<CorpsePuppet>()
+                || er.contains::<DirectPlayerControl>()
+                || !er.contains::<Viewshed>()
+            {
+                continue;
+            }
+            let (Some(obs_id), Some(gp)) = (er.get::<StableId>().copied(), er.get::<GridPos>().copied()) else {
+                continue;
+            };
+            let dist = apos.chebyshev(gp);
+            if dist > 12 {
+                continue;
+            }
+            let obs_faction = er.get::<Faction>().map(|f| f.0.clone());
+            let obs_name = label(world, obs).0;
+            let obs_sense = aura_sense_score(world, obs);
+
+            for (donor_id, donor_name, donor_faction, via_puppet) in &sources {
+                if !seen.insert((obs_id.0, donor_name.clone())) {
+                    continue;
+                }
+                let positive_bond = obs_id.0 == *donor_id
+                    || graph.get(obs_id, StableId(*donor_id)).is_some_and(|r| {
+                        r.bonds
+                            .iter()
+                            .any(|b| !matches!(b, Bond::Enemy | Bond::Nemesis | Bond::Rival))
+                    });
+                let same_faction = !donor_faction.is_empty()
+                    && donor_faction != "beasts"
+                    && obs_faction.as_deref() == Some(donor_faction.as_str());
+                if !positive_bond && !same_faction {
+                    continue;
+                }
+                let pierces_veil = *via_puppet || (obs_sense + 6 >= conceal_threshold);
+                let already_knows = graph
+                    .get(obs_id, actor_sid)
+                    .is_some_and(|r| r.memories.iter().any(|m| m.reason.contains(donor_name)));
+                watchers.push(StolenQiWatcher {
+                    sid: obs_id.0,
+                    name: obs_name.clone(),
+                    faction: obs_faction.clone().unwrap_or_default(),
+                    dist,
+                    donor_name: donor_name.clone(),
+                    obs_sense,
+                    pierces_veil,
+                    via_puppet: *via_puppet,
+                    already_knows,
+                });
+            }
+        }
+        watchers.sort_by_key(|w| (w.dist, w.sid));
+    }
+
+    AuraVeilSnapshot {
+        organ_butchery_lv,
+        breath_stealth_lv,
+        bearer_sense,
+        conceal_threshold,
+        meridian_risk_pct,
+        unbound_hybrid_warning,
+        watchers,
+    }
+}
+
 fn aura_sense_score(world: &World, entity: Entity) -> i32 {
     let realm_order = creature_realm_order(world, entity) as i32;
     let stage = world.get::<Cultivation>(entity).map_or(0, |c| c.stage as i32);
@@ -51,13 +210,22 @@ fn current_day(world: &World) -> u32 {
 
 /// Determine whether `victim` should leave a persistent harvestable [`Corpse`] on death.
 pub fn should_leave_corpse(world: &World, victim: Entity) -> Option<Corpse> {
-    if world.get_entity(victim).is_err() || world.get::<CorpsePuppet>(victim).is_some() {
+    if world.get_entity(victim).is_err()
+        || world.get::<CorpsePuppet>(victim).is_some()
+        || world.get::<ConstructPuppet>(victim).is_some()
+    {
         return None;
     }
     if world.get::<CreatureKind>(victim).is_some_and(|k| {
         matches!(
             k.0.as_str(),
-            "lantern_moth" | "bronze_spider" | "bronze_puppet" | "heart_demon_shadow" | "tribulation_lightning_spirit"
+            "lantern_moth"
+                | "bronze_spider"
+                | "bronze_puppet"
+                | "jade_automaton_puppet"
+                | "star_golem_puppet"
+                | "heart_demon_shadow"
+                | "tribulation_lightning_spirit"
         )
     }) {
         return None;
@@ -449,9 +617,7 @@ pub fn apply_graft_organ(world: &mut World, actor: Entity, item: Entity) -> bool
             } else {
                 crate::cultivation::add_heart_demon(world, actor, 18, -20);
             }
-            let butchery = skill_level(world, actor, SkillId::OrganButchery) as i32;
-            let body_stage = world.get::<ThreePaths>(actor).map_or(0, |p| p.body_stage as i32);
-            let risk = (55 - butchery * 4 - body_stage * 5).clamp(5, 75) as u32;
+            let risk = graft_meridian_risk_pct(world, actor);
             if world.resource_mut::<SimRng>().chance(risk)
                 && let Some((part, cond)) = crate::meridians::injure_random_meridian(world, actor)
             {
@@ -798,6 +964,7 @@ impl Simulation {
         };
 
         self.push_replay(ReplayCommand::HarvestOrgan { target: target_sid, kind });
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_FORBIDDEN_ORGAN);
         push_log(self.world_mut(), msg.clone());
         self.refresh_vision();
 
@@ -1008,8 +1175,89 @@ impl Simulation {
             "You slap a cinnabar funeral seal onto {donor_name}'s brow, the corpse lurches upright as your Corpse Puppet!{blood_brother_note}"
         );
         self.push_replay(ReplayCommand::RefineCorpsePuppet { target: corpse_sid });
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_FORBIDDEN_ORGAN);
         push_log(self.world_mut(), msg.clone());
         self.refresh_vision();
         Ok(msg)
+    }
+
+    /// StableId wrapper around [`Self::harvest_organ`].
+    pub fn harvest_organ_by_sid(&mut self, target_sid: u64, kind: OrganKind) -> Result<String, String> {
+        let target = self
+            .entity_by_id(StableId(target_sid))
+            .ok_or_else(|| "Target body or captive not found.".to_string())?;
+        self.harvest_organ(target, kind)
+    }
+
+    /// StableId wrapper around [`Self::refine_corpse_puppet`].
+    pub fn refine_corpse_puppet_by_sid(&mut self, corpse_sid: u64) -> Result<String, String> {
+        let corpse = self
+            .entity_by_id(StableId(corpse_sid))
+            .ok_or_else(|| "Corpse not found.".to_string())?;
+        self.refine_corpse_puppet(corpse)
+    }
+
+    /// Graft a carried `grafts_organ` item directly onto the active cultivator in a replay-safe way.
+    pub fn graft_carried_organ(&mut self, item: Entity) -> Result<String, String> {
+        let player = self.player().ok_or_else(|| "No active cultivator.".to_string())?;
+        let carried = self
+            .world
+            .get::<Inventory>(player)
+            .is_some_and(|inv| inv.items.contains(&item));
+        if !carried {
+            return Err("That organ specimen is not in your pack.".to_string());
+        }
+        if crate::storage_stacking::item_locked(&self.world, item) {
+            return Err("Unlock this organ specimen before grafting it.".to_string());
+        }
+        let is_graftable = self
+            .world
+            .get::<ItemKind>(item)
+            .and_then(|k| self.world.resource::<ContentRegistry>().items.get(&k.0))
+            .is_some_and(|d| d.grafts_organ);
+        if !is_graftable {
+            return Err("That item is not a graftable organ specimen.".to_string());
+        }
+        let item_sid = self.world.get::<StableId>(item).map_or(0, |s| s.0);
+        let spec = self
+            .world
+            .get::<ItemInstance>(item)
+            .and_then(|i| i.organ.clone())
+            .unwrap_or_else(|| fallback_specimen(&self.world, item));
+        if !apply_graft_organ(self.world_mut(), player, item) {
+            return Err("Failed to graft organ specimen.".to_string());
+        }
+        if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+            inv.items.retain(|&e| e != item);
+        }
+        if self.world.get_entity(item).is_ok() {
+            self.world_mut().despawn(item);
+        }
+        self.push_replay(ReplayCommand::GraftOrgan { item: item_sid });
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_FORBIDDEN_ORGAN);
+        self.refresh_vision();
+        if self
+            .world
+            .get::<Energy>(player)
+            .is_some_and(|e| e.current >= ACTION_COST)
+        {
+            if let Some(mut e) = self.world.get_mut::<Energy>(player) {
+                e.current = e.current.saturating_sub(ACTION_COST);
+            }
+            self.advance_until_input();
+        }
+        Ok(format!(
+            "Grafted {}'s {} into your meridians.",
+            spec.donor_name,
+            spec.kind.label()
+        ))
+    }
+
+    /// StableId wrapper around [`Self::graft_carried_organ`].
+    pub fn graft_carried_organ_by_sid(&mut self, item_sid: u64) -> Result<String, String> {
+        let item = self
+            .entity_by_id(StableId(item_sid))
+            .ok_or_else(|| "Carried organ specimen not found.".to_string())?;
+        self.graft_carried_organ(item)
     }
 }

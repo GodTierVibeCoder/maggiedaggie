@@ -140,6 +140,33 @@ pub enum TitleEpithetAction {
     SpinNewLegend { masked: bool },
 }
 
+/// Active combat perk `(dmg_pct, armor_bonus, qi_discount, summary)` from an equipped Official Title (*Minghao*).
+pub fn active_official_title_perk(world: &World, actor: Entity) -> (i32, i32, i32, &'static str) {
+    if world.get::<DirectPlayerControl>(actor).is_none() {
+        return (0, 0, 0, "");
+    }
+    let Some(entry) = world.get::<EarnedTitles>(actor).and_then(|t| t.active_official_entry()) else {
+        return (0, 0, 0, "");
+    };
+    let id = entry.id.to_ascii_lowercase();
+    if id == "npc_role" {
+        return (0, 0, 0, "");
+    }
+    if id.starts_with("saint_") {
+        (15, 1, 1, "Dao Saint: +15% dmg, -1 Qi cost")
+    } else if id.starts_with("sect_") || id.contains("patriarch") || id.contains("elder") {
+        (10, 2, 0, "Sect Authority: +10% dmg, +2 armor")
+    } else if id.starts_with("imperial_") || id.contains("jinyiwei") || id.contains("preceptor") || id.contains("emperor") {
+        (8, 3, 0, "Imperial Mandate: +8% dmg, +3 armor")
+    } else if id.starts_with("fomen_") || id.contains("dharma") {
+        (4, 4, 0, "Vajra Dharma: +4% dmg, +4 armor")
+    } else if id.starts_with("biaoju_") || id.starts_with("gaibang_") {
+        (5, 2, 1, "Jianghu Veteran: +5% dmg, +2 armor, -1 Qi cost")
+    } else {
+        (4, 1, 0, "Earned Office: +4% dmg, +1 armor")
+    }
+}
+
 /// Catalog entry for every canonical witnessed deed & sticky blunder epithet.
 pub fn epithet_template(id: &str) -> Option<StreetEpithetEntry> {
     let mk = |id: &str, label: &str, reason: &str, sticky: bool, prestige: i32, m: EpithetModifiers| {
@@ -250,6 +277,174 @@ pub fn epithet_template(id: &str) -> Option<StreetEpithetEntry> {
             true,
             45,
             EpithetModifiers { weiya_bonus: 2, suspicion_delta: 12, opinion_delta: -10, ..Default::default() },
+        ),
+        "lampblack_swindler" => mk(
+            "lampblack_swindler",
+            "Lampblack Swindler",
+            "Sold a freshly painted counterfeit relic at auction that snapped in a duel.",
+            true,
+            45,
+            EpithetModifiers { trade_discount_pct: -8, suspicion_delta: 14, opinion_delta: -6, ..Default::default() },
+        ),
+        "reeking_auction_fiend" => mk(
+            "reeking_auction_fiend",
+            "Reeking Auction Fiend",
+            "Cleared out a velvet auction hall with lethal corpse-stench and horror.",
+            true,
+            50,
+            EpithetModifiers { trade_discount_pct: -12, suspicion_delta: 25, weiya_bonus: 2, opinion_delta: -12 },
+        ),
+        "three_year_runaway" => mk(
+            "three_year_runaway",
+            "Three-Year Runaway",
+            "Dodged or threw a scheduled Three-Year Duel Pact before the Jianghu.",
+            true,
+            35,
+            EpithetModifiers { weiya_bonus: -2, opinion_delta: -8, ..Default::default() },
+        ),
+        "butcher_of_jade_faces" => mk(
+            "butcher_of_jade_faces",
+            "Butcher of Jade Faces",
+            "Mangled a proud cultivator's face in a back-alley bone-sculpting clinic.",
+            true,
+            55,
+            EpithetModifiers { weiya_bonus: 3, suspicion_delta: 16, opinion_delta: -14, ..Default::default() },
+        ),
+        "turnip_slaying_lunatic" => mk(
+            "turnip_slaying_lunatic",
+            "Turnip-Slaying Lunatic",
+            "Delivered a feral Dao sermon that scared off bandits and watchmen alike.",
+            true,
+            40,
+            EpithetModifiers { weiya_bonus: 3, opinion_delta: -12, ..Default::default() },
+        ),
+        "hot_potato_framer" => mk(
+            "hot_potato_framer",
+            "Sleeve-Framing Schemer",
+            "Got a truce-bound rival arrested by slipping contraband into their sleeve.",
+            false,
+            60,
+            EpithetModifiers { suspicion_delta: 10, opinion_delta: -4, ..Default::default() },
+        ),
+        "sand_mirage_swindler" => mk(
+            "sand_mirage_swindler",
+            "Sand-Mirage Swindler",
+            "Flipped Mirage-Bound treasures to mortals before they dissolved into desert sand at sunrise.",
+            true,
+            -25,
+            EpithetModifiers { trade_discount_pct: -8, suspicion_delta: 18, opinion_delta: -6, ..Default::default() },
+        ),
+        "sonic_busker_menace" => mk(
+            "sonic_busker_menace",
+            "Sonic Busker Menace",
+            "Lulled town watchmen asleep in the bazaar with questionable Guqin street performances.",
+            true,
+            -15,
+            EpithetModifiers { trade_discount_pct: -4, suspicion_delta: 10, opinion_delta: -5, ..Default::default() },
+        ),
+        "great_sage_stable_menace" => mk(
+            "great_sage_stable_menace",
+            "Great Sage of the Unlatched Stables",
+            "Turned a Rank-0 Bimawen insult post into a stampede across the Jade Cloud terraces.",
+            false,
+            86,
+            EpithetModifiers { weiya_bonus: 3, opinion_delta: 4, ..Default::default() },
+        ),
+        "banquet_table_flipper" => mk(
+            "banquet_table_flipper",
+            "Yaochi Table-Flipper",
+            "Flipped the Millennial Peach Banquet table straight into an Imperial vault heist.",
+            true,
+            72,
+            EpithetModifiers { weiya_bonus: 3, opinion_delta: -6, ..Default::default() },
+        ),
+        "legally_deceased_tax_dodger" => mk(
+            "legally_deceased_tax_dodger",
+            "Legally Deceased Citizen",
+            "Used a Diyu death record to politely dodge imperial gate tolls and repo-men.",
+            false,
+            68,
+            EpithetModifiers { trade_discount_pct: 6, suspicion_delta: -12, ..Default::default() },
+        ),
+        "stele_graffiti_menace" => mk(
+            "stele_graffiti_menace",
+            "Ancestral Stele Vandal",
+            "Carved cheeky footwork critiques straight onto an ascended ancestor's Dao stele.",
+            true,
+            58,
+            EpithetModifiers { weiya_bonus: 2, opinion_delta: -8, ..Default::default() },
+        ),
+        "false_god_franchisor" => mk(
+            "false_god_franchisor",
+            "Franchise Shrine Boss",
+            "Recruited a con-artist weasel-yao as regional sub-deity for a forty percent incense cut.",
+            false,
+            70,
+            EpithetModifiers { trade_discount_pct: 5, opinion_delta: 5, ..Default::default() },
+        ),
+        "zen_glare_laureate" => mk(
+            "zen_glare_laureate",
+            "Silent Zen Laureate",
+            "Passed solemn state examinations purely through unbroken, terrifying silence.",
+            false,
+            76,
+            EpithetModifiers { weiya_bonus: 2, opinion_delta: 8, ..Default::default() },
+        ),
+        "blade_limb_menace" => mk(
+            "blade_limb_menace",
+            "Trash-Talking Blade-Limb",
+            "Bolted yourself straight into a Bronze Automaton's spare auxiliary arm rack.",
+            false,
+            66,
+            EpithetModifiers { weiya_bonus: 2, opinion_delta: 4, ..Default::default() },
+        ),
+        "pyramid_qi_swindler" => mk(
+            "pyramid_qi_swindler",
+            "Sovereign Pyramid Swindler",
+            "Ran a glossy Sovereign Ascension downline until the Law-Enforcement Hall kicked in the door.",
+            true,
+            42,
+            EpithetModifiers { trade_discount_pct: -8, suspicion_delta: 18, opinion_delta: -10, ..Default::default() },
+        ),
+        "gullible_junior" => mk(
+            "gullible_junior",
+            "Gullible Junior",
+            "Bought a suspiciously greasy Nine-Yang Foot-Massage manual from a weeping sidewalk beggar.",
+            true,
+            20,
+            EpithetModifiers { trade_discount_pct: -5, opinion_delta: -4, ..Default::default() },
+        ),
+        "beggar_alley_fated_one" => mk(
+            "beggar_alley_fated_one",
+            "Alleyway Fated Prodigy",
+            "Pulled an authentic Heaven-grade lost scripture out of a dubious sidewalk beggar's sleeve.",
+            false,
+            74,
+            EpithetModifiers { weiya_bonus: 2, opinion_delta: 6, ..Default::default() },
+        ),
+        "midnight_rule_keeper" => mk(
+            "midnight_rule_keeper",
+            "Midnight Rule-Keeper",
+            "Followed every wooden-board taboo inside a haunted roadside inn until dawn.",
+            false,
+            64,
+            EpithetModifiers { suspicion_delta: -6, opinion_delta: 5, ..Default::default() },
+        ),
+        "inn_rule_breaker" => mk(
+            "inn_rule_breaker",
+            "Room-4 Rule-Breaker",
+            "Looked straight at the haunted innkeeper's shadow and answered twice after midnight.",
+            true,
+            38,
+            EpithetModifiers { weiya_bonus: 2, opinion_delta: -6, ..Default::default() },
+        ),
+        "rainstorm_umbrella_baron" => mk(
+            "rainstorm_umbrella_baron",
+            "Rainstorm Umbrella Baron",
+            "Cornered town bamboo-hat and spirit-umbrella supply right before triggering a torrential downpour.",
+            false,
+            62,
+            EpithetModifiers { trade_discount_pct: 6, opinion_delta: -3, ..Default::default() },
         ),
         _ => return None,
     })

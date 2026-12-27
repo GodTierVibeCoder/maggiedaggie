@@ -10,6 +10,30 @@ end
 
 local K = dofile(this_dir() .. "/draw_kit.lua")
 
+-- V2 specular rim & grounding pass across all consumable/manual/relic icons
+local orig_save_sprite = K.save_sprite
+K.save_sprite = function(c, name, opts)
+  local skip = { [K.C(0)] = true, [K.C(1)] = true, [K.C(30)] = true, [K.C(31)] = true }
+  local glints = 0
+  for y = 1, c.h - 2 do
+    for x = 1, c.w - 2 do
+      local col = c.img:getPixel(x, y)
+      if K.pc.rgbaA(col) > 0 and not skip[col] then
+        local up = K.pc.rgbaA(c.img:getPixel(x, y - 1))
+        local lf = K.pc.rgbaA(c.img:getPixel(x - 1, y))
+        local dn = K.pc.rgbaA(c.img:getPixel(x, y + 1))
+        if up == 0 and lf == 0 and glints < 3 and (x + y) % 4 == 0 then
+          c.img:drawPixel(x, y, K.C(31))
+          glints = glints + 1
+        elseif dn == 0 and y >= 28 then
+          c.img:drawPixel(x, y, K.C(1))
+        end
+      end
+    end
+  end
+  orig_save_sprite(c, name, opts)
+end
+
 -- Glossy round pill/elixir with optional halo rings or face
 local function draw_pill(id, p_hi, p_mid, p_shd, rings, glow_col, face)
   local c = K.new(48, 48)

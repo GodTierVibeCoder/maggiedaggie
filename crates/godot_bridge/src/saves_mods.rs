@@ -617,6 +617,7 @@ impl XianluSim {
                 fe.set_touch_options(self.touch_mode_override, self.touch_tap_mode_override);
                 fe.set_explore_stop_prefs(self.stop_explore_harvest_override, self.stop_explore_npc_override);
                 fe.game.autosave_enabled = true;
+                fe.game.sim.disable_replay_recording();
                 self.territory_cache = None;
                 self.fe = Some(fe);
                 out.set("ok", true);
@@ -744,5 +745,31 @@ impl XianluSim {
         }
         d.set("lines", lines);
         d
+    }
+
+    pub(crate) fn mod_manager_json_impl(&mut self, mods_dir: GString) -> GString {
+        let mods_str = mods_dir.to_string();
+        if !mods_str.is_empty()
+            && self.ensure_preloaded(&mods_str).is_ok()
+            && let Some(pre) = self.preloaded.as_ref()
+        {
+            return GString::from(
+                frontend::ui::studios_phase5::format_mod_report_json(&pre.mod_report, &mods_str)
+                    .as_str(),
+            );
+        }
+        if let Some(fe) = self.fe.as_ref() {
+            return GString::from(
+                frontend::ui::studios_phase5::format_mod_report_json(
+                    &fe.game.mod_report,
+                    &mods_str,
+                )
+                .as_str(),
+            );
+        }
+        GString::from(
+            frontend::ui::studios_phase5::format_mod_report_json(&Default::default(), &mods_str)
+                .as_str(),
+        )
     }
 }

@@ -1,98 +1,56 @@
-# Xianlu (仙路) Public Development Roadmap
+# Xianlu (仙路) Public Roadmap
 
-Welcome! This roadmap shows **everything playable right now (`v0.5.30`)**, **what comes next**, and **freeform upcoming guidelines**. Share feedback, bug reports, or wild cultivation ideas in the itch.io comments or on [the Xianlu Discord](https://discord.gg/2wW9WBNRtT)!
-
-**Contents:** [1. Playable Right Now (`v0.5.30`)](#1-playable-right-now-v0530) · [2. Up Next (Post-`v0.5.30`)](#2-up-next-post-v0530) · [3. Freeform Upcoming Ideas](#3-freeform-upcoming-ideas--guidelines)
-
----
+Here is what is playable right now in **`v0.5.30`** and what I want to tackle next. If you spot a bug, have a balance note, or want to pitch a weird cultivation idea, leave a comment on itch.io or join [the Xianlu Discord](https://discord.gg/2wW9WBNRtT).
 
 ## 1. Playable Right Now (`v0.5.30`)
 
-> *`v0.5.30` delivers the full Living Jianghu overhaul: `96x96` true-pixel portraits, zero legacy `1-9` modals, crime & 4-stage alarms, playable Ten-Hall *Diyu* revival, detailed 3-tier fog-of-intel World Atlas, deepened *Ti Xiu* / Pure Soul / Alchemy / Physician studios, Continent-sized Immortal Planes with 16 mystical clans, pixel-art Heavenly Court & *Diyu* scrolls, and `96x96` `2x2` apex boss sprites.*
+### World, Exploration & Procedural Sandbox
+- **Configurable continents (`80x50` to `420x260`)** across 6 climate provinces with regional town topologies (canal towns, ring-plaza markets, terraced hillside villages, crooked post-road hamlets), seamless border edge-walking, closed-door FOV blocking, and multi-tile districts for big sects and capitals.
+- **Pre-embark World History Weaver:** watch 150-1,000 years of wars, sect rises, and ruins unfold before starting, then step into the exact world you generated.
+- **3-Tier Fog-of-Intel World Atlas (`M`):** terrain-hugging borders, 24 regional minor factions, `1x-4x` zoom LOD, layer chips, event ticker, animated caravans, siege clash arcs, wind lanes, omen pins, paid province charts, and coordinate crosshairs.
+- **Fog-gated POI Finder (`Backspace`) & Town Signposts:** search and auto-walk to discovered NPCs, shops, stations, and stairs without cluttering the list with loose floor loot.
+- **Rainy roadside inns, festivals & organic events:** teahouses with Storytellers, Weiqi, Guqin, and drinking duels; yearly refreshing 120-day festivals (Lantern, Qingming, Mid-Autumn, Ghost Market); road-travel/town-stroll procedural events (MLM pyramid sects, shady beggar manuals, haunted inns, mystery boxes, 7-day Jianghu tabloids, weather betting, customs checkpoints); combinatorial secret realms; rumor chains; and the **Jianghu Almanac** (including an interactive **Duel Desk** for Honor Duels, 3-year pacts, wagers, and impostors).
+- **Seasons, weather & travel:** 30-day seasons, 6 regional weather types with live pixel overlays and Five-Phase surface synergy, rideable/flying mounts, swimming & river sweeps, fishing, clustered regrowing flora, and ambient fleeing wildlife.
 
-### Living Jianghu, Fog-Gated Directory, `Biaoju` & Detailed Atlas
-- **Fog-Gated NPC & POI Directory (`Backspace` / `Find`) + Town Gate Signposts**: Searchable *Caves of Qud*-style directory (`People & Shops`, `Quests & Trials`, `Stations & Shrines`, `Stairs & Nodes`, no loose floor clutter) revealed across peaceful towns/sects by reading a physical **Town / Sect Gate Directory Signpost** (or swept through walls at high **Divine Sense**), with live moving-NPC pursuit and World Atlas route charting.
-- **Physical Town Bulletin Boards, *Biaoju* Caravan Skirmishes & 3-Tier Fog-of-Intel World Atlas**: Contracts come strictly in-world from **Town Bulletin Boards**, **Sect Task Steles**, **Teahouse Rumor Tables**, and ranked ***Biaoju* Escort Bureaus** with tactical skirmishes defending a physical **Spirit-Ox Caravan Cart**. The World Atlas uses `1x-4x` zoom LOD, terrain-hugging geodesic borders, 24 auto-generated regional minor factions, road-linked branches, 7 layer chips, clickable Live Event/Rumor Ticker, and 3-tier intel (`Unknown` -> `? Rumor` -> `Verified`).
-- **Living-World Continuity, Playable *Diyu* Corpse-Run Revival & Smarter Companions (`Shift+C` / `F4`)**: Same-world continuation on death via **Living Heir Succession**, **Age-16 *Meng Po* Reincarnation**, or a **New Wanderer** (leaving graves, relics & Nemesis intact), plus permanent one-way **Retirement**. Even on Permadeath, refuse to give up and fight a 3-stage **Ten-Hall *Diyu* Underworld Trial** to wake at `25% HP` (`Yin-Chilled`) for a corpse-run recovery. Companions scale `1..=4` with Presence/Leadership, 4 doctrines, auto-pill healing, Tribulation evasion, and a split-pane **Party Studio**.
-- **Jianghu Crime, 4-Stage Alarms, *Dianxue* Acupoints & Deepened Craft Studios**: Real NPC pickpocketing, 4 alert stages (`Calm -> Suspicious -> Gong Alarm -> Martial Lockdown & Bounty`), sabotagable **Alarm Gongs**, 4 constable tiers, arrest/bribe/brig/resist flow, `[Stolen]` fencing, finite-moss 3-slot emergent cauldron with recipe notebook, *Gu* feeding/cracking, timed **Physician *Dianxue* pixel-art acupoints**, and find/craft-gated **Thousand Faces Mask**.
+### Cultivation, Martial Choreography, Gear & Custom Dao Forge
+- **19 realms from Mortal to Immortal Monarch** with exponential power leaps, Weiya aura stances, 14 meridians, the **Nine-Grade Golden Core Crucible**, *Biguan* seclusion epiphanies, 3-part reassemblable **Torn Manuals (*Canjuan*)**, realm-scaled tribulations, and a 9-wave **Golden Celestial Gate** ascension storm (plus the option to stay mortal as an Earth-Bound Sovereign).
+- **Martial stances & *Qinggong*:** 4 combat stances (`Fierce`, `Yielding`, `Swift`, `Still`), weapon clashes, *Qinggong* vaulting over fences and walls, orbiting flying swords, and sparring dummies.
+- **Three paths & `Lv.100` skills:** Qi cultivation, rootless 9-realm Body-God (*Ti Xiu*) with interactive lava/frost/gravity crucibles and zero-qi martial arts, and Pure Soul Sovereign (with Three Soul-Severings and *Fenshen* clone revival). 38 skills including 12 life skills and 8 stackable XP boosters.
+- **5-Layer Custom Dao Forge & Qud-style VFX:** design custom martial arts and scriptures with delivery shapes, combat payloads, Dao Vows, meridian focuses, scripture laws, reverse circulation, VFX motifs, battle callouts, pixel particles, and subtle screen-space shockwave rings.
+- **11-slot gear overhaul, Unified Split Storage & curios:** weapon/armor sets with `2/4` and `4/4` bonuses, boss unique relics, upper-realm resonance scaling, procedural `[CURIO]` items, `+1..+9` upgrades, and side-by-side **Split Storage UI** across packs, storage rings, and world chests (plus craft-from-nearby-chest).
+- **Tactical combat, forbidden arts & chaos:** 2-turn ground telegraphs, outdoor weather <-> Five-Phase surface combos, knockback through doors/into rivers/into fires, *Dianxue* acupoints, 8-species *Gu* worms, **Forbidden Organ Alchemy** (organ harvesting, grafting, Chimera roots, corpse thralls), emergent 3-slot cauldron alchemy, **Runaway Sentient Pill Chaos Chains** (lure, snatch, or watch escaped pills trigger province-wide rumors), jealous sword spirits, a persistent `24x18` Spirit-Gourd pocket realm, and **Qi Mishap HUD badges**.
 
-### `96x96` True-Pixel Portraits, Zero `1-9` Modals & Dynamic Titles
-- **Expansive `96x96` Portraits & 3-State Identity Engine**: `64`-color earthy pixel-art portraits (`24` layer slots, `8` recolor ramps, nudge/flip, presets, share codes, `bronze_vanity_mirror`). Across **Nemeses (`F8`)**, ***Tianji* Scrolls (`L`)**, and **Factions**, known characters show their face, masked aliases wear real masks, and unmet rumors stay ink-wash silhouettes.
-- **Zero Legacy `1-9` Modals**: Every numbered popup replaced by interactive split-pane studios (`Benming Fabao`, `Physician / Dianxue`, `Nemesis Pyramid (F8)`, `Tianji Scrolls (L)`, `Clan Tree (t)`, `Sect Hall & 1v1 Bracket (F6)`, `Dongfu Architect (F9)`, `Faction Wars (W)`, `Imperial Court & Jinshi Exam (I)`, `Beast Ecology (E)`, and `Heavenly Court & Diyu (U / ])`).
-- **Dynamic Titles & Sticky Street Epithets**: Formal *Minghao* and witness-coined *Waihao* street epithets with subtle live social, trade, suspicion, and *Weiya* modifiers across player, companions, rivals, and retired NPCs.
+### Six Playable Non-Human Paths & True Parasitic Xinmo
+- Play as a **Spirit Beast (Yao)**, **Sword Spirit**, **Plant Spirit**, **Yin Ghost / Jiangshi**, **Bronze Automaton**, or **Heart Demon (Xinmo)**, each with its own evolution loop and hotbar-bindable racial technique.
+- **5 fog-hidden non-human enclaves** on every mortal continent, ~15% disguised non-human NPCs in normal settlements, Divine Sense probing, secret-keeping/exposing, and recruitment.
+- **True parasitic Xinmo play:** spawn invisibly riding a real visiting sect disciple, steer their impulses to erode their Mind-Sea, steal their body and identity (or plant demon-seeds in other vessels), and juggle social masquerade decay.
 
-### Continent-Sized Immortal Planes, Heavenly Court & `96x96` `2x2` Bosses
-- **Full `ContinentSize` Immortal Realms & 16 Mystical Clans**: Ascending to the Immortal Realm generates full continental maps matching your starting continent size, populated by 16 mystical bloodline clans, **Feisheng** quotas, **Ascension Pool** arrivals, and `2x2` apex bosses (`Primordial Jade-Horn Dragon`, `Nine-Plume Astral Roc`, `Star-Iron Void Behemoth`, `Abyssal Nether Qilin`).
-- **Heavenly Court, *Fengshen* Investiture & High-Detail Pixel-Art Scrolls (`U` / `]`)**: Interactive 2-Stage **Celestial Exam**, Censorate dossiers, *Fengshen* kin appointments, Mortal **Faith Shrines (*Xianghuo*)**, Avatar vs True-Body Descent, playable **Yaochi / Bagua Heist** and **Lingxiao Gauntlet** maps, all navigated via three `136x152` pixel-art scrolls (Five-Plane Cosmology, 33rd Empyrean Court, Ten-Hall *Diyu*).
-- **New `48x48` & `96x96` `2x2` Sprites & Clean Production Release**: 11 newly compiled 32-color `REFERENCE_PALETTE` sprites (`furn_celestial_gate`, `furn_ascension_pool`, `furn_yaochi_peach_tree`, `furn_bagua_pill_furnace`, `tianbing_soldier`, `jade_sovereign_haotian`, 4 apex bosses, and `yao_king_herald`) with native `2x2` boss footprint rendering, plus `F12` Dev Playtest Sandbox gated behind `--dev-sandbox`.
+### Living Jianghu, Crime, Economy & Lineage
+- **16 Upbringing Origins & 32 Curated Scenarios** with an Origin Inspector card, strict 5-point Destiny budget (22 Boons / 22 Flaws), and `96x96` 24-layer portraits with 3-state identity rendering.
+- **Physical Grand Velvet Auction Hall & Night Market:** enterable `30x22` octagonal auction hall with VIP boxes, bidding podiums, wine plying, blackmail dossiers, Canjuan fragments, and velvet enforcers. After dusk, trade weird barter items at the nocturnal Shadow Broker Ghost Market.
+- **Jianghu Code, Crime & Captives:** Face (*Mianzi*), Public Renown, Secret Karma, witness evidence, Life Debts, Blood Feuds, *Weijunzi* hypocrite masks, *Chuan Gong* Qi transmission, pickpocketing, reverse-pickpocket framing, 4-stage alarms, sabotagable alarm gongs, brig cellmates, and **interactive Captive Cells** (shackle, interrogate, ransom, indoctrinate, or release).
+- **Bonds, Oaths, Disciples, Nemeses & Continuity:** proactive camp/town events with spouses, sworn siblings, and roaming adult heirs; **Heart-Demon Oaths** with loophole clauses; **Personal Disciples**; **Ancestral Spirit Tablets**; sealable **Inheritance Caves**; multi-faction Nemesis Pyramid (`F8`); Earned Titles and sticky Street Epithets; Party Studio (`F4` / `Shift+C`, cap 4); 3-path death continuation with **Awakened Past-Life Technique Unlocks (`25/50/75/100%`)**; and one-way while-alive retirement.
 
----
+### Sects, Dongfu, Empire, Immortal Continents & Living Diyu
+- **Playable sect entrance trials** across 4 traditions plus custom Year-0 sects, **Sect Commander HUD (`F6`)** with **Sect Treasury Coffer**, **Embody Any Disciple**, and an interactive **Dongfu Estate, Spirit Vein & Feng Shui Dashboard**.
+- **Mortal Empire & Wars:** civil and military Imperial Court ladders, 3-question *Jinshi* exam, physical **`38x24` 3-Wing Jade Imperial Palace**, **Court Factional Triangle**, organic **Imperial Memorial** popups, Palace Coups, a dimmable Longqi Suppression Lantern, playable **Jinyiwei Warrants**, faction war-table (`Shift+W`), and *Biaoju* escort cargo.
+- **Living Lore Codex (`7. Mythos & Lore`):** 8 handcrafted myths, biased seed-specific chronicles, and readable ancient steles/plaques/murals that boost Torn Manual deductions and Dao Forge comprehension.
+- **4 full-size Immortal Continents & Heaven/Diyu Studio (`U` / `]`):** 16 Mystical Clans with playable Bloodline Trials, Immortal Spirit Jade economy, pixel-art Cosmology / Empyrean Court / Ten-Hall Diyu scrolls, **4 Cross-World Faith Decrees**, Rank-0 insult offices, the playable `36x22` Millennial Peach Banquet heist, and the playable `52x24` **Living Diyu jailbreak**.
 
-## 2. Up Next (Post-`v0.5.30`)
+### Art, Audio, Settings & Onboarding
+- **`524` handcrafted Aseprite sprites**, 15 live gear/mutation overlays, `96x96` `2x2` apex bosses, a `320x180` animated twilight title panorama, ambient biome particles, Dawn/Dusk/Night wash, and a 5-material dark-mode pixel UI.
+- **`9` CC0 sampled Wuxia soundtrack tracks** (`mods/core/music/*.ogg`) with dual-deck crossfading and external mod music overrides, plus tactile procedural SFX and biome ambience.
+- **6-tab Settings Studio** (`Display & Perf`, `Audio`, `Windows & HUD`, `Touch & D-Pad`, `Gameplay`, `Mods & Saves`): live 0-100% volume sliders, Mute on Unfocus, Ultra/Balanced/Smooth performance presets, FPS Cap/VSync/FPS Counter, 7 granular visual-effect toggles, and a live **Mod Manager & Diagnostics** panel.
+- **20-chapter Tutorial Academy (4 balanced tracks x 5)** with button-level pulsing gold `TutorialGuideOverlay` spotlights across studios, `Suggested Next`, `Skip Step`, `Replay`, 22 **Smart Dao Tips**, inline `?` help buttons, a **45-entry Dao Compendium**, and a dedicated searchable **Controls (`F1` / `?`)** tab.
+- **4 native platforms** with persistent cross-version `user://saves/`, multi-slot Save Manager with `[LOCKED]` backups, Android touch HUD, and external `.toml` modding.
 
-> *Priorities after `v0.5.30` focus on deeper world choreography, combat feel, and endgame polish.*
+## 2. What's Next (`v0.6.0` & Beyond)
 
-- **Visible Equipment Paperdoll Overlays**: Layer equipped hats, cloaks, blades, masks, prosthetics, and mutations directly onto `48x48` map sprites.
-- **Elemental Terrain Combos & Knockback Physics**: Palm/body knockback into walls, furniture, or rivers; lightning arcing across rain/wet tiles; fire igniting bamboo groves and spilled wine.
-- **Real-Time World Atlas Caravans & Siege Array Bolts**: Marching caravans visible across the continental Atlas and formation AoE volley choreography during sect sieges.
-- **Cozy *Dongfu* Homesteading & Autonomous Disciples**: Multi-day herb garden beds, fish ponds, relic racks, and outer disciples running routine chores and pill brewing.
-- **Regional Weather, Monsoon Sailing & Checkpoint Contraband**: Wind/humidity sailing speeds, desert sandstorms, Cartographer partial map sales, and border bounty inspections.
-- **Sentient Creations & *Caves of Qud*-Grade Oddities**: Escaping sovereign alchemy pills, jealous *Benming* sword spirits, pocket-dimension gourds, and cursed/haunted prosthetic limbs.
+Here are the big systems I am brainstorming next (flexible order based on player feedback):
 
----
-
-## 3. Freeform Upcoming Ideas & Guidelines
-
-> *Freeform design backlog rather than locked promises, features may be reordered, combined, or reshaped based on player feedback.*
-
-### Expanded Handcrafted & Procedural Xianxia Lore & Terminology
-- **Deeper Ancient World Cosmology & Authentic Daoist/Wuxia Lexicon**: Expand handcrafted myths (the Sundered Heaven War, Primordial Eras, Fallen Immortals, regional folk tales, founding sutras) alongside richer procedural naming and chronicle prose (poetic manual/relic/era titles, realm bottleneck idioms, and regional storytelling) woven into the **Dao Compendium** and **Legends Encyclopedia**.
-
-### Combat Feel, Homesteading, QoL & Visual Polish
-- **Elemental Terrain Combos & Knockback Physics**: Palm/body strikes that knock enemies into walls, furniture, or rivers; lightning arts arcing across wet/rain tiles; and fire arts igniting bamboo groves and spilled oil/wine.
-- **Cozy *Dongfu* Multi-Day Herb Homesteading & Disciple Chores**: Multi-day spirit-herb garden beds, fish ponds, legendary relic display racks, and outer disciples tending crops or brewing basic pills while you delve.
-- **Visible Paperdoll Overlays, Batch Presets & Faster Builds**: Show equipped hats, cloaks, swords, broadsabers, staffs, masks, prosthetics, and mutation layers directly on `48×48` sprites; add batch alchemy/disassembly presets, auto-loot filters, animated weather & Spirit-Qi tile swirls, selective Province/Era rerolls, and Year-0 custom sect rivalries.
-
-### Wacky Cultivation Chaos & Emergent Shenanigans
-- **Sentient Creations Gone Wild**: High-tier Sovereign Alchemy Pills that sprout tiny legs and bolt out of an unwatched cauldron until netted; gossiping, jealous, or traitorous *Benming* Sword Spirits; and spatial Spirit Gourds & Painted Landscape Scrolls for sealing defeated rivals inside pocket dimensions.
-- **Weird Qi-Deviations, Haunted Limbs & Tribulation Scams**: *Caves of Qud*-grade bizarre cultivation mutations (crystallized skin, third-eye astral leaks, extra spirit-arms); cursed or sentient prosthetic limbs that hijack idle turns or bear old grudges; and rigging copper/jade **Lightning-Rod Formations** to lure your own Heavenly Tribulation onto an enemy sect's elder hall.
-- **Jianghu Underworld & Living Ecology**: Underground Spirit-Beast fighting & racing dens, teahouse rumor & sect-tournament bracket betting, disguised Old Monsters testing mortals in back alleys, and denser clustered foraging (`45–80+` seasonal nodes/map) with ambient hunting wildlife.
-
-### Deeper World Mechanics, War Choreography & Planar Exploration
-- **Regional Weather, Monsoon Sailing & Provincial Customs**: Wind/humidity-driven Spirit-Skiff sailing speeds & desert sandstorm visibility penalties, Cartographers selling partial World Atlas charts, and border checkpoints checking contraband & bounties.
-- **Counterfeit Relics, Era-Stratified Ruins, Palace *Jinshi* Trivia & Host-Cycle *Xinmo***: Stele rubbings & fake `ItemHistory` scams vs. Scholar appraisals; distinct causal ruin architects; interactive *Jinshi* exams & playable Dragon-Throne decrees; and contextual *Xinmo* temptation whispers during an unwitting NPC host's daily patrol.
-- **Real-Time Atlas Caravans, Array Bolt Choreography, Embodied Companions & Planetary Raids**: Marching World Atlas caravans, visible formation AoE bolts during sect sieges, orbiting physical `natal_fabao` companions, navigable multi-room **Ten-Hall *Diyu*** maps, stealth **Yaochi Peach & Pill Vault Heists**, *Tianji* broker alias erasure, and **Yao-King Beast Tides**.
-- **Optional iOS/iPadOS `.xcframework` Packaging**: Extend touch-friendly native packaging to iOS/iPadOS alongside Windows, Linux/Steam Deck, macOS, and Android.
-
----
-
-## 4. Legacy Foundation (`v0.5.20` Features Still Included)
-
-### 10 Split-Pane Studios, Keep-Open Inventory & Controls
-- **Keep-Open Non-Blocking Inventory Drawer (`i`)**: Docked draggable right-side drawer (`Slim/Wide`, category tabs, sort, exact-variant **Stacking (`×N`)**, **Item Lock (`🔒`)**, gear comparison deltas, zero page truncation) + **Spatial Storage Rings** (`Cosmos Storage Ring`, `Herb Satchel`, `Jade Pill Gourd`, `Spirit-Beast Bag`, `Sword Box`) with Realm/Divine-Sense scaling, **Auto-Bag**, and lootable Elder rings on Realm Guardians.
-- **Crafting (`r`), Three-Paths Cultivation (`v` / `Shift+B`), Trade & Dialogue Studios**: Live workstation strip, wrapped requirements, Five-Element material choices, batch crafting (`×1/×5/Max`), dynamic `88×104` pixel-art Qi/Body/Soul scrolls, chunked training (`1t / 1d / 7d / Until Bottleneck`), **Split-Seal Breakthrough / Limit-Break / Sect Induction** ceremonies (`48×48` pixel medallions), adaptive **Stall Trade & Haggle Cart** (with 3-Round Broker Auctions), **Mood-Reactive Dialogue** with quick-action chips, and consolidated **Quests / Sect / Jianghu / World / System** hubs.
-- **Quickbars, Draggable Chrome & Full Settings**: 3-row quickbars (`Q1..Q4` auto-prune/unpin, scalable `70%–160%` Technique Bar, Action Strip), **`Pick Up All`** persistent loot, decoupled **Context Pills Size (`70%–140%`)**, resizable Chronicle (`↔/↕`), top-center Toast banner, floating map text, universal draggable windows (`⠿` idempotent grip bars + saved offsets), PC zoom/fullscreen fix (`F11`/`Alt+Enter`), `1×` World Atlas fit, and **5-Tab Settings**.
-
-### 5-Stage Character Creation & World Forge Wizard
-- **Strict `5`-Point Destiny Economy & 27 Scenarios**: Progressive 5-stage wizard across Desktop and Mobile (`800×360` 3-tab view) with `Unbound Sandbox` OFF by default, **22 Auspicious Boons & 22 Karmic Flaws** with real gameplay hooks, `Roll Random Fate`, `Randomize All`, 18-layer pixel portraits (incl. heterochromia, portrait-safe `Reroll World`), *Golden Bell Novice Monk* & *Nine-Knot Beggar Urchin* origins, and **Clan Family fate tiers** (`Mortal` → `Golden Core Elder [-4]`, `Poisoned [+2]`, `Blood-Rival [+2]`).
-- **Mythic `420×260` Continent, 3 Density Sliders & Custom Sect Architect**: Choose `80×50`, `220×140`, `300×180`, or **`420×260`**; tune **Settlements & Markets**, **NPCs & Caravans**, and **Secret Realms & `7★–9★` Forbidden Grounds** (`60%–220%`); watch 150–1,000 years of dynamic history unfold (`Reset History` supported); and plant up to **8 Year-0 / scheduled Custom Sects** (*Protected Anchor* `4T` Grand Sects vs. *Organic History* explorable ruins).
-
-### Exponential Realms, Three Paths & 38 Skills (`Lv.100`)
-- **Brutal `1.8×–2.4×` Realm Leaps & *Weiya* Suppression**: Exponential scaling from *Mortal* through *Immortal Monarch* with natural Qi-armor, *Weiya* aura stances (`Unleashed / Restrained / Concealed`, `-45% / -85% / 0-dmg` deflection tiers & pierce trump cards), and deed-based **Persona Stat Growth**.
-- **Exclusive Rootless 9-Realm Body-God, Pure Soul & 6 Non-Human Paths**: `no_root` mortals (or abandoned shattered-dantian cultivators at Body Tempering 9th Layer) climb *Bronze Bones → Shatter-Void Body God* with Zero-Qi Fist arts (`Star-Plucking Suplex`, `Indestructible Vajra Bell`) or pursue Dantian Reconstruction; plus **Pure Soul Sovereign**, **Parasitic *Xinmo***, and 5 non-human species (`Shift+B`).
-- **`Lv.100` Skill Cap, 8 XP Boosters & 12 Life Skills (`38` Total)**: Reachable `Lv.25 / 50 / 75 / 100` milestones, 8 stackable XP boosters, Custom Dao Art synthesis, and *Herbalism, Mining, Logging, Fishing, Cooking, Appraisal, Farming & Gardening, Guqin Music, Pickpocketing, Weightlifting, Shrine Faith, & Dream-Cultivation*.
-
-### Playable Sect Trials, Empires, Immortal Planes & Lineage
-- **Playable Quest-Based Sect Entrance Trials (`Quests (J)` + Live Gold Tile Pulse)**: Talk to badged Gate Examiners (or claim **Town Envoy Recruiter Invitation Writs** pinned on the World Atlas) to play **Orthodox 3-Gate**, **Unorthodox Blood-Pit**, **Golden Bell Monastery (*Fomen*)**, **Nine-Knot Beggars' Sect (*Gaibang*)**, and **`35c` Sweeper Chores** (prodigies earn direct **Inner Disciple**!). Includes gated Sect Founding / Breakaway Sects, Colony Commander mode (`F6`), multi-tile expanding sects, gated proportional **Imperial Capitals**, villager retaliation, and `1★–9★` auto-refreshing dungeons (`3d` boss clear / `7d` stale).
-- **Imperial Court, *Tianji* Scrolls, Immortal Realms & Lineage**: Mortal Emperor / Heavenly Court (`Shift+I` / `]`), 4 Immortal Planes & Ten-Hall *Diyu*, *Tianji* Leaderboards (`Shift+L`), Faction Wars & Sieges (`Shift+W`), Aimed Limbs & Prosthetics, Emergent Alchemy, *Benming Fabao*, Organ Grafting, Black-Market Auctions, Nemesis hierarchies (`F8`), Romance/Marriage/Heirs (`t`), and 33 NPC Personalities with Obsession stalking.
-
-### Regional Worlds, 320+ Pixel Sprites, Crafting, Architect & Feng Shui
-- **Tiered Large Maps & 6 Province-Unique Town Styles**: `104×68` villages through `144×96` capitals with *Jiangnan Canal*, *Salt-Desert Oasis*, *Frozen-Peak Hot-Spring*, *Rainforest Stilt*, *Badlands Quarry*, and *Dragon-Sea Harbor* architectures, windows with indoor LOS, bridges, swimming/river-sweep hazards, hot-spring bathhouses, booby-trapped chests, concealed basements, and 4-phase living **NPC Daily Schedules**.
-- **Full 320+ Sprite Pixel-Art Revamp & Profession Visibility**: Revamped humanoids, beasts, bosses (incl. *Bronze Puppet* v2), gear, rings, furniture, architectural tiles, trial props/items, 26 transparent overworld landmarks + 10 terrain tiles (incl. revamped *Black Wind Scouting Pack* & *Azure Cloud Sword Patrol*), overhead **NPC profession & Examiner/Recruiter badges**, physical Market Stall Counters, minimap vendor markers, and tactical skill-range ground highlights.
-- **Two-Stage Crafting, Architect Mode (`F9`) & Feng Shui (`Shift+F`)**: Material-inherited crafting & furniture, live Five-Element room aura harmony (*Supreme Grotto-Heaven* vs. *Baleful Yin Lair*), and dry/material-checked Architect placement.
-
-### Cross-Version Saves, 12-Chapter Academy, Android Touch HUD & Modding
-- **Multi-Slot Save Manager & Cross-Version Compatibility**: Browse Quicksaves, separate Region-Travel **Autosaves**, and **`[LOCKED]` Protected Copies** from the Title Screen or in-game (`Saves`), each tagged with game version; resilient migration across updates via unified `user://saves/` storage and permanent Android APK signing.
-- **Tabbed 12-Chapter Tutorial Academy & Dao Compendium (`?` / `F1`)**: Beginner (`Ch. 1–6`) & Advanced Masterclasses (`Ch. 7–12`) with revamped **Ch. 5 & Ch. 9** sect trials, **all tutorial NPCs kept stationary**, Safe Practice mode, live comparison chambers, glowing tile/button pulses, mobile-adaptive wording, and a 7-tab searchable encyclopedia.
-- **Android Touch HUD, External `.toml` Modding & Native Builds**: 8-way Virtual D-Pad (`60%–160%`), decoupled context pills (`Talk`, `NPC ☰`, `Get`, `Stairs`, `Here ☰`, `Look 🔍`, `✓ Proceed`), Safe 2-Tap Confirm (map & World Atlas), scrollable touch menus with `220 ms` debounce, HUD portrait tap, `100%–200%` UI scale, Hide Keybinds, floating `☰` fallback, and in-game `.toml` modding (`MODDING.md`).
-- **4 Native Platforms**: **Windows `x86_64`**, **Linux / Steam Deck `x86_64`**, **macOS Desktop Universal (`.app`)**, and signed **Android `arm64`/`x86_64` APK**. *(iPhone/iPad iOS cannot install `.app` downloads from Files; mobile play is on Android `.apk`.)*
+- **Playable Mountain-Gate Sieges (*Hushan Dazhen*):** step onto the actual mountain steps of a sect under attack, smash or defend protective array pylons, duel rival elders, and raid the Scripture Pavilion.
+- **Grand Wedding Ceremonies & Dual Cultivation:** throw a Red-Lantern Wedding where friends bring gifts, jealous rivals or Nemeses can crash the banquet, and Dao Companions unlock Yin-Yang Dual Cultivation inside your Dongfu.
+- **Cross-Province Mythic Auctions & Rival-Squad Immortal Tombs:** bid against disguised Immortal envoys with post-auction ambushes, and race 2-3 rival sect squads inside shifting Immortal Tombs where temporary truces can turn into sudden betrayals.
+- **Spirit-Stone Flying Arks (*Feizhou*) & Hatchable Spirit-Beast Companions:** build an airborne cultivation boat for fast continental travel with sky-pirate and cloud-whale deck encounters, plus hatchable beast eggs that evolve by bloodline.
+- **Great Calamity Era Cycles (*Liangjie*):** world-history catastrophes (Spirit-Vein Droughts, Demon-Tide Rifts, Falling Star-Shatters) that reshape trade routes and awaken continental Calamity Avatars you can seal or harvest.
+- **Modding, Sharing & Steam Deck / iOS Polish:** share codes for custom Dao arts, portraits, and sects; an audio modding guide for custom `.ogg` soundtracks; tighter gamepad/Steam Deck support; and optional iOS / iPadOS builds alongside Windows, Linux, macOS, and Android.

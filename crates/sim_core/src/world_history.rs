@@ -1130,8 +1130,8 @@ impl WorldHistoryLedger {
                 lines.push((format!("Historical Figures & Bloodline Clans ({} recorded):", self.figures.len()), true));
                 for f in self.figures.iter().rev().take(20) {
                     let span = match f.death_year {
-                        Some(d) => format!("Yr {}–{}", f.birth_year, d),
-                        None => format!("Yr {}–Present", f.birth_year),
+                        Some(d) => format!("Yr {}-{}", f.birth_year, d),
+                        None => format!("Yr {}-Present", f.birth_year),
                     };
                     let ep = f.epithets.first().map_or("", String::as_str);
                     lines.push((format!("  {} '{}' [{}; Clan {}; {} · {span}]", f.name, ep, f.peak_realm, f.clan, f.dao), true));

@@ -1,55 +1,182 @@
 # Xianlu Codebase Index
 
-> Rapid navigation directory for AI sessions & contributors. Jump straight to the focused submodule you need instead of scanning entire crates.
+Quick navigation map for developers and contributors. Current snapshot: **`v0.5.30`** (`118` `sim_core` `.rs` files, `24` `frontend` `.rs` files, `11` `godot_bridge` `.rs` files, `1` `music_tool` `.rs`, `1` `sprite_tool` `.rs`, `43` top-level Godot `.gd` scripts / `62` recursive, `28` core `.toml` files, `524` handcrafted `.png` sprites, `9` CC0 `.ogg` soundtrack tracks).
 
 ## 1. Headless Simulation Core (`crates/sim_core/src/`)
-Pure deterministic ECS (`bevy_ecs = "0.20"`, `ChaCha8Rng`, zero UI/windowing/audio imports).
-- **Entry & Tick Loop**: [lib.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/lib.rs), `sim/` ([mod.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/sim/mod.rs), [spec.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/sim/spec.rs), [views.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/sim/views.rs) incl. O(1) `player_hud_summary`), [systems.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/systems.rs) (combat/AI/cooldown ticks), [components.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/components.rs), [events.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/events.rs), [rng.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/rng.rs)
-- **World, Mapgen & Travel**: [worldgen.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/worldgen.rs) (continents, density multipliers, climate provinces, weather), [world_history.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/world_history.rs) (pre-embark history weaver & custom sects), [world_sim.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/world_sim.rs), [overworld_map.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/overworld_map.rs), [mapgen.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/mapgen.rs), [dungeon.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/dungeon.rs), [grid.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/grid.rs), [spatial.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/spatial.rs), [fov.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/fov.rs), [explore.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/explore.rs), [poi_directory.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/poi_directory.rs) (fog-gated POI Finder, Town Directory Signposts, moving-NPC `ActivePursuit` & Atlas waypoints), [swimming.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/swimming.rs)
-- **Cultivation, Bodies, Alchemy & Arts**: `cultivation/` ([mod.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/cultivation/mod.rs), [tribulation.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/cultivation/tribulation.rs), [techniques.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/cultivation/techniques.rs), [views.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/cultivation/views.rs)), [meridians.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/meridians.rs), [weiya.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/weiya.rs), [skills.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/skills.rs), [dao_creation.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/dao_creation.rs), [natal_alchemy.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/natal_alchemy.rs), [gu_worms.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/gu_worms.rs) (Phase 7.5 8-species *Gu* worm ecosystem, Vital *Gu*, auto-eat, fusion & *Spring Autumn Cicada* reversal), [crucible_soul_depth.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/crucible_soul_depth.rs) (Phase 8 wild/Dongfu crucibles, 5-region *Ti Xiu* forging, Overdrive, Yao-King Dharma Totems, Three Soul-Severings *San Zhan*, *Fenshen* clone revival, grid-real Soul arts & Celestial Gate / Earth-Bound Sovereign), [organs.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/organs.rs), [martial_medicine.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/martial_medicine.rs), [mishaps.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/mishaps.rs), [sealing.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/sealing.rs), [possession.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/possession.rs), [species.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/species.rs)
-- **Items, Crafts, Housing & Feng Shui**: [items.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/items.rs), [storage_stacking.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/storage_stacking.rs) (locking, exact-variant stacking, Spatial Rings, Auto-Bag, elder rings), [scene_popups.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/scene_popups.rs) (Breakthrough/Induction popups, Toasts, floating text), [crafts.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/crafts.rs), [furniture.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/furniture.rs), [dongfu.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/dongfu.rs), [surfaces.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/surfaces.rs), [inventory_view.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/inventory_view.rs)
-- **Sects, Court, Social & Endgame**: [sect.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/sect.rs), [sect_politics.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/sect_politics.rs), [sect_trials.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/sect_trials.rs) (playable quest-based sect entrance trials, Examiners, Town Recruiters & Writs), [faction_wars.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/faction_wars.rs), [regional_factions.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/regional_factions.rs) (24 provincial minor factions across 6 biomes, heraldic colors & terrain-hugging geodesic borders), [mortal_empire.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/mortal_empire.rs), [immortal.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/immortal.rs), [diyu_celestial.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/diyu_celestial.rs), [heaven_court_depth.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/heaven_court_depth.rs) (Phase 9A full `ContinentSize`-matched Immortal continents, 16 mystical clans, planar laws, Feisheng quota, Ascension Pool arrivals, 2x2 apex bosses, 2-stage exam, Censorate dossiers, Fengshen appointments, Faith Shrines, Avatar vs True-Body descent, Yaochi/Bagua Heist & Lingxiao Gauntlet maps), [continuity.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/continuity.rs) (3-path death continuation, playable 3-room `yellow_springs_diyu` corpse-run revival, lossless `FallenRemainsWallet`, one-way living retirement), [companions.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/companions.rs) (Presence/Leadership/Realm-scaled `1..=4` cap, 4 doctrines, auto-pill healing, tribulation evasion, gear equip & XP breakthroughs), [crime_justice.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/crime_justice.rs) (pocket casing & Elder ring pickpocketing, 4-stage settlement alerts, sabotagable gongs, 4 constable tiers, arrest/brig & fencing/counterfeit relics), [ascension_paths.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/ascension_paths.rs), [social.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/social.rs), [family.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/family.rs), [oaths.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/oaths.rs), [nemesis.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/nemesis.rs), [captivity.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/captivity.rs), `commerce/` ([mod.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/commerce/mod.rs), [auctions.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/commerce/auctions.rs)), [quests.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/quests.rs) (zero thin-air Turn-1 quests, physical board contracts), [biaoju_caravan.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/biaoju_caravan.rs) (*Biaoju* Tally ranks & `44×26` tactical Spirit-Ox Cart ambush skirmishes), [atlas_intel.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/atlas_intel.rs) (3-Tier Fog-of-Intel World Atlas rumors, Overworld Divine Sense, corpse/retired pins & replay-safe Informant/Divination reveals), [duels.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/duels.rs), [tianji_scrolls.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/tianji_scrolls.rs), [titles_epithets.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/titles_epithets.rs) (Phase 6 2-tier `EarnedTitles`, sticky street epithets, separate True/Masked ledgers, Storyteller legend spin & live trade/suspicion/*Weiya* modifiers), [ecology_phenomena.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/ecology_phenomena.rs), [interact.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/interact.rs)
-- **Persona, Destiny, Portrait, Scenarios, Save, Content & Tutorial**: [destiny.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/destiny.rs) (5-pt budget, 22 Boons / 22 Flaws), [persona_stats.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/persona_stats.rs), [portrait.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/portrait.rs), [names.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/names.rs), [profile.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/profile.rs), [scenarios.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/scenarios.rs), [knowledge.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/knowledge.rs), [tutorial.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/tutorial.rs), [dev_sandbox.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/dev_sandbox.rs) (`F12` dev-only sandbox & isolated `56×38` Dev Playtest Proving Grounds map), [save.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/sim_core/src/save.rs) (`MIN_COMPATIBLE_SAVE_VERSION`, `SAVE_VERSION`, forgiving deserialization), `content/*.rs`
 
-## 2. Frontend & Godot Bridge (`crates/frontend`, `crates/godot_bridge`)
-- **`crates/frontend/src/`**:
-  - [lib.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/lib.rs), [game.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/game.rs) (travel autosaves, quicksaves, save helpers), [input.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/input.rs), [sprites.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/sprites.rs) (deduplicated embedded core load + fast 1-entry quantize cache)
-  - [ui/mod.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/ui/mod.rs) (UI state, floating window slot origins, hotbar/input modes), [ui/profile_studio.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/ui/profile_studio.rs) (Phase 5–6 split-pane `Status [f]` JSON, 3-state portraits, Tab 2 gear swap & Tab 0 Title/Epithet Ledger), [ui/jianghu_studios.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/ui/jianghu_studios.rs) (Phase 6 `N`/`P`/`F8`/`L`/`t` visual studio JSON, actions, modal interception & `96×96` 3-state portraits), [ui/world_sect_studios.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/ui/world_sect_studios.rs) (Phase 7 `F6`/`W`/`I`/`E` visual studios & `F9` dockable Architect brush JSON/actions), [ui/heaven_court_studio.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/ui/heaven_court_studio.rs) (Phase 9A `U`/`]` Heaven, Empyrean Court & *Diyu* pixel-map studio JSON/actions), [ui/studios.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/ui/studios.rs) (Inventory/Quickbar/Crafting/Cultivation studio JSON & notification drain), [ui/studios_phase5.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/ui/studios_phase5.rs) (Trade/Dialogue/Consolidated Hubs JSON & actions), [ui/panels.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/ui/panels.rs) (HUD, Profile, Controls, Compendium, Modals)
-  - [ui/menus/mod.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/ui/menus/mod.rs) (tile/item/cultivation context-menu builders), [ui/menus/execute.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/ui/menus/execute.rs) (core commands), [ui/menus/execute_jianghu.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/frontend/src/ui/menus/execute_jianghu.rs) (sects/court/auctions/organs/immortal/species execution)
-- **`crates/godot_bridge/src/`**:
-  - [lib.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/godot_bridge/src/lib.rs) (thin `#[godot_api]` `XianluSim` entrypoints & Godot key/role helpers)
-  - [saves_mods.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/godot_bridge/src/saves_mods.rs) (multi-slot save manager, JSON import/export, external `.toml` mod install)
-  - [char_weaver.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/godot_bridge/src/char_weaver.rs) (character creation options, portrait preview, `start_custom_game`, World History Weaver & custom sects)
-  - [snapshots_atlas.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/godot_bridge/src/snapshots_atlas.rs) (tiles/entities/palette buffers, O(1) HUD & quickbar JSON, pre-filtered World Atlas)
-  - [continuity_companions.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/godot_bridge/src/continuity_companions.rs) (Death Continuity, Ten-Hall *Diyu* trial, Same-World Retirement/Embark, Party Studio & companion portrait endpoints)
-  - [crime_justice.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/godot_bridge/src/crime_justice.rs) (Pocket-casing view, alert/brig HUD & crime action JSON endpoints)
-  - [view_models.rs](file:///c:/Users/tqt12/Downloads/maggiedaggie/crates/godot_bridge/src/view_models.rs) (`serde` JSON view structs)
+Pure deterministic ECS (`bevy_ecs = "0.20"`, `ChaCha8Rng`, zero rendering/windowing/audio imports).
 
-## 3. Godot 4.8 Front-End (`godot/xianlu/`)
-- [main.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/main.gd): Root lifecycle, CLI `--screenshot` / `--screen` / `--char-stage` router, legacy save migration to `user://saves`, input/touch routing, cached quickbar updates
-- [ui_theme.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/ui_theme.gd): 32-color biome palette styling, dynamic UI scaling (`100%–200%`), pooled buttons/labels
-- [heaven_court_diyu_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/heaven_court_diyu_ui.gd): Phase 9A split-pane pixel-map Heaven, Empyrean Court & *Diyu* studio (`U`, `Shift+U`, `]`) with Maps A/B/C and 5 interactive tabs
-- [title_char_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/title_char_ui.gd) & [char_wizard_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/char_wizard_ui.gd): Title screen, tabbed **12-Chapter Tutorial Academy (`Ch. 1–12`)**, and 5-Stage Character Creation & World Forge Wizard
-- [settings_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/settings_ui.gd): User preferences (`user://settings.cfg`), touch D-pad/hotbar scale sliders, window position reset, external `.toml` mod installer
-- [status_modal_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/status_modal_ui.gd): Gameplay HUD (revision-gated portrait, minimap, layout & panel caches), hotbar & toolbar drawer, floating draggable menus, 6-tab Elin status profile, end screen, tutorial banner
-- [save_manager_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/save_manager_ui.gd): Cross-version Save Manager modal (`[LOCKED]` copies, overwrite, JSON import/export)
-- [atlas_compendium_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/atlas_compendium_ui.gd): Detailed 3-Tier Fog-of-Intel Continental World Atlas (`1x–4x` District LOD, Layer Chips, Event Ticker, Search, A\* ETA preview, `?` Rumor Zones & Single-Click Intelligence Card + collapsible Mobile drawer) & searchable Dao Compendium
-- [poi_finder_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/poi_finder_ui.gd): Fog-gated `Backspace` / `Find` NPC & POI Directory with live search, category counts & dynamic Auto-Walk pursuit
-- [bulletin_board_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/bulletin_board_ui.gd): Split-pane Parchment/Jade Bulletin Board & *Biaoju* Contract Studio (`J`) with Tally badge, live Spirit-Ox Cart HP bar & Atlas route pins
-- [dev_sandbox_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/dev_sandbox_ui.gd): Dev-only `F12` Playtest Sandbox drawer with 1-click teleport into the `56×38` Dev Playtest Proving Grounds Arena map (`enter_dev_arena` / `leave_dev_arena` / `reset_poi_fog`)
-- [inventory_bar_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/inventory_bar_ui.gd): Non-blocking Keep-Open Inventory Drawer (`Slim/Wide`, stacking, lock, Auto-Bag, Q1..Q4 pins)
-- [crafting_studio_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/crafting_studio_ui.gd): Split-pane Crafting & Refinement Studio (live workstations, wrapped reqs, material affinity, batch craft)
-- **Three-Paths Cultivation Studio**: [cultivation_studio_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/cultivation_studio_ui.gd), [three_paths_scroll_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/three_paths_scroll_ui.gd) (88×104 pixel-art Qi/Body/Soul scroll), [ceremony_scene_popup_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/ceremony_scene_popup_ui.gd) (Split-Seal Breakthrough / Limit-Break / Sect Induction ceremony modal)
-- **Phase 5–6 Consolidated Studios**: [trade_studio_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/trade_studio_ui.gd) (split-pane cart + live haggle), [dialogue_studio_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/dialogue_studio_ui.gd) (mood-reactive topics & quick chips), [studio_hub_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/studio_hub_ui.gd) (consolidated Quests/Sect/Jianghu/World/System hubs)
-- **Phase 3–7 Continuity, Party, Crime, Profile, Jianghu & World/Sect Studios**: [death_continuity_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/death_continuity_ui.gd) (3-path same-world Death Continuity & *Diyu* spectral weapon picker), [companion_studio_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/companion_studio_ui.gd) (split-pane Party & Companions Studio `Shift+C` / `F4`, doctrines, auto-pill, gear & breakthroughs), [crime_justice_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/crime_justice_ui.gd) (adaptive Pocket-Casing & Pickpocketing drawer, 4-choice Yamen Arrest Confrontation & Brig Cell panel), [character_profile_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/character_profile_ui.gd) (split-pane 6-tab `Status [f]` studio with 3-state identity portraits, Tab 0 Title & Epithet Ledger & Tab 2 inline Gear Swap / Unequip), [vanity_mirror_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/vanity_mirror_ui.gd) (mid-run Bronze Vanity Mirror 24-layer `96×96` restyling studio with `XLP5:` share codes), [jianghu_studios_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/jianghu_studios_ui.gd) (Phase 6 5-tab visual Jianghu Studios replacing `1–9` modals for `N`/`P`/`F8`/`L`/`t`), [world_sect_studios_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/world_sect_studios_ui.gd) (Phase 7 4-tab visual studios replacing `F6` Sect & 7-Year Tournament Bracket, `W` All-Faction War-Table w/ `96×96` portraits, `I` Imperial Court & 3-Question *Jinshi* Exam, `E` Beast Ecology, `2×2` Yao-King & 6-line *Bagua* Hexagram), [architect_palette_ui.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/architect_palette_ui.gd) (Phase 7 non-blocking right-docked `F9` Dongfu Architect Brush Palette w/ live hover Feng Shui delta preview)
-- [map_renderer.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/map_renderer.gd) & [palette.gdshader](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/palette.gdshader): Top-down tile/entity renderer, floating map text & 32-color shader
-- [sfx.gd](file:///c:/Users/tqt12/Downloads/maggiedaggie/godot/xianlu/sfx.gd): Procedural Web/PCM combat, step, gong & wind sound cues
+- **Entry, Tick Loop & Content (11):**
+  [lib.rs](../crates/sim_core/src/lib.rs),
+  [sim/mod.rs](../crates/sim_core/src/sim/mod.rs),
+  [sim/spec.rs](../crates/sim_core/src/sim/spec.rs),
+  [sim/views.rs](../crates/sim_core/src/sim/views.rs),
+  [systems.rs](../crates/sim_core/src/systems.rs),
+  [components.rs](../crates/sim_core/src/components.rs),
+  [events.rs](../crates/sim_core/src/events.rs),
+  [rng.rs](../crates/sim_core/src/rng.rs),
+  [content/mod.rs](../crates/sim_core/src/content/mod.rs),
+  [content/defs.rs](../crates/sim_core/src/content/defs.rs),
+  [content/validate.rs](../crates/sim_core/src/content/validate.rs)
+- **World, Mapgen, Travel & Geography (15):**
+  [worldgen.rs](../crates/sim_core/src/worldgen.rs),
+  [world_history.rs](../crates/sim_core/src/world_history.rs),
+  [world_sim.rs](../crates/sim_core/src/world_sim.rs),
+  [world_depth.rs](../crates/sim_core/src/world_depth.rs),
+  [overworld_map.rs](../crates/sim_core/src/overworld_map.rs),
+  [mapgen.rs](../crates/sim_core/src/mapgen.rs),
+  [dungeon.rs](../crates/sim_core/src/dungeon.rs),
+  [tactical_realms.rs](../crates/sim_core/src/tactical_realms.rs),
+  [grid.rs](../crates/sim_core/src/grid.rs),
+  [spatial.rs](../crates/sim_core/src/spatial.rs),
+  [fov.rs](../crates/sim_core/src/fov.rs),
+  [explore.rs](../crates/sim_core/src/explore.rs),
+  [poi_directory.rs](../crates/sim_core/src/poi_directory.rs),
+  [atlas_intel.rs](../crates/sim_core/src/atlas_intel.rs),
+  [swimming.rs](../crates/sim_core/src/swimming.rs)
+- **Procedural Events, Lore, Festivals, Inns & Sandbox Physics (10):**
+  [proc_events.rs](../crates/sim_core/src/proc_events.rs),
+  [proc_systems.rs](../crates/sim_core/src/proc_systems.rs),
+  [lore_codex.rs](../crates/sim_core/src/lore_codex.rs),
+  [wacky_mini.rs](../crates/sim_core/src/wacky_mini.rs),
+  [chaos.rs](../crates/sim_core/src/chaos.rs),
+  [goldmine.rs](../crates/sim_core/src/goldmine.rs),
+  [ecology_phenomena.rs](../crates/sim_core/src/ecology_phenomena.rs),
+  [festivals.rs](../crates/sim_core/src/festivals.rs),
+  [teahouse.rs](../crates/sim_core/src/teahouse.rs),
+  [main_saga.rs](../crates/sim_core/src/main_saga.rs)
+- **Cultivation, Bodies, Martial Arts, Species & Combat (25):**
+  [cultivation/mod.rs](../crates/sim_core/src/cultivation/mod.rs),
+  [cultivation/crucible.rs](../crates/sim_core/src/cultivation/crucible.rs),
+  [cultivation/keystones.rs](../crates/sim_core/src/cultivation/keystones.rs),
+  [cultivation/tribulation.rs](../crates/sim_core/src/cultivation/tribulation.rs),
+  [cultivation/techniques.rs](../crates/sim_core/src/cultivation/techniques.rs),
+  [cultivation/views.rs](../crates/sim_core/src/cultivation/views.rs),
+  [ascension_paths.rs](../crates/sim_core/src/ascension_paths.rs),
+  [crucible_soul_depth.rs](../crates/sim_core/src/crucible_soul_depth.rs),
+  [meridians.rs](../crates/sim_core/src/meridians.rs),
+  [weiya.rs](../crates/sim_core/src/weiya.rs),
+  [skills.rs](../crates/sim_core/src/skills.rs),
+  [dao_creation.rs](../crates/sim_core/src/dao_creation.rs),
+  [manuals.rs](../crates/sim_core/src/manuals.rs),
+  [legacy_arts.rs](../crates/sim_core/src/legacy_arts.rs),
+  [martial_arts.rs](../crates/sim_core/src/martial_arts.rs),
+  [tactical_ai.rs](../crates/sim_core/src/tactical_ai.rs),
+  [natal_alchemy.rs](../crates/sim_core/src/natal_alchemy.rs),
+  [gu_worms.rs](../crates/sim_core/src/gu_worms.rs),
+  [organs.rs](../crates/sim_core/src/organs.rs),
+  [martial_medicine.rs](../crates/sim_core/src/martial_medicine.rs),
+  [mishaps.rs](../crates/sim_core/src/mishaps.rs),
+  [sealing.rs](../crates/sim_core/src/sealing.rs),
+  [possession.rs](../crates/sim_core/src/possession.rs),
+  [species.rs](../crates/sim_core/src/species.rs),
+  [non_human_world.rs](../crates/sim_core/src/non_human_world.rs)
+- **Items, Gear, Crafts, Housing & Surfaces (14):**
+  [items.rs](../crates/sim_core/src/items.rs),
+  [gear.rs](../crates/sim_core/src/gear.rs),
+  [storage_stacking.rs](../crates/sim_core/src/storage_stacking.rs),
+  [inventory_view.rs](../crates/sim_core/src/inventory_view.rs),
+  [crafts.rs](../crates/sim_core/src/crafts.rs),
+  [furniture/mod.rs](../crates/sim_core/src/furniture/mod.rs),
+  [furniture/spawn.rs](../crates/sim_core/src/furniture/spawn.rs),
+  [furniture/homestead.rs](../crates/sim_core/src/furniture/homestead.rs),
+  [furniture/actions.rs](../crates/sim_core/src/furniture/actions.rs),
+  [dongfu.rs](../crates/sim_core/src/dongfu.rs),
+  [surfaces.rs](../crates/sim_core/src/surfaces.rs),
+  [commerce/mod.rs](../crates/sim_core/src/commerce/mod.rs),
+  [commerce/auctions.rs](../crates/sim_core/src/commerce/auctions.rs),
+  [commerce/auction_hall.rs](../crates/sim_core/src/commerce/auction_hall.rs)
+- **Sects, Factions, Empire, Heaven & Diyu (17):**
+  [sect.rs](../crates/sim_core/src/sect.rs),
+  [sect_politics.rs](../crates/sim_core/src/sect_politics.rs),
+  [sect_trials.rs](../crates/sim_core/src/sect_trials.rs),
+  [sect_commander.rs](../crates/sim_core/src/sect_commander.rs),
+  [faction_wars.rs](../crates/sim_core/src/faction_wars.rs),
+  [regional_factions.rs](../crates/sim_core/src/regional_factions.rs),
+  [mortal_empire.rs](../crates/sim_core/src/mortal_empire.rs),
+  [immortal.rs](../crates/sim_core/src/immortal.rs),
+  [diyu_celestial.rs](../crates/sim_core/src/diyu_celestial.rs),
+  [heaven_court_depth/mod.rs](../crates/sim_core/src/heaven_court_depth/mod.rs),
+  [heaven_court_depth/clans.rs](../crates/sim_core/src/heaven_court_depth/clans.rs),
+  [heaven_court_depth/worldgen.rs](../crates/sim_core/src/heaven_court_depth/worldgen.rs),
+  [heaven_court_depth/runtime.rs](../crates/sim_core/src/heaven_court_depth/runtime.rs),
+  [heaven_court_depth/actions.rs](../crates/sim_core/src/heaven_court_depth/actions.rs),
+  [heaven_court_depth/banquet_raids.rs](../crates/sim_core/src/heaven_court_depth/banquet_raids.rs),
+  [continuity.rs](../crates/sim_core/src/continuity.rs),
+  [biaoju_caravan.rs](../crates/sim_core/src/biaoju_caravan.rs)
+- **Social, Crime, Lineage, Code & Quests (14):**
+  [social.rs](../crates/sim_core/src/social.rs),
+  [family.rs](../crates/sim_core/src/family.rs),
+  [living_bonds.rs](../crates/sim_core/src/living_bonds.rs),
+  [oaths.rs](../crates/sim_core/src/oaths.rs),
+  [companions.rs](../crates/sim_core/src/companions.rs),
+  [nemesis.rs](../crates/sim_core/src/nemesis.rs),
+  [captivity.rs](../crates/sim_core/src/captivity.rs),
+  [crime_justice.rs](../crates/sim_core/src/crime_justice.rs),
+  [duels.rs](../crates/sim_core/src/duels.rs),
+  [jianghu_code.rs](../crates/sim_core/src/jianghu_code.rs),
+  [wulin_assembly.rs](../crates/sim_core/src/wulin_assembly.rs),
+  [quests.rs](../crates/sim_core/src/quests.rs),
+  [tianji_scrolls.rs](../crates/sim_core/src/tianji_scrolls.rs),
+  [titles_epithets.rs](../crates/sim_core/src/titles_epithets.rs)
+- **Identity, Scenarios, Tutorials, Saves & Interaction (12):**
+  [destiny.rs](../crates/sim_core/src/destiny.rs),
+  [persona_stats.rs](../crates/sim_core/src/persona_stats.rs),
+  [portrait.rs](../crates/sim_core/src/portrait.rs),
+  [names.rs](../crates/sim_core/src/names.rs),
+  [profile.rs](../crates/sim_core/src/profile.rs),
+  [scenarios.rs](../crates/sim_core/src/scenarios.rs),
+  [knowledge.rs](../crates/sim_core/src/knowledge.rs),
+  [interact.rs](../crates/sim_core/src/interact.rs),
+  [scene_popups.rs](../crates/sim_core/src/scene_popups.rs),
+  [tutorial.rs](../crates/sim_core/src/tutorial.rs),
+  [dev_sandbox.rs](../crates/sim_core/src/dev_sandbox.rs),
+  [save.rs](../crates/sim_core/src/save.rs)
 
-## 4. Base Mod Data (`mods/core/*.toml`) & Docs (`docs/`)
-- Content TOMLs: `items.toml`, `creatures.toml`, `materials.toml`, `recipes.toml`, `cultivation.toml`, `daos.toml`, `spirit_roots.toml`, `physiques.toml`, `traits.toml`, `scenarios.toml`, `factions.toml`, `biomes.toml`, `palettes.toml`, `portraits.toml`, `furniture.toml`, `formations.toml`, `dialogue.toml`, `worlds.toml`, `worldgen.toml`.
-- Key Docs: [docs/README.md](file:///c:/Users/tqt12/Downloads/maggiedaggie/docs/README.md), [DESIGN_SPEC.md](file:///c:/Users/tqt12/Downloads/maggiedaggie/docs/DESIGN_SPEC.md), [ACTION_ITEMS.md](file:///c:/Users/tqt12/Downloads/maggiedaggie/docs/ACTION_ITEMS.md), [ROADMAP_PUBLIC.md](file:///c:/Users/tqt12/Downloads/maggiedaggie/docs/ROADMAP_PUBLIC.md), [PLAYING.md](file:///c:/Users/tqt12/Downloads/maggiedaggie/docs/PLAYING.md), [MODDING.md](file:///c:/Users/tqt12/Downloads/maggiedaggie/docs/MODDING.md), [ASEPRITE_WORKFLOW.md](file:///c:/Users/tqt12/Downloads/maggiedaggie/docs/ASEPRITE_WORKFLOW.md), [DEV_FEATURE_ENCYCLOPEDIA.md](file:///c:/Users/tqt12/Downloads/maggiedaggie/docs/DEV_FEATURE_ENCYCLOPEDIA.md).
+## 2. Frontend, Godot Bridge & Offline Asset Tools
 
-## 5. Headless Check & Visual Verification CLI Flags
-- Parse check (run from `dist\xianlu` working dir — export template rejects `--path`): `.\xianlu_console.exe --headless --quit-after 25`
-- UI screenshot harness: `--screen=title|saves|tutorials|charcreate|weaver|settings|compendium|changelog|game` with `--screenshot=<abs_path>` and `--window-size=<WxH>`
-- Preview & studio flags: `--char-stage=1..5`, `--tutorial-chapter=1..12`, `--touch-hud`, `--ui-scale=100..200`, `--hotbar-scale=70..160`, `--open-inv`, `--open-craft`, `--open-cult`, `--cult-tab=qi|body|soul|arts`, `--open-trade`, `--open-dialogue`, `--open-hub=quests|sect|jianghu|world|system`, `--open-poi`, `--open-companions`, `--demo-death`, `--demo-diyu`, `--demo-pockets`, `--demo-arrest`, `--open-profile`, `--profile-tab=0..5`, `--demo-profile-swap`, `--demo-3state-npc`, `--open-mirror`, `--demo-phase6`, `--open-fabao`, `--open-physician`, `--open-nemesis`, `--open-tianji`, `--open-tianji-locked`, `--open-body-phase8`, `--open-soul-phase8`, `--open-ascension-phase8`, `--open-heaven-planes`, `--open-heaven-court`, `--open-heaven-ministries`, `--open-heaven-fiefs`, `--open-heaven-diyu`, `--dev-sandbox`, `--demo-phase9b-sprites`, `--open-clan`, `--demo-phase7`, `--open-sect`, `--open-tournament`, `--open-wars`, `--open-empire`, `--open-ecology`, `--open-architect`, `--demo-whisper-dialogue`, `--demo-yao-king`, `--demo-breakthrough=qi|body|soul`
+- **`crates/frontend/src/` (`24` files):**
+  - Core: `lib.rs`, `game.rs`, `input.rs`, `sprites.rs` (`Arc`-shared palette-indexed sprite library)
+  - UI & Studios: `ui/mod.rs`, `ui/status.rs`, `ui/modals.rs`, `ui/profile_studio.rs`, `ui/tests.rs`, `ui/studios/` (`mod.rs`, `inventory.rs`, `crafting.rs`, `cultivation.rs`, `species_poi.rs`), `ui/studios_phase5.rs`, `ui/jianghu_studios/` (`mod.rs`, `natal_physician.rs`, `nemeses_tianji.rs`, `almanac_clan.rs`), `ui/world_sect_studios.rs`, `ui/heaven_court_studio.rs`
+  - Context Menus: `ui/menus/mod.rs`, `ui/menus/execute.rs`, `ui/menus/execute_jianghu.rs`
+- **`crates/godot_bridge/src/` (`11` files):**
+  - `lib.rs` (main `XianluSim` GDExtension class)
+  - `char_weaver.rs` (character creation, portraits, World Forge & custom sects)
+  - `snapshots_atlas.rs` & `atlas_overlay.rs` (tiles/entities/palette buffers, HUD/tutorial/JIT tip JSON, World Atlas & overlays)
+  - `saves_mods.rs` (multi-slot save manager, JSON import/export, external `.toml` mods & diagnostics)
+  - `continuity_companions.rs` (death continuity, Diyu trial, retirement, Party Studio, Qi mishap/duel HUD badges)
+  - `crime_justice.rs` (pickpocketing, alert/brig HUD, crime actions)
+  - `music_synth.rs`, `music_v2.rs`, `sfx_synth.rs` (procedural audio & Karplus-Strong SFX synthesizers)
+  - `view_models.rs` (`serde` view structs)
+- **`crates/music_tool/src/main.rs` (`1` file):** Offline synthesizer/renderer for the CC0 sampled Wuxia soundtrack (`mods/core/music/*.ogg`).
+- **`crates/sprite_tool/src/main.rs` (`1` file):** Offline pixel-art sprite validation & generation helper.
+
+## 3. Godot 4.8 Front-End (`godot/xianlu/`, `43` top-level `.gd` scripts)
+
+- **Core, Theme & Rendering:** `main.gd`, `cli_launcher.gd`, `ui_theme.gd` (shared LRU-bounded sprite icon cache), `map_renderer.gd` (7 granular perf toggles, LRU texture cache), `sfx.gd` (dual-deck crossfading, cached mod/music lookup, LRU SFX cache), `palette.gdshader`, `shockwave.gdshader`
+- **Title, Creation & Settings:** `title_char_ui.gd` (title screen & 4-track 20-chapter Tutorial Academy), `char_wizard_ui.gd` + `char_wizard_world_forge.gd` (5-stage Character & World Forge Wizard + Origin Inspector), `settings_ui.gd` (6 card-grouped tabs: Display & Perf, Audio, Windows & HUD, Touch & D-Pad, Gameplay, Mods & Saves), `save_manager_ui.gd`
+- **HUD, Modals & Navigation:** `status_modal_ui.gd` + `tutorial_hud_ui.gd` + `tutorial_guide_overlay.gd` (HUD, hotbars, Qi mishap/duel badges, opaque/mobile docked tutorial bar, pulsing gold button-level spotlight overlay across all studios, 22 Smart Dao Tips), `atlas_compendium_ui.gd` (3-tier World Atlas + 45-entry Dao Compendium + Tab `8` searchable Controls), `poi_finder_ui.gd`, `world_event_popup_ui.gd`, `ceremony_scene_popup_ui.gd`, `dev_sandbox_ui.gd`
+- **Gameplay Studios:**
+  - `inventory_bar_ui.gd` (Keep-Open Inventory drawer, Unified Split Storage UI, `Q1..Q4`, curios, sets)
+  - `crafting_studio_ui.gd` (Crafting & Refinement Studio, craft-from-nearby-chest, `?` button)
+  - `cultivation_studio_ui.gd`, `three_paths_scroll_ui.gd`, `dao_forge_ui.gd`, `species_studio_cards.gd` (5-tab Cultivation Studio, 5-Layer Dao Forge, Species & Kin / Xinmo, Golden Core Crucible, Biguan, Canjuan)
+  - `trade_studio_ui.gd` (trade cart, haggle, auctions) & `dialogue_studio_ui.gd`
+  - `bulletin_board_ui.gd` (Bulletin Boards & *Biaoju*) & `studio_hub_ui.gd` (Quests/System hubs)
+  - `character_profile_ui.gd` (6-tab `Status [f]` + Titles/Epithets) & `vanity_mirror_ui.gd`
+  - `companion_studio_ui.gd`, `death_continuity_ui.gd`, `crime_justice_ui.gd`
+  - `jianghu_studios_ui.gd` + `dianxue_body_chart.gd` + `jianghu_studios_body_tabs.gd` + `jianghu_studios_world_tabs.gd` (modularized Natal/Forbidden Organs/Runaway Pills, Physician/Dianxue, Nemeses/Captives, Tianji, Almanac + interactive Duel Desk, Clan/Oaths/Disciples/Spirit Tablets)
+  - `world_sect_studios_ui.gd`, `world_depth_cards.gd`, `sect_commander_ui.gd`, `architect_palette_ui.gd` (Dongfu Estate & Feng Shui dashboard)
+  - `heaven_court_diyu_ui.gd`, `heaven_pixel_map_canvas.gd` (Heaven Court, Cross-World Faith Decrees, Past-Life Technique Unlocks, Living Diyu)
+
+## 4. Base Mod Data (`mods/core/`, `28` `.toml` files + `524` `.png` sprites + `9` `.ogg` tracks)
+
+- **TOML data (`28`):** `autocollect.toml`, `biomes.toml`, `bodies.toml`, `creatures.toml`, `cultivation.toml`, `daos.toml`, `dialogue.toml`, `enchantments.toml`, `factions.toml`, `formations.toml`, `furniture.toml`, `grades.toml`, `items.toml`, `materials.toml`, `mod.toml`, `mutations.toml`, `names.toml`, `offices.toml`, `palettes.toml`, `physiques.toml`, `portraits.toml`, `realms.toml`, `recipes.toml`, `scenarios.toml`, `spirit_roots.toml`, `traits.toml`, `worldgen.toml`, `worlds.toml`.
+- **Music (`9` CC0 sampled `.ogg` tracks in `mods/core/music/`):** `boss.ogg`, `celestial.ogg`, `combat.ogg`, `dungeon.ogg`, `inn.ogg`, `peaceful.ogg`, `sect.ogg`, `title.ogg`, `wilderness.ogg`.
+
+## 5. Verification & Preview CLI Flags
+
+- `cargo clippy --workspace --all-targets -- -D warnings`
+- `cargo test --workspace`
+- `cargo build -p godot_bridge`
+- `powershell -ExecutionPolicy Bypass -File scripts\package.ps1`
+- `--dev-sandbox`: unlocks the `F12` Dev Playtest Sandbox UI inside Godot (`dev_sandbox.rs`, `dev_sandbox_ui.gd`).

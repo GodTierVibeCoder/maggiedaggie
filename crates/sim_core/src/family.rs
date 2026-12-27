@@ -733,7 +733,11 @@ fn seclude(world: &mut World, actor: Entity, years: u8) -> Result<(), String> {
     // Grant secluded meditation progress, Dao insight, and cleanse pill toxicity.
     let per_turn = crate::cultivation::meditation_progress_rate(world, actor);
     if crate::cultivation::can_progress(world, actor) {
-        let gain = per_turn.max(4) * years * 45;
+        let stage_req = world
+            .get::<Cultivation>(actor)
+            .and_then(|c| world.resource::<ContentRegistry>().realms.get(&c.realm))
+            .map_or(80, |r| r.progress_per_stage);
+        let gain = (per_turn.max(4) * years * 450).max(stage_req * years / 2);
         crate::cultivation::add_progress(world, actor, gain);
     }
     if let Some(mut tox) = world.get_mut::<PillToxicity>(actor) {
@@ -1051,6 +1055,51 @@ impl crate::sim::Simulation {
                 .resource_mut::<crate::world_sim::WorldState>()
                 .ancestral_dongfu_notes
                 .push(note);
+        }
+        // Carry over active Blood Feuds, unpaid Life Debts, and half Renown/Secret Karma to the Heir.
+        let tag = format!(" (Inherited from {old_name})");
+        let (feud_cnt, debt_cnt) = {
+            let mut jc = self.world_mut().resource_mut::<crate::jianghu_code::JianghuCodeState>();
+            jc.public_renown /= 2;
+            jc.secret_karma /= 2;
+            jc.unmasked_hypocrite = false;
+            let mut fc = 0usize;
+            for feud in &mut jc.blood_feuds {
+                if !feud.resolved {
+                    fc += 1;
+                    if !feud.slain_kin.contains("Inherited from") {
+                        feud.slain_kin.push_str(&tag);
+                    }
+                }
+            }
+            let mut dc = 0usize;
+            for debt in &mut jc.life_debts {
+                if !debt.repaid {
+                    dc += 1;
+                    if !debt.reason.contains("Inherited from") {
+                        debt.reason.push_str(&tag);
+                    }
+                }
+            }
+            (fc, dc)
+        };
+        if feud_cnt > 0 || debt_cnt > 0 {
+            push_log(
+                self.world_mut(),
+                format!("Heir inherits {feud_cnt} Blood Feud(s) and {debt_cnt} Life Debt(s) from {old_name}."),
+            );
+        }
+        let cave_clue = self
+            .world()
+            .get_resource::<crate::legacy_arts::LegacyArtsState>()
+            .and_then(|la| {
+                la.inheritance_caves
+                    .iter()
+                    .find(|c| c.claimed_by.is_none())
+                    .map(|c| format!("Ancestral Inheritance Cave awaits at {} [{},{}].", c.site_name, c.overworld_xy.0, c.overworld_xy.1))
+            });
+        if let Some(clue) = cave_clue {
+            push_log(self.world_mut(), clue);
         }
         push_log(self.world_mut(), format!("Generation {gen_num}: you continue as {h_name}, carrying {old_name}'s legacy."));
         Ok(format!("You now walk the road as {h_name} (Generation {gen_num})."))

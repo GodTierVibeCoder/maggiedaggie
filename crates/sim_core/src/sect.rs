@@ -199,6 +199,18 @@ impl FacilityKind {
             Self::ScriptureHall => 22,
         }
     }
+
+    pub fn sprite_key(self) -> &'static str {
+        match self {
+            Self::SpiritField => "fac_spirit_field",
+            Self::AlchemyHall => "fac_alchemy_hall",
+            Self::ForgeHall => "fac_forge_hall",
+            Self::TalismanDesk => "fac_talisman_desk",
+            Self::ProtectiveArray => "fac_protective_array",
+            Self::GuardPost => "fac_guard_post",
+            Self::ScriptureHall => "fac_scripture_hall",
+        }
+    }
 }
 
 /// Shared settlement board tracking designated work facilities and alert flags.
@@ -246,6 +258,10 @@ pub struct SectState {
     pub work_counter: u32,
     #[serde(default)]
     pub embodied_member_id: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub treasury_chest_sid: Option<u64>,
+    #[serde(default)]
+    pub engraved_art_ids: Vec<String>,
 }
 
 impl Default for SectState {
@@ -267,8 +283,113 @@ impl Default for SectState {
             last_upkeep_day: 0,
             work_counter: 0,
             embodied_member_id: None,
+            treasury_chest_sid: None,
+            engraved_art_ids: Vec::new(),
         }
     }
+}
+
+/// Impart every custom art/scripture engraved on the Sect Inheritance Stele to `disciple`.
+pub fn teach_engraved_arts_to_disciple(world: &mut World, disciple: Entity) {
+    let engraved = world
+        .get_resource::<SectState>()
+        .map(|s| s.engraved_art_ids.clone())
+        .unwrap_or_default();
+    if engraved.is_empty() {
+        return;
+    }
+    let Some(reg) = world.get_resource::<crate::dao_creation::CustomArtsRegistry>().cloned() else {
+        return;
+    };
+    let mut learned_method = false;
+    for art_id in engraved {
+        if reg.methods.contains_key(&art_id) {
+            if let Some(mut c) = world.get_mut::<Cultivation>(disciple) {
+                c.method = Some(art_id);
+                learned_method = true;
+            }
+        } else if reg.techniques.contains_key(&art_id) {
+            match world.get_mut::<Techniques>(disciple) {
+                Some(mut ts) => {
+                    if !ts.0.iter().any(|id| id == &art_id) {
+                        ts.0.push(art_id);
+                    }
+                }
+                None => {
+                    world.entity_mut(disciple).insert(Techniques(vec![art_id]));
+                }
+            }
+        }
+    }
+    if learned_method {
+        crate::cultivation::recompute_stats(world, disciple);
+    }
+}
+
+/// Ensure a physical `Sect Treasury Coffer` chest exists near `anchor` and record its `StableId`.
+pub fn ensure_sect_treasury_chest(world: &mut World, anchor: GridPos) -> Option<u64> {
+    let saved_sid = world.resource::<SectState>().treasury_chest_sid;
+    let existing = world.iter_entities().find_map(|er| {
+        let pf = er.get::<PlacedFurniture>()?;
+        let sid = er.get::<StableId>()?.0;
+        let matches = saved_sid == Some(sid)
+            || (pf.owner_faction.as_deref() == Some("player_sect") && pf.def_id == "iron_vault_chest");
+        matches.then_some(sid)
+    });
+    if let Some(sid) = existing {
+        world.resource_mut::<SectState>().treasury_chest_sid = Some(sid);
+        return Some(sid);
+    }
+
+    let map = world.resource::<TileMap>().clone();
+    let occupied: BTreeSet<GridPos> = world
+        .iter_entities()
+        .filter(|er| er.get::<Dead>().is_none() && (er.get::<BlocksMovement>().is_some() || er.get::<PlacedFurniture>().is_some()))
+        .filter_map(|er| er.get::<GridPos>().copied())
+        .collect();
+    let mut spot = None;
+    'search: for r in 1..=3i32 {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx.abs().max(dy.abs()) != r {
+                    continue;
+                }
+                let p = GridPos::new(anchor.x + dx, anchor.y + dy);
+                if map.is_walkable(p) && !occupied.contains(&p) {
+                    spot = Some(p);
+                    break 'search;
+                }
+            }
+        }
+    }
+    let pos = spot.unwrap_or(anchor);
+    let fe = crate::furniture::spawn_furniture(
+        world,
+        "iron_vault_chest",
+        Some("iron"),
+        pos,
+        Some("player_sect"),
+        false,
+        None,
+    )?;
+    let sid = world.get::<StableId>(fe)?.0;
+    world.entity_mut(fe).insert(DisplayName("Sect Treasury Coffer".to_string()));
+    if world.get::<Inventory>(fe).is_none() {
+        world.entity_mut(fe).insert(Inventory::default());
+    }
+    for (item_id, qty) in [("minor_healing_pill", 2usize), ("blood_ginseng", 2usize)] {
+        if world.resource::<ContentRegistry>().items.contains_key(item_id) {
+            for _ in 0..qty {
+                if let Some(ie) = crate::items::spawn_standard_item(world, item_id)
+                    && let Some(mut inv) = world.get_mut::<Inventory>(fe)
+                {
+                    inv.items.push(ie);
+                }
+            }
+        }
+    }
+    world.resource_mut::<SectState>().treasury_chest_sid = Some(sid);
+    Some(sid)
 }
 
 #[derive(Debug, Clone)]
@@ -336,6 +457,28 @@ pub fn decide_colonist_action(world: &mut World) {
     }
     enemies.sort_by_key(|(_, _, d)| *d);
     if let Some(&(enemy, epos, dist)) = enemies.first() {
+        // Prioritize casting a sect-engraved or known technique when usable & in range.
+        let known = world.get::<Techniques>(actor).map(|t| t.0.clone()).unwrap_or_default();
+        let engraved = world.get_resource::<SectState>().map(|s| s.engraved_art_ids.clone()).unwrap_or_default();
+        let mut order: Vec<usize> = (0..known.len()).collect();
+        order.sort_by_key(|&i| if engraved.contains(&known[i]) { 0u8 } else { 1u8 });
+        for idx in order {
+            if idx >= u8::MAX as usize {
+                continue;
+            }
+            let Some(def) = crate::dao_creation::resolve_technique(world, &known[idx]) else {
+                continue;
+            };
+            if def.damage.is_some()
+                && def.range >= dist
+                && crate::cultivation::technique_usable(world, actor, idx as u8, epos).is_ok()
+            {
+                if let Some(mut intent) = world.get_mut::<Intent>(actor) {
+                    intent.0 = Some(Action::UseTechnique(idx as u8, epos));
+                }
+                return;
+            }
+        }
         if dist <= 1 {
             if let Some(mut intent) = world.get_mut::<Intent>(actor) {
                 intent.0 = Some(Action::Attack(enemy));
@@ -453,7 +596,33 @@ fn perform_sect_job(world: &mut World, actor: Entity, pos: GridPos, colonist: Co
                     .facilities
                     .iter()
                     .any(|(p, k)| *k == FacilityKind::ScriptureHall && pos.chebyshev(*p) <= 3);
-                crate::cultivation::add_progress(world, actor, if near_hall { 5 } else { 3 });
+                let stage_req = world
+                    .get::<Cultivation>(actor)
+                    .and_then(|c| world.resource::<ContentRegistry>().realms.get(&c.realm))
+                    .map_or(80, |r| r.progress_per_stage);
+                let gain = ((stage_req * (if near_hall { 5 } else { 3 })) / 100).max(if near_hall { 5 } else { 3 });
+                crate::cultivation::add_progress(world, actor, gain);
+                let promote_to = {
+                    let reg = world.resource::<ContentRegistry>();
+                    world.get::<Cultivation>(actor).and_then(|c| {
+                        let r = reg.realms.get(&c.realm)?;
+                        if r.order < 4 && c.stage >= r.last_stage() && c.progress >= r.progress_per_stage {
+                            reg.next_realm(&c.realm).map(|nr| (nr.id.clone(), nr.name.clone()))
+                        } else {
+                            None
+                        }
+                    })
+                };
+                if let Some((next_id, next_name)) = promote_to {
+                    if let Some(mut c) = world.get_mut::<Cultivation>(actor) {
+                        c.realm = next_id;
+                        c.stage = 0;
+                        c.progress = 0;
+                    }
+                    crate::cultivation::recompute_stats(world, actor);
+                    let dname = world.get::<DisplayName>(actor).map_or_else(|| "A disciple".to_string(), |d| d.0.clone());
+                    push_log(world, format!("Sect disciple {dname} breaks through to {next_name}!"));
+                }
             }
         }
         SectJob::FarmHerbs => {
@@ -464,10 +633,11 @@ fn perform_sect_job(world: &mut World, actor: Entity, pos: GridPos, colonist: Co
                 .map(|e| e.id());
             match existing {
                 Some(ce) => {
-                    let harvested = {
-                        let mut crop = world.get_mut::<SpiritCrop>(ce).unwrap();
+                    let Some(harvested) = world.get_mut::<SpiritCrop>(ce).map(|mut crop| {
                         crop.growth += 15;
                         crop.growth >= crate::crafts::MATURE_CROP_GROWTH
+                    }) else {
+                        return;
                     };
                     if harvested {
                         if let Ok(ent) = world.get_entity_mut(ce) {
@@ -1020,6 +1190,7 @@ impl Simulation {
                 Faction(faction.clone()),
                 ColonistAi { job, rank: SectRank::InnerDisciple, loyalty: 85 },
             ));
+            teach_engraved_arts_to_disciple(self.world_mut(), c);
         }
 
         // Spawn starter disciples until at least 2 assist the founder.
@@ -1031,6 +1202,7 @@ impl Simulation {
                     Faction(faction.clone()),
                     ColonistAi { job: jobs[count % jobs.len()], rank: SectRank::OuterDisciple, loyalty: 78 },
                 ));
+                teach_engraved_arts_to_disciple(self.world_mut(), d);
             }
             count += 1;
         }
@@ -1130,6 +1302,7 @@ impl Simulation {
                 jb.facilities.entry(field_pos).or_insert(FacilityKind::SpiritField);
             }
         }
+        let _ = ensure_sect_treasury_chest(self.world_mut(), founder_pos);
 
         let day = (self.world().resource::<crate::systems::GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
         self.world_mut()
@@ -1457,7 +1630,10 @@ impl Simulation {
             .find(|e| e.get::<StableId>().is_some_and(|s| s.0 == disciple_id) && e.contains::<ColonistAi>())
             .map(|e| e.id())
             .ok_or("No sect disciple with that id.")?;
-        self.world_mut().get_mut::<ColonistAi>(ent).unwrap().job = job;
+        self.world_mut()
+            .get_mut::<ColonistAi>(ent)
+            .ok_or("No sect disciple with that id.")?
+            .job = job;
         let name = self.world().get::<DisplayName>(ent).map_or_else(|| "Disciple".to_string(), |n| n.0.clone());
         self.push_replay(ReplayCommand::AssignDiscipleJob { id: disciple_id, job });
         Ok(format!("{name} assigned to {}.", job.label()))
@@ -1486,6 +1662,7 @@ impl Simulation {
             Faction(faction),
             ColonistAi { job: SectJob::FarmHerbs, rank: SectRank::OuterDisciple, loyalty: 75 },
         ));
+        teach_engraved_arts_to_disciple(self.world_mut(), d);
         let from_sect = stones.min(cost).max(0);
         let from_pouch = (cost - from_sect).max(0) as u32;
         self.world_mut().resource_mut::<SectState>().spirit_stones -= from_sect;

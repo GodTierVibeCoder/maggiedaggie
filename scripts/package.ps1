@@ -105,9 +105,13 @@ if ($consoleExe) {
 Copy-Item (Join-Path $root "target\$profileDir\godot_bridge.dll") (Join-Path $dest 'godot_bridge.dll') -Force
 
 # Godot project scenes, scripts, shader, icons (strip editor-only MCP plugin/autoload for standalone runtime).
-foreach ($f in @('main.tscn', 'palette.gdshader', 'icon.png', 'icon.ico', 'icon.svg')) {
+foreach ($f in @('main.tscn', 'icon.png', 'icon.ico', 'icon.svg')) {
     $src = Join-Path $root "godot\xianlu\$f"
     if (Test-Path $src) { Copy-Item $src (Join-Path $dest $f) -Force }
+}
+Get-ChildItem $dest -Filter '*.gdshader' -ErrorAction SilentlyContinue | Remove-Item -Force
+Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gdshader' | ForEach-Object {
+    Copy-Item $_.FullName (Join-Path $dest $_.Name) -Force
 }
 Get-ChildItem $dest -Filter '*.gd' -ErrorAction SilentlyContinue | Remove-Item -Force
 Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gd' | ForEach-Object {
@@ -183,9 +187,12 @@ if ($Itch) {
     Copy-Item $runtimeExe (Join-Path $itchDest 'xianlu.exe') -Force
     Copy-Item (Join-Path $root "target\$profileDir\godot_bridge.dll") (Join-Path $itchDest 'godot_bridge.dll') -Force
 
-    foreach ($f in @('main.tscn', 'palette.gdshader', 'icon.png', 'icon.ico')) {
+    foreach ($f in @('main.tscn', 'icon.png', 'icon.ico')) {
         $src = Join-Path $root "godot\xianlu\$f"
         if (Test-Path $src) { Copy-Item $src (Join-Path $itchDest $f) -Force }
+    }
+    Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gdshader' | ForEach-Object {
+        Copy-Item $_.FullName (Join-Path $itchDest $_.Name) -Force
     }
     Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gd' | ForEach-Object {
         Copy-Item $_.FullName (Join-Path $itchDest $_.Name) -Force

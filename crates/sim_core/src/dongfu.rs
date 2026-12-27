@@ -129,6 +129,177 @@ fn record_dongfu_parcel(ws: &mut WorldState, ox: i32, oy: i32) {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VeinTierSpec {
+    pub tier: u8,
+    pub name: &'static str,
+    pub cost_copper: u64,
+    pub feng_shui_bonus: i32,
+    pub meditation_pct: i32,
+    pub alchemy_bonus: i32,
+    pub breakthrough_bonus: i32,
+    pub daily_copper_yield: u64,
+}
+
+pub const DONGFU_VEIN_TIERS: [VeinTierSpec; 5] = [
+    VeinTierSpec {
+        tier: 1,
+        name: "Gathering Spirit Spring",
+        cost_copper: 200,
+        feng_shui_bonus: 12,
+        meditation_pct: 15,
+        alchemy_bonus: 0,
+        breakthrough_bonus: 0,
+        daily_copper_yield: 20,
+    },
+    VeinTierSpec {
+        tier: 2,
+        name: "Azure Earth-Vein Conduit",
+        cost_copper: 600,
+        feng_shui_bonus: 24,
+        meditation_pct: 30,
+        alchemy_bonus: 10,
+        breakthrough_bonus: 0,
+        daily_copper_yield: 60,
+    },
+    VeinTierSpec {
+        tier: 3,
+        name: "Coiled Jade Dragon-Vein",
+        cost_copper: 1800,
+        feng_shui_bonus: 38,
+        meditation_pct: 50,
+        alchemy_bonus: 18,
+        breakthrough_bonus: 0,
+        daily_copper_yield: 100,
+    },
+    VeinTierSpec {
+        tier: 4,
+        name: "Nine-Bend Grotto-Heaven Vein",
+        cost_copper: 5000,
+        feng_shui_bonus: 55,
+        meditation_pct: 75,
+        alchemy_bonus: 28,
+        breakthrough_bonus: 10,
+        daily_copper_yield: 200,
+    },
+    VeinTierSpec {
+        tier: 5,
+        name: "Primordial Immortal Ancestral Vein",
+        cost_copper: 15000,
+        feng_shui_bonus: 80,
+        meditation_pct: 110,
+        alchemy_bonus: 40,
+        breakthrough_bonus: 15,
+        daily_copper_yield: 500,
+    },
+];
+
+pub fn dongfu_vein_tier_at(ws: &WorldState, ox: i32, oy: i32) -> u8 {
+    ws.dongfu_vein_tiers
+        .iter()
+        .find(|(x, y, _)| *x == ox && *y == oy)
+        .map_or(0, |(_, _, t)| *t)
+        .min(5)
+}
+
+/// Active Dongfu elemental resonance `(element, tier)` attuned by meditating in a high-grade chamber.
+pub fn dongfu_elemental_resonance(world: &World, actor: Entity) -> Option<(Element, u8)> {
+    world.get::<DirectPlayerControl>(actor)?;
+    let ws = world.get_resource::<WorldState>()?;
+    if ws.dongfu_resonance_tier >= 1 {
+        Some((ws.dongfu_resonance_element?, ws.dongfu_resonance_tier))
+    } else {
+        None
+    }
+}
+
+/// Attune the player's Dongfu elemental resonance when meditating inside an Auspicious/Supreme enclosed room.
+pub fn attune_dongfu_resonance_on_meditate(world: &mut World, actor: Entity) {
+    if world.get::<DirectPlayerControl>(actor).is_none() {
+        return;
+    }
+    if world.resource::<WorldState>().in_overworld_map || world.resource::<crate::dungeon::Dungeon>().floor != 0 {
+        return;
+    }
+    let Some(pos) = world.get::<GridPos>(actor).copied() else {
+        return;
+    };
+    let (ox, oy) = world.resource::<WorldState>().player_overworld_pos();
+    let vein_tier = dongfu_vein_tier_at(world.resource::<WorldState>(), ox, oy);
+    let report = evaluate_feng_shui(world, pos);
+    if !report.enclosed
+        || !matches!(report.grade, FengShuiGrade::AuspiciousAbode | FengShuiGrade::SupremeGrottoHeaven)
+        || (vein_tier == 0 && report.score < 70)
+    {
+        return;
+    }
+    let elem = {
+        let reg = world.resource::<ContentRegistry>();
+        let method_elem = world
+            .get::<Cultivation>(actor)
+            .and_then(|c| c.method.as_deref())
+            .and_then(|m| crate::dao_creation::resolve_method(world, m))
+            .map(|m| m.element);
+        let root_elem = world
+            .get::<SpiritRoot>(actor)
+            .and_then(|r| reg.spirit_roots.get(&r.0))
+            .and_then(|r| r.elements.first().copied());
+        method_elem.or(root_elem).unwrap_or(Element::Earth)
+    };
+    let target_tier = vein_tier.clamp(1, 5);
+    let changed = {
+        let mut ws = world.resource_mut::<WorldState>();
+        if ws.dongfu_resonance_element == Some(elem) && ws.dongfu_resonance_tier >= target_tier {
+            false
+        } else {
+            ws.dongfu_resonance_element = Some(elem);
+            ws.dongfu_resonance_tier = ws.dongfu_resonance_tier.max(target_tier);
+            true
+        }
+    };
+    if changed {
+        push_log(
+            world,
+            format!(
+                "Your {} chamber attunes a lasting {}-Element Dongfu Resonance (Tier {target_tier})!",
+                report.grade.short_label(),
+                elem.label()
+            ),
+        );
+    }
+}
+
+pub fn set_dongfu_vein_tier_at(ws: &mut WorldState, ox: i32, oy: i32, tier: u8) {
+    if let Some(entry) = ws.dongfu_vein_tiers.iter_mut().find(|(x, y, _)| *x == ox && *y == oy) {
+        entry.2 = tier;
+    } else {
+        ws.dongfu_vein_tiers.push((ox, oy, tier));
+    }
+}
+
+pub fn dongfu_vein_last_harvest_at(ws: &WorldState, ox: i32, oy: i32) -> u32 {
+    ws.dongfu_vein_last_harvest_day
+        .iter()
+        .find(|(x, y, _)| *x == ox && *y == oy)
+        .map_or(0, |(_, _, d)| *d)
+}
+
+pub fn set_dongfu_vein_last_harvest_at(ws: &mut WorldState, ox: i32, oy: i32, day: u32) {
+    if let Some(entry) = ws.dongfu_vein_last_harvest_day.iter_mut().find(|(x, y, _)| *x == ox && *y == oy) {
+        entry.2 = day;
+    } else {
+        ws.dongfu_vein_last_harvest_day.push((ox, oy, day));
+    }
+}
+
+pub fn dongfu_vein_spec(tier: u8) -> Option<&'static VeinTierSpec> {
+    if (1..=5).contains(&tier) {
+        Some(&DONGFU_VEIN_TIERS[(tier - 1) as usize])
+    } else {
+        None
+    }
+}
+
 pub fn parcel_build_count(ws: &WorldState, ox: i32, oy: i32) -> u16 {
     ws.dongfu_parcels
         .iter()
@@ -496,6 +667,17 @@ pub fn evaluate_feng_shui_with_cells(world: &World, origin: GridPos) -> (FengShu
             score -= clash_pts;
         }
 
+        // Phase 23: Yamen Seizure Notice nailed to wall severely drags down Feng Shui.
+        let has_seizure_notice = world.iter_entities().any(|er| {
+            er.get::<GridPos>().is_some_and(|p| visited.contains(p))
+                && er.get::<PlacedFurniture>().is_some_and(|pf| pf.def_id == "shop_signboard")
+                && er.get::<DisplayName>().is_some_and(|d| d.0.contains("SEIZURE NOTICE"))
+        });
+        if has_seizure_notice {
+            score -= 25;
+            notes.push("YAMEN SEIZURE NOTICE nailed on wall (-25)".to_string());
+        }
+
         if room_role == RoomRole::Unassigned {
             if has_furnace {
                 room_role = RoomRole::AlchemyChamber;
@@ -506,6 +688,25 @@ pub fn evaluate_feng_shui_with_cells(world: &World, origin: GridPos) -> (FengShu
             } else if has_dais {
                 room_role = RoomRole::Bedroom;
             }
+        }
+    }
+
+    let mut vein_med_bonus = 0i32;
+    let mut vein_alch_bonus = 0i32;
+    let floor = world.get_resource::<crate::dungeon::Dungeon>().map_or(0, |d| d.floor);
+    if let Some(ws) = world.get_resource::<WorldState>()
+        && !ws.in_overworld_map
+        && floor == 0
+    {
+        let (ox, oy) = ws.player_overworld_pos();
+        if let Some(spec) = dongfu_vein_spec(dongfu_vein_tier_at(ws, ox, oy)) {
+            score += spec.feng_shui_bonus;
+            vein_med_bonus = spec.meditation_pct;
+            vein_alch_bonus = spec.alchemy_bonus;
+            notes.push(format!(
+                "Dongfu Vein Rank {}: {} (+{} FS, +{}% Med)",
+                spec.tier, spec.name, spec.feng_shui_bonus, spec.meditation_pct
+            ));
         }
     }
 
@@ -523,13 +724,14 @@ pub fn evaluate_feng_shui_with_cells(world: &World, origin: GridPos) -> (FengShu
         RoomRole::ScriptureLibrary | RoomRole::AncestralShrine => 10,
         _ => 0,
     };
-    let (mut meditation_pct, alchemy_bonus) = match grade {
+    let (mut meditation_pct, mut alchemy_bonus) = match grade {
         FengShuiGrade::SupremeGrottoHeaven => (45, 25),
         FengShuiGrade::AuspiciousAbode => (25, 12),
         FengShuiGrade::BalancedChamber => (0, 0),
         FengShuiGrade::BalefulYinLair => (-10, -10),
     };
-    meditation_pct += role_med;
+    meditation_pct += role_med + vein_med_bonus;
+    alchemy_bonus += vein_alch_bonus;
 
     let cells: Vec<GridPos> = visited.into_iter().collect();
     (
@@ -556,7 +758,8 @@ pub fn meditation_feng_shui_bonus(world: &World, pos: GridPos) -> (i32, i32) {
         er.get::<PlacedStructure>().is_some_and(|s| s.kind == BuildKind::MeditationDais)
             && er.get::<GridPos>().is_some_and(|p| p.chebyshev(pos) <= 1)
     });
-    let speed = report.meditation_pct + if dais { 25 } else { 0 };
+    let gen_bonus = if crate::ecology_phenomena::active_hexagram(world) == Some(5) { 20 } else { 0 };
+    let speed = report.meditation_pct + gen_bonus + if dais { 25 } else { 0 };
     let hd_delta = match report.grade {
         FengShuiGrade::SupremeGrottoHeaven | FengShuiGrade::AuspiciousAbode => -1,
         FengShuiGrade::BalefulYinLair => 2,
@@ -597,9 +800,29 @@ pub fn tick_dongfu(world: &mut World) {
     };
     let Some(ppos) = world.get::<GridPos>(player).copied() else { return };
 
-    // Chronic Feng Shui exposure ticks (every 20 ticks) for player & any meditating actors.
+    // Chronic Feng Shui exposure ticks (every 20 ticks) for player & nearby NPCs (murder-rooms!).
     if tick.is_multiple_of(20) {
         tick_feng_shui_exposure(world, player, world.get::<Meditating>(player).is_some());
+        let nearby_npcs: Vec<Entity> = world
+            .iter_entities()
+            .filter_map(|er| {
+                let e = er.id();
+                if e == player
+                    || er.get::<Dead>().is_some()
+                    || er.get::<DirectPlayerControl>().is_some()
+                    || er.get::<crate::sect::CommanderCursor>().is_some()
+                    || er.get::<Health>().is_none()
+                {
+                    return None;
+                }
+                er.get::<GridPos>()
+                    .is_some_and(|gp| gp.chebyshev(ppos) <= 16)
+                    .then_some(e)
+            })
+            .collect();
+        for npc in nearby_npcs {
+            tick_feng_shui_exposure(world, npc, false);
+        }
     }
 
     // 1. SpiritWell accelerates nearby SpiritCrop growth.
@@ -630,10 +853,73 @@ pub fn tick_dongfu(world: &mut World) {
         }
     }
 
-        // 2. Baleful Yin room haunts!
+        // 1b. Upgraded Dongfu Spirit-Vein daily essence condensate & Tier 3+ Heart Demon calm.
+        let floor = world.get_resource::<crate::dungeon::Dungeon>().map_or(0, |d| d.floor);
+        let (v_ox, v_oy, v_tier) = {
+            let ws = world.resource::<WorldState>();
+            let (ox, oy) = ws.player_overworld_pos();
+            (ox, oy, if floor == 0 { dongfu_vein_tier_at(ws, ox, oy) } else { 0 })
+        };
+        if let Some(spec) = dongfu_vein_spec(v_tier) {
+            let cur_day = world.resource::<GameTime>().day() as u32;
+            let last_day = dongfu_vein_last_harvest_at(world.resource::<WorldState>(), v_ox, v_oy);
+            if cur_day >= 1 && cur_day > last_day {
+                set_dongfu_vein_last_harvest_at(&mut world.resource_mut::<WorldState>(), v_ox, v_oy, cur_day);
+                if world.get::<crate::sect::CommanderCursor>(player).is_some() {
+                    let stones = (spec.daily_copper_yield / 20).max(1) as i32;
+                    world.resource_mut::<crate::sect::SectState>().spirit_stones += stones;
+                } else if let Some(mut w) = world.get_mut::<Wallet>(player) {
+                    w.receive_copper_value(spec.daily_copper_yield);
+                }
+                push_log(
+                    world,
+                    format!(
+                        "Your Rank {} {} condenses {}c of spirit essence.",
+                        spec.tier, spec.name, spec.daily_copper_yield
+                    ),
+                );
+            }
+            if v_tier >= 3 && tick.is_multiple_of(120)
+                && let Some(mut c) = world.get_mut::<Cultivation>(player)
+                && c.heart_demon > 0
+            {
+                c.heart_demon = c.heart_demon.saturating_sub(1);
+            }
+        }
+
+        // 2. Baleful Yin room haunts, clash fire/magma leaks & Supreme TeaParlor rent!
         if tick.is_multiple_of(120) {
     let fs = evaluate_feng_shui(world, ppos);
-    if fs.grade == FengShuiGrade::BalefulYinLair && tick.is_multiple_of(360) && world.resource_mut::<SimRng>().chance(35) {
+    if fs.scorching_wood_clash
+        && let Some(sp) = Direction::ALL
+            .iter()
+            .map(|d| ppos.step(*d))
+            .find(|p| world.resource::<TileMap>().is_walkable(*p))
+    {
+        crate::surfaces::place_surface(world, sp, crate::surfaces::SurfaceKind::Fire, Some(4));
+    }
+    if fs.molten_slag_clash
+        && let Some(sp) = Direction::ALL
+            .iter()
+            .map(|d| ppos.step(*d))
+            .find(|p| world.resource::<TileMap>().is_walkable(*p))
+    {
+        crate::surfaces::place_surface(world, sp, crate::surfaces::SurfaceKind::MagmaPool, Some(5));
+        let near_wet = world.iter_entities().any(|er| {
+            er.get::<PlacedFurniture>().is_some_and(|pf| pf.def_id == "wine_brewing_vat")
+                && er.get::<GridPos>().is_some_and(|gp| gp.chebyshev(sp) <= 2)
+        }) || world.resource::<crate::surfaces::SurfaceMap>().get(sp.step(Direction::E)).is_some_and(|c| c.kind == crate::surfaces::SurfaceKind::Water);
+        if near_wet {
+            crate::surfaces::place_surface(world, sp.step(Direction::N), crate::surfaces::SurfaceKind::SteamFog, Some(5));
+        }
+    }
+    if fs.grade == FengShuiGrade::SupremeGrottoHeaven && fs.room_role == RoomRole::TeaParlor && tick.is_multiple_of(360) {
+        if let Some(mut w) = world.get_mut::<Wallet>(player) {
+            w.receive_copper_value(15);
+        }
+        push_log(world, "A passing Old Monster praises your Supreme Tea Parlor and leaves 15c rent + tea gossip!");
+    }
+    if v_tier < 4 && fs.grade == FengShuiGrade::BalefulYinLair && tick.is_multiple_of(360) && world.resource_mut::<SimRng>().chance(35) {
         let has_yin = world
             .query_filtered::<&CreatureKind, Without<Dead>>()
             .iter(world)
@@ -700,19 +986,60 @@ pub fn tick_dongfu(world: &mut World) {
                 .is_some_and(|d| d.kind == FormationKind::IllusionVeil && pf.charges > 0)
                 .then_some(e.id())
         });
-        if let Some(ve) = veil_e
-            && let Some(mut pf) = world.get_mut::<PlacedFormation>(ve)
-        {
-            pf.charges -= 1;
+        if let Some(ve) = veil_e {
+            let drained_dry = if let Some(mut pf) = world.get_mut::<PlacedFormation>(ve) {
+                pf.charges -= 1;
+                pf.charges == 0
+            } else {
+                false
+            };
+            if drained_dry {
+                push_log(
+                    world,
+                    "Your Illusion Veil flickers dry! Your unlicensed Dongfu pops open in plain sight of patrolling bailiffs!",
+                );
+            }
         }
         return;
     }
 
-    let collector_present = world
-        .query_filtered::<&LandTaxCollector, Without<Dead>>()
+    let unpaid_bailiff = world
+        .query_filtered::<(Entity, &GridPos, &LandTaxCollector), Without<Dead>>()
         .iter(world)
-        .any(|c| !c.paid);
-    if collector_present {
+        .find(|(_, _, c)| !c.paid)
+        .map(|(e, p, c)| (e, *p, c.escalation_stage));
+    if let Some((be, bpos, stage)) = unpaid_bailiff {
+        if stage <= 1 {
+            if let Some(mut comp) = world.get_mut::<LandTaxCollector>(be) {
+                comp.escalation_stage = 2;
+            }
+            let sign_pos = Direction::ALL
+                .iter()
+                .map(|d| bpos.step(*d))
+                .find(|p| world.resource::<TileMap>().is_walkable(*p))
+                .unwrap_or(bpos);
+            if let Some(se) = crate::furniture::spawn_furniture(world, "shop_signboard", Some("ironwood"), sign_pos, None, false, None)
+                && let Some(mut dn) = world.get_mut::<DisplayName>(se)
+            {
+                dn.0 = "YAMEN SEIZURE NOTICE [-25 Feng Shui]".to_string();
+            }
+            push_log(
+                world,
+                "The unpaid bailiff nails a bright red YAMEN SEIZURE NOTICE (-25 Feng Shui) onto your door!",
+            );
+        } else if stage == 2 {
+            if let Some(mut comp) = world.get_mut::<LandTaxCollector>(be) {
+                comp.escalation_stage = 3;
+            }
+            if let Ok(mut em) = world.get_entity_mut(be) {
+                em.remove::<NeutralAi>();
+                em.insert(HostileAi);
+            }
+            push_log(
+                world,
+                "HOA EVICTION! The enraged bailiff draws a spirit-baton to seize your unlicensed Dongfu!",
+            );
+        }
         return;
     }
 
@@ -756,7 +1083,7 @@ pub fn tick_dongfu(world: &mut World) {
                 Intent::default(),
                 AutoTravel(Some(ppos)),
                 Viewshed::default(),
-                LandTaxCollector { faction: fac, amount_copper: 60, paid: false },
+                LandTaxCollector { faction: fac, amount_copper: 60, paid: false, escalation_stage: 1 },
             ),
         ))
         .id();
@@ -967,6 +1294,230 @@ impl crate::sim::Simulation {
         Ok(msg)
     }
 
+    pub fn current_dongfu_vein_tier(&self) -> u8 {
+        let ws = self.world_state();
+        let (ox, oy) = ws.player_overworld_pos();
+        dongfu_vein_tier_at(ws, ox, oy)
+    }
+
+    pub fn upgrade_dongfu_spirit_vein(&mut self) -> Result<String, String> {
+        self.upgrade_dongfu_spirit_vein_inner(true)
+    }
+
+    pub(crate) fn upgrade_dongfu_spirit_vein_inner(&mut self, record: bool) -> Result<String, String> {
+        if self.in_overworld_map() {
+            return Err("Step onto your local parcel before nurturing its Spirit Vein.".to_string());
+        }
+        if self.current_floor() != 0 {
+            return Err("Spirit Veins can only be anchored on the surface parcel.".to_string());
+        }
+        let sect_mode = self.is_sect_mode();
+        let player = self
+            .player()
+            .or_else(|| self.patriarch_entity())
+            .ok_or("No active protagonist.")?;
+        let ppos = self.world().get::<GridPos>(player).copied().ok_or("Nowhere to stand.")?;
+        let (ox, oy, deeded, cur_tier, sect_home) = {
+            let ws = self.world_state();
+            let (ox, oy) = ws.player_overworld_pos();
+            let sect = self.world().resource::<crate::sect::SectState>();
+            let sh = sect.founded
+                && ws
+                    .sites
+                    .get(ws.current_site as usize)
+                    .is_some_and(|s| s.faction == sect.faction);
+            (
+                ox,
+                oy,
+                ws.deeded_cells.contains(&(ox, oy)),
+                dongfu_vein_tier_at(ws, ox, oy),
+                sh,
+            )
+        };
+        if !deeded && !sect_home && !sect_mode {
+            return Err("Purchase a Crimson Land Deed (60c) on this parcel before nurturing its Spirit Vein.".to_string());
+        }
+        if cur_tier >= 5 {
+            return Err("This parcel's Spirit Vein has already reached Rank 5 (Primordial Immortal Ancestral Vein).".to_string());
+        }
+        let next = &DONGFU_VEIN_TIERS[cur_tier as usize];
+        let paid = if sect_mode {
+            let stone_cost = (next.cost_copper / 20).max(1) as i32;
+            let mut st = self.world_mut().resource_mut::<crate::sect::SectState>();
+            if st.spirit_stones < stone_cost {
+                return Err(format!(
+                    "Sect Treasury needs {stone_cost} Spirit Stones ({}c) to nurture Rank {} {}.",
+                    next.cost_copper, next.tier, next.name
+                ));
+            }
+            st.spirit_stones -= stone_cost;
+            true
+        } else {
+            self.world_mut()
+                .get_mut::<Wallet>(player)
+                .is_some_and(|mut w| w.pay_copper_value(next.cost_copper))
+        };
+        if !paid {
+            return Err(format!(
+                "Need {}c worth of coin or stones to nurture Rank {} {}.",
+                next.cost_copper, next.tier, next.name
+            ));
+        }
+        let cur_day = self.world().resource::<GameTime>().day() as u32;
+        {
+            let mut ws = self.world_mut().resource_mut::<WorldState>();
+            set_dongfu_vein_tier_at(&mut ws, ox, oy, next.tier);
+            record_dongfu_parcel(&mut ws, ox, oy);
+            if cur_tier == 0 && dongfu_vein_last_harvest_at(&ws, ox, oy) == 0 {
+                set_dongfu_vein_last_harvest_at(&mut ws, ox, oy, cur_day);
+            }
+        }
+        let skind = if next.tier == 1 {
+            SurfaceKind::SpiritSpring
+        } else {
+            SurfaceKind::SpiritVein
+        };
+        let extra_tiles = if next.tier >= 5 {
+            5
+        } else if next.tier >= 3 {
+            3
+        } else {
+            1
+        };
+        let mut cells = vec![(ppos.x, ppos.y)];
+        crate::surfaces::place_surface(self.world_mut(), ppos, skind, None);
+        if extra_tiles > 1 {
+            let adj: Vec<GridPos> = [Direction::N, Direction::E, Direction::S, Direction::W]
+                .into_iter()
+                .map(|d| ppos.step(d))
+                .filter(|p| {
+                    let m = self.tile_map();
+                    m.in_bounds(*p) && m.is_walkable(*p) && !m.get(*p).is_water()
+                })
+                .take(extra_tiles - 1)
+                .collect();
+            for ap in adj {
+                crate::surfaces::place_surface(self.world_mut(), ap, skind, None);
+                cells.push((ap.x, ap.y));
+            }
+        }
+        self.world_mut()
+            .resource_mut::<crate::scene_popups::ScenePopupQueue>()
+            .push_vfx(crate::scene_popups::VfxEvent::CellBurst {
+                cx: ppos.x,
+                cy: ppos.y,
+                cells,
+                motif: "qi_burst".to_string(),
+                color_slot: 31,
+                shockwave: next.tier >= 3,
+            });
+        if record {
+            self.push_replay(crate::save::ReplayCommand::UpgradeDongfuVein);
+        }
+        let msg = format!(
+            "Spirit Vein anchored at Rank {}: {} (+{} FS, +{}% Med, {}c/day)!",
+            next.tier, next.name, next.feng_shui_bonus, next.meditation_pct, next.daily_copper_yield
+        );
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    pub fn harvest_dongfu_spirit_vein(&mut self) -> Result<String, String> {
+        self.harvest_dongfu_spirit_vein_inner(true)
+    }
+
+    pub(crate) fn harvest_dongfu_spirit_vein_inner(&mut self, record: bool) -> Result<String, String> {
+        if self.in_overworld_map() {
+            return Err("Step onto your local parcel before harvesting Spirit Vein essence.".to_string());
+        }
+        if self.current_floor() != 0 {
+            return Err("Spirit Veins can only be harvested on the surface parcel.".to_string());
+        }
+        let sect_mode = self.is_sect_mode();
+        let player = self
+            .player()
+            .or_else(|| self.patriarch_entity())
+            .ok_or("No active protagonist.")?;
+        let (ox, oy, v_tier, last_day, cur_day) = {
+            let ws = self.world_state();
+            let (ox, oy) = ws.player_overworld_pos();
+            let cur_day = (self.world().resource::<GameTime>().day() as u32).max(1);
+            (
+                ox,
+                oy,
+                dongfu_vein_tier_at(ws, ox, oy),
+                dongfu_vein_last_harvest_at(ws, ox, oy),
+                cur_day,
+            )
+        };
+        let Some(spec) = dongfu_vein_spec(v_tier) else {
+            return Err("Nurture this parcel's Spirit Vein to Rank 1+ before harvesting essence.".to_string());
+        };
+        let accrued_days = cur_day.saturating_sub(last_day).min(7);
+        if accrued_days == 0 {
+            return Err("Spirit Vein essence has already been collected today. Return after dawn.".to_string());
+        }
+        let payout = spec.daily_copper_yield.saturating_mul(accrued_days as u64);
+        {
+            let mut ws = self.world_mut().resource_mut::<WorldState>();
+            set_dongfu_vein_last_harvest_at(&mut ws, ox, oy, cur_day);
+        }
+        if sect_mode {
+            let stones = (payout / 20).max(1) as i32;
+            self.world_mut().resource_mut::<crate::sect::SectState>().spirit_stones += stones;
+        } else if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+            w.receive_copper_value(payout);
+        }
+        if record {
+            self.push_replay(crate::save::ReplayCommand::HarvestDongfuVein);
+        }
+        let msg = format!(
+            "Harvested {payout}c ({accrued_days}d condensate) from Rank {} {}.",
+            spec.tier, spec.name
+        );
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    pub fn attune_dongfu_resonance(&mut self) -> Result<String, String> {
+        self.attune_dongfu_resonance_inner(true)
+    }
+
+    pub(crate) fn attune_dongfu_resonance_inner(&mut self, record: bool) -> Result<String, String> {
+        if self.in_overworld_map() {
+            return Err("Step onto your local parcel before attuning Dongfu Resonance.".to_string());
+        }
+        if self.current_floor() != 0 {
+            return Err("Dongfu Resonance can only be attuned on the surface parcel.".to_string());
+        }
+        let player = self.player().ok_or("No active protagonist.")?;
+        let pos = self.world().get::<GridPos>(player).copied().ok_or("Nowhere to stand.")?;
+        let report = evaluate_feng_shui(self.world(), pos);
+        let vein_tier = self.current_dongfu_vein_tier();
+        if !report.enclosed
+            || !matches!(
+                report.grade,
+                FengShuiGrade::AuspiciousAbode | FengShuiGrade::SupremeGrottoHeaven
+            )
+            || (vein_tier == 0 && report.score < 70)
+        {
+            return Err(
+                "Stand inside an enclosed Auspicious or Supreme room (score 70+ or Rank 1+ Spirit Vein) to attune Dongfu Resonance."
+                    .to_string(),
+            );
+        }
+        attune_dongfu_resonance_on_meditate(self.world_mut(), player);
+        let (elem, tier) = dongfu_elemental_resonance(self.world(), player)
+            .ok_or("No elemental resonance attuned yet.")?;
+        if record {
+            self.push_replay(crate::save::ReplayCommand::AttuneDongfuResonance);
+        }
+        Ok(format!(
+            "Attuned {}-Element Dongfu Resonance (Tier {tier})!",
+            elem.label()
+        ))
+    }
+
     pub fn pay_land_tax(&mut self, collector: Entity) -> Result<String, String> {
         let player = self.player().ok_or("No active protagonist.")?;
         let tc = self
@@ -991,6 +1542,63 @@ impl crate::sim::Simulation {
         crate::social::add_reputation(self.world_mut(), &tc.faction, 2);
         self.push_replay(crate::save::ReplayCommand::PayLandTax(csid));
         let msg = format!("You pay {}c land tax; the {} bailiff nods and leaves your walls undisturbed.", tc.amount_copper, tc.faction.replace('_', " "));
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Redirect an intoxicated or Feng-Shui-dazed bailiff to audit a rival faction instead!
+    pub fn redirect_bailiff_to_rival(&mut self, collector_sid: u64) -> Result<String, String> {
+        let collector = self
+            .world()
+            .iter_entities()
+            .find_map(|er| {
+                (er.get::<StableId>().is_some_and(|s| s.0 == collector_sid)
+                    && er.get::<Dead>().is_none()
+                    && er.get::<LandTaxCollector>().is_some())
+                .then_some(er.id())
+            })
+            .ok_or("No living bailiff found.")?;
+        let tc = self
+            .world()
+            .get::<LandTaxCollector>(collector)
+            .cloned()
+            .ok_or("No living bailiff found.")?;
+        if tc.paid {
+            return Err("That bailiff has already stamped your parcel exempt.".to_string());
+        }
+        let drunk = self
+            .world()
+            .get::<crate::persona_stats::PersonaStats>(collector)
+            .is_some_and(|p| p.intoxication >= 45);
+        let bpos = self.world().get::<GridPos>(collector).copied().unwrap_or(GridPos::new(1, 1));
+        let fs_dazed = self
+            .world()
+            .get::<FengShuiExposure>(collector)
+            .is_some_and(|e| e.baleful_ticks >= 25)
+            || evaluate_feng_shui(self.world(), bpos).grade == FengShuiGrade::BalefulYinLair;
+        if !drunk && !fs_dazed {
+            return Err("Ply the bailiff with spirit wine (Intox >= 45) or trap them in a Baleful room first!".to_string());
+        }
+        if let Some(mut comp) = self.world_mut().get_mut::<LandTaxCollector>(collector) {
+            comp.paid = true;
+        }
+        if let Ok(mut em) = self.world_mut().get_entity_mut(collector) {
+            em.remove::<HostileAi>();
+            em.insert(NeutralAi);
+        }
+        let rival_key = self
+            .world()
+            .resource::<WorldState>()
+            .factions
+            .keys()
+            .find(|k| *k != &tc.faction && *k != "player_sect")
+            .cloned();
+        if let Some(rk) = rival_key
+            && let Some(fac) = self.world_mut().resource_mut::<WorldState>().factions.get_mut(&rk)
+        {
+            fac.power = (fac.power - 5).max(10);
+        }
+        let msg = "Dazed by your hospitality, the bailiff stamps your deed EXEMPT and marches off to audit a rival sect instead!".to_string();
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }
@@ -1380,7 +1988,7 @@ impl crate::sim::Simulation {
                 let idx = arg.parse::<usize>().unwrap_or(0);
                 let bk = BuildKind::ALL.get(idx).copied().unwrap_or(BuildKind::MeditationDais);
                 let cost = bk.cost_copper();
-                let cop = self.world().get::<Wallet>(player).map_or(0, |w| w.copper);
+                let cop = self.world().get::<Wallet>(player).map_or(0, |w| w.total_copper_value());
                 let v = in_reach && tile.is_walkable() && !tile.is_water() && cop >= cost;
                 let d = match bk {
                     BuildKind::MeditationDais | BuildKind::SpiritWell => 8,
@@ -1481,7 +2089,7 @@ pub fn tick_feng_shui_exposure(world: &mut World, actor: Entity, bonus_meditatio
         if world.get::<FengShuiExposure>(actor).is_none() {
             world.entity_mut(actor).insert(FengShuiExposure::default());
         }
-        let mut exp = world.get_mut::<FengShuiExposure>(actor).unwrap();
+        let Some(mut exp) = world.get_mut::<FengShuiExposure>(actor) else { return };
         let prev_b = exp.baleful_ticks;
         let prev_a = exp.auspicious_ticks;
         if bad_room {

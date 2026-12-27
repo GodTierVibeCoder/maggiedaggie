@@ -9,7 +9,7 @@ use sim_core::nemesis::NemesisBoard;
 use sim_core::overworld_map::RovingKind;
 use sim_core::world_sim::{OverworldSite, SiteKind};
 use sim_core::worldgen::{ClimateProvince, OverworldTerrain};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn fac_color_rgb(fid: &str) -> [u8; 3] {
     sim_core::regional_factions::faction_heraldic_rgb(fid)
@@ -34,6 +34,8 @@ fn compute_route_preview(
     has_mount: bool,
     has_skiff: bool,
     sword_flight: bool,
+    season: sim_core::world_depth::Season,
+    weather: sim_core::world_depth::WeatherKind,
 ) -> Value {
     let (w, h) = (grid.width(), grid.height());
     let tx = gx.clamp(0, (w - 1).max(0));
@@ -113,6 +115,23 @@ fn compute_route_preview(
     } else if has_mount {
         day_cost *= 0.58;
     }
+    let mut weather_notes: Vec<&'static str> = Vec::new();
+    if water_steps * 3 >= steps && (has_skiff || sword_flight) {
+        day_cost *= season.sailing_delay_mult();
+        weather_notes.push(season.monsoon_note());
+    }
+    match weather {
+        sim_core::world_depth::WeatherKind::Sandstorm => {
+            day_cost *= 1.30;
+            weather_notes.push("Sandstorm slows travel (+30% ETA).");
+        }
+        sim_core::world_depth::WeatherKind::Blizzard => {
+            day_cost *= 1.30;
+            weather_notes.push("Blizzard slows travel (+30% ETA).");
+        }
+        _ => {}
+    }
+    let weather_note = weather_notes.join(" ");
     let road_summary = if steps == 0 {
         "Here".to_string()
     } else if road_steps * 2 >= steps {
@@ -136,6 +155,7 @@ fn compute_route_preview(
         "eta_days_str": format!("{day_cost:.1}d"),
         "road_summary": road_summary,
         "ambush_risk_pct": ambush_risk,
+        "weather_note": weather_note,
     })
 }
 
@@ -231,6 +251,7 @@ impl XianluSim {
         let has_mount = sim.player_has_mount();
         let is_immortal = sim.immortal_state().current_world != "mortal_jianghu";
         let spot_fac = spotlight_faction.to_string();
+        let sel_kind_str = sel_kind.to_string();
         let player_fac = sim
             .sect_politics()
             .enrolled_faction
@@ -247,12 +268,16 @@ impl XianluSim {
                 .and_then(|r| r.as_bytes().get(x as usize))
                 .is_some_and(|&b| b == b'1' || b == b'#')
         };
-        let quest_coords: BTreeSet<(i32, i32)> = sim
-            .quest_log()
-            .quests
-            .iter()
-            .filter_map(|q| q.target_coords)
-            .collect();
+        let mut quest_coords: BTreeSet<(i32, i32)> = BTreeSet::new();
+        let mut quest_counts: BTreeMap<(i32, i32), usize> = BTreeMap::new();
+        for q in &sim.quest_log().quests {
+            if let Some(xy) = q.target_coords {
+                quest_coords.insert(xy);
+                if q.status != sim_core::quests::QuestStatus::Claimed {
+                    *quest_counts.entry(xy).or_insert(0) += 1;
+                }
+            }
+        }
         let is_visible_site = |s: &OverworldSite| -> bool {
             if overlay_mode == 1 {
                 sim_core::atlas_intel::is_faction_site_known_on_atlas(
@@ -283,7 +308,7 @@ impl XianluSim {
             if !is_visible_site(s) {
                 continue;
             }
-            if sel_kind.to_string() == "site" && sel_id == s.id as i64 {
+            if sel_kind_str == "site" && sel_id == s.id as i64 {
                 selected_site = Some(s);
             }
             let fc = fac_color_rgb(&s.faction);
@@ -293,12 +318,7 @@ impl XianluSim {
                 .map_or_else(|| s.faction.replace('_', " "), |f| f.name.clone());
             let is_array = s.procedural_tag.as_deref() == Some("provincial_teleport_array");
             let siege_info = dip.active_siege.as_ref().filter(|sg| sg.site_id == s.id);
-            let qcnt = sim
-                .quest_log()
-                .quests
-                .iter()
-                .filter(|q| q.target_coords == Some((s.x, s.y)) && q.status != sim_core::quests::QuestStatus::Claimed)
-                .count();
+            let qcnt = quest_counts.get(&(s.x, s.y)).copied().unwrap_or(0);
             let districts: Vec<Value> = s
                 .footprint
                 .iter()
@@ -410,7 +430,7 @@ impl XianluSim {
                 "cargo": cargo,
                 "threat": threat,
             });
-            if sel_kind.to_string() == "party" && sel_id == p.id as i64 {
+            if sel_kind_str == "party" && sel_id == p.id as i64 {
                 sel_party = Some(pj.clone());
             }
             if ticker.len() < 5 {
@@ -455,7 +475,7 @@ impl XianluSim {
                 "cargo": format!("{} Spirit Stones · {}c", c.cargo_stones, c.cargo_copper),
                 "threat": format!("~{}d remaining", c.days_left),
             });
-            if sel_kind.to_string() == "party" && sel_id == pid {
+            if sel_kind_str == "party" && sel_id == pid {
                 sel_party = Some(pj.clone());
             }
             parties_json.push(pj);
@@ -469,7 +489,7 @@ impl XianluSim {
             if r.pinpointed || age > 14 {
                 continue;
             }
-            if sel_kind.to_string() == "rumor" && sel_id == r.id as i64 {
+            if sel_kind_str == "rumor" && sel_id == r.id as i64 {
                 sel_rumor = Some(r);
             }
             let col_hex = match r.kind.as_str() {
@@ -563,6 +583,8 @@ impl XianluSim {
         .collect();
 
         // Route preview to selected target
+        let cur_season = sim_core::world_depth::season_for_day(cur_day);
+        let cur_weather = sim_core::world_depth::active_weather_for_player(sim.world());
         let preview_route = if sel_x >= 0 && sel_y >= 0 && sel_x < w && sel_y < h {
             Some(compute_route_preview(
                 &ws.grid,
@@ -573,10 +595,96 @@ impl XianluSim {
                 has_mount,
                 has_skiff,
                 ws.sword_flight,
+                cur_season,
+                cur_weather,
             ))
         } else {
             None
         };
+
+        // Animated choreography arrays (trails, siege arcs, omen pins, monsoon wind lanes)
+        let caravan_trails: Vec<Value> = parties_json
+            .iter()
+            .filter_map(|pj| {
+                let fx = pj.get("x")?.as_i64()? as i32;
+                let fy = pj.get("y")?.as_i64()? as i32;
+                let tx = pj.get("goal_x")?.as_i64()? as i32;
+                let ty = pj.get("goal_y")?.as_i64()? as i32;
+                if fx == tx && fy == ty {
+                    return None;
+                }
+                let dist = ((tx - fx) * (tx - fx) + (ty - fy) * (ty - fy)) as f32;
+                let eta_days = (dist.sqrt() * 0.25).max(0.3);
+                Some(json!({
+                    "from_x": fx,
+                    "from_y": fy,
+                    "to_x": tx,
+                    "to_y": ty,
+                    "color_hex": pj.get("color_hex").and_then(|v| v.as_str()).unwrap_or("#5ee3a3"),
+                    "label": pj.get("name").and_then(|v| v.as_str()).unwrap_or("Party"),
+                    "eta_days": format!("{eta_days:.1}d"),
+                }))
+            })
+            .collect();
+
+        let siege_clashes: Vec<Value> = dip
+            .active_siege
+            .as_ref()
+            .and_then(|sg| {
+                let s = ws.sites.iter().find(|s| s.id == sg.site_id)?;
+                Some(vec![json!({
+                    "x": s.x,
+                    "y": s.y,
+                    "attacker_x": (s.x + 8).min(w - 2),
+                    "attacker_y": (s.y - 5).max(2),
+                    "wave": sg.wave,
+                    "color_hex": "#ff5b54",
+                })])
+            })
+            .unwrap_or_default();
+
+        let omen_pins: Vec<Value> = intel
+            .omen_pins
+            .iter()
+            .filter(|p| p.expires_day >= cur_day)
+            .map(|p| {
+                json!({
+                    "id": p.id,
+                    "kind": p.kind,
+                    "label": p.label,
+                    "x": p.x,
+                    "y": p.y,
+                    "days_left": p.expires_day.saturating_sub(cur_day),
+                })
+            })
+            .collect();
+
+        let (wind_dx, wind_dy): (f32, f32) = match cur_season {
+            sim_core::world_depth::Season::Summer => (-0.85, -0.50),
+            sim_core::world_depth::Season::Autumn => (-0.70, 0.55),
+            sim_core::world_depth::Season::Spring => (0.60, -0.35),
+            sim_core::world_depth::Season::Winter => (0.85, 0.45),
+        };
+        let wind_lanes: Vec<Value> = [
+            (0.50f32, 0.45f32),
+            (0.45, 0.14),
+            (0.30, 0.80),
+            (0.16, 0.48),
+            (0.72, 0.78),
+            (0.84, 0.34),
+        ]
+        .into_iter()
+        .map(|(nx, ny)| {
+            json!({
+                "x": (nx * w as f32) as i32,
+                "y": (ny * h as f32) as i32,
+                "wx": wind_dx,
+                "wy": wind_dy,
+                "note": cur_season.label(),
+                "mult": cur_season.sailing_delay_mult(),
+            })
+        })
+        .collect();
 
         // Build Right-Sidebar Intelligence Card JSON
         let inspector = if let Some(r) = sel_rumor {
@@ -618,12 +726,7 @@ impl XianluSim {
             if let Some(sg) = dip.active_siege.as_ref().filter(|sg| sg.site_id == s.id) {
                 lines.push(format!("⚔ Gate Siege: Wave {}/{} ({} Str)", sg.wave, sg.max_waves, sg.enemy_strength));
             }
-            let qcnt = sim
-                .quest_log()
-                .quests
-                .iter()
-                .filter(|q| q.target_coords == Some((s.x, s.y)) && q.status != sim_core::quests::QuestStatus::Claimed)
-                .count();
+            let qcnt = quest_counts.get(&(s.x, s.y)).copied().unwrap_or(0);
             if qcnt > 0 {
                 lines.push(format!("📜 {qcnt} Active / Posted Contract(s) here"));
             }
@@ -689,6 +792,11 @@ impl XianluSim {
                 .as_ref()
                 .and_then(|pr| pr["eta_days_str"].as_str())
                 .unwrap_or("?");
+            let prov_idx = sim_core::atlas_intel::ATLAS_PROVINCES
+                .iter()
+                .position(|p| *p == prov)
+                .unwrap_or(0);
+            let prov_charted = intel.charted_provinces.contains(prov.id());
             json!({
                 "kind": "tile",
                 "id": 0,
@@ -696,6 +804,8 @@ impl XianluSim {
                 "subtitle": format!("{} · {}", prov.name(), ter.label()),
                 "meta": if is_explored(tx, ty) { "Explored Terrain" } else { "Unexplored Frontier" },
                 "can_establish_outpost": can_outpost,
+                "province_idx": prov_idx,
+                "province_charted": prov_charted,
                 "lines": [
                     format!("Your Divine Sense: {sense_label}"),
                     "Distant caravans, Nemeses & steles remain hidden until rumored or sensed.".to_string(),
@@ -731,6 +841,10 @@ impl XianluSim {
             "quest_pins": quest_pins,
             "corpse_pins": corpse_pins,
             "retired_pins": retired_pins,
+            "caravan_trails": caravan_trails,
+            "siege_clashes": siege_clashes,
+            "omen_pins": omen_pins,
+            "wind_lanes": wind_lanes,
             "ticker": ticker,
             "preview_route": preview_route,
             "inspector": inspector,

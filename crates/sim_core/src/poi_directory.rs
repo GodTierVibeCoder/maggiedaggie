@@ -24,6 +24,7 @@ pub enum ArrivalUiTrigger {
     OpenPoiFinder,
     OpenBulletinBoard(String),
     OpenVanityMirror,
+    OpenAuction(u64),
 }
 
 /// Persistent per-floor discovery state for the Fog-Gated POI Directory & Atlas route pin.
@@ -52,6 +53,7 @@ pub enum PursuitArrivalAction {
     Trade,
     ReadSignpost,
     OpenBoard,
+    OpenAuction,
 }
 
 /// Dynamic pursuit target supporting moving NPCs or static tiles/props.
@@ -305,7 +307,7 @@ fn finish_pursuit_arrival(world: &mut World, actor: Entity, target: &TravelTarge
                     push_log(world, format!("You approach {name}'s counter."));
                     world.resource_mut::<PoiDirectoryState>().pending_arrival_ui = Some(ArrivalUiTrigger::OpenTrade(*sid));
                 }
-                PursuitArrivalAction::ReadSignpost | PursuitArrivalAction::OpenBoard | PursuitArrivalAction::None => {
+                PursuitArrivalAction::ReadSignpost | PursuitArrivalAction::OpenBoard | PursuitArrivalAction::OpenAuction | PursuitArrivalAction::None => {
                     push_log(world, format!("Reached {name}."));
                 }
             }
@@ -342,6 +344,29 @@ fn finish_pursuit_arrival(world: &mut World, actor: Entity, target: &TravelTarge
                     world.resource_mut::<PoiDirectoryState>().pending_arrival_ui = Some(ArrivalUiTrigger::OpenTrade(vsid));
                 } else {
                     push_log(world, format!("Reached [{},{}].", pos.x, pos.y));
+                }
+            }
+            PursuitArrivalAction::OpenAuction => {
+                let prop_def = interact_prop_sid.and_then(|psid| {
+                    world.iter_entities().find_map(|er| {
+                        if er.get::<StableId>().is_some_and(|s| s.0 == psid) {
+                            er.get::<PlacedFurniture>().map(|pf| pf.def_id.clone())
+                        } else {
+                            None
+                        }
+                    })
+                });
+                if prop_def.as_deref() == Some("auction_velvet_curtain") {
+                    let msg = "You stand before the Velvet Auction Hall Curtain. Interact to step inside the Grand Velvet Auction Hall.";
+                    if let Some(mut popups) = world.get_resource_mut::<ScenePopupQueue>() {
+                        popups.push_toast(msg.to_string(), "gold");
+                    }
+                    push_log(world, msg);
+                } else {
+                    let broker_sid = find_adjacent_vendor_sid(world, *pos).unwrap_or(0);
+                    world.resource_mut::<PoiDirectoryState>().pending_arrival_ui =
+                        Some(ArrivalUiTrigger::OpenAuction(broker_sid));
+                    push_log(world, format!("You step up to the auction podium [{},{}].", pos.x, pos.y));
                 }
             }
             PursuitArrivalAction::Talk | PursuitArrivalAction::None => {
@@ -620,12 +645,16 @@ impl Simulation {
                 "jasper_heart_mirror" | "elemental_spirit_pillar" | "lotus_ablution_basin" | "ordination_incense_brazier" | "courtyard_step_debris"
             );
             let is_stall_or_sign = matches!(pf.def_id.as_str(), "market_stall_counter" | "shop_signboard");
+            let is_auction_prop = matches!(
+                pf.def_id.as_str(),
+                "auction_velvet_curtain" | "auction_gavel_podium" | "auction_lot_pedestal" | "auction_exit_curtain"
+            );
             let is_station_or_shrine = matches!(fdef.category, FurnitureCategory::Workstation | FurnitureCategory::Bed | FurnitureCategory::Bath)
                 || matches!(pf.def_id.as_str(), "ancestral_altar" | "stone_training_lock" | "dao_bookshelf" | "town_alarm_gong" | "sect_bell_tower" | "bronze_vanity_mirror");
             let is_chest = fdef.category == FurnitureCategory::Storage;
 
-            let is_dir = dir.current_floor_revealed && (is_signpost || is_board || is_trial_prop || is_stall_or_sign || is_station_or_shrine);
-            let is_ds = ds_radius.is_some_and(|r| dist <= r) && (is_chest || is_station_or_shrine || is_trial_prop);
+            let is_dir = dir.current_floor_revealed && (is_signpost || is_board || is_trial_prop || is_stall_or_sign || is_auction_prop || is_station_or_shrine);
+            let is_ds = ds_radius.is_some_and(|r| dist <= r) && (is_chest || is_station_or_shrine || is_trial_prop || is_auction_prop);
             if !(is_exp || is_dir || is_ds) {
                 continue;
             }
@@ -639,6 +668,12 @@ impl Simulation {
             let name = er.get::<DisplayName>().map_or_else(|| fdef.name.clone(), |d| d.0.clone());
             let (category, sublabel, role_tag, can_trade) = if is_signpost {
                 ("quests", "Reveals all town shops, people & stations", "signpost", false)
+            } else if pf.def_id == "auction_velvet_curtain" {
+                ("quests", "Step inside the Grand Velvet Auction Hall", "auction", false)
+            } else if matches!(pf.def_id.as_str(), "auction_gavel_podium" | "auction_lot_pedestal") {
+                ("quests", "Open live 3-round auction bidding", "auction", false)
+            } else if pf.def_id == "auction_exit_curtain" {
+                ("stairs", "Return outside to the settlement street", "stairs", false)
             } else if is_board {
                 ("quests", "Posted contracts & Biaoju commissions", "board", false)
             } else if is_trial_prop {
@@ -738,7 +773,7 @@ impl Simulation {
         let priority = |e: &PoiEntry| -> u8 {
             if e.is_signpost && !dir.current_floor_revealed {
                 0
-            } else if e.role_tag == "examiner" || e.role_tag == "recruiter" || e.role_tag == "trial" {
+            } else if e.role_tag == "examiner" || e.role_tag == "recruiter" || e.role_tag == "trial" || e.role_tag == "auction" {
                 1
             } else if e.can_trade {
                 2

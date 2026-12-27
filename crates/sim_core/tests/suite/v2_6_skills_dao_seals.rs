@@ -145,13 +145,18 @@ fn custom_dao_arts_flaws_revision_jade_slip_and_save_replay() {
     let player = sim.spawn_creature("wanderer", GridPos::new(4, 3), true).unwrap();
     sim.advance_until_input();
 
-    // Advance to Foundation Establishment with low Dao comprehension -> flawed custom Martial Art draft.
+    // Advance to Foundation Establishment with modest Sword Dao mastery -> flawed custom Martial Art draft.
     {
         let w = sim.world_mut();
         w.get_mut::<Cultivation>(player).unwrap().realm = "foundation_establishment".into();
         w.get_mut::<Cultivation>(player).unwrap().karma = 0;
+        w.get_mut::<sim_core::components::DaoMastery>(player)
+            .unwrap()
+            .daos
+            .insert("sword".into(), 60);
     }
     sim_core::cultivation::recompute_stats(sim.world_mut(), player);
+    sim.world_mut().get_mut::<sim_core::components::Qi>(player).unwrap().current = 60;
 
     let msg = sim
         .create_custom_art(CustomArtSpec {
@@ -159,6 +164,7 @@ fn custom_dao_arts_flaws_revision_jade_slip_and_save_replay() {
             kind: CustomArtKind::MartialStrike,
             dao: "sword".into(),
             element: None,
+            ..Default::default()
         })
         .unwrap();
     assert!(msg.contains("Cracked Cloud Slash"));
@@ -168,14 +174,28 @@ fn custom_dao_arts_flaws_revision_jade_slip_and_save_replay() {
     let initial_flaws = arts[0].flaws.len();
     assert!(initial_flaws >= 1, "low comprehension draft should include at least one flaw");
 
-    // Revising in seclusion / focus strips flaws one at a time and raises perfection.
+    // Field-test art (or train Dao comprehension) and revise: strips flaws one at a time.
+    sim.world_mut()
+        .resource_mut::<CustomArtsRegistry>()
+        .techniques
+        .get_mut(&art_id)
+        .unwrap()
+        .practice_uses = 3;
+    sim.world_mut().get_mut::<sim_core::components::Qi>(player).unwrap().current = 60;
     let rev_msg = sim.revise_custom_art(&art_id).unwrap();
     assert!(rev_msg.contains("purging") || rev_msg.contains("temper"));
     assert_eq!(sim.custom_arts_view()[0].flaws.len(), initial_flaws - 1);
 
     // Core Formation+ allows founding a full original Cultivation Method and transcribing onto a Jade Slip.
     sim.world_mut().get_mut::<Cultivation>(player).unwrap().realm = "core_formation".into();
+    sim.world_mut()
+        .get_mut::<sim_core::components::DaoMastery>(player)
+        .unwrap()
+        .daos
+        .insert("sword".into(), 230);
     sim_core::cultivation::recompute_stats(sim.world_mut(), player);
+    sim.world_mut().get_mut::<sim_core::components::Qi>(player).unwrap().current = 80;
+    sim.world_mut().resource_mut::<CustomArtsRegistry>().next_forge_day = 0;
     sim.world_mut().resource_mut::<CustomArtsRegistry>().techniques.get_mut(&art_id).unwrap().flaws.clear();
 
     let meth_msg = sim
@@ -184,6 +204,7 @@ fn custom_dao_arts_flaws_revision_jade_slip_and_save_replay() {
             kind: CustomArtKind::CultivationMethod,
             dao: "sword".into(),
             element: None,
+            ..Default::default()
         })
         .unwrap();
     assert!(meth_msg.contains("Azure Sword Sutra"));
@@ -494,4 +515,245 @@ fn npc_skills_scale_across_all_realms_and_promotions() {
     let saved = SaveGame::from_json(&sim.save().to_json()).unwrap();
     let mut loaded = Simulation::load(content(), &saved).unwrap();
     assert_eq!(loaded.state_hash(), h);
+}
+
+#[test]
+fn arrays_overhaul_illusion_veil_custom_scriptures_resonances_and_array_eyes() {
+    use sim_core::crafts::{
+        FormationAction, GrandResonance, deploy_formation, detect_grand_resonances,
+        formation_bonuses_at, formation_flag_item_for, tick_crafts,
+    };
+    use sim_core::components::DisplayName;
+    use sim_core::dao_creation::{CustomArtKind, CustomArtSpec};
+    use sim_core::scene_popups::{ScenePopupQueue, VfxEvent};
+
+    let mut sim = Simulation::with_map(content(), 2690, "market_town", room()).unwrap();
+    let player = sim.spawn_creature("wanderer", GridPos::new(7, 3), true).unwrap();
+    let ppos = sim.player_pos().unwrap();
+
+    // 1. IllusionVeil deploys with >= 12 charges and works AWAY from any Spirit Vein!
+    deploy_formation(sim.world_mut(), player, "hermit_illusion_veil").expect("deploy illusion veil");
+    let veil_e = sim
+        .world_mut()
+        .query::<(sim_core::Entity, &PlacedFormation)>()
+        .iter(sim.world())
+        .find(|(_, pf)| pf.def_id == "hermit_illusion_veil")
+        .unwrap()
+        .0;
+    assert!(sim.world().get::<PlacedFormation>(veil_e).unwrap().charges >= 12);
+    assert!(sim_core::dongfu::has_active_illusion_veil(sim.world()), "IllusionVeil must work off Spirit Vein");
+
+    // 2. Heaven-Locking Prison resonance links SealingArray + IllusionVeil.
+    deploy_formation(sim.world_mut(), player, "nine_chain_suppression_seal").expect("deploy 9-chain");
+    let seal_e = sim
+        .world_mut()
+        .query::<(sim_core::Entity, &PlacedFormation)>()
+        .iter(sim.world())
+        .find(|(_, pf)| pf.def_id == "nine_chain_suppression_seal")
+        .unwrap()
+        .0;
+    assert!(
+        detect_grand_resonances(sim.world()).iter().any(|(r, _)| *r == GrandResonance::HeavenLockingPrison),
+        "SealingArray + IllusionVeil within 4 tiles must activate HeavenLockingPrison"
+    );
+
+    // 3. Dismantling nine_chain_suppression_seal returns exact item nine_chain_seal_banner (no downgrade!).
+    assert_eq!(formation_flag_item_for(sim.world(), "nine_chain_suppression_seal"), "nine_chain_seal_banner");
+    sim.sealing_array_action(seal_e, SealingArrayAction::Dismantle).expect("dismantle 9-chain");
+    let got_9chain = sim.world().get::<sim_core::components::Inventory>(player).unwrap().items.iter().any(|&it| {
+        sim.world().get::<sim_core::components::ItemKind>(it).is_some_and(|k| k.0 == "nine_chain_seal_banner")
+    });
+    assert!(got_9chain, "dismantle must return exact nine_chain_seal_banner item");
+
+    // 4. Custom Cultivation Scripture benefits from Five-Element gathering arrays + FiveElementCycle + ArrayComprehension scaling.
+    sim.world_mut().get_mut::<Cultivation>(player).unwrap().realm = "core_formation".into();
+    sim.world_mut().get_mut::<sim_core::components::DaoMastery>(player).unwrap().daos.insert("sword".into(), 260);
+    sim.world_mut().get_mut::<sim_core::components::Qi>(player).unwrap().max = 120;
+    sim.world_mut().get_mut::<sim_core::components::Qi>(player).unwrap().current = 120;
+    sim.create_custom_art(CustomArtSpec {
+        name: "Blazing Sword Canon".into(),
+        kind: CustomArtKind::CultivationMethod,
+        dao: "sword".into(),
+        element: Some(sim_core::content::Element::Fire),
+        ..Default::default()
+    }).expect("forge fire scripture");
+    {
+        let mut sk = sim.world_mut().get_mut::<sim_core::skills::LearnedSkills>(player).unwrap();
+        sk.core.entry(SkillId::ArrayComprehension).or_default().level = 10;
+    }
+    deploy_formation(sim.world_mut(), player, "fire_gathering_array").expect("deploy fire");
+    let (fire_med_pct, _) = formation_bonuses_at(sim.world(), player);
+    assert!(fire_med_pct >= 85, "fire custom scripture + Lv10 array skill expected >=85%, got {fire_med_pct}");
+
+    deploy_formation(sim.world_mut(), player, "water_gathering_array").expect("deploy water");
+    deploy_formation(sim.world_mut(), player, "wood_gathering_array").expect("deploy wood");
+    assert!(
+        detect_grand_resonances(sim.world()).iter().any(|(r, _)| *r == GrandResonance::FiveElementCycle),
+        "Fire+Water+Wood gathering flags must trigger FiveElementCycle"
+    );
+    let (cycle_med_pct, _) = formation_bonuses_at(sim.world(), player);
+    assert!(cycle_med_pct >= fire_med_pct + 60, "FiveElementCycle must grant +60% cultivation speed");
+
+    // 5. Iron-Thunder Bastion + Nine-Palace God-Slaying Array hits multiple foes, emits VFX, and persists for 3 surges!
+    deploy_formation(sim.world_mut(), player, "defensive_ward_array").expect("deploy ward");
+    deploy_formation(sim.world_mut(), player, "nine_palace_god_slaying_array").expect("deploy god-slaying");
+    assert!(
+        detect_grand_resonances(sim.world()).iter().any(|(r, _)| *r == GrandResonance::IronThunderBastion),
+        "Ward + God-Slaying must trigger IronThunderBastion"
+    );
+    let god_e = sim
+        .world_mut()
+        .query::<(sim_core::Entity, &PlacedFormation)>()
+        .iter(sim.world())
+        .find(|(_, pf)| pf.def_id == "nine_palace_god_slaying_array")
+        .unwrap()
+        .0;
+    assert_eq!(sim.world().get::<PlacedFormation>(god_e).unwrap().charges, 3, "God-Slaying must start with 3 surges");
+    let f1 = sim.spawn_creature("jackal_bandit", GridPos::new(ppos.x + 1, ppos.y), false).unwrap();
+    let f2 = sim.spawn_creature("jackal_bandit", GridPos::new(ppos.x - 1, ppos.y), false).unwrap();
+    sim.world_mut().get_mut::<Health>(f1).unwrap().max = 500;
+    sim.world_mut().get_mut::<Health>(f1).unwrap().current = 500;
+    sim.world_mut().get_mut::<Health>(f2).unwrap().max = 500;
+    sim.world_mut().get_mut::<Health>(f2).unwrap().current = 500;
+    sim.world_mut().resource_mut::<ScenePopupQueue>().drain_vfx();
+    tick_crafts(sim.world_mut());
+    sim_core::systems::process_events(sim.world_mut());
+    assert!(sim.world().get::<Health>(f1).unwrap().current < 500, "God-Slaying must strike foe 1");
+    assert!(sim.world().get::<Health>(f2).unwrap().current < 500, "God-Slaying must strike foe 2 (AoE)");
+    assert_eq!(sim.world().get::<PlacedFormation>(god_e).unwrap().charges, 2, "God-Slaying must retain 2 surges after first volley");
+    let vfx = sim.world_mut().resource_mut::<ScenePopupQueue>().drain_vfx();
+    assert!(vfx.iter().any(|e| matches!(e, VfxEvent::Beam { .. })), "God-Slaying must emit Beam VFX");
+    assert!(vfx.iter().any(|e| matches!(e, VfxEvent::CameraPulse { .. })), "God-Slaying must emit CameraPulse");
+
+    // 6. formation_zone_views() exposes ley-line links & resonance badges.
+    sim.refresh_vision();
+    let zones = sim.formation_zone_views();
+    assert!(zones.iter().any(|z| z.badge == "5-Elem" && !z.links.is_empty()), "expected 5-Elem zone with links");
+    assert!(zones.iter().any(|z| z.badge == "Bastion"), "expected Bastion zone badge");
+
+    // 7. Hostile Array Eye can be cracked with ArrayComprehension for Spirit Stones + Seal Dao insight.
+    let eye_e = sim
+        .world_mut()
+        .spawn((
+            StableId(99_999),
+            ppos,
+            DisplayName("Hostile Thunder Array Eye".into()),
+            PlacedFormation {
+                def_id: "lightning_trap_array".into(),
+                owner_id: 0,
+                charges: 2,
+                spirit_stones: 0,
+                siphon_qi: false,
+                ancient_seal: false,
+                array_skill: 5,
+                hostile_array: true,
+            },
+        ))
+        .id();
+    // Lv 14 guarantees 100% crack chance ((45 + 14*4) >= 100).
+    sim.world_mut().get_mut::<sim_core::skills::LearnedSkills>(player).unwrap().core.entry(SkillId::ArrayComprehension).or_default().level = 14;
+    let crack_msg = sim.formation_action(eye_e, FormationAction::CrackArrayEye).expect("crack array eye");
+    assert!(crack_msg.contains("Cracked the Array Eye"), "{crack_msg}");
+    assert!(sim.world().get_entity(eye_e).is_err(), "cracked array eye must be despawned");
+
+    // 8. Unified formation_action Dismantle returns exact spirit_array_flag / wood_array_flag.
+    let wood_e = sim
+        .world_mut()
+        .query::<(sim_core::Entity, &PlacedFormation)>()
+        .iter(sim.world())
+        .find(|(_, pf)| pf.def_id == "wood_gathering_array")
+        .unwrap()
+        .0;
+    sim.formation_action(wood_e, FormationAction::Dismantle).expect("dismantle wood");
+    let got_wood = sim.world().get::<sim_core::components::Inventory>(player).unwrap().items.iter().any(|&it| {
+        sim.world().get::<sim_core::components::ItemKind>(it).is_some_and(|k| k.0 == "wood_array_flag")
+    });
+    assert!(got_wood, "dismantle must return exact wood_array_flag item");
+}
+
+#[test]
+fn grandpa_ring_equipped_bailout_trust_calm_nourish_aid_and_save_roundtrip() {
+    use sim_core::components::{Body, CurrencyKind, Inventory, Qi, Wallet};
+    use sim_core::save::SaveGame;
+    let mut sim = Simulation::with_map(content(), 55, "weeping_jade_caverns", room()).unwrap();
+    let player = sim.spawn_creature("wanderer", GridPos::new(4, 3), true).unwrap();
+    sim.advance_until_input();
+    let ppos = sim.player_pos().unwrap();
+
+    // Give spirit stones and incense, spawn ring and equip onto ring slot.
+    sim.world_mut().get_mut::<Wallet>(player).unwrap().add(CurrencyKind::SpiritStone, 8);
+    let ring = sim.spawn_item("ancient_soul_ring", ppos).unwrap();
+    sim.world_mut().entity_mut(ring).remove::<GridPos>();
+    if let Some(mut inst) = sim.world_mut().get_mut::<ItemInstance>(ring)
+        && let Some(ref mut rs) = inst.ring_soul
+    {
+        rs.malicious = false;
+        rs.erosion = 20;
+        rs.trust = 20;
+        rs.revealed_nature = false;
+    }
+    let mut equipped_ok = false;
+    if let Some(mut body) = sim.world_mut().get_mut::<Body>(player)
+        && let Some(slot) = body.parts.iter_mut().find(|p| p.kind == "ring" && p.equipped.is_none())
+    {
+        slot.equipped = Some(ring);
+        equipped_ok = true;
+    }
+    assert!(equipped_ok, "ancient_soul_ring must equip onto a ring finger slot");
+    assert!(
+        sim_core::possession::find_all_ring_souls(sim.world(), player)
+            .iter()
+            .any(|(e, eq, _)| *e == ring && *eq),
+        "equipped ring must be found"
+    );
+
+    // Bailout works while WORN (no longer requires loose pack!).
+    sim.world_mut().get_mut::<Health>(player).unwrap().current = 1;
+    assert!(sim_core::possession::try_ring_bailout(sim.world_mut(), player));
+    assert!(sim.world().get::<Health>(player).unwrap().current >= 1);
+    let ero_after_bail = sim.world().get::<ItemInstance>(ring).unwrap().ring_soul.as_ref().unwrap().erosion;
+    assert_eq!(ero_after_bail, 50);
+
+    // CalmErosion lowers erosion & reveals nature.
+    sim.world_mut().get_mut::<Cultivation>(player).unwrap().heart_demon = 12;
+    sim.ring_soul_action(ring, RingSoulAction::CalmErosion).unwrap();
+    {
+        let rs = sim.world().get::<ItemInstance>(ring).unwrap().ring_soul.as_ref().unwrap();
+        assert_eq!(rs.erosion, 20);
+        assert!(rs.revealed_nature);
+    }
+
+    // NourishMentor x2 raises trust from 20 -> 70 (>= 60 unlocks breakthrough aid).
+    sim.ring_soul_action(ring, RingSoulAction::NourishMentor).unwrap();
+    sim.ring_soul_action(ring, RingSoulAction::NourishMentor).unwrap();
+    assert!(sim.world().get::<ItemInstance>(ring).unwrap().ring_soul.as_ref().unwrap().trust >= 60);
+
+    // BorrowPower scales with high max_hp / max_qi.
+    sim.world_mut().get_mut::<Health>(player).unwrap().max = 90;
+    sim.world_mut().get_mut::<Health>(player).unwrap().current = 10;
+    sim.world_mut().get_mut::<Qi>(player).unwrap().max = 90;
+    sim.world_mut().get_mut::<Qi>(player).unwrap().current = 10;
+    sim.ring_soul_action(ring, RingSoulAction::BorrowPower).unwrap();
+    assert!(sim.world().get::<Health>(player).unwrap().current >= 40, "scaled BorrowPower HP");
+    assert!(sim.world().get::<Qi>(player).unwrap().current >= 40, "scaled BorrowPower Qi");
+
+    // MentorBreakthroughAid grants +12 breakthrough_aid once.
+    sim.ring_soul_action(ring, RingSoulAction::MentorBreakthroughAid).unwrap();
+    assert_eq!(sim.world().get::<Cultivation>(player).unwrap().breakthrough_aid, 12);
+    assert!(sim.world().get::<ItemInstance>(ring).unwrap().ring_soul.as_ref().unwrap().breakthrough_aid_used);
+    assert!(sim.ring_soul_action(ring, RingSoulAction::MentorBreakthroughAid).is_err());
+
+    // Save/load roundtrip preserves trust, revealed_nature, breakthrough_aid_used, erosion.
+    let rs_before = sim.world().get::<ItemInstance>(ring).unwrap().ring_soul.clone().unwrap();
+    let json = sim.save().to_json();
+    let mut loaded = Simulation::load(content(), &SaveGame::from_json(&json).unwrap()).unwrap();
+    let lp = loaded.player().unwrap();
+    let lrings = sim_core::possession::find_all_ring_souls(loaded.world(), lp);
+    assert_eq!(lrings.len(), 1);
+    assert!(lrings[0].1, "ring remains equipped after load");
+    assert_eq!(lrings[0].2.trust, rs_before.trust);
+    assert_eq!(lrings[0].2.erosion, rs_before.erosion);
+    assert_eq!(lrings[0].2.revealed_nature, rs_before.revealed_nature);
+    assert_eq!(lrings[0].2.breakthrough_aid_used, rs_before.breakthrough_aid_used);
+    let _ = loaded.world().get::<Inventory>(lp);
 }

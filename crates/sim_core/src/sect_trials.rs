@@ -1134,6 +1134,24 @@ pub fn handle_trial_furniture(
             if def_id != "jasper_heart_mirror" {
                 return Err("That is not a Jasper Heart-Mirror Stele.".to_string());
             }
+            let cur_day = sim.world().resource::<GameTime>().day() as u32;
+            let no_shadow = sim
+                .world()
+                .get_resource::<crate::ecology_phenomena::EcologyPhenomenaState>()
+                .is_some_and(|e| e.shadow_mortgaged_until_day >= cur_day && e.shadow_mortgaged_until_day > 0);
+            if no_shadow {
+                let skey = crate::crime_justice::current_settlement_key(sim.world());
+                sim.world_mut()
+                    .resource_mut::<crate::crime_justice::CrimeJusticeState>()
+                    .ledgers
+                    .entry(skey)
+                    .or_default()
+                    .unmasked_heat_copper += 20;
+                return Ok(
+                    "HORROR! The Jasper Heart-Mirror reveals NO SHADOW behind you! Orthodox proctors scream 'GHOST!' (+20 heat)"
+                        .to_string(),
+                );
+            }
             let Some(t) = sim.world().resource::<SectPoliticsState>().active_trial.clone() else {
                 return Err("Speak with the Gate Proctor first to begin the Orthodox 3-Gate Trial.".to_string());
             };

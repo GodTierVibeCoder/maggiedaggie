@@ -63,6 +63,9 @@ pub struct ItemInstance {
     /// Awakened Artifact Spirit [`StableId`] in `SocialGraph`.
     #[serde(default)]
     pub spirit_id: Option<u64>,
+    /// Last `GameTime.ticks` when `commune_spirit` granted Soul EXP / bond progress.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_spirit_commune_tick: Option<u64>,
     /// Harvested organ / root / core / nascent soul provenance when this item is a biological specimen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub organ: Option<OrganSpecimen>,
@@ -102,6 +105,15 @@ pub struct ItemInstance {
     /// Cracked by a failed high-tier quench: halves stats until repaired with ore at a forge.
     #[serde(default)]
     pub cracked: bool,
+    /// Cooked by a jealous Heavenly Flame: grants +35 Qi and belches nether-fire!
+    #[serde(default)]
+    pub nether_glazed: bool,
+    /// Mirage-bound loot that dissolves into desert sand at sunrise on the given day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirage_expires_day: Option<u32>,
+    /// Batch F: Procedural relic/curio power + drawback (`#[serde(default)]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curio: Option<crate::proc_systems::ProceduralCurio>,
 }
 
 pub const HARVEST_ROOT: u8 = 1 << 0;
@@ -143,6 +155,25 @@ impl OrganKind {
             Self::BloodlineEssence => "bloodline_essence",
             Self::GoldenCore => "harvested_golden_core",
             Self::NascentSoul => "captive_nascent_soul",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::SpiritRoot => "spirit_root",
+            Self::BloodlineEssence => "bloodline_essence",
+            Self::GoldenCore => "golden_core",
+            Self::NascentSoul => "nascent_soul",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "spirit_root" | "spirit root" => Some(Self::SpiritRoot),
+            "bloodline_essence" | "bloodline essence" => Some(Self::BloodlineEssence),
+            "golden_core" | "golden core" => Some(Self::GoldenCore),
+            "nascent_soul" | "nascent soul" => Some(Self::NascentSoul),
+            _ => None,
         }
     }
 }
@@ -392,6 +423,118 @@ pub struct CombatStatus {
     pub rooted_turns: u8,
 }
 
+/// 1-turn windup/intent telegraph icon shown over enemies so combat reads like a puzzle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnemyIntentKind {
+    Rush,
+    Aim,
+    Heal,
+    Brace,
+    Array,
+    Alarm,
+    Flee,
+}
+
+impl EnemyIntentKind {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Rush => "rush",
+            Self::Aim => "aim",
+            Self::Heal => "heal",
+            Self::Brace => "brace",
+            Self::Array => "array",
+            Self::Alarm => "alarm",
+            Self::Flee => "flee",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Rush => "Bull-Rush (1t)",
+            Self::Aim => "Aimed Qi Bolt (1t)",
+            Self::Heal => "Healing Elixir (1t)",
+            Self::Brace => "Iron Brace",
+            Self::Array => "Array Cast",
+            Self::Alarm => "Sounding Alarm",
+            Self::Flee => "Retreating",
+        }
+    }
+}
+
+/// Procedural combat quirk assigned to named dungeon elites and floor guardians.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EliteQuirk {
+    LightningRetaliating,
+    MirrorSplitting,
+    QiDrainingAura,
+    FireImmune,
+}
+
+impl EliteQuirk {
+    pub const ALL: [Self; 4] = [
+        Self::LightningRetaliating,
+        Self::MirrorSplitting,
+        Self::QiDrainingAura,
+        Self::FireImmune,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::LightningRetaliating => "Lightning-Retaliating",
+            Self::MirrorSplitting => "Mirror-Splitting",
+            Self::QiDrainingAura => "Qi-Draining Aura",
+            Self::FireImmune => "Fire-Immune",
+        }
+    }
+
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Self::LightningRetaliating => "Thunder-Counter",
+            Self::MirrorSplitting => "Mirror-Split",
+            Self::QiDrainingAura => "Qi-Drain",
+            Self::FireImmune => "Fire-Immune",
+        }
+    }
+
+    pub fn title_prefix(self) -> &'static str {
+        match self {
+            Self::LightningRetaliating => "Thunder-Warded",
+            Self::MirrorSplitting => "Mirror-Veiled",
+            Self::QiDrainingAura => "Qi-Devouring",
+            Self::FireImmune => "Blaze-Born",
+        }
+    }
+}
+
+/// Per-entity tactical AI state (windup intents, brace stance, elite quirks, loot flight).
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TacticalState {
+    #[serde(default)]
+    pub intent: Option<EnemyIntentKind>,
+    #[serde(default)]
+    pub intent_dir: Option<Direction>,
+    #[serde(default)]
+    pub intent_target: Option<GridPos>,
+    #[serde(default)]
+    pub braced_turns: u8,
+    #[serde(default)]
+    pub cooldown: u8,
+    #[serde(default)]
+    pub quirk: Option<EliteQuirk>,
+    #[serde(default)]
+    pub quirk_triggered: bool,
+    #[serde(default)]
+    pub begged_mercy: bool,
+    #[serde(default)]
+    pub stealth_ready: bool,
+    #[serde(default)]
+    pub carrying_loot: bool,
+    #[serde(default)]
+    pub boss_phase2: bool,
+}
+
 /// Marks a member of a competing rival sect expedition inside a Secret Realm floor.
 #[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RivalExpeditionMember {
@@ -443,6 +586,7 @@ pub enum CaptiveAction {
     Ransom,
     Interrogate,
     Indoctrinate,
+    ReleaseMercy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -669,7 +813,7 @@ pub struct Qi {
 }
 
 /// Where a creature stands on the cultivation ladder.
-#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cultivation {
     /// Current realm id.
     pub realm: String,
@@ -740,6 +884,10 @@ pub struct PlacedFormation {
     pub siphon_qi: bool,
     #[serde(default)]
     pub ancient_seal: bool,
+    #[serde(default)]
+    pub array_skill: u8,
+    #[serde(default)]
+    pub hostile_array: bool,
 }
 
 /// Ancient cultivator trapped inside a ruin Sealing Array (`ancient_seal = true`).
@@ -901,6 +1049,8 @@ pub struct LandTaxCollector {
     pub amount_copper: u64,
     #[serde(default)]
     pub paid: bool,
+    #[serde(default)]
+    pub escalation_stage: u8,
 }
 
 /// Active opponent in a legal 1v1 Sect Gate Honor Challenge or Tournament bout.
@@ -939,6 +1089,12 @@ pub struct SpiritTablet {
 pub struct SpiritCrop {
     pub herb_id: String,
     pub growth: u8,
+    #[serde(default)]
+    pub watered: bool,
+    #[serde(default)]
+    pub spirit_infused: bool,
+    #[serde(default)]
+    pub mutated: bool,
 }
 
 /// Known techniques; `Action::UseTechnique(slot, ..)` indexes this list.
@@ -1268,6 +1424,10 @@ pub struct Companion {
     pub leader: u64,
 }
 
+/// Marker separating daily-coin hired *Biaoju* mercenaries from sworn companions.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MercenaryTag;
+
 /// Submerged swimming breath tracker (`CanalWater` / `SwiftRiver`).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SwimState {
@@ -1349,6 +1509,37 @@ pub struct HarvestableNode {
     pub material: String,
     pub yield_item: String,
     pub remaining: u8,
+    #[serde(default)]
+    pub max_remaining: u8,
+    #[serde(default)]
+    pub regrow_at_tick: u64,
+}
+
+/// Ambient wilderness/canal/cavern wildlife steering state.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WildlifeAi {
+    pub kind: String,
+    #[serde(default)]
+    pub skittish: bool,
+    #[serde(default)]
+    pub fleeing_turns: u8,
+    #[serde(default)]
+    pub home_pos: Option<GridPos>,
+    #[serde(default)]
+    pub graze_cooldown: u8,
+}
+
+/// A secluded Nascent Soul grandmaster disguised as a humble townsfolk sweeper or beggar.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DisguisedOldMonster {
+    #[serde(default)]
+    pub unveiled: bool,
+    #[serde(default)]
+    pub hostile: bool,
+    #[serde(default)]
+    pub realm_tier: u8,
+    #[serde(default)]
+    pub reward_given: bool,
 }
 
 /// Chronic room-aura accumulation from lingering or secluding inside auspicious or baleful rooms.
@@ -1446,6 +1637,71 @@ impl MultiTileFootprint {
             for dx in 0..w {
                 f(GridPos::new(anchor.x + dx, anchor.y + dy));
             }
+        }
+    }
+}
+
+/// Marker linking a physical seated NPC inside the Grand Velvet Auction Hall
+/// to their live `AuctionBidder` record in `CommerceState.auction`.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuctionGuest {
+    pub bidder_id: crate::commerce::BidderId,
+    #[serde(default)]
+    pub drinks_plied: u8,
+}
+
+/// Marker identifying one of the 4 handcrafted Signature Companions.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignatureCompanionMark(pub crate::main_saga::SignatureCompanionId);
+
+/// Marker placed on a cultivator's dormant original body during voluntary Duoshe possession.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OriginalVessel {
+    pub soul_owner_sid: u64,
+}
+
+/// Persistent construct tier, core charge, and overclock state for Mohist combat puppets.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConstructPuppet {
+    pub base_tier: u8,
+    pub tier: u8,
+    pub core_charge: u8,
+    pub overclock_turns: u8,
+    pub craft_bonus: u8,
+    pub item_id: String,
+}
+
+impl Default for ConstructPuppet {
+    fn default() -> Self {
+        Self {
+            base_tier: 1,
+            tier: 1,
+            core_charge: 100,
+            overclock_turns: 0,
+            craft_bonus: 0,
+            item_id: "bronze_puppet_core".to_string(),
+        }
+    }
+}
+
+/// Persistent bloodline awakening stage, XP, and bond bonuses for tamed Spirit Beasts & Wildlife.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TamedBeast {
+    pub bloodline_stage: u8,
+    pub bloodline_xp: u32,
+    pub bond_bonus: u8,
+    pub affinity: String,
+}
+
+impl Default for TamedBeast {
+    fn default() -> Self {
+        Self {
+            bloodline_stage: 0,
+            bloodline_xp: 0,
+            bond_bonus: 0,
+            affinity: "Spirit-Wild".to_string(),
         }
     }
 }

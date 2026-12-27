@@ -32,6 +32,18 @@ impl XianluSim {
         let shutters_locked = ledger.is_some_and(|l| l.shutters_locked);
         let muffled_gongs = cj.muffled_gongs.values().filter(|&&u| u > now).count();
 
+        if alert.code() == 0
+            && heat == 0
+            && cooldown == 0
+            && !shutters_locked
+            && muffled_gongs == 0
+            && cj.active_sentence.is_none()
+            && cj.pending_arrest.is_none()
+            && cj.pending_ui_request.is_none()
+        {
+            return GString::from(r#"{"alert_level":0}"#);
+        }
+
         let (in_brig, seal_layers, has_master_key, stolen_count) = match player_opt {
             Some(p) => (
                 world.get::<MeridianSeal>(p).is_some() && cj.active_sentence.is_some(),
@@ -42,6 +54,10 @@ impl XianluSim {
             None => (false, 0, false, 0),
         };
         let sentence_days = cj.active_sentence.as_ref().map_or(0, |s| s.remaining_days);
+        let (cellmate_name, cellmate_sid, cellmate_freed) = cj.active_sentence.as_ref().map_or(
+            (String::new(), 0u64, false),
+            |s| (s.cellmate_name.clone(), s.cellmate_sid.unwrap_or(0), s.cellmate_freed),
+        );
 
         let pending_arrest = cj.pending_arrest.as_ref().map(|a| {
             json!({
@@ -79,6 +95,9 @@ impl XianluSim {
             "sentence_days": sentence_days,
             "has_master_key": has_master_key,
             "stolen_count": stolen_count,
+            "cellmate_name": cellmate_name,
+            "cellmate_sid": cellmate_sid,
+            "cellmate_freed": cellmate_freed,
             "pending_ui_request": pending_ui_req,
         })
         .to_string();
@@ -136,7 +155,7 @@ impl XianluSim {
                         })
                     })
                     .collect();
-                json!({
+                let mut obj = json!({
                     "ok": true,
                     "npc_sid": v.npc_sid,
                     "npc_name": v.npc_name,
@@ -147,7 +166,53 @@ impl XianluSim {
                     "entries": entries,
                     "alert_level": v.alert_level.code(),
                     "alert_label": v.alert_label,
-                })
+                });
+                if let Some(m) = obj.as_object_mut() {
+                    let mut plantable = Vec::new();
+                    if let Some(p) = fe.game.sim.world().iter_entities().find_map(|er| {
+                        er.contains::<sim_core::components::DirectPlayerControl>().then_some(er.id())
+                    })
+                        && let Some(inv) = fe.game.sim.world().get::<sim_core::components::Inventory>(p)
+                    {
+                        for &ie in &inv.items {
+                            if sim_core::storage_stacking::item_locked(fe.game.sim.world(), ie) {
+                                continue;
+                            }
+                            let is_bound = fe
+                                .game
+                                .sim
+                                .world()
+                                .get::<sim_core::components::ItemInstance>(ie)
+                                .is_some_and(|i| i.bound_to.is_some());
+                            if is_bound {
+                                continue;
+                            }
+                            let Some(isid) = fe.game.sim.world().get::<StableId>(ie).map(|s| s.0) else {
+                                continue;
+                            };
+                            if fe
+                                .game
+                                .sim
+                                .world()
+                                .resource::<sim_core::family::ClanState>()
+                                .heirlooms
+                                .contains(&isid)
+                            {
+                                continue;
+                            }
+                            let inst = fe.game.sim.world().get::<sim_core::components::ItemInstance>(ie);
+                            let is_hot = inst.is_some_and(|i| i.is_stolen() || i.counterfeit);
+                            let nm = sim_core::items::display_name(fe.game.sim.world(), ie);
+                            plantable.push(json!({
+                                "item_sid": isid,
+                                "name": nm,
+                                "is_hot": is_hot,
+                            }));
+                        }
+                    }
+                    m.insert("plantable_items".to_string(), Value::Array(plantable));
+                }
+                obj
             }
             Err(err) => json!({ "ok": false, "message": err }),
         };
@@ -163,6 +228,10 @@ impl XianluSim {
         let isid = item_sid.max(0) as u64;
         let res: Result<String, String> = match act_s.as_str() {
             "pickpocket_slot" => fe.game.sim.pickpocket_target(tsid, isid),
+            "plant_slot" => fe.game.sim.plant_item_on_target(tsid, isid),
+            "brig_taunt_cellmate" => fe.game.sim.brig_cellmate_action("taunt"),
+            "brig_truce_cellmate" => fe.game.sim.brig_cellmate_action("truce"),
+            "brig_free_cellmate" => fe.game.sim.brig_cellmate_action("free_riot"),
             "arrest_pay_fine" => fe.game.sim.resolve_arrest_choice(ArrestChoice::PayFineAndForfeit),
             "arrest_bribe" => fe.game.sim.resolve_arrest_choice(ArrestChoice::AttemptBribe),
             "arrest_surrender" => fe.game.sim.resolve_arrest_choice(ArrestChoice::SurrenderToBrig),

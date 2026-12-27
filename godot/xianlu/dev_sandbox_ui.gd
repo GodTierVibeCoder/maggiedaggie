@@ -158,6 +158,7 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 		["Phase 8 Crucibles, Soul & Gate", "demo_phase8_ascension", ""],
 		["Phase 9A Heaven Continents", "demo_phase9_heaven", ""],
 		["Phase 9B Sprites & 2x2 Bosses", "demo_phase9b_sprites", ""],
+		["Phase 25 Part VII Wacky Minis", "demo_part7_wacky", ""],
 		["Reset Local Dungeon Refresh", "refresh_dungeon", ""],
 	]
 	for item in buttons:

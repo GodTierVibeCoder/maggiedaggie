@@ -62,7 +62,6 @@ var _skill_filter := "all"
 var _swap_slot_idx := -1
 var _last_sig := ""
 var _last_data: Dictionary = {}
-var _icon_cache: Dictionary = {}
 var _dragging := false
 var _drag_offset := Vector2.ZERO
 var _custom_pos := Vector2(-1.0, -1.0)
@@ -121,6 +120,7 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 	hdr.add_child(mirror_btn)
 
 	probe_btn = _btn("👁 Probe Aura (P)", 11, true)
+	probe_btn.set_meta("tut_id", "btn:probe")
 	probe_btn.visible = false
 	probe_btn.pressed.connect(func() -> void: _do_action("probe", 0, 0))
 	hdr.add_child(probe_btn)
@@ -134,6 +134,8 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 	tab_scroll.custom_minimum_size = Vector2(0, 32)
 	tab_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	tab_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	if ui_theme != null:
+		ui_theme.configure_touch_scroll(tab_scroll)
 	root.add_child(tab_scroll)
 
 	var tab_row := HBoxContainer.new()
@@ -148,6 +150,7 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 			_do_action("set_tab", ti, 0)
 		)
 		tab_row.add_child(tb)
+		tb.set_meta("tut_id", "tab:" + str(i))
 		tab_btns.append(tb)
 
 	status_toast_lbl = _lbl("", 11, Color.html("#8ee8c8"), false)
@@ -162,9 +165,12 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 	root.add_child(body)
 
 	var hero_scroll := ScrollContainer.new()
+	hero_scroll.name = "HeroScroll"
 	hero_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	hero_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hero_scroll.custom_minimum_size = Vector2(262, 0)
+	if ui_theme != null:
+		ui_theme.configure_touch_scroll(hero_scroll)
 	body.add_child(hero_scroll)
 
 	var hero_card := _card(Color(0.08, 0.11, 0.14, 0.98), Color(0.55, 0.46, 0.25, 0.85), 8, 8)
@@ -187,6 +193,8 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 	content_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	if ui_theme != null:
+		ui_theme.configure_touch_scroll(content_scroll)
 	right_card.add_child(content_scroll)
 
 	content_vbox = VBoxContainer.new()
@@ -328,6 +336,9 @@ func apply_layout() -> void:
 	if portrait_tex != null:
 		var ps := 96.0 if compact else 144.0
 		portrait_tex.custom_minimum_size = Vector2(ps, ps)
+	var hscr := panel.find_child("HeroScroll", true, false) as ScrollContainer
+	if hscr != null:
+		hscr.custom_minimum_size = Vector2(196, 0) if compact else Vector2(262, 0)
 	if _custom_pos.x >= 0.0:
 		panel.position = Vector2(
 			clampf(_custom_pos.x, 4.0, maxf(4.0, vp.x - pw - 4.0)),
@@ -461,10 +472,13 @@ func _render(d: Dictionary) -> void:
 	for i in tab_btns.size():
 		_style_tab(tab_btns[i], i == active_tab)
 
-	# 3-State Identity Portrait & Frame Accent
+	# 3-State Identity Portrait (or framed sprite portrait card) & Frame Accent
 	var rgba: PackedByteArray = sim.character_profile_portrait_rgba()
 	if rgba.size() == 96 * 96 * 4:
+		portrait_tex.visible = true
 		ui_theme.update_rgba_texture(portrait_tex, _portrait_cache, 96, 96, rgba)
+	else:
+		portrait_tex.texture = null
 	var border_col := Color.html("#d4af5c")
 	var badge_bg := Color(0.11, 0.18, 0.19, 1.0)
 	if id_state == "masked":
@@ -473,13 +487,21 @@ func _render(d: Dictionary) -> void:
 	elif id_state == "silhouette":
 		border_col = Color.html("#6e8496")
 		badge_bg = Color(0.10, 0.13, 0.17, 1.0)
-	var pf_st: StyleBoxFlat = portrait_frame.get_theme_stylebox("panel").duplicate()
-	pf_st.border_color = border_col
-	portrait_frame.add_theme_stylebox_override("panel", pf_st)
-	var ib_st: StyleBoxFlat = identity_badge_panel.get_theme_stylebox("panel").duplicate()
-	ib_st.bg_color = badge_bg
-	ib_st.border_color = border_col
-	identity_badge_panel.add_theme_stylebox_override("panel", ib_st)
+	var pf_cur: StyleBox = portrait_frame.get_theme_stylebox("panel")
+	if pf_cur is StyleBoxFlat:
+		var pf_st: StyleBoxFlat = (pf_cur as StyleBoxFlat).duplicate()
+		pf_st.border_color = border_col
+		portrait_frame.add_theme_stylebox_override("panel", pf_st)
+	else:
+		portrait_frame.self_modulate = border_col.lerp(Color.WHITE, 0.35)
+	var ib_cur: StyleBox = identity_badge_panel.get_theme_stylebox("panel")
+	if ib_cur is StyleBoxFlat:
+		var ib_st: StyleBoxFlat = (ib_cur as StyleBoxFlat).duplicate()
+		ib_st.bg_color = badge_bg
+		ib_st.border_color = border_col
+		identity_badge_panel.add_theme_stylebox_override("panel", ib_st)
+	else:
+		identity_badge_panel.self_modulate = border_col.lerp(Color.WHITE, 0.25)
 	identity_badge_lbl.text = str(d.get("identity_label", "Known Face"))
 	identity_badge_lbl.add_theme_color_override("font_color", border_col.lightened(0.25))
 
@@ -507,7 +529,7 @@ func _render(d: Dictionary) -> void:
 	var armor_v := int(d.get("armor", -1))
 	chip_def_lbl.text = "???" if armor_v < 0 else str(armor_v)
 	var spd_v := int(d.get("speed", -1))
-	chip_spd_lbl.text = "???" if spd_v < 0 else str(spd_v)
+	chip_spd_lbl.text = "???" if spd_v < 0 else ("%d (%.2fx)" % [spd_v, float(spd_v) / 100.0])
 	chip_load_lbl.text = str(d.get("load_text", ", "))
 
 	aura_btn.visible = is_player
@@ -585,6 +607,17 @@ func _render_tab_overview(ov: Dictionary, root_d: Dictionary) -> void:
 	var mishap := str(ov.get("mishap_warning", ""))
 	if mishap != "":
 		rcard.add_child(_lbl("⚠ Active Qi Mishap: %s" % mishap, 11, Color.html("#f07878"), true))
+	var ov_muts: Array = ov.get("mutations", [])
+	if not ov_muts.is_empty():
+		var mrow := HFlowContainer.new()
+		mrow.add_theme_constant_override("h_separation", 5)
+		mrow.add_theme_constant_override("v_separation", 4)
+		rcard.add_child(mrow)
+		for raw_m in ov_muts:
+			if raw_m is Dictionary:
+				var md: Dictionary = raw_m
+				var mcol := Color.html("#e06c6c") if bool(md.get("harmful", false)) else Color.html("#7edfd4")
+				mrow.add_child(_pill(str(md.get("badge", md.get("name", ""))), mcol))
 	var trib := str(ov.get("pending_tribulation", ""))
 	if trib != "":
 		rcard.add_child(_lbl("⚡ Pending Tribulation: %s" % trib, 11, Color.html("#f07878"), true))
@@ -833,6 +866,77 @@ func _render_tab_body(b: Dictionary, is_player: bool) -> void:
 		ecard.add_child(row_card)
 	content_vbox.add_child(ecard.get_parent())
 
+	# Mutations & Qi-Deviation Card
+	var mut_list: Array = b.get("mutations", [])
+	var amishap: Dictionary = b.get("active_mishap", {})
+	var m_active := bool(amishap.get("active", false))
+	var can_stab := bool(amishap.get("can_stabilize", false))
+	var mut_card := _section_card("Mutations & Qi-Deviation")
+	if m_active or (is_player and can_stab):
+		var alert_col := Color.html("#e06c6c") if m_active else Color.html("#d4af5c")
+		var ac := _card(Color(0.14, 0.07, 0.08, 0.96) if m_active else Color(0.09, 0.11, 0.14, 0.96), alert_col, 6, 5)
+		var ahb := HBoxContainer.new()
+		ahb.add_theme_constant_override("separation", 6)
+		ac.add_child(ahb)
+		var atxt := ("Active Qi Mishap: %s" % str(amishap.get("summary", ""))) if m_active else "Heart-demon tremors stir inside your qi channels."
+		var al := _lbl(atxt, 10, Color.html("#f5a6a6") if m_active else Color.html("#f2da8c"), true)
+		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ahb.add_child(al)
+		if is_player and can_stab:
+			var sbtn := _btn("Stabilize Qi (10 Qi / 1S)", 10, true)
+			sbtn.custom_minimum_size = Vector2(0, 26)
+			sbtn.pressed.connect(func() -> void: _do_action("stabilize_mishap", 0, 0))
+			ahb.add_child(sbtn)
+		mut_card.add_child(ac)
+	if mut_list.is_empty():
+		mut_card.add_child(_lbl("No physical mutations or qi-deviation scars.", 10, Color.html("#8da0ad"), true))
+	else:
+		for raw_mu in mut_list:
+			if not (raw_mu is Dictionary):
+				continue
+			var mu: Dictionary = raw_mu
+			var mu_idx := int(mu.get("idx", 0))
+			var mu_harm := bool(mu.get("harmful", false))
+			var mu_col := Color.html("#e06c6c") if mu_harm else Color.html("#52c9b2")
+			var mc_row := _card(Color(0.08, 0.105, 0.135, 0.96), mu_col, 6, 5)
+			var mvb := VBoxContainer.new()
+			mvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			mvb.add_theme_constant_override("separation", 3)
+			mc_row.add_child(mvb)
+
+			var mtop := HBoxContainer.new()
+			mtop.add_theme_constant_override("separation", 6)
+			mvb.add_child(mtop)
+			mtop.add_child(_lbl(str(mu.get("name", "")), 11, Color.html("#f4eedf"), false))
+			mtop.add_child(_pill("Deviation" if mu_harm else "Mutation", mu_col))
+			var mod_lbl := _lbl(str(mu.get("modifiers_text", "")), 10, Color.html("#f2da8c") if not mu_harm else Color.html("#f07878"), false)
+			mod_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			mtop.add_child(mod_lbl)
+
+			mvb.add_child(_lbl(str(mu.get("description", "")), 10, Color.html("#9eb0bd"), true))
+
+			if is_player:
+				var can_p := bool(mu.get("can_purge", false))
+				var can_r := bool(mu.get("can_refine", false))
+				if can_p or can_r:
+					var act_row := HFlowContainer.new()
+					act_row.add_theme_constant_override("h_separation", 6)
+					act_row.add_theme_constant_override("v_separation", 4)
+					mvb.add_child(act_row)
+					if can_p:
+						var pbtn := _btn("Purge (2S / Detox)", 10, false)
+						pbtn.custom_minimum_size = Vector2(0, 26)
+						pbtn.pressed.connect(func() -> void: _do_action("purge_deviation", mu_idx, 0))
+						act_row.add_child(pbtn)
+					if can_r:
+						var rname := str(mu.get("refines_into_name", ""))
+						var rbtn := _btn("Refine -> %s (2S)" % rname, 10, true)
+						rbtn.custom_minimum_size = Vector2(0, 26)
+						rbtn.pressed.connect(func() -> void: _do_action("refine_mutation", mu_idx, 0))
+						act_row.add_child(rbtn)
+			mut_card.add_child(mc_row)
+	content_vbox.add_child(mut_card.get_parent())
+
 	# 14 Internal Meridians & Dantians Grid
 	var mcard := _section_card("Internal Meridians & Dantians")
 	var mgrid := GridContainer.new()
@@ -872,6 +976,10 @@ func _render_tab_paths(p: Dictionary) -> void:
 	var gc := str(p.get("golden_core", ""))
 	if gc != "":
 		pcard.add_child(_lbl("Golden Core Formation: %s" % gc, 11, Color.html("#f2c86b"), false))
+	var cm := str(p.get("cultivation_mode", ""))
+	if cm != "":
+		var ep := int(p.get("biguan_epiphanies", 0))
+		pcard.add_child(_lbl("Circulation Mode: %s  ·  Biguan Epiphanies: %d" % [cm, ep], 10, Color.html("#8ee8c8"), false))
 	content_vbox.add_child(pcard.get_parent())
 
 	var kcard := _section_card("Karma, Toxicity & Heart Demon")
@@ -974,6 +1082,32 @@ func _render_tab_skills(s: Dictionary) -> void:
 				_add_gauge_row(dcard, str(dao.get("name", "")), "%d pts (+%d%%)" % [int(dao.get("points", 0)), int(dao.get("bonus_pct", 0))], float(int(dao.get("points", 0)) % 100), 100.0, Color.html("#f2c86b"))
 		content_vbox.add_child(dcard.get_parent())
 
+	var martial: Dictionary = s.get("martial", {})
+	if not martial.is_empty():
+		var mcard := _section_card("Martial Choreography & Qinggong")
+		var st_line := "Stance: %s  (%s)" % [str(martial.get("stance", "Still")), str(martial.get("stance_summary", ""))]
+		mcard.add_child(_lbl(st_line, 11, Color.html("#f2da8c"), true))
+		var ch := int(martial.get("still_charges", 0))
+		var mom := int(martial.get("swift_momentum", 0))
+		var qg_parts: Array[String] = []
+		if bool(martial.get("can_water", false)):
+			qg_parts.append("Water-Stride")
+		if bool(martial.get("can_vault", false)):
+			qg_parts.append("Cloud-Vault")
+		var orb_k := str(martial.get("orbit_sword", ""))
+		if orb_k != "":
+			qg_parts.append("Orbiting Flying Sword")
+		var extra_str := "Draw Charges: %d/3  ·  Swift Momentum: %dt  ·  Qinggong: %s" % [ch, mom, (", ".join(qg_parts) if not qg_parts.is_empty() else "Locked (Lv 2+ Qinggong)")]
+		mcard.add_child(_lbl(extra_str, 10, Color.html("#9be3e8"), true))
+		var intents: Array = martial.get("intents", [])
+		if not intents.is_empty():
+			var ibits: Array[String] = []
+			for it in intents:
+				if it is Dictionary:
+					ibits.append("%s %s (%s, %d XP)" % [str(it.get("kind", "")), str(it.get("roman", "0")), str(it.get("title", "Dormant")), int(it.get("exp", 0))])
+			mcard.add_child(_lbl("Weapon Intent: " + "  ·  ".join(ibits), 10, Color.html("#a8dfa6"), true))
+		content_vbox.add_child(mcard.get_parent())
+
 	var arts: Array = s.get("custom_arts", [])
 	if not arts.is_empty():
 		var acard := _section_card("Original Dao Arts")
@@ -1039,6 +1173,142 @@ func _render_tab_wealth(w: Dictionary) -> void:
 
 
 func _render_tab_bonds(b: Dictionary, is_player: bool) -> void:
+	var jc = b.get("jianghu_code", null)
+	if is_player and jc is Dictionary:
+		var in_ow := bool(jc.get("in_overworld", false))
+		var face := int(jc.get("face", 50))
+		var renown := int(jc.get("public_renown", 20))
+		var skarma := int(jc.get("secret_karma", 0))
+		var is_wj := bool(jc.get("is_weijunzi", false))
+		var unmasked := bool(jc.get("unmasked_hypocrite", false))
+		var glance_ok := bool(jc.get("glance_ready", false))
+
+		# Card 1: Jianghu Code: Face (Mianzi), Renown & Weijunzi Mask
+		var jcard := _section_card("Jianghu Code: Face (Mianzi) & Weijunzi Mask")
+		var jhdr := HBoxContainer.new()
+		jhdr.add_theme_constant_override("separation", 8)
+		jhdr.add_child(_make_item_icon("mask_weijunzi", "", 24))
+		if is_wj:
+			jhdr.add_child(_pill("WEIJUNZI MASK ACTIVE", Color.html("#d48fff")))
+		elif unmasked:
+			jhdr.add_child(_pill("UNMASKED HYPOCRITE", Color.html("#f07878")))
+		else:
+			jhdr.add_child(_pill("TRUE FACE", Color.html("#6be09a")))
+		if glance_ok:
+			jhdr.add_child(_pill("Glance Ready (<=5t)", Color.html("#f2c86b")))
+		jcard.add_child(jhdr)
+
+		_add_gauge_row(jcard, "Face (Mianzi)", "%d/100 [%s]" % [face, str(jc.get("face_label", ""))], float(face), 100.0, Color.html("#f2c86b"))
+		_add_gauge_row(jcard, "Public Renown", "%d/100" % renown, float(renown), 100.0, Color.html("#6be09a"))
+		_add_gauge_row(jcard, "Secret Karma", "%d/100" % skarma, float(skarma), 100.0, Color.html("#e06c6c"))
+
+		var evs: Array = jc.get("evidence", [])
+		if not evs.is_empty():
+			jcard.add_child(_lbl("Incriminating Evidence & Witnesses:", 10, Color.html("#f2da8c"), false))
+			for ev in evs:
+				if not (ev is Dictionary):
+					continue
+				var erow := HBoxContainer.new()
+				erow.add_theme_constant_override("separation", 6)
+				var eid := int(ev.get("id", 0))
+				var destroyed := bool(ev.get("destroyed", false))
+				var etxt := "Witness %s: %s (Day %d)" % [str(ev.get("witness_name", "")), str(ev.get("deed", "")), int(ev.get("day", 1))]
+				var elbl := _lbl(etxt, 10, Color.html("#8da0ad") if destroyed else Color.html("#e4decb"), true)
+				elbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				erow.add_child(elbl)
+				if destroyed:
+					erow.add_child(_pill("Silenced", Color.html("#728390")))
+				else:
+					var sbtn := _btn("Silence (25c)", 10, true)
+					var cap_eid := eid
+					sbtn.pressed.connect(func() -> void: _do_action("silence_evidence", 0, cap_eid))
+					erow.add_child(sbtn)
+				jcard.add_child(erow)
+
+		if bool(jc.get("can_expose", false)) and not unmasked:
+			var exp_row := HBoxContainer.new()
+			var exp_btn := _btn("Drop Gentleman's Mask", 10, false)
+			exp_btn.add_theme_color_override("font_color", Color.html("#f09090"))
+			exp_btn.pressed.connect(func() -> void: _do_action("expose_hypocrite", 0, 0))
+			exp_row.add_child(exp_btn)
+			jcard.add_child(exp_row)
+		content_vbox.add_child(jcard.get_parent())
+
+		# Card 2: En-Chou Ledger (Life Debts & Blood Feuds)
+		var ecard := _section_card("En-Chou Ledger (Life Debts & Blood Feuds)")
+		var enhdr := HBoxContainer.new()
+		enhdr.add_theme_constant_override("separation", 6)
+		enhdr.add_child(_make_item_icon("token_life_debt", "", 22))
+		enhdr.add_child(_lbl("Life Debts (En)", 11, Color.html("#7edfd4"), false))
+		ecard.add_child(enhdr)
+
+		var debts: Array = jc.get("life_debts", [])
+		if debts.is_empty():
+			ecard.add_child(_lbl("(No life debts owed yet. Spare weak foes or rescue allies.)", 10, Color.html("#8da0ad"), true))
+		for db in debts:
+			if not (db is Dictionary):
+				continue
+			var drow := HBoxContainer.new()
+			drow.add_theme_constant_override("separation", 6)
+			var did := int(db.get("id", 0))
+			var repaid := bool(db.get("repaid", false))
+			var dtxt := "%s (%s, Day %d)" % [str(db.get("debtor_name", "")), str(db.get("reason", "")), int(db.get("day_owed", 1))]
+			var dlbl := _lbl(dtxt, 10, Color.html("#8da0ad") if repaid else Color.html("#f4eedf"), true)
+			dlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			drow.add_child(dlbl)
+			if repaid:
+				drow.add_child(_pill("Repaid", Color.html("#728390")))
+			elif not in_ow:
+				var cbtn := _btn("Call in En", 10, true)
+				var cap_did := did
+				cbtn.pressed.connect(func() -> void: _do_action("call_life_debt", 0, cap_did))
+				drow.add_child(cbtn)
+			ecard.add_child(drow)
+
+		var chhdr := HBoxContainer.new()
+		chhdr.add_theme_constant_override("separation", 6)
+		chhdr.add_child(_make_item_icon("token_blood_feud", "", 22))
+		chhdr.add_child(_lbl("Blood Feuds (Chou)", 11, Color.html("#f07878"), false))
+		ecard.add_child(chhdr)
+
+		var feuds: Array = jc.get("blood_feuds", [])
+		if feuds.is_empty():
+			ecard.add_child(_lbl("(No active blood feuds stalking your trail.)", 10, Color.html("#8da0ad"), true))
+		for fd in feuds:
+			if not (fd is Dictionary):
+				continue
+			var frow := HBoxContainer.new()
+			frow.add_theme_constant_override("separation", 6)
+			var fid := int(fd.get("id", 0))
+			var matured := bool(fd.get("matured", false))
+			var emerged := bool(fd.get("emerged", false))
+			var resolved := bool(fd.get("resolved", false))
+			var ftxt := "%s for %s (%d/%dd, Tier %d)" % [
+				str(fd.get("avenger_name", "")),
+				str(fd.get("slain_kin", "")),
+				int(fd.get("days_elapsed", 0)),
+				int(fd.get("maturity_days", 45)),
+				int(fd.get("realm_tier", 1)),
+			]
+			var flbl := _lbl(ftxt, 10, Color.html("#8da0ad") if resolved else Color.html("#f4eedf"), true)
+			flbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			frow.add_child(flbl)
+			if resolved:
+				frow.add_child(_pill("Resolved", Color.html("#728390")))
+			elif emerged:
+				frow.add_child(_pill("Emerged", Color.html("#f07878")))
+			elif matured:
+				frow.add_child(_pill("Matured! Hunting", Color.html("#f07878")))
+				if not in_ow:
+					var fbtn := _btn("Confront", 10, false)
+					var cap_fid := fid
+					fbtn.pressed.connect(func() -> void: _do_action("summon_blood_feud", 0, cap_fid))
+					frow.add_child(fbtn)
+			else:
+				frow.add_child(_pill("Training", Color.html("#d4af5c")))
+			ecard.add_child(frow)
+		content_vbox.add_child(ecard.get_parent())
+
 	var att = b.get("attitude_toward_player", null)
 	if att is Dictionary:
 		var acard := _section_card("Attitude Toward You")
@@ -1191,20 +1461,9 @@ func _make_item_icon(sprite_key: String, _tags: String, sz: int) -> TextureRect:
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	if sprite_key == "" or sim == null:
+	if sprite_key == "" or sim == null or ui_theme == null:
 		return tr
-	if _icon_cache.has(sprite_key):
-		tr.texture = _icon_cache[sprite_key]
-		return tr
-	var d: Dictionary = sim.sprite_colored_rgba(sprite_key)
-	var w := int(d.get("width", 0))
-	var h := int(d.get("height", 0))
-	var rgba: PackedByteArray = d.get("rgba", PackedByteArray())
-	if w > 0 and h > 0 and rgba.size() == w * h * 4:
-		var img := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, rgba)
-		var tex := ImageTexture.create_from_image(img)
-		_icon_cache[sprite_key] = tex
-		tr.texture = tex
+	tr.texture = ui_theme.get_sprite_icon(sim, sprite_key)
 	return tr
 
 

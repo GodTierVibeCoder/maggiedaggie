@@ -69,6 +69,29 @@ impl BiaojuTallyRank {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BiaojuCargoKind {
+    #[default]
+    StandardSilk,
+    UnstablePillCask,
+    DemonicBridePalanquin,
+    RestlessAncestorCoffin,
+    ImmortalSpiritRoosters,
+}
+
+impl BiaojuCargoKind {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::StandardSilk => "Standard Silk & Ledger",
+            Self::UnstablePillCask => "Unstable Pill-Dreg Cask",
+            Self::DemonicBridePalanquin => "Sealed Demonic Bride's Palanquin",
+            Self::RestlessAncestorCoffin => "Restless Ancestor Coffin",
+            Self::ImmortalSpiritRoosters => "Crate of Immortal Spirit-Roosters",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActiveBiaojuEscort {
     pub quest_id: u32,
@@ -86,6 +109,10 @@ pub struct ActiveBiaojuEscort {
     pub wave: u8,
     pub total_waves: u8,
     pub cart_sid: Option<u64>,
+    #[serde(default)]
+    pub cargo_kind: BiaojuCargoKind,
+    #[serde(default)]
+    pub cargo_event_triggered: bool,
 }
 
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,6 +241,13 @@ pub fn start_biaoju_escort(sim: &mut Simulation, quest_id: u32) -> Result<String
     let cart_max_hp = 120 + (star_rating as i32) * 40;
     let total_waves: u8 = if star_rating >= 4 { 3 } else { 2 };
 
+    let cargo_kind = match (quest_id + dest_site_id as u32 + star_rating as u32) % 5 {
+        0 => BiaojuCargoKind::StandardSilk,
+        1 => BiaojuCargoKind::UnstablePillCask,
+        2 => BiaojuCargoKind::DemonicBridePalanquin,
+        3 => BiaojuCargoKind::RestlessAncestorCoffin,
+        _ => BiaojuCargoKind::ImmortalSpiritRoosters,
+    };
     sim.world_mut().resource_mut::<BiaojuState>().active_escort = Some(ActiveBiaojuEscort {
         quest_id,
         origin_xy,
@@ -230,11 +264,13 @@ pub fn start_biaoju_escort(sim: &mut Simulation, quest_id: u32) -> Result<String
         wave: 0,
         total_waves,
         cart_sid: None,
+        cargo_kind,
+        cargo_event_triggered: false,
     });
     sim.set_charted_atlas_route(Some(GridPos::new(dest_xy.0, dest_xy.1)));
     let msg = format!(
-        "Biaoju Caravan formed! Escort the Spirit-Ox Cart to {dest_name} [{},{}] (Ambush watch near [{},{}]).",
-        dest_xy.0, dest_xy.1, ambush_xy.0, ambush_xy.1
+        "Biaoju Caravan formed [{}]! Escort the Spirit-Ox Cart to {dest_name} [{},{}] (Ambush watch near [{},{}]).",
+        cargo_kind.label(), dest_xy.0, dest_xy.1, ambush_xy.0, ambush_xy.1
     );
     push_log(sim.world_mut(), msg.clone());
     Ok(msg)
@@ -507,6 +543,7 @@ pub fn tick_biaoju_skirmish(sim: &mut Simulation) {
             e.wave = next_wave;
         }
         spawn_raider_wave(sim, next_wave, escort.total_waves, escort.star_rating);
+        let _ = trigger_biaoju_cargo_event(sim);
         let msg = format!(
             "Caravan Ambush Wave {next_wave}/{} incoming! Hold the Spirit-Ox Cart!",
             escort.total_waves
@@ -537,16 +574,121 @@ pub fn tick_biaoju_skirmish(sim: &mut Simulation) {
     }
 }
 
+/// Phase 23: Fire the active Biaoju cargo manifest's chaotic mid-escort or border event!
+pub fn trigger_biaoju_cargo_event(sim: &mut Simulation) -> Option<String> {
+    let escort = sim.world().resource::<BiaojuState>().active_escort.clone()?;
+    if escort.cargo_event_triggered {
+        return None;
+    }
+    let cart_pos = escort
+        .cart_sid
+        .and_then(|csid| {
+            sim.world().iter_entities().find_map(|er| {
+                er.get::<StableId>()
+                    .is_some_and(|s| s.0 == csid)
+                    .then(|| er.get::<GridPos>().copied())
+                    .flatten()
+            })
+        })
+        .or_else(|| sim.player_pos())
+        .unwrap_or(GridPos::new(22, 13));
+
+    let msg = match escort.cargo_kind {
+        BiaojuCargoKind::StandardSilk => return None,
+        BiaojuCargoKind::UnstablePillCask => {
+            crate::surfaces::place_surface(sim.world_mut(), cart_pos, crate::surfaces::SurfaceKind::Fire, Some(4));
+            let raiders: Vec<Entity> = sim
+                .world()
+                .iter_entities()
+                .filter_map(|er| {
+                    (er.get::<Dead>().is_none()
+                        && er.get::<HostileAi>().is_some()
+                        && er.get::<GridPos>().is_some_and(|p| p.chebyshev(cart_pos) <= 3))
+                    .then_some(er.id())
+                })
+                .collect();
+            for re in raiders {
+                if let Some(mut hp) = sim.world_mut().get_mut::<Health>(re) {
+                    hp.current = (hp.current - 12).max(1);
+                }
+            }
+            if let Some(e) = sim.world_mut().resource_mut::<BiaojuState>().active_escort.as_mut() {
+                e.cart_hp = (e.cart_hp - 10).max(1);
+            }
+            "BOOM! The Unstable Pill-Dreg Cask cooks off mid-ambush (+12 fire dmg to nearby raiders, -10 Cart HP)!".to_string()
+        }
+        BiaojuCargoKind::DemonicBridePalanquin => {
+            let spot = sim.nearest_free_cell_except(cart_pos.step(crate::grid::Direction::E), &[]).unwrap_or(cart_pos);
+            let kind = if sim.content().creatures.contains_key("sect_disciple") {
+                "sect_disciple"
+            } else {
+                "wanderer"
+            };
+            if let Ok(be) = sim.spawn_creature(kind, spot, false) {
+                let mut em = sim.world_mut().entity_mut(be);
+                em.remove::<HostileAi>().insert((
+                    NeutralAi,
+                    DisplayName("Escaping Demonic Bride".to_string()),
+                    ProperName,
+                    Faction("emerald_market".to_string()),
+                ));
+                if let Some(mut c) = em.get_mut::<Combat>() {
+                    c.damage.min += 4;
+                    c.damage.max += 6;
+                }
+            }
+            "The Sealed Demonic Bride kicks open her palanquin: 'Your footwork is tragic, step aside!'".to_string()
+        }
+        BiaojuCargoKind::RestlessAncestorCoffin => {
+            let spot = sim.nearest_free_cell_except(cart_pos.step(crate::grid::Direction::W), &[]).unwrap_or(cart_pos);
+            let kind = if sim.content().creatures.contains_key("moss_jiangshi") {
+                "moss_jiangshi"
+            } else {
+                "jackal_bandit"
+            };
+            if let Ok(je) = sim.spawn_creature(kind, spot, false) {
+                sim.world_mut().entity_mut(je).remove::<NeutralAi>().insert((
+                    HostileAi,
+                    DisplayName("Restless Ancestor Jiangshi".to_string()),
+                    ProperName,
+                    Faction("undead".to_string()),
+                ));
+            }
+            "Blood splatters wake the Restless Ancestor Coffin into a leaping Jiangshi!".to_string()
+        }
+        BiaojuCargoKind::ImmortalSpiritRoosters => {
+            let prov = crate::world_depth::current_province_key(sim.world());
+            sim.world_mut().resource_mut::<crate::world_depth::WorldDepthState>().pending_checkpoint =
+                Some(crate::world_depth::PendingCheckpoint {
+                    province: prov,
+                    reason: "Sir, why is your crate of official tax bricks clucking?".to_string(),
+                    bribe_copper: 25,
+                    fine_copper: 40,
+                    bounty_flagged: false,
+                    contraband_flagged: true,
+                    karma_flagged: false,
+                });
+            let _ = crate::wacky_mini::queue_checkpoint_world_event(sim.world_mut());
+            "BORDER CLUCK! Your Crate of Immortal Spirit-Roosters crows loudly right at the tax checkpoint!".to_string()
+        }
+    };
+    if let Some(e) = sim.world_mut().resource_mut::<BiaojuState>().active_escort.as_mut() {
+        e.cargo_event_triggered = true;
+    }
+    push_log(sim.world_mut(), msg.clone());
+    Some(msg)
+}
+
 /// World-only tick variant invoked from `systems.rs` after each simulation round.
 pub fn tick_biaoju_skirmish_world(world: &mut World) {
-    let active = world
+    let Some(escort) = world
         .get_resource::<BiaojuState>()
         .and_then(|s| s.active_escort.as_ref())
-        .is_some_and(|e| e.in_skirmish);
-    if !active {
+        .filter(|e| e.in_skirmish)
+        .cloned()
+    else {
         return;
-    }
-    let escort = world.resource::<BiaojuState>().active_escort.clone().unwrap();
+    };
     let cart_hp = escort
         .cart_sid
         .and_then(|csid| {

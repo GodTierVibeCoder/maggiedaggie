@@ -30,6 +30,10 @@ pub struct AuctionLot {
     pub reserve_copper: u64,
     pub contraband: bool,
     pub consigned_by_player: bool,
+    #[serde(default)]
+    pub counterfeit: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blackmail_evidence_id: Option<u64>,
 }
 
 /// A house lot claimed by an NPC or Nemesis buyer (eligible for post-auction stalking).
@@ -41,6 +45,8 @@ pub struct WonLotRecord {
     pub item: EntitySave,
     pub price_paid: u64,
     pub stalked: bool,
+    #[serde(default)]
+    pub counterfeit: bool,
 }
 
 /// Armed ambush waiting for the player to step out onto the road or dungeon stairs.
@@ -65,6 +71,10 @@ pub struct AuctionSession {
     pub bidders: Vec<AuctionBidder>,
     pub won_by_npcs: Vec<WonLotRecord>,
     pub finished: bool,
+    #[serde(default)]
+    pub tier: u8,
+    #[serde(default)]
+    pub war_heat: u8,
 }
 
 /// Read-only UI projection of the current black-market auction for frontends.
@@ -90,6 +100,35 @@ pub struct AuctionView {
     pub bidders: Vec<AuctionBidder>,
     pub won_by_npcs: Vec<WonLotRecord>,
     pub status_line: String,
+    pub tier: u8,
+    pub tier_label: String,
+    pub war_heat: u8,
+}
+
+pub fn auction_tier_label(tier: u8) -> &'static str {
+    match tier {
+        0 => "Shadow Curtain Market",
+        1 => "Provincial Grand Auction",
+        2 => "Sovereign Pavilion Auction",
+        _ => "Nine-Heavens Grand Vault",
+    }
+}
+
+fn auction_tier_for_world(world: &mut World) -> u8 {
+    let order = player_entity(world).map_or(0, |p| realm_order_of(world, p));
+    let mut tier = if order >= 8 {
+        3
+    } else if order >= 5 {
+        2
+    } else if order >= 3 {
+        1
+    } else {
+        0
+    };
+    if world.resource::<ActiveBiome>().0 == "jade_imperial_capital" && order >= 2 {
+        tier = (tier + 1).min(3);
+    }
+    tier
 }
 
 
@@ -142,6 +181,19 @@ fn make_lot_from_item(
         }
     }
     let sid = world.get::<StableId>(item_e).map_or(0, |s| s.0);
+    if contraband || reserve_copper >= 120 {
+        let already = world
+            .get::<ItemInstance>(item_e)
+            .is_some_and(|i| i.curio.is_some());
+        if !already {
+            crate::proc_systems::attach_procedural_curio(
+                world,
+                item_e,
+                sid.wrapping_add(reserve_copper),
+                "Black-Market Auction Relic".to_string(),
+            );
+        }
+    }
     let mut save = save_entity(world, sid, item_e);
     save.pos = None;
     world.despawn(item_e);
@@ -152,11 +204,20 @@ fn make_lot_from_item(
         reserve_copper,
         contraband,
         consigned_by_player: false,
+        counterfeit: false,
+        blackmail_evidence_id: None,
     })
 }
 
-fn build_auction_lots(world: &mut World, rng: &mut SimRng) -> Vec<AuctionLot> {
+fn build_auction_lots(world: &mut World, rng: &mut SimRng, tier: u8) -> Vec<AuctionLot> {
     let mut lots = Vec::new();
+    let res_pct: u64 = match tier {
+        0 => 100,
+        1 => 220,
+        2 => 480,
+        _ => 1000,
+    };
+    let scale_res = |base: u64| (base * res_pct / 100).max(10);
     let pool = world.resource::<ContentRegistry>().name_pools.get("jianghu_person").cloned();
     let donor_name = |rng: &mut SimRng| -> String {
         pool.as_ref()
@@ -178,7 +239,7 @@ fn build_auction_lots(world: &mut World, rng: &mut SimRng) -> Vec<AuctionLot> {
         donor_name: donor_name(rng),
         donor_faction: "azure_cloud_sect".to_string(),
     };
-    let root_reserve = 140 + rng.range_inclusive(0, 45) as u64;
+    let root_reserve = scale_res(140 + rng.range_inclusive(0, 45) as u64);
     if let Some(lot) = make_lot_from_item(
         world,
         "harvested_spirit_root",
@@ -208,7 +269,7 @@ fn build_auction_lots(world: &mut World, rng: &mut SimRng) -> Vec<AuctionLot> {
             "harvested_golden_core",
             format!("Plundered Grade-{core_grade} Golden Core"),
             "Contraband Core".to_string(),
-            220 + rng.range_inclusive(0, 60) as u64,
+            scale_res(220 + rng.range_inclusive(0, 60) as u64),
             true,
             Some(org_core),
             None,
@@ -227,7 +288,7 @@ fn build_auction_lots(world: &mut World, rng: &mut SimRng) -> Vec<AuctionLot> {
             manual_id,
             m_title.to_string(),
             "Forbidden Manual".to_string(),
-            110 + rng.range_inclusive(0, 40) as u64,
+            scale_res(110 + rng.range_inclusive(0, 40) as u64),
             true,
             None,
             None,
@@ -236,19 +297,36 @@ fn build_auction_lots(world: &mut World, rng: &mut SimRng) -> Vec<AuctionLot> {
         }
     }
 
-    // Lot 3: Contraband elixir or puppet talisman.
-    let illicit = [
-        ("forbidden_marrow_pill", "Forbidden Marrow-Tempering Pill", "Forbidden Pill", 160u64, true),
-        ("corpse_refining_talisman", "Corpse-Refining Puppet Talisman", "Demonic Talisman", 90u64, true),
-        ("crimson_core_elixir", "Crimson Nine-Turn Core Elixir", "Forbidden Elixir", 240u64, true),
-    ];
+    // Lot 3: Contraband elixir, puppet talisman, or Tribulation Insurance charm.
+    let illicit: &[(&str, &str, &str, u64, bool)] = match tier {
+        0 => &[
+            ("forbidden_marrow_pill", "Forbidden Marrow-Tempering Pill", "Forbidden Pill", 160u64, true),
+            ("corpse_refining_talisman", "Corpse-Refining Puppet Talisman", "Demonic Talisman", 90u64, true),
+            ("earth_grounding_ward_talisman", "Earth-Grounding Tribulation Talisman", "Tribulation Insurance", 150u64, false),
+        ],
+        1 => &[
+            ("crimson_core_elixir", "Crimson Nine-Turn Core Elixir", "Forbidden Elixir", 240u64, true),
+            ("earth_grounding_ward_talisman", "Earth-Grounding Tribulation Talisman", "Tribulation Insurance", 180u64, false),
+            ("nine_heavens_aegis_talisman", "Nine-Heavens Aegis Talisman", "Tribulation Insurance", 480u64, false),
+        ],
+        _ => &[
+            ("crimson_core_elixir", "Crimson Nine-Turn Core Elixir", "Forbidden Elixir", 240u64, true),
+            ("nine_heavens_aegis_talisman", "Nine-Heavens Aegis Talisman", "Tribulation Insurance", 480u64, false),
+            ("substitute_fate_scapegoat_talisman", "Fate-Substitute Scapegoat Talisman", "Apex Insurance", 1450u64, false),
+        ],
+    };
     let (id3, t3, cat3, base3, contra3) = illicit[rng.below(illicit.len() as u32) as usize];
+    let lot3_res = if cat3.contains("Insurance") {
+        (base3 + rng.range_inclusive(0, 45) as u64).max(scale_res(110))
+    } else {
+        scale_res(base3 + rng.range_inclusive(0, 35) as u64)
+    };
     if let Some(lot) = make_lot_from_item(
         world,
         id3,
         t3.to_string(),
         cat3.to_string(),
-        base3 + rng.range_inclusive(0, 35) as u64,
+        lot3_res,
         contra3,
         None,
         None,
@@ -256,29 +334,48 @@ fn build_auction_lots(world: &mut World, rng: &mut SimRng) -> Vec<AuctionLot> {
         lots.push(lot);
     }
 
-    // Optional Lot 4: Spirit/Earth treasure or manual.
-    if rng.chance(70) {
-        let rare = [
-            ("spirit_iron_jian", "Fine Spirit-Iron Jian", "Spirit Weapon", 140u64, false, Some("fine")),
-            ("jade_storage_ring", "Azure Jade Spatial Ring", "Spatial Relic", 320u64, false, None),
-            ("blood_furnace_manual", "Blood Furnace Art Manual", "Forbidden Manual", 95u64, true, None),
-            ("heavy_iron_halberd", "Fine Spirit-Iron Halberd", "Spirit Polearm", 105u64, false, Some("fine")),
-            ("frost_jade_jian", "Earth-Grade Frost-Jade Jian", "Earth Weapon", 420u64, false, Some("fine")),
-            ("crimson_tiger_dao", "Crimson Tiger Saber", "Earth Weapon", 440u64, false, Some("fine")),
-            ("imperial_dragon_spear", "Imperial Dragon Spear", "Earth Polearm", 460u64, false, Some("fine")),
-            ("sword_heart_jade_ring", "Sword-Heart Jade Ring", "Earth Accessory", 380u64, false, None),
-            ("starfall_heaven_jian", "Starfall Heaven Jian", "Heaven Weapon", 920u64, false, Some("exquisite")),
-            ("dragon_scale_war_robe", "Dragon-Scale War Robe", "Heaven Armor", 980u64, false, Some("exquisite")),
-            ("thunder_marrow_ring", "Thunder-Marrow Ring", "Heaven Accessory", 860u64, false, None),
-            ("nine_heavens_immortal_jian", "Nine-Heavens Immortal Jian", "Immortal Relic", 2100u64, false, Some("masterwork")),
-        ];
+    // Optional Lot 4: Tier-curated Spirit/Earth/Heaven/Immortal treasure or apex insurance.
+    if tier >= 1 || rng.chance(70) {
+        let rare: &[(&str, &str, &str, u64, bool, Option<&str>)] = match tier {
+            0 => &[
+                ("spirit_iron_jian", "Fine Spirit-Iron Jian", "Spirit Weapon", 140u64, false, Some("fine")),
+                ("jade_storage_ring", "Azure Jade Spatial Ring", "Spatial Relic", 320u64, false, None),
+                ("blood_furnace_manual", "Blood Furnace Art Manual", "Forbidden Manual", 95u64, true, None),
+                ("heavy_iron_halberd", "Fine Spirit-Iron Halberd", "Spirit Polearm", 105u64, false, Some("fine")),
+            ],
+            1 => &[
+                ("frost_jade_jian", "Earth-Grade Frost-Jade Jian", "Earth Weapon", 420u64, false, Some("fine")),
+                ("crimson_tiger_dao", "Crimson Tiger Saber", "Earth Weapon", 440u64, false, Some("fine")),
+                ("imperial_dragon_spear", "Imperial Dragon Spear", "Earth Polearm", 460u64, false, Some("fine")),
+                ("sword_heart_jade_ring", "Sword-Heart Jade Ring", "Earth Accessory", 380u64, false, None),
+                ("nine_heavens_aegis_talisman", "Nine-Heavens Aegis Talisman", "Tribulation Insurance", 680u64, false, None),
+            ],
+            2 => &[
+                ("starfall_heaven_jian", "Starfall Heaven Jian", "Heaven Weapon", 920u64, false, Some("exquisite")),
+                ("dragon_scale_war_robe", "Dragon-Scale War Robe", "Heaven Armor", 980u64, false, Some("exquisite")),
+                ("thunder_marrow_ring", "Thunder-Marrow Ring", "Heaven Accessory", 860u64, false, None),
+                ("substitute_fate_scapegoat_talisman", "Fate-Substitute Scapegoat Talisman", "Apex Insurance", 2200u64, false, None),
+            ],
+            _ => &[
+                ("nine_heavens_immortal_jian", "Nine-Heavens Immortal Jian", "Immortal Relic", 2400u64, false, Some("masterwork")),
+                ("dragon_scale_war_robe", "Imperial Dragon-Scale Robe", "Heaven Armor", 2200u64, false, Some("masterwork")),
+                ("substitute_fate_scapegoat_talisman", "Fate-Substitute Scapegoat Talisman", "Apex Insurance", 3200u64, false, None),
+            ],
+        };
         let (id4, t4, cat4, base4, contra4, q4) = rare[rng.below(rare.len() as u32) as usize];
+        let lot4_res = if tier == 3 {
+            (base4 * 180 / 100) + rng.range_inclusive(0, 120) as u64
+        } else if tier == 2 {
+            (base4 * 120 / 100) + rng.range_inclusive(0, 60) as u64
+        } else {
+            base4 + rng.range_inclusive(0, 30) as u64
+        };
         if let Some(lot) = make_lot_from_item(
             world,
             id4,
             t4.to_string(),
             cat4.to_string(),
-            base4 + rng.range_inclusive(0, 30) as u64,
+            lot4_res,
             contra4,
             None,
             q4,
@@ -287,11 +384,128 @@ fn build_auction_lots(world: &mut World, rng: &mut SimRng) -> Vec<AuctionLot> {
         }
     }
 
+    // Lot 5 (Part VII): Blind Cursed Estate-Sale Mystery Box (always 35c starting bid).
+    if let Some(lot) = make_lot_from_item(
+        world,
+        "cursed_estate_box",
+        "Deceased Rogue Cultivator's Unsorted Shed (Blind Box)".to_string(),
+        "Blind Estate Box".to_string(),
+        35,
+        false,
+        None,
+        None,
+    ) {
+        lots.push(lot);
+    }
+
+    // Special meshed lots derived deterministically from active world state (no base RNG shift).
+    // 1. Weijunzi Blackmail Dossier Lot (active un-destroyed witness evidence).
+    let active_ev = world
+        .get_resource::<crate::jianghu_code::JianghuCodeState>()
+        .and_then(|jc| jc.evidence.iter().find(|e| !e.destroyed).cloned());
+    if let Some(ev) = active_ev {
+        let reg = world.resource::<ContentRegistry>();
+        let paper_id = ["blank_jade_slip", "jade_slip", "talisman_paper", "spirit_stone"]
+            .into_iter()
+            .find(|id| reg.items.contains_key(*id))
+            .unwrap_or("spirit_stone");
+        if let Some(mut lot) = make_lot_from_item(
+            world,
+            paper_id,
+            format!("Sealed Blackmail Dossier: {}", ev.deed),
+            "Blackmail Dossier".to_string(),
+            scale_res(45),
+            true,
+            None,
+            None,
+        ) {
+            lot.blackmail_evidence_id = Some(ev.id);
+            lots.push(lot);
+        }
+    }
+
+    // 2. Yearly Festival Special Lot.
+    if let Some(fest) = crate::festivals::active_festival(world) {
+        let (title, preferred): (&str, &[&str]) = match fest {
+            crate::festivals::FestivalKind::LanternYuanxiao => (
+                "[Lantern Festival] Kongming Spirit Relic",
+                &["sky_lantern", "spirit_stone", "mid_spirit_stone"],
+            ),
+            crate::festivals::FestivalKind::Qingming => (
+                "[Qingming] Ancestral Incense Relic",
+                &["ancestral_spirit_tablet", "heart_calm_incense", "spirit_stone"],
+            ),
+            crate::festivals::FestivalKind::MidAutumnZhongqiu => (
+                "[Mid-Autumn] Moon-Essence Reserve",
+                &["nether_moon_pill", "foundation_pill", "mid_spirit_stone", "spirit_stone"],
+            ),
+            crate::festivals::FestivalKind::GhostZhongyuan => (
+                "[Ghost Festival] Nether-Market Lot",
+                &["ghost_mist_talisman", "nether_moon_pill", "mid_spirit_stone", "spirit_stone"],
+            ),
+        };
+        let reg = world.resource::<ContentRegistry>();
+        if let Some(item_id) = preferred.iter().copied().find(|id| reg.items.contains_key(*id))
+            && let Some(lot) = make_lot_from_item(
+                world,
+                item_id,
+                title.to_string(),
+                "Festival Rarity".to_string(),
+                scale_res(85),
+                false,
+                None,
+                None,
+            )
+        {
+            lots.push(lot);
+        }
+    }
+
+    // 3. Torn Manual (Canjuan) Fragment Lot (first uncollected fragment that exists).
+    let missing_frag = {
+        let reg = world.resource::<ContentRegistry>();
+        let mstate = world.get_resource::<crate::manuals::ManualFragmentState>();
+        crate::manuals::MANUAL_SETS.iter().find_map(|spec| {
+            if mstate.is_some_and(|st| st.completed_sets.iter().any(|c| c == spec.id)) {
+                return None;
+            }
+            let flags = mstate
+                .and_then(|st| st.collected_fragments.get(spec.id).copied())
+                .unwrap_or([false; 3]);
+            spec.fragments
+                .iter()
+                .enumerate()
+                .find(|(idx, fid)| !flags[*idx] && reg.items.contains_key(**fid))
+                .map(|(_, fid)| (*fid, spec.name))
+        })
+    };
+    if let Some((fid, set_name)) = missing_frag
+        && let Some(lot) = make_lot_from_item(
+            world,
+            fid,
+            format!("Torn Manual Fragment ({set_name})"),
+            "Canjuan Fragment".to_string(),
+            scale_res(95),
+            false,
+            None,
+            None,
+        )
+    {
+        lots.push(lot);
+    }
+
     lots
 }
 
-fn build_auction_bidders(world: &World, rng: &mut SimRng) -> Vec<AuctionBidder> {
+fn build_auction_bidders(world: &World, rng: &mut SimRng, tier: u8, top_lot_reserve: u64) -> Vec<AuctionBidder> {
     let mut bidders = Vec::new();
+    let mult_pct: u64 = match tier {
+        0 => 100,
+        1 => 240,
+        2 => 550,
+        _ => 1200,
+    };
+    let scale_budget = |base: u64| (base * mult_pct / 100).max(120);
     let reg = world.resource::<ContentRegistry>();
     let mortal_realms: Vec<&str> = reg
         .realm_ladder()
@@ -305,12 +519,13 @@ fn build_auction_bidders(world: &World, rng: &mut SimRng) -> Vec<AuctionBidder> 
     nemeses.retain(|r| r.is_active());
     nemeses.sort_by(|a, b| b.knows_player.cmp(&a.knows_player).then(b.grudge.cmp(&a.grudge)).then(a.id.cmp(&b.id)));
     for rec in nemeses.into_iter().take(2) {
+        let base_b = 230 + rec.rank as u64 * 120 + rec.level as u64 * 25 + rng.range_inclusive(25, 110) as u64;
         bidders.push(AuctionBidder {
             id: BidderId::Nemesis(rec.id),
             name: rec.title(),
             faction: rec.faction.clone(),
             rank_note: format!("Nemesis Lv {} (Grudge {})", rec.level, rec.grudge),
-            max_budget: 230 + rec.rank as u64 * 120 + rec.level as u64 * 25 + rng.range_inclusive(25, 110) as u64,
+            max_budget: scale_budget(base_b),
             aggression: 5 + rec.rank as i32 + if rec.knows_player { 2 } else { 0 },
             folded: false,
         });
@@ -335,12 +550,13 @@ fn build_auction_bidders(world: &World, rng: &mut SimRng) -> Vec<AuctionBidder> 
             .factions
             .get(&npc.faction)
             .map_or(20, |f| f.wealth.max(0) as u64);
+        let base_b = 170 + npc.realm_idx as u64 * 105 + wealth_bonus + rng.range_inclusive(20, 100) as u64;
         bidders.push(AuctionBidder {
             id: BidderId::BackgroundNpc(npc.id),
             name: npc.name,
             faction: npc.faction,
             rank_note: format!("{rname} (Age {})", npc.age),
-            max_budget: 170 + npc.realm_idx as u64 * 105 + wealth_bonus + rng.range_inclusive(20, 100) as u64,
+            max_budget: scale_budget(base_b),
             aggression: rng.range_inclusive(2, 8),
             folded: false,
         });
@@ -352,15 +568,36 @@ fn build_auction_bidders(world: &World, rng: &mut SimRng) -> Vec<AuctionBidder> 
     while bidders.len() < 3 {
         synth_idx += 1;
         let name = pool.map_or_else(|| format!("Masked Guest #{synth_idx}"), |p| names::generate(p, rng));
+        let base_b = 220 + rng.range_inclusive(30, 160) as u64;
         bidders.push(AuctionBidder {
             id: BidderId::BackgroundNpc(900_000 + synth_idx),
             name,
             faction: "jianghu".to_string(),
             rank_note: "Veiled Rogue Cultivator".to_string(),
-            max_budget: 220 + rng.range_inclusive(30, 160) as u64,
+            max_budget: scale_budget(base_b),
             aggression: rng.range_inclusive(3, 7),
             folded: false,
         });
+    }
+
+    // Ensure at least 2 rival bidders can contest the flagship lot reserve deterministically.
+    let floor_budget = (top_lot_reserve * 150 / 100).max(260);
+    let mut order_idx: Vec<usize> = (0..bidders.len()).collect();
+    order_idx.sort_by(|&a, &b| {
+        bidders[b]
+            .max_budget
+            .cmp(&bidders[a].max_budget)
+            .then_with(|| bidders[b].aggression.cmp(&bidders[a].aggression))
+            .then_with(|| a.cmp(&b))
+    });
+    for (rank, &bi) in order_idx.iter().take(2).enumerate() {
+        if bidders[bi].max_budget < floor_budget {
+            bidders[bi].max_budget = floor_budget + (rank as u64) * 35;
+            let tag = if tier >= 2 { "Grand Envoy" } else { "Deep Vault" };
+            if !bidders[bi].rank_note.contains(tag) {
+                bidders[bi].rank_note = format!("{} · {tag}", bidders[bi].rank_note);
+            }
+        }
     }
 
     bidders
@@ -380,6 +617,10 @@ fn advance_auction_round(session: &mut AuctionSession, jump_shock: bool) -> Opti
             if b.folded {
                 continue;
             }
+            let is_nem = matches!(b.id, BidderId::Nemesis(_));
+            if (b.aggression >= 7 || is_nem) && b.max_budget >= cur_high {
+                continue;
+            }
             if b.max_budget < cur_high
                 || (b.aggression <= 4 && b.max_budget < (cur_high * 130) / 100)
                 || (b.aggression <= 3 && rng.chance(55))
@@ -393,46 +634,91 @@ fn advance_auction_round(session: &mut AuctionSession, jump_shock: bool) -> Opti
 
     let mut chosen_idx: Option<usize> = None;
     let mut best_score = -1i64;
+    let mut nemesis_spite = false;
+    let player_leading = session.high_bidder == Some(BidderId::Player);
     for (idx, b) in session.bidders.iter_mut().enumerate() {
         if b.folded || session.high_bidder == Some(b.id) {
             continue;
         }
-        if b.max_budget < min_next {
+        let is_nem = matches!(b.id, BidderId::Nemesis(_));
+        let eff_budget = if player_leading && is_nem {
+            (b.max_budget * 115) / 100
+        } else {
+            b.max_budget
+        };
+        if eff_budget < min_next {
             b.folded = true;
             continue;
         }
         let will_bid = if session.high_bidder.is_none() {
             true
         } else {
-            let pct = (35 + b.aggression * 8).clamp(25, 95) as u32;
+            let bonus = if player_leading && is_nem { 18 } else { 0 };
+            let pct = (35 + b.aggression * 8 + bonus).clamp(25, 96) as u32;
             rng.chance(pct)
         };
         if will_bid {
-            let score = (b.max_budget as i64) + (b.aggression as i64 * 25) + rng.range_inclusive(0, 40) as i64;
+            let score = (eff_budget as i64) + (b.aggression as i64 * 25) + rng.range_inclusive(0, 40) as i64 + if player_leading && is_nem { 65 } else { 0 };
             if score > best_score {
                 best_score = score;
                 chosen_idx = Some(idx);
+                nemesis_spite = player_leading && is_nem;
             }
         }
     }
 
     let msg = if let Some(idx) = chosen_idx {
         let b = &session.bidders[idx];
-        let bid = if b.aggression >= 7 && b.max_budget >= jump_next && rng.chance(25) {
+        let bid1 = if b.aggression >= 7 && b.max_budget >= jump_next && rng.chance(25) {
             jump_next
         } else {
             min_next
         };
-        let b_id = b.id;
-        let b_name = b.name.clone();
-        session.high_bid = bid;
-        session.high_bidder = Some(b_id);
+        let b1_id = b.id;
+        let b1_name = b.name.clone();
+        session.high_bid = bid1;
+        session.high_bidder = Some(b1_id);
         for other in &mut session.bidders {
-            if other.id != b_id && other.max_budget < bid {
+            if other.id != b1_id && other.max_budget < bid1 {
                 other.folded = true;
             }
         }
-        Some(format!("{b_name} raises a jade plaque: {bid}c!"))
+        if session.round >= 3 && player_leading {
+            session.war_heat = session.war_heat.saturating_add(1).min(5);
+        }
+        let mut line = if nemesis_spite {
+            format!("{b1_name} sneers at you and spikes the bid to {bid1}c!")
+        } else {
+            format!("{b1_name} raises a jade plaque: {bid1}c!")
+        };
+        if session.round >= 2 || session.tier >= 1 {
+            let (min_after, _) = compute_lot_bids(bid1, true, reserve);
+            let war_pct = (45 + session.tier as u32 * 10).min(85);
+            let counter_idx = session
+                .bidders
+                .iter()
+                .enumerate()
+                .find(|(j, rb)| {
+                    *j != idx && !rb.folded && rb.aggression >= 5 && rb.max_budget >= min_after
+                })
+                .map(|(j, _)| j);
+            if let Some(idx2) = counter_idx
+                && rng.chance(war_pct)
+            {
+                let b2_id = session.bidders[idx2].id;
+                let b2_name = session.bidders[idx2].name.clone();
+                session.high_bid = min_after;
+                session.high_bidder = Some(b2_id);
+                session.war_heat = session.war_heat.saturating_add(1).min(5);
+                for other in &mut session.bidders {
+                    if other.id != b2_id && other.max_budget < min_after {
+                        other.folded = true;
+                    }
+                }
+                line.push_str(&format!(" {b2_name} snaps their fan shut and spikes {min_after}c! [BIDDING WAR!]"));
+            }
+        }
+        Some(line)
     } else {
         None
     };
@@ -442,20 +728,37 @@ fn advance_auction_round(session: &mut AuctionSession, jump_shock: bool) -> Opti
 }
 
 impl Simulation {
-    /// Whether the player is in a black-market hub (`market_town` / `black_wind_stronghold` surface)
-    /// or standing adjacent (`<= 1`) to a living neutral `"shadow_broker"`.
+    /// Whether the player is in a black-market hub (`market_town` / `black_wind_stronghold` /
+    /// `jade_imperial_capital` surface), inside the Grand Velvet Auction Hall, or standing
+    /// adjacent (`<= 1`) to a living neutral `"shadow_broker"` or auction fixture.
     pub fn in_auction_hub(&mut self) -> bool {
-        let biome_ok = matches!(self.world().resource::<ActiveBiome>().0.as_str(), "market_town" | "black_wind_stronghold")
-            && self.current_floor() == 0;
+        if self.in_auction_hall() {
+            return true;
+        }
+        let biome_ok = matches!(
+            self.world().resource::<ActiveBiome>().0.as_str(),
+            "market_town" | "black_wind_stronghold" | "jade_imperial_capital"
+        ) && self.current_floor() == 0;
         if biome_ok {
             return true;
         }
         let Some(ppos) = self.player_pos() else {
             return false;
         };
-        let world = self.world_mut();
-        let mut q = world.query_filtered::<(&GridPos, &CreatureKind), (Without<Dead>, Without<HostileAi>)>();
-        q.iter(world).any(|(pos, k)| k.0 == "shadow_broker" && pos.chebyshev(ppos) <= 1)
+        let has_broker = {
+            let world = self.world_mut();
+            let mut q = world.query_filtered::<(&GridPos, &CreatureKind), (Without<Dead>, Without<HostileAi>)>();
+            q.iter(world).any(|(pos, k)| k.0 == "shadow_broker" && pos.chebyshev(ppos) <= 1)
+        };
+        if has_broker {
+            return true;
+        }
+        self.world().iter_entities().any(|er| {
+            er.get::<GridPos>().is_some_and(|p| p.chebyshev(ppos) <= 1)
+                && er.get::<PlacedFurniture>().is_some_and(|pf| {
+                    matches!(pf.def_id.as_str(), "auction_velvet_curtain" | "auction_gavel_podium")
+                })
+        })
     }
 
     /// UI projection of the active or concluded black-market auction, if any.
@@ -491,6 +794,9 @@ impl Simulation {
                     "Today's auction is finished ({} NPC-won lot(s) eligible to track).",
                     session.won_by_npcs.iter().filter(|w| !w.stalked).count()
                 ),
+                tier: session.tier,
+                tier_label: auction_tier_label(session.tier).to_string(),
+                war_heat: session.war_heat,
             });
         }
 
@@ -524,11 +830,18 @@ impl Simulation {
             bidders: session.bidders.clone(),
             won_by_npcs: session.won_by_npcs.clone(),
             status_line,
+            tier: session.tier,
+            tier_label: auction_tier_label(session.tier).to_string(),
+            war_heat: session.war_heat,
         })
     }
 
     /// Open or resume today's multi-round black-market auction.
     pub fn open_auction(&mut self) -> Result<String, String> {
+        self.open_auction_inner(true)
+    }
+
+    pub(crate) fn open_auction_inner(&mut self, record: bool) -> Result<String, String> {
         if self.is_sect_mode() {
             return Err("Return to embodied control (F6) before attending the black-market auction.".to_string());
         }
@@ -553,7 +866,9 @@ impl Simulation {
                     existing.lots[existing.active_lot].title
                 )
             };
-            self.push_replay(ReplayCommand::OpenAuction);
+            if record {
+                self.push_replay(ReplayCommand::OpenAuction);
+            }
             return Ok(msg);
         }
 
@@ -562,8 +877,10 @@ impl Simulation {
             seed ^ (cur_day as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (site_id as u64 + 1).wrapping_mul(0xBF58_476D_1CE4_E5B9),
             streams::COMMERCE,
         );
-        let lots = build_auction_lots(self.world_mut(), &mut rng);
-        let bidders = build_auction_bidders(self.world(), &mut rng);
+        let tier = auction_tier_for_world(self.world_mut());
+        let lots = build_auction_lots(self.world_mut(), &mut rng, tier);
+        let top_lot_reserve = lots.iter().map(|l| l.reserve_copper).max().unwrap_or(140);
+        let bidders = build_auction_bidders(self.world(), &mut rng, tier, top_lot_reserve);
         let first_reserve = lots.first().map_or(0, |l| l.reserve_copper);
         let first_title = lots.first().map_or_else(|| "None".to_string(), |l| l.title.clone());
         let lot_count = lots.len();
@@ -581,10 +898,15 @@ impl Simulation {
             bidders,
             won_by_npcs: Vec::new(),
             finished: lot_count == 0,
+            tier,
+            war_heat: 0,
         };
         self.world_mut().resource_mut::<CommerceState>().auction = Some(session);
-        self.push_replay(ReplayCommand::OpenAuction);
+        if record {
+            self.push_replay(ReplayCommand::OpenAuction);
+        }
         crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_AUCTION_BID);
+        self.sync_auction_hall_visuals(&[], None, None);
         let msg = format!(
             "A masked auctioneer parts the velvet curtain: {lot_count} rare lot(s), {bidder_count} rival guest(s). Lot 1: {first_title} (reserve {first_reserve}c)."
         );
@@ -619,15 +941,21 @@ impl Simulation {
             return Err(format!("Need {bid_amount}c worth of coin or stones to bid (you carry {player_copper}c)."));
         }
 
-        let response = {
+        let (response, raised_by) = {
             let mut cs = self.world_mut().resource_mut::<CommerceState>();
             let session = cs.auction.as_mut().expect("validated");
             session.high_bid = bid_amount;
             session.high_bidder = Some(BidderId::Player);
             session.round = session.round.saturating_add(1);
-            advance_auction_round(session, jump)
+            let resp = advance_auction_round(session, jump);
+            let rb = match session.high_bidder {
+                Some(b) if b != BidderId::Player => Some((b, session.high_bid)),
+                _ => None,
+            };
+            (resp, rb)
         };
 
+        self.sync_auction_hall_visuals(&[], raised_by, None);
         self.push_replay(ReplayCommand::AuctionBid { jump });
         let mut msg = if jump {
             format!("You slam down a jump bid of {bid_amount}c!")
@@ -721,6 +1049,7 @@ impl Simulation {
         };
 
         let mut folded_names = Vec::new();
+        let mut folded_ids = Vec::new();
         {
             let mut cs = self.world_mut().resource_mut::<CommerceState>();
             let session = cs.auction.as_mut().expect("validated");
@@ -730,18 +1059,99 @@ impl Simulation {
                     if aura_power >= res {
                         b.folded = true;
                         folded_names.push(b.name.clone());
+                        folded_ids.push(b.id);
                     }
                 }
             }
             session.round = session.round.saturating_add(1);
         }
 
+        self.sync_auction_hall_visuals(&folded_ids, None, Some("weiya"));
         self.push_replay(ReplayCommand::AuctionIntimidate);
         let msg = if folded_names.is_empty() {
             "You unleash your cultivation pressure (-5 karma), but the hardened guests hold their seats!".to_string()
         } else {
             format!(
                 "Your spiritual pressure sweeps the hall (-5 karma)! {} lower their plaques and fold.",
+                folded_names.join(", ")
+            )
+        };
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Gross-Out Auction Heist: whip off your veil with corpse-stench or grotesque visage to fold squeamish bidders.
+    pub fn auction_unmask_stench(&mut self) -> Result<String, String> {
+        if self.is_sect_mode() {
+            return Err("Return to embodied control (F6) first.".to_string());
+        }
+        let player = player_entity(self.world_mut()).ok_or("No embodied cultivator.")?;
+        ensure_commerce_resource(self.world_mut());
+        let (hygiene, beauty, ppos) = {
+            let world = self.world();
+            let cs = world.resource::<CommerceState>();
+            let session = cs.auction.as_ref().ok_or("No active auction session.")?;
+            if session.finished || session.active_lot >= session.lots.len() {
+                return Err("Today's auction has already concluded.".to_string());
+            }
+            let ps = world.get::<PersonaStats>(player).copied().unwrap_or_default();
+            let pos = world.get::<GridPos>(player).copied().unwrap_or(GridPos::new(1, 1));
+            (ps.hygiene, ps.beauty, pos)
+        };
+        if hygiene > 20 && beauty > -50 {
+            return Err("Need corpse-stench (Hygiene <= 20) or grotesque visage (Beauty <= -50) to clear the hall!".to_string());
+        }
+        let resistances: BTreeMap<BidderId, bool> = {
+            let world = self.world();
+            let session = world.resource::<CommerceState>().auction.as_ref().expect("validated");
+            let nb = world.resource::<NemesisBoard>();
+            session
+                .bidders
+                .iter()
+                .map(|b| {
+                    let folds = match b.id {
+                        BidderId::Player => false,
+                        BidderId::BackgroundNpc(_) => b.aggression < 8,
+                        BidderId::Nemesis(nid) => nb.get(nid).is_none_or(|r| r.rank <= 3),
+                    };
+                    (b.id, folds)
+                })
+                .collect()
+        };
+        let mut folded_names = Vec::new();
+        let mut folded_ids = Vec::new();
+        {
+            let mut cs = self.world_mut().resource_mut::<CommerceState>();
+            let session = cs.auction.as_mut().expect("validated");
+            for b in &mut session.bidders {
+                if !b.folded && resistances.get(&b.id).copied().unwrap_or(false) {
+                    b.folded = true;
+                    folded_names.push(b.name.clone());
+                    folded_ids.push(b.id);
+                }
+            }
+            session.round = session.round.saturating_add(1);
+        }
+        crate::surfaces::place_surface(
+            self.world_mut(),
+            ppos.step(crate::grid::Direction::E),
+            crate::surfaces::SurfaceKind::PoisonMist,
+            Some(4),
+        );
+        self.sync_auction_hall_visuals(&folded_ids, None, Some("stench"));
+        crate::titles_epithets::award_player_epithet(self.world_mut(), "reeking_auction_fiend");
+        let s_key = crate::crime_justice::current_settlement_key(self.world());
+        self.world_mut()
+            .resource_mut::<crate::crime_justice::CrimeJusticeState>()
+            .ledgers
+            .entry(s_key)
+            .or_default()
+            .unmasked_heat_copper += 15;
+        let msg = if folded_names.is_empty() {
+            "You whip off your veil in a wave of corpse-stench (+15 heat), but iron-stomached elders merely hold their sleeves over their noses!".to_string()
+        } else {
+            format!(
+                "You whip off your veil in a wave of corpse-stench! {} gag, spill their tea, and fold instantly (+15 heat)!",
                 folded_names.join(", ")
             )
         };
@@ -758,7 +1168,7 @@ impl Simulation {
         ensure_commerce_resource(self.world_mut());
 
         // 1. Validate & let remaining NPC/Nemesis bidders finalize if player does not lead.
-        let (lot, high_bid, high_bidder, runner_up, nemesis_rival) = {
+        let (lot, high_bid, high_bidder, runner_up, nemesis_rival, had_war) = {
             let mut cs = self.world_mut().resource_mut::<CommerceState>();
             let session = cs.auction.as_mut().ok_or("No active auction session.")?;
             if session.finished || session.active_lot >= session.lots.len() {
@@ -774,6 +1184,7 @@ impl Simulation {
             let lot = session.lots[session.active_lot].clone();
             let high_bid = session.high_bid;
             let high_bidder = session.high_bidder;
+            let had_war = session.war_heat >= 2;
             let runner_up = session
                 .bidders
                 .iter()
@@ -784,7 +1195,7 @@ impl Simulation {
                 BidderId::Nemesis(nid) if Some(b.id) != high_bidder => Some(nid),
                 _ => None,
             });
-            (lot, high_bid, high_bidder, runner_up, nemesis_rival)
+            (lot, high_bid, high_bidder, runner_up, nemesis_rival, had_war)
         };
 
         // 2. Settle hammer on ECS World.
@@ -796,10 +1207,33 @@ impl Simulation {
                     .get_mut::<Wallet>(player)
                     .is_some_and(|mut w| w.pay_copper_value(high_bid));
                 if paid {
+                    let bm_note = if let Some(eid) = lot.blackmail_evidence_id {
+                        if let Some(mut jc) = self.world_mut().get_resource_mut::<crate::jianghu_code::JianghuCodeState>()
+                            && let Some(ev) = jc.evidence.iter_mut().find(|e| e.id == eid)
+                        {
+                            ev.destroyed = true;
+                        }
+                        crate::jianghu_code::add_secret_karma(self.world_mut(), -6);
+                        " You burned the blackmail dossier before rival eyes could read it (-6 Secret Karma, evidence destroyed)!"
+                    } else {
+                        ""
+                    };
                     let ids = spawn_entities(self.world_mut(), &[lot.item]);
                     let item_e = ids.values().copied().next();
-                    let placed_in_bag = item_e.is_some_and(|e| give_item_to_inventory_or_ground(self.world_mut(), player, e));
-                    let place_note = if placed_in_bag { "into your pack" } else { "at your feet" };
+                    let placed_in_bag = lot.blackmail_evidence_id.is_none()
+                        && item_e.is_some_and(|e| give_item_to_inventory_or_ground(self.world_mut(), player, e));
+                    let place_note = if lot.blackmail_evidence_id.is_some() {
+                        if let Some(e) = item_e
+                            && let Ok(ent) = self.world_mut().get_entity_mut(e)
+                        {
+                            ent.despawn();
+                        }
+                        "destroyed in brazier"
+                    } else if placed_in_bag {
+                        "into your pack"
+                    } else {
+                        "at your feet"
+                    };
 
                     if lot.contraband || high_bid >= 150 {
                         let site_biome = self.world().resource::<ActiveBiome>().0.clone();
@@ -809,7 +1243,7 @@ impl Simulation {
                             target_item_name: lot.title.clone(),
                         });
                     }
-                    outcome_note = format!("Hammer falls! You win {} for {high_bid}c ({place_note}).", lot.title);
+                    outcome_note = format!("Hammer falls! You win {} for {high_bid}c ({place_note}).{bm_note}", lot.title);
                 } else {
                     add_reputation(self.world_mut(), "emerald_market", -20);
                     if lot.consigned_by_player {
@@ -835,6 +1269,7 @@ impl Simulation {
                                 item: lot.item,
                                 price_paid: ru_price,
                                 stalked: false,
+                                counterfeit: lot.counterfeit,
                             });
                         }
                         outcome_note = format!(
@@ -860,27 +1295,67 @@ impl Simulation {
                     }
                 };
                 if lot.consigned_by_player {
-                    let payout = (high_bid * 90 / 100).max(1);
+                    let gross_payout = (high_bid * 90 / 100).max(1);
+                    let mut garnished = 0u64;
+                    if let Some(mut wm) = self.world_mut().get_resource_mut::<crate::wacky_mini::WackyMiniState>()
+                        && wm.estate_debt_copper > 0
+                    {
+                        garnished = (gross_payout / 5).max(1).min(wm.estate_debt_copper);
+                        wm.estate_debt_copper = wm.estate_debt_copper.saturating_sub(garnished);
+                    }
+                    let payout = gross_payout.saturating_sub(garnished);
                     if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
                         w.receive_copper_value(payout);
                     }
+                    let garnish_note = if garnished > 0 {
+                        format!(" Yamen bailiffs garnish {garnished}c toward your estate debt!")
+                    } else {
+                        String::new()
+                    };
+                    if lot.counterfeit {
+                        let cur_day = self.world().resource::<GameTime>().day() as u32;
+                        let nem_id = match winner_id {
+                            BidderId::Nemesis(nid) => Some(nid),
+                            _ => None,
+                        };
+                        self.world_mut()
+                            .resource_mut::<CommerceState>()
+                            .pending_counterfeit_boomerangs
+                            .push(CounterfeitBoomerang {
+                                buyer_name: w_name.clone(),
+                                nemesis_id: nem_id,
+                                lot_title: lot.title.clone(),
+                                price_paid: high_bid,
+                                trigger_day: cur_day.saturating_add(5),
+                            });
+                    }
                     outcome_note = format!(
-                        "{w_name} buys your consigned {} for {high_bid}c! You receive {payout}c (after 10% broker cut).",
+                        "{w_name} buys your consigned {} for {high_bid}c! You receive {payout}c (after 10% broker cut).{garnish_note}",
                         lot.title
                     );
                 } else {
-                    let mut cs = self.world_mut().resource_mut::<CommerceState>();
-                    if let Some(session) = cs.auction.as_mut() {
-                        session.won_by_npcs.push(WonLotRecord {
-                            winner_id,
-                            winner_name: w_name.clone(),
-                            winner_faction: w_fac,
-                            item: lot.item,
-                            price_paid: high_bid,
-                            stalked: false,
-                        });
+                    {
+                        let mut cs = self.world_mut().resource_mut::<CommerceState>();
+                        if let Some(session) = cs.auction.as_mut() {
+                            session.won_by_npcs.push(WonLotRecord {
+                                winner_id,
+                                winner_name: w_name.clone(),
+                                winner_faction: w_fac,
+                                item: lot.item,
+                                price_paid: high_bid,
+                                stalked: false,
+                                counterfeit: lot.counterfeit,
+                            });
+                        }
                     }
-                    outcome_note = format!("Sold! {w_name} claims {} for {high_bid}c.", lot.title);
+                    let bm_loss = if lot.blackmail_evidence_id.is_some() {
+                        crate::jianghu_code::add_face(self.world_mut(), -8);
+                        " A rival bidder won evidence of your secret deeds (-8 Face)!"
+                    } else {
+                        ""
+                    };
+                    let war_prefix = if had_war { "After a fierce bidding war, " } else { "" };
+                    outcome_note = format!("{war_prefix}Sold! {w_name} claims {} for {high_bid}c.{bm_loss}", lot.title);
                 }
             }
             None => {
@@ -901,6 +1376,7 @@ impl Simulation {
             let mut cs = self.world_mut().resource_mut::<CommerceState>();
             let session = cs.auction.as_mut().expect("validated");
             session.active_lot += 1;
+            session.war_heat = 0;
             if session.active_lot >= session.lots.len() {
                 session.finished = true;
                 session.high_bid = 0;
@@ -919,6 +1395,7 @@ impl Simulation {
             }
         }
 
+        self.sync_auction_hall_visuals(&[], None, None);
         self.push_replay(ReplayCommand::AuctionPass);
         push_log(self.world_mut(), outcome_note.clone());
         Ok(outcome_note)
@@ -965,7 +1442,23 @@ impl Simulation {
         if base_val.unwrap_or(0) == 0 && !has_organ {
             return Err("The broker turns up his nose, that item has no auction value.".to_string());
         }
-        let reserve = ((base_val.unwrap_or(120) * 80) / 100).max(10);
+        let is_counterfeit = self.world().get::<ItemInstance>(item).is_some_and(|i| i.counterfeit);
+        if is_counterfeit {
+            let appr = crate::skills::skill_level(self.world(), player, crate::skills::SkillId::Appraisal);
+            let detect_pct = (35i32 - (appr as i32) / 5).clamp(12, 35) as u32;
+            if self.world_mut().resource_mut::<SimRng>().chance(detect_pct) {
+                let s_key = crate::crime_justice::current_settlement_key(self.world());
+                let mut cj = self.world_mut().resource_mut::<crate::crime_justice::CrimeJusticeState>();
+                cj.ledgers.entry(s_key).or_default().unmasked_heat_copper += 25;
+                let msg = "Scholar-Appraiser slams the gavel: 'COUNTERFEIT RELIC!' (+25 town heat!)".to_string();
+                push_log(self.world_mut(), msg.clone());
+                return Err(msg);
+            }
+        }
+        let mut reserve = ((base_val.unwrap_or(120) * 80) / 100).max(10);
+        if is_counterfeit {
+            reserve = (reserve * 145) / 100;
+        }
         let title = display_name(self.world(), item);
         let (category_note, contraband) = {
             let def = item_def(self.world(), item);
@@ -990,6 +1483,8 @@ impl Simulation {
             reserve_copper: reserve,
             contraband,
             consigned_by_player: true,
+            counterfeit: is_counterfeit,
+            blackmail_evidence_id: None,
         };
         {
             let mut cs = self.world_mut().resource_mut::<CommerceState>();
@@ -999,6 +1494,7 @@ impl Simulation {
                 session.finished = false;
                 session.active_lot = session.lots.len() - 1;
                 session.round = 1;
+                session.war_heat = 0;
                 session.high_bid = reserve;
                 session.high_bidder = None;
                 for b in &mut session.bidders {
@@ -1007,6 +1503,7 @@ impl Simulation {
             }
         }
 
+        self.sync_auction_hall_visuals(&[], None, None);
         self.push_replay(ReplayCommand::AuctionConsign(item_sid));
         let msg = format!("You consign {title} to the black-market block (reserve {reserve}c).");
         push_log(self.world_mut(), msg.clone());
@@ -1032,6 +1529,9 @@ impl Simulation {
             rec.clone()
         };
 
+        if self.in_auction_hall() {
+            let _ = self.exit_auction_hall_inner(false);
+        }
         let player = player_entity(self.world_mut()).ok_or("No embodied stalker.")?;
         if let Some(session) = self.world_mut().resource_mut::<CommerceState>().auction.as_mut()
             && let Some(rec) = session.won_by_npcs.get_mut(won_idx as usize)

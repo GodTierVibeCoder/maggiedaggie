@@ -43,7 +43,7 @@ pub struct MijingScramble {
 impl Default for MijingScramble {
     fn default() -> Self {
         Self {
-            realm_name: "Fallen Sovereign Bronze Palace (*Mijing*)".to_string(),
+            realm_name: "Fallen Sovereign Bronze Palace (Mijing)".to_string(),
             stage: 0,
             active: false,
             rivals_remaining: 10,
@@ -122,6 +122,28 @@ pub struct EcologyPhenomenaState {
     pub active_yao_king_sid: Option<u64>,
     #[serde(default)]
     pub timed_sites: Vec<TimedPhenomenonSite>,
+    #[serde(default)]
+    pub active_flame_idx: usize,
+    #[serde(default)]
+    pub flame_jealousy: u8,
+    #[serde(default)]
+    pub hearth_hijacks: u32,
+    #[serde(default)]
+    pub shadow_mortgaged_until_day: u32,
+    #[serde(default)]
+    pub mirage_sand_victims: Vec<(String, String, u32)>,
+    #[serde(default)]
+    pub active_hexagram_idx: Option<u8>,
+    #[serde(default)]
+    pub active_hexagram_until_day: u32,
+}
+
+/// Active Bagua Hexagram index (`0..8`) if cast and still within its 24-hour omen window.
+pub fn active_hexagram(world: &World) -> Option<u8> {
+    let day = world.get_resource::<GameTime>().map_or(1, |t| (t.ticks / TICKS_PER_DAY) as u32 + 1);
+    let eco = world.get_resource::<EcologyPhenomenaState>()?;
+    let idx = eco.active_hexagram_idx?;
+    (day <= eco.active_hexagram_until_day).then_some(idx)
 }
 
 /// Timed Overworld world-wonder pin (`meteor` | `mirage` | `anomaly` | `mijing`).
@@ -172,7 +194,359 @@ impl Default for EcologyPhenomenaState {
             last_hexagram_omen: "Cast coins or burn incense to divine the six lines of Heaven's Dao.".to_string(),
             active_yao_king_sid: None,
             timed_sites: Vec::new(),
+            active_flame_idx: 0,
+            flame_jealousy: 0,
+            hearth_hijacks: 0,
+            shadow_mortgaged_until_day: 0,
+            mirage_sand_victims: Vec::new(),
+            active_hexagram_idx: None,
+            active_hexagram_until_day: 0,
         }
+    }
+}
+
+/// Returns `true` when the Midnight Ghost Market lanterns are lit (`TimeOfDay::Night`).
+pub fn is_ghost_market_open_now(world: &World) -> bool {
+    world
+        .get_resource::<GameTime>()
+        .is_some_and(|t| t.time_of_day() == crate::systems::TimeOfDay::Night)
+}
+
+/// Deterministically spawn a timed Overworld wonder site (`meteor`, `mirage`, `anomaly`, `mijing`)
+/// directly on `World` if none of that `kind` is currently active. Pushes a chronicle, rumor, and Atlas pin.
+pub fn spawn_timed_phenomenon_on_world(
+    world: &mut World,
+    kind: &str,
+    day: u32,
+) -> Option<(u16, String, i32, i32)> {
+    let (default_title, tag, biome_id, default_prov, danger) = match kind {
+        "meteor" => ("Heavenfall Star Iron Crater", "heavenfall_crater", "wilds", ClimateProvince::SunderedHeavenfallBadlands, 3),
+        "mirage" => ("Wandering Mirage City", "mirage_city", "market_town", ClimateProvince::WesternSaltDesert, 3),
+        "anomaly" => ("Sundering Anomaly Rift", "sundering_anomaly", "wilds", ClimateProvince::SunderedHeavenfallBadlands, 4),
+        "mijing" => ("Fallen Sovereign Mijing Palace", "mijing_palace", "fallen_immortal_ruins", ClimateProvince::NorthernFrozenPeaks, 4),
+        _ => return None,
+    };
+    {
+        let eco = world.get_resource::<EcologyPhenomenaState>()?;
+        if eco.timed_sites.iter().any(|t| t.kind == kind && day < t.expires_day) {
+            return None;
+        }
+    }
+    let prov = if kind == "mirage" {
+        world
+            .get_resource::<EcologyPhenomenaState>()
+            .map_or(default_prov, |e| e.mirage_city_province)
+    } else {
+        default_prov
+    };
+    let seed_val = world
+        .get_resource::<crate::rng::WorldSeed>()
+        .map_or(0xA5A5_5A5A, |s| s.0);
+    let (site_id, tx, ty) = {
+        let ws = world.get_resource::<WorldState>()?;
+        if ws.grid.is_empty() {
+            return None;
+        }
+        let w = ws.grid.width().max(20);
+        let h = ws.grid.height().max(16);
+        let hash = crate::rng::splitmix64(
+            seed_val
+                ^ (day as u64).wrapping_mul(17)
+                ^ kind
+                    .bytes()
+                    .fold(0u64, |a, b| a.wrapping_mul(31).wrapping_add(b as u64)),
+        );
+        let mut tx = (4 + (hash as i32).rem_euclid((w - 8).max(1))).clamp(2, w - 3);
+        let mut ty = (4 + ((hash >> 16) as i32).rem_euclid((h - 8).max(1))).clamp(2, h - 3);
+        for off in 0..12 {
+            let cx = (tx + off).clamp(2, w - 3);
+            let cy = (ty + (off % 5)).clamp(2, h - 3);
+            if !ws.sites.iter().any(|s| (s.x - cx).abs().max((s.y - cy).abs()) < 3) {
+                tx = cx;
+                ty = cy;
+                break;
+            }
+        }
+        (ws.sites.len() as u16, tx, ty)
+    };
+    let expires_day = day.saturating_add(14);
+    let title = default_title.to_string();
+    {
+        let mut ws = world.resource_mut::<WorldState>();
+        ws.sites.push(crate::world_sim::OverworldSite {
+            id: site_id,
+            name: title.clone(),
+            kind: crate::world_sim::SiteKind::SecretRealm,
+            faction: "beasts".to_string(),
+            biome_id: biome_id.to_string(),
+            realm_biome: None,
+            x: tx,
+            y: ty,
+            danger,
+            prosperity: 50,
+            cleared: false,
+            active_event: Some(format!("Timed Phenomenon (until Day {expires_day})")),
+            snapshot: None,
+            discovered: true,
+            procedural_tag: Some(tag.to_string()),
+            gate_rung_cleared: 0,
+            footprint: Vec::new(),
+        });
+        ws.push_chronicle(
+            day,
+            "Wonder",
+            format!("Rumor pinned: {title} appeared at [{tx},{ty}] until Day {expires_day}!"),
+        );
+        let rumor_text = format!(
+            "Caravans whisper that {title} surfaced in {} near [{tx},{ty}] (until Day {expires_day}).",
+            prov.name()
+        );
+        ws.push_rumor(crate::duels::RumorEntry {
+            day,
+            distortion: 0,
+            base_deed: format!("wonder_{kind}_{day}"),
+            rendered: rumor_text,
+        });
+    }
+    if let Some(mut intel) = world.get_resource_mut::<crate::atlas_intel::AtlasIntelState>() {
+        intel.pinpointed_keys.insert(format!("wonder_{tag}"));
+    }
+    world
+        .resource_mut::<EcologyPhenomenaState>()
+        .timed_sites
+        .push(TimedPhenomenonSite {
+            site_id,
+            kind: kind.to_string(),
+            title: title.clone(),
+            province: prov,
+            x: tx,
+            y: ty,
+            expires_day,
+        });
+    Some((site_id, title, tx, ty))
+}
+
+/// Spawn a 2x2 Yao-King Herald boss near the player on the current local map during an active Beast Tide.
+pub fn spawn_yao_king_herald_on_world(
+    world: &mut World,
+    prov: ClimateProvince,
+    day: u32,
+) -> Result<(u64, String, crate::grid::GridPos), String> {
+    if world
+        .get_resource::<WorldState>()
+        .is_some_and(|ws| ws.overland_active && ws.in_overworld_map)
+    {
+        return Err("Descend into a local map before summoning a 2x2 Yao-King Herald Boss.".to_string());
+    }
+    let ppos = world
+        .iter_entities()
+        .find(|er| er.contains::<crate::components::DirectPlayerControl>() && er.get::<Dead>().is_none())
+        .and_then(|er| er.get::<crate::grid::GridPos>().copied())
+        .ok_or("No living protagonist.")?;
+    let spawn_pos = {
+        let map = world.resource::<crate::grid::TileMap>();
+        let mut spawn_pos = None;
+        'search: for dist in 3i32..=8 {
+            for dy in -dist..=dist {
+                for dx in -dist..=dist {
+                    if dx.abs().max(dy.abs()) != dist {
+                        continue;
+                    }
+                    let a = crate::grid::GridPos::new(ppos.x + dx, ppos.y + dy);
+                    let mut ok = true;
+                    crate::components::MultiTileFootprint::TWO_BY_TWO.for_each_tile(a, |t| {
+                        if !map.in_bounds(t) || !map.is_walkable(t) {
+                            ok = false;
+                            return;
+                        }
+                        let occupied = world.iter_entities().any(|er| {
+                            er.get::<Dead>().is_none()
+                                && er.contains::<crate::components::BlocksMovement>()
+                                && er.get::<crate::grid::GridPos>() == Some(&t)
+                        });
+                        if occupied {
+                            ok = false;
+                        }
+                    });
+                    if ok {
+                        spawn_pos = Some(a);
+                        break 'search;
+                    }
+                }
+            }
+        }
+        spawn_pos
+    };
+    let anchor = spawn_pos.ok_or("No open 2x2 clearing nearby for the Yao-King Herald.")?;
+    let boss_name = match prov {
+        ClimateProvince::NorthernFrozenPeaks => "Frost-Horned Yao-King Herald",
+        ClimateProvince::WesternSaltDesert => "Sand-Crowned Yao-King Herald",
+        ClimateProvince::SouthernMiasmaRainforest => "Miasma-Tusk Yao-King Herald",
+        _ => "Iron-Hide Yao-King Herald",
+    };
+    let (def_hp, def_dmg, def_acc, def_arm, def_spd, def_vis, def_pal) = {
+        let reg = world.resource::<ContentRegistry>();
+        let d = reg
+            .creatures
+            .get("elder_spirit_boar")
+            .ok_or("Missing elder_spirit_boar creature definition.")?;
+        (
+            d.max_hp,
+            d.damage,
+            d.accuracy,
+            d.armor,
+            d.speed,
+            d.sight_radius,
+            d.palette_index.0,
+        )
+    };
+    let boss_sid = {
+        let mut n = world.resource_mut::<crate::sim::NextStableId>();
+        n.0 += 1;
+        n.0
+    };
+    let max_hp = (def_hp * 3).max(160);
+    let mut em = world.spawn((
+        crate::components::StableId(boss_sid),
+        crate::components::CreatureKind("elder_spirit_boar".to_string()),
+        DisplayName(boss_name.to_string()),
+        crate::components::ProperName,
+        anchor,
+        crate::components::Faction("beasts".to_string()),
+        Health { current: max_hp, max: max_hp },
+        crate::components::Energy { current: 0, speed: def_spd },
+        crate::components::Combat { damage: def_dmg, accuracy: def_acc, armor: def_arm },
+        crate::components::Vision { radius: def_vis },
+    ));
+    em.insert((
+        crate::components::BlocksMovement,
+        crate::components::HostileAi,
+        crate::components::Intent(None),
+        crate::components::MultiTileFootprint::TWO_BY_TWO,
+        crate::dungeon::RealmGuardian,
+        crate::components::AuraStance::Unleashed,
+        crate::components::Appearance {
+            glyph: 'B',
+            palette_index: def_pal,
+            sprite: Some("yao_king_herald".to_string()),
+        },
+    ));
+    let target_idx = ClimateProvince::ALL
+        .iter()
+        .position(|p| *p == prov)
+        .unwrap_or(0);
+    {
+        let mut eco = world.resource_mut::<EcologyPhenomenaState>();
+        if let Some(pe) = eco.provinces.get_mut(target_idx) {
+            pe.beast_tide_active = true;
+        }
+        eco.active_beast_tide_province = Some(prov);
+        eco.active_yao_king_sid = Some(boss_sid);
+    }
+    if let Some(mut ws) = world.get_resource_mut::<WorldState>() {
+        ws.push_chronicle(
+            day,
+            "Yao-King Herald",
+            format!("A colossal 2x2 {boss_name} shook the ground near ({}, {})!", anchor.x, anchor.y),
+        );
+    }
+    Ok((boss_sid, boss_name.to_string(), anchor))
+}
+
+/// If a Beast Tide is active in `site_id`'s province and no living Yao-King Herald exists yet,
+/// organically materialize the 2x2 boss when the player enters a wilderness/danger site.
+pub fn maybe_spawn_tide_herald_on_arrival(world: &mut World, site_id: u16) {
+    let Some(tide_prov) = world
+        .get_resource::<EcologyPhenomenaState>()
+        .and_then(|e| e.active_beast_tide_province)
+    else {
+        return;
+    };
+    let alive_herald = world
+        .get_resource::<EcologyPhenomenaState>()
+        .and_then(|e| e.active_yao_king_sid)
+        .is_some_and(|sid| {
+            world.iter_entities().any(|er| {
+                er.get::<crate::components::StableId>().is_some_and(|s| s.0 == sid)
+                    && er.get::<Dead>().is_none()
+            })
+        });
+    if alive_herald {
+        return;
+    }
+    let Some((kind, site_prov, day)) = world.get_resource::<WorldState>().and_then(|ws| {
+        let s = ws.sites.get(site_id as usize)?;
+        let prov = ws.grid.province_at(s.x, s.y);
+        let day = world
+            .get_resource::<GameTime>()
+            .map_or(1, |t| (t.ticks / TICKS_PER_DAY) as u32 + 1);
+        Some((s.kind, prov, day))
+    }) else {
+        return;
+    };
+    if site_prov != tide_prov
+        || !matches!(
+            kind,
+            crate::world_sim::SiteKind::Wilds
+                | crate::world_sim::SiteKind::BanditFortress
+                | crate::world_sim::SiteKind::SecretRealm
+        )
+    {
+        return;
+    }
+    if let Ok((_sid, boss_name, anchor)) = spawn_yao_king_herald_on_world(world, tide_prov, day) {
+        let msg = format!(
+            "Beast Tide roar! A colossal 2x2 [{boss_name}] prowls this clearing near ({}, {})!",
+            anchor.x, anchor.y
+        );
+        push_log(world, msg.clone());
+        if let Some(mut pq) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>() {
+            pq.push_toast(msg, "warn");
+        }
+    }
+}
+
+/// Clear the active Beast Tide & reward reputation when the player slays its 2x2 Yao-King Herald.
+pub(crate) fn on_ecology_entity_death(world: &mut World, entity: bevy_ecs::prelude::Entity) {
+    let Some(sid) = world.get::<crate::components::StableId>(entity).map(|s| s.0) else {
+        return;
+    };
+    let cleared_prov = {
+        let Some(mut eco) = world.get_resource_mut::<EcologyPhenomenaState>() else {
+            return;
+        };
+        if eco.active_yao_king_sid != Some(sid) {
+            return;
+        }
+        eco.active_yao_king_sid = None;
+        eco.tides_repelled = eco.tides_repelled.saturating_add(1);
+        let prov = eco.active_beast_tide_province.take();
+        if let Some(p) = prov {
+            for pe in &mut eco.provinces {
+                if pe.province == p {
+                    pe.beast_tide_active = false;
+                    pe.beast_population = pe.beast_population.min(95);
+                }
+            }
+        }
+        prov
+    };
+    let pname = cleared_prov.map_or("the frontier", |p| p.name());
+    let day = world
+        .get_resource::<GameTime>()
+        .map_or(1, |t| (t.ticks / TICKS_PER_DAY) as u32 + 1);
+    if let Some(mut ws) = world.get_resource_mut::<WorldState>() {
+        ws.push_chronicle(
+            day,
+            "Ecology",
+            format!("The Yao-King Herald fell in [{pname}], breaking the Beast Tide!"),
+        );
+    }
+    add_reputation(world, "jianghu", 15);
+    let msg = format!("Yao-King Herald slain! The [{pname}] Beast Tide scatters (+15 Jianghu Rep).");
+    push_log(world, msg.clone());
+    if let Some(mut pq) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>() {
+        pq.push_toast(msg, "gold");
     }
 }
 
@@ -180,6 +554,8 @@ impl Default for EcologyPhenomenaState {
 /// wandering Mirage Cities, and Heavenfall Meteors.
 pub fn step_ecology_day(world: &mut World, next_day: u32) {
     let mut chronicle_note: Option<String> = None;
+    let mut tide_erupted_prov: Option<ClimateProvince> = None;
+    let mut spawn_kinds: Vec<&'static str> = Vec::new();
     let expired_ids: Vec<u16> = {
         let Some(mut eco) = world.get_resource_mut::<EcologyPhenomenaState>() else { return };
         let len = eco.provinces.len();
@@ -195,6 +571,7 @@ pub fn step_ecology_day(world: &mut World, next_day: u32) {
             if grown >= 140 && eco.active_beast_tide_province.is_none() {
                 eco.provinces[dst].beast_tide_active = true;
                 eco.active_beast_tide_province = Some(eco.provinces[dst].province);
+                tide_erupted_prov = Some(eco.provinces[dst].province);
                 chronicle_note = Some(format!(
                     "Yao-King Beast Tide erupted in [{}] as migrating herds swelled past critical mass!",
                     eco.provinces[dst].province.name()
@@ -206,16 +583,24 @@ pub fn step_ecology_day(world: &mut World, next_day: u32) {
         if next_day.is_multiple_of(10) {
             let idx = (next_day as usize / 10) % ClimateProvince::ALL.len();
             eco.mirage_city_province = ClimateProvince::ALL[idx];
+            spawn_kinds.push("mirage");
         }
         if eco.active_meteor_days_left > 1 {
             eco.active_meteor_days_left -= 1;
         } else if next_day.is_multiple_of(12) {
             eco.active_meteor_days_left = 4;
+            spawn_kinds.push("meteor");
             if chronicle_note.is_none() {
                 chronicle_note = Some("A Heavenfall Star-Iron Meteor tore across the night sky!".to_string());
             }
         } else {
             eco.active_meteor_days_left = 0;
+        }
+        if next_day.is_multiple_of(18) {
+            spawn_kinds.push("anomaly");
+        }
+        if next_day.is_multiple_of(24) {
+            spawn_kinds.push("mijing");
         }
         // Expire timed Overworld wonder pins once their window closes.
         let ids: Vec<u16> = eco
@@ -238,10 +623,90 @@ pub fn step_ecology_day(world: &mut World, next_day: u32) {
             }
         }
     }
+    for kind in spawn_kinds {
+        let _ = spawn_timed_phenomenon_on_world(world, kind, next_day);
+    }
+    if let Some(prov) = tide_erupted_prov {
+        if let Some(mut ws) = world.get_resource_mut::<WorldState>() {
+            ws.push_rumor(crate::duels::RumorEntry {
+                day: next_day,
+                distortion: 0,
+                base_deed: format!("beast_tide_{next_day}"),
+                rendered: format!(
+                    "Fleeing hunters warn a Yao-King Herald leads a surging Beast Tide through {}!",
+                    prov.name()
+                ),
+            });
+        }
+        let cur_site = world.get_resource::<WorldState>().map(|ws| ws.current_site);
+        if let Some(sid) = cur_site {
+            let in_overworld = world
+                .get_resource::<WorldState>()
+                .is_some_and(|ws| ws.overland_active && ws.in_overworld_map);
+            if !in_overworld {
+                maybe_spawn_tide_herald_on_arrival(world, sid);
+            }
+        }
+    }
     if let Some(msg) = chronicle_note
         && let Some(mut ws) = world.get_resource_mut::<WorldState>()
     {
         ws.push_chronicle(next_day, "Ecology", msg);
+    }
+
+    // Phase 23: Dissolve expired Mirage-Bound treasures into desert sand at sunrise.
+    let expired_items: Vec<bevy_ecs::prelude::Entity> = world
+        .iter_entities()
+        .filter_map(|er| {
+            let inst = er.get::<crate::components::ItemInstance>()?;
+            inst.mirage_expires_day
+                .is_some_and(|exp| next_day >= exp)
+                .then_some(er.id())
+        })
+        .collect();
+    if !expired_items.is_empty() {
+        for ie in expired_items {
+            if let Some(mut inst) = world.get_mut::<crate::components::ItemInstance>(ie) {
+                inst.mirage_expires_day = None;
+                inst.counterfeit = true;
+                inst.counterfeit_exposed = true;
+            }
+            if let Some(mut dn) = world.get_mut::<DisplayName>(ie) {
+                dn.0 = "Mirage Sand Pile".to_string();
+            }
+        }
+        push_log(world, "At sunrise, your Mirage-Forged treasure dissolves into desert sand!");
+    }
+
+    let fraud_hits: Vec<(String, String)> = {
+        if let Some(mut eco) = world.get_resource_mut::<EcologyPhenomenaState>() {
+            let mut due = Vec::new();
+            let mut keep = Vec::new();
+            for (fac, name, exp) in eco.mirage_sand_victims.drain(..) {
+                if next_day >= exp {
+                    due.push((fac, name));
+                } else {
+                    keep.push((fac, name, exp));
+                }
+            }
+            eco.mirage_sand_victims = keep;
+            due
+        } else {
+            Vec::new()
+        }
+    };
+    if !fraud_hits.is_empty() {
+        let skey = crate::crime_justice::current_settlement_key(world);
+        for (_fac, name) in fraud_hits {
+            if let Some(mut cj) = world.get_resource_mut::<crate::crime_justice::CrimeJusticeState>() {
+                cj.ledgers.entry(skey.clone()).or_default().unmasked_heat_copper += 45;
+            }
+            crate::titles_epithets::award_player_epithet(world, "sand_mirage_swindler");
+            push_log(
+                world,
+                format!("MIRAGE FRAUD WARRANT! The merchant opened their vault at dawn to find desert sand instead of {name} (+45 heat, Sand-Mirage Swindler)!"),
+            );
+        }
     }
 }
 
@@ -389,7 +854,26 @@ impl Simulation {
                 if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
                     cult.progress += 14;
                 }
-                format!("Entered the shimmering Mirage City of [{prov_name}] before its towers dissolved (#{count}, +14 Dao progress)!")
+                let chalice_id = if self.content().items.contains_key("spirit_jade_pendant") {
+                    "spirit_jade_pendant"
+                } else if self.content().items.contains_key("jade_talisman") {
+                    "jade_talisman"
+                } else {
+                    "spirit_stone"
+                };
+                if let Ok(ch) = self.spawn_item(chalice_id, ppos) {
+                    self.world_mut().entity_mut(ch).remove::<crate::grid::GridPos>();
+                    if let Some(mut dn) = self.world_mut().get_mut::<DisplayName>(ch) {
+                        dn.0 = "Mirage-Forged Jade Chalice".to_string();
+                    }
+                    if let Some(mut inst) = self.world_mut().get_mut::<crate::components::ItemInstance>(ch) {
+                        inst.mirage_expires_day = Some(day + 1);
+                    }
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.push(ch);
+                    }
+                }
+                format!("Entered the shimmering Mirage City of [{prov_name}] before its towers dissolved (#{count}, +14 Dao progress, +Mirage-Forged Jade Chalice)!")
             }
             PhenomenaAction::BraveSunderingAnomaly => {
                 let depth = {
@@ -467,24 +951,94 @@ impl Simulation {
                         % BAGUA_HEXAGRAMS.len()
                 };
                 let (lines, hname, homen) = BAGUA_HEXAGRAMS[hex_idx];
+                {
+                    let mut eco = self.world_mut().resource_mut::<EcologyPhenomenaState>();
+                    eco.active_hexagram_idx = Some(hex_idx as u8);
+                    eco.active_hexagram_until_day = day + 1;
+                }
                 if overreach {
-                    let (bcount, lost_yrs) = {
-                        let mut eco = self.world_mut().resource_mut::<EcologyPhenomenaState>();
-                        eco.tianji_backlash_count += 1;
-                        eco.tianji_lifespan_lost_years += 5;
-                        eco.divination_foresight += 3;
-                        eco.last_hexagram_lines = lines;
-                        eco.last_hexagram_name = hname.to_string();
-                        eco.last_hexagram_omen = homen.to_string();
-                        (eco.tianji_backlash_count, eco.tianji_lifespan_lost_years)
+                    // Phase 23: Mirror Bounce off adjacent bronze_vanity_mirror (<= 1 tile) onto a living creature!
+                    let near_mirror = self.world().iter_entities().any(|er| {
+                        er.get::<crate::components::PlacedFurniture>().is_some_and(|pf| pf.def_id == "bronze_vanity_mirror")
+                            && er.get::<crate::grid::GridPos>().is_some_and(|gp| gp.chebyshev(ppos) <= 1)
+                    });
+                    let bounce_target = if near_mirror {
+                        self.world().iter_entities().find_map(|er| {
+                            let e = er.id();
+                            if e == player || er.get::<Dead>().is_some() || er.get::<Health>().is_none() {
+                                return None;
+                            }
+                            let gp = er.get::<crate::grid::GridPos>()?;
+                            (gp.chebyshev(ppos) <= 6).then(|| (e, er.get::<DisplayName>().map_or_else(|| "target".to_string(), |d| d.0.clone())))
+                        })
+                    } else {
+                        None
                     };
-                    if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
-                        h.current = (h.current - 6).max(1);
+                    if let Some((te, tname)) = bounce_target {
+                        let (bcount, _lost_yrs) = {
+                            let mut eco = self.world_mut().resource_mut::<EcologyPhenomenaState>();
+                            eco.tianji_backlash_count += 1;
+                            eco.divination_foresight += 3;
+                            eco.last_hexagram_lines = lines;
+                            eco.last_hexagram_name = hname.to_string();
+                            eco.last_hexagram_omen = homen.to_string();
+                            (eco.tianji_backlash_count, eco.tianji_lifespan_lost_years)
+                        };
+                        if let Some(mut h) = self.world_mut().get_mut::<Health>(te) {
+                            h.current = (h.current - 18).max(1);
+                        }
+                        format!("MIRROR BOUNCE (#{bcount})! [{hname}], your bronze vanity mirror ricochets Heaven's backlash onto {tname} (-18 HP, 0 dmg to you, +3 Foresight)!")
+                    } else {
+                        let (bcount, lost_yrs) = {
+                            let mut eco = self.world_mut().resource_mut::<EcologyPhenomenaState>();
+                            eco.tianji_backlash_count += 1;
+                            eco.tianji_lifespan_lost_years += 5;
+                            eco.divination_foresight += 3;
+                            eco.last_hexagram_lines = lines;
+                            eco.last_hexagram_name = hname.to_string();
+                            eco.last_hexagram_omen = homen.to_string();
+                            (eco.tianji_backlash_count, eco.tianji_lifespan_lost_years)
+                        };
+                        if let Some(mut h) = self.world_mut().get_mut::<Health>(player) {
+                            h.current = (h.current - 6).max(1);
+                        }
+                        if let Some(mut p) = self.world_mut().get_mut::<Persona>(player) {
+                            p.age += 5;
+                        }
+                        // Phase 23: Stray backlash enlightens a nearby boar into a Hexagram Prophet Boar!
+                        let boar_e = self.world().iter_entities().find_map(|er| {
+                            if er.get::<Dead>().is_some() || er.get::<crate::components::Companion>().is_some() {
+                                return None;
+                            }
+                            let is_boar = er.get::<crate::components::CreatureKind>().is_some_and(|k| matches!(k.0.as_str(), "wild_boar" | "elder_spirit_boar"));
+                            (is_boar && er.get::<crate::grid::GridPos>().is_some_and(|gp| gp.chebyshev(ppos) <= 6)).then_some(er.id())
+                        });
+                        let boar_note = if let Some(be) = boar_e {
+                            let p_sid = self.world().get::<crate::components::StableId>(player).map_or(0, |s| s.0);
+                            if let Ok(mut em) = self.world_mut().get_entity_mut(be) {
+                                em.remove::<crate::components::HostileAi>();
+                                em.remove::<crate::components::WildlifeAi>();
+                                em.insert((
+                                    crate::components::NeutralAi,
+                                    crate::components::Companion { leader: p_sid },
+                                    DisplayName("Hexagram Prophet Boar".to_string()),
+                                    crate::components::ProperName,
+                                ));
+                            }
+                            let hint = self.world_mut().resource_mut::<WorldState>().sites.iter_mut().find(|s| !s.discovered).map(|s| {
+                                s.discovered = true;
+                                format!("{} at [{},{}]", s.name, s.x, s.y)
+                            });
+                            if let Some(hs) = hint {
+                                format!(" Stray lightning enlightens a passing boar into a Hexagram Prophet Boar companion, oinking about {hs}!")
+                            } else {
+                                " Stray lightning enlightens a passing boar into a Hexagram Prophet Boar companion!".to_string()
+                            }
+                        } else {
+                            String::new()
+                        };
+                        format!("TIANJI BACKLASH #{bcount}! [{hname}], {homen} (-6 HP, -5 yrs -> {lost_yrs} yrs burned; +3 Foresight){boar_note}")
                     }
-                    if let Some(mut p) = self.world_mut().get_mut::<Persona>(player) {
-                        p.age += 5;
-                    }
-                    format!("TIANJI BACKLASH #{bcount}! [{hname}], {homen} (-6 HP, -5 yrs -> {lost_yrs} yrs burned; +3 Foresight)")
                 } else {
                     let stack = {
                         let mut eco = self.world_mut().resource_mut::<EcologyPhenomenaState>();
@@ -494,6 +1048,7 @@ impl Simulation {
                         eco.last_hexagram_omen = homen.to_string();
                         eco.divination_foresight
                     };
+                    let _ = self.divine_atlas_omens();
                     format!("Cast [{hname}]: {homen} (+1 Foresight -> {stack} omens revealed).")
                 }
             }
@@ -742,7 +1297,16 @@ impl Simulation {
             }
             self.world_mut().despawn(ce);
         }
-        self.ecology_action(PhenomenaAction::HatchOrEvolveFamiliar)
+        let res = self.ecology_action(PhenomenaAction::HatchOrEvolveFamiliar);
+        if res.is_ok() {
+            let fname = self
+                .ecology()
+                .mount_familiar
+                .as_ref()
+                .map_or_else(|| "Spirit Qilin".to_string(), |f| f.name.clone());
+            crate::world_depth::register_tamed_mount(self.world_mut(), "thunder_qilin", &fname);
+        }
+        res
     }
 
     /// Grounded Sentient Flame fusion requiring a real `sentient_beast_flame_seed`.
@@ -782,8 +1346,7 @@ impl Simulation {
     /// Nighttime Midnight Ghost Market vendor for disguises, Gu jars, venom brood, and Mirage Silk.
     pub fn studio_buy_ghost_market_ware(&mut self, ware: &str) -> Result<String, String> {
         let player = self.player().ok_or("No active protagonist.")?;
-        let tod = self.world().resource::<GameTime>().time_of_day();
-        if tod != crate::systems::TimeOfDay::Night {
+        if !is_ghost_market_open_now(self.world()) {
             return Err("The Midnight Ghost Market only opens its hanging lanterns at Night.".to_string());
         }
         let (item_id, cost) = match ware {
@@ -811,7 +1374,194 @@ impl Simulation {
             eco.ghost_market_trades += 1;
             eco.ghost_market_trades
         };
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_AUCTION_BID);
         let msg = format!("Bought {} (-{cost}c) under the ghost lanterns (deal #{trades}).", item_id.replace('_', " "));
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Select which tamed Heavenly Flame fuels your hearth (stoking jealousy among other flames!).
+    pub fn select_active_flame(&mut self, idx: usize) -> Result<String, String> {
+        let (fname, jealousy, multi) = {
+            let mut eco = self.world_mut().resource_mut::<EcologyPhenomenaState>();
+            if eco.tamed_flames.is_empty() {
+                return Err("Subdue a sentient Heavenly Flame first.".to_string());
+            }
+            let clamped = idx % eco.tamed_flames.len();
+            eco.active_flame_idx = clamped;
+            let multi = eco.tamed_flames.len() >= 2;
+            if multi {
+                eco.flame_jealousy = eco.flame_jealousy.saturating_add(25).min(100);
+            }
+            (eco.tamed_flames[clamped].clone(), eco.flame_jealousy, multi)
+        };
+        let msg = if multi {
+            format!("Selected [{fname}] as your hearth flame (rival flame jealousy rose to {jealousy}%).")
+        } else {
+            format!("Selected [{fname}] as your hearth flame.")
+        };
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Cook rations with your active Heavenly Flame. Jealous runner-up flames hijack the hearth!
+    pub fn cook_with_heavenly_flame(&mut self) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let ppos = self.player_pos().unwrap_or_default();
+        let (has_flame, hijacked, rival_name) = {
+            let eco = self.world().resource::<EcologyPhenomenaState>();
+            if eco.tamed_flames.is_empty() {
+                return Err("Subdue at least one Heavenly Flame before cooking with spirit fire.".to_string());
+            }
+            let multi = eco.tamed_flames.len() >= 2;
+            let rival_idx = (eco.active_flame_idx + 1) % eco.tamed_flames.len();
+            (true, multi && eco.flame_jealousy >= 40, eco.tamed_flames[rival_idx].clone())
+        };
+        let _ = has_flame;
+        let raw_bun = self.world().get::<Inventory>(player).and_then(|inv| {
+            inv.items.iter().copied().find(|&e| {
+                !crate::storage_stacking::item_locked(self.world(), e)
+                    && self.world().get::<crate::components::ItemKind>(e).is_some_and(|k| k.0 == "meat_bun")
+                    && !self.world().get::<crate::components::ItemInstance>(e).is_some_and(|i| i.nether_glazed)
+            })
+        });
+        if let Some(be) = raw_bun {
+            if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                inv.items.retain(|&x| x != be);
+            }
+            self.world_mut().despawn(be);
+        } else {
+            let paid = self.world_mut().get_mut::<Wallet>(player).is_some_and(|mut w| w.pay_copper_value(5));
+            if !paid {
+                return Err("Carry a meat bun or 5c for hearth rations.".to_string());
+            }
+        }
+        let bun_e = self.spawn_item("meat_bun", ppos).map_err(|e| format!("{e}"))?;
+        self.world_mut().entity_mut(bun_e).remove::<crate::grid::GridPos>();
+        if hijacked {
+            if let Some(mut dn) = self.world_mut().get_mut::<DisplayName>(bun_e) {
+                dn.0 = "Screaming Nether-Glazed Bun".to_string();
+            }
+            if let Some(mut inst) = self.world_mut().get_mut::<crate::components::ItemInstance>(bun_e) {
+                inst.nether_glazed = true;
+            }
+            let mut eco = self.world_mut().resource_mut::<EcologyPhenomenaState>();
+            eco.flame_jealousy = 0;
+            eco.hearth_hijacks += 1;
+            let hijacks = eco.hearth_hijacks;
+            if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                inv.items.push(bun_e);
+            }
+            let msg = format!(
+                "HEARTH HIJACK #{hijacks}! Jealous [{rival_name}] blasts your bun into a Screaming Nether-Glazed Bun (+35 Qi, belches fire)!"
+            );
+            push_log(self.world_mut(), msg.clone());
+            Ok(msg)
+        } else {
+            if let Some(mut dn) = self.world_mut().get_mut::<DisplayName>(bun_e) {
+                dn.0 = "Flame-Seared Spirit Bun".to_string();
+            }
+            if let Some(mut qi) = self.world_mut().get_mut::<Qi>(player) {
+                qi.current = (qi.current + 15).min(qi.max.max(qi.current + 15));
+            }
+            let j_now = {
+                let mut eco = self.world_mut().resource_mut::<EcologyPhenomenaState>();
+                if eco.tamed_flames.len() >= 2 {
+                    eco.flame_jealousy = eco.flame_jealousy.saturating_add(20).min(100);
+                }
+                eco.flame_jealousy
+            };
+            if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                inv.items.push(bun_e);
+            }
+            let msg = format!("Cooked a fragrant Flame-Seared Spirit Bun (+15 Qi, rival jealousy {j_now}%).");
+            push_log(self.world_mut(), msg.clone());
+            Ok(msg)
+        }
+    }
+
+    /// Ontological Ghost Market barters using weird non-copper currencies (lifespan, Biaoju merit, shadow mortgage, mirage chalice).
+    pub fn ghost_market_weird_barter(&mut self, deal: &str) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let ppos = self.player_pos().unwrap_or_default();
+        let day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY) as u32 + 1;
+        let is_night = self.world().resource::<GameTime>().time_of_day() == crate::systems::TimeOfDay::Night;
+        if !is_night && !self.ecology().ghost_market_open {
+            return Err("Ghost Market weird stalls only open at Night or during the full-moon window.".to_string());
+        }
+        let msg = match deal {
+            "lifespan_relic" => {
+                if let Some(mut p) = self.world_mut().get_mut::<Persona>(player) {
+                    p.age += 3;
+                }
+                let item_id = if self.content().items.contains_key("tribulation_ward_jade") {
+                    "tribulation_ward_jade"
+                } else {
+                    "high_spirit_stone"
+                };
+                if let Ok(ie) = self.spawn_item(item_id, ppos) {
+                    self.world_mut().entity_mut(ie).remove::<crate::grid::GridPos>();
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.push(ie);
+                    }
+                }
+                "You shave 3 years off your lifespan and trade them for a spectral ward relic!".to_string()
+            }
+            "biaoju_merit_mask" => {
+                let merit = self.world().resource::<crate::biaoju_caravan::BiaojuState>().tally_merit;
+                if merit < 15 {
+                    return Err(format!("Need 15 Biaoju tally merit (you hold {merit})."));
+                }
+                self.world_mut().resource_mut::<crate::biaoju_caravan::BiaojuState>().tally_merit -= 15;
+                let item_id = if self.content().items.contains_key("face_changing_mirage_silk") {
+                    "face_changing_mirage_silk"
+                } else {
+                    "porcelain_fox_mask"
+                };
+                if let Ok(ie) = self.spawn_item(item_id, ppos) {
+                    self.world_mut().entity_mut(ie).remove::<crate::grid::GridPos>();
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.push(ie);
+                    }
+                }
+                "Traded 15 Biaoju Escort Merit for a sheet of Face-Changing Mirage Silk!".to_string()
+            }
+            "mortgage_shadow" => {
+                self.world_mut().resource_mut::<EcologyPhenomenaState>().shadow_mortgaged_until_day = day + 7;
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.receive_copper_value(180);
+                }
+                "You pawn your shadow under the ghost lanterns (+180c, +20 stealth for 7 days, avoid Orthodox Heart-Mirrors!)".to_string()
+            }
+            "mirage_chalice" => {
+                let paid = self.world_mut().get_mut::<Wallet>(player).is_some_and(|mut w| w.pay_copper_value(25));
+                if !paid {
+                    return Err("Need 25c to buy a Mirage-Forged Jade Chalice.".to_string());
+                }
+                let chalice_id = if self.content().items.contains_key("spirit_jade_pendant") {
+                    "spirit_jade_pendant"
+                } else if self.content().items.contains_key("jade_talisman") {
+                    "jade_talisman"
+                } else {
+                    "spirit_stone"
+                };
+                let ch = self.spawn_item(chalice_id, ppos).map_err(|e| format!("{e}"))?;
+                self.world_mut().entity_mut(ch).remove::<crate::grid::GridPos>();
+                if let Some(mut dn) = self.world_mut().get_mut::<DisplayName>(ch) {
+                    dn.0 = "Mirage-Forged Jade Chalice".to_string();
+                }
+                if let Some(mut inst) = self.world_mut().get_mut::<crate::components::ItemInstance>(ch) {
+                    inst.mirage_expires_day = Some(day + 1);
+                }
+                if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                    inv.items.push(ch);
+                }
+                "Bought a Mirage-Forged Jade Chalice (-25c). Flip it to mortals before dawn or watch it turn to sand!".to_string()
+            }
+            _ => return Err(format!("Unknown Ghost Market ontological deal: {deal}")),
+        };
+        self.world_mut().resource_mut::<EcologyPhenomenaState>().ghost_market_trades += 1;
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_AUCTION_BID);
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

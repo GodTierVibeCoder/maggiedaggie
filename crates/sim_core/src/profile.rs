@@ -149,6 +149,12 @@ impl Simulation {
                 badges.push("Hybrid Scar".to_string());
             }
         }
+        for ks in crate::cultivation::active_build_keystones(world, who) {
+            badges.push(format!("Keystone: {}", ks.label()));
+        }
+        if let Some((re_elem, re_tier)) = crate::dongfu::dongfu_elemental_resonance(world, who) {
+            badges.push(format!("Dongfu {} T{re_tier}", re_elem.label()));
+        }
         let physiques = world
             .get::<InnatePhysiques>(who)
             .map(|p| {

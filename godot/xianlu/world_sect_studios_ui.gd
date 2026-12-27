@@ -1,5 +1,5 @@
 class_name WorldSectStudiosUI
-extends CanvasLayer
+extends Control
 ## Phase 7 (v0.5.30): Split-Pane Visual Studios replacing former 1–9 text modals:
 ##   1. Sect & Tournament (F6)      , 6 Competing Peaks, Scripture Pavilion, 7-Year Grand Sect Lei-Tai Bracket
 ##   2. All-Faction War-Table (W)   , All 6 Major, 24 Regional Minor & Custom Sects + 96x96 3-state portraits + Caravans/Sieges
@@ -8,13 +8,16 @@ extends CanvasLayer
 
 signal action_performed(res: Dictionary)
 signal atlas_spotlight_requested(x: int, y: int, label: String)
+signal compendium_requested(cat: int, query: String)
 signal closed()
+
+const WorldDepthCardsScript = preload("res://world_depth_cards.gd")
 
 const TAB_DEFS := [
 	["sect", "Sect & Tournament (F6)"],
-	["wars", "All-Faction War-Table (W)"],
-	["empire", "Imperial Court & Jinshi (I)"],
-	["ecology", "Ecology & Divination (E)"],
+	["wars", "All-Faction War-Table (Shift+W)"],
+	["empire", "Imperial Court & Jinshi (Shift+I)"],
+	["ecology", "Ecology & Divination (Shift+E)"],
 ]
 
 
@@ -56,6 +59,13 @@ var ui_theme
 var sim: XianluSim
 var is_touch_mode: bool = false
 var active_tab: String = "sect"
+var top_safe_margin: float = 0.0
+var sfx_node: Node = null
+
+
+func _play_ui_sfx(cue: String) -> void:
+	if sfx_node != null and sfx_node.has_method("play_cue"):
+		sfx_node.play_cue(cue)
 var war_filter: String = "all"
 var selected_faction: String = "azure_cloud_sect"
 
@@ -75,7 +85,9 @@ var _custom_pos := Vector2(-1.0, -1.0)
 func setup(p_theme, p_sim: XianluSim) -> void:
 	ui_theme = p_theme
 	sim = p_sim
-	layer = 27
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	z_index = 43
 	visible = false
 	_build_ui()
 
@@ -117,6 +129,12 @@ func _build_ui() -> void:
 	title_lbl.add_theme_color_override("font_color", Color.html("#e6c36a"))
 	hdr.add_child(title_lbl)
 
+	var help_btn: Button = ui_theme.make_button("?", 11, false, "vermilion")
+	help_btn.focus_mode = Control.FOCUS_NONE
+	help_btn.tooltip_text = "Open Dao Compendium (Sects, Wars & Empire)"
+	help_btn.custom_minimum_size = Vector2(28, 0)
+	help_btn.pressed.connect(func() -> void: compendium_requested.emit(5, ""))
+	hdr.add_child(help_btn)
 	var close_btn: Button = ui_theme.make_button("✕ Close", 11, false, "vermilion")
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -124,18 +142,20 @@ func _build_ui() -> void:
 	hdr.add_child(close_btn)
 
 	# Top Tabs
-	var tab_row := HBoxContainer.new()
-	tab_row.add_theme_constant_override("separation", 5)
+	var tab_row := HFlowContainer.new()
+	tab_row.add_theme_constant_override("h_separation", 4)
+	tab_row.add_theme_constant_override("v_separation", 3)
 	vbox.add_child(tab_row)
 	for td in TAB_DEFS:
 		var tid: String = td[0]
-		var b: Button = ui_theme.make_button(td[1], 11, false, "vermilion")
+		var b: Button = ui_theme.make_button(td[1], 10, false, "vermilion")
 		b.focus_mode = Control.FOCUS_NONE
 		b.autowrap_mode = TextServer.AUTOWRAP_OFF
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 28)
+		b.custom_minimum_size = Vector2(0, 26)
 		b.pressed.connect(func() -> void: open_tab(tid))
 		tab_row.add_child(b)
+		b.set_meta("tut_id", "tab:" + str(tid))
 		tab_btns[tid] = b
 
 	# Feedback Banner
@@ -156,10 +176,12 @@ func _build_ui() -> void:
 
 
 func open_tab(tab_id: String) -> void:
+	var was_open := visible
 	active_tab = tab_id
 	_last_portrait_slug = ""
 	_last_raw_key = ""
 	visible = true
+	_play_ui_sfx("scroll_read" if was_open else "ui_open")
 	panel.move_to_front()
 	apply_layout()
 	refresh()
@@ -181,15 +203,16 @@ func apply_layout() -> void:
 	if panel == null:
 		return
 	var vp := get_viewport().get_visible_rect().size
-	var is_cmp := is_touch_mode or vp.x <= 860.0 or vp.y <= 460.0
-	var w := clampf(vp.x - (16.0 if is_cmp else 90.0), 600.0, 1180.0)
-	var h := clampf(vp.y - (16.0 if is_cmp else 70.0), 360.0, 648.0)
+	var is_cmp := is_touch_mode or vp.x <= 900.0 or vp.y <= 480.0
+	var avail_h := maxf(180.0, vp.y - top_safe_margin - (12.0 if is_cmp else 70.0))
+	var w := clampf(vp.x - (12.0 if is_cmp else 90.0), minf(vp.x - 12.0, 420.0), 1180.0)
+	var h := clampf(avail_h, minf(avail_h, 240.0), 648.0)
 	panel.custom_minimum_size = Vector2(w, h)
 	panel.size = Vector2(w, h)
 	if _custom_pos.x < 0.0:
-		panel.position = Vector2(maxf(4.0, (vp.x - w) * 0.5), maxf(4.0, (vp.y - h) * 0.5))
+		panel.position = Vector2(maxf(4.0, (vp.x - w) * 0.5), top_safe_margin + maxf(2.0, (vp.y - top_safe_margin - h) * 0.5))
 	else:
-		panel.position = Vector2(clampf(_custom_pos.x, 2.0, maxf(2.0, vp.x - w)), clampf(_custom_pos.y, 2.0, maxf(2.0, vp.y - h)))
+		panel.position = Vector2(clampf(_custom_pos.x, 2.0, maxf(2.0, vp.x - w)), clampf(_custom_pos.y, top_safe_margin + 2.0, maxf(top_safe_margin + 2.0, vp.y - h)))
 
 
 func _do_action(act: String, arg1: int = 0, arg2: String = "") -> void:
@@ -260,10 +283,16 @@ func refresh() -> void:
 
 func _make_scroll_pane(min_w: float = 0.0, expand: bool = true) -> VBoxContainer:
 	var card: PanelContainer = ui_theme.make_card("vermilion", 8, 8)
-	if min_w > 0.0:
-		card.custom_minimum_size = Vector2(min_w, 0)
-	if expand:
+	var vp := get_viewport().get_visible_rect().size
+	var is_cmp := is_touch_mode or vp.x <= 900.0 or vp.y <= 480.0
+	if is_cmp:
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size = Vector2(0.0, 0.0)
+	else:
+		if min_w > 0.0:
+			card.custom_minimum_size = Vector2(min_w, 0)
+		if expand:
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content_host.add_child(card)
 	var scr := ScrollContainer.new()
@@ -329,7 +358,7 @@ func _build_sect_tab(d: Dictionary) -> void:
 	if bool(d.get("precepts_active", false)):
 		p_row.add_child(_mk_btn("Shatter Vows (Asura)", func() -> void: _do_action("asura")))
 
-	_section_hdr(left, "Scripture Pavilion (Floors 1–5)", "#59c9a5")
+	_section_hdr(left, "Scripture Pavilion (Floors 1-5)", "#59c9a5")
 	var fl_row := HBoxContainer.new()
 	fl_row.add_theme_constant_override("separation", 4)
 	left.add_child(fl_row)
@@ -361,7 +390,9 @@ func _build_sect_tab(d: Dictionary) -> void:
 		bar.value = float(pk.get("vein_share", 0))
 		tv.add_child(bar)
 		var pidx := int(pk.get("idx", 0))
-		hb.add_child(_mk_btn("Contest Vein", func() -> void: _do_action("contest_budget", pidx), false, 10))
+		var cv_btn := _mk_btn("Contest Vein", func() -> void: _do_action("contest_budget", pidx), false, 10)
+		cv_btn.set_meta("tut_id", "btn:sect_action")
+		hb.add_child(cv_btn)
 
 	# Right Pane: 7-Year Grand Sect Lei-Tai Bracket
 	var right := _make_scroll_pane(390.0, false)
@@ -500,7 +531,9 @@ func _build_wars_tab(d: Dictionary) -> void:
 		drow.add_child(_mk_btn("90d Non-Aggression", func() -> void: _do_action("nap", 0, s_slug), false, 10))
 		drow.add_child(_mk_btn("Marriage Alliance", func() -> void: _do_action("marriage", 0, s_slug), false, 10))
 		drow.add_child(_mk_btn("Collect Tribute", func() -> void: _do_action("tribute", 0, s_slug), false, 10))
-		drow.add_child(_mk_btn("Declare War", func() -> void: _do_action("declare_war", 0, s_slug), false, 10))
+		var dw_btn := _mk_btn("Declare War", func() -> void: _do_action("declare_war", 0, s_slug), false, 10)
+		dw_btn.tooltip_text = "High risk: starts active faction hostilities, patrols, and possible Mountain-Gate sieges."
+		drow.add_child(dw_btn)
 		if bool(sel_data.get("has_site", false)):
 			drow.add_child(_mk_btn("❖ Spotlight on Atlas", func() -> void: _do_action("spotlight_atlas", 0, s_slug), true, 10))
 
@@ -548,19 +581,53 @@ func _build_empire_tab(d: Dictionary) -> void:
 	dqb.value = float(dq)
 	left.add_child(dqb)
 
+	var in_palace := bool(d.get("in_jade_palace", false))
+	var coup_on := bool(d.get("palace_coup_active", false))
+	var lantern_dim := bool(d.get("palace_longqi_suppressed", false))
+
+	if coup_on:
+		var ccard: PanelContainer = ui_theme.make_panel(8, true)
+		left.add_child(ccard)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 4)
+		ccard.add_child(cv)
+		var clbl: Label = ui_theme.make_label(11)
+		clbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		clbl.text = "PALACE COUP ACTIVE! A court bloc reached 100% influence and seized the audience gates."
+		clbl.add_theme_color_override("font_color", Color.html("#ff7870"))
+		cv.add_child(clbl)
+		cv.add_child(_mk_btn("Quell Palace Coup (Rank or 60c)", func() -> void: _do_action("quell_coup"), true, 10))
+
 	var stats: Label = ui_theme.make_label(11)
 	stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stats.text = "Civil Office: %s\nMilitary Rank: %s\nImperial Merit: %d · Eunuchs: %d · Consorts: %d\nWar Formation: %s" % [
+	stats.text = "Civil Office: %s\nMilitary Rank: %s\nImperial Merit: %d · Consorts: %d · Longqi Lantern: %s\nWar Formation: %s" % [
 		str(d.get("civil_rank", "")), str(d.get("military_rank", "")),
-		int(d.get("merit", 0)), int(d.get("eunuchs", 0)), int(d.get("consorts", 0)),
+		int(d.get("merit", 0)), int(d.get("consorts", 0)),
+		"DIMMED (-75% surcharge)" if lantern_dim else "LIT (Full)",
 		"ACTIVE" if bool(d.get("war_formation", false)) else "Dormant",
 	]
 	left.add_child(stats)
+
+	_section_hdr(left, "Court Factional Triangle", "#f2d06b")
+	for row_def in [
+		["Six Ministries (Scholars)", int(d.get("ministries", 52)), "#59c9a5"],
+		["Inner Court Eunuchs", int(d.get("eunuchs", 42)), "#d99252"],
+		["Dragon-Guard Jinyiwei", int(d.get("jinyiwei", 25)), "#ff7870"],
+	]:
+		var bl: Label = ui_theme.make_label(10)
+		bl.text = "%s: %d / 100" % [str(row_def[0]), int(row_def[1])]
+		left.add_child(bl)
+		var bbar: ProgressBar = ui_theme.make_bar(Color.html(str(row_def[2])), 7, "vermilion")
+		bbar.max_value = 100.0
+		bbar.value = float(row_def[1])
+		left.add_child(bbar)
 
 	var erow := HFlowContainer.new()
 	erow.add_theme_constant_override("h_separation", 4)
 	erow.add_theme_constant_override("v_separation", 4)
 	left.add_child(erow)
+	erow.add_child(_mk_btn("Exit Jade Palace" if in_palace else "Enter 3-Wing Jade Palace", func() -> void: _do_action("exit_palace" if in_palace else "enter_palace"), true, 10))
+	erow.add_child(_mk_btn("Review Memorial", func() -> void: _do_action("review_memorial"), false, 10))
 	erow.add_child(_mk_btn("Enlist / Promote Mil.", func() -> void: _do_action("enlist_mil"), false, 10))
 	erow.add_child(_mk_btn("Toggle War-Formation", func() -> void: _do_action("toggle_formation"), false, 10))
 	erow.add_child(_mk_btn("Police Rogues", func() -> void: _do_action("police_rogues"), false, 10))
@@ -568,6 +635,39 @@ func _build_empire_tab(d: Dictionary) -> void:
 	erow.add_child(_mk_btn("State Preceptor", func() -> void: _do_action("preceptor"), false, 10))
 	erow.add_child(_mk_btn("Suppress Rebellion", func() -> void: _do_action("suppress_rebel"), false, 10))
 	erow.add_child(_mk_btn("Usurp Throne", func() -> void: _do_action("usurp"), false, 10))
+
+	_section_hdr(left, "Jinyiwei Dragon-Guard Warrants (Enforced: %d)" % int(d.get("warrants_enforced", 0)), "#ff9e7d")
+	var wcard: PanelContainer = ui_theme.make_panel(7, false)
+	left.add_child(wcard)
+	var wv := VBoxContainer.new()
+	wv.add_theme_constant_override("separation", 4)
+	wcard.add_child(wv)
+	var aw: Variant = d.get("active_warrant", null)
+	if aw is Dictionary:
+		var wl: Label = ui_theme.make_label(10)
+		wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		wl.text = "Target: %s\nCharge: %s\nSite: %s [%d,%d] · Bounty: +%d merit, +%dc" % [
+			str(aw.get("target", "")), str(aw.get("charge", "")),
+			str(aw.get("site", "")), int(aw.get("x", 0)), int(aw.get("y", 0)),
+			int(aw.get("reward_merit", 18)), int(aw.get("reward_copper", 55)),
+		]
+		wl.add_theme_color_override("font_color", Color.html("#f2d06b"))
+		wv.add_child(wl)
+		var wrow := HFlowContainer.new()
+		wrow.add_theme_constant_override("h_separation", 4)
+		wrow.add_theme_constant_override("v_separation", 4)
+		wrow.add_child(_mk_btn("Pin on Atlas", func() -> void: _do_action("pin_warrant"), false, 10))
+		wrow.add_child(_mk_btn("Enforce Warrant", func() -> void: _do_action("enforce_warrant"), true, 10))
+		wrow.add_child(_mk_btn("Quiet Settlement (+90c)", func() -> void: _do_action("settle_warrant"), false, 10))
+		wv.add_child(wrow)
+	else:
+		var wempty: Label = ui_theme.make_label(10)
+		wempty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		wempty.text = "No open Dragon-Guard arrest warrant. Draw a docket to pin a corrupt official on the Continental Atlas."
+		wv.add_child(wempty)
+		var iw_btn := _mk_btn("Draw Jinyiwei Warrant", func() -> void: _do_action("issue_warrant"), true, 10)
+		iw_btn.set_meta("tut_id", "btn:issue_warrant")
+		wv.add_child(iw_btn)
 
 	_section_hdr(left, "Dynastic Succession Princes", "#58d2ec")
 	for pr in d.get("princes", []):
@@ -616,9 +716,32 @@ func _build_empire_tab(d: Dictionary) -> void:
 			cb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			ev.add_child(cb)
+		var trick_row := HFlowContainer.new()
+		trick_row.add_theme_constant_override("h_separation", 4)
+		trick_row.add_theme_constant_override("v_separation", 4)
+		ev.add_child(trick_row)
+		trick_row.add_child(_mk_btn("Spirit Whisper", func() -> void: _do_action("exam_whisper"), false, 10))
+		trick_row.add_child(_mk_btn("Bribe Wine/40c", func() -> void: _do_action("exam_bribe_wine"), false, 10))
+		if bool(d.get("has_mute_vow", false)):
+			trick_row.add_child(_mk_btn("Zen Glare", func() -> void: _do_action("exam_zen_glare"), true, 10))
+		trick_row.add_child(_mk_btn("Awful Poem", func() -> void: _do_action("exam_awful_poem"), false, 10))
 	else:
 		right.add_child(_mk_btn("★ Convene 3-Question Jinshi Palace Exam", func() -> void: _do_action("start_exam"), true, 12))
-		right.add_child(_mk_btn("Quick Essay Submit (Legacy Auto-Check)", func() -> void: _do_action("quick_exam"), false, 10))
+
+	_section_hdr(right, "Jade Seal & Species Decrees", "#f2d06b")
+	var dec_row := HFlowContainer.new()
+	dec_row.add_theme_constant_override("h_separation", 4)
+	dec_row.add_theme_constant_override("v_separation", 4)
+	right.add_child(dec_row)
+	dec_row.add_child(_mk_btn("Qi-Tax Azure Cloud", func() -> void: _do_action("decree_qi_tax", 0, "azure_cloud_sect"), false, 10))
+	dec_row.add_child(_mk_btn("Citizenship: Automatons", func() -> void: _do_action("decree_citizenship", 0, "bronze_automaton"), false, 10))
+	dec_row.add_child(_mk_btn("Citizenship: Beasts", func() -> void: _do_action("decree_citizenship", 0, "spirit_beast"), false, 10))
+	dec_row.add_child(_mk_btn("Xinmo Throne Edict", func() -> void: _do_action("xinmo_throne_edict", 0), false, 10))
+	if bool(d.get("legally_dead_exempt", false)):
+		var ld: Label = ui_theme.make_label(10)
+		ld.text = "Census Status: Legally Deceased in Diyu (15c Gate Toll Waived!)"
+		ld.add_theme_color_override("font_color", Color.html("#8ee8c8"))
+		right.add_child(ld)
 
 	_section_hdr(right, "Recent Imperial Edicts", "#a9c0c9")
 	for ed in d.get("edicts", []):
@@ -626,6 +749,23 @@ func _build_empire_tab(d: Dictionary) -> void:
 		el.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		el.text = "· " + str(ed)
 		right.add_child(el)
+
+	WorldDepthCardsScript.add_decree_merc_cards(right, ui_theme, sim, _on_world_depth_done)
+
+
+func _on_world_depth_done(res: Dictionary) -> void:
+	var msg := str(res.get("message", ""))
+	var ok := bool(res.get("ok", false))
+	if msg != "":
+		feedback_lbl.text = msg
+		feedback_lbl.add_theme_color_override("font_color", Color.html("#8ee8c8") if ok else Color.html("#ff8e86"))
+		feedback_lbl.visible = true
+	_last_raw_key = ""
+	action_performed.emit(res)
+	if bool(res.get("close_into_map", false)):
+		close_panel()
+		return
+	refresh()
 
 
 # ---------------------------------------------------------------------------
@@ -662,14 +802,13 @@ func _build_ecology_tab(d: Dictionary) -> void:
 		vb.add_child(br)
 		var pidx := int(pr.get("idx", 0))
 		br.add_child(_mk_btn("Track / Repel Tide", func() -> void: _do_action("migrate_tide", pidx), false, 10))
-		br.add_child(_mk_btn("Summon 2×2 Yao-King Herald", func() -> void: _do_action("spawn_yao_king", pidx), true, 10))
 
 	_section_hdr(left, "Active Timed Overworld Phenomena", "#f2c86b")
 	var timed_sites: Array = d.get("timed_sites", [])
 	if timed_sites.is_empty():
 		var ts_empty: Label = ui_theme.make_label(10)
 		ts_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ts_empty.text = "No timed world wonders are pinned yet. Use Pin on Atlas below to chart a 14-day site."
+		ts_empty.text = "No timed world wonders are active yet. Meteors, Mirage Cities, Anomalies, and Mijing Palaces surface organically through world ticks and rumors."
 		left.add_child(ts_empty)
 	else:
 		for ts in timed_sites:
@@ -690,7 +829,7 @@ func _build_ecology_tab(d: Dictionary) -> void:
 				visible = false
 				atlas_spotlight_requested.emit(tx, ty, ttitle), true, 10))
 
-	_section_hdr(left, "World Wonders & Timed Pins", "#58d2ec")
+	_section_hdr(left, "Cultivation Companions & Alchemy", "#58d2ec")
 	var wrow := HFlowContainer.new()
 	wrow.add_theme_constant_override("h_separation", 4)
 	wrow.add_theme_constant_override("v_separation", 4)
@@ -698,27 +837,32 @@ func _build_ecology_tab(d: Dictionary) -> void:
 	wrow.add_child(_mk_btn("Evolve Familiar", func() -> void: _do_action("evolve_familiar"), false, 10))
 	wrow.add_child(_mk_btn("Cross-Breed Herb", func() -> void: _do_action("cross_breed"), false, 10))
 	wrow.add_child(_mk_btn("Fuse Spirit Flame", func() -> void: _do_action("hunt_flame"), false, 10))
-	wrow.add_child(_mk_btn("Pin Meteor on Atlas", func() -> void: _do_action("meteor"), false, 10))
-	wrow.add_child(_mk_btn("Pin Mirage City", func() -> void: _do_action("mirage_city"), false, 10))
-	wrow.add_child(_mk_btn("Pin Anomaly", func() -> void: _do_action("anomaly"), false, 10))
-	wrow.add_child(_mk_btn("Pin Mijing Palace", func() -> void: _do_action("mijing"), true, 10))
 
 	var is_night: bool = bool(d.get("is_night", false))
-	_section_hdr(left, "Ghost Market (Nighttime Only: %s)" % ("OPEN" if is_night else "Closed Until Dusk"), "#c49bff")
-	var gmrow := HFlowContainer.new()
-	gmrow.add_theme_constant_override("h_separation", 4)
-	gmrow.add_theme_constant_override("v_separation", 4)
-	left.add_child(gmrow)
-	for gm in [
-		["fox_mask", "Fox Mask (45c)"],
-		["gu_jar", "Gu Jar (50c)"],
-		["venom_larva", "Venom Larva (16c)"],
-		["mirage_silk", "Mirage Silk (95c)"],
-	]:
-		var gcode: String = gm[0]
-		var gb := _mk_btn(gm[1], func() -> void: _do_action("ghost_market", 0, gcode), is_night, 10)
-		gb.disabled = not is_night
-		gmrow.add_child(gb)
+	_section_hdr(left, "Ghost Market Status (%s)" % ("OPEN AFTER DUSK" if is_night else "Closed Until Dusk"), "#c49bff")
+	var gm_note: Label = ui_theme.make_label(10)
+	gm_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gm_note.text = "Visit a settlement's Midnight Ghost Market physically after dusk to barter for masks, Gu jars, mirage silk, or ontological shadow trades."
+	left.add_child(gm_note)
+
+	var flame_j := int(d.get("flame_jealousy", 0))
+	var hijacks := int(d.get("hearth_hijacks", 0))
+	var pit_w := int(d.get("gu_pit_wins", 0))
+	var pit_l := int(d.get("gu_pit_losses", 0))
+	_section_hdr(left, "Flame Temperament & Gu-Pit Ledger", "#ff9e66")
+	var p23row := HFlowContainer.new()
+	p23row.add_theme_constant_override("h_separation", 4)
+	p23row.add_theme_constant_override("v_separation", 4)
+	left.add_child(p23row)
+	p23row.add_child(_mk_btn("Translate Nearby Beast", func() -> void: _do_action("translate_beast"), false, 10))
+	var p23lbl: Label = ui_theme.make_label(10)
+	p23lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	p23lbl.text = "Flame Jealousy: %d%% · Hearth Hijacks: %d · Gu-Pit W/L: %d/%d%s" % [
+		flame_j, hijacks, pit_w, pit_l,
+		(" · " + str(d.get("gu_pit_last_log", ""))) if str(d.get("gu_pit_last_log", "")) != "" else "",
+	]
+	p23lbl.add_theme_color_override("font_color", Color.html("#f2d06b"))
+	left.add_child(p23lbl)
 
 	var mj: Dictionary = d.get("mijing", {})
 	var ml: Label = ui_theme.make_label(10)
@@ -761,7 +905,11 @@ func _build_ecology_tab(d: Dictionary) -> void:
 	right.add_child(hmeta)
 
 	right.add_child(_mk_btn("✦ Cast Clean Hexagram", func() -> void: _do_action("divine_clean"), true, 11))
-	right.add_child(_mk_btn("Overreach Heaven's Veil (-HP/-5yr)", func() -> void: _do_action("divine_overreach"), false, 11))
+	var div_b := _mk_btn("Overreach Heaven's Veil (-HP/-5yr)", func() -> void: _do_action("divine_overreach"), false, 11)
+	div_b.tooltip_text = "Severe Tianji backlash risk: costs HP, Sanity, and 5 years of lifespan."
+	right.add_child(div_b)
+
+	WorldDepthCardsScript.add_weather_mounts_cards(right, ui_theme, sim, _on_world_depth_done)
 
 
 func _on_hdr_input(event: InputEvent) -> void:

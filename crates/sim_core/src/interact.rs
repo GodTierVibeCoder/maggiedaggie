@@ -48,7 +48,8 @@ pub fn opinion(world: &World, holder: Entity, about: Entity) -> i32 {
         } else {
             0
         };
-        crate::social::reputation_of(world, faction) / 4 + karmic_favor
+        let epi_op = crate::titles_epithets::active_epithet_modifiers(world, about).opinion_delta;
+        crate::social::reputation_of(world, faction) / 4 + karmic_favor + epi_op
     } else {
         0
     };
@@ -805,6 +806,16 @@ pub fn buy_price_copper(world: &World, buyer: Entity, merchant: Entity, item: En
     if h != 0 {
         price = ((price as i64 * (100 - h as i64) + 99) / 100).max(2) as u64;
     }
+    if crate::ecology_phenomena::active_hexagram(world) == Some(6) {
+        price = ((price * 88) / 100).max(2);
+    }
+    if crate::continuity::is_yin_chilled(world, buyer)
+        && world
+            .get::<Faction>(merchant)
+            .is_some_and(|f| f.0 == "enclave_ghost_town")
+    {
+        price = ((price * 75) / 100).max(2);
+    }
     Some(price)
 }
 
@@ -820,6 +831,13 @@ pub fn sell_price_copper(world: &World, seller: Entity, merchant: Entity, item: 
         adjusted_base = (adjusted_base.saturating_mul(240)) / 100;
     } else if inst.is_some_and(|i| i.counterfeit && i.counterfeit_exposed) {
         adjusted_base = (adjusted_base / 5).max(1);
+    }
+    if world
+        .get::<ItemKind>(item)
+        .is_some_and(|k| matches!(k.0.as_str(), "bamboo_hat" | "spirit_umbrella"))
+        && crate::wacky_mini::is_rain_cartel_active(world)
+    {
+        adjusted_base = adjusted_base.saturating_mul(3);
     }
     if let (Some(sid), Some(mid)) = (world.get::<StableId>(seller).map(|s| s.0), world.get::<StableId>(merchant).map(|s| s.0))
         && world
@@ -997,6 +1015,13 @@ fn sell_item(world: &mut World, actor: Entity, merchant: Entity, item: Entity) -
     if let Some(mut aw) = world.get_mut::<Wallet>(actor) {
         aw.receive_copper_value(price);
     }
+    if let Some(exp) = world.get::<ItemInstance>(item).and_then(|i| i.mirage_expires_day) {
+        let mfac = world.get::<Faction>(merchant).map_or_else(|| "emerald_market".to_string(), |f| f.0.clone());
+        let iname = crate::items::display_name(world, item);
+        if let Some(mut eco) = world.get_resource_mut::<crate::ecology_phenomena::EcologyPhenomenaState>() {
+            eco.mirage_sand_victims.push((mfac, iname, exp));
+        }
+    }
     if let Some(mut ainv) = world.get_mut::<Inventory>(actor) {
         ainv.items.retain(|&e| e != item);
     }
@@ -1071,6 +1096,48 @@ impl crate::sim::Simulation {
                 label: "Whisper about Today's Black-Market Lots".into(),
                 tag: "Auction".into(),
             });
+            if crate::ecology_phenomena::is_ghost_market_open_now(world) {
+                out.push(DialogueTopicEntry {
+                    id: "ghost_ware_fox_mask".into(),
+                    label: "Ghost Market: Buy Porcelain Fox Mask (45c)".into(),
+                    tag: "Ghost".into(),
+                });
+                out.push(DialogueTopicEntry {
+                    id: "ghost_ware_gu_jar".into(),
+                    label: "Ghost Market: Buy Hundred-Venom Gu Jar (50c)".into(),
+                    tag: "Ghost".into(),
+                });
+                out.push(DialogueTopicEntry {
+                    id: "ghost_ware_venom_larva".into(),
+                    label: "Ghost Market: Buy Venom Insect Larva (16c)".into(),
+                    tag: "Ghost".into(),
+                });
+                out.push(DialogueTopicEntry {
+                    id: "ghost_ware_mirage_silk".into(),
+                    label: "Ghost Market: Buy Face-Changing Mirage Silk (95c)".into(),
+                    tag: "Ghost".into(),
+                });
+                out.push(DialogueTopicEntry {
+                    id: "ghost_barter_lifespan".into(),
+                    label: "Weird Barter: Trade 3yr Lifespan for Ward Relic".into(),
+                    tag: "Barter".into(),
+                });
+                out.push(DialogueTopicEntry {
+                    id: "ghost_barter_merit".into(),
+                    label: "Weird Barter: Trade 15 Biaoju Merit for Mirage Silk".into(),
+                    tag: "Barter".into(),
+                });
+                out.push(DialogueTopicEntry {
+                    id: "ghost_barter_shadow".into(),
+                    label: "Weird Barter: Mortgage Your Shadow (+180c, 7d)".into(),
+                    tag: "Barter".into(),
+                });
+                out.push(DialogueTopicEntry {
+                    id: "ghost_barter_chalice".into(),
+                    label: "Weird Barter: Buy Mirage Jade Chalice (25c)".into(),
+                    tag: "Barter".into(),
+                });
+            }
         }
         if is_elder
             || world
@@ -1257,6 +1324,38 @@ impl crate::sim::Simulation {
                     },
                 )
             }
+            "ghost_ware_fox_mask" => (
+                "Slide me a porcelain fox mask under the ghost lanterns.".to_string(),
+                self.studio_buy_ghost_market_ware("fox_mask")?,
+            ),
+            "ghost_ware_gu_jar" => (
+                "I want one of your hundred-venom Gu jars.".to_string(),
+                self.studio_buy_ghost_market_ware("gu_jar")?,
+            ),
+            "ghost_ware_venom_larva" => (
+                "Toss over a live venom insect larva.".to_string(),
+                self.studio_buy_ghost_market_ware("venom_larva")?,
+            ),
+            "ghost_ware_mirage_silk" => (
+                "Show me the face-changing mirage silk.".to_string(),
+                self.studio_buy_ghost_market_ware("mirage_silk")?,
+            ),
+            "ghost_barter_lifespan" => (
+                "Take three winters of my lifespan for a ward relic.".to_string(),
+                self.ghost_market_weird_barter("lifespan_relic")?,
+            ),
+            "ghost_barter_merit" => (
+                "I will sign over fifteen Biaoju tally merits for mirage silk.".to_string(),
+                self.ghost_market_weird_barter("biaoju_merit_mask")?,
+            ),
+            "ghost_barter_shadow" => (
+                "Hold my shadow in escrow for seven nights.".to_string(),
+                self.ghost_market_weird_barter("mortgage_shadow")?,
+            ),
+            "ghost_barter_chalice" => (
+                "Sell me a mirage-forged jade chalice before sunrise.".to_string(),
+                self.ghost_market_weird_barter("mirage_chalice")?,
+            ),
             "sect_ethos" => (
                 "How do the sects test outsiders seeking initiation?".to_string(),
                 "\"Orthodox Azure Cloud tests the Dao-Heart before the Jasper Mirror across 3 Gates. Black Wind throws applicants into a blood-pit. Golden Bell Monastery binds Ring-Scar Precepts, while Beggars' Sect tries your humor with a Broken Bowl.\"".to_string(),

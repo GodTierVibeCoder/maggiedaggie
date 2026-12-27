@@ -14,7 +14,27 @@ var roles := {}
 var font_scale_idx := 1
 var hide_keybind_labels := false
 var _sprite_icon_cache: Dictionary = {}
+const MAX_SPRITE_ICON_CACHE := 160
+var _sprite_icon_lru: Array[String] = []
 var _ui_tex_cache: Dictionary = {}
+var _9slice_cache: Dictionary = {}
+var _bar_bg_cache: Dictionary = {}
+var _empty_sb: StyleBoxEmpty = StyleBoxEmpty.new()
+
+
+func cleanup_caches() -> void:
+	_sprite_icon_cache.clear()
+	_sprite_icon_lru.clear()
+	_ui_tex_cache.clear()
+	_9slice_cache.clear()
+	_bar_bg_cache.clear()
+	_empty_sb = null
+
+
+func _get_empty_sb() -> StyleBoxEmpty:
+	if _empty_sb == null:
+		_empty_sb = StyleBoxEmpty.new()
+	return _empty_sb
 
 
 func _load_ui_tex(name: String) -> Texture2D:
@@ -43,6 +63,9 @@ func _load_ui_tex(name: String) -> Texture2D:
 
 
 func _make_9slice(name: String, margin: float, pad_h: int, pad_v: int) -> StyleBoxTexture:
+	var ckey := "%s|%d|%d|%d" % [name, int(margin), pad_h, pad_v]
+	if _9slice_cache.has(ckey):
+		return _9slice_cache[ckey]
 	var tex := _load_ui_tex(name)
 	if tex == null:
 		return null
@@ -58,6 +81,7 @@ func _make_9slice(name: String, margin: float, pad_h: int, pad_v: int) -> StyleB
 	sb.content_margin_bottom = float(pad_v)
 	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
 	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	_9slice_cache[ckey] = sb
 	return sb
 
 
@@ -145,19 +169,24 @@ func style_input(ctrl: Control, material := "lacquer") -> void:
 	ctrl.add_theme_stylebox_override("normal", sb)
 	ctrl.add_theme_stylebox_override("hover", sb)
 	ctrl.add_theme_stylebox_override("pressed", sb)
-	ctrl.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	ctrl.add_theme_stylebox_override("focus", _get_empty_sb())
 	ctrl.add_theme_color_override("font_color", Color.html(str(cols["norm_fg"])))
 	ctrl.add_theme_color_override("font_placeholder_color", Color.html(str(cols["dim_fg"])))
 
 
 func clear_sprite_icon_cache() -> void:
 	_sprite_icon_cache.clear()
+	_sprite_icon_lru.clear()
 
 
 func get_sprite_icon(sim: XianluSim, sprite_key: String, _tags: String = "") -> Texture2D:
 	if sim == null or sprite_key == "":
 		return null
 	if _sprite_icon_cache.has(sprite_key):
+		var old_i := _sprite_icon_lru.find(sprite_key)
+		if old_i >= 0:
+			_sprite_icon_lru.remove_at(old_i)
+		_sprite_icon_lru.append(sprite_key)
 		return _sprite_icon_cache[sprite_key]
 	var info: Dictionary = sim.sprite_colored_rgba(sprite_key)
 	var tex: Texture2D = null
@@ -170,6 +199,10 @@ func get_sprite_icon(sim: XianluSim, sprite_key: String, _tags: String = "") -> 
 			if img != null:
 				tex = ImageTexture.create_from_image(img)
 	_sprite_icon_cache[sprite_key] = tex
+	_sprite_icon_lru.append(sprite_key)
+	while _sprite_icon_lru.size() > MAX_SPRITE_ICON_CACHE:
+		var evict_k: String = _sprite_icon_lru.pop_front()
+		_sprite_icon_cache.erase(evict_k)
 	return tex
 
 
@@ -278,14 +311,20 @@ func make_bar(fill_col: Color, h := 10, material := "lacquer") -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(0, h)
-	var cols := _mat_accent_colors(material)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.04, 0.06, 0.08, 0.96)
-	bg.border_width_left = 1
-	bg.border_width_right = 1
-	bg.border_width_top = 1
-	bg.border_width_bottom = 1
-	bg.border_color = Color.html(str(cols["bar"]))
+	var mat_key := _norm_mat(material)
+	var bg: StyleBoxFlat
+	if _bar_bg_cache.has(mat_key):
+		bg = _bar_bg_cache[mat_key]
+	else:
+		var cols := _mat_accent_colors(mat_key)
+		bg = StyleBoxFlat.new()
+		bg.bg_color = Color(0.04, 0.06, 0.08, 0.96)
+		bg.border_width_left = 1
+		bg.border_width_right = 1
+		bg.border_width_top = 1
+		bg.border_width_bottom = 1
+		bg.border_color = Color.html(str(cols["bar"]))
+		_bar_bg_cache[mat_key] = bg
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = fill_col
 	fill.border_width_top = 1
@@ -331,7 +370,7 @@ func style_button(b: Button, material := "lacquer", accent := false, font_size :
 			var border := Color.html(str(cols["bar"]))
 			_apply_lacquer_style(sb, bg, border, pad_h, pad_v, 0, 2)
 			b.add_theme_stylebox_override(pair[0], sb)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("focus", _get_empty_sb())
 	b.add_theme_color_override("font_color", Color.html(str(cols["acc_fg"] if accent else cols["norm_fg"])))
 	b.add_theme_color_override("font_hover_color", Color.html(str(cols["hi_fg"])))
 	b.add_theme_color_override("font_pressed_color", Color.html(str(cols["acc_fg"])))
@@ -384,6 +423,7 @@ func configure_touch_scroll(sc: ScrollContainer) -> void:
 		return
 	sc.mouse_filter = Control.MOUSE_FILTER_STOP
 	sc.follow_focus = false
+	sc.scroll_deadzone = 12
 	if sc.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED:
 		sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	var vbar := sc.get_v_scroll_bar()
@@ -392,9 +432,15 @@ func configure_touch_scroll(sc: ScrollContainer) -> void:
 	_propagate_scroll_pass(sc)
 
 
+func refresh_touch_scroll(sc: ScrollContainer) -> void:
+	if sc == null:
+		return
+	_propagate_scroll_pass(sc)
+
+
 func _propagate_scroll_pass(node: Node) -> void:
 	for child in node.get_children():
-		if child is ScrollContainer:
+		if child is ScrollContainer or child is LineEdit or child is TextEdit or child is OptionButton or child is HSlider or child is SpinBox:
 			continue
 		if child is Control:
 			var ctrl := child as Control

@@ -103,7 +103,7 @@ fn despawn_artifact_avatars(world: &mut World) {
     }
 }
 
-fn spawn_artifact_avatar(world: &mut World, player: Entity, ppos: GridPos, fabao: &NatalFabao) {
+pub(crate) fn spawn_artifact_avatar(world: &mut World, player: Entity, ppos: GridPos, fabao: &NatalFabao) {
     despawn_artifact_avatars(world);
     let Some(owner_sid) = world.get::<StableId>(player).map(|s| s.0) else { return };
     let map = world.resource::<TileMap>();
@@ -240,6 +240,10 @@ pub enum NatalAlchemyAction {
     UnearthWineJar(usize),
     StudioHostBanquet(bool),
     StudioPlayGuqin(bool),
+    /// Phase 21: Sword Spirit & Lightning-Rod actions.
+    BindSwordSpiritItem(u64),
+    AppeaseSwordSpirit,
+    PlantLightningRod,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Resource, Serialize, Deserialize)]
@@ -259,6 +263,8 @@ pub struct NatalAlchemyState {
     #[serde(default)]
     pub three_slot_brews: u32,
     #[serde(default)]
+    pub alchemical_foundation: u16,
+    #[serde(default)]
     pub gu_roster: Vec<crate::gu_worms::GuWorm>,
     #[serde(default)]
     pub next_gu_id: u32,
@@ -266,6 +272,12 @@ pub struct NatalAlchemyState {
     pub cellar_jars: Vec<BuriedWineJar>,
     #[serde(default)]
     pub zither_ready_tick: u64,
+    #[serde(default)]
+    pub gu_pit_wins: u32,
+    #[serde(default)]
+    pub gu_pit_losses: u32,
+    #[serde(default)]
+    pub gu_pit_last_log: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -276,6 +288,22 @@ pub struct BuriedWineJar {
     pub reagent_name: String,
 }
 
+/// Extra pill-toxicity tolerance threshold granted by permanent Alchemical Foundation (`0..=30`).
+pub fn alchemical_toxicity_threshold_bonus(world: &World, actor: bevy_ecs::prelude::Entity) -> u32 {
+    if world.get::<DirectPlayerControl>(actor).is_none() {
+        return 0;
+    }
+    world.get_resource::<NatalAlchemyState>().map_or(0, |na| na.alchemical_foundation as u32)
+}
+
+/// Extra realm breakthrough chance granted by permanent Alchemical Foundation (`0..=10%`).
+pub fn alchemical_breakthrough_bonus(world: &World, actor: bevy_ecs::prelude::Entity) -> i32 {
+    if world.get::<DirectPlayerControl>(actor).is_none() {
+        return 0;
+    }
+    world.get_resource::<NatalAlchemyState>().map_or(0, |na| (na.alchemical_foundation as i32 / 3).min(10))
+}
+
 /// Dantian *Benming Fabao*, Embodied Artifact Avatar & Zither/Gu combat `(dmg_bonus, armor_bonus)`.
 pub fn natal_fabao_combat_bonus(world: &World, actor: bevy_ecs::prelude::Entity) -> (i32, i32) {
     if world.get::<DirectPlayerControl>(actor).is_none() {
@@ -284,24 +312,29 @@ pub fn natal_fabao_combat_bonus(world: &World, actor: bevy_ecs::prelude::Entity)
     let Some(na) = world.get_resource::<NatalAlchemyState>() else {
         return (0, 0);
     };
+    let order = world
+        .get::<Cultivation>(actor)
+        .and_then(|c| world.resource::<crate::content::ContentRegistry>().realms.get(&c.realm))
+        .map_or(0, |r| r.order);
+    let r_mult = (1 + (order as i32 / 3) * (order as i32 / 2)).max(1);
     let mut dmg = 0i32;
     let mut arm = 0i32;
     if !na.natal.shattered && !na.natal.rogue_masterless && na.natal.evolution_tier > 0 {
-        dmg += na.natal.evolution_tier as i32 * 3;
-        arm += na.natal.evolution_tier as i32 * 2;
+        dmg += na.natal.evolution_tier as i32 * 3 * r_mult;
+        arm += na.natal.evolution_tier as i32 * 2 * r_mult;
         if na.natal.phantom_avatar_active {
-            dmg += 4;
+            dmg += 4 * r_mult;
         }
     }
-    dmg += na.gu_rank as i32 * 2;
+    dmg += na.gu_rank as i32 * 2 * r_mult;
     let (gu_dmg, gu_arm, ..) = crate::gu_worms::active_gu_bonuses(world, actor);
     if !na.gu_roster.is_empty() {
-        dmg = dmg - na.gu_rank as i32 * 2 + gu_dmg;
+        dmg = dmg - na.gu_rank as i32 * 2 * r_mult + gu_dmg;
         arm += gu_arm;
     }
-    dmg += na.puppets.iter().map(|p| p.combat_power / 3).sum::<i32>().min(8);
+    dmg += na.puppets.iter().map(|p| p.combat_power / 3).sum::<i32>().min(8) * r_mult;
     if na.sonic_zither_aura > 0 {
-        dmg += 3;
+        dmg += 3 * r_mult;
     }
     (dmg, arm)
 }
@@ -425,11 +458,22 @@ impl Simulation {
                         "qi_gathering_pill"
                     };
                     let item = self.spawn_item(potion_id, ppos).map_err(|e| format!("{e}"))?;
+                    let alchemy_flame = crate::dao_creation::active_custom_method(self.world(), player)
+                        .is_some_and(|m| m.dao_law == crate::dao_creation::ScriptureLaw::AlchemyFlame);
                     self.world_mut().entity_mut(item).remove::<crate::grid::GridPos>();
+                    if alchemy_flame
+                        && let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(item)
+                    {
+                        inst.quality = "fine".to_string();
+                    }
                     if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
                         inv.items.push(item);
                     }
-                    let summary = format!("Emergent {potion_id} brewed from {used_reagent} at heat {}", fire.heat());
+                    let summary = format!(
+                        "Emergent {potion_id} brewed from {used_reagent} at heat {}{}",
+                        fire.heat(),
+                        if alchemy_flame { " [Alchemy Flame]" } else { "" }
+                    );
                     self.world_mut().resource_mut::<NatalAlchemyState>().last_cauldron_brew = Some(summary.clone());
                     format!("{summary} -> added cleanly to pack!")
                 }
@@ -850,10 +894,19 @@ impl Simulation {
                 let e1 = active_elems.get(1).copied().unwrap_or(e0);
                 let e2 = active_elems.get(2).copied().unwrap_or(e0);
                 let (mut harmony, _) = cauldron_harmony_score([e0.0, e1.0, e2.0], fire);
+                harmony += crate::main_saga::signature_companion_cauldron_harmony_bonus(self.world());
+                if crate::ecology_phenomena::active_hexagram(self.world()) == Some(4) {
+                    harmony += 15;
+                }
                 if near_cauldron {
                     harmony += 8;
                 } else {
                     harmony -= 10;
+                }
+                if crate::dao_creation::active_custom_method(self.world(), player)
+                    .is_some_and(|m| m.dao_law == crate::dao_creation::ScriptureLaw::AlchemyFlame)
+                {
+                    harmony = (harmony + 10).min(100);
                 }
                 let verdict = if harmony >= 85 {
                     "Supreme Five Phase Harmony"
@@ -917,9 +970,13 @@ impl Simulation {
                     let mut sorted_kinds = kinds.clone();
                     sorted_kinds.sort();
                     let key = format!("{}|{}|{}|{fire:?}", sorted_kinds[0], sorted_kinds[1], sorted_kinds[2]);
+                    let found_gain: u16 = if harmony >= 85 { 3 } else if harmony >= 55 { 1 } else { 0 };
                     let brews = {
                         let mut na = self.world_mut().resource_mut::<NatalAlchemyState>();
                         na.three_slot_brews += 1;
+                        if found_gain > 0 {
+                            na.alchemical_foundation = (na.alchemical_foundation + found_gain).min(30);
+                        }
                         na.last_cauldron_brew = Some(format!("{res_name} (Harmony {harmony} · {verdict})"));
                         if let Some(existing) = na.notebook.iter_mut().find(|f| f.key == key) {
                             existing.times_brewed += 1;
@@ -937,18 +994,22 @@ impl Simulation {
                         }
                         na.three_slot_brews
                     };
-                    let mut spirit_note = "";
-                    if harmony >= 90 && total_potency >= 78 && brews.is_multiple_of(3) && !self.in_overworld_map() {
-                        let spot = ppos.step(Direction::E);
-                        if self.tile_map().is_walkable(spot) && self.spawn_creature("sentient_pill", spot, false).is_ok() {
-                            spirit_note = " A sentient pill leapt out of the cauldron and darted across the floor!";
-                        }
+                    let found_note = if found_gain > 0 {
+                        format!(" (+{found_gain} Alchemical Foundation)")
+                    } else {
+                        String::new()
+                    };
+                    let mut spirit_note = String::new();
+                    if harmony >= 90 && total_potency >= 78 && brews.is_multiple_of(3) && !self.in_overworld_map()
+                        && let Some(sn) = crate::mishaps::maybe_spawn_sentient_pill_on_alchemy(self.world_mut(), player, "")
+                    {
+                        spirit_note = format!(" {sn}");
                     }
                     crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::FurnaceTamer, if harmony >= 85 { 14 } else { 8 });
                     if harmony >= 85 || brews >= 2 {
                         crate::titles_epithets::award_player_epithet(self.world_mut(), "nine_kiln_ash_palm");
                     }
-                    format!("3 Slot Cauldron ({verdict}, Harmony {harmony}): distilled {res_name} & saved formula to Notebook!{spirit_note}")
+                    format!("3 Slot Cauldron ({verdict}, Harmony {harmony}): distilled {res_name} & saved formula to Notebook!{found_note}{spirit_note}")
                 }
             }
             NatalAlchemyAction::RebrewNotebookFormula(idx) => {
@@ -1125,10 +1186,14 @@ impl Simulation {
                 format!("Sealed {rname} spirit wine beneath the soil (Day {day}). Age 30+ days for Fine or 180+ days for Century Nectar.")
             }
             NatalAlchemyAction::UnearthWineJar(idx) => {
+                let current_site = self.world_state().current_site;
                 let jar = {
                     let mut na = self.world_mut().resource_mut::<NatalAlchemyState>();
-                    if idx >= na.cellar_jars.len() {
+                    let Some(peek) = na.cellar_jars.get(idx) else {
                         return Err("No buried wine jar at that slot.".to_string());
+                    };
+                    if peek.site_id != current_site || peek.pos.chebyshev(ppos) > 1 {
+                        return Err("Walk back to the tile where you buried this wine jar to unearth it.".to_string());
                     }
                     let j = na.cellar_jars.remove(idx);
                     na.buried_wines = na.cellar_jars.len() as u16;
@@ -1216,9 +1281,11 @@ impl Simulation {
                         if let Some(mut h) = self.world_mut().get_mut::<Health>(*ge) {
                             h.current = (h.max * 35 / 100).max(1);
                         }
+                        let gsid = self.world().get::<StableId>(*ge).map_or(0, |s| s.0);
                         self.world_mut().resource_mut::<crate::martial_medicine::MartialMedicineState>().leashed_servants.push(
                             crate::martial_medicine::ThreeCorpseLeash {
                                 victim_name: gname.clone(),
+                                victim_sid: gsid,
                                 days_remaining: 30,
                                 obedient: true,
                             },
@@ -1276,9 +1343,7 @@ impl Simulation {
                         .collect();
                     let hits = foes.len();
                     for fe in foes {
-                        if let Some(mut h) = self.world_mut().get_mut::<Health>(fe) {
-                            h.current = (h.current - dmg).max(0);
-                        }
+                        crate::systems::deal_systemic_damage(self.world_mut(), fe, Some(player), dmg);
                     }
                     format!("Unleashed Seven Kill Sonic Ring ({dmg} dmg across {hits} nearby foe(s), +25t aura).")
                 } else {
@@ -1290,6 +1355,36 @@ impl Simulation {
                     }
                     "Played Clear Mind Guqin melody: calmed heart demon pressure and steadied sanity.".to_string()
                 }
+            }
+            NatalAlchemyAction::BindSwordSpiritItem(item_sid) => {
+                let target_e = if item_sid == 0 {
+                    self.world()
+                        .get::<Body>(player)
+                        .and_then(|b| b.parts.iter().find(|p| p.kind == "hand").and_then(|p| p.equipped))
+                        .or_else(|| self.world().get::<Inventory>(player).and_then(|i| i.items.first().copied()))
+                        .ok_or("Equip or carry a weapon to bind a Sword Spirit.")?
+                } else {
+                    self.world()
+                        .iter_entities()
+                        .find(|e| e.get::<StableId>().is_some_and(|s| s.0 == item_sid))
+                        .map(|e| e.id())
+                        .ok_or("Selected item is no longer present.")?
+                };
+                let wsid = self.world().get::<StableId>(target_e).map_or(0, |s| s.0);
+                let wname = crate::items::display_name(self.world(), target_e);
+                {
+                    let mut cs = self.world_mut().resource_mut::<crate::chaos::ChaosState>();
+                    cs.sword_spirit.bound_weapon_sid = Some(wsid);
+                    cs.sword_spirit.jealousy = 0;
+                    cs.sword_spirit.rebellious = false;
+                }
+                format!("Blood-bound your Sword Spirit to [{wname}]. Swapping to another weapon will stir its jealousy!")
+            }
+            NatalAlchemyAction::AppeaseSwordSpirit => {
+                crate::chaos::appease_sword_spirit(self.world_mut(), player)?
+            }
+            NatalAlchemyAction::PlantLightningRod => {
+                crate::chaos::deploy_lightning_rod(self.world_mut(), player, ppos)?
             }
         };
 

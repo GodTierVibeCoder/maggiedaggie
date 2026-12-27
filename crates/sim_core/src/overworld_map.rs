@@ -308,6 +308,13 @@ pub fn seed_procedural_site_bonuses(sim: &mut Simulation, site_idx: usize) {
             crate::surfaces::place_surface(sim.world_mut(), spot, SurfaceKind::SpiritSpring, None);
             let _ = sim.spawn_item("mid_spirit_stone", spot);
         }
+        other if other.starts_with("non_human_enclave:") => {
+            crate::non_human_world::populate_non_human_enclave_site(
+                sim,
+                other.trim_start_matches("non_human_enclave:"),
+                spot,
+            );
+        }
         other if other.starts_with("causal_ruin:") => {
             if let Ok(rid) = other.trim_start_matches("causal_ruin:").parse::<u16>()
                 && let Some(rec) = sim.world_state().history.fallen_sects.get(rid as usize).cloned()
@@ -347,6 +354,20 @@ pub fn seed_procedural_site_bonuses(sim: &mut Simulation, site_idx: usize) {
                     flaws: Vec::new(),
                     creator_name: rec.patriarch_name.clone(),
                     revisions: 1,
+                    delivery: crate::dao_creation::ArtDelivery::PiercingLine,
+                    payloads: vec![crate::dao_creation::ArtPayload::ArmorWeiyaPierce],
+                    vows: Vec::new(),
+                    power_scale: 110,
+                    vfx_motif: crate::dao_creation::ArtVfxMotif::SwordCrescent,
+                    vfx_color: 30,
+                    callout: String::new(),
+                    budget_used: 0,
+                    budget_cap: 0,
+                    practice_uses: 0,
+                    evolution_milestone: String::new(),
+                    secondary_dao: None,
+                    fused_from: Vec::new(),
+                    fame_kills: 0,
                 };
                 sim.world_mut().resource_mut::<crate::dao_creation::CustomArtsRegistry>().techniques.insert(art_id.clone(), tdef);
                 if let Ok(slip) = sim.spawn_item("inscribed_jade_slip", manual_spot) {
@@ -376,6 +397,22 @@ pub fn seed_procedural_site_bonuses(sim: &mut Simulation, site_idx: usize) {
                     if let Some(mut dn) = sim.world_mut().get_mut::<DisplayName>(relic) {
                         dn.0 = rec.relic_name;
                     }
+                }
+                // Phase 19: Era-stratified ruin props matching the fallen sect's Dao!
+                let dao_l = rec.dao.to_ascii_lowercase();
+                let sname_l = rec.sect_name.to_ascii_lowercase();
+                if dao_l.contains("sword") || sname_l.contains("sword") {
+                    crate::surfaces::place_surface(sim.world_mut(), spot, SurfaceKind::SpiritVein, None);
+                    let _ = sim.spawn_item("sword_scar_stele", center.step(Direction::N));
+                } else if dao_l.contains("alchem") || sname_l.contains("pill") || sname_l.contains("herb") {
+                    let _ = crate::furniture::spawn_furniture(sim.world_mut(), "alchemy_tripod", None, center.step(Direction::E), None, false, None);
+                    let _ = sim.spawn_item("wild_spirit_moss", center.step(Direction::W));
+                } else if dao_l.contains("blood") || dao_l.contains("demon") || sname_l.contains("blood") {
+                    crate::surfaces::place_surface(sim.world_mut(), center.step(Direction::S), SurfaceKind::BloodPuddle, None);
+                    crate::surfaces::place_surface(sim.world_mut(), center.step(Direction::W), SurfaceKind::BloodPuddle, None);
+                    let _ = sim.spawn_item("beast_core", center.step(Direction::N));
+                } else {
+                    crate::surfaces::place_surface(sim.world_mut(), center.step(Direction::E), SurfaceKind::SteamFog, Some(16));
                 }
             }
         }
@@ -568,11 +605,25 @@ pub fn on_overworld_player_turn(sim: &mut Simulation, prev_pos: GridPos, spent: 
             ws.flight_step_parity = ws.flight_step_parity.wrapping_add(1);
         }
         let soul = sim.world().get::<ThreePaths>(player).map_or(0, |p| p.soul_stage as i32);
-        (f, t, soul)
+        let astral_uplift = sim
+            .world()
+            .get_resource::<crate::immortal::ImmortalState>()
+            .is_some_and(|im| im.current_world == "jade_cloud_heaven");
+        let bonus = soul + i32::from(f && astral_uplift);
+        (f, t, bonus)
     };
 
     if moved {
-        let mut extra_ticks = if flight_on { 60 } else { terrain.move_ticks() };
+        let astral_uplift = flight_on
+            && sim
+                .world()
+                .get_resource::<crate::immortal::ImmortalState>()
+                .is_some_and(|im| im.current_world == "jade_cloud_heaven");
+        let mut extra_ticks = if flight_on {
+            if astral_uplift { 51 } else { 60 }
+        } else {
+            terrain.move_ticks()
+        };
         if sim.player_has_mount() && !flight_on {
             extra_ticks = (extra_ticks * 55 / 100).max(40);
         }
@@ -580,7 +631,8 @@ pub fn on_overworld_player_turn(sim: &mut Simulation, prev_pos: GridPos, spent: 
         sim.world_mut().resource_mut::<GameTime>().ticks += extra_ticks;
         tick_world_sim(sim.world_mut());
 
-        if flight_on && sim.world().resource::<WorldState>().flight_step_parity.is_multiple_of(2) {
+        let drain_mod = if astral_uplift { 3 } else { 2 };
+        if flight_on && sim.world().resource::<WorldState>().flight_step_parity.is_multiple_of(drain_mod) {
             let drained = if let Some(mut qi) = sim.world_mut().get_mut::<Qi>(player) {
                 qi.current = (qi.current - 1).max(0);
                 qi.current == 0
@@ -609,6 +661,44 @@ pub fn on_overworld_player_turn(sim: &mut Simulation, prev_pos: GridPos, spent: 
                 );
             }
         }
+        // Phase 19: Highway Bridge Customs Checkpoints when crossing provincial borders.
+        if !sim.world_state().grid.is_empty() {
+            let prev_prov = sim.world_state().grid.province_at(prev_pos.x, prev_pos.y);
+            let now_prov = sim.world_state().grid.province_at(now_pos.x, now_pos.y);
+            if prev_prov != now_prov {
+                let karma = sim.world().get::<Cultivation>(player).map_or(0, |c| c.karma);
+                let decree = sim.world_depth().active_decree;
+                let karma_flag = karma <= -25 || (decree == crate::world_depth::ImperialDecree::DemonicPurge && karma < 0);
+                let bounty_flag = sim.world().get_resource::<crate::crime_justice::CrimeJusticeState>().is_some_and(|cj| cj.ledgers.values().any(|l| l.unmasked_heat_copper > 0));
+                if (karma_flag || bounty_flag) && sim.world_depth().pending_checkpoint.is_none() {
+                    let pname = now_prov.name().to_string();
+                    let reason = if karma_flag && bounty_flag {
+                        "Demonic karma & active town bounty"
+                    } else if karma_flag {
+                        "Demonic karma check under Imperial edict"
+                    } else {
+                        "Active town bounty warrant"
+                    };
+                    sim.world_mut().resource_mut::<crate::world_depth::WorldDepthState>().pending_checkpoint =
+                        Some(crate::world_depth::PendingCheckpoint {
+                            province: pname.clone(),
+                            reason: reason.to_string(),
+                            bribe_copper: 40,
+                            fine_copper: 75,
+                            karma_flagged: karma_flag,
+                            bounty_flagged: bounty_flag,
+                            contraband_flagged: false,
+                        });
+                    let _ = crate::wacky_mini::queue_checkpoint_world_event(sim.world_mut());
+                    push_log(sim.world_mut(), format!("[Border Checkpoint] Imperial guards halt you entering {pname}: {reason}."));
+                }
+            }
+        }
+        // Phase 25 (Part VII): Organic roadside encounters (Haunted Inns, Old Beggars, Tabloid hawkers).
+        let _ = crate::wacky_mini::maybe_trigger_organic_world_event(
+            sim.world_mut(),
+            crate::wacky_mini::OrganicEventContext::RoadTravel,
+        );
         // Prompt clearly when stepping onto a discovered landmark or multi-tile district.
         if let Some(s) = sim.world_state().site_at(now_pos.x, now_pos.y).filter(|s| s.discovered).cloned()
             && !s.occupies(prev_pos.x, prev_pos.y)
@@ -990,12 +1080,25 @@ pub fn drop_into_skirmish_with_reason(
     let player = sim.player().ok_or("No active protagonist.")?;
     let (ox, oy) = sim.world_state().player_overworld_pos();
     let cur_world = sim.immortal_state().current_world.clone();
-    let (terrain, faction) = {
+    let (terrain, prov, neighbors, faction) = {
         let mut ws = sim.world_mut().resource_mut::<WorldState>();
         ws.in_overworld_map = false;
         ws.active_skirmish = Some((ox, oy));
         ws.overworld_pos = Some((ox, oy));
-        (ws.grid.get(ox, oy), party.faction.clone())
+        let prov = ws.grid.province_at(ox, oy);
+        let is_road = |nx: i32, ny: i32| ws.grid.get(nx, ny) == OverworldTerrain::Road;
+        let is_riv = |nx: i32, ny: i32| matches!(ws.grid.get(nx, ny), OverworldTerrain::River | OverworldTerrain::DeepWater);
+        let neighbors = crate::mapgen::WildernessNeighbors {
+            road_n: is_road(ox, oy - 1),
+            road_s: is_road(ox, oy + 1),
+            road_e: is_road(ox + 1, oy),
+            road_w: is_road(ox - 1, oy),
+            river_n: is_riv(ox, oy - 1),
+            river_s: is_riv(ox, oy + 1),
+            river_e: is_riv(ox + 1, oy),
+            river_w: is_riv(ox - 1, oy),
+        };
+        (ws.grid.get(ox, oy), prov, neighbors, party.faction.clone())
     };
     despawn_roving_markers(sim.world_mut());
 
@@ -1004,8 +1107,14 @@ pub fn drop_into_skirmish_with_reason(
     let mut biome = reg.biomes.get(biome_id).cloned().ok_or("Biome missing.")?;
     biome.floors = 1;
     biome.guardian = None;
-    let mut layout = crate::mapgen::wilderness(
-        &biome.map,
+    let mut wild_params = biome.map;
+    wild_params.width = wild_params.width.max(104);
+    wild_params.height = wild_params.height.max(68);
+    let mut layout = crate::mapgen::wilderness_for_terrain(
+        &wild_params,
+        terrain,
+        prov,
+        neighbors,
         &mut SimRng::derive(sim.seed() ^ party.id ^ 0x51C1_7777, streams::MAPGEN + 50),
     );
     let landing = GridPos::new(layout.map.width() / 2, layout.map.height() / 2);
@@ -1015,7 +1124,14 @@ pub fn drop_into_skirmish_with_reason(
         let mh = layout.map.height();
         for y in (landing.y - 1).max(1)..=(landing.y + 1).min(mh - 2) {
             for x in 1..(mw - 1) {
-                layout.map.set(GridPos::new(x, y), Tile::PavedRoad);
+                let p = GridPos::new(x, y);
+                let cur = layout.map.get(p);
+                let road_tile = if cur.is_water() || cur == Tile::LotusPond {
+                    Tile::Bridge
+                } else {
+                    Tile::PavedRoad
+                };
+                layout.map.set(p, road_tile);
             }
         }
     }
@@ -1034,6 +1150,7 @@ pub fn drop_into_skirmish_with_reason(
             cleared_at_tick: None,
             last_surface_tick: None,
             refresh_cycle: 0,
+            realm_profile: None,
         });
         w.insert_resource(layout.map.clone());
     }
@@ -1097,11 +1214,15 @@ impl Simulation {
             .get::<Cultivation>(player)
             .and_then(|c| self.content().realms.get(&c.realm))
             .map_or(0, |r| r.order);
-        let sword_spirit_ready = self
+        let species_flight_ready = self
             .world()
             .get::<crate::species::NonHumanState>(player)
-            .is_some_and(|s| s.species == crate::species::PlayableSpecies::SwordSpirit && s.blade_integrity >= 40);
-        if cur_ord < req_ord && !sword_spirit_ready {
+            .is_some_and(|s| {
+                (s.species == crate::species::PlayableSpecies::SwordSpirit && s.blade_integrity >= 40)
+                    || (s.species == crate::species::PlayableSpecies::YinGhost
+                        && s.jiangshi_rank >= crate::species::JiangshiRank::FlyingJiangshi)
+            });
+        if cur_ord < req_ord && !species_flight_ready {
             return Err("Sword-Flight requires Foundation Establishment or higher cultivation!".to_string());
         }
         let next = !self.world().resource::<WorldState>().sword_flight;
@@ -1155,6 +1276,12 @@ impl Simulation {
         if self.is_sect_mode() {
             return Err("Return to embodied control (F6) before stepping onto the Overworld.".to_string());
         }
+        if self.in_auction_hall() {
+            return Err("Step back out the Pavilion Exit Curtain (<) before leaving to the Overworld.".to_string());
+        }
+        if self.in_jade_palace() {
+            return Err("Step out the Jade Imperial Palace Gate (<) before leaving to the Overworld.".to_string());
+        }
         if self.current_floor() != 0 {
             return Err("Climb back to the surface before stepping onto the Overworld.".to_string());
         }
@@ -1169,6 +1296,9 @@ impl Simulation {
         }
 
         let has_skiff = self.player_has_skiff();
+        let has_flying_mount = self.world().get_resource::<crate::world_depth::WorldDepthState>().is_some_and(|wd| {
+            wd.active_mount_id.as_deref().is_some_and(|id| wd.mounts.iter().any(|m| m.id == id && m.flying))
+        });
         let (player, _) = freeze_current_chunk(self, true)?;
         let (target_x, target_y, map, explored_rows) = {
             let mut ws = self.world_mut().resource_mut::<WorldState>();
@@ -1180,7 +1310,7 @@ impl Simulation {
             } else {
                 (cx.clamp(1, (ow_w - 2).max(1)), cy.clamp(1, (ow_h - 2).max(1)))
             };
-            let flight = ws.sword_flight;
+            let flight = ws.sword_flight || has_flying_mount;
             let (tx, ty) = if ws.grid.get(cand_x, cand_y).walkable_with(flight, has_skiff) {
                 (cand_x, cand_y)
             } else {
@@ -1357,6 +1487,7 @@ impl Simulation {
                         cleared_at_tick: None,
                         last_surface_tick: None,
                         refresh_cycle: 0,
+                        realm_profile: None,
                     });
                     w.insert_resource(layout.map.clone());
                     crate::poi_directory::reset_floor_directory(w);
@@ -1517,14 +1648,21 @@ pub(crate) fn spawn_wilderness_chunk(sim: &mut Simulation, cur_world: &str, ox: 
         cleared_at_tick: None,
         last_surface_tick: None,
         refresh_cycle: 0,
+        realm_profile: None,
     });
     w.insert_resource(layout.map.clone());
     sim.populate_floor(&surface_biome, &layout, 0, 2).map_err(|e| format!("{e}"))?;
     crate::furniture::populate_resource_nodes(
         sim,
         prov,
-        32,
+        52,
         &mut SimRng::derive(cell_seed, crate::rng::streams::SPAWNING + 920),
+    );
+    crate::furniture::populate_wildlife_and_microlife(
+        sim,
+        prov,
+        false,
+        &mut SimRng::derive(cell_seed, crate::rng::streams::SPAWNING + 975),
     );
     let center = GridPos::new(layout.map.width() / 2, layout.map.height() / 2);
     if terrain == OverworldTerrain::SpiritValley || (ox + oy).rem_euclid(4) == 0 {

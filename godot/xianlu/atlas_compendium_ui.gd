@@ -22,7 +22,6 @@ var world_atlas_card_toggle_btn: Button
 var world_atlas_tex: TextureRect
 var world_atlas_overlay: AtlasOverlayCanvas
 var _world_atlas_cache := []
-var _sprite_cache: Dictionary = {}
 var world_atlas_inspector_box: VBoxContainer
 var world_atlas_info_lbl: Label
 var world_atlas_footer_lbl: Label
@@ -32,6 +31,8 @@ var world_atlas_arrays_box: VBoxContainer
 
 var world_atlas_overlay_mode := 1
 var world_atlas_spotlight_faction := ""
+var world_atlas_spotlight_coord := Vector2i(-1, -1)
+var world_atlas_spotlight_label := ""
 var world_atlas_zoom := 1
 var _world_atlas_w := 220
 var _world_atlas_h := 140
@@ -75,6 +76,8 @@ var compendium_clear_btn: Button
 var compendium_close_btn: Button
 var compendium_tab_btns: Array[Button] = []
 var compendium_rich: RichTextLabel
+var controls_scroll: ScrollContainer
+var controls_vbox: VBoxContainer
 var compendium_footer_lbl: Label
 var compendium_category := 0
 
@@ -82,6 +85,17 @@ var compendium_category := 0
 class AtlasOverlayCanvas extends Control:
 	var owner_ctrl
 	var font: Font
+	var _anim_t := 0.0
+	var _anim_accum := 0.0
+
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree() or owner_ctrl == null or owner_ctrl.world_atlas_panel == null or not owner_ctrl.world_atlas_panel.visible:
+			return
+		_anim_t += delta
+		_anim_accum += delta
+		if _anim_accum >= 0.10:
+			_anim_accum = 0.0
+			queue_redraw()
 
 	func _draw() -> void:
 		if owner_ctrl == null:
@@ -171,7 +185,76 @@ class AtlasOverlayCanvas extends Control:
 					var mid_idx: int = rpts.size() / 2
 					var mp_arr: Array = rpts[mid_idx]
 					var rpill := "%s · %s · %d%%" % [str(pr_d.get("eta_days_str", "")), str(pr_d.get("road_summary", "")), int(pr_d.get("ambush_risk_pct", 0))]
+					var wnote: String = str(pr_d.get("weather_note", ""))
+					if wnote != "":
+						rpill += " ☼"
 					_draw_pill(f, pt.call(float(mp_arr[0]), float(mp_arr[1])) + Vector2(0, -10), rpill, 8, Color("#b6fbff"), Color(0.03, 0.11, 0.15, 0.92), Color("#58e6f5"))
+
+		# 4b. Subtle directional monsoon/wind chevrons on Terrain/Roads layer
+		if bool(layers.get("roads", true)):
+			var wlanes: Array = d.get("wind_lanes", [])
+			for raw_wl in wlanes:
+				if raw_wl is Dictionary:
+					var wl: Dictionary = raw_wl
+					var wp: Vector2 = pt.call(float(wl.get("x", 0)), float(wl.get("y", 0)))
+					var wdir := Vector2(float(wl.get("wx", 0.5)), float(wl.get("wy", 0.0))).normalized()
+					var shift: float = fmod(_anim_t * 14.0, 22.0) - 11.0
+					var cp: Vector2 = wp + wdir * shift
+					var perp: Vector2 = wdir.orthogonal() * 5.0
+					var wcol := Color(0.68, 0.90, 0.96, 0.42)
+					draw_line(cp - wdir * 6.0 + perp, cp, wcol, 1.5)
+					draw_line(cp - wdir * 6.0 - perp, cp, wcol, 1.5)
+
+		# 4c. Animated caravan/war column trails
+		if show_intel:
+			var trails: Array = d.get("caravan_trails", [])
+			for raw_tr in trails:
+				if raw_tr is Dictionary:
+					var tr: Dictionary = raw_tr
+					var fa: Vector2 = pt.call(float(tr.get("from_x", 0)), float(tr.get("from_y", 0)))
+					var tb: Vector2 = pt.call(float(tr.get("to_x", 0)), float(tr.get("to_y", 0)))
+					var tc := Color.html(str(tr.get("color_hex", "#5ee3a3")))
+					_draw_dashed_line(fa, tb, Color(tc.r, tc.g, tc.b, 0.55), 1.6, 5.0, 5.0)
+					var prog: float = fmod(_anim_t * 0.35, 1.0)
+					var pip: Vector2 = fa.lerp(tb, prog)
+					draw_circle(pip, 3.2, tc.lightened(0.25))
+
+		# 4d. Animated active siege arcs & sparks
+		if show_wars:
+			var clashes: Array = d.get("siege_clashes", [])
+			for raw_cl in clashes:
+				if raw_cl is Dictionary:
+					var cl: Dictionary = raw_cl
+					var def_p: Vector2 = pt.call(float(cl.get("x", 0)), float(cl.get("y", 0)))
+					var atk_p: Vector2 = pt.call(float(cl.get("attacker_x", 0)), float(cl.get("attacker_y", 0)))
+					var prog_s: float = fmod(_anim_t * 0.9, 1.0)
+					var ctrl_p: Vector2 = (atk_p + def_p) * 0.5 + Vector2(0.0, -28.0)
+					var bolt_p: Vector2 = atk_p.lerp(ctrl_p, prog_s).lerp(ctrl_p.lerp(def_p, prog_s), prog_s)
+					draw_line(atk_p, def_p, Color(1.0, 0.32, 0.28, 0.35), 1.4)
+					draw_circle(bolt_p, 4.0, Color("#ffd859"))
+					var pulse_r: float = 10.0 + sin(_anim_t * 6.0) * 4.0
+					draw_arc(def_p, pulse_r, 0.0, TAU, 20, Color(1.0, 0.36, 0.30, 0.72), 2.0)
+
+		# 4e. Pulsing amber Divination Omen Pins
+		if show_pins or show_intel:
+			var omens: Array = d.get("omen_pins", [])
+			for raw_om in omens:
+				if raw_om is Dictionary:
+					var om: Dictionary = raw_om
+					var op: Vector2 = pt.call(float(om.get("x", 0)), float(om.get("y", 0)))
+					var pulse: float = 8.0 + sin(_anim_t * 4.2) * 2.2
+					var ocol := Color("#ff6e66") if str(om.get("kind", "")) == "warrant" else Color("#ffb83c")
+					var diam := PackedVector2Array([
+						op + Vector2(0, -pulse),
+						op + Vector2(pulse, 0),
+						op + Vector2(0, pulse),
+						op + Vector2(-pulse, 0),
+					])
+					draw_colored_polygon(diam, Color(ocol.r, ocol.g, ocol.b, 0.28))
+					draw_polyline(PackedVector2Array([diam[0], diam[1], diam[2], diam[3], diam[0]]), ocol, 1.8)
+					if show_labels:
+						var otag := "Warrant: %s" % str(om.get("label", "Target")).trim_prefix("Jinyiwei Warrant: ") if str(om.get("kind", "")) == "warrant" else "Omen: %s (%dd)" % [str(om.get("label", "Omen")), int(om.get("days_left", 0))]
+						_draw_pill(f, op + Vector2(0, -pulse - 9.0), otag, 7, Color("#ffe9e6") if str(om.get("kind", "")) == "warrant" else Color("#ffe9a6"), Color(0.18, 0.05, 0.04, 0.92) if str(om.get("kind", "")) == "warrant" else Color(0.14, 0.09, 0.02, 0.92), ocol)
 
 		# 5. Tier-1 Fuzzy `?` Rumor Zones (NEVER reveal true pos/sprite/cargo!)
 		if show_intel:
@@ -301,10 +384,22 @@ class AtlasOverlayCanvas extends Control:
 					if show_labels:
 						_draw_pill(f, rv + Vector2(0, -12), str(rp.get("name", "Retired")), 7, Color("#e4cbff"))
 
-		# 10. Selected tile fallback halo & Player Beacon
+		# 10. Selected tile fallback halo, Coordinate Spotlight pin & Player Beacon
 		if owner_ctrl._sel_kind == "tile" and owner_ctrl._sel_x >= 0:
 			var sp_t: Vector2 = pt.call(float(owner_ctrl._sel_x), float(owner_ctrl._sel_y))
 			draw_arc(sp_t, 8.0, 0.0, TAU, 18, Color("#58e6f5"), 1.8)
+		if owner_ctrl.world_atlas_spotlight_coord.x >= 0 and owner_ctrl.world_atlas_spotlight_coord.y >= 0:
+			var sc_pt: Vector2 = pt.call(float(owner_ctrl.world_atlas_spotlight_coord.x), float(owner_ctrl.world_atlas_spotlight_coord.y))
+			draw_arc(sc_pt, 14.0, 0.0, TAU, 24, Color("#ffd859"), 2.4)
+			draw_arc(sc_pt, 9.0, 0.0, TAU, 20, Color("#58f6ff"), 1.6)
+			draw_line(sc_pt + Vector2(-18, 0), sc_pt + Vector2(-6, 0), Color("#ffd859"), 1.8)
+			draw_line(sc_pt + Vector2(6, 0), sc_pt + Vector2(18, 0), Color("#ffd859"), 1.8)
+			draw_line(sc_pt + Vector2(0, -18), sc_pt + Vector2(0, -6), Color("#ffd859"), 1.8)
+			draw_line(sc_pt + Vector2(0, 6), sc_pt + Vector2(0, 18), Color("#ffd859"), 1.8)
+			var sc_lbl: String = str(owner_ctrl.world_atlas_spotlight_label)
+			if sc_lbl == "":
+				sc_lbl = "Pin"
+			_draw_pill(f, sc_pt + Vector2(0, -21.0), "★ %s [%d,%d]" % [sc_lbl, owner_ctrl.world_atlas_spotlight_coord.x, owner_ctrl.world_atlas_spotlight_coord.y], 9, Color("#fff3b8"), Color(0.14, 0.10, 0.02, 0.94), Color("#ffd859"))
 		draw_circle(p_vec, 6.0, Color("#ff4c4c"))
 		draw_circle(p_vec, 2.5, Color.WHITE)
 
@@ -424,21 +519,9 @@ class AtlasMinimapInset extends Control:
 
 
 func _get_sprite(key: String) -> Texture2D:
-	if _sprite_cache.has(key):
-		return _sprite_cache[key]
-	if _host == null or _host.sim == null:
+	if _host == null or _host.sim == null or _host.theme == null:
 		return null
-	var d: Dictionary = _host.sim.sprite_colored_rgba(key)
-	if not d.has("width"):
-		_sprite_cache[key] = null
-		return null
-	var w: int = int(d.width)
-	var h: int = int(d.height)
-	var bytes: PackedByteArray = d.rgba
-	var img := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, bytes)
-	var tex := ImageTexture.create_from_image(img)
-	_sprite_cache[key] = tex
-	return tex
+	return _host.theme.get_sprite_icon(_host.sim, key)
 
 
 func build_world_atlas(host, theme) -> PanelContainer:
@@ -457,13 +540,13 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	vbox.add_theme_constant_override("separation", 5)
 	world_atlas_panel.add_child(vbox)
 
-	# Row 1: Compact Header + Search + Tabs + Zoom + ◎ Me + Close
+	# Row 1a: Title + Search + ◎ Me + Hide + Close (never overflows 800px mobile!)
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 5)
 	host._bind_panel_drag(hdr, world_atlas_panel, "world_atlas")
 	vbox.add_child(hdr)
 
-	world_atlas_title = theme.make_label(14)
+	world_atlas_title = theme.make_label(13)
 	world_atlas_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	world_atlas_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	world_atlas_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -473,7 +556,7 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	world_atlas_search = LineEdit.new()
 	theme.style_input(world_atlas_search, "silk")
 	world_atlas_search.placeholder_text = "Search site, sect, rumor..."
-	world_atlas_search.custom_minimum_size = Vector2(150, 26)
+	world_atlas_search.custom_minimum_size = Vector2(120, 26)
 	world_atlas_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	world_atlas_search.text_submitted.connect(_on_search_submitted)
 	world_atlas_search.gui_input.connect(func(ev: InputEvent) -> void:
@@ -483,53 +566,11 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	)
 	hdr.add_child(world_atlas_search)
 
-	var tabs := ["Terrain", "Factions", "Veins", "Fog"]
-	for i in tabs.size():
-		var tidx := i
-		var b: Button = theme.make_button(tabs[i], 10, i == world_atlas_overlay_mode, "silk")
-		b.focus_mode = Control.FOCUS_NONE
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		b.pressed.connect(func() -> void:
-			world_atlas_overlay_mode = tidx
-			refresh_world_atlas(_world_atlas_base_title)
-		)
-		hdr.add_child(b)
-		world_atlas_tab_btns.append(b)
-
-	var zoom_caps := ["1x", "2x", "4x", "Region"]
-	for zi in zoom_caps.size():
-		var zval: int = zi + 1
-		var zb: Button = theme.make_button(zoom_caps[zi], 10, zval == world_atlas_zoom, "silk")
-		zb.focus_mode = Control.FOCUS_NONE
-		zb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		zb.pressed.connect(func() -> void:
-			world_atlas_zoom = zval
-			refresh_world_atlas(_world_atlas_base_title)
-			if zval >= 2:
-				if _sel_kind in ["site", "rumor", "party"] and _sel_x >= 0:
-					_center_on_tile(_sel_x, _sel_y)
-				else:
-					_center_on_player()
-		)
-		hdr.add_child(zb)
-		world_atlas_zoom_btns.append(zb)
-
 	var me_btn: Button = theme.make_button("◎ Me", 10, false, "silk")
 	me_btn.focus_mode = Control.FOCUS_NONE
 	me_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	me_btn.pressed.connect(_center_on_player)
 	hdr.add_child(me_btn)
-
-	world_atlas_layers_toggle_btn = theme.make_button("Layers ▾", 10, false, "silk")
-	world_atlas_layers_toggle_btn.focus_mode = Control.FOCUS_NONE
-	world_atlas_layers_toggle_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	world_atlas_layers_toggle_btn.pressed.connect(func() -> void:
-		if world_atlas_layer_row != null:
-			world_atlas_layer_row.visible = not world_atlas_layer_row.visible
-			world_atlas_layers_toggle_btn.text = "Layers ▾" if world_atlas_layer_row.visible else "Layers ▸"
-		call_deferred("_fit_map_and_redraw")
-	)
-	hdr.add_child(world_atlas_layers_toggle_btn)
 
 	world_atlas_card_toggle_btn = theme.make_button("Hide ▸", 10, false, "silk")
 	world_atlas_card_toggle_btn.focus_mode = Control.FOCUS_NONE
@@ -547,10 +588,60 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	world_atlas_close_btn.focus_mode = Control.FOCUS_NONE
 	world_atlas_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	world_atlas_close_btn.pressed.connect(func() -> void:
+		if world_atlas_search != null:
+			world_atlas_search.release_focus()
 		if _host.sim != null:
 			_host.sim.trigger_ui_action("world_atlas")
 	)
 	hdr.add_child(world_atlas_close_btn)
+
+	# Row 1b: Modes + Zoom + Layers toggle (wraps cleanly on 800x360 mobile)
+	var nav_flow := HFlowContainer.new()
+	nav_flow.add_theme_constant_override("h_separation", 4)
+	nav_flow.add_theme_constant_override("v_separation", 3)
+	vbox.add_child(nav_flow)
+
+	var tabs := ["Terrain", "Factions", "Veins", "Fog"]
+	for i in tabs.size():
+		var tidx := i
+		var b: Button = theme.make_button(tabs[i], 10, i == world_atlas_overlay_mode, "silk")
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(func() -> void:
+			world_atlas_overlay_mode = tidx
+			refresh_world_atlas(_world_atlas_base_title)
+		)
+		nav_flow.add_child(b)
+		world_atlas_tab_btns.append(b)
+
+	var zoom_caps := ["1x", "2x", "4x", "Region"]
+	for zi in zoom_caps.size():
+		var zval: int = zi + 1
+		var zb: Button = theme.make_button(zoom_caps[zi], 10, zval == world_atlas_zoom, "silk")
+		zb.focus_mode = Control.FOCUS_NONE
+		zb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		zb.pressed.connect(func() -> void:
+			world_atlas_zoom = zval
+			refresh_world_atlas(_world_atlas_base_title)
+			if zval >= 2:
+				if _sel_kind in ["site", "rumor", "party"] and _sel_x >= 0:
+					_center_on_tile(_sel_x, _sel_y)
+				else:
+					_center_on_player()
+		)
+		nav_flow.add_child(zb)
+		world_atlas_zoom_btns.append(zb)
+
+	world_atlas_layers_toggle_btn = theme.make_button("Layers ▾", 10, false, "silk")
+	world_atlas_layers_toggle_btn.focus_mode = Control.FOCUS_NONE
+	world_atlas_layers_toggle_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	world_atlas_layers_toggle_btn.pressed.connect(func() -> void:
+		if world_atlas_layer_row != null:
+			world_atlas_layer_row.visible = not world_atlas_layer_row.visible
+			world_atlas_layers_toggle_btn.text = "Layers ▾" if world_atlas_layer_row.visible else "Layers ▸"
+		call_deferred("_fit_map_and_redraw")
+	)
+	nav_flow.add_child(world_atlas_layers_toggle_btn)
 
 	# Row 2: Toggleable Activity Layer Chips
 	world_atlas_layer_row = HFlowContainer.new()
@@ -650,33 +741,29 @@ func build_world_atlas(host, theme) -> PanelContainer:
 	world_atlas_side_panel.clip_contents = true
 	body.add_child(world_atlas_side_panel)
 
-	var side := VBoxContainer.new()
-	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	side.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	side.add_theme_constant_override("separation", 6)
-	world_atlas_side_panel.add_child(side)
-
-	world_atlas_inspector_box = VBoxContainer.new()
-	world_atlas_inspector_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	world_atlas_inspector_box.add_theme_constant_override("separation", 5)
-	side.add_child(world_atlas_inspector_box)
-
-	side.add_child(HSeparator.new())
-
-	world_atlas_info_lbl = theme.make_label(10)
-	world_atlas_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	side.add_child(world_atlas_info_lbl)
-
 	var arr_scroll := ScrollContainer.new()
 	arr_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arr_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	arr_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	side.add_child(arr_scroll)
+	world_atlas_side_panel.add_child(arr_scroll)
 	world_atlas_arr_scroll = arr_scroll
+
 	var side_list_vb := VBoxContainer.new()
 	side_list_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	side_list_vb.add_theme_constant_override("separation", 5)
 	arr_scroll.add_child(side_list_vb)
+
+	world_atlas_inspector_box = VBoxContainer.new()
+	world_atlas_inspector_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	world_atlas_inspector_box.add_theme_constant_override("separation", 5)
+	side_list_vb.add_child(world_atlas_inspector_box)
+
+	side_list_vb.add_child(HSeparator.new())
+
+	world_atlas_info_lbl = theme.make_label(10)
+	world_atlas_info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	side_list_vb.add_child(world_atlas_info_lbl)
+
 	world_atlas_factions_box = VBoxContainer.new()
 	world_atlas_factions_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	world_atlas_factions_box.add_theme_constant_override("separation", 3)
@@ -963,6 +1050,23 @@ func _fit_map_and_redraw() -> void:
 		world_atlas_overlay.queue_redraw()
 
 
+func spotlight_coord(x: int, y: int, label_s: String) -> void:
+	world_atlas_spotlight_coord = Vector2i(x, y)
+	world_atlas_spotlight_label = label_s
+	_sel_kind = "tile"
+	_sel_id = 0
+	_sel_x = x
+	_sel_y = y
+	if world_atlas_info_lbl != null:
+		world_atlas_info_lbl.text = "Pinned Spotlight: %s [%d, %d]\nUse Clear to dismiss this marker." % [label_s, x, y]
+	if world_atlas_zoom >= 2:
+		call_deferred("_deferred_center_on_tile", x, y)
+	if world_atlas_overlay != null:
+		world_atlas_overlay.queue_redraw()
+	if world_atlas_minimap_inset != null:
+		world_atlas_minimap_inset.queue_redraw()
+
+
 func refresh_world_atlas(title_s: String) -> void:
 	if _host.sim == null or world_atlas_panel == null:
 		return
@@ -1117,11 +1221,13 @@ func refresh_world_atlas(title_s: String) -> void:
 				fhdr.autowrap_mode = TextServer.AUTOWRAP_OFF
 				fhdr.add_theme_color_override("font_color", hi_col)
 				fhdr_row.add_child(fhdr)
-				if world_atlas_spotlight_faction != "":
+				if world_atlas_spotlight_faction != "" or world_atlas_spotlight_coord.x >= 0:
 					var clr_btn: Button = theme.make_button("Clear", 9, false, "silk")
 					clr_btn.focus_mode = Control.FOCUS_NONE
 					clr_btn.pressed.connect(func() -> void:
 						world_atlas_spotlight_faction = ""
+						world_atlas_spotlight_coord = Vector2i(-1, -1)
+						world_atlas_spotlight_label = ""
 						refresh_world_atlas(_world_atlas_base_title)
 					)
 					theme.restyle_button(clr_btn, bg_col, panel_col, hi_col, text_col, dim_col, false, 9)
@@ -1391,17 +1497,42 @@ func _rebuild_inspector_card(theme, sim, bg_col: Color, panel_col: Color, hi_col
 			)
 			theme.restyle_button(tp_b, bg_col, panel_col, hi_col, text_col, dim_col, true, 9)
 			act_row.add_child(tp_b)
-	elif ikind == "tile" and bool(ins.get("can_establish_outpost", false)):
-		var out_b: Button = theme.make_button("Establish Outpost (80c)", 9, true, "silk")
-		out_b.focus_mode = Control.FOCUS_NONE
-		out_b.pressed.connect(func() -> void:
-			var resp: Variant = JSON.parse_string(sim.atlas_establish_outpost(tx, ty))
+	elif ikind == "tile":
+		if bool(ins.get("can_establish_outpost", false)):
+			var out_b: Button = theme.make_button("Establish Outpost (80c)", 9, true, "silk")
+			out_b.focus_mode = Control.FOCUS_NONE
+			out_b.pressed.connect(func() -> void:
+				var resp: Variant = JSON.parse_string(sim.atlas_establish_outpost(tx, ty))
+				if resp is Dictionary:
+					world_atlas_footer_lbl.text = str(resp.get("message", ""))
+				refresh_world_atlas(_world_atlas_base_title)
+			)
+			theme.restyle_button(out_b, bg_col, panel_col, Color("#40dac4"), text_col, dim_col, true, 9)
+			act_row.add_child(out_b)
+		if not bool(ins.get("province_charted", true)):
+			var p_idx := int(ins.get("province_idx", 0))
+			var ch_b: Button = theme.make_button("Buy Chart (65c)", 9, false, "silk")
+			ch_b.focus_mode = Control.FOCUS_NONE
+			ch_b.tooltip_text = "Buy a Cartographer's chart revealing public landmarks in this province"
+			ch_b.pressed.connect(func() -> void:
+				var resp: Variant = JSON.parse_string(sim.atlas_intel_act("buy_province_chart", p_idx))
+				if resp is Dictionary:
+					world_atlas_footer_lbl.text = str(resp.get("message", ""))
+				refresh_world_atlas(_world_atlas_base_title)
+			)
+			theme.restyle_button(ch_b, bg_col, panel_col, Color("#f2c85b"), text_col, dim_col, false, 9)
+			act_row.add_child(ch_b)
+		var om_b: Button = theme.make_button("Divine Omens", 9, false, "silk")
+		om_b.focus_mode = Control.FOCUS_NONE
+		om_b.tooltip_text = "Project active meteors, mirages, ghost markets & beast tides as amber pins"
+		om_b.pressed.connect(func() -> void:
+			var resp: Variant = JSON.parse_string(sim.atlas_intel_act("divine_omens", 0))
 			if resp is Dictionary:
 				world_atlas_footer_lbl.text = str(resp.get("message", ""))
 			refresh_world_atlas(_world_atlas_base_title)
 		)
-		theme.restyle_button(out_b, bg_col, panel_col, Color("#40dac4"), text_col, dim_col, true, 9)
-		act_row.add_child(out_b)
+		theme.restyle_button(om_b, bg_col, panel_col, Color("#ffb83c"), text_col, dim_col, false, 9)
+		act_row.add_child(om_b)
 
 
 func build_compendium(host, theme) -> PanelContainer:
@@ -1465,7 +1596,7 @@ func build_compendium(host, theme) -> PanelContainer:
 	vbox.add_child(tabs_row)
 	var cat_names := [
 		"All & Controls", "1. Survival", "2. Cultivation",
-		"3. Craft & Alchemy", "4. Feng Shui", "5. Jianghu & Atlas", "6. Alt Paths"
+		"3. Craft & Alchemy", "4. Feng Shui", "5. Jianghu & Atlas", "6. Alt Paths", "7. Mythos & Lore", "Controls (F1 / ?)"
 	]
 	for ci in cat_names.size():
 		var cid := ci
@@ -1486,8 +1617,21 @@ func build_compendium(host, theme) -> PanelContainer:
 	compendium_rich.add_theme_font_size_override("normal_font_size", theme.scaled_font(14))
 	vbox.add_child(compendium_rich)
 
+	controls_scroll = ScrollContainer.new()
+	controls_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	controls_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	controls_scroll.visible = false
+	theme.configure_touch_scroll(controls_scroll)
+	vbox.add_child(controls_scroll)
+
+	controls_vbox = VBoxContainer.new()
+	controls_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls_vbox.add_theme_constant_override("separation", 8)
+	controls_scroll.add_child(controls_vbox)
+
 	compendium_footer_lbl = theme.make_label(12)
-	compendium_footer_lbl.text = "Filter by Tutorial Chapter tab or search any keyword   |   Esc to close"
+	compendium_footer_lbl.text = "Switch chapter tabs, press F1 / ? for Controls, or search any keyword   |   Esc to close"
 	vbox.add_child(compendium_footer_lbl)
 	return compendium_panel
 
@@ -1495,7 +1639,7 @@ func build_compendium(host, theme) -> PanelContainer:
 func open_compendium(cat := 0, query := "") -> void:
 	if compendium_panel == null:
 		return
-	compendium_category = clampi(cat, 0, 6)
+	compendium_category = clampi(cat, 0, 8)
 	if query != "":
 		compendium_search.text = query
 	_host.title_modal_kind = "controls_direct"
@@ -1524,6 +1668,86 @@ func refresh_compendium() -> void:
 		theme.restyle_button(compendium_tab_btns[i], bg_col, panel_col, hi_col, text_col, dim_col, i == compendium_category, 12)
 
 	var d: Dictionary = _host._parse_json_dict(_host.sim.dao_compendium_json(compendium_category, compendium_search.text))
+	if compendium_category == 8 and controls_scroll != null and controls_vbox != null:
+		compendium_rich.visible = false
+		controls_scroll.visible = true
+		for ch in controls_vbox.get_children():
+			controls_vbox.remove_child(ch)
+			ch.queue_free()
+		var groups: Array = d.get("control_groups", [])
+		if groups.is_empty():
+			var empty_l: Label = theme.make_label(13)
+			empty_l.text = "No controls match '%s'. Clear the search box to view all bindings." % compendium_search.text
+			empty_l.add_theme_color_override("font_color", dim_col)
+			empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			controls_vbox.add_child(empty_l)
+		else:
+			for grp in groups:
+				if not (grp is Dictionary):
+					continue
+				var gcard := PanelContainer.new()
+				var gsb := StyleBoxFlat.new()
+				gsb.bg_color = Color(0.055, 0.08, 0.105, 0.96)
+				gsb.border_color = Color(hi_col.r, hi_col.g, hi_col.b, 0.55)
+				gsb.set_border_width_all(1)
+				gsb.set_corner_radius_all(6)
+				gsb.content_margin_left = 10
+				gsb.content_margin_right = 10
+				gsb.content_margin_top = 8
+				gsb.content_margin_bottom = 8
+				gcard.add_theme_stylebox_override("panel", gsb)
+				controls_vbox.add_child(gcard)
+
+				var gv := VBoxContainer.new()
+				gv.add_theme_constant_override("separation", 5)
+				gcard.add_child(gv)
+
+				var glbl: Label = theme.make_label(14)
+				glbl.text = str(grp.get("title", "Controls"))
+				glbl.add_theme_color_override("font_color", hi_col)
+				gv.add_child(glbl)
+
+				for item in grp.get("entries", []):
+					if not (item is Dictionary):
+						continue
+					var row := HBoxContainer.new()
+					row.add_theme_constant_override("separation", 10)
+					gv.add_child(row)
+
+					var kbox := PanelContainer.new()
+					var ksb := StyleBoxFlat.new()
+					ksb.bg_color = Color(0.11, 0.13, 0.16, 1.0)
+					ksb.border_color = Color(hi_col.r, hi_col.g, hi_col.b, 0.45)
+					ksb.set_border_width_all(1)
+					ksb.set_corner_radius_all(4)
+					ksb.content_margin_left = 8
+					ksb.content_margin_right = 8
+					ksb.content_margin_top = 4
+					ksb.content_margin_bottom = 4
+					kbox.add_theme_stylebox_override("panel", ksb)
+					kbox.custom_minimum_size = Vector2(215, 0)
+					kbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+					row.add_child(kbox)
+
+					var klbl: Label = theme.make_label(12)
+					klbl.text = str(item.get("keys", ""))
+					klbl.add_theme_color_override("font_color", hi_col)
+					klbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					kbox.add_child(klbl)
+
+					var dlbl: Label = theme.make_label(12)
+					dlbl.text = str(item.get("desc", ""))
+					dlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					dlbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+					dlbl.add_theme_color_override("font_color", text_col)
+					dlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					row.add_child(dlbl)
+		controls_scroll.scroll_vertical = 0
+		return
+
+	if controls_scroll != null:
+		controls_scroll.visible = false
+	compendium_rich.visible = true
 	var entries: Array = d.get("entries", [])
 	var controls: Array = d.get("controls", [])
 	var hi_hex := "#" + hi_col.to_html(false)
@@ -1550,3 +1774,15 @@ func refresh_compendium() -> void:
 	compendium_rich.text = "\n".join(blocks)
 	compendium_rich.add_theme_font_size_override("normal_font_size", theme.scaled_font(14))
 	compendium_rich.scroll_to_line(0)
+
+
+func cleanup_refs() -> void:
+	if world_atlas_overlay != null:
+		world_atlas_overlay.owner_ctrl = null
+		world_atlas_overlay.font = null
+	if world_atlas_minimap_inset != null:
+		world_atlas_minimap_inset.owner_ctrl = null
+	_world_atlas_cache.clear()
+	_last_raster_data.clear()
+	_overlay_data.clear()
+	_host = null

@@ -118,18 +118,34 @@ fn grand_sect_tournament_three_round_bracket_awards_champion() {
     assert!(sim.sect_politics().tournament.active);
     assert_eq!(sim.sect_politics().tournament.bouts.len(), 3);
 
+    let defeat_opp = |sim: &mut Simulation| {
+        if let Some(osid) = sim.sect_politics().tournament.active_opponent_sid {
+            let oe = sim
+                .world()
+                .iter_entities()
+                .find(|e| e.get::<sim_core::components::StableId>().is_some_and(|s| s.0 == osid))
+                .map(|e| e.id());
+            if let Some(ent) = oe {
+                sim.world_mut().entity_mut(ent).insert(sim_core::components::Dead);
+            }
+        }
+    };
+
+    defeat_opp(&mut sim);
     let r1 = sim
         .sect_politics_act(SectPoliticsAction::FightTournamentBout)
         .expect("win R1");
     assert!(r1.contains("Round 1/3"));
     assert_eq!(sim.sect_politics().tournament.current_round, 2);
 
+    defeat_opp(&mut sim);
     let r2 = sim
         .sect_politics_act(SectPoliticsAction::FightTournamentBout)
         .expect("win R2");
     assert!(r2.contains("Round 2/3"));
     assert_eq!(sim.sect_politics().tournament.current_round, 3);
 
+    defeat_opp(&mut sim);
     let r3 = sim
         .sect_politics_act(SectPoliticsAction::FightTournamentBout)
         .expect("win R3");

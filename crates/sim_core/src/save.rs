@@ -253,6 +253,8 @@ pub enum ReplayCommand {
     HarvestOrgan { target: u64, kind: OrganKind },
     /// Reanimate an adjacent corpse into a loyal corpse puppet.
     RefineCorpsePuppet { target: u64 },
+    /// Graft a carried organ specimen onto the player from the Physician studio.
+    GraftOrgan { item: u64 },
     /// Stronghold prison escape / parley action.
     PrisonAction(PrisonAction),
     /// Shackle an adjacent weakened enemy into captivity.
@@ -276,11 +278,24 @@ pub enum ReplayCommand {
     ReviseCustomArt(String),
     TranscribeArtManual(String),
     AdoptCustomMethod(String),
+    ForgetCustomArt(String),
+    RenameCustomArt { id: String, name: String, callout: Option<String> },
+    SwapCustomArtPayload { art_id: String, old_payload: crate::dao_creation::ArtPayload, new_payload: crate::dao_creation::ArtPayload },
+    FuseCustomArts { art_a: String, art_b: String, name: Option<String> },
+    EngraveSectStele(String),
+    TeachCustomArt { art_id: String, target_sid: u64 },
     SealingArrayAction { array: u64, act: crate::sealing::SealingArrayAction },
+    FormationAction { array: u64, act: crate::crafts::FormationAction },
+    SocketItemByKind { item: u64, gem_kind: String },
+    UnsocketGem { item: u64, slot_idx: u8 },
+    EraseInscription { item: u64, slot_idx: u8 },
     AncientPrisonerAction { prisoner: u64, act: crate::sealing::AncientPrisonerAction },
     RingSoulAction { ring: u64, act: crate::possession::RingSoulAction },
     PossessBody { target: u64 },
+    ReturnOriginalBody,
+    SetMartialStance(crate::martial_arts::MartialStance),
     SnatchSentientPill { pill: u64 },
+    LureSentientPill { pill: u64 },
     PonderStele { stele: u64 },
     /// V2.7 Live 80x50 Overworld, Freeform Dongfu & Mountain-Gate Honor Duels.
     EnterOverworld,
@@ -289,6 +304,9 @@ pub enum ReplayCommand {
     DigWall(GridPos),
     ConstructDongfu { pos: GridPos, kind: BuildKind },
     BuyLandDeed,
+    UpgradeDongfuVein,
+    HarvestDongfuVein,
+    AttuneDongfuResonance,
     PayLandTax(u64),
     StartGateChallenge,
     EnterTournament,
@@ -348,6 +366,29 @@ pub enum ReplayCommand {
         target: u64,
         act: crate::furniture::FurnitureAction,
     },
+    /// Unified spirit-herb crop inspection, watering, and spirit-stone infusion.
+    CropAction {
+        crop: u64,
+        act: crate::crafts::CropAction,
+    },
+    /// Stabilize qi mishap, purge harmful deviation, or refine a mutation into a higher Dao trait.
+    MutationAct {
+        act: crate::cultivation::MutationAction,
+        mutation_id: String,
+    },
+    StorytellerAct {
+        target: u64,
+        act: crate::teahouse::StorytellerAction,
+    },
+    DrinkingDuel {
+        target: u64,
+    },
+    ToggleLightningGamble,
+    RetemperGoldenCore,
+    BiguanSeclude(u32),
+    ToggleCultivationMode,
+    AssembleManualSet(String),
+    DeduceManualSet(String),
     HarvestNode(u64),
     SearchTrapdoors,
     ArchitectFloor { pos: GridPos, tile: crate::grid::Tile },
@@ -360,6 +401,34 @@ pub enum ReplayCommand {
     StoreItemInContainer {
         item: u64,
         container: Option<u64>,
+    },
+    MoveStackToContainer {
+        item: u64,
+        container: Option<u64>,
+        whole_stack: bool,
+    },
+    DepositWorldStorage {
+        chest: u64,
+        item: u64,
+        whole_stack: bool,
+    },
+    WithdrawWorldStorage {
+        chest: u64,
+        item: u64,
+        whole_stack: bool,
+        dest_container: Option<u64>,
+    },
+    DepositMatchingWorldStorage {
+        chest: u64,
+    },
+    TakeAllWorldStorage {
+        chest: u64,
+        dest_container: Option<u64>,
+    },
+    TransferWorldStorageCoin {
+        chest: u64,
+        copper_delta: i64,
+        low_stones_delta: i32,
     },
     AutoSortContainers,
     AppraiseItem(u64),
@@ -436,6 +505,23 @@ pub enum ReplayCommand {
         npc_sid: u64,
         whisper_idx: u8,
     },
+    /// Overhaul #1: Interactive Oath-Lawyer, Personal Disciple, Spirit Tablet & Obsession studio actions.
+    SwearOathClause {
+        target_sid: u64,
+        kind: crate::oaths::OathKind,
+        clause: crate::oaths::OathClause,
+    },
+    ImpartDaoDisciple {
+        disciple_sid: u64,
+    },
+    EnshrineCarriedTablet,
+    OfferIncenseTablet {
+        tablet_sid: u64,
+    },
+    ResolveObsessionAction {
+        target_sid: u64,
+        embrace: bool,
+    },
     /// Phase 7: All-Faction War-Table action targeting any major, regional minor, or custom sect slug.
     FactionWarBySlug {
         faction: String,
@@ -454,9 +540,38 @@ pub enum ReplayCommand {
     AssignHeirPath { heir_sid: u64, path: crate::living_bonds::HeirPath },
     ClaimJadeLetter(u64),
     ResolveDuelPact(usize),
+    PlaceDuelBet { bet_on_self: bool, wager: u64 },
+    StartLiveDuelPact(usize),
+    ConcedeHonorDuel,
     /// Phase 13: Sect Commander Mode & Direct Embody Any Disciple.
     EmbodySectMember(u64),
     SectCommanderAct { act: String, arg1: i64, arg2: String },
+    /// Phase 4 (v0.5.30): En-Chou, Face (Mianzi) & Weijunzi Hypocrite Path.
+    SettleWithGlance(u64),
+    SpareBindLifeDebt(u64),
+    CallInLifeDebt(u64),
+    SilenceWitnessEvidence(u64),
+    ExposeHypocriteScandal,
+    SpawnBloodFeudAvenger(u64),
+    /// Phase 5 (v0.5.30): Grand Wulin Dahui, Four Arts, Festivals & Legacy Caves.
+    EnterWulinAssembly,
+    ExitWulinAssembly,
+    WulinBanquetAct(crate::wulin_assembly::WulinBanquetAction),
+    WulinDaoDebate,
+    WulinCloudDuel,
+    WulinClaimFiveGreats(crate::wulin_assembly::FiveGreatsTitle),
+    FestivalReleaseLantern,
+    FestivalQingmingOffering,
+    FestivalMidAutumnToast,
+    FestivalGhostTrade(crate::festivals::GhostTradeOffer),
+    PlayWeiqiMatch,
+    PlayMoonlitGuqinDuet,
+    CarveCliffPoem { title: String, verse: String },
+    AdmireCliffPoem(u64),
+    HiddenSweeperAct { sweeper_sid: u64, humble: bool },
+    ImpartChuanGong(u64),
+    CarveInheritanceCave(String),
+    ClaimInheritanceCave(u64),
 }
 
 /// World seed + every command submitted since generation.
@@ -593,6 +708,8 @@ pub struct EntitySave {
     pub spirit_root: Option<SpiritRoot>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub companion: Option<Companion>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_mercenary: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub romance_pref: Option<RomancePref>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -657,6 +774,8 @@ pub struct EntitySave {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub non_human: Option<crate::species::NonHumanState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden_non_human: Option<crate::non_human_world::HiddenNonHuman>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub swim_state: Option<SwimState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bathhouse_buff: Option<BathhouseBuff>,
@@ -675,6 +794,10 @@ pub struct EntitySave {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion_order: Option<crate::companions::CompanionOrder>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub construct_puppet: Option<ConstructPuppet>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tamed_beast: Option<TamedBeast>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub combat_status: Option<CombatStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rival_expedition: Option<RivalExpeditionMember>,
@@ -684,6 +807,20 @@ pub struct EntitySave {
     pub artifact_avatar: Option<crate::natal_alchemy::ArtifactSpiritAvatar>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multi_footprint: Option<MultiTileFootprint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wildlife_ai: Option<WildlifeAi>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_monster: Option<DisguisedOldMonster>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auction_guest: Option<AuctionGuest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tactical: Option<TacticalState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature_companion: Option<crate::main_saga::SignatureCompanionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_vessel: Option<OriginalVessel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub martial_choreography: Option<crate::martial_arts::MartialChoreography>,
 }
 
 /// Summary metadata extracted quickly from a [`SaveGame`] without spawning the full ECS world.
@@ -852,6 +989,38 @@ pub struct SaveGame {
     pub crime_justice: crate::crime_justice::CrimeJusticeState,
     #[serde(default)]
     pub heaven_depth: crate::heaven_court_depth::HeavenCourtDepthState,
+    #[serde(default)]
+    pub homestead: crate::furniture::HomesteadState,
+    #[serde(default)]
+    pub teahouse: crate::teahouse::TeahouseState,
+    #[serde(default)]
+    pub cultivation_rituals: crate::cultivation::crucible::CultivationRitualState,
+    #[serde(default)]
+    pub manual_fragments: crate::manuals::ManualFragmentState,
+    #[serde(default)]
+    pub jianghu_code: crate::jianghu_code::JianghuCodeState,
+    #[serde(default)]
+    pub wulin_assembly: crate::wulin_assembly::WulinAssemblyState,
+    #[serde(default)]
+    pub festivals: crate::festivals::FestivalState,
+    #[serde(default)]
+    pub legacy_arts: crate::legacy_arts::LegacyArtsState,
+    #[serde(default)]
+    pub chaos: crate::chaos::ChaosState,
+    #[serde(default)]
+    pub world_depth: crate::world_depth::WorldDepthState,
+    #[serde(default)]
+    pub menagerie: crate::companions::MenagerieState,
+    #[serde(default)]
+    pub wacky_mini: crate::wacky_mini::WackyMiniState,
+    #[serde(default)]
+    pub proc_events: crate::proc_events::ProcEventState,
+    #[serde(default)]
+    pub lore_codex: crate::lore_codex::LoreCodexState,
+    #[serde(default)]
+    pub main_saga: crate::main_saga::MainSagaState,
+    #[serde(default)]
+    pub possession: crate::possession::PossessionState,
 }
 
 #[derive(Debug)]
@@ -1113,6 +1282,70 @@ impl Simulation {
                 .get_resource::<crate::heaven_court_depth::HeavenCourtDepthState>()
                 .cloned()
                 .unwrap_or_default(),
+            homestead: world
+                .get_resource::<crate::furniture::HomesteadState>()
+                .cloned()
+                .unwrap_or_default(),
+            teahouse: world
+                .get_resource::<crate::teahouse::TeahouseState>()
+                .cloned()
+                .unwrap_or_default(),
+            cultivation_rituals: world
+                .get_resource::<crate::cultivation::crucible::CultivationRitualState>()
+                .cloned()
+                .unwrap_or_default(),
+            manual_fragments: world
+                .get_resource::<crate::manuals::ManualFragmentState>()
+                .cloned()
+                .unwrap_or_default(),
+            jianghu_code: world
+                .get_resource::<crate::jianghu_code::JianghuCodeState>()
+                .cloned()
+                .unwrap_or_default(),
+            wulin_assembly: world
+                .get_resource::<crate::wulin_assembly::WulinAssemblyState>()
+                .cloned()
+                .unwrap_or_default(),
+            festivals: world
+                .get_resource::<crate::festivals::FestivalState>()
+                .cloned()
+                .unwrap_or_default(),
+            legacy_arts: world
+                .get_resource::<crate::legacy_arts::LegacyArtsState>()
+                .cloned()
+                .unwrap_or_default(),
+            chaos: world
+                .get_resource::<crate::chaos::ChaosState>()
+                .cloned()
+                .unwrap_or_default(),
+            world_depth: world
+                .get_resource::<crate::world_depth::WorldDepthState>()
+                .cloned()
+                .unwrap_or_default(),
+            menagerie: world
+                .get_resource::<crate::companions::MenagerieState>()
+                .cloned()
+                .unwrap_or_default(),
+            wacky_mini: world
+                .get_resource::<crate::wacky_mini::WackyMiniState>()
+                .cloned()
+                .unwrap_or_default(),
+            proc_events: world
+                .get_resource::<crate::proc_events::ProcEventState>()
+                .cloned()
+                .unwrap_or_default(),
+            lore_codex: world
+                .get_resource::<crate::lore_codex::LoreCodexState>()
+                .cloned()
+                .unwrap_or_default(),
+            main_saga: world
+                .get_resource::<crate::main_saga::MainSagaState>()
+                .cloned()
+                .unwrap_or_default(),
+            possession: world
+                .get_resource::<crate::possession::PossessionState>()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -1241,6 +1474,22 @@ impl Simulation {
         sim.world_mut().insert_resource(save.diyu_continuity.clone());
         sim.world_mut().insert_resource(save.crime_justice.clone());
         sim.world_mut().insert_resource(save.heaven_depth.clone());
+        sim.world_mut().insert_resource(save.homestead.clone());
+        sim.world_mut().insert_resource(save.teahouse.clone());
+        sim.world_mut().insert_resource(save.cultivation_rituals.clone());
+        sim.world_mut().insert_resource(save.manual_fragments.clone());
+        sim.world_mut().insert_resource(save.jianghu_code.clone());
+        sim.world_mut().insert_resource(save.wulin_assembly.clone());
+        sim.world_mut().insert_resource(save.festivals.clone());
+        sim.world_mut().insert_resource(save.legacy_arts.clone());
+        sim.world_mut().insert_resource(save.chaos.clone());
+        sim.world_mut().insert_resource(save.world_depth.clone());
+        sim.world_mut().insert_resource(save.menagerie.clone());
+        sim.world_mut().insert_resource(save.wacky_mini.clone());
+        sim.world_mut().insert_resource(save.proc_events.clone());
+        sim.world_mut().insert_resource(save.lore_codex.clone());
+        sim.world_mut().insert_resource(save.main_saga.clone());
+        sim.world_mut().insert_resource(save.possession.clone());
         let is_tut = save
             .replay
             .as_ref()
@@ -1384,6 +1633,11 @@ impl Simulation {
                         let _ = sim.refine_corpse_puppet(e);
                     }
                 }
+                ReplayCommand::GraftOrgan { item } => {
+                    if let Some(e) = sim.stable_id_map().get(item).copied() {
+                        let _ = sim.graft_carried_organ(e);
+                    }
+                }
                 ReplayCommand::PrisonAction(act) => {
                     let _ = sim.prison_action(*act);
                 }
@@ -1445,9 +1699,47 @@ impl Simulation {
                 ReplayCommand::AdoptCustomMethod(id) => {
                     let _ = sim.adopt_custom_method(id);
                 }
+                ReplayCommand::ForgetCustomArt(id) => {
+                    let _ = sim.forget_custom_art(id);
+                }
+                ReplayCommand::RenameCustomArt { id, name, callout } => {
+                    let _ = sim.rename_custom_art(id, name, callout.as_deref());
+                }
+                ReplayCommand::SwapCustomArtPayload { art_id, old_payload, new_payload } => {
+                    let _ = sim.swap_custom_art_payload(art_id, *old_payload, *new_payload);
+                }
+                ReplayCommand::FuseCustomArts { art_a, art_b, name } => {
+                    let _ = sim.fuse_custom_arts(art_a, art_b, name.as_deref());
+                }
+                ReplayCommand::EngraveSectStele(art_id) => {
+                    let _ = sim.engrave_sect_stele(art_id);
+                }
+                ReplayCommand::TeachCustomArt { art_id, target_sid } => {
+                    let _ = sim.teach_custom_art_to_ally(art_id, *target_sid);
+                }
                 ReplayCommand::SealingArrayAction { array, act } => {
                     if let Some(e) = sim.stable_id_map().get(array).copied() {
                         let _ = sim.sealing_array_action(e, *act);
+                    }
+                }
+                ReplayCommand::FormationAction { array, act } => {
+                    if let Some(e) = sim.stable_id_map().get(array).copied() {
+                        let _ = sim.formation_action(e, *act);
+                    }
+                }
+                ReplayCommand::SocketItemByKind { item, gem_kind } => {
+                    if let Some(e) = sim.stable_id_map().get(item).copied() {
+                        let _ = sim.socket_item_by_kind_inner(e, gem_kind, false);
+                    }
+                }
+                ReplayCommand::UnsocketGem { item, slot_idx } => {
+                    if let Some(e) = sim.stable_id_map().get(item).copied() {
+                        let _ = sim.unsocket_gem_inner(e, *slot_idx as usize, false);
+                    }
+                }
+                ReplayCommand::EraseInscription { item, slot_idx } => {
+                    if let Some(e) = sim.stable_id_map().get(item).copied() {
+                        let _ = sim.erase_inscription_inner(e, *slot_idx as usize, false);
                     }
                 }
                 ReplayCommand::AncientPrisonerAction { prisoner, act } => {
@@ -1457,7 +1749,7 @@ impl Simulation {
                 }
                 ReplayCommand::RingSoulAction { ring, act } => {
                     if let Some(e) = sim.stable_id_map().get(ring).copied() {
-                        let _ = sim.ring_soul_action(e, *act);
+                        let _ = sim.ring_soul_action_inner(e, *act, false);
                     }
                 }
                 ReplayCommand::PossessBody { target } => {
@@ -1465,10 +1757,19 @@ impl Simulation {
                         let _ = sim.possess_body(e);
                     }
                 }
+                ReplayCommand::ReturnOriginalBody => {
+                    let _ = sim.return_to_original_body();
+                }
+                ReplayCommand::SetMartialStance(stance) => {
+                    let _ = sim.set_player_martial_stance(*stance);
+                }
                 ReplayCommand::SnatchSentientPill { pill } => {
                     if let Some(e) = sim.stable_id_map().get(pill).copied() {
                         let _ = sim.snatch_sentient_pill(e);
                     }
+                }
+                ReplayCommand::LureSentientPill { pill } => {
+                    let _ = sim.lure_sentient_pill_by_sid_inner(*pill, false);
                 }
                 ReplayCommand::PonderStele { stele } => {
                     if let Some(e) = sim.stable_id_map().get(stele).copied() {
@@ -1492,6 +1793,15 @@ impl Simulation {
                 }
                 ReplayCommand::BuyLandDeed => {
                     let _ = sim.buy_land_deed();
+                }
+                ReplayCommand::UpgradeDongfuVein => {
+                    let _ = sim.upgrade_dongfu_spirit_vein_inner(false);
+                }
+                ReplayCommand::HarvestDongfuVein => {
+                    let _ = sim.harvest_dongfu_spirit_vein_inner(false);
+                }
+                ReplayCommand::AttuneDongfuResonance => {
+                    let _ = sim.attune_dongfu_resonance_inner(false);
                 }
                 ReplayCommand::PayLandTax(id) => {
                     if let Some(e) = sim.stable_id_map().get(id).copied() {
@@ -1613,6 +1923,38 @@ impl Simulation {
                 ReplayCommand::FurnitureAct { target, act } => {
                     let _ = sim.furniture_action_inner(*target, *act, false);
                 }
+                ReplayCommand::CropAction { crop, act } => {
+                    if let Some(e) = sim.entity_by_id(StableId(*crop)) {
+                        let _ = sim.crop_action_inner(e, *act, false);
+                    }
+                }
+                ReplayCommand::MutationAct { act, mutation_id } => {
+                    let _ = sim.mutation_action_inner(*act, mutation_id, false);
+                }
+                ReplayCommand::StorytellerAct { target, act } => {
+                    let _ = sim.storyteller_action_inner(*target, *act, false);
+                }
+                ReplayCommand::DrinkingDuel { target } => {
+                    let _ = sim.challenge_drinking_duel_inner(*target, false);
+                }
+                ReplayCommand::ToggleLightningGamble => {
+                    let _ = sim.toggle_lightning_gamble(false);
+                }
+                ReplayCommand::RetemperGoldenCore => {
+                    let _ = sim.retemper_golden_core(false);
+                }
+                ReplayCommand::BiguanSeclude(days) => {
+                    let _ = sim.biguan_seclude(*days, false);
+                }
+                ReplayCommand::ToggleCultivationMode => {
+                    let _ = sim.toggle_cultivation_mode(false);
+                }
+                ReplayCommand::AssembleManualSet(id) => {
+                    let _ = sim.assemble_manual_set(id, false);
+                }
+                ReplayCommand::DeduceManualSet(id) => {
+                    let _ = sim.deduce_incomplete_manual(id, false);
+                }
                 ReplayCommand::HarvestNode(target) => {
                     let _ = sim.harvest_node_inner(*target, false);
                 }
@@ -1642,6 +1984,44 @@ impl Simulation {
                 }
                 ReplayCommand::StoreItemInContainer { item, container } => {
                     let _ = sim.toggle_store_in_container_inner(*item, *container, false);
+                }
+                ReplayCommand::MoveStackToContainer {
+                    item,
+                    container,
+                    whole_stack,
+                } => {
+                    let _ = sim.move_stack_to_container_inner(*item, *container, *whole_stack, false);
+                }
+                ReplayCommand::DepositWorldStorage {
+                    chest,
+                    item,
+                    whole_stack,
+                } => {
+                    let _ = sim.deposit_to_world_storage_inner(*chest, *item, *whole_stack, false);
+                }
+                ReplayCommand::WithdrawWorldStorage {
+                    chest,
+                    item,
+                    whole_stack,
+                    dest_container,
+                } => {
+                    let _ = sim.withdraw_from_world_storage_inner(*chest, *item, *whole_stack, *dest_container, false);
+                }
+                ReplayCommand::DepositMatchingWorldStorage { chest } => {
+                    let _ = sim.deposit_matching_to_world_storage_inner(*chest, false);
+                }
+                ReplayCommand::TakeAllWorldStorage {
+                    chest,
+                    dest_container,
+                } => {
+                    let _ = sim.take_all_from_world_storage_inner(*chest, *dest_container, false);
+                }
+                ReplayCommand::TransferWorldStorageCoin {
+                    chest,
+                    copper_delta,
+                    low_stones_delta,
+                } => {
+                    let _ = sim.transfer_world_storage_coin_inner(*chest, *copper_delta, *low_stones_delta, false);
                 }
                 ReplayCommand::AutoSortContainers => {
                     let _ = sim.auto_sort_containers_inner(false);
@@ -1744,6 +2124,21 @@ impl Simulation {
                 ReplayCommand::DialogueHeartDemonWhisper { npc_sid, whisper_idx } => {
                     let _ = sim.dialogue_heart_demon_whisper_inner(*npc_sid, *whisper_idx, false);
                 }
+                ReplayCommand::SwearOathClause { target_sid, kind, clause } => {
+                    let _ = sim.swear_oath_clause_inner(*target_sid, *kind, *clause, false);
+                }
+                ReplayCommand::ImpartDaoDisciple { disciple_sid } => {
+                    let _ = sim.impart_dao_to_disciple_inner(*disciple_sid, false);
+                }
+                ReplayCommand::EnshrineCarriedTablet => {
+                    let _ = sim.enshrine_carried_tablet_inner(false);
+                }
+                ReplayCommand::OfferIncenseTablet { tablet_sid } => {
+                    let _ = sim.offer_incense_to_tablet_inner(*tablet_sid, false);
+                }
+                ReplayCommand::ResolveObsessionAction { target_sid, embrace } => {
+                    let _ = sim.resolve_obsession_action_inner(*target_sid, *embrace, false);
+                }
                 ReplayCommand::FactionWarBySlug { faction, act } => {
                     let _ = sim.faction_war_action_by_slug_inner(faction, act, false);
                 }
@@ -1771,11 +2166,92 @@ impl Simulation {
                 ReplayCommand::ResolveDuelPact(idx) => {
                     let _ = sim.resolve_three_year_duel_pact_inner(*idx, false);
                 }
+                ReplayCommand::PlaceDuelBet { bet_on_self, wager } => {
+                    let _ = sim.place_teahouse_duel_bet_inner(*bet_on_self, *wager, false);
+                }
+                ReplayCommand::StartLiveDuelPact(idx) => {
+                    let _ = sim.start_live_three_year_duel_inner(*idx, false);
+                }
+                ReplayCommand::ConcedeHonorDuel => {
+                    let _ = sim.concede_honor_duel_inner(false);
+                }
                 ReplayCommand::EmbodySectMember(sid) => {
                     let _ = sim.embody_sect_member_inner(*sid, false);
                 }
                 ReplayCommand::SectCommanderAct { act, arg1, arg2 } => {
                     let _ = sim.sect_commander_action_inner(act, *arg1, arg2, false);
+                }
+                ReplayCommand::SettleWithGlance(sid) => {
+                    let _ = sim.settle_with_glance(*sid, false);
+                }
+                ReplayCommand::SpareBindLifeDebt(sid) => {
+                    let _ = sim.spare_and_bind_debt(*sid, false);
+                }
+                ReplayCommand::CallInLifeDebt(id) => {
+                    let _ = sim.call_in_life_debt(*id, false);
+                }
+                ReplayCommand::SilenceWitnessEvidence(id) => {
+                    let _ = sim.silence_witness_evidence(*id, false);
+                }
+                ReplayCommand::ExposeHypocriteScandal => {
+                    let _ = sim.expose_hypocrite_scandal(false);
+                }
+                ReplayCommand::SpawnBloodFeudAvenger(id) => {
+                    let _ = sim.spawn_blood_feud_avenger(*id, false);
+                }
+                ReplayCommand::EnterWulinAssembly => {
+                    let _ = sim.enter_wulin_assembly(false);
+                }
+                ReplayCommand::ExitWulinAssembly => {
+                    let _ = sim.exit_wulin_assembly(false);
+                }
+                ReplayCommand::WulinBanquetAct(act) => {
+                    let _ = sim.wulin_banquet_action(*act, false);
+                }
+                ReplayCommand::WulinDaoDebate => {
+                    let _ = sim.wulin_dao_debate(false);
+                }
+                ReplayCommand::WulinCloudDuel => {
+                    let _ = sim.wulin_cloud_duel_bout(false);
+                }
+                ReplayCommand::WulinClaimFiveGreats(title) => {
+                    let _ = sim.wulin_claim_five_greats(*title, false);
+                }
+                ReplayCommand::FestivalReleaseLantern => {
+                    let _ = sim.festival_release_lantern(false);
+                }
+                ReplayCommand::FestivalQingmingOffering => {
+                    let _ = sim.festival_qingming_offering(false);
+                }
+                ReplayCommand::FestivalMidAutumnToast => {
+                    let _ = sim.festival_mid_autumn_toast(false);
+                }
+                ReplayCommand::FestivalGhostTrade(offer) => {
+                    let _ = sim.festival_ghost_market_trade(*offer, false);
+                }
+                ReplayCommand::PlayWeiqiMatch => {
+                    let _ = sim.play_weiqi_match(false);
+                }
+                ReplayCommand::PlayMoonlitGuqinDuet => {
+                    let _ = sim.play_moonlit_guqin_duet(false);
+                }
+                ReplayCommand::CarveCliffPoem { title, verse } => {
+                    let _ = sim.carve_cliff_poem(title, verse, false);
+                }
+                ReplayCommand::AdmireCliffPoem(id) => {
+                    let _ = sim.admire_cliff_poem(*id, false);
+                }
+                ReplayCommand::HiddenSweeperAct { sweeper_sid, humble } => {
+                    let _ = sim.interact_hidden_sweeper(*sweeper_sid, *humble, false);
+                }
+                ReplayCommand::ImpartChuanGong(sid) => {
+                    let _ = sim.impart_chuan_gong(*sid, false);
+                }
+                ReplayCommand::CarveInheritanceCave(ep) => {
+                    let _ = sim.carve_inheritance_cave(ep, false);
+                }
+                ReplayCommand::ClaimInheritanceCave(id) => {
+                    let _ = sim.claim_inheritance_cave(*id, false);
                 }
             }
         }
@@ -2013,6 +2489,7 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         destiny_fate: world.get::<crate::destiny::DestinyFate>(e).cloned(),
         spirit_root: world.get::<SpiritRoot>(e).cloned(),
         companion: world.get::<Companion>(e).copied(),
+        is_mercenary: world.get::<MercenaryTag>(e).is_some(),
         romance_pref: world.get::<RomancePref>(e).copied(),
         physiques: world.get::<InnatePhysiques>(e).cloned(),
         three_paths: world.get::<ThreePaths>(e).copied(),
@@ -2044,6 +2521,7 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         honor_duelist: world.get::<HonorDuelist>(e).cloned(),
         impostor: world.get::<ImpostorState>(e).cloned(),
         non_human: world.get::<crate::species::NonHumanState>(e).cloned(),
+        hidden_non_human: world.get::<crate::non_human_world::HiddenNonHuman>(e).cloned(),
         swim_state: world.get::<SwimState>(e).copied(),
         bathhouse_buff: world.get::<BathhouseBuff>(e).copied(),
         placed_furniture: world.get::<PlacedFurniture>(e).cloned(),
@@ -2053,11 +2531,20 @@ pub(crate) fn save_entity(world: &World, id: u64, e: Entity) -> EntitySave {
         pursuit: world.get::<crate::poi_directory::ActivePursuit>(e).cloned(),
         fallen_wallet: world.get::<crate::continuity::FallenRemainsWallet>(e).copied(),
         companion_order: world.get::<crate::companions::CompanionOrder>(e).cloned(),
+        construct_puppet: world.get::<ConstructPuppet>(e).cloned(),
+        tamed_beast: world.get::<TamedBeast>(e).cloned(),
         combat_status: world.get::<CombatStatus>(e).copied(),
         rival_expedition: world.get::<RivalExpeditionMember>(e).cloned(),
         earned_titles: world.get::<crate::titles_epithets::EarnedTitles>(e).cloned(),
         artifact_avatar: world.get::<crate::natal_alchemy::ArtifactSpiritAvatar>(e).copied(),
         multi_footprint: world.get::<MultiTileFootprint>(e).copied(),
+        wildlife_ai: world.get::<WildlifeAi>(e).cloned(),
+        old_monster: world.get::<DisguisedOldMonster>(e).cloned(),
+        auction_guest: world.get::<AuctionGuest>(e).copied(),
+        tactical: world.get::<TacticalState>(e).cloned(),
+        signature_companion: world.get::<SignatureCompanionMark>(e).map(|m| m.0),
+        original_vessel: world.get::<OriginalVessel>(e).copied(),
+        martial_choreography: world.get::<crate::martial_arts::MartialChoreography>(e).cloned(),
     }
 }
 
@@ -2125,22 +2612,40 @@ fn spawn_saved(world: &mut World, s: &EntitySave) -> Entity {
     opt!(s.honor_duelist);
     opt!(s.impostor);
     opt!(s.non_human);
+    opt!(s.hidden_non_human);
     opt!(s.swim_state);
     opt!(s.bathhouse_buff);
     opt!(s.placed_furniture);
     opt!(s.harvest_node);
+    if s.harvest_node.is_some() {
+        e.remove::<BlocksMovement>();
+    }
     opt!(s.feng_shui_exposure);
     opt!(s.npc_schedule);
     opt!(s.pursuit);
     opt!(s.fallen_wallet);
     opt!(s.companion_order);
+    opt!(s.construct_puppet);
+    opt!(s.tamed_beast);
     opt!(s.combat_status);
     opt!(s.rival_expedition);
     opt!(s.earned_titles);
     opt!(s.artifact_avatar);
     opt!(s.multi_footprint);
+    opt!(s.wildlife_ai);
+    opt!(s.old_monster);
+    opt!(s.auction_guest);
+    opt!(s.tactical);
+    if let Some(cid) = s.signature_companion {
+        e.insert(SignatureCompanionMark(cid));
+    }
+    opt!(s.original_vessel);
+    opt!(s.martial_choreography);
     if s.commander_cursor {
         e.insert(crate::sect::CommanderCursor);
+    }
+    if s.is_mercenary {
+        e.insert(MercenaryTag);
     }
     if s.neutral_ai {
         e.insert(NeutralAi);

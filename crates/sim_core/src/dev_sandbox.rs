@@ -554,7 +554,7 @@ impl Simulation {
                         placed += 1;
                     }
                 }
-                let mats = ["timber_plank", "cut_stone_block", "metal_ingot", "spirit_iron_ore", "spirit_silk", "lingzhi", "blood_ginseng"];
+                let mats = ["timber_plank", "cut_stone_block", "metal_ingot", "spirit_iron_ore", "raw_spirit_silk", "lingzhi", "blood_ginseng"];
                 let mut granted = 0usize;
                 for mid in mats {
                     if self.content().items.contains_key(mid) {
@@ -1685,7 +1685,7 @@ impl Simulation {
                                 ProperName,
                                 Faction(pfac.clone()),
                                 Companion { leader: psid },
-                                crate::companions::CompanionOrder { doctrine: doc, auto_pill_heal: true, hold_anchor: None, bond_xp: 25 },
+                                crate::companions::CompanionOrder { doctrine: doc, auto_pill_heal: true, hold_anchor: None, bond_xp: 25, assist_cooldown_tick: 0 },
                             ));
                         if let Ok(pill) = self.spawn_item("minor_healing_pill", spot) {
                             self.world_mut().entity_mut(pill).remove::<GridPos>();
@@ -1697,6 +1697,140 @@ impl Simulation {
                     }
                 }
                 format!("[DEV] Raised Presence (82+) & recruited {spawned} companions for Party Studio testing (Shift+C).")
+            }
+            "demo_herb_garden" => {
+                let mut spots = free_nearby_tiles(self, ppos, 4);
+                let fallbacks = [
+                    GridPos::new(ppos.x + 1, ppos.y),
+                    GridPos::new(ppos.x - 1, ppos.y),
+                    GridPos::new(ppos.x, ppos.y + 1),
+                    GridPos::new(ppos.x, ppos.y - 1),
+                ];
+                for fb in fallbacks {
+                    if spots.len() >= 4 {
+                        break;
+                    }
+                    if self.tile_map().in_bounds(fb) && !spots.contains(&fb) {
+                        self.world_mut().resource_mut::<TileMap>().set(fb, Tile::Floor);
+                        spots.push(fb);
+                    }
+                }
+                let s0 = spots[0];
+                let s1 = spots[1];
+                let s2 = spots[2];
+                let s3 = spots[3];
+                let _ = crate::furniture::spawn_furniture(
+                    self.world_mut(),
+                    "spirit_herb_bed",
+                    Some("wood"),
+                    s0,
+                    None,
+                    false,
+                    None,
+                );
+                *self.world_mut().get_mut::<GridPos>(player).expect("player pos") = s1;
+                let _ = crate::crafts::plant_crop(self.world_mut(), player, "lingzhi");
+                *self.world_mut().get_mut::<GridPos>(player).expect("player pos") = s2;
+                let _ = crate::crafts::plant_crop(self.world_mut(), player, "frost_lotus");
+                if let Some((ripe_e, _, _)) = self.crop_at(s2) {
+                    if let Some(mut sc) = self.world_mut().get_mut::<SpiritCrop>(ripe_e) {
+                        sc.growth = crate::crafts::MATURE_CROP_GROWTH;
+                    }
+                    let _ = crate::crafts::bloom_crop_if_ripe(self.world_mut(), ripe_e, s2, false);
+                }
+                *self.world_mut().get_mut::<GridPos>(player).expect("player pos") = s3;
+                let _ = crate::crafts::deploy_formation(self.world_mut(), player, "wood_gathering_array");
+                *self.world_mut().get_mut::<GridPos>(player).expect("player pos") = ppos;
+                for sid in ["spirit_herb_seed", "lingzhi_spore_packet", "frost_lotus_seed", "mutant_lotus_seed"] {
+                    if let Ok(ie) = self.spawn_item(sid, ppos) {
+                        self.world_mut().entity_mut(ie).remove::<GridPos>();
+                        if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                            inv.items.push(ie);
+                        }
+                    }
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.low_stones = w.low_stones.saturating_add(5);
+                }
+                self.refresh_vision();
+                format!(
+                    "[DEV] Spawned Herb Garden: bed=[{},{}], sprout=[{},{}], ripe=[{},{}], wood_array=[{},{}].",
+                    s0.x, s0.y, s1.x, s1.y, s2.x, s2.y, s3.x, s3.y
+                )
+            }
+            "demo_mutations_deviation" => {
+                let ord = self
+                    .world()
+                    .get::<Cultivation>(player)
+                    .and_then(|c| self.content().realms.get(&c.realm))
+                    .map_or(0, |r| r.order);
+                if ord < 1 {
+                    if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
+                        c.realm = "body_tempering".to_string();
+                        c.stage = 0;
+                    }
+                    crate::cultivation::recompute_stats(self.world_mut(), player);
+                }
+                for mid in ["cracked_meridians", "crimson_qi_fever", "bronze_skin"] {
+                    crate::cultivation::apply_mutation(self.world_mut(), player, mid);
+                }
+                self.world_mut().entity_mut(player).insert(QiMishap {
+                    reversed_turns: 8,
+                    leaky_sword_turns: 6,
+                });
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.low_stones = w.low_stones.saturating_add(8);
+                }
+                if let Ok(pill) = self.spawn_item("jade_marrow_cleansing_pill", ppos) {
+                    self.world_mut().entity_mut(pill).remove::<GridPos>();
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.push(pill);
+                    }
+                }
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                self.refresh_vision();
+                "[DEV] Applied Cracked Meridians, Blood-Qi Fever, Bronze Skin, active QiMishap, +8 Spirit Stones & 1 Detox Elixir.".to_string()
+            }
+            "demo_ring_soul" => {
+                let ring = self.spawn_item("ancient_soul_ring", ppos).map_err(|e| format!("{e:?}"))?;
+                self.world_mut().entity_mut(ring).remove::<GridPos>();
+                if let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(ring)
+                    && let Some(ref mut rs) = inst.ring_soul
+                {
+                    rs.erosion = 42;
+                    rs.trust = 45;
+                    rs.revealed_nature = true;
+                    rs.malicious = false;
+                    rs.breakthrough_aid_used = false;
+                    rs.historical_note = Some("Elder Mo's Jade Band; felled by Crimson Lotus Sect".to_string());
+                }
+                let mut equipped_ok = false;
+                if let Some(mut body) = self.world_mut().get_mut::<Body>(player)
+                    && let Some(slot) = body.parts.iter_mut().find(|p| p.kind == "ring" && p.equipped.is_none())
+                {
+                    slot.equipped = Some(ring);
+                    equipped_ok = true;
+                }
+                if !equipped_ok
+                    && let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player)
+                {
+                    inv.items.push(ring);
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.low_stones = w.low_stones.saturating_add(6);
+                }
+                if let Ok(inc) = self.spawn_item("soul_cleansing_incense", ppos) {
+                    self.world_mut().entity_mut(inc).remove::<GridPos>();
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.push(inc);
+                    }
+                }
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                self.refresh_vision();
+                format!(
+                    "[DEV] Equipped ancient soul-housing ring ({}, erosion 42%, trust 45%), +6 Spirit Stones & 1 Incense.",
+                    if equipped_ok { "worn" } else { "in pack" }
+                )
             }
             "demo_trigger_death" => {
                 let Some(player) = self.player() else {
@@ -2124,6 +2258,7 @@ impl Simulation {
                     if mm.leashed_servants.is_empty() {
                         mm.leashed_servants.push(crate::martial_medicine::ThreeCorpseLeash {
                             victim_name: "Captive Elder Wei".to_string(),
+                            victim_sid: 0,
                             days_remaining: 24,
                             obedient: true,
                         });
@@ -2268,6 +2403,678 @@ impl Simulation {
                     hp.current = hp.max;
                 }
                 "[DEV] Phase 8 demo ready (Wild Crucibles, 5-Region Ti Xiu + Overdrive + Totem, Soul-Severing 3 + Bound Blades, Open Celestial Gate)!".to_string()
+            }
+            "demo_phase19_world_depth" => {
+                // Phase 19 showcase: Thunderstorm weather, SteamFog tiles, Mountain Crane mount,
+                // 50-yr buried wine jar, active Imperial Decree, Rank 3 Official, Biaoju Mercenary,
+                // orbiting Artifact Spirit Avatar, and Nemesis Duel Writ alert!
+                let cur_day = self.world().resource::<crate::systems::GameTime>().day() as u32;
+                let ppos = self.player_pos().unwrap_or(GridPos::new(20, 15));
+                {
+                    let mut wd = self.world_mut().resource_mut::<crate::world_depth::WorldDepthState>();
+                    wd.weather_override = Some(crate::world_depth::WeatherKind::Thunderstorm);
+                    wd.active_decree = crate::world_depth::ImperialDecree::WarTaxHike;
+                    wd.decree_until_day = cur_day + 25;
+                    wd.nemesis_scheme_alerts = vec![
+                        "Nemesis Elder Bloodfang nailed a [DUEL WRIT] onto the town Bulletin Board!".to_string(),
+                    ];
+                }
+                crate::world_depth::register_tamed_mount(self.world_mut(), "mountain_crane", "Jade-Wing Crane");
+                crate::world_depth::register_tamed_mount(self.world_mut(), "spirit_deer", "White-Antler Spirit Deer");
+                let _ = self.toggle_mount("mount_mountain_crane");
+                {
+                    let mut emp = self.world_mut().resource_mut::<crate::mortal_empire::MortalEmpireState>();
+                    emp.civil_rank = crate::mortal_empire::CivilRank::ProvincialGovernor;
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.add(CurrencyKind::CopperCash, 400);
+                }
+                let _ = self.hire_biaoju_mercenary(2);
+                {
+                    let mut hs = self.world_mut().resource_mut::<crate::furniture::HomesteadState>();
+                    if hs.buried_wines.is_empty() {
+                        hs.next_wine_id = 2;
+                        hs.buried_wines.push(crate::furniture::BuriedWineJar {
+                            id: 1,
+                            label: "Cellar Jar #1 (Jade Lotus)".to_string(),
+                            buried_day: cur_day.saturating_sub(520),
+                            dilation_bonus_days: 0,
+                        });
+                    }
+                }
+                // Spawn SteamFog tactical smoke bank + orbiting Artifact Spirit Avatar
+                for dx in [2, 3, 4] {
+                    crate::surfaces::place_surface(self.world_mut(), GridPos::new(ppos.x + dx, ppos.y - 1), crate::surfaces::SurfaceKind::SteamFog, Some(40));
+                }
+                if let Some(mut na) = self.world_mut().get_resource_mut::<crate::natal_alchemy::NatalAlchemyState>() {
+                    na.natal.evolution_tier = na.natal.evolution_tier.max(4);
+                    na.natal.bound_name = "Azure Cloud Sword".to_string();
+                    na.natal.spirit_name = "Frost-Wing Sword Spirit".to_string();
+                    na.natal.phantom_avatar_active = true;
+                }
+                let snap = self.world().resource::<crate::natal_alchemy::NatalAlchemyState>().natal.clone();
+                crate::natal_alchemy::spawn_artifact_avatar(self.world_mut(), player, ppos, &snap);
+                let _ = crate::items::spawn_standard_item(self.world_mut(), "aged_spirit_wine").map(|we| {
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.push(we);
+                    }
+                });
+                "Phase 19 World Depth showcase seeded (Thunderstorm, Crane Mount, 50yr Wine, Merc, Decree, SteamFog & Fabao Avatar).".to_string()
+            }
+            "demo_phase20a_non_human_world" => {
+                // Phase 20A showcase: SpiritBeast protagonist, 3 discovered non-human enclaves,
+                // travel straight into Ten-Thousand-Peaks Yao Court, plus a recruited Fox-Spirit
+                // ally and a revealed disguised YinGhost scholar nearby.
+                use crate::species::{NonHumanState, PlayableSpecies};
+                let sp = PlayableSpecies::SpiritBeast;
+                self.world_mut().entity_mut(player).insert((
+                    NonHumanState::new(sp),
+                    Appearance {
+                        glyph: '@',
+                        palette_index: 29,
+                        sprite: Some(sp.default_sprite().to_string()),
+                    },
+                ));
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.add(CurrencyKind::CopperCash, 300);
+                }
+                let drop_pos = self.player_pos().unwrap_or_default();
+                for it_id in ["beast_core", "huaxing_veil_pill", "veil_cloak_talisman"] {
+                    if self.content().items.contains_key(it_id)
+                        && let Ok(ie) = self.spawn_item(it_id, drop_pos)
+                    {
+                        if let Ok(mut iem) = self.world_mut().get_entity_mut(ie) {
+                            iem.remove::<GridPos>();
+                        }
+                        if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                            inv.items.push(ie);
+                        }
+                    }
+                }
+                for eid in ["enclave_yao_court", "enclave_ghost_town", "enclave_mohist_vault"] {
+                    let _ = self.chart_non_human_enclave_rumor(eid);
+                }
+                let yao_site_id = self
+                    .world_state()
+                    .sites
+                    .iter()
+                    .find(|s| s.faction == "enclave_yao_court")
+                    .map(|s| s.id);
+                if let Some(sid) = yao_site_id {
+                    let _ = self.travel_to_site_with(sid, false, false);
+                }
+                let ppos = self.player_pos().unwrap_or(GridPos::new(20, 15));
+                let psid = self.world().get::<StableId>(player).map_or(0, |s| s.0);
+                if let Some(ally_spot) = self.nearest_free_cell_except(GridPos::new(ppos.x + 1, ppos.y), &[player])
+                    && let Ok(ae) = self.spawn_creature("herbalist", ally_spot, false)
+                {
+                    let mut nh = NonHumanState::new(PlayableSpecies::SpiritBeast);
+                    nh.human_form = true;
+                    self.world_mut().entity_mut(ae).remove::<NeutralAi>().insert((
+                        DisplayName("Bai Ling (Fox-Kin)".to_string()),
+                        nh,
+                        crate::non_human_world::HiddenNonHuman { revealed: true, secret_kept: true },
+                        Companion { leader: psid },
+                        crate::companions::CompanionOrder::default(),
+                    ));
+                }
+                if let Some(sch_spot) = self.nearest_free_cell_except(GridPos::new(ppos.x - 1, ppos.y), &[player])
+                    && let Ok(se) = self.spawn_creature("villager", sch_spot, false)
+                {
+                    let mut nh = NonHumanState::new(PlayableSpecies::YinGhost);
+                    nh.human_form = true;
+                    self.world_mut().entity_mut(se).insert((
+                        DisplayName("Scholar Gu Yin".to_string()),
+                        nh,
+                        crate::non_human_world::HiddenNonHuman { revealed: true, secret_kept: false },
+                        NeutralAi,
+                    ));
+                }
+                self.refresh_vision();
+                "Phase 20A Non-Human Living World seeded (Yao Court Enclave, 3 charted enclaves, Fox-Kin Ally & revealed Yin-Ghost Scholar).".to_string()
+            }
+            "demo_phase20bc_evolution_and_nemesis" => {
+                // Phase 20B/20C showcase: Flood Dragon Spirit Beast with conquered Huaxing Tribulation,
+                // racial hotbar skill bound, plus 2 social Nemeses added onto the diverse 7-faction board.
+                use crate::species::{NonHumanState, PlayableSpecies, YaoLineage};
+                let sp = PlayableSpecies::SpiritBeast;
+                let mut nh = NonHumanState::new(sp);
+                nh.yao_lineage = YaoLineage::FloodDragon;
+                nh.huaxing_tribulation_cleared = true;
+                nh.human_form = true;
+                self.world_mut().entity_mut(player).insert((
+                    nh,
+                    Appearance {
+                        glyph: '@',
+                        palette_index: 29,
+                        sprite: Some(sp.default_sprite().to_string()),
+                    },
+                ));
+                let _ = self.bind_racial_hotbar_skill();
+                crate::nemesis::mint_social_nemesis(
+                    self.world_mut(),
+                    "Lady Lin Wanqing",
+                    "sect_disciple",
+                    "azure_cloud_sect",
+                    62,
+                    "humiliated in broken-engagement 3-year duel pact",
+                );
+                crate::nemesis::mint_social_nemesis(
+                    self.world_mut(),
+                    "Elder Huo Feng",
+                    "playable_spirit_beast",
+                    "enclave_yao_court",
+                    54,
+                    "exposed true Yao form before town guards",
+                );
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                "Phase 20B/20C showcase seeded (Flood Dragon Yao, Huaxing cleared, racial skill bound, 9 diverse Nemeses).".to_string()
+            }
+            "demo_phase20d_xinmo_overhaul" => {
+                use crate::ascension_paths::{AscensionPathsState, XinmoDemonSeed, XinmoHostImpulse};
+                use crate::species::{NonHumanState, PlayableSpecies};
+                let ppos = self.player_pos().unwrap_or_default();
+                let sp = PlayableSpecies::HeartDemon;
+                self.world_mut().entity_mut(player).insert((
+                    NonHumanState::new(sp),
+                    Appearance {
+                        glyph: '@',
+                        palette_index: 27,
+                        sprite: Some(sp.default_sprite().to_string()),
+                    },
+                ));
+                let _ = self.bind_racial_hotbar_skill();
+                let mk_cult = |realm: &str, stage: u8| Cultivation {
+                    realm: realm.to_string(),
+                    stage,
+                    progress: 0,
+                    method: None,
+                    breakthrough_aid: 0,
+                    heart_demon: 0,
+                    karma: 0,
+                    golden_core_grade: None,
+                    pill_repeats: Default::default(),
+                    last_spar_day: 0,
+                    last_train_day: 0,
+                };
+                let host_spot = self.nearest_free_cell_except(ppos.step(crate::Direction::E), &[player]).unwrap_or(ppos);
+                let host_e = self.spawn_creature("sect_disciple", host_spot, false).ok();
+                let mut host_sid = 0u64;
+                if let Some(he) = host_e {
+                    let hport = crate::portrait::build_custom_portrait(self.content(), 20204, 0, Persona { sex: Sex::Male, age: 24 }, PlayableSpecies::Human, None);
+                    self.world_mut().entity_mut(he).insert((
+                        DisplayName("Senior Disciple Lin Xuan".to_string()),
+                        mk_cult("foundation_establishment", 2),
+                        NpcSchedule { work_pos: host_spot, leisure_pos: host_spot, bed_pos: host_spot, night_watch: false },
+                    ));
+                    if let Some(hp) = hport {
+                        self.world_mut().entity_mut(he).insert(hp);
+                    }
+                    host_sid = self.world().get::<StableId>(he).map_or(0, |s| s.0);
+                    let _ = self.anchor_live_host_target(host_sid);
+                }
+                // Spawn 2 extra nearby mortal vessels for the showcase list.
+                let v1_spot = self.nearest_free_cell_except(host_spot.step(crate::Direction::SE), &[player]).unwrap_or(host_spot);
+                let v1_sid = if let Ok(v1) = self.spawn_creature("sect_elder", v1_spot, false) {
+                    self.world_mut().entity_mut(v1).insert((
+                        DisplayName("Elder Su Qing".to_string()),
+                        mk_cult("core_formation", 1),
+                    ));
+                    self.world().get::<StableId>(v1).map_or(0, |s| s.0)
+                } else {
+                    0
+                };
+                let v2_spot = self.nearest_free_cell_except(host_spot.step(crate::Direction::SW), &[player]).unwrap_or(host_spot);
+                let v2_sid = if let Ok(v2) = self.spawn_creature("merchant", v2_spot, false) {
+                    self.world_mut().entity_mut(v2).insert((
+                        DisplayName("Merchant Han".to_string()),
+                        mk_cult("qi_condensation", 4),
+                    ));
+                    self.world().get::<StableId>(v2).map_or(0, |s| s.0)
+                } else {
+                    0
+                };
+                {
+                    let mut ap = self.world_mut().resource_mut::<AscensionPathsState>();
+                    ap.xinmo.true_demon_name = "Night-Mirror Xinmo".to_string();
+                    ap.xinmo.erosion = 72;
+                    ap.xinmo.masquerade = 88;
+                    ap.xinmo.host_obsession = 76;
+                    ap.xinmo.whisper_impulse = XinmoHostImpulse::SeekSolitude;
+                    ap.xinmo.seeded_hosts = vec![
+                        XinmoDemonSeed {
+                            sid: v1_sid,
+                            name: "Elder Su Qing".to_string(),
+                            realm: "core_formation".to_string(),
+                            faction: "azure_cloud_sect".to_string(),
+                            site_id: 0,
+                            site_name: "Lotus Village".to_string(),
+                            sprite: "sect_elder".to_string(),
+                            portrait: None,
+                            planted_day: 1,
+                            ripeness: 65,
+                            is_synthetic: v1_sid == 0,
+                        },
+                        XinmoDemonSeed {
+                            sid: v2_sid,
+                            name: "Merchant Han".to_string(),
+                            realm: "qi_condensation".to_string(),
+                            faction: "willow_ford".to_string(),
+                            site_id: 0,
+                            site_name: "Lotus Village".to_string(),
+                            sprite: "merchant".to_string(),
+                            portrait: None,
+                            planted_day: 3,
+                            ripeness: 30,
+                            is_synthetic: v2_sid == 0,
+                        },
+                    ];
+                    ap.xinmo.demon_seeds = ap.xinmo.seeded_hosts.len() as u8;
+                }
+                let _ = host_sid;
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                "Phase 20D Xinmo overhaul seeded (riding Lin Xuan, Seek Solitude, erosion 72%, 2 Demon-Seeds).".to_string()
+            }
+            "demo_phase21_goldmine" => {
+                // Seed Sword Spirit weapon, 2 spirit stones, lightning rod flag, Gu worms, and wine jar for showcase.
+                let ppos = self.player_pos().unwrap_or_default();
+                let mut sword_sid = 0u64;
+                if let Ok(sw) = self.spawn_item("rusted_jian", ppos) {
+                    self.world_mut().entity_mut(sw).remove::<GridPos>();
+                    sword_sid = self.world().get::<StableId>(sw).map_or(0, |s| s.0);
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.push(sw);
+                    }
+                }
+                for _ in 0..2 {
+                    if let Ok(st) = self.spawn_item("spirit_stone", ppos) {
+                        self.world_mut().entity_mut(st).remove::<GridPos>();
+                        if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                            inv.items.push(st);
+                        }
+                    }
+                }
+                if self.content().items.contains_key("lightning_rod_flag")
+                    && let Ok(flag) = self.spawn_item("lightning_rod_flag", ppos)
+                {
+                    self.world_mut().entity_mut(flag).remove::<GridPos>();
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.push(flag);
+                    }
+                }
+                if sword_sid != 0 {
+                    crate::chaos::bind_sword_spirit(self.world_mut(), sword_sid);
+                    let cur_zone = self.world().resource::<crate::sim::ZoneName>().0.clone();
+                    let mut cs = self.world_mut().resource_mut::<crate::chaos::ChaosState>();
+                    cs.sword_spirit.jealousy = 72;
+                    cs.sword_spirit.rebellious = true;
+                    cs.planted_rods.push((ppos.x + 1, ppos.y));
+                    cs.rods_zone = cur_zone;
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.copper += 80;
+                }
+                "Phase 21 Goldmine seeded: jealous Sword Spirit (72/100), 2 spirit stones, planted Lightning Rod + flag.".to_string()
+            }
+            "demo_phase22_shenanigans" => {
+                // Travel to a Market Town first so open_auction() seeds a real live AuctionSession.
+                if let Some(mkt_id) = self
+                    .world()
+                    .resource::<crate::world_sim::WorldState>()
+                    .sites
+                    .iter()
+                    .find(|s| s.kind == crate::world_sim::SiteKind::MarketTown)
+                    .map(|s| s.id)
+                    && self.world().resource::<crate::world_sim::WorldState>().current_site != mkt_id
+                {
+                    let _ = self.travel_to_site_with(mkt_id, false, false);
+                }
+                let ppos = self.player_pos().unwrap_or_default();
+                let psid = self.world().get::<StableId>(player).map_or(0, |s| s.0);
+                // 1. Spawn an unarmed recruited companion to showcase the CompanionStudioUI Equipped Gear fix.
+                let comp_pos = self.nearest_free_cell_except(ppos.step(crate::Direction::E), &[player]).unwrap_or(ppos);
+                let comp_sid = if let Ok(ce) = self.spawn_creature("villager", comp_pos, false) {
+                    if let Some(mut body) = self.world_mut().get_mut::<Body>(ce) {
+                        for bp in &mut body.parts {
+                            bp.equipped = None;
+                        }
+                    }
+                    self.world_mut().entity_mut(ce).insert((
+                        DisplayName("Brother Gu".to_string()),
+                        Companion { leader: psid },
+                        crate::companions::CompanionOrder {
+                            doctrine: crate::companions::CompanionDoctrine::SupportRanged,
+                            auto_pill_heal: true,
+                            hold_anchor: None,
+                            bond_xp: 25,
+                            assist_cooldown_tick: 0,
+                        },
+                    ));
+                    self.world().get::<StableId>(ce).map_or(0, |s| s.0)
+                } else {
+                    0
+                };
+                // 2. Give player a [Stolen] sword, counterfeit knife, aged wine, and thousand-faces mask.
+                if let Ok(sw) = self.spawn_item("rusted_jian", ppos) {
+                    self.world_mut().entity_mut(sw).remove::<GridPos>();
+                    if let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(sw) {
+                        inst.stolen_from = Some("azure_cloud_sect".to_string());
+                    }
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.push(sw);
+                    }
+                }
+                if let Ok(cf) = self.spawn_item("notched_dao", ppos) {
+                    self.world_mut().entity_mut(cf).remove::<GridPos>();
+                    if let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(cf) {
+                        inst.counterfeit = true;
+                    }
+                    self.world_mut()
+                        .entity_mut(cf)
+                        .insert(DisplayName("Ancient Patriarch Sabre (Fake)".to_string()));
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.push(cf);
+                    }
+                }
+                for iid in ["aged_spirit_wine", "thousand_faces_mask"] {
+                    if self.content().items.contains_key(iid)
+                        && let Ok(it) = self.spawn_item(iid, ppos)
+                    {
+                        self.world_mut().entity_mut(it).remove::<GridPos>();
+                        if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                            inv.items.push(it);
+                        }
+                    }
+                }
+                if let Some(mut ps) = self.world_mut().get_mut::<crate::persona_stats::PersonaStats>(player) {
+                    ps.hygiene = 12;
+                    ps.sanity = 30;
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.copper += 250;
+                }
+                // 3. Seed an open AuctionSession + Three-Year Duel Pact + ensure active Nemesis.
+                let _ = self.open_auction();
+                {
+                    let mut lb = self.world_mut().resource_mut::<crate::living_bonds::LivingBondsState>();
+                    if lb.duel_pacts.is_empty() {
+                        lb.duel_pacts.push(crate::living_bonds::ThreeYearDuelPact {
+                            rival_name: "Proud Scion Wu".to_string(),
+                            faction_id: "azure_cloud_sect".to_string(),
+                            faction_name: "Azure Cloud Sect".to_string(),
+                            due_day: 360,
+                            resolved: false,
+                            won: false,
+                        });
+                    }
+                }
+                let _ = self.world_mut().resource_mut::<crate::tianji_scrolls::TianjiState>();
+                format!("Phase 22 Shenanigans seeded (unarmed companion sid={comp_sid}, [Stolen]+Fake gear, hygiene=12, Auction & Duel Pact).")
+            }
+            "demo_auction_hall" => {
+                if let Some(m_id) = self
+                    .world()
+                    .resource::<crate::world_sim::WorldState>()
+                    .sites
+                    .iter()
+                    .position(|s| s.kind == crate::world_sim::SiteKind::MarketTown)
+                    && self.world().resource::<crate::world_sim::WorldState>().current_site != m_id as u16
+                {
+                    let _ = self.travel_to_site_with(m_id as u16, false, false);
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.receive_copper_value(2500);
+                }
+                let ppos = self.player_pos().unwrap_or(GridPos::new(1, 1));
+                for _ in 0..2 {
+                    if self.content().items.contains_key("aged_spirit_wine")
+                        && let Ok(it) = self.spawn_item("aged_spirit_wine", ppos)
+                    {
+                        self.world_mut().entity_mut(it).remove::<GridPos>();
+                        if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                            inv.items.push(it);
+                        }
+                    }
+                }
+                let curtain_pos = self.world().iter_entities().find_map(|er| {
+                    er.get::<PlacedFurniture>()
+                        .is_some_and(|pf| pf.def_id == "auction_velvet_curtain")
+                        .then(|| er.get::<GridPos>().copied())
+                        .flatten()
+                });
+                if let Some(cp) = curtain_pos
+                    && let Some(mut gp) = self.world_mut().get_mut::<GridPos>(player)
+                {
+                    *gp = cp;
+                }
+                match self.enter_auction_hall_inner(false) {
+                    Ok(m) => m,
+                    Err(e) => format!("Auction Hall demo fallback: {e}"),
+                }
+            }
+            "demo_phase23_sandbox" => {
+                let ppos = self.player_pos().unwrap_or(GridPos::new(10, 10));
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.receive_copper_value(500);
+                }
+                if self.content().items.contains_key("aged_spirit_wine")
+                    && let Ok(it) = self.spawn_item("aged_spirit_wine", ppos)
+                {
+                    self.world_mut().entity_mut(it).remove::<GridPos>();
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.push(it);
+                    }
+                }
+                {
+                    let mut eco = self.world_mut().resource_mut::<crate::ecology_phenomena::EcologyPhenomenaState>();
+                    eco.tamed_flames = vec![
+                        "Nine-Serpent Crimson Lotus Flame".to_string(),
+                        "Void-Devouring Nether Bone Fire".to_string(),
+                    ];
+                    eco.active_flame_idx = 0;
+                    eco.flame_jealousy = 50;
+                    eco.ghost_market_open = true;
+                }
+                {
+                    let mut na = self.world_mut().resource_mut::<crate::natal_alchemy::NatalAlchemyState>();
+                    na.next_gu_id = na.next_gu_id.max(1) + 1;
+                    let gid = na.next_gu_id;
+                    na.gu_roster.push(crate::gu_worms::GuWorm {
+                        id: gid,
+                        species: crate::gu_worms::GuSpecies::ChainsawCentipedeGu,
+                        rank: 2,
+                        hunger_days_left: 20,
+                        dormant: false,
+                        injured: false,
+                        in_aperture: true,
+                        is_vital: false,
+                    });
+                }
+                // Spawn nearby wild boar, bronze vanity mirror, and 3-tile IceSheet -> MagmaPool runway.
+                let boar_pos = GridPos::new(ppos.x + 2, ppos.y);
+                if self.content().creatures.contains_key("wild_boar") {
+                    let _ = self.spawn_creature("wild_boar", boar_pos, false);
+                }
+                if self.content().furniture.contains_key("bronze_vanity_mirror") {
+                    let _ = crate::furniture::spawn_furniture(
+                        self.world_mut(),
+                        "bronze_vanity_mirror",
+                        Some("bronze"),
+                        GridPos::new(ppos.x - 1, ppos.y),
+                        None,
+                        false,
+                        None,
+                    );
+                }
+                for dx in 1..=3 {
+                    let ip = GridPos::new(ppos.x + dx, ppos.y + 2);
+                    if self.tile_map().in_bounds(ip) && self.tile_map().is_walkable(ip) {
+                        crate::surfaces::place_surface(
+                            self.world_mut(),
+                            ip,
+                            crate::surfaces::SurfaceKind::IceSheet,
+                            None,
+                        );
+                    }
+                }
+                let mp = GridPos::new(ppos.x + 4, ppos.y + 2);
+                if self.tile_map().in_bounds(mp) && self.tile_map().is_walkable(mp) {
+                    crate::surfaces::place_surface(
+                        self.world_mut(),
+                        mp,
+                        crate::surfaces::SurfaceKind::MagmaPool,
+                        None,
+                    );
+                }
+                "Phase 23 Sandbox seeded (2 Heavenly Flames @ 50% jealousy, Rank-2 Chainsaw Centipede, wild boar, vanity mirror, IceSheet -> MagmaPool runway, Ghost Market OPEN).".to_string()
+            }
+            "demo_phase24_celestial" => {
+                if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
+                    c.realm = "true_immortal".to_string();
+                    c.stage = 1;
+                    c.method = Some("empyrean_monarch_canon".to_string());
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.add(CurrencyKind::ImmortalSpiritJade, 5);
+                    w.add(CurrencyKind::CopperCash, 200);
+                }
+                {
+                    let mut imm = self.world_mut().resource_mut::<crate::immortal::ImmortalState>();
+                    imm.ascended = true;
+                    imm.merit = imm.merit.max(120);
+                    imm.office = Some("bimawen_cloud_stable_keeper".to_string());
+                }
+                self.world_mut().resource_mut::<crate::diyu_celestial::CelestialDiyuState>().incense_power = 40;
+                self.world_mut().resource_mut::<crate::continuity::DiyuContinuityState>().hell_grudge_escapes = 1;
+                if self.immortal_state().current_world != "jade_cloud_heaven" {
+                    let _ = self.switch_plane("jade_cloud_heaven");
+                }
+                let p2 = self.player().unwrap_or(player);
+                let ppos2 = self.player_pos().unwrap_or(GridPos::new(10, 10));
+                for iid in ["counterfeit_joss_paper", "bottled_meng_po_soup", "qilin_manure_fuel"] {
+                    if self.content().items.contains_key(iid)
+                        && let Ok(it) = self.spawn_item(iid, ppos2)
+                    {
+                        self.world_mut().entity_mut(it).remove::<GridPos>();
+                        if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(p2) {
+                            inv.items.push(it);
+                        }
+                    }
+                }
+                {
+                    let mut hd = self.world_mut().resource_mut::<crate::heaven_court_depth::HeavenCourtDepthState>();
+                    if hd.faith_shrines.is_empty() {
+                        hd.faith_shrines.push(crate::heaven_court_depth::MortalFaithShrine {
+                            site_id: 0,
+                            site_name: "Willow Ford".to_string(),
+                            devotees: 120,
+                            crisis: Some("False-God Heresy".to_string()),
+                            consecrated_day: 1,
+                        });
+                    }
+                }
+                if self.content().furniture.contains_key("ascension_dao_stele") {
+                    let _ = crate::furniture::spawn_furniture(
+                        self.world_mut(),
+                        "ascension_dao_stele",
+                        Some("spirit_jade"),
+                        GridPos::new(ppos2.x + 1, ppos2.y),
+                        None,
+                        false,
+                        None,
+                    );
+                }
+                if self.content().creatures.contains_key("jackal_bandit")
+                    && let Ok(ne) = self.spawn_creature("jackal_bandit", GridPos::new(ppos2.x + 3, ppos2.y), false)
+                {
+                    let nid = {
+                        let mut nb = self.world_mut().resource_mut::<crate::nemesis::NemesisBoard>();
+                        nb.enabled = true;
+                        let id = nb.next_id.max(1);
+                        nb.next_id = id + 1;
+                        nb.records.push(crate::nemesis::NemesisRecord {
+                            id,
+                            name: "Old Rival Gao".to_string(),
+                            epithet: "Grudge-Keeper".to_string(),
+                            creature: "jackal_bandit".to_string(),
+                            faction: "black_wind_bandits".to_string(),
+                            rank: 2,
+                            level: 3,
+                            grudge: 70,
+                            personality: Vec::new(),
+                            persona: None,
+                            portrait: None,
+                            traits: Vec::new(),
+                            revealed: 0,
+                            scars: Vec::new(),
+                            history: Vec::new(),
+                            status: crate::nemesis::NemesisStatus::Active,
+                            trophies: Vec::new(),
+                            knows_player: true,
+                            times_beat_player: 0,
+                            times_fled: 0,
+                            cheated_death: 0,
+                            encounters: 1,
+                            adapted_element: None,
+                            blood_brother: None,
+                        });
+                        id
+                    };
+                    self.world_mut()
+                        .entity_mut(ne)
+                        .insert((DisplayName("Old Rival Gao".to_string()), ProperName, crate::nemesis::NemesisMark(nid)));
+                }
+                "Phase 24 Celestial Sandbox seeded (Bimawen office, Jade Cloud Heaven, False-God shrine, Ascension Stele, Joss Paper, Meng Po Soup, Qilin Manure, Legally-Dead tax exempt, active Nemesis).".to_string()
+            }
+            "demo_part7_wacky" => {
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.receive_copper_value(300);
+                    w.add(CurrencyKind::SpiritStone, 3);
+                }
+                for iid in ["bamboo_hat", "bamboo_hat", "spirit_umbrella", "spirit_umbrella", "cursed_estate_box"] {
+                    if let Some(it) = crate::items::spawn_standard_item(self.world_mut(), iid)
+                        && let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player)
+                    {
+                        inv.items.push(it);
+                    }
+                }
+                let day = self.world().resource::<crate::systems::GameTime>().day() as u32;
+                {
+                    let mut wm = self.world_mut().resource_mut::<crate::wacky_mini::WackyMiniState>();
+                    wm.mlm_active = true;
+                    wm.mlm_rank = 1;
+                    wm.mlm_direct_recruits = vec![
+                        "Gullible Cousin Zhou".to_string(),
+                        "Sleepy Outer Disciple Lin".to_string(),
+                    ];
+                    wm.mlm_downline_cousins = 3;
+                    wm.mlm_heat = 28;
+                    wm.mlm_last_log = "2 direct recruits + 3 cousins awaiting daily Qi tithe.".to_string();
+                    wm.haunted_inn_active = true;
+                    wm.haunted_inn_step = 0;
+                    wm.haunted_inn_rules = vec![
+                        "Rule 1: Do not answer if someone calls your name twice after midnight.".to_string(),
+                        "Rule 2: Leave one rice bowl outside Room 4 before snuffing the lamp.".to_string(),
+                        "Rule 3: Never look at the innkeeper's shadow when pouring tea.".to_string(),
+                    ];
+                    wm.haunted_inn_last_log = "Candle flickering inside Room 4.".to_string();
+                    wm.tabloid_recent_hooks.push((
+                        "cauldron_boom".to_string(),
+                        "Soaked cultivators hoard bamboo hats ahead of rumored thunderstorm!".to_string(),
+                    ));
+                }
+                crate::wacky_mini::publish_tabloid_issue(self.world_mut(), day.max(1));
+                let kind = match arg {
+                    "beggar" => crate::wacky_mini::WorldEventKind::OldBeggarScam,
+                    "mlm" => crate::wacky_mini::WorldEventKind::MlmPitch,
+                    "tabloid" => crate::wacky_mini::WorldEventKind::TabloidHawker,
+                    "bookie" => crate::wacky_mini::WorldEventKind::WeatherBookie,
+                    "umbrella" => crate::wacky_mini::WorldEventKind::UmbrellaFrenzy,
+                    _ => crate::wacky_mini::WorldEventKind::HauntedInnArrival,
+                };
+                self.world_mut().resource_mut::<crate::wacky_mini::WackyMiniState>().pending_event = None;
+                let _ = crate::wacky_mini::trigger_specific_world_event(self.world_mut(), kind);
+                format!("Phase 25 (Part VII) organic encounter queued ({kind:?}) with 300c, 3 stones, rain gear, and estate box!")
             }
             "demo_phase9_heaven" => {
                 // Elevate player to True Immortal, seed ascended kin, faith shrines, merit, and switch to Jade Cloud Heaven.
@@ -2489,6 +3296,1455 @@ impl Simulation {
                 }
                 self.refresh_vision();
                 "[DEV] Gear Overhaul showcase ready (11 slots equipped, 40 relics displayed)!".to_string()
+            }
+            "demo_v053_martial_choreography" => {
+                let psid = self.world().get::<StableId>(player).map(|s| s.0).unwrap_or(0);
+                // Equip & blood-bind an Azure Cloud Jian so the orbiting flying sword projects immediately.
+                if let Some(jian) = crate::items::spawn_standard_item(self.world_mut(), "azure_cloud_jian") {
+                    if let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(jian) {
+                        inst.bound_to = Some(psid);
+                        inst.refinement = inst.refinement.max(3);
+                    }
+                    let arm_idx = self.world().get::<Body>(player).and_then(|b| {
+                        b.parts.iter().position(|p| !p.internal && matches!(p.kind.as_str(), "hand" | "arm"))
+                    });
+                    if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player) {
+                        inv.items.push(jian);
+                    }
+                    if let Some(slot) = arm_idx {
+                        crate::items::handle_equipped(self.world_mut(), player, jian, slot);
+                    }
+                }
+                if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
+                    q.max = q.max.max(60);
+                    q.current = q.max;
+                }
+                {
+                    let mut mc = self
+                        .world_mut()
+                        .get::<crate::martial_arts::MartialChoreography>(player)
+                        .cloned()
+                        .unwrap_or_default();
+                    mc.stance = crate::martial_arts::MartialStance::Still;
+                    mc.still_draw_charges = 2;
+                    mc.intent_exp.insert(crate::martial_arts::WeaponIntentKind::Sword, 110);
+                    mc.intent_exp.insert(crate::martial_arts::WeaponIntentKind::Fist, 42);
+                    self.world_mut().entity_mut(player).insert(mc);
+                }
+                if let Some(mut sk) = self.world_mut().get_mut::<crate::skills::LearnedSkills>(player) {
+                    sk.core.entry(crate::skills::SkillId::QinggongLightness).or_default().level = 5;
+                    sk.core.entry(crate::skills::SkillId::Swordplay).or_default().level = 12;
+                }
+                // Place a short timber fence and lotus pond near the player for Qinggong showcase.
+                {
+                    let mut map = self.world_mut().resource_mut::<TileMap>();
+                    for dx in 2..=4 {
+                        let fp = GridPos::new(ppos.x + dx, ppos.y - 2);
+                        if map.in_bounds(fp) {
+                            map.set(fp, Tile::TimberFence);
+                        }
+                    }
+                    for dx in -4..=-2 {
+                        let wp = GridPos::new(ppos.x + dx, ppos.y + 1);
+                        if map.in_bounds(wp) {
+                            map.set(wp, Tile::LotusPond);
+                        }
+                    }
+                    for dx in -2..=2 {
+                        for dy in -1..=0 {
+                            let cp = GridPos::new(ppos.x + dx, ppos.y + dy);
+                            if map.in_bounds(cp) && !map.is_walkable(cp) {
+                                map.set(cp, Tile::Floor);
+                            }
+                        }
+                    }
+                }
+                // Spawn 2 sparring bandits with clear intent badges (`brace` and `aim`).
+                let b1_pos = GridPos::new(ppos.x + 2, ppos.y);
+                if let Ok(b1) = self.spawn_creature("jackal_bandit", b1_pos, false) {
+                    self.world_mut().entity_mut(b1).insert(TacticalState {
+                        intent: Some(EnemyIntentKind::Brace),
+                        braced_turns: 2,
+                        ..Default::default()
+                    });
+                }
+                let b2_pos = GridPos::new(ppos.x - 3, ppos.y - 2);
+                if let Ok(b2) = self.spawn_creature("jackal_bandit", b2_pos, false) {
+                    self.world_mut().entity_mut(b2).insert(TacticalState {
+                        intent: Some(EnemyIntentKind::Aim),
+                        intent_target: Some(ppos),
+                        ..Default::default()
+                    });
+                }
+                self.refresh_vision();
+                "[DEV] Phase 1 Martial Choreography showcase ready (Orbiting Sword II, Qinggong, Brace & Aim foes)!".to_string()
+            }
+            "demo_v053_phase2_rainy_inn" => {
+                // Set rainstorm at dusk so rain streaks, warm lanterns, and nocturnal "inn" music shine.
+                {
+                    let mut gt = self.world_mut().resource_mut::<crate::systems::GameTime>();
+                    let day_ticks = crate::systems::TICKS_PER_DAY;
+                    gt.ticks = (gt.ticks / day_ticks) * day_ticks + (day_ticks * 19) / 24;
+                }
+                self.world_mut()
+                    .resource_mut::<crate::world_depth::WorldDepthState>()
+                    .weather_override = Some(crate::world_depth::WeatherKind::Rainstorm);
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.receive_copper_value(250);
+                }
+                // Clear a cozy 11x7 timber-floored inn interior centered around ppos.
+                {
+                    let mut map = self.world_mut().resource_mut::<TileMap>();
+                    for dy in -3..=3 {
+                        for dx in -5..=5 {
+                            let tp = GridPos::new(ppos.x + dx, ppos.y + dy);
+                            if map.in_bounds(tp) {
+                                let is_border = dx == -5 || dx == 5 || dy == -3 || dy == 3;
+                                map.set(tp, if is_border && !(dy == 3 && dx == 0) { Tile::Wall } else { Tile::Floor });
+                            }
+                        }
+                    }
+                }
+                // Remove old blocking creatures/props inside the showcase room for clean composition.
+                let old_ents: Vec<Entity> = self
+                    .world()
+                    .iter_entities()
+                    .filter_map(|er| {
+                        if er.id() == player {
+                            return None;
+                        }
+                        let p = er.get::<GridPos>().copied()?;
+                        ((p.x - ppos.x).abs() <= 4 && (p.y - ppos.y).abs() <= 2
+                            && (er.contains::<PlacedFurniture>() || er.contains::<CreatureKind>()))
+                        .then_some(er.id())
+                    })
+                    .collect();
+                for oe in old_ents {
+                    if self.world().get_entity(oe).is_ok() {
+                        let _ = self.world_mut().despawn(oe);
+                    }
+                }
+                // Place authentic Rainy Inn theater props.
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "teahouse_rumor_table", Some("bamboo"), GridPos::new(ppos.x + 1, ppos.y), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "storyteller_drum_stand", Some("ironwood"), GridPos::new(ppos.x - 2, ppos.y - 1), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "tavern_stool", Some("ironwood"), GridPos::new(ppos.x, ppos.y + 1), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "tavern_stool", Some("ironwood"), GridPos::new(ppos.x + 2, ppos.y + 1), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "clay_wine_jar", Some("stone"), GridPos::new(ppos.x + 1, ppos.y - 1), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "clay_wine_jar", Some("stone"), GridPos::new(ppos.x - 3, ppos.y + 1), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "street_lantern", None, GridPos::new(ppos.x - 1, ppos.y - 1), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "street_lantern", None, GridPos::new(ppos.x + 3, ppos.y - 1), None, false, None);
+                // Place Storyteller, Innkeeper, a seated patron, and 2 rowdy ruffians in hurl range.
+                if let Ok(st) = self.spawn_creature("storyteller", GridPos::new(ppos.x - 2, ppos.y - 2), false) {
+                    self.world_mut().entity_mut(st).insert(Home(GridPos::new(ppos.x - 2, ppos.y - 2)));
+                }
+                if let Ok(ik) = self.spawn_creature("innkeeper", GridPos::new(ppos.x + 2, ppos.y - 2), false) {
+                    self.world_mut().entity_mut(ik).insert(Home(GridPos::new(ppos.x + 2, ppos.y - 2)));
+                }
+                let _ = self.spawn_creature("villager", GridPos::new(ppos.x + 1, ppos.y + 1), false);
+                if let Ok(r1) = self.spawn_creature("jackal_bandit", GridPos::new(ppos.x, ppos.y + 2), false) {
+                    self.world_mut().entity_mut(r1).remove::<HostileAi>().insert(NeutralAi);
+                }
+                if let Ok(r2) = self.spawn_creature("jackal_bandit", GridPos::new(ppos.x + 2, ppos.y - 1), false) {
+                    self.world_mut().entity_mut(r2).remove::<HostileAi>().insert(NeutralAi);
+                }
+                self.refresh_vision();
+                "[DEV] Phase 2 Rainy Inn Theater showcase ready (Storyteller, Tea Table, Wine Jars, Stools & Lanterns)!".to_string()
+            }
+            "demo_v053_phase3_cultivation" => {
+                // Foundation peak ready for Golden Core Crucible, enclosed Feng Shui sanctuary,
+                // spirit vein, Heaven-Mending Elixir, complete Nine-Yin 3/3 + Solitary Nine Swords 2/3.
+                if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
+                    cult.realm = "foundation_establishment".to_string();
+                    cult.stage = 2;
+                    cult.progress = 9999;
+                    cult.heart_demon = 0;
+                    if cult.method.is_none() {
+                        cult.method = Some("azure_cloud_sutra".to_string());
+                    }
+                }
+                if self.world().get::<DaoMastery>(player).is_none() {
+                    self.world_mut().entity_mut(player).insert(DaoMastery::default());
+                }
+                if let Some(mut dm) = self.world_mut().get_mut::<DaoMastery>(player) {
+                    dm.daos.insert("sword".to_string(), 60);
+                }
+                // Enclosed cozy Feng Shui meditation hall with SpiritVein & MeditationDais.
+                {
+                    let mut map = self.world_mut().resource_mut::<TileMap>();
+                    for dy in -3..=3 {
+                        for dx in -4..=4 {
+                            let tp = GridPos::new(ppos.x + dx, ppos.y + dy);
+                            if map.in_bounds(tp) {
+                                let border = dx == -4 || dx == 4 || dy == -3 || dy == 3;
+                                map.set(tp, if border && !(dy == 3 && dx == 0) { Tile::Wall } else { Tile::Floor });
+                            }
+                        }
+                    }
+                }
+                crate::surfaces::place_surface(self.world_mut(), ppos, crate::surfaces::SurfaceKind::SpiritVein, None);
+                self.world_mut()
+                    .resource_mut::<crate::world_depth::WorldDepthState>()
+                    .weather_override = Some(crate::world_depth::WeatherKind::SpiritMist);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "spirit_bonsai", None, GridPos::new(ppos.x - 2, ppos.y - 1), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "incense_brazier", None, GridPos::new(ppos.x + 2, ppos.y - 1), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "street_lantern", None, GridPos::new(ppos.x - 2, ppos.y + 1), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "street_lantern", None, GridPos::new(ppos.x + 2, ppos.y + 1), None, false, None);
+                // Grant Heaven-Mending Elixir + 3 Nine-Yin fragments + 2 Solitary Nine Swords fragments.
+                for id in [
+                    "heaven_mending_elixir",
+                    "fragment_nine_yin_upper",
+                    "fragment_nine_yin_middle",
+                    "fragment_nine_yin_lower",
+                    "fragment_solitary_sword_upper",
+                    "fragment_solitary_sword_middle",
+                ] {
+                    if self.content().items.contains_key(id)
+                        && let Some(ie) = crate::items::spawn_standard_item(self.world_mut(), id)
+                        && let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player)
+                    {
+                        inv.items.push(ie);
+                    }
+                }
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+                self.refresh_vision();
+                "[DEV] Phase 3 Cultivation Rituals showcase ready (Crucible Grade 0-1, Biguan, Nine-Yin 3/3, Solitary Swords 2/3)!".to_string()
+            }
+            "demo_v053_phase4_jianghu_code" => {
+                // Clean 11x7 courtyard with high Face, active Weijunzi mask, 2 witnesses,
+                // 1 unpaid Life Debt (En), 1 matured Blood Feud (Chou), Cocky Ruffian, and Wounded Cutthroat.
+                {
+                    let mut map = self.world_mut().resource_mut::<TileMap>();
+                    for dy in -3..=3 {
+                        for dx in -5..=5 {
+                            let tp = GridPos::new(ppos.x + dx, ppos.y + dy);
+                            if map.in_bounds(tp) {
+                                let border = dx == -5 || dx == 5 || dy == -3 || dy == 3;
+                                map.set(tp, if border && !(dy == 3 && dx == 0) { Tile::Wall } else { Tile::Floor });
+                            }
+                        }
+                    }
+                }
+                let old_ents: Vec<Entity> = self
+                    .world()
+                    .iter_entities()
+                    .filter_map(|er| {
+                        if er.id() == player {
+                            return None;
+                        }
+                        let p = er.get::<GridPos>().copied()?;
+                        ((p.x - ppos.x).abs() <= 4 && (p.y - ppos.y).abs() <= 2
+                            && (er.contains::<PlacedFurniture>() || er.contains::<CreatureKind>()))
+                        .then_some(er.id())
+                    })
+                    .collect();
+                for oe in old_ents {
+                    if self.world().get_entity(oe).is_ok() {
+                        let _ = self.world_mut().despawn(oe);
+                    }
+                }
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "street_lantern", None, GridPos::new(ppos.x - 3, ppos.y - 2), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "street_lantern", None, GridPos::new(ppos.x + 3, ppos.y - 2), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "street_lantern", None, GridPos::new(ppos.x - 3, ppos.y + 2), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "street_lantern", None, GridPos::new(ppos.x + 3, ppos.y + 2), None, false, None);
+
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.copper = w.copper.max(120);
+                } else {
+                    self.world_mut().entity_mut(player).insert(Wallet { copper: 120, ..Default::default() });
+                }
+                if let Some(mut hp) = self.world_mut().get_mut::<Health>(player) {
+                    hp.current = (hp.max - 12).max(10);
+                }
+                if let Some(mut qi) = self.world_mut().get_mut::<Qi>(player) {
+                    qi.current = (qi.max - 8).max(0);
+                }
+
+                for id in ["en_debt_jade_tally", "gentleman_jade_mask"] {
+                    if self.content().items.contains_key(id)
+                        && let Some(ie) = crate::items::spawn_standard_item(self.world_mut(), id)
+                        && let Some(mut inv) = self.world_mut().get_mut::<Inventory>(player)
+                    {
+                        inv.items.push(ie);
+                    }
+                }
+
+                {
+                    let mut jc = self.world_mut().resource_mut::<crate::jianghu_code::JianghuCodeState>();
+                    jc.face = 78;
+                    jc.public_renown = 65;
+                    jc.secret_karma = 48;
+                    jc.unmasked_hypocrite = false;
+                    jc.evidence = vec![
+                        crate::jianghu_code::EvidenceEntry {
+                            id: 1,
+                            witness_name: "Teahouse Runner Chen".to_string(),
+                            holder_faction: "willow_ford".to_string(),
+                            deed: "slipped black-lotus dust into the elder's cup".to_string(),
+                            day: 12,
+                            destroyed: false,
+                        },
+                        crate::jianghu_code::EvidenceEntry {
+                            id: 2,
+                            witness_name: "Elder Zhou".to_string(),
+                            holder_faction: "azure_cloud_sect".to_string(),
+                            deed: "stole a tribute jade ledger by night".to_string(),
+                            day: 14,
+                            destroyed: false,
+                        },
+                    ];
+                    jc.life_debts = vec![crate::jianghu_code::LifeDebt {
+                        id: 3,
+                        debtor_sid: 0,
+                        debtor_name: "Sword-Sister Bai Mei".to_string(),
+                        faction: "azure_cloud_sect".to_string(),
+                        reason: "rescued at Misty Gorge".to_string(),
+                        day_owed: 9,
+                        repaid: false,
+                    }];
+                    jc.blood_feuds = vec![crate::jianghu_code::BloodFeud {
+                        id: 4,
+                        avenger_name: "Yan Qing".to_string(),
+                        slain_kin: "Master Yan".to_string(),
+                        faction: "azure_cloud_sect".to_string(),
+                        origin_day: 1,
+                        days_elapsed: 60,
+                        maturity_days: 45,
+                        realm_tier: 2,
+                        emerged: false,
+                        resolved: false,
+                        avenger_sid: None,
+                    }];
+                    jc.next_entry_id = 10;
+                }
+
+                // Spawn Cocky Ruffian 3 tiles east (full HP -> Glance target)
+                let ruff_pos = GridPos::new(ppos.x + 3, ppos.y);
+                if let Ok(ruff) = self.spawn_creature("jackal_bandit", ruff_pos, false) {
+                    self.world_mut()
+                        .entity_mut(ruff)
+                        .remove::<NeutralAi>()
+                        .insert((HostileAi, DisplayName("Cocky Ruffian".to_string()), ProperName));
+                }
+                // Spawn Wounded Cutthroat 1 tile south (20% HP -> Spare & Bind En target)
+                let cut_pos = GridPos::new(ppos.x, ppos.y + 1);
+                if let Ok(cut) = self.spawn_creature("masked_cutthroat", cut_pos, false) {
+                    self.world_mut()
+                        .entity_mut(cut)
+                        .remove::<NeutralAi>()
+                        .insert((HostileAi, DisplayName("Wounded Cutthroat".to_string()), ProperName));
+                    if let Some(mut hp) = self.world_mut().get_mut::<Health>(cut) {
+                        hp.current = (hp.max / 5).max(1);
+                    }
+                }
+                self.refresh_vision();
+                "[DEV] Phase 4 En-Chou showcase ready (Face 78, Weijunzi Mask, 2 Witnesses, En Debt, Matured Chou Feud, Cocky Ruffian & Wounded Cutthroat)!".to_string()
+            }
+            "demo_v053_phase5_wulin_and_legacy" => {
+                // Festive Lantern courtyard with all 6 new sprites, hidden sweeper, and loyal disciple.
+                {
+                    let mut map = self.world_mut().resource_mut::<TileMap>();
+                    for dy in -3..=3 {
+                        for dx in -5..=5 {
+                            let tp = GridPos::new(ppos.x + dx, ppos.y + dy);
+                            if map.in_bounds(tp) {
+                                let border = dx == -5 || dx == 5 || dy == -3 || dy == 3;
+                                map.set(tp, if border && !(dy == 3 && dx == 0) { Tile::Wall } else { Tile::Floor });
+                            }
+                        }
+                    }
+                }
+                let old_ents: Vec<Entity> = self
+                    .world()
+                    .iter_entities()
+                    .filter_map(|er| {
+                        if er.id() == player {
+                            return None;
+                        }
+                        let p = er.get::<GridPos>().copied()?;
+                        ((p.x - ppos.x).abs() <= 4 && (p.y - ppos.y).abs() <= 2
+                            && (er.contains::<PlacedFurniture>() || er.contains::<CreatureKind>()))
+                        .then_some(er.id())
+                    })
+                    .collect();
+                for oe in old_ents {
+                    if self.world().get_entity(oe).is_ok() {
+                        let _ = self.world_mut().despawn(oe);
+                    }
+                }
+                // Festival override for showcase ambiance.
+                self.world_mut().resource_mut::<crate::festivals::FestivalState>().festival_override =
+                    Some(crate::festivals::FestivalKind::LanternYuanxiao);
+                if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
+                    cult.realm = "foundation_establishment".to_string();
+                    cult.stage = 2;
+                    cult.heart_demon = 25;
+                }
+                if self.world().get::<DaoMastery>(player).is_none() {
+                    self.world_mut().entity_mut(player).insert(DaoMastery::default());
+                }
+                if let Some(mut dm) = self.world_mut().get_mut::<DaoMastery>(player) {
+                    dm.daos.insert("sword".to_string(), 65);
+                }
+                let player_sid = self.world().get::<StableId>(player).map_or(0, |s| s.0);
+                let player_fac = self
+                    .world()
+                    .get::<Faction>(player)
+                    .map(|f| f.0.clone())
+                    .unwrap_or_else(|| "player".to_string());
+
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "weiqi_stone_board", Some("limestone"), GridPos::new(ppos.x - 2, ppos.y), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "guqin_zither_stand", Some("ironwood"), GridPos::new(ppos.x + 2, ppos.y), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "sky_lantern_stand", Some("bamboo"), GridPos::new(ppos.x - 1, ppos.y - 2), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "sky_lantern_stand", Some("bamboo"), GridPos::new(ppos.x + 1, ppos.y - 2), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "ghost_market_stall", Some("ironwood"), GridPos::new(ppos.x + 3, ppos.y - 2), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "inheritance_cave_gate", Some("basalt"), GridPos::new(ppos.x - 3, ppos.y - 2), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "cliff_poem_stele", Some("limestone"), GridPos::new(ppos.x + 3, ppos.y + 1), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "wulin_summons_stele", Some("spirit_jade"), GridPos::new(ppos.x, ppos.y - 2), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "street_lantern", None, GridPos::new(ppos.x - 4, ppos.y + 2), None, false, None);
+                let _ = crate::furniture::spawn_furniture(self.world_mut(), "street_lantern", None, GridPos::new(ppos.x + 4, ppos.y + 2), None, false, None);
+
+                if let Ok(monk) = self.spawn_creature("hidden_sweeper_monk", GridPos::new(ppos.x - 1, ppos.y + 1), false) {
+                    self.world_mut().entity_mut(monk).insert(DisplayName("Old Temple Sweeper".to_string()));
+                }
+                if let Ok(disc) = self.spawn_creature("sect_disciple", GridPos::new(ppos.x + 1, ppos.y + 1), false) {
+                    self.world_mut()
+                        .entity_mut(disc)
+                        .remove::<HostileAi>()
+                        .remove::<NeutralAi>()
+                        .insert((
+                            DisplayName("Disciple Lin Yue".to_string()),
+                            ProperName,
+                            Companion { leader: player_sid },
+                            Faction(player_fac),
+                        ));
+                }
+                self.refresh_vision();
+                "[DEV] Phase 5 Wulin Dahui, Four Arts, Festivals & Legacy showcase ready!".to_string()
+            }
+            "demo_v053_phase6_festival_cycle" => {
+                use crate::festivals::{FestivalKind, FestivalState};
+                let mode = arg.trim().to_ascii_lowercase();
+                let next_ov = match mode.as_str() {
+                    "lantern" => Some(FestivalKind::LanternYuanxiao),
+                    "qingming" => Some(FestivalKind::Qingming),
+                    "mid_autumn" | "moon" => Some(FestivalKind::MidAutumnZhongqiu),
+                    "ghost" | "zhongyuan" => Some(FestivalKind::GhostZhongyuan),
+                    _ => None,
+                };
+                if mode == "mid_autumn" || mode == "moon" {
+                    // Ready Foundation peak sanctuary for Mid-Autumn +15 Moon Qi Crucible preview.
+                    if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
+                        cult.realm = "foundation_establishment".to_string();
+                        cult.stage = 2;
+                        cult.progress = 9999;
+                        cult.heart_demon = 0;
+                    }
+                    crate::surfaces::place_surface(
+                        self.world_mut(),
+                        ppos,
+                        crate::surfaces::SurfaceKind::SpiritVein,
+                        None,
+                    );
+                } else {
+                    {
+                        let mut map = self.world_mut().resource_mut::<TileMap>();
+                        for dy in -3..=3 {
+                            for dx in -5..=5 {
+                                let tp = GridPos::new(ppos.x + dx, ppos.y + dy);
+                                if map.in_bounds(tp) {
+                                    let border = dx == -5 || dx == 5 || dy == -3 || dy == 3;
+                                    map.set(tp, if border && !(dy == 3 && dx == 0) { Tile::Wall } else { Tile::Floor });
+                                }
+                            }
+                        }
+                    }
+                    let _ = crate::furniture::spawn_furniture(self.world_mut(), "sky_lantern_stand", Some("bamboo"), GridPos::new(ppos.x - 2, ppos.y - 1), None, false, None);
+                    let _ = crate::furniture::spawn_furniture(self.world_mut(), "sky_lantern_stand", Some("bamboo"), GridPos::new(ppos.x + 2, ppos.y - 1), None, false, None);
+                    let _ = crate::furniture::spawn_furniture(self.world_mut(), "street_lantern", None, GridPos::new(ppos.x - 3, ppos.y + 1), None, false, None);
+                    let _ = crate::furniture::spawn_furniture(self.world_mut(), "street_lantern", None, GridPos::new(ppos.x + 3, ppos.y + 1), None, false, None);
+                }
+                self.world_mut().resource_mut::<FestivalState>().festival_override = next_ov;
+                self.sync_festival_world_props();
+                let label = next_ov.map_or("Normal Calendar Day", |f| f.label());
+                format!("[DEV] Phase 6 Festival Cycle switched to: {label}")
+            }
+            "demo_phase1_storage" => {
+                let adj = self
+                    .nearest_free_cell_except(GridPos::new(ppos.x + 1, ppos.y), &[])
+                    .unwrap_or(GridPos::new(ppos.x + 1, ppos.y));
+                let chest = crate::furniture::spawn_furniture(
+                    self.world_mut(),
+                    "wooden_chest",
+                    Some("wood"),
+                    adj,
+                    None,
+                    false,
+                    None,
+                );
+                let mut chest_sid = 0u64;
+                if let Some(ce) = chest {
+                    chest_sid = self.world().get::<StableId>(ce).map_or(0, |s| s.0);
+                    if self.world().get::<Inventory>(ce).is_none() {
+                        self.world_mut().entity_mut(ce).insert(Inventory::default());
+                    }
+                    if self.world().get::<Wallet>(ce).is_none() {
+                        self.world_mut().entity_mut(ce).insert(Wallet::default());
+                    }
+                    if let Some(mut cw) = self.world_mut().get_mut::<Wallet>(ce) {
+                        cw.copper = 45;
+                        cw.low_stones = 3;
+                    }
+                    for id in [
+                        "blood_ginseng",
+                        "blood_ginseng",
+                        "lingzhi",
+                        "spirit_iron_ore",
+                        "spirit_iron_ore",
+                        "minor_healing_pill",
+                        "spirit_iron_jian",
+                    ] {
+                        if self.content().items.contains_key(id)
+                            && let Some(ie) = crate::items::spawn_standard_item(self.world_mut(), id)
+                            && let Some(mut cinv) = self.world_mut().get_mut::<Inventory>(ce)
+                        {
+                            cinv.items.push(ie);
+                        }
+                    }
+                }
+                let mut ring_sid = 0u64;
+                for id in [
+                    "cosmos_storage_ring",
+                    "herb_satchel",
+                    "jade_pill_gourd",
+                    "blood_ginseng",
+                    "blood_ginseng",
+                    "qi_gathering_pill",
+                    "qi_gathering_pill",
+                    "spirit_iron_ore",
+                    "raw_timber_log",
+                ] {
+                    if self.content().items.contains_key(id)
+                        && let Some(ie) = crate::items::spawn_standard_item(self.world_mut(), id)
+                    {
+                        if id == "cosmos_storage_ring" && ring_sid == 0 {
+                            ring_sid = self.world().get::<StableId>(ie).map_or(0, |s| s.0);
+                        }
+                        if let Some(mut pinv) = self.world_mut().get_mut::<Inventory>(player) {
+                            pinv.items.push(ie);
+                        }
+                    }
+                }
+                if self.world().get::<Wallet>(player).is_none() {
+                    self.world_mut().entity_mut(player).insert(Wallet::default());
+                }
+                if let Some(mut pw) = self.world_mut().get_mut::<Wallet>(player) {
+                    pw.copper = pw.copper.max(120);
+                    pw.low_stones = pw.low_stones.max(5);
+                }
+                // Pre-store 1 qi pill inside the cosmos ring so Ring Split View immediately shows content too.
+                if ring_sid > 0 {
+                    let pill_sid = self
+                        .world()
+                        .get::<Inventory>(player)
+                        .and_then(|inv| {
+                            inv.items.iter().copied().find(|&e| {
+                                self.world()
+                                    .get::<ItemKind>(e)
+                                    .is_some_and(|k| k.0 == "qi_gathering_pill")
+                            })
+                        })
+                        .and_then(|e| self.world().get::<StableId>(e).map(|s| s.0));
+                    if let Some(ps) = pill_sid {
+                        let _ = self.move_stack_to_container_inner(ps, Some(ring_sid), false, false);
+                    }
+                }
+                format!("[DEV] Storage showcase ready! chest_sid={chest_sid} ring_sid={ring_sid}")
+            }
+            "demo_oaths_disciples_tablets" => {
+                let player = self.player().ok_or("No active protagonist.")?;
+                let ppos = self.player_pos().unwrap_or_default();
+                let player_sid = self.world().get::<StableId>(player).map_or(0, |s| s.0);
+                // Ensure Wit >= 65 for Oath-Lawyer fine-print clauses, full Qi, and offerings.
+                if let Some(mut ps) = self.world_mut().get_mut::<crate::persona_stats::PersonaStats>(player) {
+                    ps.wit = ps.wit.max(65);
+                }
+                let needs_promo = self
+                    .world()
+                    .get::<Cultivation>(player)
+                    .and_then(|pc| self.content().realms.get(&pc.realm))
+                    .is_none_or(|r| r.order < 2);
+                if needs_promo && let Some(mut pc) = self.world_mut().get_mut::<Cultivation>(player) {
+                    pc.realm = "qi_condensation".to_string();
+                    pc.stage = pc.stage.max(2);
+                }
+                if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
+                    q.max = q.max.max(30);
+                    q.current = q.max;
+                }
+                if self.world().get::<Wallet>(player).is_none() {
+                    self.world_mut().entity_mut(player).insert(Wallet::default());
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.copper = w.copper.max(120);
+                }
+                for id in ["soul_cleansing_incense", "ancestral_spirit_tablet"] {
+                    if self.content().items.contains_key(id)
+                        && let Some(ie) = crate::items::spawn_standard_item(self.world_mut(), id)
+                        && let Some(mut pinv) = self.world_mut().get_mut::<Inventory>(player)
+                    {
+                        pinv.items.push(ie);
+                    }
+                }
+                if self.content().techniques.contains_key("iron_palm") {
+                    if let Some(mut ts) = self.world_mut().get_mut::<Techniques>(player) {
+                        if !ts.0.iter().any(|t| t == "iron_palm") {
+                            ts.0.push("iron_palm".to_string());
+                        }
+                    } else {
+                        self.world_mut().entity_mut(player).insert(Techniques(vec!["iron_palm".to_string()]));
+                    }
+                }
+                // Ensure 1 fallen ancestor exists for enshrinement.
+                if self.world().resource::<crate::family::ClanState>().ancestors.is_empty() {
+                    self.world_mut()
+                        .resource_mut::<crate::family::ClanState>()
+                        .ancestors
+                        .push(crate::family::AncestorEntry {
+                            id: 900_001,
+                            name: "Elder Lin Qing".to_string(),
+                            realm: "Core Formation".to_string(),
+                            age: 142,
+                            cause: "Fell holding the mountain gate".to_string(),
+                            epithet: "Jade-Bell Guardian".to_string(),
+                        });
+                }
+                // Ensure 1 adjacent Spirit Tablet exists.
+                let tab_spot = crate::grid::Direction::ALL
+                    .iter()
+                    .map(|d| ppos.step(*d))
+                    .find(|p| self.tile_map().in_bounds(*p) && self.tile_map().is_walkable(*p))
+                    .unwrap_or(ppos);
+                let existing_tab = {
+                    let mut q = self.world_mut().query::<(Entity, &StableId, &GridPos, &SpiritTablet)>();
+                    q.iter(self.world())
+                        .find(|(_, _, gp, _)| gp.chebyshev(ppos) <= 1)
+                        .map(|(_, s, _, _)| s.0)
+                };
+                let tablet_sid = if let Some(sid) = existing_tab {
+                    sid
+                } else {
+                    let tsid = {
+                        let mut n = self.world_mut().resource_mut::<crate::sim::NextStableId>();
+                        n.0 += 1;
+                        StableId(n.0)
+                    };
+                    self.world_mut().spawn((
+                        tsid,
+                        tab_spot,
+                        DisplayName("Spirit Tablet of Elder Lin Qing".to_string()),
+                        Appearance {
+                            glyph: 'T',
+                            palette_index: 29,
+                            sprite: Some("ancestral_spirit_tablet".to_string()),
+                        },
+                        SpiritTablet {
+                            ancestor_id: 900_001,
+                            ancestor_name: "Elder Lin Qing".to_string(),
+                            ancestor_realm: "Core Formation".to_string(),
+                            realm_order: 4,
+                            incense_turns: 45,
+                            last_counsel_day: 0,
+                        },
+                    ));
+                    tsid.0
+                };
+                // Pick two walkable adjacent tiles for the disciple and admirer NPCs.
+                let adj_spots: Vec<GridPos> = crate::grid::Direction::ALL
+                    .iter()
+                    .map(|d| ppos.step(*d))
+                    .filter(|p| self.tile_map().in_bounds(*p) && self.tile_map().is_walkable(*p))
+                    .collect();
+                let disc_pos = adj_spots.first().copied().unwrap_or(ppos);
+                let adm_pos = adj_spots.get(1).copied().unwrap_or(disc_pos);
+                let disc_e = self
+                    .spawn_creature("villager", disc_pos, false)
+                    .map_err(|e| format!("{e:?}"))?;
+                let adm_e = self
+                    .spawn_creature("villager", adm_pos, false)
+                    .map_err(|e| format!("{e:?}"))?;
+                let disc_sid = self.world().get::<StableId>(disc_e).map_or(0, |s| s.0);
+                let adm_sid = self.world().get::<StableId>(adm_e).map_or(0, |s| s.0);
+                self.world_mut().entity_mut(disc_e).insert(DisplayName("Shen Xiao".to_string()));
+                self.world_mut().entity_mut(adm_e).insert(DisplayName("Su Wan'er".to_string()));
+                if let Some(mut dc) = self.world_mut().get_mut::<Cultivation>(disc_e) {
+                    dc.realm = "body_tempering".to_string();
+                    dc.stage = 1;
+                    dc.last_train_day = 0;
+                }
+                if let Some(mut ac) = self.world_mut().get_mut::<Cultivation>(adm_e) {
+                    ac.realm = "qi_condensation".to_string();
+                    ac.stage = 2;
+                }
+                // Bond personal disciple & admirer.
+                crate::social::note_names(self.world_mut(), &[player, disc_e, adm_e]);
+                {
+                    let mut g = self.world_mut().resource_mut::<crate::social::SocialGraph>();
+                    g.bond(StableId(player_sid), StableId(disc_sid), crate::social::Bond::Disciple);
+                }
+                crate::social::remember(self.world_mut(), adm_e, player, "saved me beneath the plum eaves", 40, false);
+                crate::social::remember(self.world_mut(), disc_e, player, "accepted me as an inner disciple", 35, false);
+                // Seed active loophole oath (Non-Aggression, WhileWearingFootwear) and standard BloodTradePact.
+                let today = self.world().resource::<crate::systems::GameTime>().day() as u32;
+                {
+                    let mut ledger = self.world_mut().resource_mut::<crate::oaths::OathLedger>();
+                    ledger.next_id += 1;
+                    let id1 = ledger.next_id;
+                    ledger.oaths.push(crate::oaths::HeartDemonOath {
+                        id: id1,
+                        swearer: player_sid,
+                        counterparty: disc_sid,
+                        kind: crate::oaths::OathKind::NonAggression,
+                        sworn_day: today,
+                        expires_day: Some(today.saturating_add(30)),
+                        broken: false,
+                        clause: crate::oaths::OathClause::WhileWearingFootwear,
+                    });
+                    ledger.next_id += 1;
+                    let id2 = ledger.next_id;
+                    ledger.oaths.push(crate::oaths::HeartDemonOath {
+                        id: id2,
+                        swearer: player_sid,
+                        counterparty: adm_sid,
+                        kind: crate::oaths::OathKind::BloodTradePact,
+                        sworn_day: today,
+                        expires_day: Some(today.saturating_add(30)),
+                        broken: false,
+                        clause: crate::oaths::OathClause::Standard,
+                    });
+                }
+                // Seed unveiled obsession on Su Wan'er.
+                self.world_mut()
+                    .resource_mut::<crate::oaths::ObsessionLedger>()
+                    .0
+                    .insert(
+                        adm_sid,
+                        crate::oaths::ObsessionEntry {
+                            holder: adm_sid,
+                            target: player_sid,
+                            obsession: 62,
+                            concealment: 20,
+                            mask_slipped: true,
+                            stolen_keepsakes: vec!["Jade Hairpin".to_string()],
+                            last_event_day: 0,
+                            resolution: None,
+                        },
+                    );
+                crate::knowledge::reveal_to_player(
+                    self.world_mut(),
+                    adm_e,
+                    crate::knowledge::KNOW_INNER_HEART,
+                );
+                format!(
+                    "[DEV] Oaths/Disciples/Tablets showcase ready! disciple_sid={disc_sid} admirer_sid={adm_sid} tablet_sid={tablet_sid}"
+                )
+            }
+            "demo_dongfu_estate" => {
+                let player = self.player().ok_or("No active protagonist.")?;
+                let player_sid = self.world().get::<StableId>(player).map_or(0, |s| s.0);
+                // Ensure surface floor 0 and plenty of coin + materials.
+                if self.in_overworld_map() {
+                    let _ = self.enter_local_tile();
+                }
+                if self.world().get::<Wallet>(player).is_none() {
+                    self.world_mut().entity_mut(player).insert(Wallet::default());
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.copper = w.copper.max(900);
+                }
+                for (id, want) in [
+                    ("timber_plank", 4usize),
+                    ("cut_stone_block", 4usize),
+                    ("polished_jade_slab", 4usize),
+                ] {
+                    if self.content().items.contains_key(id) {
+                        let have = crate::crafts::count_inventory_item(self.world(), player, id) as usize;
+                        for _ in have..want {
+                            if let Some(ie) = crate::items::spawn_standard_item(self.world_mut(), id)
+                                && let Some(mut pinv) = self.world_mut().get_mut::<Inventory>(player)
+                            {
+                                pinv.items.push(ie);
+                            }
+                        }
+                    }
+                }
+                // Advance game clock to at least Day 4 so accrued essence >= 180c (3+ days at Rank 2 = 60c/d).
+                let min_ticks = crate::systems::TICKS_PER_DAY * 3 + 10;
+                if self.world().resource::<crate::systems::GameTime>().ticks < min_ticks {
+                    self.world_mut().resource_mut::<crate::systems::GameTime>().ticks = min_ticks;
+                }
+                let (ox, oy) = self.world_state().player_overworld_pos();
+                {
+                    let mut ws = self.world_mut().resource_mut::<crate::world_sim::WorldState>();
+                    ws.deeded_cells.insert((ox, oy));
+                    crate::dongfu::set_dongfu_vein_tier_at(&mut ws, ox, oy, 2);
+                    crate::dongfu::set_dongfu_vein_last_harvest_at(&mut ws, ox, oy, 0);
+                    if !ws.dongfu_parcels.iter().any(|(x, y, _)| *x == ox && *y == oy) {
+                        ws.dongfu_parcels.push((ox, oy, 6));
+                    }
+                    // Register a second owned Dongfu estate parcel so the directory shows 2 estates.
+                    let (ex, ey) = (ox + 2, oy + 1);
+                    ws.deeded_cells.insert((ex, ey));
+                    crate::dongfu::set_dongfu_vein_tier_at(&mut ws, ex, ey, 1);
+                    if !ws.dongfu_parcels.iter().any(|(x, y, _)| *x == ex && *y == ey) {
+                        ws.dongfu_parcels.push((ex, ey, 4));
+                    }
+                }
+                // Build a clean 5x5 enclosed Jade Chamber centered around the player, plus an adjacent 5x4 pill room.
+                let (mw, mh) = (self.tile_map().width(), self.tile_map().height());
+                let raw_p = self.player_pos().unwrap_or(GridPos::new(mw / 2, mh / 2));
+                let cx = raw_p.x.clamp(5, mw - 12);
+                let cy = raw_p.y.clamp(5, mh - 7);
+                let center = GridPos::new(cx, cy);
+                if let Some(mut gp) = self.world_mut().get_mut::<GridPos>(player) {
+                    *gp = center;
+                }
+                // Clear existing structures/furniture inside the two-room footprint.
+                let in_footprint = |p: GridPos| {
+                    p.x >= cx - 2 && p.x <= cx + 7 && p.y >= cy - 2 && p.y <= cy + 2
+                };
+                let stale: Vec<Entity> = self
+                    .world()
+                    .iter_entities()
+                    .filter(|er| {
+                        (er.contains::<PlacedStructure>() || er.contains::<PlacedFurniture>())
+                            && er.get::<GridPos>().is_some_and(|p| in_footprint(*p))
+                    })
+                    .map(|er| er.id())
+                    .collect();
+                for se in stale {
+                    if self.world().get_entity(se).is_ok() {
+                        self.world_mut().despawn(se);
+                    }
+                }
+                let spawn_struct = |sim: &mut Simulation, pos: GridPos, kind: BuildKind, spr: &str| {
+                    let sid = {
+                        let mut n = sim.world_mut().resource_mut::<crate::sim::NextStableId>();
+                        n.0 += 1;
+                        StableId(n.0)
+                    };
+                    sim.world_mut().spawn((
+                        sid,
+                        pos,
+                        DisplayName(kind.label().to_string()),
+                        Appearance { glyph: '#', palette_index: 29, sprite: Some(spr.to_string()) },
+                        PlacedStructure { kind, builder_id: player_sid },
+                    ));
+                };
+                // Room 1 (5x5 centered at cx, cy): Jade walls, south CaveDoor, MeditationDais + SpiritWell.
+                {
+                    let mut map = self.world_mut().resource_mut::<TileMap>();
+                    for y in (cy - 2)..=(cy + 2) {
+                        for x in (cx - 2)..=(cx + 2) {
+                            let gp = GridPos::new(x, y);
+                            let border = x == cx - 2 || x == cx + 2 || y == cy - 2 || y == cy + 2;
+                            if border {
+                                if x == cx && y == cy + 2 {
+                                    map.set(gp, Tile::JadeFloor);
+                                } else {
+                                    map.set(gp, Tile::Wall);
+                                }
+                            } else {
+                                map.set(gp, Tile::JadeFloor);
+                            }
+                        }
+                    }
+                    // Room 2 (5x4 adjacent east: x in cx+3..=cx+7, y in cy-2..=cy+1): Spirit Wood walls + PillFurnace + HerbPlot.
+                    for y in (cy - 2)..=(cy + 1) {
+                        for x in (cx + 3)..=(cx + 7) {
+                            let gp = GridPos::new(x, y);
+                            let border = x == cx + 3 || x == cx + 7 || y == cy - 2 || y == cy + 1;
+                            if border {
+                                if x == cx + 5 && y == cy + 1 {
+                                    map.set(gp, Tile::WoodFloor);
+                                } else {
+                                    map.set(gp, Tile::Wall);
+                                }
+                            } else {
+                                map.set(gp, Tile::WoodFloor);
+                            }
+                        }
+                    }
+                }
+                for y in (cy - 2)..=(cy + 2) {
+                    for x in (cx - 2)..=(cx + 2) {
+                        let gp = GridPos::new(x, y);
+                        self.world_mut().resource_mut::<crate::systems::PlayerVision>().explored.insert(gp);
+                        if x == cx - 2 || x == cx + 2 || y == cy - 2 || y == cy + 2 {
+                            if x == cx && y == cy + 2 {
+                                spawn_struct(self, gp, BuildKind::CaveDoor, "dongfu_door");
+                            } else {
+                                spawn_struct(self, gp, BuildKind::JadeStoneWall, "jade_cloud_terrace_wall");
+                            }
+                        }
+                    }
+                }
+                spawn_struct(self, GridPos::new(cx, cy - 1), BuildKind::MeditationDais, "furn_pedestal");
+                spawn_struct(self, GridPos::new(cx + 1, cy), BuildKind::SpiritWell, "furn_lotus_basin");
+                crate::surfaces::place_surface(self.world_mut(), center, crate::surfaces::SurfaceKind::SpiritVein, None);
+
+                for y in (cy - 2)..=(cy + 1) {
+                    for x in (cx + 3)..=(cx + 7) {
+                        let gp = GridPos::new(x, y);
+                        self.world_mut().resource_mut::<crate::systems::PlayerVision>().explored.insert(gp);
+                        if x == cx + 3 || x == cx + 7 || y == cy - 2 || y == cy + 1 {
+                            if x == cx + 5 && y == cy + 1 {
+                                spawn_struct(self, gp, BuildKind::CaveDoor, "dongfu_door");
+                            } else {
+                                spawn_struct(self, gp, BuildKind::SpiritWoodWall, "misty_bamboo_forest_wall");
+                            }
+                        }
+                    }
+                }
+                spawn_struct(self, GridPos::new(cx + 5, cy - 1), BuildKind::PillFurnace, "furn_alchemy_tripod");
+                spawn_struct(self, GridPos::new(cx + 6, cy), BuildKind::HerbPlot, "node_herb_patch");
+
+                let room_count = self.inspect_feng_shui_rooms().len();
+                format!("[DEV] Dongfu Estate showcase ready! parcel=[{ox},{oy}] vein_tier=2 rooms={room_count}")
+            }
+            "demo_captives_cells" => {
+                let player = self.player().ok_or("No active protagonist.")?;
+                let player_sid = self.world().get::<StableId>(player).map_or(0, |s| s.0);
+                let ppos = self.player_pos().unwrap_or_default();
+                let needs_promo = self
+                    .world()
+                    .get::<Cultivation>(player)
+                    .and_then(|pc| self.content().realms.get(&pc.realm))
+                    .is_none_or(|r| r.order < 3);
+                if needs_promo && let Some(mut pc) = self.world_mut().get_mut::<Cultivation>(player) {
+                    pc.realm = "foundation_establishment".to_string();
+                    pc.stage = pc.stage.max(1);
+                }
+                if self.world().get::<Wallet>(player).is_none() {
+                    self.world_mut().entity_mut(player).insert(Wallet::default());
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.copper = w.copper.max(120);
+                }
+                for _ in 0..2 {
+                    if self.content().items.contains_key("meridian_sealing_chains")
+                        && let Some(ie) = crate::items::spawn_standard_item(self.world_mut(), "meridian_sealing_chains")
+                        && let Some(mut pinv) = self.world_mut().get_mut::<Inventory>(player)
+                    {
+                        pinv.items.push(ie);
+                    }
+                }
+                let adj_spots: Vec<GridPos> = crate::grid::Direction::ALL
+                    .iter()
+                    .map(|d| ppos.step(*d))
+                    .filter(|p| self.tile_map().in_bounds(*p) && self.tile_map().is_walkable(*p))
+                    .collect();
+                let cap_pos = adj_spots.first().copied().unwrap_or(ppos);
+                let wk_pos = adj_spots.get(1).copied().unwrap_or(cap_pos);
+
+                let cap_e = self
+                    .spawn_creature("villager", cap_pos, false)
+                    .map_err(|e| format!("{e:?}"))?;
+                let wk_e = self
+                    .spawn_creature("villager", wk_pos, false)
+                    .map_err(|e| format!("{e:?}"))?;
+                let cap_sid = self.world().get::<StableId>(cap_e).map_or(0, |s| s.0);
+                let wk_sid = self.world().get::<StableId>(wk_e).map_or(0, |s| s.0);
+
+                if let Ok(mut em) = self.world_mut().get_entity_mut(cap_e) {
+                    em.remove::<(HostileAi, NeutralAi)>();
+                    em.insert((
+                        DisplayName("Black-Wind Lieutenant".to_string()),
+                        Faction("black_wind_bandits".to_string()),
+                        CagedCaptive {
+                            captor_id: player_sid,
+                            orig_faction: "black_wind_bandits".to_string(),
+                            interrogations: 0,
+                        },
+                    ));
+                }
+                if let Some(mut cc) = self.world_mut().get_mut::<Cultivation>(cap_e) {
+                    cc.realm = "qi_condensation".to_string();
+                    cc.stage = 2;
+                }
+                if let Some(mut q) = self.world_mut().get_mut::<Qi>(cap_e) {
+                    q.current = 0;
+                }
+                if let Ok(mut em) = self.world_mut().get_entity_mut(wk_e) {
+                    em.remove::<NeutralAi>();
+                    em.insert((
+                        DisplayName("Iron-Blade Scout".to_string()),
+                        Faction("black_wind_bandits".to_string()),
+                        HostileAi,
+                    ));
+                }
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(wk_e) {
+                    h.max = h.max.max(24);
+                    h.current = 3;
+                }
+                format!("[DEV] Captives & Cells showcase ready! captive_sid={cap_sid} weakened_sid={wk_sid}")
+            }
+            "demo_forbidden_organs" => {
+                let player = self.player().ok_or("No active protagonist.")?;
+                let player_sid = self.world().get::<StableId>(player).map_or(0, |s| s.0);
+                let ppos = self.player_pos().unwrap_or_default();
+                let player_faction = self
+                    .world()
+                    .get::<Faction>(player)
+                    .map_or_else(|| "jianghu".to_string(), |f| f.0.clone());
+
+                crate::skills::awaken_or_boost(
+                    self.world_mut(),
+                    player,
+                    crate::skills::SkillRef::Core(crate::skills::SkillId::OrganButchery),
+                    4,
+                );
+                crate::skills::awaken_or_boost(
+                    self.world_mut(),
+                    player,
+                    crate::skills::SkillRef::Core(crate::skills::SkillId::BreathStealth),
+                    2,
+                );
+
+                let needs_root = self
+                    .world()
+                    .get::<SpiritRoot>(player)
+                    .is_none_or(|r| r.0 == "no_root");
+                if needs_root {
+                    if let Some(mut sr) = self.world_mut().get_mut::<SpiritRoot>(player) {
+                        sr.0 = "dual_root".to_string();
+                    } else {
+                        self.world_mut()
+                            .entity_mut(player)
+                            .insert(SpiritRoot("dual_root".to_string()));
+                    }
+                }
+                let needs_promo = self
+                    .world()
+                    .get::<Cultivation>(player)
+                    .and_then(|pc| self.content().realms.get(&pc.realm))
+                    .is_none_or(|r| r.order < 3);
+                if needs_promo && let Some(mut pc) = self.world_mut().get_mut::<Cultivation>(player)
+                {
+                    pc.realm = "foundation_establishment".to_string();
+                    pc.stage = pc.stage.max(1);
+                }
+
+                let existing_specimen = OrganSpecimen {
+                    kind: OrganKind::SpiritRoot,
+                    payload: "thunder_root".to_string(),
+                    grade: 6,
+                    donor_id: 900101,
+                    donor_name: "Elder Lei Zhen".to_string(),
+                    donor_faction: "azure_cloud_sect".to_string(),
+                };
+                if let Some(mut grafted) = self.world_mut().get_mut::<GraftedOrgans>(player) {
+                    grafted.chimera_root = Some("thunder_root".to_string());
+                    if !grafted
+                        .records
+                        .iter()
+                        .any(|r| r.donor_id == existing_specimen.donor_id)
+                    {
+                        grafted.records.push(existing_specimen);
+                    }
+                } else {
+                    self.world_mut().entity_mut(player).insert(GraftedOrgans {
+                        chimera_root: Some("thunder_root".to_string()),
+                        records: vec![existing_specimen],
+                    });
+                }
+                crate::cultivation::recompute_stats(self.world_mut(), player);
+
+                if self.world().get::<Inventory>(player).is_none() {
+                    self.world_mut()
+                        .entity_mut(player)
+                        .insert(Inventory::default());
+                }
+                for _ in 0..2 {
+                    if self.content().items.contains_key("corpse_refining_talisman")
+                        && let Some(ie) = crate::items::spawn_standard_item(
+                            self.world_mut(),
+                            "corpse_refining_talisman",
+                        )
+                        && let Some(mut pinv) = self.world_mut().get_mut::<Inventory>(player)
+                    {
+                        pinv.items.push(ie);
+                    }
+                }
+
+                let mut core_item_sid = 0u64;
+                if self.content().items.contains_key("harvested_golden_core")
+                    && let Some(ie) = crate::items::spawn_standard_item(
+                        self.world_mut(),
+                        "harvested_golden_core",
+                    )
+                {
+                    core_item_sid = self.world().get::<StableId>(ie).map_or(0, |s| s.0);
+                    if let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(ie) {
+                        inst.organ = Some(OrganSpecimen {
+                            kind: OrganKind::GoldenCore,
+                            payload: "golden_core_grade_3".to_string(),
+                            grade: 3,
+                            donor_id: 900103,
+                            donor_name: "Elder Shen Mu".to_string(),
+                            donor_faction: "azure_cloud_sect".to_string(),
+                        });
+                    }
+                    if let Some(mut pinv) = self.world_mut().get_mut::<Inventory>(player) {
+                        pinv.items.push(ie);
+                    }
+                }
+
+                let first_physique_id = self
+                    .content()
+                    .physiques
+                    .keys()
+                    .next()
+                    .cloned()
+                    .unwrap_or_else(|| "iron_bone_body".to_string());
+                let mut essence_item_sid = 0u64;
+                if self.content().items.contains_key("bloodline_essence")
+                    && let Some(ie) =
+                        crate::items::spawn_standard_item(self.world_mut(), "bloodline_essence")
+                {
+                    essence_item_sid = self.world().get::<StableId>(ie).map_or(0, |s| s.0);
+                    if let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(ie) {
+                        inst.organ = Some(OrganSpecimen {
+                            kind: OrganKind::BloodlineEssence,
+                            payload: first_physique_id,
+                            grade: 4,
+                            donor_id: 900104,
+                            donor_name: "Crimson Ape King".to_string(),
+                            donor_faction: "beasts".to_string(),
+                        });
+                    }
+                    if let Some(mut pinv) = self.world_mut().get_mut::<Inventory>(player) {
+                        pinv.items.push(ie);
+                    }
+                }
+
+                let adj_spots: Vec<GridPos> = crate::grid::Direction::ALL
+                    .iter()
+                    .map(|d| ppos.step(*d))
+                    .filter(|p| self.tile_map().in_bounds(*p) && self.tile_map().is_walkable(*p))
+                    .collect();
+                let corpse_pos = adj_spots.first().copied().unwrap_or(ppos);
+                let thrall_pos = adj_spots.get(1).copied().unwrap_or(corpse_pos);
+                let mut watcher_pos = thrall_pos;
+                'find_watcher: for r in 2i32..=4 {
+                    for dy in -r..=r {
+                        for dx in -r..=r {
+                            if dx.abs().max(dy.abs()) != r {
+                                continue;
+                            }
+                            let cand = GridPos::new(ppos.x + dx, ppos.y + dy);
+                            if self.tile_map().in_bounds(cand)
+                                && self.tile_map().is_walkable(cand)
+                                && cand != corpse_pos
+                                && cand != thrall_pos
+                            {
+                                watcher_pos = cand;
+                                break 'find_watcher;
+                            }
+                        }
+                    }
+                }
+
+                let corpse_e = self
+                    .spawn_creature("villager", corpse_pos, false)
+                    .map_err(|e| format!("{e:?}"))?;
+                let corpse_sid = self.world().get::<StableId>(corpse_e).map_or(0, |s| s.0);
+                if let Ok(mut em) = self.world_mut().get_entity_mut(corpse_e) {
+                    em.remove::<(BlocksMovement, HostileAi, NeutralAi)>();
+                    em.insert((
+                        DisplayName("Fallen Core Disciple".to_string()),
+                        Faction("azure_cloud_sect".to_string()),
+                        SpiritRoot("ice_root".to_string()),
+                        Dead,
+                        Corpse {
+                            decay_ticks: 3 * crate::systems::TICKS_PER_DAY as u32,
+                            harvested: 0,
+                        },
+                    ));
+                }
+                if let Some(mut h) = self.world_mut().get_mut::<Health>(corpse_e) {
+                    h.current = 0;
+                }
+                if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(corpse_e) {
+                    c.realm = "golden_core".to_string();
+                    c.stage = 1;
+                    c.golden_core_grade = Some(4);
+                }
+
+                let thrall_e = self
+                    .spawn_creature("villager", thrall_pos, false)
+                    .map_err(|e| format!("{e:?}"))?;
+                let thrall_sid = self.world().get::<StableId>(thrall_e).map_or(0, |s| s.0);
+                if let Ok(mut em) = self.world_mut().get_entity_mut(thrall_e) {
+                    em.remove::<(HostileAi, NeutralAi, Persona, PersonalityTraits, RomancePref)>();
+                    em.insert((
+                        DisplayName("Iron-Bone Corpse Thrall".to_string()),
+                        Faction(player_faction),
+                        Companion { leader: player_sid },
+                        CorpsePuppet {
+                            donor_id: 900102,
+                            donor_name: "Iron-Bone Bandit Chief".to_string(),
+                            donor_faction: "black_wind_bandits".to_string(),
+                        },
+                    ));
+                }
+
+                let watcher_e = self
+                    .spawn_creature("villager", watcher_pos, false)
+                    .map_err(|e| format!("{e:?}"))?;
+                if let Ok(mut em) = self.world_mut().get_entity_mut(watcher_e) {
+                    em.remove::<HostileAi>();
+                    em.insert((
+                        DisplayName("Azure Cloud Patrol Elder".to_string()),
+                        Faction("azure_cloud_sect".to_string()),
+                        NeutralAi,
+                    ));
+                }
+                if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(watcher_e) {
+                    c.realm = "golden_core".to_string();
+                    c.stage = 2;
+                }
+
+                self.refresh_vision();
+                format!(
+                    "[DEV] Forbidden Organ Alchemy showcase ready! corpse_sid={corpse_sid} core_item_sid={core_item_sid} essence_item_sid={essence_item_sid} thrall_sid={thrall_sid}"
+                )
+            }
+            "demo_duels_pacts_mishaps" => {
+                let player = self.player().ok_or("No active protagonist.")?;
+                let ppos = self.player_pos().unwrap_or_default();
+                let cur_day = (self.world().resource::<crate::systems::GameTime>().ticks
+                    / crate::systems::TICKS_PER_DAY) as u32
+                    + 1;
+                if self.world().get::<Wallet>(player).is_none() {
+                    self.world_mut().entity_mut(player).insert(Wallet::default());
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.copper = w.copper.max(300);
+                }
+                let needs_promo = self
+                    .world()
+                    .get::<Cultivation>(player)
+                    .and_then(|pc| self.content().realms.get(&pc.realm))
+                    .is_none_or(|r| r.order < 3);
+                if needs_promo && let Some(mut pc) = self.world_mut().get_mut::<Cultivation>(player)
+                {
+                    pc.realm = "foundation_establishment".to_string();
+                    pc.stage = pc.stage.max(1);
+                }
+                self.world_mut().entity_mut(player).insert(QiMishap {
+                    reversed_turns: 12,
+                    leaky_sword_turns: 15,
+                });
+                crate::duels::record_deed(
+                    self.world_mut(),
+                    "defeated the iron sabre master at Bamboo Crossing",
+                );
+                crate::duels::record_deed(
+                    self.world_mut(),
+                    "exposed a shadow guild envoy in the rain",
+                );
+                self.world_mut()
+                    .resource_mut::<crate::world_sim::WorldState>()
+                    .pending_sore_loser_ambush = Some("azure_cloud_sect".to_string());
+
+                let pact_idx = {
+                    let mut lb = self
+                        .world_mut()
+                        .resource_mut::<crate::living_bonds::LivingBondsState>();
+                    let idx = lb.duel_pacts.len();
+                    lb.duel_pacts.push(crate::living_bonds::ThreeYearDuelPact {
+                        rival_name: "Young Master Yan Qing".to_string(),
+                        faction_id: "azure_cloud_sect".to_string(),
+                        faction_name: "Azure Cloud Sect".to_string(),
+                        due_day: cur_day + 14,
+                        resolved: false,
+                        won: false,
+                    });
+                    idx
+                };
+
+                let hero_name = self
+                    .world()
+                    .get::<DisplayName>(player)
+                    .map_or_else(|| "Hero".to_string(), |n| n.0.clone());
+                let imp_spot = crate::grid::Direction::ALL
+                    .iter()
+                    .map(|d| ppos.step(*d))
+                    .find(|p| self.tile_map().in_bounds(*p) && self.tile_map().is_walkable(*p))
+                    .unwrap_or(ppos);
+                let imp_kind = if self.content().creatures.contains_key("jianghu_impostor") {
+                    "jianghu_impostor"
+                } else {
+                    "villager"
+                };
+                let imp_e = self
+                    .spawn_creature(imp_kind, imp_spot, false)
+                    .map_err(|e| format!("{e:?}"))?;
+                let impostor_sid = self.world().get::<StableId>(imp_e).map_or(0, |s| s.0);
+                if let Ok(mut em) = self.world_mut().get_entity_mut(imp_e) {
+                    em.insert((
+                        DisplayName("Flashy Fraud".to_string()),
+                        ImpostorState {
+                            claims_name: hero_name.clone(),
+                            boast: format!("Stand back! I am the famous {hero_name}!"),
+                            settled: false,
+                        },
+                    ));
+                }
+
+                self.refresh_vision();
+                format!(
+                    "[DEV] Honor Duels, 3-Year Pacts & Qi Mishaps showcase ready! pact_idx={pact_idx} impostor_sid={impostor_sid}"
+                )
+            }
+            "demo_backlog_gems" => {
+                let player = self.player().ok_or("No active protagonist.")?;
+                let ppos = self.player_pos().unwrap_or_default();
+                let cur_day = (self.world().resource::<crate::systems::GameTime>().ticks
+                    / crate::systems::TICKS_PER_DAY) as u32
+                    + 1;
+                if self.world().get::<Wallet>(player).is_none() {
+                    self.world_mut().entity_mut(player).insert(Wallet::default());
+                }
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.copper = w.copper.max(200);
+                }
+                let needs_promo = self
+                    .world()
+                    .get::<Cultivation>(player)
+                    .and_then(|pc| self.content().realms.get(&pc.realm))
+                    .is_none_or(|r| r.order < 4);
+                if needs_promo && let Some(mut pc) = self.world_mut().get_mut::<Cultivation>(player)
+                {
+                    pc.realm = "golden_core".to_string();
+                    pc.stage = pc.stage.max(1);
+                }
+                if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
+                    q.max = q.max.max(60);
+                    q.current = q.current.max(50);
+                }
+                {
+                    let mut cd = self
+                        .world_mut()
+                        .resource_mut::<crate::diyu_celestial::CelestialDiyuState>();
+                    cd.reincarnation_cycle = 2;
+                    cd.sealed_past_life_memories = true;
+                    cd.awakened_memory_pct = 75;
+                    cd.incense_power = 90;
+                    cd.faith_fiefdoms = 2;
+                    cd.unlocked_past_life_techniques.clear();
+                }
+                let site_names: Vec<(u16, String)> = self
+                    .world()
+                    .resource::<crate::world_sim::WorldState>()
+                    .sites
+                    .iter()
+                    .take(2)
+                    .map(|s| (s.id, s.name.clone()))
+                    .collect();
+                {
+                    let mut hd = self
+                        .world_mut()
+                        .resource_mut::<crate::heaven_court_depth::HeavenCourtDepthState>();
+                    for (sid, sname) in site_names {
+                        if !hd.faith_shrines.iter().any(|sh| sh.site_id == sid) {
+                            hd.faith_shrines.push(
+                                crate::heaven_court_depth::MortalFaithShrine {
+                                    site_id: sid,
+                                    site_name: sname,
+                                    devotees: 120,
+                                    crisis: None,
+                                    consecrated_day: cur_day,
+                                },
+                            );
+                        }
+                    }
+                }
+                if self.world().get_resource::<crate::chaos::ChaosState>().is_none() {
+                    self.world_mut()
+                        .insert_resource(crate::chaos::ChaosState::default());
+                }
+                {
+                    let mut cs = self.world_mut().resource_mut::<crate::chaos::ChaosState>();
+                    cs.pills_escaped = cs.pills_escaped.max(1);
+                    cs.pill_chaos_stage = cs.pill_chaos_stage.max(1);
+                    cs.pill_chaos_rumor =
+                        "Townsfolk swear a glowing elixir sprinted past the tea stall!".to_string();
+                }
+                let mut pill_pos = ppos;
+                'find_pill: for r in [2i32, 1, 3] {
+                    for dy in -r..=r {
+                        for dx in -r..=r {
+                            if dx.abs().max(dy.abs()) != r {
+                                continue;
+                            }
+                            let cand = GridPos::new(ppos.x + dx, ppos.y + dy);
+                            if self.tile_map().in_bounds(cand) && self.tile_map().is_walkable(cand) {
+                                pill_pos = cand;
+                                break 'find_pill;
+                            }
+                        }
+                    }
+                }
+                let pill_sid = {
+                    let mut n = self
+                        .world_mut()
+                        .resource_mut::<crate::sim::NextStableId>();
+                    n.0 += 1;
+                    n.0
+                };
+                self.world_mut().spawn((
+                    (
+                        StableId(pill_sid),
+                        CreatureKind("sentient_pill".to_string()),
+                        DisplayName("awakened heaven elixir".to_string()),
+                        Appearance {
+                            glyph: '!',
+                            palette_index: 29,
+                            sprite: Some("sentient_pill".to_string()),
+                        },
+                        pill_pos,
+                    ),
+                    (
+                        Energy {
+                            current: 0,
+                            speed: 135,
+                        },
+                        Health {
+                            current: 12,
+                            max: 12,
+                        },
+                        Combat {
+                            damage: crate::content::IntRange { min: 1, max: 1 },
+                            accuracy: 50,
+                            armor: 0,
+                        },
+                        Faction("neutral_elixirs".to_string()),
+                        Vision { radius: 8 },
+                    ),
+                    (
+                        BlocksMovement,
+                        Intent::default(),
+                        AutoTravel::default(),
+                        Viewshed::default(),
+                        SentientPill {
+                            item_id: "captured_sentient_pill".to_string(),
+                            turns_left: 14,
+                        },
+                    ),
+                ));
+                self.refresh_vision();
+                format!("[DEV] Backlog Gems showcase ready! pill_sid={pill_sid}")
             }
             _ => return Err(format!("Unknown dev command: {cmd}")),
         };

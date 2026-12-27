@@ -54,6 +54,7 @@ func build(host, theme) -> PanelContainer:
 	label_row.add_theme_constant_override("separation", 6)
 	vbox.add_child(label_row)
 	label_edit = LineEdit.new()
+	theme.style_input(label_edit, "lacquer")
 	label_edit.placeholder_text = "Optional slot label (e.g. Before Foundation Tribulation)"
 	label_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label_edit.gui_input.connect(func(ev: InputEvent) -> void:
@@ -158,6 +159,13 @@ func open_modal(p_mods_dir: String, p_is_playing: bool) -> void:
 	is_playing = p_is_playing
 	if status_lbl != null:
 		status_lbl.text = "Protected [LOCKED] copies are never overwritten by Quicksave (F2) or Region-Travel Autosave."
+	var vp: Vector2 = _host.get_viewport_rect().size
+	var is_cmp := vp.x < 900.0 or vp.y < 500.0
+	panel.anchor_left = 0.03 if is_cmp else 0.11
+	panel.anchor_right = 0.97 if is_cmp else 0.89
+	panel.anchor_top = 0.02 if is_cmp else 0.07
+	panel.anchor_bottom = 0.98 if is_cmp else 0.92
+	title_lbl.add_theme_font_size_override("font_size", 14 if is_cmp else 20)
 	panel.visible = true
 	panel.move_to_front()
 	_host.apply_layout(_host.get_viewport_rect().size)

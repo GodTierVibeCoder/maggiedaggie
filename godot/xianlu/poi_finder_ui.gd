@@ -159,6 +159,8 @@ func open_panel() -> void:
 
 
 func close_panel() -> void:
+	if search_edit != null:
+		search_edit.release_focus()
 	visible = false
 	closed.emit()
 

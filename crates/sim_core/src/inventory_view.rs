@@ -39,6 +39,7 @@ pub struct ItemView {
     pub stolen_from: Option<String>,
     pub counterfeit: bool,
     pub counterfeit_exposed: bool,
+    pub curio: Option<crate::proc_systems::ProceduralCurio>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -97,6 +98,7 @@ impl Simulation {
             stolen_from: instance.and_then(|i| i.stolen_from.clone()),
             counterfeit: instance.is_some_and(|i| i.counterfeit),
             counterfeit_exposed: instance.is_some_and(|i| i.counterfeit_exposed),
+            curio: instance.and_then(|i| i.curio.clone()),
         })
     }
 
@@ -226,6 +228,13 @@ impl Simulation {
                 && let Some(sname) = self.known_name(StableId(sp))
             {
                 make.push(format!("artifact spirit: {sname}"));
+            }
+            if let Some(curio) = &inst.curio {
+                lines.push(format!("Curio: {} ({})", curio.epithet, curio.origin_tag));
+                lines.push(format!("  Power: {}", curio.power.label()));
+                if let Some(drawback) = curio.quirk_drawback {
+                    lines.push(format!("  Drawback: {}", drawback.label()));
+                }
             }
             if let Some(h) = &inst.history {
                 lines.push(format!("Provenance: Forged by {} in Year {} ({})", h.creator, h.forged_year, h.era_name));

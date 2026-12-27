@@ -1,5 +1,5 @@
 class_name SectCommanderUI
-extends CanvasLayer
+extends Control
 ## Phase 13 (v0.5.30): Dedicated Sect Commander HUD + 5 Governance Windows + Direct Embody Pill.
 ## Replaces the solo protagonist top plaque & bottom technique bar while commanding the sect.
 ## Clicking "Control" on ANY disciple moves DirectPlayerControl into them cleanly.
@@ -44,7 +44,9 @@ var switch_vbox: VBoxContainer
 func setup(p_theme, p_sim: XianluSim) -> void:
 	ui_theme = p_theme
 	sim = p_sim
-	layer = 21
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	z_index = 2
 	visible = false
 	_build_ui()
 
@@ -83,7 +85,7 @@ func _build_ui() -> void:
 	root_ctrl.add_child(cmd_strip_panel)
 	var sscr := ScrollContainer.new()
 	sscr.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sscr.custom_minimum_size = Vector2(216, 260)
+	sscr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sscr.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	ui_theme.configure_touch_scroll(sscr)
 	cmd_strip_panel.add_child(sscr)
@@ -96,12 +98,13 @@ func _build_ui() -> void:
 	cmd_dock = ui_theme.make_panel(6, true, "vermilion")
 	cmd_dock.mouse_filter = Control.MOUSE_FILTER_STOP
 	root_ctrl.add_child(cmd_dock)
-	var dh := HBoxContainer.new()
-	dh.add_theme_constant_override("separation", 5)
+	var dh := HFlowContainer.new()
+	dh.add_theme_constant_override("h_separation", 4)
+	dh.add_theme_constant_override("v_separation", 3)
 	cmd_dock.add_child(dh)
 	for wt in WIN_TABS:
 		var wid := str(wt[0])
-		var wb: Button = ui_theme.make_button(str(wt[1]), 11, false, "vermilion")
+		var wb: Button = ui_theme.make_button(str(wt[1]), 10, false, "vermilion")
 		wb.focus_mode = Control.FOCUS_NONE
 		wb.pressed.connect(func() -> void:
 			if _active_win == wid and gov_panel.visible:
@@ -117,6 +120,8 @@ func _build_ui() -> void:
 	# 4. Governance Modal Panel
 	gov_panel = ui_theme.make_fixed_panel(10, true, "vermilion")
 	gov_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	gov_panel.z_as_relative = false
+	gov_panel.z_index = 42
 	gov_panel.visible = false
 	root_ctrl.add_child(gov_panel)
 	var gvb := VBoxContainer.new()
@@ -163,6 +168,9 @@ func _build_ui() -> void:
 	eh.add_theme_constant_override("separation", 6)
 	embody_pill.add_child(eh)
 	embody_lbl = ui_theme.make_label(10)
+	embody_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	embody_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	embody_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	embody_lbl.add_theme_color_override("font_color", Color.html("#f2d06b"))
 	eh.add_child(embody_lbl)
 	var cmd_b: Button = ui_theme.make_button("Sect Commander (F6)", 9, true, "vermilion")
@@ -180,6 +188,8 @@ func _build_ui() -> void:
 
 	switch_popup = ui_theme.make_panel(6, true, "vermilion")
 	switch_popup.mouse_filter = Control.MOUSE_FILTER_STOP
+	switch_popup.z_as_relative = false
+	switch_popup.z_index = 43
 	switch_popup.visible = false
 	root_ctrl.add_child(switch_popup)
 	switch_vbox = VBoxContainer.new()
@@ -193,24 +203,27 @@ func apply_layout() -> void:
 	if root_ctrl == null:
 		return
 	var vp := get_viewport().get_visible_rect().size
+	var is_cmp := is_touch_mode or vp.x < 920.0 or vp.y < 500.0
 	var top_right_margin := 260.0 if vp.x >= 960.0 else 20.0
 	cmd_top_bar.position = Vector2(10, 8)
-	cmd_top_bar.size = Vector2(maxf(320.0, vp.x - top_right_margin), 44.0)
+	cmd_top_bar.size = Vector2(maxf(280.0, vp.x - top_right_margin), 44.0)
 	cmd_strip_panel.position = Vector2(10, 58)
-	cmd_strip_panel.size = Vector2(232.0, clampf(vp.y - 190.0, 160.0, 430.0))
+	cmd_strip_panel.size = Vector2(188.0 if is_cmp else 232.0, clampf(vp.y - (120.0 if is_cmp else 190.0), 110.0, 430.0))
 	var dw := minf(640.0, vp.x - 20.0)
 	var dock_x := (vp.x - dw - 14.0) if vp.x >= 1180.0 else maxf(10.0, (vp.x - dw) * 0.5)
 	dock_x = clampf(dock_x, 10.0, maxf(10.0, vp.x - dw - 10.0))
-	cmd_dock.position = Vector2(dock_x, vp.y - 52.0)
-	cmd_dock.size = Vector2(dw, 40.0)
-	var gw := clampf(vp.x - 160.0, 460.0, 820.0)
-	var gh := clampf(vp.y - 150.0, 280.0, 490.0)
-	gov_panel.position = Vector2(maxf(10.0, (vp.x - gw) * 0.5), maxf(58.0, (vp.y - gh) * 0.5))
+	var dh := 48.0 if is_cmp else 40.0
+	cmd_dock.position = Vector2(dock_x, vp.y - dh - 10.0)
+	cmd_dock.size = Vector2(dw, dh)
+	var gw := (vp.x - 16.0) if is_cmp else clampf(vp.x - 160.0, 460.0, 820.0)
+	var gh := (vp.y - 16.0) if is_cmp else clampf(vp.y - 150.0, 280.0, 490.0)
+	gov_panel.position = Vector2(maxf(8.0, (vp.x - gw) * 0.5), maxf(8.0 if is_cmp else 58.0, (vp.y - gh) * 0.5))
 	gov_panel.size = Vector2(gw, gh)
-	embody_pill.position = Vector2(maxf(10.0, vp.x * 0.5 - 210.0), 8.0)
-	embody_pill.size = Vector2(420.0, 32.0)
-	switch_popup.position = Vector2(embody_pill.position.x + 120.0, 44.0)
-	switch_popup.size = Vector2(280.0, 200.0)
+	var ew := minf(420.0, vp.x - 20.0)
+	embody_pill.position = Vector2(maxf(10.0, (vp.x - ew) * 0.5), 8.0)
+	embody_pill.size = Vector2(ew, 32.0)
+	switch_popup.position = Vector2(clampf(embody_pill.position.x + 80.0, 8.0, maxf(8.0, vp.x - 288.0)), 44.0)
+	switch_popup.size = Vector2(minf(280.0, vp.x - 16.0), minf(200.0, vp.y - 54.0))
 
 
 func _do_act(act: String, arg1: int, arg2: String) -> void:
@@ -235,6 +248,8 @@ func sync_state(is_playing: bool) -> bool:
 		in_commander_mode = false
 		return false
 	var raw: String = sim.sect_commander_json()
+	if raw == _last_raw_key:
+		return in_commander_mode
 	var parsed: Variant = JSON.parse_string(raw)
 	if not (parsed is Dictionary) or not bool(parsed.get("founded", false)):
 		visible = false

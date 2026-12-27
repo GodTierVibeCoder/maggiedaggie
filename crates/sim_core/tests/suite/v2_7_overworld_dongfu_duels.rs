@@ -483,3 +483,142 @@ fn v0511_portrait_seed_world_reroll_invariance_and_sect_architect_gates() {
         "cannot stack second structure on occupied tile"
     );
 }
+
+#[test]
+fn dongfu_estate_vein_harvest_resonance_and_replay_roundtrip() {
+    let mut sim = Simulation::new(content(), WorldConfig { seed: 88, ..Default::default() }).unwrap();
+    sim.advance_until_input();
+    let msg = sim.dev_sandbox_action("demo_dongfu_estate", "").unwrap();
+    assert!(msg.contains("vein_tier=2"), "unexpected showcase msg: {msg}");
+
+    let player = sim.player().unwrap();
+    let copper_before = sim.world().get::<Wallet>(player).unwrap().total_copper_value();
+    let h_msg = sim.harvest_dongfu_spirit_vein().unwrap();
+    assert!(h_msg.contains("Harvested"), "unexpected harvest msg: {h_msg}");
+    let copper_after = sim.world().get::<Wallet>(player).unwrap().total_copper_value();
+    assert!(copper_after >= copper_before + 180, "expected >=180c payout, got {}", copper_after - copper_before);
+    assert!(
+        sim.harvest_dongfu_spirit_vein().is_err(),
+        "double harvesting on the same day must be refused"
+    );
+
+    let r_msg = sim.attune_dongfu_resonance().unwrap();
+    assert!(r_msg.contains("Dongfu Resonance"), "unexpected resonance msg: {r_msg}");
+    assert!(sim_core::dongfu::dongfu_elemental_resonance(sim.world(), player).is_some());
+
+    let json = sim.save().to_json();
+    let mut loaded = Simulation::load(content(), &SaveGame::from_json(&json).unwrap()).unwrap();
+    assert_eq!(sim.state_hash(), loaded.state_hash());
+}
+
+#[test]
+fn duel_pacts_wagers_concede_impostor_and_save_roundtrip() {
+    let mut sim = Simulation::new(content(), WorldConfig { seed: 93, ..Default::default() }).unwrap();
+    sim.advance_until_input();
+    let msg = sim.dev_sandbox_action("demo_duels_pacts_mishaps", "").unwrap();
+    assert!(msg.contains("pact_idx="), "unexpected msg: {msg}");
+
+    let parse_num = |key: &str| -> u64 {
+        let marker = format!("{key}=");
+        let rest = msg.split(&marker).nth(1).expect("missing marker");
+        rest.split_whitespace().next().unwrap().parse::<u64>().unwrap()
+    };
+    let pact_idx = parse_num("pact_idx") as usize;
+    let impostor_sid = parse_num("impostor_sid");
+
+    let player = sim.player().unwrap();
+    let mishap = sim
+        .world()
+        .get::<sim_core::components::QiMishap>(player)
+        .copied()
+        .expect("QiMishap must be active");
+    assert_eq!(mishap.reversed_turns, 12);
+    assert_eq!(mishap.leaky_sword_turns, 15);
+
+    // Place masked dive wager (4:1 payout), start live duel, verify double-start rejected.
+    sim.world_mut()
+        .resource_mut::<sim_core::tianji_scrolls::TianjiState>()
+        .mask_active = true;
+    let copper_before = sim.world().get::<Wallet>(player).unwrap().total_copper_value();
+    sim.place_teahouse_duel_bet(false, 50).unwrap();
+    sim.start_live_three_year_duel(pact_idx).unwrap();
+    assert!(sim.active_duel_active());
+    assert!(sim.start_live_three_year_duel(pact_idx).is_err());
+
+    // Concede cleanly -> 4:1 payout (+200c gross, +150c net), pact resolved as lost, duel cleared.
+    let cmsg = sim.concede_honor_duel().unwrap();
+    assert!(cmsg.contains("4:1 payout"), "unexpected concede msg: {cmsg}");
+    assert!(!sim.active_duel_active());
+    let copper_after = sim.world().get::<Wallet>(player).unwrap().total_copper_value();
+    assert_eq!(copper_after, copper_before + 150);
+    let pact = &sim
+        .world()
+        .resource::<sim_core::living_bonds::LivingBondsState>()
+        .duel_pacts[pact_idx];
+    assert!(pact.resolved && !pact.won);
+
+    // Recruit nearby impostor as decoy via StableId wrapper.
+    sim.impostor_action_by_sid(impostor_sid, ImpostorAction::RecruitDecoy)
+        .unwrap();
+    assert!(sim.world_state().has_impostor_decoy);
+
+    // Save/load parity.
+    let json = sim.save().to_json();
+    let mut loaded = Simulation::load(content(), &SaveGame::from_json(&json).unwrap()).unwrap();
+    assert_eq!(sim.state_hash(), loaded.state_hash());
+}
+
+#[test]
+fn backlog_gems_past_life_faith_decree_and_runaway_pill_roundtrip() {
+    let mut sim = Simulation::new(content(), WorldConfig { seed: 94, ..Default::default() }).unwrap();
+    sim.advance_until_input();
+    let msg = sim.dev_sandbox_action("demo_backlog_gems", "").unwrap();
+    assert!(msg.contains("pill_sid="), "unexpected msg: {msg}");
+
+    let pill_sid = msg
+        .split("pill_sid=")
+        .nth(1)
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .parse::<u64>()
+        .unwrap();
+    let player = sim.player().unwrap();
+
+    // 1. Awaken Past-Life Techniques 0..2 at 75% memory; slot 3 (100%) must fail.
+    for idx in 0..=2u8 {
+        sim.celestial_diyu_action(sim_core::diyu_celestial::CelestialDiyuAction::AwakenPastLifeTechnique(idx))
+            .unwrap();
+    }
+    assert!(
+        sim.celestial_diyu_action(sim_core::diyu_celestial::CelestialDiyuAction::AwakenPastLifeTechnique(3))
+            .is_err()
+    );
+    let techs = sim.world().get::<sim_core::components::Techniques>(player).unwrap();
+    for tid in ["sword_qi", "cloud_step", "thunder_palm"] {
+        assert!(techs.0.iter().any(|t| t == tid), "missing unlocked technique {tid}");
+    }
+
+    // 2. Issue Cross-World Faith Decree 0 (Golden Harvest Rain).
+    let incense_before = sim.celestial_diyu().incense_power;
+    let dev_before = sim.heaven_depth().faith_shrines[0].devotees;
+    sim.heaven_court_action(sim_core::heaven_court_depth::HeavenCourtAction::IssueCrossWorldFaithDecree(0))
+        .unwrap();
+    assert_eq!(sim.celestial_diyu().incense_power, incense_before - 30);
+    assert_eq!(sim.heaven_depth().faith_decrees_issued, 1);
+    assert!(sim.heaven_depth().active_faith_decree.is_some());
+    assert_eq!(sim.heaven_depth().faith_shrines[0].devotees, dev_before + 50);
+
+    // 3. Lure and snatch the runaway SentientPill.
+    let qi_before = sim.world().get::<Qi>(player).unwrap().current;
+    sim.lure_sentient_pill_by_sid(pill_sid).unwrap();
+    assert_eq!(sim.world().get::<Qi>(player).unwrap().current, qi_before - 15);
+    sim.snatch_sentient_pill_by_sid(pill_sid).unwrap();
+    assert!(sim.world().resource::<sim_core::chaos::ChaosState>().pills_caught >= 1);
+
+    // 4. Save/load parity.
+    let json = sim.save().to_json();
+    let mut loaded = Simulation::load(content(), &SaveGame::from_json(&json).unwrap()).unwrap();
+    assert_eq!(sim.state_hash(), loaded.state_hash());
+}

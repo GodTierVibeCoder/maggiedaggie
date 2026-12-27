@@ -735,6 +735,48 @@ impl Simulation {
                 em.insert(NeutralAi);
             }
         }
+        let active_nem = self
+            .world()
+            .get_resource::<crate::nemesis::NemesisBoard>()
+            .and_then(|nb| {
+                nb.records
+                    .iter()
+                    .find(|r| r.is_active())
+                    .map(|r| (r.name.clone(), r.creature.clone()))
+            });
+        let (cm_name, cm_kind) = active_nem.unwrap_or_else(|| ("Smiling Rat-Thief Hu".to_string(), "jackal_bandit".to_string()));
+        let cm_pos = GridPos::new(brig.bx + 1, brig.by + 2);
+        let cm_spawn_kind = if self.content().creatures.contains_key(&cm_kind) {
+            cm_kind.as_str()
+        } else {
+            "jackal_bandit"
+        };
+        let mut cellmate_sid: Option<u64> = None;
+        if self.content().creatures.contains_key(cm_spawn_kind)
+            && let Ok(cm) = self.spawn_creature(cm_spawn_kind, cm_pos, false)
+        {
+            cellmate_sid = self.world().get::<StableId>(cm).map(|s| s.0);
+            let mut em = self.world_mut().entity_mut(cm);
+            em.remove::<HostileAi>();
+            em.insert((
+                NeutralAi,
+                Home(cm_pos),
+                DisplayName(cm_name.clone()),
+                ProperName,
+                MeridianSeal {
+                    layers: 1,
+                    captor_id: (captor_sid != 0).then_some(captor_sid),
+                    faction: faction.to_string(),
+                    ransom_copper: 40,
+                    chest_pos: brig.chest_pos,
+                },
+            ));
+        }
+        let hairpin_note = if skill_level(self.world(), player, SkillId::Pickpocketing) >= 5 {
+            " (You palmed a bent hairpin past the search.)"
+        } else {
+            ""
+        };
         self.world_mut()
             .resource_mut::<crate::crime_justice::CrimeJusticeState>()
             .active_sentence = Some(crate::crime_justice::ActiveBrigSentence {
@@ -743,13 +785,101 @@ impl Simulation {
                 remaining_days: sentence_days.max(1),
                 chest_pos: brig.chest_pos,
                 forfeited_stolen_sids: forfeited_stolen,
+                cellmate_sid,
+                cellmate_name: cm_name.clone(),
+                cellmate_freed: false,
             });
         self.refresh_vision();
         let msg = format!(
-            "Locked inside the {zone_name} yamen brig ({sentence_days}-day sentence, {layers} seal needle(s)). Your gear lies piled outside the bars."
+            "Locked inside the {zone_name} yamen brig ({sentence_days}-day sentence, {layers} seal needle(s)) alongside cellmate {cm_name}. Your gear lies piled outside the bars.{hairpin_note}"
         );
         push_log(self.world_mut(), msg.clone());
         msg
+    }
+
+    /// Interact with your local Yamen brig cellmate (`"taunt"`, `"truce"`, or `"free_riot"`).
+    pub fn brig_cellmate_action(&mut self, act: &str) -> Result<String, String> {
+        let (player, _) = embodied_player(self.world_mut())
+            .ok_or_else(|| "You have no living body.".to_string())?;
+        let ppos = self.world().get::<GridPos>(player).copied().ok_or("Nowhere to stand.")?;
+        let (cm_sid, cm_name) = self
+            .world()
+            .resource::<crate::crime_justice::CrimeJusticeState>()
+            .active_sentence
+            .as_ref()
+            .and_then(|s| Some((s.cellmate_sid?, s.cellmate_name.clone())))
+            .ok_or("You share this cell with nobody.")?;
+        let cm_e = self
+            .world()
+            .iter_entities()
+            .find(|er| er.get::<Dead>().is_none() && er.get::<StableId>().is_some_and(|s| s.0 == cm_sid))
+            .map(|er| er.id())
+            .ok_or("Your cellmate is no longer here.")?;
+        let door_e = self
+            .world_mut()
+            .query::<(Entity, &GridPos, &PrisonDoor)>()
+            .iter(self.world())
+            .min_by_key(|(_, pos, _)| pos.chebyshev(ppos))
+            .map(|(e, _, _)| e);
+
+        let msg = match act {
+            "taunt" => {
+                if let Some(de) = door_e
+                    && let Some(mut d) = self.world_mut().get_mut::<PrisonDoor>(de)
+                {
+                    d.lock_dc = d.lock_dc.saturating_sub(4).max(6);
+                }
+                crate::persona_stats::grow_persona_stat(
+                    self.world_mut(),
+                    player,
+                    crate::persona_stats::PersonaAttr::Presence,
+                    1,
+                    "taunting a furious cellmate",
+                );
+                format!("{cm_name} snarls and violently rattles the cell bars, loosening the lock (-4 DC)!")
+            }
+            "truce" => {
+                if crate::social::has_memory(self.world(), cm_e) {
+                    crate::social::remember(self.world_mut(), cm_e, player, "swore a quiet jailhouse truce", 20, true);
+                }
+                if let Some(de) = door_e
+                    && let Some(mut d) = self.world_mut().get_mut::<PrisonDoor>(de)
+                {
+                    d.lock_dc = d.lock_dc.saturating_sub(5).max(6);
+                }
+                if let Some(mut nb) = self.world_mut().get_resource_mut::<crate::nemesis::NemesisBoard>()
+                    && let Some(rec) = nb.records.iter_mut().find(|r| r.name == cm_name)
+                {
+                    rec.grudge = (rec.grudge - 15).max(0);
+                }
+                format!("You share a whispered jailhouse truce with {cm_name}. They slip you a hairpin (-5 lock DC, +20 opinion)!")
+            }
+            "free_riot" => {
+                if let Some(de) = door_e
+                    && self.world().get_entity(de).is_ok()
+                {
+                    self.world_mut().despawn(de);
+                }
+                self.world_mut()
+                    .entity_mut(cm_e)
+                    .remove::<MeridianSeal>()
+                    .remove::<NeutralAi>()
+                    .insert(HostileAi);
+                if let Some(s) = self
+                    .world_mut()
+                    .resource_mut::<crate::crime_justice::CrimeJusticeState>()
+                    .active_sentence
+                    .as_mut()
+                {
+                    s.cellmate_freed = true;
+                }
+                flip_nearby_wardens_hostile(self.world_mut(), ppos, 12);
+                format!("You pick {cm_name}'s shackles first! They roar and charge the jailer in a chaotic brig riot!")
+            }
+            _ => return Err("Unknown cellmate action.".to_string()),
+        };
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
     }
 
     /// Perform an action inside or adjacent to a stronghold prison cell (`PickLock`, `SmashDoor`,
@@ -931,6 +1061,40 @@ impl Simulation {
         Ok(msg)
     }
 
+}
+
+pub fn estimate_ransom_copper(world: &World, target: Entity) -> u64 {
+    let reg = world.resource::<ContentRegistry>();
+    let realm_order = world
+        .get::<Cultivation>(target)
+        .and_then(|c| reg.realms.get(&c.realm).map(|r| r.order as u64))
+        .unwrap_or(0);
+    let nem_bonus = world
+        .get::<NemesisMark>(target)
+        .and_then(|m| world.get_resource::<NemesisBoard>().and_then(|b| b.get(m.0)))
+        .map_or(0u64, |r| r.rank as u64 * 60 + r.level as u64 * 15);
+    80 + realm_order * 60 + nem_bonus
+}
+
+pub fn estimate_indoctrinate_chance(
+    world: &World,
+    player: Entity,
+    target: Entity,
+    interrogations: u8,
+) -> u32 {
+    let reg = world.resource::<ContentRegistry>();
+    let realm_order = |e: Entity| -> i32 {
+        world
+            .get::<Cultivation>(e)
+            .and_then(|c| reg.realms.get(&c.realm).map(|r| r.order as i32))
+            .unwrap_or(0)
+    };
+    let realm_diff = realm_order(player) - realm_order(target);
+    let tongue = skill_level(world, player, SkillId::SilverTongue) as i32;
+    (45 + realm_diff * 12 + tongue * 5 + interrogations as i32 * 12).clamp(5, 95) as u32
+}
+
+impl Simulation {
     /// Shackle an adjacent weakened person (`hp * 4 <= max`) using `meridian_sealing_chains`,
     /// a deployed `SealingCage` formation, or a sect `GuardPost`.
     pub fn shackle_captive(&mut self, target: Entity) -> Result<String, String> {
@@ -1044,6 +1208,7 @@ impl Simulation {
             crate::duels::breach_honor_duel(self.world_mut(), "shackling an opponent during an honor duel");
         }
         self.push_replay(ReplayCommand::ShackleCaptive { target: target_sid });
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_CAPTIVE_ACTION);
         self.refresh_vision();
         Ok(msg)
     }
@@ -1072,15 +1237,7 @@ impl Simulation {
 
         let msg = match act {
             CaptiveAction::Ransom => {
-                let realm_order = self
-                    .world()
-                    .get::<Cultivation>(target)
-                    .and_then(|c| self.content().realms.get(&c.realm).map(|r| r.order as u64))
-                    .unwrap_or(0);
-                let nem_bonus = nemesis_id
-                    .and_then(|id| self.nemesis_board().get(id))
-                    .map_or(0u64, |r| r.rank as u64 * 60 + r.level as u64 * 15);
-                let ransom_copper = 80 + realm_order * 60 + nem_bonus;
+                let ransom_copper = estimate_ransom_copper(self.world(), target);
 
                 {
                     let world = self.world_mut();
@@ -1155,15 +1312,12 @@ impl Simulation {
                 }
             }
             CaptiveAction::Indoctrinate => {
-                let realm_order = |e: Entity| -> i32 {
-                    self.world()
-                        .get::<Cultivation>(e)
-                        .and_then(|c| self.content().realms.get(&c.realm).map(|r| r.order as i32))
-                        .unwrap_or(0)
-                };
-                let realm_diff = realm_order(player) - realm_order(target);
-                let tongue = skill_level(self.world(), player, SkillId::SilverTongue) as i32;
-                let chance = (45 + realm_diff * 12 + tongue * 5 + captive.interrogations as i32 * 12).clamp(5, 95) as u32;
+                let chance = estimate_indoctrinate_chance(
+                    self.world(),
+                    player,
+                    target,
+                    captive.interrogations,
+                );
                 let success = self.world_mut().resource_mut::<SimRng>().chance(chance);
                 if success {
                     let player_faction = self
@@ -1196,12 +1350,48 @@ impl Simulation {
                     format!("{tname} spits defiantly and resists your persuasion ({chance}% chance).")
                 }
             }
+            CaptiveAction::ReleaseMercy => {
+                let world = self.world_mut();
+                if let Ok(mut em) = world.get_entity_mut(target) {
+                    em.remove::<CagedCaptive>();
+                    em.insert(NeutralAi);
+                }
+                add_reputation(world, &captive.orig_faction, 10);
+                if let Some(mut c) = world.get_mut::<Cultivation>(player) {
+                    c.karma += 5;
+                }
+                if has_memory(world, target) {
+                    remember(world, target, player, "released me from chains with mercy", 20, false);
+                }
+                if let Some(nid) = nemesis_id
+                    && let Some(rec) = world.resource_mut::<NemesisBoard>().get_mut(nid)
+                {
+                    rec.status = NemesisStatus::Reconciled;
+                    rec.grudge = rec.grudge.saturating_sub(35);
+                }
+                format!("You unclamp {tname}'s meridian chains and release them in mercy (+10 faction rep, +5 Karma).")
+            }
         };
 
         push_log(self.world_mut(), msg.clone());
         self.push_replay(ReplayCommand::CaptiveAction { target: target_sid, act });
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_CAPTIVE_ACTION);
         self.refresh_vision();
         Ok(msg)
+    }
+
+    pub fn shackle_captive_by_sid(&mut self, target_sid: u64) -> Result<String, String> {
+        let target = self
+            .entity_by_id(StableId(target_sid))
+            .ok_or_else(|| "Target is no longer present.".to_string())?;
+        self.shackle_captive(target)
+    }
+
+    pub fn captive_action_by_sid(&mut self, target_sid: u64, act: CaptiveAction) -> Result<String, String> {
+        let target = self
+            .entity_by_id(StableId(target_sid))
+            .ok_or_else(|| "Captive is no longer present.".to_string())?;
+        self.captive_action(target, act)
     }
 }
 

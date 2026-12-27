@@ -1,7 +1,7 @@
 //! Configurable Continental Overworld generator (`80x50` Compact, `220x140` Continental default,
 //! `300x180` Grand Continent, `420x260` Mythic Continent) with 6 Climate Macro-Provinces, bounded
 //! A* highway carving (`< 80 ms`), multi-tile Sects & Capitals, 6 Provincial Teleport Arrays, and
-//! `1★–9★` scaled procedural exploration sites.
+//! `1★-9★` scaled procedural exploration sites.
 
 use crate::content::{ContentRegistry, SiteAnchorDef};
 use crate::fov::TileSet;
@@ -585,12 +585,13 @@ impl OverworldGrid {
         TileMap::from_ascii(&refs)
     }
 
-    /// Default initial fog-of-war: reveals starting radius + anchored starting sites.
+    /// Default initial fog-of-war: reveals only the starting site's immediate surroundings
+    /// so distant unvisited landmarks do not punch unexplained holes in Overworld fog-of-war.
     pub fn initial_explored(&self, sites: &[OverworldSite]) -> Vec<String> {
         let map = self.to_tile_map(sites, false);
         let mut set = TileSet::for_map(&map);
-        for s in sites.iter().filter(|s| s.discovered) {
-            let rad = if s.id == 0 { 6 } else { 2 };
+        if let Some(s) = sites.iter().find(|s| s.id == 0).or_else(|| sites.first()) {
+            let rad = 6i32;
             for &(cx, cy) in std::iter::once(&(s.x, s.y)).chain(s.footprint.iter()) {
                 for dy in -rad..=rad {
                     for dx in -rad..=rad {
@@ -1574,4 +1575,71 @@ pub(crate) fn is_road_connected_in_box(
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn initial_explored_only_reveals_starting_site_radius() {
+        let rows = vec![".".repeat(40); 30];
+        let grid = OverworldGrid { rows };
+        let sites = vec![
+            OverworldSite {
+                id: 0,
+                name: "Start Village".to_string(),
+                kind: SiteKind::Village,
+                faction: "willow_ford".to_string(),
+                biome_id: "river_village".to_string(),
+                realm_biome: None,
+                x: 8,
+                y: 8,
+                danger: 1,
+                prosperity: 50,
+                cleared: false,
+                active_event: None,
+                snapshot: None,
+                discovered: true,
+                procedural_tag: None,
+                gate_rung_cleared: 0,
+                footprint: Vec::new(),
+            },
+            OverworldSite {
+                id: 1,
+                name: "Distant Sect".to_string(),
+                kind: SiteKind::Sect,
+                faction: "azure_cloud_sect".to_string(),
+                biome_id: "azure_cloud_sect".to_string(),
+                realm_biome: None,
+                x: 30,
+                y: 22,
+                danger: 3,
+                prosperity: 80,
+                cleared: false,
+                active_event: None,
+                snapshot: None,
+                discovered: true,
+                procedural_tag: None,
+                gate_rung_cleared: 0,
+                footprint: Vec::new(),
+            },
+        ];
+
+        let explored = grid.initial_explored(&sites);
+        assert_eq!(explored[8].as_bytes()[8], b'1', "starting site must be explored");
+        assert_eq!(explored[22].as_bytes()[30], b'0', "distant unvisited site must stay fogged");
+        for (y, row) in explored.iter().enumerate() {
+            for (x, &b) in row.as_bytes().iter().enumerate() {
+                if b == b'1' {
+                    let dx = x as i32 - 8;
+                    let dy = y as i32 - 8;
+                    assert!(
+                        dx * dx + dy * dy <= 7 * 7,
+                        "unexpected explored cell ({x}, {y}) far from starting site (8, 8)"
+                    );
+                }
+            }
+        }
+    }
 }

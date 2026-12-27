@@ -244,6 +244,7 @@ fn companion_party_cap_doctrines_auto_pill_tribulation_evade_and_equip_work() {
         realm_order: 3,
         scarlet_karma: false,
         spawned_heart_clone: false,
+        modifiers: Vec::new(),
     });
     sim.world_mut().get_mut::<Intent>(comp).unwrap().0 = None;
     sim_core::companions::decide_companion_turn(sim.world_mut(), comp);

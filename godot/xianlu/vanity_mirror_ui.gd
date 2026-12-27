@@ -110,10 +110,19 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 	root.add_child(body)
 
 	# --- Left Preview Column ---
+	var left_scroll := ScrollContainer.new()
+	left_scroll.name = "LeftPreviewScroll"
+	left_scroll.custom_minimum_size = Vector2(236, 0)
+	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	if ui_theme != null:
+		ui_theme.configure_touch_scroll(left_scroll)
+	body.add_child(left_scroll)
+
 	var left_col := VBoxContainer.new()
-	left_col.custom_minimum_size = Vector2(236, 0)
+	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_col.add_theme_constant_override("separation", 6)
-	body.add_child(left_col)
+	left_scroll.add_child(left_col)
 
 	var pframe := _card(Color(0.035, 0.045, 0.06, 1.0), Color.html("#d4af5c"), 8, 8)
 	var cc := CenterContainer.new()
@@ -142,6 +151,8 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 	left_col.add_child(reroll_b)
 
 	share_edit = LineEdit.new()
+	if ui_theme != null:
+		ui_theme.style_input(share_edit, "silk")
 	share_edit.placeholder_text = "XLP5:... Share Code"
 	share_edit.custom_minimum_size = Vector2(0, 26)
 	left_col.add_child(share_edit)
@@ -197,6 +208,8 @@ func setup(p_theme, p_sim: XianluSim) -> void:
 	lscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	if ui_theme != null:
+		ui_theme.configure_touch_scroll(lscroll)
 	lcard.add_child(lscroll)
 	layers_vbox = VBoxContainer.new()
 	layers_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -212,12 +225,15 @@ func apply_layout() -> void:
 	if vp.x <= 10.0 or vp.y <= 10.0:
 		return
 	var compact := vp.x < 900.0 or vp.y < 520.0
-	var pw := clampf(vp.x * (0.96 if compact else 0.80), 560.0, 980.0)
-	var ph := clampf(vp.y * (0.94 if compact else 0.84), 320.0, 620.0)
+	var pw := clampf(vp.x * (0.97 if compact else 0.80), minf(vp.x - 12.0, 560.0), 980.0)
+	var ph := clampf(vp.y * (0.95 if compact else 0.84), minf(vp.y - 12.0, 320.0), 620.0)
 	panel.size = Vector2(pw, ph)
 	if preview_tex != null:
-		var ps := 120.0 if compact else 192.0
+		var ps := 96.0 if compact else 192.0
 		preview_tex.custom_minimum_size = Vector2(ps, ps)
+		var lscr := panel.find_child("LeftPreviewScroll", true, false) as ScrollContainer
+		if lscr != null:
+			lscr.custom_minimum_size = Vector2(196, 0) if compact else Vector2(236, 0)
 	if _custom_pos.x >= 0.0:
 		panel.position = Vector2(
 			clampf(_custom_pos.x, 4.0, maxf(4.0, vp.x - pw - 4.0)),
@@ -266,6 +282,8 @@ func open_mirror() -> void:
 
 
 func close_panel() -> void:
+	if share_edit != null:
+		share_edit.release_focus()
 	visible = false
 	closed.emit()
 

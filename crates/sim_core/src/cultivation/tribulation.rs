@@ -21,6 +21,9 @@ pub struct ActiveTribulation {
     pub scarlet_karma: bool,
     #[serde(default)]
     pub spawned_heart_clone: bool,
+    /// Batch F: Tactical tribulation calamity modifiers rolled when clouds gather.
+    #[serde(default)]
+    pub modifiers: Vec<crate::proc_systems::TribulationModifier>,
 }
 
 /// Ongoing Heavenly Tribulation storm across turns.
@@ -92,34 +95,77 @@ fn pick_strike_cells(world: &mut World, center: GridPos, target_entity: Option<E
     strikes
 }
 
-fn consume_sacrificial_tribulation_item(world: &mut World, victim: Entity) -> Option<String> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SacrificialWardTier {
+    GroundingT1,
+    LegacyWardJade,
+    AegisT2,
+    FateSubstituteT3,
+}
+
+impl SacrificialWardTier {
+    fn from_tags(tags: &[String]) -> Self {
+        if tags.iter().any(|t| t == "tribulation_insure_t3") {
+            Self::FateSubstituteT3
+        } else if tags.iter().any(|t| t == "tribulation_insure_t2") {
+            Self::AegisT2
+        } else if tags.iter().any(|t| t == "tribulation_insure_t1") {
+            Self::GroundingT1
+        } else {
+            Self::LegacyWardJade
+        }
+    }
+
+    fn rank(self) -> u8 {
+        match self {
+            Self::GroundingT1 => 1,
+            Self::LegacyWardJade => 2,
+            Self::AegisT2 => 3,
+            Self::FateSubstituteT3 => 4,
+        }
+    }
+}
+
+fn consume_sacrificial_tribulation_item(
+    world: &mut World,
+    victim: Entity,
+    incoming_dmg: i32,
+    cur_hp: i32,
+    max_hp: i32,
+) -> Option<(String, SacrificialWardTier)> {
     let reg = world.resource::<ContentRegistry>();
-    let mut candidate: Option<(Entity, String, bool)> = None;
+    let mut candidates: Vec<(Entity, String, bool, SacrificialWardTier)> = Vec::new();
     if let Some(inv) = world.get::<Inventory>(victim) {
         for &item in &inv.items {
             if let Some(kind) = world.get::<ItemKind>(item)
                 && let Some(def) = reg.items.get(&kind.0)
                 && def.tags.iter().any(|t| t == "sacrificial_tribulation")
             {
-                candidate = Some((item, def.name.clone(), false));
-                break;
+                let tier = SacrificialWardTier::from_tags(&def.tags);
+                candidates.push((item, def.name.clone(), false, tier));
             }
         }
     }
-    if candidate.is_none()
-        && let Some(body) = world.get::<Body>(victim)
-    {
+    if let Some(body) = world.get::<Body>(victim) {
         for item in body.equipped() {
             if let Some(kind) = world.get::<ItemKind>(item)
                 && let Some(def) = reg.items.get(&kind.0)
                 && def.tags.iter().any(|t| t == "sacrificial_tribulation")
             {
-                candidate = Some((item, def.name.clone(), true));
-                break;
+                let tier = SacrificialWardTier::from_tags(&def.tags);
+                candidates.push((item, def.name.clone(), true, tier));
             }
         }
     }
-    let (item, name, equipped) = candidate?;
+    let is_lethal = incoming_dmg >= cur_hp;
+    let is_massive = incoming_dmg.saturating_mul(100) >= max_hp.max(1).saturating_mul(35);
+    candidates.retain(|(_, _, _, tier)| *tier != SacrificialWardTier::FateSubstituteT3 || is_lethal || is_massive);
+    let chosen = if is_lethal {
+        candidates.into_iter().max_by_key(|(_, _, _, tier)| tier.rank())
+    } else {
+        candidates.into_iter().min_by_key(|(_, _, _, tier)| tier.rank())
+    };
+    let (item, name, equipped, tier) = chosen?;
     if equipped {
         if let Some(mut body) = world.get_mut::<Body>(victim) {
             for part in &mut body.parts {
@@ -132,7 +178,7 @@ fn consume_sacrificial_tribulation_item(world: &mut World, victim: Entity) -> Op
         inv.items.retain(|e| *e != item);
     }
     let _ = world.despawn(item);
-    Some(name)
+    Some((name, tier))
 }
 
 /// Start a multi-wave Heavenly Tribulation storm around `actor`.
@@ -159,7 +205,17 @@ pub fn start_tribulation(
     let scarlet_karma = karma <= -20 || thunder_magnet;
     let total_waves = base_waves
         .saturating_add(extra)
-        .saturating_add(u8::from(thunder_magnet));
+        .saturating_add(u8::from(thunder_magnet))
+        .saturating_add(u8::from(
+            world.get::<DirectPlayerControl>(actor).is_some()
+                && world
+                    .get_resource::<crate::cultivation::crucible::CultivationRitualState>()
+                    .is_some_and(|s| s.lightning_gamble_armed),
+        ));
+    let mod_count = if realm_order >= 11 { 3 } else if realm_order >= 5 { 2 } else { 1 };
+    let seed = world.get_resource::<crate::rng::WorldSeed>().map_or(23, |s| s.0);
+    let modifiers = crate::proc_systems::roll_tribulation_modifiers(seed, realm_order, mod_count);
+    let mod_names = modifiers.iter().map(|m| m.label()).collect::<Vec<_>>().join(", ");
     let strikes = pick_strike_cells(world, pos, Some(actor));
     world.resource_mut::<TribulationState>().active = Some(ActiveTribulation {
         target_id: sid,
@@ -172,12 +228,13 @@ pub fn start_tribulation(
         realm_order,
         scarlet_karma,
         spawned_heart_clone: false,
+        modifiers,
     });
     let cloud_desc = if scarlet_karma { "Scarlet Karma thunderclouds" } else { "Dark thunderclouds" };
     push_log_seen(
         world,
         &[actor],
-        format!("{cloud_desc} gather overhead, {total_waves} waves of Heavenly Tribulation descend!"),
+        format!("{cloud_desc} gather overhead ({mod_names}), {total_waves} waves of Heavenly Tribulation descend!"),
     );
 }
 
@@ -194,13 +251,15 @@ pub fn tick_tribulation(world: &mut World) {
         let ts = world.resource::<TribulationState>();
         (ts.ascension_storm, ts.fist_shatter_stance)
     };
-    let mut base_dmg = 6 + active.realm_order.saturating_sub(3) as i32 * 4 + active.waves_done as i32 * 3;
+    let target_max_hp = world
+        .resource::<crate::social::StableIndex>()
+        .get(StableId(active.target_id))
+        .and_then(|e| world.get::<Health>(e))
+        .map_or(100, |h| h.max.max(20));
+    let flat_floor = 6 + active.realm_order.saturating_sub(3) as i32 * 4 + active.waves_done as i32 * 3;
+    let norm_pct = (12 + (active.waves_done as i32) * 3).min(24);
+    let mut base_dmg = flat_floor.max(target_max_hp * norm_pct / 100);
     if is_ascension_storm {
-        let target_max_hp = world
-            .resource::<crate::social::StableIndex>()
-            .get(StableId(active.target_id))
-            .and_then(|e| world.get::<Health>(e))
-            .map_or(100, |h| h.max.max(20));
         let pct = (30 + (active.waves_done as i32) * 35 / 10).min(58);
         base_dmg = base_dmg.max(target_max_hp * pct / 100);
     }
@@ -219,14 +278,32 @@ pub fn tick_tribulation(world: &mut World) {
 
     for &p in &strikes {
         crate::surfaces::place_surface(world, p, SurfaceKind::Fire, Some(3));
+        world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_vfx(
+            crate::scene_popups::VfxEvent::TribulationPillar { x: p.x, y: p.y, shockwave: true },
+        );
+    }
+    if !strikes.is_empty() {
+        world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_vfx(
+            crate::scene_popups::VfxEvent::CameraPulse { shake_px: 6, duration_ms: 220, flash_slot: 30 },
+        );
     }
     for victim in &hit_targets {
         let vpos = world.get::<GridPos>(*victim).copied().unwrap_or_default();
+        if Some(*victim) == target_entity {
+            let _ = crate::chaos::redirect_tribulation_bolt(world, *victim, base_dmg);
+        }
         let rod_pct = crate::crafts::absorb_lightning_rod_at(world, vpos);
         let marrow_lv = crate::skills::skill_level(world, *victim, crate::skills::SkillId::ThunderMarrow) as i32;
         let marrow_pct = (marrow_lv * 5).min(40);
         let gear_ward_pct = crate::gear::equipped_gear_summary(world, *victim).tribulation_ward_pct;
-        let red_pct = (rod_pct + marrow_pct + gear_ward_pct).min(85);
+        let scripture_ward_pct = if crate::dao_creation::active_custom_method(world, *victim)
+            .is_some_and(|m| m.dao_law == crate::dao_creation::ScriptureLaw::TribulationWard)
+        {
+            15
+        } else {
+            0
+        };
+        let red_pct = (rod_pct + marrow_pct + gear_ward_pct + scripture_ward_pct).min(85);
         let mut eff_dmg = ((base_dmg * (100 - red_pct)) / 100).max(1);
         let is_trespasser = Some(*victim) != target_entity;
         let mut notes: Vec<String> = Vec::new();
@@ -261,9 +338,47 @@ pub fn tick_tribulation(world: &mut World) {
                 eff_dmg = (eff_dmg * 75 / 100).max(1);
                 notes.push("Rigged Court Thunder-Ward -25%".to_string());
             }
-            if let Some(ward_name) = consume_sacrificial_tribulation_item(world, *victim) {
-                eff_dmg = (eff_dmg / 4).max(1);
-                notes.push(format!("{ward_name} shattered"));
+            let (cur_hp, max_hp) = world
+                .get::<Health>(*victim)
+                .map_or((1, 1), |h| (h.current, h.max));
+            if let Some((ward_name, tier)) = consume_sacrificial_tribulation_item(world, *victim, eff_dmg, cur_hp, max_hp) {
+                match tier {
+                    SacrificialWardTier::GroundingT1 => {
+                        eff_dmg = (eff_dmg * 40 / 100).max(1);
+                        if let Some(mut qi) = world.get_mut::<Qi>(*victim) {
+                            qi.current = (qi.current + 5).min(qi.max);
+                        }
+                        notes.push(format!("{ward_name} absorbed 60% (+5 Qi)"));
+                    }
+                    SacrificialWardTier::LegacyWardJade => {
+                        eff_dmg = (eff_dmg / 4).max(1);
+                        notes.push(format!("{ward_name} shattered"));
+                    }
+                    SacrificialWardTier::AegisT2 => {
+                        eff_dmg = (eff_dmg * 20 / 100).max(1);
+                        if cur_hp > 1 {
+                            eff_dmg = eff_dmg.min(cur_hp - 1);
+                        }
+                        if let Some(mut c) = world.get_mut::<Cultivation>(*victim) {
+                            c.heart_demon = c.heart_demon.saturating_sub(8);
+                        }
+                        notes.push(format!("{ward_name} absorbed 80% (Life-Ward, -8 Heart Demon)"));
+                    }
+                    SacrificialWardTier::FateSubstituteT3 => {
+                        eff_dmg = (eff_dmg * 5 / 100).max(1);
+                        if cur_hp > 1 {
+                            eff_dmg = eff_dmg.min(cur_hp - 1);
+                        }
+                        let heal = (max_hp * 20 / 100).max(5);
+                        if let Some(mut h) = world.get_mut::<Health>(*victim) {
+                            h.current = (h.current + heal).min(h.max);
+                        }
+                        if let Some(mut c) = world.get_mut::<Cultivation>(*victim) {
+                            c.heart_demon = c.heart_demon.saturating_sub(15);
+                        }
+                        notes.push(format!("{ward_name} deceived Heaven (-95%, +20% HP, -15 Heart Demon)"));
+                    }
+                }
             }
             if world.get::<DirectPlayerControl>(*victim).is_some() {
                 let ap = world.resource::<crate::ascension_paths::AscensionPathsState>();

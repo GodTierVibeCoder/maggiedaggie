@@ -37,12 +37,21 @@ impl Simulation {
         let biome = match &config.biome {
             Some(id) => content.biomes.get(id).ok_or_else(|| SimError::UnknownBiome(id.clone()))?,
             None => {
-                let settlements: Vec<&BiomeDef> =
-                    content.biomes.values().filter(|b| b.kind == crate::content::BiomeKind::Settlement).collect();
-                let realms: Vec<&BiomeDef> =
-                    content.biomes.values().filter(|b| b.kind == crate::content::BiomeKind::Realm).collect();
-                let pool = if settlements.is_empty() { realms } else { settlements };
-                *mapgen_rng.pick_weighted(&pool, |b| b.spawn_weight).ok_or(SimError::NoBiomes)?
+                let tut_ch1 = config
+                    .character
+                    .as_ref()
+                    .and_then(|s| s.tutorial_chapter)
+                    == Some(1);
+                if tut_ch1 && let Some(rv) = content.biomes.get("river_village") {
+                    rv
+                } else {
+                    let settlements: Vec<&BiomeDef> =
+                        content.biomes.values().filter(|b| b.kind == crate::content::BiomeKind::Settlement).collect();
+                    let realms: Vec<&BiomeDef> =
+                        content.biomes.values().filter(|b| b.kind == crate::content::BiomeKind::Realm).collect();
+                    let pool = if settlements.is_empty() { realms } else { settlements };
+                    *mapgen_rng.pick_weighted(&pool, |b| b.spawn_weight).ok_or(SimError::NoBiomes)?
+                }
             }
         }
         .clone();
@@ -117,7 +126,7 @@ impl Simulation {
             .character
             .as_ref()
             .and_then(|s| s.tutorial_chapter)
-            .is_some_and(|c| (1..=12).contains(&c));
+            .is_some_and(|c| (1..=20).contains(&c));
         if !is_tutorial_char {
             match biome.id.as_str() {
                 "azure_cloud_sect" => {
@@ -137,14 +146,23 @@ impl Simulation {
         }
         if let Some(spec) = &config.character {
             sim.apply_custom_family(spec);
-            if let Some(ch) = spec.tutorial_chapter.filter(|c| (1..=12).contains(c)) {
+            if let Some(ch) = spec.tutorial_chapter.filter(|c| (1..=20).contains(c)) {
                 crate::tutorial::setup_tutorial_chapter(&mut sim, ch, spec.tutorial_safe_practice.unwrap_or(true));
-            } else if let Some(sp) = spec.tutorial_safe_practice {
-                sim.world_mut().resource_mut::<crate::tutorial::TutorialState>().safe_practice = sp;
+            } else {
+                if let Some(sp) = spec.tutorial_safe_practice {
+                    sim.world_mut().resource_mut::<crate::tutorial::TutorialState>().safe_practice = sp;
+                }
+                if sim.tutorial_state().active && !sim.tutorial_state().academy_mode {
+                    crate::tutorial::setup_live_guided_tutorial(&mut sim, spec);
+                }
             }
         }
         if config.sect_mode {
             sim.setup_sect_frontier_start(config.sect_start_xy);
+        }
+        crate::main_saga::init_main_saga_state(sim.world_mut());
+        if !is_tutorial_char && !config.sect_mode && biome.kind == crate::content::BiomeKind::Settlement {
+            let _ = crate::main_saga::spawn_signature_companions_for_site(&mut sim, 0);
         }
         sim.replay = Some(crate::save::ReplayLog { config, commands: Vec::new() });
         Ok(sim)
@@ -277,6 +295,22 @@ impl Simulation {
         world.insert_resource(crate::continuity::DiyuContinuityState::default());
         world.insert_resource(crate::crime_justice::CrimeJusticeState::default());
         world.insert_resource(crate::dev_sandbox::DevArenaReturnState::default());
+        world.insert_resource(crate::furniture::HomesteadState::default());
+        world.insert_resource(crate::teahouse::TeahouseState::default());
+        world.insert_resource(crate::cultivation::crucible::CultivationRitualState::default());
+        world.insert_resource(crate::manuals::ManualFragmentState::default());
+        world.insert_resource(crate::jianghu_code::JianghuCodeState::default());
+        world.insert_resource(crate::wulin_assembly::WulinAssemblyState::default());
+        world.insert_resource(crate::festivals::FestivalState::default());
+        world.insert_resource(crate::legacy_arts::LegacyArtsState::default());
+        world.insert_resource(crate::chaos::ChaosState::default());
+        world.insert_resource(crate::world_depth::WorldDepthState::default());
+        world.insert_resource(crate::companions::MenagerieState::default());
+        world.insert_resource(crate::wacky_mini::WackyMiniState::default());
+        world.insert_resource(crate::proc_events::ProcEventState::default());
+        world.insert_resource(crate::lore_codex::LoreCodexState::default());
+        world.insert_resource(crate::main_saga::MainSagaState::default());
+        world.insert_resource(crate::possession::PossessionState::default());
         let rules = world.resource::<ContentRegistry>().auto_collect.clone().unwrap_or_default();
         world.insert_resource(rules);
 
@@ -296,6 +330,11 @@ impl Simulation {
                 crate::world_sim::tick_world_sim,
                 crate::living_bonds::tick_living_bonds,
                 crate::immortal::tick_immortal,
+                crate::furniture::tick_harvest_node_regrowth,
+                crate::furniture::tick_wildlife_ai,
+                crate::furniture::tick_homestead_and_chores,
+                crate::chaos::tick_chaos,
+                crate::world_depth::tick_artifact_avatar,
                 process_events,
                 despawn_dead,
             )
@@ -503,6 +542,25 @@ impl Simulation {
             {
                 cult.method = Some(method_id.to_string());
             }
+            if bg.bonus_copper > 0
+                && let Some(mut w) = self.world.get_mut::<Wallet>(player)
+            {
+                w.receive_copper_value(bg.bonus_copper);
+            }
+            if let Some((fac, rep)) = bg.bonus_rep {
+                crate::social::add_reputation(&mut self.world, fac, rep);
+            }
+            for &(skill_id, min_lv) in bg.starting_skills {
+                if self.world.get::<crate::skills::LearnedSkills>(player).is_none() {
+                    self.world.entity_mut(player).insert(crate::skills::LearnedSkills::default());
+                }
+                if let Some(mut ls) = self.world.get_mut::<crate::skills::LearnedSkills>(player) {
+                    let entry = ls.core.entry(skill_id).or_default();
+                    if entry.level < min_lv {
+                        entry.level = min_lv;
+                    }
+                }
+            }
         }
 
         cultivation::recompute_stats(&mut self.world, player);
@@ -530,6 +588,23 @@ impl Simulation {
         let reason = format!("starting {}", rel.label().to_ascii_lowercase());
         self.remember(player_sid, rel_sid, &reason, opinion, false);
         self.remember(rel_sid, player_sid, &reason, opinion, false);
+        if rel == CustomFamilyRelation::Rival {
+            let rname = self
+                .world()
+                .resource::<crate::social::SocialGraph>()
+                .names
+                .get(&rel_sid.0)
+                .cloned()
+                .unwrap_or_else(|| "Childhood Rival".to_string());
+            crate::nemesis::mint_social_nemesis(
+                &mut self.world,
+                &rname,
+                "sect_disciple",
+                "azure_cloud_sect",
+                45,
+                "sworn starting childhood rival",
+            );
+        }
     }
 
     /// Apply player-designed clan name and starting family/bonds from character creation.
@@ -1090,6 +1165,7 @@ impl Simulation {
             sockets: Vec::new(),
             bound_to: None,
             spirit_id: None,
+            last_spirit_commune_tick: None,
             organ: None,
             inscribed_art: None,
             ring_soul: None,
@@ -1103,6 +1179,9 @@ impl Simulation {
             counterfeit: false,
             counterfeit_exposed: false,
             cracked: false,
+            nether_glazed: false,
+            mirage_expires_day: None,
+            curio: None,
         })
     }
 
@@ -1131,6 +1210,11 @@ impl Simulation {
 
     pub(crate) fn restore_replay_log(&mut self, log: Option<crate::save::ReplayLog>) {
         self.replay = log;
+    }
+
+    /// Stop recording per-command replay entries in live GUI sessions to bound RAM and save size.
+    pub fn disable_replay_recording(&mut self) {
+        self.replay = None;
     }
 
     pub fn content(&self) -> &ContentRegistry {
@@ -1377,14 +1461,21 @@ impl Simulation {
             }
 
             let prev_player_pos = is_player.then(|| self.world.get::<GridPos>(actor).copied()).flatten();
+            let actor_waited = matches!(self.world.get::<Intent>(actor).and_then(|i| i.0), Some(Action::Wait));
             self.world.resource_mut::<CurrentActor>().0 = Some(actor);
             self.turn_schedule.run(&mut self.world);
             self.world.resource_mut::<CurrentActor>().0 = None;
             if let Some((traveller, delta)) = self.world.resource_mut::<dungeon::PendingFloorChange>().0.take() {
                 if delta < 0 && self.world.resource::<crate::world_sim::WorldState>().basement_return.is_some() {
                     let _ = self.furniture_action_inner(0, crate::furniture::FurnitureAction::ExitBasement, false);
+                } else if delta < 0 && self.in_auction_hall() {
+                    let _ = self.furniture_action_inner(0, crate::furniture::FurnitureAction::ExitAuctionHall, false);
+                } else if delta < 0 && self.in_jade_palace() {
+                    let _ = self.exit_jade_palace_inner(false);
                 } else if delta < 0 && self.world.resource::<crate::heaven_court_depth::HeavenCourtDepthState>().active_raid.is_some() {
                     let _ = self.exit_celestial_raid_map();
+                } else if delta < 0 && self.world.get_resource::<crate::chaos::ChaosState>().is_some_and(|c| c.in_spirit_gourd) {
+                    let _ = crate::chaos::exit_spirit_gourd(self);
                 } else if delta < 0 && self.in_dev_arena() {
                     let tick = self.world.resource::<GameTime>().ticks;
                     self.world.resource_mut::<MessageLog>().push(
@@ -1396,6 +1487,10 @@ impl Simulation {
                 } else {
                     self.change_floor(traveller, delta);
                 }
+            }
+            if self.world.get_resource::<crate::chaos::ChaosState>().is_some_and(|c| c.pending_gourd_toggle) {
+                self.world.resource_mut::<crate::chaos::ChaosState>().pending_gourd_toggle = false;
+                let _ = crate::chaos::enter_spirit_gourd(self);
             }
             if let Some((dx, dy, from_pos)) = self.world.resource_mut::<crate::world_sim::PendingOverlandStep>().0.take() {
                 match self.step_overland(dx, dy, Some(from_pos), false) {
@@ -1417,10 +1512,23 @@ impl Simulation {
             self.resolve_nemesis_events();
 
             let spent = self.world.resource::<TurnOutcome>().spent;
+            let mut earned_swift_turn = false;
             if (spent || !is_player)
                 && let Some(mut energy) = self.world.get_mut::<Energy>(actor)
             {
                 energy.current = energy.current.saturating_sub(ACTION_COST);
+                if is_player && spent && energy.speed > ACTION_COST && energy.current >= ACTION_COST {
+                    earned_swift_turn = true;
+                }
+            }
+            if earned_swift_turn
+                && !auto_turn
+                && !self.in_overworld_map()
+                && let Some(ppos) = prev_player_pos
+                && self.world.get::<crate::sect::CommanderCursor>(actor).is_none()
+                && let Some(mut pq) = self.world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>()
+            {
+                pq.push_floating(ppos, "Swift!", "qi");
             }
             if is_player {
                 if let Some(ppos) = prev_player_pos {
@@ -1434,6 +1542,7 @@ impl Simulation {
                 } else if spent {
                     if self.world.get::<crate::sect::CommanderCursor>(actor).is_none() {
                         crate::swimming::on_actor_turn_spent(&mut self.world, actor);
+                        crate::martial_arts::tick_choreography_turn(&mut self.world, actor, actor_waited);
                         process_events(&mut self.world);
                     }
                     crate::crime_justice::tick_crime_and_guards(self);
@@ -1450,6 +1559,7 @@ impl Simulation {
                 }
             } else if spent && !self.in_overworld_map() {
                 crate::swimming::on_actor_turn_spent(&mut self.world, actor);
+                crate::martial_arts::tick_choreography_turn(&mut self.world, actor, actor_waited);
                 process_events(&mut self.world);
             }
             // An auto-mode turn that spent no time would repeat forever: end every auto-mode

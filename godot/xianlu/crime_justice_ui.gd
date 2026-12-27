@@ -396,12 +396,50 @@ func _render_pocket(d: Dictionary) -> void:
 
 			var isid := int(e.get("item_sid", 0))
 			var steal_b: Button = ui_theme.make_button("Steal", 10, pct >= 45, "obsidian")
+			steal_b.set_meta("tut_id", "btn:pickpocket_first")
 			steal_b.focus_mode = Control.FOCUS_NONE
 			steal_b.disabled = not can_reach
 			steal_b.pressed.connect(func() -> void: _do_crime_act("pickpocket_slot", nsid, isid))
 			row.add_child(steal_b)
 
 			body_vbox.add_child(card)
+
+	var plantable: Array = d.get("plantable_items", [])
+	var phdr: Label = ui_theme.make_label(10)
+	phdr.text = "Reverse-Pickpocket: Plant Item (Hot-Potato Framing)"
+	phdr.add_theme_color_override("font_color", Color.html("#f2a66b"))
+	body_vbox.add_child(phdr)
+	if plantable.is_empty():
+		var pempty: Label = ui_theme.make_label(9)
+		pempty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pempty.text = "(Carry unlocked [Stolen] or counterfeit items to slip into their sleeve.)"
+		pempty.add_theme_color_override("font_color", Color.html("#a9c0c9"))
+		body_vbox.add_child(pempty)
+	else:
+		for pit in plantable:
+			if not (pit is Dictionary):
+				continue
+			var pcard: PanelContainer = ui_theme.make_card("obsidian", 8, 5)
+			pcard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var prow := HBoxContainer.new()
+			prow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			prow.add_theme_constant_override("separation", 6)
+			pcard.add_child(prow)
+			var hot := bool(pit.get("is_hot", false))
+			var pnl: Label = ui_theme.make_label(10)
+			pnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pnl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			pnl.text = ("%s%s" % ["[HOT] " if hot else "", str(pit.get("name", "Item"))])
+			pnl.add_theme_color_override("font_color", Color.html("#f07f73") if hot else Color.html("#f4f1ea"))
+			prow.add_child(pnl)
+			var pisid := int(pit.get("item_sid", 0))
+			var pb: Button = ui_theme.make_button("Plant", 10, hot, "obsidian")
+			pb.set_meta("tut_id", "btn:plant_first")
+			pb.focus_mode = Control.FOCUS_NONE
+			pb.disabled = not can_reach
+			pb.pressed.connect(func() -> void: _do_crime_act("plant_slot", nsid, pisid))
+			prow.add_child(pb)
+			body_vbox.add_child(pcard)
 
 	_clear_children(action_box)
 	action_box.visible = false
@@ -526,6 +564,26 @@ func _render_brig(h: Dictionary) -> void:
 	b_smash.focus_mode = Control.FOCUS_NONE
 	b_smash.pressed.connect(func() -> void: _do_crime_act("brig_smash", 0, 0))
 	action_box.add_child(b_smash)
+
+	var cm_name := str(h.get("cellmate_name", ""))
+	if cm_name != "" and not bool(h.get("cellmate_freed", false)):
+		var cm_l: Label = ui_theme.make_label(10)
+		cm_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cm_l.text = "Cellmate: %s (shackled beside you)" % cm_name
+		cm_l.add_theme_color_override("font_color", Color.html("#f2a66b"))
+		body_vbox.add_child(cm_l)
+		var b_taunt: Button = ui_theme.make_button("Taunt Cellmate", 10, false, "obsidian")
+		b_taunt.focus_mode = Control.FOCUS_NONE
+		b_taunt.pressed.connect(func() -> void: _do_crime_act("brig_taunt_cellmate", 0, 0))
+		action_box.add_child(b_taunt)
+		var b_truce: Button = ui_theme.make_button("Jailhouse Truce", 10, false, "obsidian")
+		b_truce.focus_mode = Control.FOCUS_NONE
+		b_truce.pressed.connect(func() -> void: _do_crime_act("brig_truce_cellmate", 0, 0))
+		action_box.add_child(b_truce)
+		var b_riot: Button = ui_theme.make_button("Free Cellmate (Riot!)", 10, true, "obsidian")
+		b_riot.focus_mode = Control.FOCUS_NONE
+		b_riot.pressed.connect(func() -> void: _do_crime_act("brig_free_cellmate", 0, 0))
+		action_box.add_child(b_riot)
 
 	var b_bribe: Button = ui_theme.make_button("Bribe Jailer", 11, false, "obsidian")
 	b_bribe.focus_mode = Control.FOCUS_NONE
