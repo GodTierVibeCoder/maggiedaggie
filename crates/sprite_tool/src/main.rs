@@ -12,6 +12,7 @@
 
 use image::{Rgba, RgbaImage};
 use sim_core::content::{REFERENCE_PALETTE, Rgb8};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// A decoded text sprite: `None` = transparent, `Some(slot)` = palette slot.
@@ -49,6 +50,32 @@ fn parse(name: &str, text: &str) -> Result<TextSprite, String> {
         }
     }
     Ok(TextSprite { name: name.to_string(), width: width as u32, height: rows.len() as u32, pixels })
+}
+
+fn quantize_rgba(rgba: [u8; 4], reference: &[Rgb8]) -> Option<u8> {
+    if rgba[3] < 128 {
+        return None;
+    }
+    let dist = |c: &Rgb8| {
+        let (dr, dg, db) = (c.r as i32 - rgba[0] as i32, c.g as i32 - rgba[1] as i32, c.b as i32 - rgba[2] as i32);
+        2 * dr * dr + 4 * dg * dg + 3 * db * db
+    };
+    reference.iter().enumerate().min_by_key(|(_, c)| dist(c)).map(|(i, _)| i as u8)
+}
+
+fn has_aseprite_source(aseprite_dir: &Path, name: &str) -> bool {
+    aseprite_dir.join(format!("{name}.aseprite")).is_file() || aseprite_dir.join(format!("{name}.ase")).is_file()
+}
+
+fn load_png_as_text_sprite(name: &str, png_path: &Path, reference: &[Rgb8]) -> Result<TextSprite, String> {
+    let img = image::open(png_path).map_err(|e| format!("read {}: {e}", png_path.display()))?.to_rgba8();
+    let width = img.width();
+    let height = img.height();
+    let mut pixels = Vec::with_capacity((width * height) as usize);
+    for px in img.pixels() {
+        pixels.push(quantize_rgba(px.0, reference));
+    }
+    Ok(TextSprite { name: name.to_string(), width, height, pixels })
 }
 
 fn render(sprite: &TextSprite, palette: &[Rgb8]) -> RgbaImage {
@@ -108,6 +135,7 @@ fn run() -> Result<(), String> {
         .colors;
 
     let src_dir = root.join("art/sprites");
+    let ase_dir = root.join("art/aseprite");
     let out_dir = root.join("mods/core/sprites");
     std::fs::create_dir_all(&out_dir).map_err(|e| format!("create {}: {e}", out_dir.display()))?;
 
@@ -120,29 +148,84 @@ fn run() -> Result<(), String> {
     files.sort();
 
     let mut sprites = Vec::new();
+    let mut seen_names = BTreeSet::new();
     let mut errors = Vec::new();
+    let mut compiled_txt = 0usize;
+    let mut aseprite_owned = 0usize;
     for file in &files {
         let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        if has_aseprite_source(&ase_dir, &name) {
+            let png_path = out_dir.join(format!("{name}.png"));
+            if png_path.is_file() {
+                match load_png_as_text_sprite(&name, &png_path, reference) {
+                    Ok(sprite) => {
+                        sprites.push(sprite);
+                        seen_names.insert(name);
+                        aseprite_owned += 1;
+                    }
+                    Err(e) => errors.push(e),
+                }
+            } else {
+                seen_names.insert(name);
+                aseprite_owned += 1;
+            }
+            continue;
+        }
         let text = std::fs::read_to_string(file).map_err(|e| format!("read {}: {e}", file.display()))?;
         match parse(&name, &text) {
-            Ok(sprite) => sprites.push(sprite),
+            Ok(sprite) => {
+                save(&render(&sprite, reference), &out_dir.join(format!("{}.png", sprite.name)))?;
+                seen_names.insert(name);
+                sprites.push(sprite);
+                compiled_txt += 1;
+            }
             Err(e) => errors.push(e),
+        }
+    }
+
+    if ase_dir.is_dir() {
+        let mut ase_files: Vec<PathBuf> = std::fs::read_dir(&ase_dir)
+            .map_err(|e| format!("read {}: {e}", ase_dir.display()))?
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("aseprite") || x.eq_ignore_ascii_case("ase"))
+            })
+            .collect();
+        ase_files.sort();
+        for ase_file in ase_files {
+            let name = ase_file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            if name.starts_with('_') || seen_names.contains(&name) {
+                continue;
+            }
+            let png_path = out_dir.join(format!("{name}.png"));
+            if png_path.is_file() {
+                match load_png_as_text_sprite(&name, &png_path, reference) {
+                    Ok(sprite) => {
+                        sprites.push(sprite);
+                        seen_names.insert(name);
+                        aseprite_owned += 1;
+                    }
+                    Err(e) => errors.push(e),
+                }
+            }
         }
     }
     if !errors.is_empty() {
         return Err(errors.join("\n"));
     }
 
-    for sprite in &sprites {
-        let path = out_dir.join(format!("{}.png", sprite.name));
-        save(&render(sprite, reference), &path)?;
-    }
+    sprites.sort_by(|a, b| a.name.cmp(&b.name));
     for biome in content.biomes.values() {
         let bg = biome.color(biome.roles.ui_background);
         let path = root.join(format!("art/preview_{}.png", biome.id));
         save(&preview(&sprites, &biome.palette, bg, 4), &path)?;
     }
-    println!("compiled {} sprites into {}", sprites.len(), out_dir.display());
+    println!(
+        "compiled {compiled_txt} txt sprites (preserved {aseprite_owned} aseprite-owned) into {}",
+        out_dir.display()
+    );
     if let Some(style) = &content.portrait_style {
         let path = root.join("art/preview_portraits.png");
         save(&portrait_sheet(&content, style), &path)?;
@@ -265,4 +348,57 @@ fn portrait_sheet(content: &sim_core::ContentRegistry, style: &sim_core::content
 
 fn save(img: &RgbaImage, path: &Path) -> Result<(), String> {
     img.save(path).map_err(|e| format!("write {}: {e}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_palette() -> Vec<Rgb8> {
+        vec![
+            Rgb8 { r: 11, g: 10, b: 18 },
+            Rgb8 { r: 242, g: 200, b: 91 },
+            Rgb8 { r: 127, g: 216, b: 232 },
+        ]
+    }
+
+    #[test]
+    fn has_aseprite_source_detects_aseprite_and_ase_files() {
+        let tmp = std::env::temp_dir().join("xianlu_sprite_tool_ase_detect");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        assert!(!has_aseprite_source(&tmp, "hero"));
+        std::fs::write(tmp.join("hero.aseprite"), b"stub").unwrap();
+        assert!(has_aseprite_source(&tmp, "hero"));
+        assert!(!has_aseprite_source(&tmp, "villain"));
+        std::fs::write(tmp.join("villain.ase"), b"stub").unwrap();
+        assert!(has_aseprite_source(&tmp, "villain"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn load_png_as_text_sprite_round_trips_slots_and_alpha() {
+        let tmp = std::env::temp_dir().join("xianlu_sprite_tool_png_roundtrip");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let pal = test_palette();
+        let src = TextSprite {
+            name: "sample".to_string(),
+            width: 2,
+            height: 2,
+            pixels: vec![None, Some(0), Some(1), Some(2)],
+        };
+        let png_path = tmp.join("sample.png");
+        save(&render(&src, &pal), &png_path).unwrap();
+
+        let loaded = load_png_as_text_sprite("sample", &png_path, &pal).unwrap();
+        assert_eq!(loaded.width, 2);
+        assert_eq!(loaded.height, 2);
+        assert_eq!(loaded.pixels, src.pixels);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

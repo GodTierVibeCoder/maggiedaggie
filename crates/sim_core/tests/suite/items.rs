@@ -42,7 +42,7 @@ fn wanderer_starts_with_gear_from_toml() {
     assert_eq!(carried_names(&sim, player), vec!["water gourd"]);
     assert_eq!(inv.weapon.as_ref().unwrap().0, "rusted jian");
     assert!((inv.weight - 3.0).abs() < 1e-6, "dagger 1.0 + water gourd 2.0");
-    assert_eq!(inv.equipped.len(), 8, "humanoid body plan has 8 parts");
+    assert_eq!(inv.equipped.len(), 11, "humanoid body plan has 11 equipment slots");
 }
 
 #[test]

@@ -46,6 +46,28 @@ pub struct HudVm {
     pub look_mode: bool,
     #[serde(default)]
     pub targeting_mode: bool,
+    #[serde(default)]
+    pub studio_unlocks: sim_core::sim::HudStudioUnlocks,
+    #[serde(default)]
+    pub martial_stance: String,
+    #[serde(default)]
+    pub still_charges: u8,
+    #[serde(default)]
+    pub swift_momentum: u8,
+    #[serde(default)]
+    pub orbit_sword: String,
+    #[serde(default)]
+    pub qinggong_vault: bool,
+    #[serde(default)]
+    pub qinggong_water: bool,
+    #[serde(default)]
+    pub top_intent: String,
+    #[serde(default)]
+    pub teahouse_drink_label: String,
+    #[serde(default)]
+    pub teahouse_drink_turns: u16,
+    #[serde(default)]
+    pub teahouse_hooks_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -137,6 +159,8 @@ pub struct EndScreenVm {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TutorialChapterVm {
     pub chapter: u8,
+    pub track: u8,
+    pub track_order: u8,
     pub title: String,
     pub difficulty: String,
     pub summary: String,
@@ -164,6 +188,25 @@ pub struct TutorialUiVm {
     pub target_y: i32,
     pub target_tile_label: String,
     pub target_hud_action: String,
+    #[serde(default)]
+    pub guide_window: String,
+    #[serde(default)]
+    pub guide_tab: String,
+    #[serde(default)]
+    pub guide_control: String,
+    #[serde(default)]
+    pub guide_callout: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jit_tip: Option<JitDaoTipVm>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct JitDaoTipVm {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    pub compendium_cat: i32,
+    pub compendium_query: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -181,4 +224,5 @@ pub struct DaoCompendiumVm {
     pub query: String,
     pub entries: Vec<CompendiumEntryVm>,
     pub controls: Vec<TextSlotVm>,
+    pub control_groups: serde_json::Value,
 }

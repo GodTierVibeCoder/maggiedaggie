@@ -416,3 +416,134 @@ fn nemesis_followups_adaptation_blood_brother_vengeance_and_betrayal() {
     assert!(sim.world().get::<HostileAi>(c).is_some());
     assert!(sim.world().get::<Companion>(c).is_none());
 }
+
+#[test]
+fn captives_shackle_interrogate_ransom_mercy_and_replay_roundtrip() {
+    let mut sim = Simulation::new(content(), WorldConfig { seed: 91, ..Default::default() }).unwrap();
+    sim.advance_until_input();
+    let msg = sim.dev_sandbox_action("demo_captives_cells", "").unwrap();
+    assert!(msg.contains("captive_sid="), "unexpected msg: {msg}");
+
+    let player = sim.player().unwrap();
+    let (cap_e, cap_sid) = sim
+        .world()
+        .iter_entities()
+        .find(|er| er.contains::<sim_core::components::CagedCaptive>())
+        .map(|er| (er.id(), er.get::<sim_core::components::StableId>().unwrap().0))
+        .unwrap();
+    let wk_sid = sim
+        .world()
+        .iter_entities()
+        .find(|er| {
+            er.contains::<HostileAi>()
+                && er
+                    .get::<sim_core::components::DisplayName>()
+                    .is_some_and(|n| n.0 == "Iron-Blade Scout")
+        })
+        .map(|er| er.get::<sim_core::components::StableId>().unwrap().0)
+        .unwrap();
+
+    // 1. Shackle weakened scout.
+    sim.shackle_captive_by_sid(wk_sid).unwrap();
+    let wk_e = sim.entity_by_id(sim_core::components::StableId(wk_sid)).unwrap();
+    assert!(sim.world().get::<sim_core::components::CagedCaptive>(wk_e).is_some());
+
+    // 2. Interrogate boosts indoctrination odds.
+    let pct_before = sim_core::captivity::estimate_indoctrinate_chance(sim.world(), player, cap_e, 0);
+    sim.captive_action_by_sid(cap_sid, sim_core::components::CaptiveAction::Interrogate).unwrap();
+    let pct_after = sim_core::captivity::estimate_indoctrinate_chance(sim.world(), player, cap_e, 1);
+    assert!(pct_after >= pct_before);
+
+    // 3. Release in mercy restores NeutralAi & grants +5 Karma.
+    let karma_before = sim.world().get::<Cultivation>(player).unwrap().karma;
+    let rel_msg = sim.captive_action_by_sid(cap_sid, sim_core::components::CaptiveAction::ReleaseMercy).unwrap();
+    assert!(rel_msg.contains("mercy"), "{rel_msg}");
+    assert!(sim.world().get::<sim_core::components::CagedCaptive>(cap_e).is_none());
+    assert!(sim.world().get::<NeutralAi>(cap_e).is_some());
+    assert_eq!(sim.world().get::<Cultivation>(player).unwrap().karma, karma_before + 5);
+
+    // 4. Ransom pays exact estimated copper.
+    let ransom_est = sim_core::captivity::estimate_ransom_copper(sim.world(), wk_e);
+    let copper_before = sim.world().get::<Wallet>(player).unwrap().total_copper_value();
+    sim.captive_action_by_sid(wk_sid, sim_core::components::CaptiveAction::Ransom).unwrap();
+    let copper_after = sim.world().get::<Wallet>(player).unwrap().total_copper_value();
+    assert_eq!(copper_after - copper_before, ransom_est);
+
+    // 5. Save/load parity.
+    let json = sim.save().to_json();
+    let mut loaded = Simulation::load(content(), &SaveGame::from_json(&json).unwrap()).unwrap();
+    assert_eq!(sim.state_hash(), loaded.state_hash());
+}
+
+#[test]
+fn forbidden_organs_harvest_graft_thrall_veil_and_save_roundtrip() {
+    let mut sim = Simulation::new(content(), WorldConfig { seed: 92, ..Default::default() }).unwrap();
+    sim.advance_until_input();
+    let msg = sim.dev_sandbox_action("demo_forbidden_organs", "").unwrap();
+    assert!(msg.contains("corpse_sid="), "unexpected msg: {msg}");
+
+    let parse_sid = |key: &str| -> u64 {
+        let marker = format!("{key}=");
+        let rest = msg.split(&marker).nth(1).expect("missing sid marker");
+        rest.split_whitespace().next().unwrap().parse::<u64>().unwrap()
+    };
+    let corpse_sid = parse_sid("corpse_sid");
+    let core_item_sid = parse_sid("core_item_sid");
+    let player = sim.player().unwrap();
+
+    // 1. Aura veil detects the nearby Azure Cloud Patrol Elder watching Elder Lei Zhen's stolen qi.
+    let veil = sim_core::organs::aura_veil_snapshot(sim.world(), player);
+    assert!(
+        veil.watchers
+            .iter()
+            .any(|w| w.name.contains("Azure Cloud Patrol Elder") && w.donor_name == "Elder Lei Zhen"),
+        "expected Azure Cloud watcher for Elder Lei Zhen, got: {:?}",
+        veil.watchers
+    );
+
+    // 2. Harvest Spirit Root from the adjacent Fallen Core Disciple corpse.
+    let corpse_e = sim.entity_by_id(sim_core::components::StableId(corpse_sid)).unwrap();
+    assert!(sim_core::organs::extractable_organs(sim.world(), corpse_e).contains(&OrganKind::SpiritRoot));
+    let inv_before = sim.world().get::<Inventory>(player).unwrap().items.len();
+    let hmsg = sim.harvest_organ_by_sid(corpse_sid, OrganKind::SpiritRoot).unwrap();
+    assert!(hmsg.contains("Spirit Root"), "unexpected harvest msg: {hmsg}");
+    assert_eq!(sim.world().get::<Inventory>(player).unwrap().items.len(), inv_before + 1);
+    assert!(!sim_core::organs::extractable_organs(sim.world(), corpse_e).contains(&OrganKind::SpiritRoot));
+
+    // 3. Graft the carried Golden Core specimen and verify item consumption + provenance record.
+    let grafted_before = sim.world().get::<GraftedOrgans>(player).unwrap().records.len();
+    let gmsg = sim.graft_carried_organ_by_sid(core_item_sid).unwrap();
+    assert!(gmsg.contains("Golden Core"), "unexpected graft msg: {gmsg}");
+    assert_eq!(sim.world().get::<GraftedOrgans>(player).unwrap().records.len(), grafted_before + 1);
+    assert!(sim.entity_by_id(sim_core::components::StableId(core_item_sid)).is_none());
+
+    // 4. Raise the corpse into a living CorpsePuppet companion using a talisman.
+    let talismans_before = sim
+        .world()
+        .get::<Inventory>(player)
+        .unwrap()
+        .items
+        .iter()
+        .filter(|&&e| sim.world().get::<ItemKind>(e).is_some_and(|k| k.0 == "corpse_refining_talisman"))
+        .count();
+    let rmsg = sim.refine_corpse_puppet_by_sid(corpse_sid).unwrap();
+    assert!(rmsg.contains("Corpse Puppet"), "unexpected refine msg: {rmsg}");
+    assert!(sim.world().get::<Dead>(corpse_e).is_none());
+    assert!(sim.world().get::<Corpse>(corpse_e).is_none());
+    assert!(sim.world().get::<CorpsePuppet>(corpse_e).is_some());
+    assert!(sim.world().get::<Companion>(corpse_e).is_some());
+    let talismans_after = sim
+        .world()
+        .get::<Inventory>(player)
+        .unwrap()
+        .items
+        .iter()
+        .filter(|&&e| sim.world().get::<ItemKind>(e).is_some_and(|k| k.0 == "corpse_refining_talisman"))
+        .count();
+    assert_eq!(talismans_after, talismans_before - 1);
+
+    // 5. Save/load parity.
+    let json = sim.save().to_json();
+    let mut loaded = Simulation::load(content(), &SaveGame::from_json(&json).unwrap()).unwrap();
+    assert_eq!(sim.state_hash(), loaded.state_hash());
+}

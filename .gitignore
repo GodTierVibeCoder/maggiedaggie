@@ -8,3 +8,5 @@ saves/
 *.keystore
 *.jks
 .xianlu_signing/
+art/music_samples/
+.cargo/config.toml

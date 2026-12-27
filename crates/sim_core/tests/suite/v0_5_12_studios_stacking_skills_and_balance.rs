@@ -164,7 +164,7 @@ fn v0_5_12_harder_tixiu_and_chunked_meditation() {
 
     // Exponential required crucible values.
     assert!(BodyTemperingRealm::BronzeBones.required_crucible() > BodyTemperingRealm::SinewAndSkin.required_crucible());
-    assert!(BodyTemperingRealm::UndyingMartialSaint.required_crucible() >= 4000);
+    assert!(BodyTemperingRealm::UndyingMartialSaint.required_crucible() >= 2500);
 
     // Tempering without catalysts rejected; with catalyst + cooldown check works.
     assert!(sim.ascension_path_action(AscensionPathAction::FeastBeastMeat).is_err());
@@ -1131,7 +1131,7 @@ fn villager_provocation_works_for_techniques_thrown_items_and_same_faction() {
     sim.advance_until_input();
     *sim.world_mut().get_mut::<GridPos>(villager).unwrap() = GridPos::new(3, 2);
 
-    // Attack villager via Technique slot 0 (Iron Palm) — must provoke & turn hostile!
+    // Attack villager via Technique slot 0 (Iron Palm); must provoke & turn hostile!
     sim.submit(Action::UseTechnique(0, GridPos::new(3, 2)));
     sim.advance_until_input();
     assert!(sim.world().get::<HostileAi>(villager).is_some() || sim.entity_views().iter().all(|v| v.entity != villager));

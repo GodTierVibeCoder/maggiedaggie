@@ -439,7 +439,7 @@ name = "Silk-Screen Lattice Door"
 category = "door"
 default_material = "bamboo"
 blocks_movement = false
-blocks_sight_when_closed = false
+blocks_sight_when_closed = true
 feng_shui_score = 4
 element = "wood"
 base_hp = 60
@@ -553,3 +553,745 @@ element = "earth"
 base_hp = 15
 value_copper = 0
 sprite = "furn_step_debris"
+
+[[furniture]]
+id = "town_directory_signpost"
+name = "Town & Sect Directory Signpost"
+category = "decor"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 3
+element = "wood"
+base_hp = 120
+value_copper = 30
+sprite = "furn_town_signpost"
+
+[[furniture]]
+id = "town_bulletin_board"
+name = "town bulletin board"
+category = "decor"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 1
+element = "wood"
+base_hp = 120
+value_copper = 35
+sprite = "furn_bulletin_board"
+
+[[furniture]]
+id = "sect_task_stele"
+name = "sect task stele"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 5
+element = "earth"
+base_hp = 220
+value_copper = 120
+sprite = "furn_sect_task_stele"
+
+[[furniture]]
+id = "teahouse_rumor_table"
+name = "teahouse rumor table"
+category = "decor"
+default_material = "bamboo"
+blocks_movement = true
+feng_shui_score = 3
+element = "wood"
+base_hp = 80
+value_copper = 25
+sprite = "furn_tea_table"
+
+[[furniture]]
+id = "storyteller_drum_stand"
+name = "storyteller's drum stand"
+category = "decor"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 4
+element = "wood"
+base_hp = 120
+value_copper = 45
+sprite = "furn_storyteller_drum"
+
+[[furniture]]
+id = "tavern_stool"
+name = "wooden tavern stool"
+category = "decor"
+default_material = "ironwood"
+blocks_movement = false
+feng_shui_score = 1
+element = "wood"
+base_hp = 24
+value_copper = 6
+sprite = "furn_tavern_stool"
+
+[[furniture]]
+id = "clay_wine_jar"
+name = "sealed clay wine jar"
+category = "decor"
+default_material = "stone"
+blocks_movement = false
+feng_shui_score = 1
+element = "water"
+base_hp = 16
+value_copper = 10
+sprite = "furn_clay_wine_jar"
+
+[[furniture]]
+id = "biaoju_escort_desk"
+name = "Biaoju escort bureau desk"
+category = "decor"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 2
+element = "metal"
+base_hp = 140
+value_copper = 60
+sprite = "furn_biaoju_desk"
+
+[[furniture]]
+id = "book_of_life_and_death_pedestal"
+name = "Book of Life & Death Jade Pedestal"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 5
+element = "water"
+base_hp = 500
+value_copper = 0
+sprite = "furn_inscription_desk"
+
+[[furniture]]
+id = "town_alarm_gong"
+name = "bronze town alarm gong"
+category = "decor"
+default_material = "bronze"
+blocks_movement = true
+feng_shui_score = 2
+element = "metal"
+base_hp = 160
+value_copper = 70
+sprite = "furn_alarm_gong"
+
+[[furniture]]
+id = "sect_bell_tower"
+name = "spirit-jade law bell"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 6
+element = "metal"
+base_hp = 260
+value_copper = 160
+sprite = "furn_alarm_gong"
+
+[[furniture]]
+id = "bronze_vanity_mirror"
+name = "Bronze Cloud-Dragon Vanity Mirror"
+category = "decor"
+default_material = "bronze"
+blocks_movement = true
+feng_shui_score = 5
+element = "metal"
+base_hp = 140
+value_copper = 120
+sprite = "furn_vanity_mirror"
+
+# --- Phase 8: Crucibles, Gravity Steles, Celestial Gate & Ascension Dao Stele ---
+
+[[furniture]]
+id = "nine_earth_gravity_stele"
+name = "Nine-Earth Gravity Stele"
+category = "decor"
+default_material = "basalt"
+blocks_movement = true
+feng_shui_score = 6
+element = "earth"
+base_hp = 480
+value_copper = 0
+sprite = "furn_stone_lock"
+
+[[furniture]]
+id = "dongfu_lava_crucible"
+name = "Dongfu Earth-Fire Lava Crucible"
+category = "decor"
+default_material = "basalt"
+blocks_movement = true
+feng_shui_score = 5
+element = "fire"
+base_hp = 280
+value_copper = 240
+sprite = "furn_incense_brazier"
+
+[[furniture]]
+id = "dongfu_frost_crucible"
+name = "Dongfu Glacial Yin Crucible"
+category = "decor"
+default_material = "frost_jade"
+blocks_movement = true
+feng_shui_score = 5
+element = "water"
+base_hp = 280
+value_copper = 240
+sprite = "furn_lotus_basin"
+
+[[furniture]]
+id = "dongfu_gravity_crucible"
+name = "Dongfu Gravity Array Stele"
+category = "decor"
+default_material = "basalt"
+blocks_movement = true
+feng_shui_score = 6
+element = "earth"
+base_hp = 320
+value_copper = 260
+sprite = "furn_stone_lock"
+
+[[furniture]]
+id = "golden_celestial_gate"
+name = "Golden Celestial Ascension Gate"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = false
+feng_shui_score = 12
+element = "metal"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_celestial_gate"
+
+[[furniture]]
+id = "ascension_dao_stele"
+name = "Ascension Dao Stele"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 10
+element = "earth"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_sect_task_stele"
+
+# --- Phase 9A: Immortal Ascension Pool, Yaochi Orchard, Bagua Furnace & Fengshen Stele ---
+
+[[furniture]]
+id = "immortal_ascension_pool"
+name = "Immortal Ascension Pool"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = false
+feng_shui_score = 14
+element = "water"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_ascension_pool"
+
+[[furniture]]
+id = "yaochi_peach_tree"
+name = "Yaochi Nine-Millennium Peach Tree"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 12
+element = "wood"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_yaochi_peach_tree"
+
+[[furniture]]
+id = "bagua_pill_furnace"
+name = "Laozi Eight-Trigram Pill Furnace"
+category = "decor"
+default_material = "bronze"
+blocks_movement = true
+feng_shui_score = 12
+element = "fire"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_bagua_pill_furnace"
+
+[[furniture]]
+id = "fengshen_investiture_stele"
+name = "Fengshen Investiture Jade Stele"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 12
+element = "metal"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_sect_task_stele"
+
+# --- Phase 11: Secret Realm Array-Vault Puzzles & Ancient Inheritance Altars ---
+
+[[furniture]]
+id = "vault_array_node"
+name = "Elemental Array Seal Node"
+category = "decor"
+default_material = "bronze"
+blocks_movement = false
+feng_shui_score = 4
+element = "metal"
+base_hp = 120
+value_copper = 0
+sprite = "sealing_array_flag"
+
+[[furniture]]
+id = "vault_spirit_barrier"
+name = "Vault Spirit-Barrier Pillar"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 6
+element = "water"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_spirit_pillar"
+
+[[furniture]]
+id = "ancient_inheritance_altar"
+name = "Ancient Inheritance Altar"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 10
+element = "earth"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_altar"
+
+# --- Phase 15: Heavenly Bulletin Boards, Clan Trials, Field Ledgers & Ascension Relay ---
+
+[[furniture]]
+id = "heavenly_bulletin_board"
+name = "Heavenly Decree Bulletin Board"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 10
+element = "metal"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_bulletin_board"
+
+[[furniture]]
+id = "clan_bloodline_trial_altar"
+name = "Mystical Clan Bloodline Trial Altar"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 12
+element = "fire"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_altar"
+
+[[furniture]]
+id = "censorate_field_ledger"
+name = "Imperial Censorate Field Ledger"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 6
+element = "earth"
+base_hp = 180
+value_copper = 0
+sprite = "furn_sect_task_stele"
+
+[[furniture]]
+id = "ascension_relay_altar"
+name = "Ascension Relay Altar"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = false
+feng_shui_score = 16
+element = "water"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_ascension_pool"
+
+# --- Phase 17: Homesteading Fixtures & Roadside Micro-Life ---
+
+[[furniture]]
+id = "spirit_herb_bed"
+name = "Spirit Herb Bed"
+category = "workstation"
+default_material = "wood"
+blocks_movement = false
+feng_shui_score = 6
+element = "wood"
+base_hp = 80
+value_copper = 45
+sprite = "furn_herb_bed"
+
+[[furniture]]
+id = "spirit_koi_pond"
+name = "Spirit Koi Pond"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 12
+element = "water"
+comfort = 6
+base_hp = 220
+value_copper = 110
+sprite = "furn_koi_pond"
+
+[[furniture]]
+id = "relic_display_rack"
+name = "Relic Display Rack"
+category = "storage"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 10
+element = "metal"
+storage_slots = 4
+base_hp = 120
+value_copper = 90
+sprite = "furn_relic_rack"
+
+[[furniture]]
+id = "sparring_dummy"
+name = "Wooden Sparring Dummy"
+category = "decor"
+default_material = "wood"
+blocks_movement = true
+feng_shui_score = 2
+element = "wood"
+base_hp = 140
+value_copper = 30
+sprite = "furn_sparring_dummy"
+
+[[furniture]]
+id = "wayside_shrine"
+name = "Wayside Stone Shrine"
+category = "decor"
+default_material = "limestone"
+blocks_movement = true
+feng_shui_score = 8
+element = "earth"
+base_hp = 240
+value_copper = 0
+sprite = "furn_wayside_shrine"
+
+[[furniture]]
+id = "roadside_campfire"
+name = "Roadside Campfire"
+category = "decor"
+default_material = "wood"
+blocks_movement = false
+feng_shui_score = 3
+element = "fire"
+base_hp = 60
+value_copper = 0
+sprite = "furn_campfire"
+
+# --- Physical Black-Market Auction Pavilion & Grand Velvet Auction Hall ---
+
+[[furniture]]
+id = "auction_velvet_curtain"
+name = "Velvet Auction Hall Curtain"
+category = "decor"
+default_material = "spirit_silk"
+blocks_movement = false
+feng_shui_score = 10
+element = "fire"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_screen"
+
+[[furniture]]
+id = "auction_gavel_podium"
+name = "Jade-Gavel Auction Podium"
+category = "decor"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 12
+element = "metal"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_biaoju_desk"
+
+[[furniture]]
+id = "auction_lot_pedestal"
+name = "Current Lot Display Pedestal"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 10
+element = "earth"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_pedestal"
+
+[[furniture]]
+id = "auction_exit_curtain"
+name = "Pavilion Exit Curtain (Return Outside)"
+category = "decor"
+default_material = "spirit_silk"
+blocks_movement = false
+feng_shui_score = 6
+element = "wood"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_door_open"
+
+# --- Ten-Hall Diyu Underworld Fixtures ---
+
+[[furniture]]
+id = "meng_po_cauldron"
+name = "Meng Po's Soup Cauldron"
+category = "decor"
+default_material = "bronze"
+blocks_movement = true
+feng_shui_score = 0
+element = "water"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_alchemy_tripod"
+
+[[furniture]]
+id = "six_paths_wheel"
+name = "Six-Paths Reincarnation Wheel"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 0
+element = "earth"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_pedestal"
+
+# --- Physical Living Lore Props (Pillar 3) ---
+
+[[furniture]]
+id = "ancient_era_stele"
+name = "Ancient Era Stele"
+category = "decor"
+default_material = "limestone"
+blocks_movement = true
+feng_shui_score = 4
+element = "earth"
+base_hp = 9999
+value_copper = 0
+sprite = "sword_scar_stele"
+
+[[furniture]]
+id = "shattered_sect_plaque"
+name = "Shattered Sect Plaque"
+category = "decor"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 2
+element = "wood"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_sect_task_stele"
+
+[[furniture]]
+id = "temple_mural"
+name = "Weathered Temple Mural"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 6
+element = "earth"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_wayside_shrine"
+
+# --- 3-Wing Jade Imperial Palace Props (Pillar 4) ---
+
+[[furniture]]
+id = "palace_longqi_lantern"
+name = "Imperial Longqi Suppression Lantern"
+category = "decor"
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 6
+element = "fire"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_lantern"
+
+[[furniture]]
+id = "imperial_edict_archive"
+name = "Six-Ministries Edict Archive"
+category = "decor"
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 4
+element = "wood"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_bookshelf"
+
+# --- Batch 2: Interactive Dungeon Set-Pieces ---------------------------------------
+
+[[furniture]]
+id = "lamp_oil_jar"
+name = "Lamp-Oil & Spirit-Wine Vat"
+category = "decor"
+description = "Smash or knock a foe into it to splash a 3x3 patch of flammable oil and spirit wine."
+default_material = "sandstone"
+blocks_movement = true
+element = "fire"
+base_hp = 10
+value_copper = 12
+sprite = "furn_wine_vat"
+
+[[furniture]]
+id = "hanging_temple_bell"
+name = "Hanging Bronze Temple Bell"
+category = "decor"
+description = "Strike from range or in melee to unleash a stunning sonic shockwave (alerts nearby foes)."
+default_material = "bronze"
+blocks_movement = true
+element = "metal"
+base_hp = 40
+value_copper = 45
+sprite = "furn_alarm_gong"
+
+[[furniture]]
+id = "cracked_stone_pillar"
+name = "Unstable Cracked Pillar"
+category = "decor"
+description = "Shatter or ram it to drop rubble blocking a choke point and crush anyone underneath."
+default_material = "basalt"
+blocks_movement = true
+element = "earth"
+base_hp = 15
+value_copper = 0
+sprite = "furn_spirit_pillar"
+
+# --- V0.5.30 Phase 5: Grand Wulin Dahui, Four Arts, Festivals & Legacy Caves ---
+
+[[furniture]]
+id = "weiqi_stone_board"
+name = "Stone Weiqi (Go) Board"
+category = "decor"
+description = "An ancient carved stone Go board bearing half-finished tactical life-and-death puzzles."
+default_material = "limestone"
+blocks_movement = true
+feng_shui_score = 8
+element = "earth"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_weiqi_board"
+
+[[furniture]]
+id = "guqin_zither_stand"
+name = "Frost-Jade Guqin Stand"
+category = "decor"
+description = "A lacquered scholar's table cradling a seven-string zither tuned for moonlit duets."
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 10
+element = "wood"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_guqin_stand"
+
+[[furniture]]
+id = "sky_lantern_stand"
+name = "Kongming Sky Lantern Stand"
+category = "decor"
+description = "A festival rack of warm oiled-paper lanterns ready to carry wishes across the night river."
+default_material = "bamboo"
+blocks_movement = false
+feng_shui_score = 12
+element = "fire"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_sky_lantern"
+
+[[furniture]]
+id = "ghost_market_stall"
+name = "Midnight Ghost Market Stall"
+category = "decor"
+description = "A spectral lantern-hung relic booth where masked spirits barter for karma, face, or years of life."
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = -6
+element = "water"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_ghost_market_stall"
+
+[[furniture]]
+id = "inheritance_cave_gate"
+name = "Sealed Inheritance Cave Gate"
+category = "decor"
+description = "A mossy cliffside stone mouth carved with sword scars and a jade seal waiting for a worthy heir."
+default_material = "basalt"
+blocks_movement = false
+feng_shui_score = 14
+element = "earth"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_inheritance_cave_gate"
+
+[[furniture]]
+id = "cliff_poem_stele"
+name = "Cliff Sword-Poem Stele (Tishi)"
+category = "decor"
+description = "A smooth cliffstone tablet where passing masters carve immortal verse with bare sword-intent."
+default_material = "limestone"
+blocks_movement = true
+feng_shui_score = 8
+element = "metal"
+base_hp = 9999
+value_copper = 0
+sprite = "sword_scar_stele"
+
+[[furniture]]
+id = "wulin_summons_stele"
+name = "Wulin Dahui Summons Stele"
+category = "decor"
+description = "An assembly pillar calling heroes to ascend the Cloud-Terrace Sacred Peak for the Five Greats summit."
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 12
+element = "metal"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_sect_task_stele"
+
+[[furniture]]
+id = "wulin_banquet_table"
+name = "Mountain-Foot Banquet Table"
+category = "decor"
+description = "A grand feast table where sect leaders, prodigies, and schemers exchange polite toasts."
+default_material = "ironwood"
+blocks_movement = true
+feng_shui_score = 8
+element = "fire"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_tea_table"
+
+[[furniture]]
+id = "wulin_debate_stele"
+name = "Cloud-Terrace Dao Debate Stele"
+category = "decor"
+description = "The sacred podium overlooking the cloud sea for Lun Dao debates and crowning the Five Greats."
+default_material = "spirit_jade"
+blocks_movement = true
+feng_shui_score = 16
+element = "earth"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_sect_task_stele"
+
+[[furniture]]
+id = "wulin_exit_arch"
+name = "Peak Descent Archway"
+category = "decor"
+description = "Stone steps descending through parting mist back to the Jianghu below."
+default_material = "limestone"
+blocks_movement = false
+feng_shui_score = 6
+element = "wood"
+base_hp = 9999
+value_copper = 0
+sprite = "furn_door_open"

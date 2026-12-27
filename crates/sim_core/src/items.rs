@@ -40,6 +40,7 @@ pub(crate) fn build_standard_instance(reg: &ContentRegistry, def: &ItemDef) -> O
         sockets: Vec::new(),
         bound_to: None,
         spirit_id: None,
+        last_spirit_commune_tick: None,
         organ: None,
         inscribed_art: None,
         ring_soul: None,
@@ -49,6 +50,13 @@ pub(crate) fn build_standard_instance(reg: &ContentRegistry, def: &ItemDef) -> O
         locked: false,
         container_sid: None,
         unappraised: false,
+        stolen_from: None,
+        counterfeit: false,
+        counterfeit_exposed: false,
+        cracked: false,
+        nether_glazed: false,
+        mirage_expires_day: None,
+        curio: None,
     })
 }
 
@@ -143,6 +151,12 @@ pub fn display_name(world: &World, item: Entity) -> String {
     if inst.refinement > 0 {
         name.push_str(&format!(" +{}", inst.refinement));
     }
+    if inst.cracked {
+        name.push_str(" [Cracked]");
+    }
+    if item_def(world, item).is_some_and(|d| d.unique_relic) {
+        name.push_str(" [Unique]");
+    }
     if inst.spirit_id.is_some() {
         name.push_str(" [Spirit]");
     } else if inst.bound_to.is_some() {
@@ -150,6 +164,9 @@ pub fn display_name(world: &World, item: Entity) -> String {
     }
     if let Some(org) = &inst.organ {
         name.push_str(&format!(" [{} of {}]", org.kind.label(), org.donor_name));
+    }
+    if let Some(curio) = &inst.curio {
+        name.push_str(&format!(" [Curio: {}]", curio.epithet));
     }
     name
 }
@@ -178,18 +195,12 @@ pub fn stat_percent(world: &World, item: Entity, wielder: Option<Entity>) -> u32
             pct = pct * 50 / 100;
         }
     }
-    if let (Some(sid), Some(w)) = (inst.spirit_id, wielder)
-        && let Some(wid) = world.get::<StableId>(w).copied()
-    {
-        let now = world.resource::<crate::systems::GameTime>().ticks;
-        let fade = reg.rules.memory_fade_ticks;
-        let op = world
-            .resource::<crate::social::SocialGraph>()
-            .get(StableId(sid), wid)
-            .map_or(0, |r| r.opinion(now, fade));
-        if op >= 25 {
-            pct += 10;
-        }
+    if let (Some(sid), Some(w)) = (inst.spirit_id, wielder) {
+        let tier = crate::gear::artifact_spirit_tier(crate::gear::artifact_spirit_opinion(world, sid, w));
+        pct += tier.stat_pct_bonus;
+    }
+    if inst.cracked {
+        pct = (pct / 2).max(10);
     }
     pct.max(0) as u32
 }
@@ -208,8 +219,11 @@ pub fn effective_damage(world: &World, item: Entity, wielder: Option<Entity>) ->
     let base = def.damage?;
     let pct = stat_percent(world, item, wielder);
     let (enc_dmg, _) = crate::crafts::instance_gear_bonuses(world.resource::<ContentRegistry>(), world.get::<ItemInstance>(item));
-    let min = scale(base.min, pct) + enc_dmg + dmg_bonus;
-    Some(IntRange { min, max: (scale(base.max, pct) + enc_dmg + dmg_bonus).max(min) })
+    let spirit_flat = wielder
+        .zip(world.get::<ItemInstance>(item).and_then(|i| i.spirit_id))
+        .map_or(0, |(w, sid)| crate::gear::artifact_spirit_tier(crate::gear::artifact_spirit_opinion(world, sid, w)).flat_bonus);
+    let min = scale(base.min, pct) + enc_dmg + dmg_bonus + spirit_flat;
+    Some(IntRange { min, max: (scale(base.max, pct) + enc_dmg + dmg_bonus + spirit_flat).max(min) })
 }
 
 /// Armor after grade/quality/refinement + enchantments/sockets; 0 if broken.
@@ -224,7 +238,10 @@ pub fn effective_armor(world: &World, item: Entity, wielder: Option<Entity>) -> 
     }
     let (_, arm_bonus) = material_gear_bonuses(world, item);
     let (_, enc_arm) = crate::crafts::instance_gear_bonuses(world.resource::<ContentRegistry>(), world.get::<ItemInstance>(item));
-    scale(base, stat_percent(world, item, wielder)) + enc_arm + arm_bonus
+    let spirit_flat = wielder
+        .zip(world.get::<ItemInstance>(item).and_then(|i| i.spirit_id))
+        .map_or(0, |(w, sid)| crate::gear::artifact_spirit_tier(crate::gear::artifact_spirit_opinion(world, sid, w)).flat_bonus);
+    scale(base, stat_percent(world, item, wielder)) + enc_arm + arm_bonus + spirit_flat
 }
 
 fn material_gear_bonuses(world: &World, item: Entity) -> (i32, i32) {
@@ -261,6 +278,7 @@ pub fn wear_and_report(world: &mut World, owner: Entity, item: Entity) {
         let (who, is_player) = label(world, owner);
         let text = if is_player { format!("Your {name} breaks!") } else { format!("{}'s {name} breaks!", capitalize(&who)) };
         push_log_seen(world, &[owner], text);
+        crate::cultivation::recompute_stats_preserve_vitals(world, owner);
     }
 }
 
@@ -306,14 +324,18 @@ pub fn total_armor(world: &World, actor: Entity) -> i32 {
     let (_, fabao_armor) = crate::natal_alchemy::natal_fabao_combat_bonus(world, actor);
     let worn: i32 =
         world.get::<Body>(actor).map(|b| b.equipped().map(|e| effective_armor(world, e, Some(actor))).sum()).unwrap_or(0);
+    let gear_def_res = crate::gear::equipped_gear_summary(world, actor).def_resonance_pct;
+    let res_armor = ((natural as i64 * gear_def_res as i64) / 100).clamp(0, i32::MAX as i64) as i32;
+    let (_, title_armor, _, _) = crate::titles_epithets::active_official_title_perk(world, actor);
+    let base_total = natural + body_bonus + ward_armor + sect_armor + war_armor + path_armor + fabao_armor + worn + res_armor + title_armor;
     let monastic_arhat = if world.get::<DirectPlayerControl>(actor).is_some()
         && crate::sect_politics::is_monastic_precept_active(world)
     {
-        ((natural + body_bonus + ward_armor + sect_armor + war_armor + path_armor + fabao_armor + worn) / 4).max(4)
+        (base_total / 4).max(4)
     } else {
         0
     };
-    natural + body_bonus + ward_armor + sect_armor + war_armor + path_armor + fabao_armor + worn + monastic_arhat
+    base_total + monastic_arhat
 }
 
 /// Equipped items that currently provide armor (they wear when their owner is hit).
@@ -504,7 +526,7 @@ fn add_to_inventory(world: &mut World, actor: Entity, item: Entity) {
     }
 }
 
-fn place_on_ground(world: &mut World, item: Entity, pos: GridPos) {
+pub(crate) fn place_on_ground(world: &mut World, item: Entity, pos: GridPos) {
     if let Ok(mut e) = world.get_entity_mut(item) {
         e.insert(pos);
     }
@@ -512,6 +534,31 @@ fn place_on_ground(world: &mut World, item: Entity, pos: GridPos) {
 
 pub fn handle_picked_up(world: &mut World, actor: Entity, item: Entity) {
     if world.get::<GridPos>(item).is_none() {
+        return;
+    }
+    if let Some(remains) = world.get::<crate::continuity::FallenRemainsWallet>(item).copied()
+        && world.get::<DirectPlayerControl>(actor).is_some()
+    {
+        if let Some(mut w) = world.get_mut::<Wallet>(actor) {
+            w.copper = w.copper.saturating_add(remains.0.copper);
+            w.low_stones = w.low_stones.saturating_add(remains.0.low_stones);
+            w.mid_stones = w.mid_stones.saturating_add(remains.0.mid_stones);
+            w.high_stones = w.high_stones.saturating_add(remains.0.high_stones);
+            w.immortal_jade = w.immortal_jade.saturating_add(remains.0.immortal_jade);
+        }
+        let ow_xy = world.resource::<crate::world_sim::WorldState>().player_overworld_pos();
+        if let Some(mut intel) = world.get_resource_mut::<crate::atlas_intel::AtlasIntelState>() {
+            intel.corpse_pins.retain(|p| (p.x, p.y) != ow_xy);
+        }
+        let rname = item_name(world, item);
+        if let Ok(ent) = world.get_entity_mut(item) {
+            ent.despawn();
+        }
+        let msg = format!("Recovered {rname}, all fallen coin & spirit stones restored!");
+        if let Some(mut pq) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>() {
+            pq.push_toast(msg.clone(), "gold");
+        }
+        push_log(world, msg);
         return;
     }
     if let Some(ck) = currency_kind_of(world, item)
@@ -537,6 +584,25 @@ pub fn handle_picked_up(world: &mut World, actor: Entity, item: Entity) {
         if let Some(id) = world.get::<ItemKind>(item).map(|k| k.0.clone()) {
             crate::quests::on_pickup_quest_progress(world, &id);
             crate::sect_trials::on_trial_item_picked_up(world, &id);
+        }
+        let auto_bag = world
+            .get_resource::<crate::content::AutoCollectRules>()
+            .is_some_and(|r| r.auto_bag_on_pickup);
+        if auto_bag
+            && item_def(world, item).is_some_and(|d| d.container_kind.is_none())
+            && !crate::storage_stacking::item_locked(world, item)
+        {
+            let containers = crate::storage_stacking::owned_containers(world, actor);
+            let pref = crate::storage_stacking::preferred_container_kind(world, item);
+            if let Some((cid, _)) = containers
+                .iter()
+                .find(|(_, (_, ck, _, _))| pref == Some(ck.as_str()))
+                .or_else(|| containers.iter().find(|(_, (_, ck, _, _))| ck == "storage_ring"))
+                .map(|(cid, (_, _, _, n))| (*cid, n.clone()))
+                && let Some(mut inst) = world.get_mut::<ItemInstance>(item)
+            {
+                inst.container_sid = Some(cid);
+            }
         }
     }
     let (who, is_player) = label(world, actor);
@@ -624,6 +690,12 @@ pub fn handle_equipped(world: &mut World, actor: Entity, item: Entity, part: usi
         format!("{} {} the {name} on {their} {part_name}.", capitalize(&who), verb(is_player, "put", "puts"))
     };
     push_log_seen(world, &[actor], text);
+    if kind_is_hand
+        && let Some(sid) = world.get::<StableId>(item).map(|s| s.0)
+    {
+        crate::chaos::notify_weapon_swapped(world, actor, sid);
+    }
+    crate::cultivation::recompute_stats_preserve_vitals(world, actor);
     if is_player {
         crate::tutorial::mark_ch1_step(world, crate::tutorial::BIT_LOOT_PILL);
     }
@@ -643,11 +715,16 @@ pub fn handle_unequipped(world: &mut World, actor: Entity, item: Entity) {
         format!("{} {} the {name}.", capitalize(&who), verb(is_player, "take off", "takes off"))
     };
     push_log_seen(world, &[actor], text);
+    crate::cultivation::recompute_stats_preserve_vitals(world, actor);
 }
 
 /// Drop everything a creature carries or wears onto its cell (used on death).
 pub fn drop_everything(world: &mut World, actor: Entity) {
     let Some(pos) = world.get::<GridPos>(actor).copied() else { return };
+    let is_player = world.get::<DirectPlayerControl>(actor).is_some();
+    let in_diyu = world
+        .get_resource::<crate::continuity::DiyuContinuityState>()
+        .is_some_and(|d| d.in_diyu_trial);
     let mut items = Vec::new();
     if let Some(mut inv) = world.get_mut::<Inventory>(actor) {
         items.append(&mut inv.items);
@@ -660,12 +737,38 @@ pub fn drop_everything(world: &mut World, actor: Entity) {
         }
     }
     for item in items {
+        if is_player && in_diyu && crate::continuity::is_spectral_diyu_item(world, item) {
+            if let Ok(ent) = world.get_entity_mut(item) {
+                ent.despawn();
+            }
+            continue;
+        }
         place_on_ground(world, item, pos);
-    if world.get::<DirectPlayerControl>(actor).is_some() {
-        world.resource_mut::<crate::world_sim::WorldState>().mark_wilderness_dirty();
+        if is_player {
+            world.resource_mut::<crate::world_sim::WorldState>().mark_wilderness_dirty();
+        }
     }
+    if is_player && in_diyu {
+        return;
     }
-    if let Some(mut wallet) = world.get_mut::<Wallet>(actor) {
+    if is_player {
+        let taken = world
+            .get_mut::<Wallet>(actor)
+            .map(|mut w| std::mem::take(&mut *w))
+            .unwrap_or_default();
+        let pname = world
+            .get::<DisplayName>(actor)
+            .map_or_else(|| "Fallen Wanderer".to_string(), |d| d.0.clone());
+        if let Some(marker) = spawn_standard_item(world, "ancestral_spirit_tablet") {
+            world.entity_mut(marker).insert((
+                DisplayName(format!("{pname}'s Fallen Remains & Coin Pouch")),
+                ProperName,
+                crate::continuity::FallenRemainsWallet(taken),
+            ));
+            place_on_ground(world, marker, pos);
+            world.resource_mut::<crate::world_sim::WorldState>().mark_wilderness_dirty();
+        }
+    } else if let Some(mut wallet) = world.get_mut::<Wallet>(actor) {
         let taken = *wallet;
         *wallet = Wallet::default();
         if !taken.is_empty() {
@@ -715,6 +818,18 @@ pub fn use_verb(world: &World, item: Entity) -> Option<String> {
     }
     if def.grafts_organ {
         return Some("graft".to_string());
+    }
+    if def.id == "tianji_jade_scroll" {
+        return Some("unroll".to_string());
+    }
+    if def.id == "cursed_estate_box" {
+        return Some("crack".to_string());
+    }
+    if def.id == "foot_massage_manual" {
+        return Some("study".to_string());
+    }
+    if def.id == "jianghu_tabloid" {
+        return Some("read".to_string());
     }
     let liquid = def.liquid.as_ref()?;
     let drinkable = world.resource::<ContentRegistry>().materials.get(liquid).is_some_and(|m| m.drink.is_some());
@@ -809,6 +924,11 @@ fn validate_use(world: &World, actor: Entity, item: Entity) -> Result<(), String
         && def.talisman_technique.is_none()
         && !def.enshrines_tablet
         && !def.grafts_organ
+        && !matches!(def.id.as_str(), "tianji_jade_scroll" | "cursed_estate_box" | "foot_massage_manual" | "jianghu_tabloid")
+        && !(matches!(def.id.as_str(), "hallucinogenic_pill_slag" | "qilin_manure_fuel")
+            && world
+                .get::<crate::destiny::DestinyFate>(actor)
+                .is_some_and(|f| f.has_flaw("hungry_furnace")))
         && world.get::<ItemInstance>(item).is_none_or(|i| i.inscribed_art.is_none() && i.furniture_def.is_none())
         && world.get::<Charges>(item).is_none_or(|c| c.0 == 0)
     {
@@ -845,6 +965,27 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
     let (who, is_player) = label(world, actor);
     let name = def.name.clone();
 
+    if matches!(def.id.as_str(), "hallucinogenic_pill_slag" | "qilin_manure_fuel")
+        && world
+            .get::<crate::destiny::DestinyFate>(actor)
+            .is_some_and(|f| f.has_flaw("hungry_furnace"))
+    {
+        if let Some(mut q) = world.get_mut::<Qi>(actor) {
+            q.current = (q.current + 12).min(q.max);
+        }
+        crate::persona_stats::adjust_hygiene(world, actor, -5);
+        push_log_seen(
+            world,
+            &[actor],
+            format!(
+                "{} crunches the {name} like toasted chestnuts (+12 Qi, -5 Hygiene).",
+                capitalize(&who)
+            ),
+        );
+        consume(world, actor, item);
+        return;
+    }
+
     if let Some(effect) = def.on_use {
         let sp = crate::species::species_of(world, actor);
         let mut dulled = false;
@@ -855,7 +996,8 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             && !crate::ascension_paths::tixiu_incinerates_poison_and_possession(world, actor)
         {
             let tox_now = world.get::<PillToxicity>(actor).map_or(0, |t| t.0);
-            if tox_now >= 50 {
+            let tox_cap = 50 + crate::natal_alchemy::alchemical_toxicity_threshold_bonus(world, actor);
+            if tox_now >= tox_cap {
                 dulled = true;
             }
             let resist = crate::skills::skill_level(world, actor, crate::skills::SkillId::PoisonStomach) as u32 / 2;
@@ -886,6 +1028,20 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
                 cult.pill_repeats.insert(def.id.clone(), prior.saturating_add(1));
             }
             crate::skills::practice(world, actor, crate::skills::SkillId::PoisonStomach, 1);
+            if new_tox >= 80 && tox_now < 80 {
+                crate::mishaps::apply_mishap_from_strain(world, actor);
+                push_log_seen(world, &[actor], "Pill toxicity overload! Stray medicinal fumes scramble your meridians.");
+            }
+            if new_tox >= 95 && world.resource_mut::<crate::rng::SimRng>().chance(35) {
+                let pick = ["qi_leak", "crimson_qi_fever"].into_iter().find(|mid| {
+                    world
+                        .get::<Mutations>(actor)
+                        .is_none_or(|m| !m.0.iter().any(|x| x == mid))
+                });
+                if let Some(mid) = pick {
+                    crate::cultivation::apply_mutation(world, actor, mid);
+                }
+            }
         }
         let scale_pill = |val: i32| -> i32 {
             if val <= 0 {
@@ -918,7 +1074,7 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         if eff_bt != 0
             && let Some(mut cult) = world.get_mut::<Cultivation>(actor)
         {
-            cult.breakthrough_aid += eff_bt;
+            cult.breakthrough_aid = (cult.breakthrough_aid + eff_bt).clamp(-25, 35);
         }
         let mut repaired = 0;
         if effect.repair > 0 {
@@ -948,6 +1104,16 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         }
         if def.id == "land_deed" {
             crate::dongfu::grant_deed_for_current_parcel(world);
+        } else if def.id == "spirit_gourd_item" {
+            if let Some(mut cs) = world.get_resource_mut::<crate::chaos::ChaosState>() {
+                cs.pending_gourd_toggle = true;
+            } else {
+                world.insert_resource(crate::chaos::ChaosState {
+                    pending_gourd_toggle: true,
+                    ..Default::default()
+                });
+            }
+            text.push_str(" (You step across the misty threshold of the Spirit Gourd.)");
         } else if def.id == "huaxing_veil_pill"
             && let Some(mut st) = world.get_mut::<crate::species::NonHumanState>(actor)
         {
@@ -1046,6 +1212,20 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
                 text.push_str(&format!(" (-{cleared} heart demon)"));
             }
         }
+        if effect.cure_deviation {
+            world.entity_mut(actor).remove::<QiMishap>();
+            if let Some(mut tox) = world.get_mut::<PillToxicity>(actor) {
+                tox.0 = tox.0.saturating_sub(25);
+            }
+            if let Some(purged) = crate::cultivation::purge_harmful_mutation(world, actor, None) {
+                text.push_str(&format!(" (purged {purged})"));
+            } else {
+                text.push_str(" (qi channels purified)");
+            }
+        } else if def.id == "soul_cleansing_incense" && world.get::<QiMishap>(actor).is_some() {
+            world.entity_mut(actor).remove::<QiMishap>();
+            text.push_str(" (qi mishap calmed)");
+        }
         if eff_body > 0 {
             crate::cultivation::gain_body_exp(world, actor, eff_body);
             crate::persona_stats::grow_persona_stat(
@@ -1080,11 +1260,30 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
                 "meat_bun" | "spirit_carp" | "golden_whisker_catfish" | "braised_spirit_carp" | "ginseng_beast_broth"
             ) {
                 crate::sect_politics::record_monastic_precept_breach(world, actor, "breaking the vegetarian vow");
+                if world.get::<ItemInstance>(item).is_some_and(|i| i.nether_glazed) {
+                    if let Some(mut q) = world.get_mut::<Qi>(actor) {
+                        q.current = (q.current + 35).min(q.max.max(q.current + 35));
+                    }
+                    if let Some(pos) = world.get::<GridPos>(actor).copied() {
+                        for dir in [crate::grid::Direction::N, crate::grid::Direction::E, crate::grid::Direction::W] {
+                            let np = pos.step(dir);
+                            if world.resource::<crate::grid::TileMap>().is_walkable(np) {
+                                crate::surfaces::place_surface(world, np, crate::surfaces::SurfaceKind::Fire, Some(4));
+                            }
+                        }
+                    }
+                    push_log_seen(
+                        world,
+                        &[actor],
+                        "You bite into the Screaming Nether-Glazed Bun (+35 Qi) and belch a roaring cone of nether-fire!",
+                    );
+                }
             } else if def.id == "aged_spirit_wine" {
+                crate::persona_stats::adjust_intoxication(world, actor, 35);
                 crate::sect_politics::record_monastic_precept_breach(world, actor, "drinking spirit wine");
             }
         }
-        if effect.consumed && def.id != "jade_guqin_zither" {
+        if effect.consumed && !matches!(def.id.as_str(), "jade_guqin_zither" | "spirit_gourd_item") {
             consume(world, actor, item);
         }
         return;
@@ -1093,6 +1292,17 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
     if let Some(form_id) = &def.deploys_formation
         && let Ok(fname) = crate::crafts::deploy_formation(world, actor, form_id)
     {
+        if form_id == "lightning_rod_array"
+            && let Some(pos) = world.get::<GridPos>(actor).copied()
+        {
+            if world.get_resource::<crate::chaos::ChaosState>().is_none() {
+                world.insert_resource(crate::chaos::ChaosState::default());
+            }
+            let mut cs = world.resource_mut::<crate::chaos::ChaosState>();
+            if !cs.planted_rods.contains(&(pos.x, pos.y)) {
+                cs.planted_rods.push((pos.x, pos.y));
+            }
+        }
         push_log_seen(world, &[actor], format!("{} plants the {name}, anchoring a {fname}!", capitalize(&who)));
         consume(world, actor, item);
         return;
@@ -1127,6 +1337,21 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
         consume(world, actor, item);
         return;
     }
+    if def.id == "tianji_jade_scroll" {
+        let rev = crate::tianji_scrolls::decrypt_with_jade_booklet(world);
+        push_log_seen(
+            world,
+            &[actor],
+            format!("{} unrolls the Tianji Jade Booklet, {rev} hidden roll entries decrypted!", capitalize(&who)),
+        );
+        if world.get::<DirectPlayerControl>(actor).is_some()
+            && let Some(mut pq) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>()
+        {
+            pq.push_toast(format!("Tianji Scroll decrypted {rev} entries!"), "gold");
+        }
+        consume(world, actor, item);
+        return;
+    }
     if crate::dao_creation::handle_inscribed_slip_used(world, actor, item) {
         return;
     }
@@ -1149,6 +1374,36 @@ pub fn handle_used(world: &mut World, actor: Entity, item: Entity) {
             consume(world, actor, item);
             return;
         }
+    }
+
+    if def.id == "cursed_estate_box" {
+        let _ = crate::wacky_mini::crack_estate_box_on_world(world, actor, item);
+        return;
+    }
+    if def.id == "foot_massage_manual" {
+        crate::skills::practice(world, actor, crate::skills::SkillId::Herbalism, 2);
+        if is_player {
+            crate::titles_epithets::award_player_epithet(world, "gullible_junior");
+        }
+        push_log_seen(
+            world,
+            &[actor],
+            format!(
+                "{} studies Nine-Yang Foot-Massage Notes: zero sword art, immaculate plantar diagrams (+Medicine practice).",
+                capitalize(&who)
+            ),
+        );
+        consume(world, actor, item);
+        return;
+    }
+    if def.id == "jianghu_tabloid" {
+        crate::skills::practice(world, actor, crate::skills::SkillId::SilverTongue, 2);
+        let top = world
+            .get_resource::<crate::wacky_mini::WackyMiniState>()
+            .and_then(|wm| wm.tabloid_headlines.first().map(|s| format!("{}: {}", s.title, s.body)))
+            .unwrap_or_else(|| "Fresh ink full of wild teahouse rumors!".to_string());
+        push_log_seen(world, &[actor], format!("{} reads the tabloid: {top}", capitalize(&who)));
+        return;
     }
 
     // Manuals and technique scrolls.
@@ -1302,6 +1557,67 @@ pub fn handle_thrown(world: &mut World, actor: Entity, item: Entity, target: Gri
     let verb = if is_player { "throw" } else { "throws" };
     push_log_seen(world, &[actor], format!("{} {verb} the {}.", capitalize(&who), def.name));
 
+    if let Some(fe) = crate::tactical_realms::setpiece_at(world, landing) {
+        let _ = crate::tactical_realms::trigger_dungeon_setpiece(world, actor, fe, None);
+    }
+
+    if def.id == "qilin_manure_fuel" {
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let cp = GridPos::new(landing.x + dx, landing.y + dy);
+                if world.resource::<crate::grid::TileMap>().in_bounds(cp) {
+                    crate::surfaces::place_surface(world, cp, crate::surfaces::SurfaceKind::Fire, Some(5));
+                }
+            }
+        }
+        if let Some(victim) = struck {
+            crate::oaths::check_direct_harm_oath_violation(world, actor, victim);
+            crate::systems::provoke_on_attack(world, actor, victim);
+            world.resource_mut::<EventQueue>().push(SimEvent::Damage {
+                target: victim,
+                source: Some(actor),
+                amount: 16,
+            });
+        }
+        push_log_seen(
+            world,
+            &[actor],
+            "BOOM! Fiery Qilin Manure erupts in blazing alchemy fire!",
+        );
+        if let Ok(ent) = world.get_entity_mut(item) {
+            ent.despawn();
+        }
+        return;
+    }
+
+    if def.id == "bottled_meng_po_soup"
+        && let Some(victim) = struck
+    {
+        let (victim_name, _) = label(world, victim);
+        if let Ok(mut vem) = world.get_entity_mut(victim) {
+            vem.remove::<HostileAi>().insert(NeutralAi);
+        }
+        if let Some(nid) = world.get::<crate::nemesis::NemesisMark>(victim).map(|m| m.0)
+            && let Some(mut nb) = world.get_resource_mut::<crate::nemesis::NemesisBoard>()
+            && let Some(rec) = nb.records.iter_mut().find(|r| r.id == nid)
+        {
+            rec.grudge = 0;
+            rec.knows_player = false;
+        }
+        crate::social::remember(world, victim, actor, "shared mysterious amnesia tea", 20, false);
+        push_log_seen(
+            world,
+            &[actor, victim],
+            format!(
+                "Splash! {victim_name} blinks away decades of vengeance: 'Fellow Daoist, have we met? Care for tea and noodles?'"
+            ),
+        );
+        if let Ok(ent) = world.get_entity_mut(item) {
+            ent.despawn();
+        }
+        return;
+    }
+
     if let Some(victim) = struck {
         if def.tames_beast {
             if crate::crafts::try_tame_beast(world, actor, victim) {
@@ -1316,14 +1632,28 @@ pub fn handle_thrown(world: &mut World, actor: Entity, item: Entity, target: Gri
         crate::oaths::check_direct_harm_oath_violation(world, actor, victim);
         crate::systems::provoke_on_attack(world, actor, victim);
         let is_star_iron = def.id == "heavenfall_star_iron";
+        let in_titan_gravity = world
+            .get_resource::<crate::immortal::ImmortalState>()
+            .is_some_and(|imm| imm.current_world == "star_iron_battlefield");
+        let gravity_bonus = if in_titan_gravity && (is_star_iron || crate::species::equip_is_metal(world, item)) {
+            8i64
+        } else {
+            0i64
+        };
         let pierce = if is_star_iron {
             Some(crate::weiya::WeiyaPierceSource::EnvironmentalCataclysm)
         } else {
             crate::weiya::weapon_or_item_pierces_weiya(world, item)
         };
+        let is_talisman = def.id.contains("talisman");
+        let ins_lv = if is_talisman {
+            crate::skills::skill_level(world, actor, crate::skills::SkillId::TalismanInscription) as i32
+        } else {
+            0
+        };
         let hw_lv = crate::skills::skill_level(world, actor, crate::skills::SkillId::HiddenWeapons) as i32;
         let innate_half = crate::cultivation::innate_attack_bonus(world, actor) as i64 / 2;
-        let accuracy = (world.get::<Combat>(actor).map_or(50, |c| c.accuracy) as i32 + hw_lv * 2).clamp(5, 100) as u32;
+        let accuracy = (world.get::<Combat>(actor).map_or(50, |c| c.accuracy) as i32 + hw_lv * 2 + ins_lv * 2).clamp(5, 100) as u32;
         let damage = if is_star_iron {
             IntRange { min: 140, max: 185 }
         } else {
@@ -1333,7 +1663,7 @@ pub fn handle_thrown(world: &mut World, actor: Entity, item: Entity, target: Gri
         let (hit, pre_armor, post_armor) = {
             let mut rng = world.resource_mut::<crate::rng::SimRng>();
             let hit = is_star_iron || rng.chance(accuracy);
-            let pre = rng.range_inclusive(damage.min, damage.max) as i64 + (hw_lv / 2) as i64 + innate_half;
+            let pre = rng.range_inclusive(damage.min, damage.max) as i64 + (hw_lv / 2) as i64 + (ins_lv / 2) as i64 + innate_half + gravity_bonus;
             let post = (pre - armor).clamp(0, i32::MAX as i64) as i32;
             (hit, pre.clamp(0, i32::MAX as i64) as i32, post)
         };
@@ -1343,12 +1673,39 @@ pub fn handle_thrown(world: &mut World, actor: Entity, item: Entity, target: Gri
             post_armor
         };
         let (victim_name, _) = label(world, victim);
+        if is_talisman
+            && let Some(from_p) = world.get::<GridPos>(actor).copied()
+            && let Some(to_p) = world.get::<GridPos>(victim).copied()
+            && let Some(mut pq) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>()
+        {
+            let motif = if def.id.contains("thunder") { "jagged_lightning" } else { "ink_seal" };
+            let col = if def.id.contains("thunder") { 30 } else { def.palette_index.0 };
+            pq.push_vfx(crate::scene_popups::VfxEvent::Beam {
+                from_x: from_p.x,
+                from_y: from_p.y,
+                to_x: to_p.x,
+                to_y: to_p.y,
+                motif: motif.to_string(),
+                color_slot: col,
+            });
+            pq.push_vfx(crate::scene_popups::VfxEvent::CellBurst {
+                cx: to_p.x,
+                cy: to_p.y,
+                cells: vec![(to_p.x, to_p.y)],
+                motif: motif.to_string(),
+                color_slot: col,
+                shockwave: def.id.contains("thunder"),
+            });
+        }
         if !hit {
             push_log_seen(world, &[actor, victim], format!("The {} misses {victim_name}.", def.name));
         } else if amount == 0 {
             push_log_seen(world, &[actor, victim], format!("The {} bounces off {victim_name}.", def.name));
         } else {
             crate::skills::practice(world, actor, crate::skills::SkillId::HiddenWeapons, 1);
+            if is_talisman {
+                crate::skills::practice(world, actor, crate::skills::SkillId::TalismanInscription, 1);
+            }
             push_log_seen(world, &[actor, victim], format!("The {} hits {victim_name} for {amount} damage.", def.name));
             world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: victim, source: Some(actor), amount });
         }

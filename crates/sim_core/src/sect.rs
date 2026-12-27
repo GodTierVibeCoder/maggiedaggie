@@ -199,6 +199,18 @@ impl FacilityKind {
             Self::ScriptureHall => 22,
         }
     }
+
+    pub fn sprite_key(self) -> &'static str {
+        match self {
+            Self::SpiritField => "fac_spirit_field",
+            Self::AlchemyHall => "fac_alchemy_hall",
+            Self::ForgeHall => "fac_forge_hall",
+            Self::TalismanDesk => "fac_talisman_desk",
+            Self::ProtectiveArray => "fac_protective_array",
+            Self::GuardPost => "fac_guard_post",
+            Self::ScriptureHall => "fac_scripture_hall",
+        }
+    }
 }
 
 /// Shared settlement board tracking designated work facilities and alert flags.
@@ -244,6 +256,12 @@ pub struct SectState {
     pub war_active: bool,
     pub last_upkeep_day: u32,
     pub work_counter: u32,
+    #[serde(default)]
+    pub embodied_member_id: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub treasury_chest_sid: Option<u64>,
+    #[serde(default)]
+    pub engraved_art_ids: Vec<String>,
 }
 
 impl Default for SectState {
@@ -264,8 +282,114 @@ impl Default for SectState {
             war_active: false,
             last_upkeep_day: 0,
             work_counter: 0,
+            embodied_member_id: None,
+            treasury_chest_sid: None,
+            engraved_art_ids: Vec::new(),
         }
     }
+}
+
+/// Impart every custom art/scripture engraved on the Sect Inheritance Stele to `disciple`.
+pub fn teach_engraved_arts_to_disciple(world: &mut World, disciple: Entity) {
+    let engraved = world
+        .get_resource::<SectState>()
+        .map(|s| s.engraved_art_ids.clone())
+        .unwrap_or_default();
+    if engraved.is_empty() {
+        return;
+    }
+    let Some(reg) = world.get_resource::<crate::dao_creation::CustomArtsRegistry>().cloned() else {
+        return;
+    };
+    let mut learned_method = false;
+    for art_id in engraved {
+        if reg.methods.contains_key(&art_id) {
+            if let Some(mut c) = world.get_mut::<Cultivation>(disciple) {
+                c.method = Some(art_id);
+                learned_method = true;
+            }
+        } else if reg.techniques.contains_key(&art_id) {
+            match world.get_mut::<Techniques>(disciple) {
+                Some(mut ts) => {
+                    if !ts.0.iter().any(|id| id == &art_id) {
+                        ts.0.push(art_id);
+                    }
+                }
+                None => {
+                    world.entity_mut(disciple).insert(Techniques(vec![art_id]));
+                }
+            }
+        }
+    }
+    if learned_method {
+        crate::cultivation::recompute_stats(world, disciple);
+    }
+}
+
+/// Ensure a physical `Sect Treasury Coffer` chest exists near `anchor` and record its `StableId`.
+pub fn ensure_sect_treasury_chest(world: &mut World, anchor: GridPos) -> Option<u64> {
+    let saved_sid = world.resource::<SectState>().treasury_chest_sid;
+    let existing = world.iter_entities().find_map(|er| {
+        let pf = er.get::<PlacedFurniture>()?;
+        let sid = er.get::<StableId>()?.0;
+        let matches = saved_sid == Some(sid)
+            || (pf.owner_faction.as_deref() == Some("player_sect") && pf.def_id == "iron_vault_chest");
+        matches.then_some(sid)
+    });
+    if let Some(sid) = existing {
+        world.resource_mut::<SectState>().treasury_chest_sid = Some(sid);
+        return Some(sid);
+    }
+
+    let map = world.resource::<TileMap>().clone();
+    let occupied: BTreeSet<GridPos> = world
+        .iter_entities()
+        .filter(|er| er.get::<Dead>().is_none() && (er.get::<BlocksMovement>().is_some() || er.get::<PlacedFurniture>().is_some()))
+        .filter_map(|er| er.get::<GridPos>().copied())
+        .collect();
+    let mut spot = None;
+    'search: for r in 1..=3i32 {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx.abs().max(dy.abs()) != r {
+                    continue;
+                }
+                let p = GridPos::new(anchor.x + dx, anchor.y + dy);
+                if map.is_walkable(p) && !occupied.contains(&p) {
+                    spot = Some(p);
+                    break 'search;
+                }
+            }
+        }
+    }
+    let pos = spot.unwrap_or(anchor);
+    let fe = crate::furniture::spawn_furniture(
+        world,
+        "iron_vault_chest",
+        Some("iron"),
+        pos,
+        Some("player_sect"),
+        false,
+        None,
+    )?;
+    let sid = world.get::<StableId>(fe)?.0;
+    world.entity_mut(fe).insert(DisplayName("Sect Treasury Coffer".to_string()));
+    if world.get::<Inventory>(fe).is_none() {
+        world.entity_mut(fe).insert(Inventory::default());
+    }
+    for (item_id, qty) in [("minor_healing_pill", 2usize), ("blood_ginseng", 2usize)] {
+        if world.resource::<ContentRegistry>().items.contains_key(item_id) {
+            for _ in 0..qty {
+                if let Some(ie) = crate::items::spawn_standard_item(world, item_id)
+                    && let Some(mut inv) = world.get_mut::<Inventory>(fe)
+                {
+                    inv.items.push(ie);
+                }
+            }
+        }
+    }
+    world.resource_mut::<SectState>().treasury_chest_sid = Some(sid);
+    Some(sid)
 }
 
 #[derive(Debug, Clone)]
@@ -333,6 +457,28 @@ pub fn decide_colonist_action(world: &mut World) {
     }
     enemies.sort_by_key(|(_, _, d)| *d);
     if let Some(&(enemy, epos, dist)) = enemies.first() {
+        // Prioritize casting a sect-engraved or known technique when usable & in range.
+        let known = world.get::<Techniques>(actor).map(|t| t.0.clone()).unwrap_or_default();
+        let engraved = world.get_resource::<SectState>().map(|s| s.engraved_art_ids.clone()).unwrap_or_default();
+        let mut order: Vec<usize> = (0..known.len()).collect();
+        order.sort_by_key(|&i| if engraved.contains(&known[i]) { 0u8 } else { 1u8 });
+        for idx in order {
+            if idx >= u8::MAX as usize {
+                continue;
+            }
+            let Some(def) = crate::dao_creation::resolve_technique(world, &known[idx]) else {
+                continue;
+            };
+            if def.damage.is_some()
+                && def.range >= dist
+                && crate::cultivation::technique_usable(world, actor, idx as u8, epos).is_ok()
+            {
+                if let Some(mut intent) = world.get_mut::<Intent>(actor) {
+                    intent.0 = Some(Action::UseTechnique(idx as u8, epos));
+                }
+                return;
+            }
+        }
         if dist <= 1 {
             if let Some(mut intent) = world.get_mut::<Intent>(actor) {
                 intent.0 = Some(Action::Attack(enemy));
@@ -450,7 +596,33 @@ fn perform_sect_job(world: &mut World, actor: Entity, pos: GridPos, colonist: Co
                     .facilities
                     .iter()
                     .any(|(p, k)| *k == FacilityKind::ScriptureHall && pos.chebyshev(*p) <= 3);
-                crate::cultivation::add_progress(world, actor, if near_hall { 5 } else { 3 });
+                let stage_req = world
+                    .get::<Cultivation>(actor)
+                    .and_then(|c| world.resource::<ContentRegistry>().realms.get(&c.realm))
+                    .map_or(80, |r| r.progress_per_stage);
+                let gain = ((stage_req * (if near_hall { 5 } else { 3 })) / 100).max(if near_hall { 5 } else { 3 });
+                crate::cultivation::add_progress(world, actor, gain);
+                let promote_to = {
+                    let reg = world.resource::<ContentRegistry>();
+                    world.get::<Cultivation>(actor).and_then(|c| {
+                        let r = reg.realms.get(&c.realm)?;
+                        if r.order < 4 && c.stage >= r.last_stage() && c.progress >= r.progress_per_stage {
+                            reg.next_realm(&c.realm).map(|nr| (nr.id.clone(), nr.name.clone()))
+                        } else {
+                            None
+                        }
+                    })
+                };
+                if let Some((next_id, next_name)) = promote_to {
+                    if let Some(mut c) = world.get_mut::<Cultivation>(actor) {
+                        c.realm = next_id;
+                        c.stage = 0;
+                        c.progress = 0;
+                    }
+                    crate::cultivation::recompute_stats(world, actor);
+                    let dname = world.get::<DisplayName>(actor).map_or_else(|| "A disciple".to_string(), |d| d.0.clone());
+                    push_log(world, format!("Sect disciple {dname} breaks through to {next_name}!"));
+                }
             }
         }
         SectJob::FarmHerbs => {
@@ -461,10 +633,11 @@ fn perform_sect_job(world: &mut World, actor: Entity, pos: GridPos, colonist: Co
                 .map(|e| e.id());
             match existing {
                 Some(ce) => {
-                    let harvested = {
-                        let mut crop = world.get_mut::<SpiritCrop>(ce).unwrap();
+                    let Some(harvested) = world.get_mut::<SpiritCrop>(ce).map(|mut crop| {
                         crop.growth += 15;
                         crop.growth >= crate::crafts::MATURE_CROP_GROWTH
+                    }) else {
+                        return;
                     };
                     if harvested {
                         if let Ok(ent) = world.get_entity_mut(ce) {
@@ -752,13 +925,242 @@ impl Simulation {
     /// Found a cultivation sect on the current floor/settlement, converting companions or
     /// welcoming starting outer disciples under `ColonistAi`.
     pub fn found_sect(&mut self, custom_name: Option<String>) -> Result<String, String> {
+        self.found_sect_inner(custom_name, true)
+    }
+
+    /// Set up a bare-bones frontier wilderness parcel for Sect Mode starts (`config.sect_mode`),
+    /// honoring an Overworld tile `(fx, fy)` picked in World Forge (or picking a scenic wild tile).
+    pub fn setup_sect_frontier_start(&mut self, picked_xy: Option<(i32, i32)>) {
+        use crate::mapgen::WildernessNeighbors;
+        use crate::worldgen::OverworldTerrain as T;
+
+        let (gw, gh, (fx, fy), terrain, prov, neighbors) = {
+            let ws = self.world_state();
+            let (gw, gh) = (ws.grid.width(), ws.grid.height());
+            let mut chosen = None;
+            if let Some((px, py)) = picked_xy
+                && (0..gw).contains(&px)
+                && (0..gh).contains(&py)
+                && ws.grid.get(px, py).walkable_on_foot()
+            {
+                chosen = Some((px, py));
+            }
+            if chosen.is_none() {
+                let mut best: Option<(i32, i32, i32)> = None;
+                let step = (gw / 24).max(1);
+                for y in (2..(gh - 2)).step_by(step as usize) {
+                    for x in (2..(gw - 2)).step_by(step as usize) {
+                        let t = ws.grid.get(x, y);
+                        if !t.walkable_on_foot() {
+                            continue;
+                        }
+                        let min_d = ws
+                            .sites
+                            .iter()
+                            .map(|s| (s.x - x).abs() + (s.y - y).abs())
+                            .min()
+                            .unwrap_or(50);
+                        if min_d < 5 {
+                            continue;
+                        }
+                        let t_bonus = match t {
+                            T::SpiritValley => 30,
+                            T::BambooForest => 20,
+                            T::Hills => 14,
+                            T::Plains => 10,
+                            _ => 0,
+                        };
+                        let score = t_bonus + min_d.min(20);
+                        if best.is_none_or(|b| score > b.2) {
+                            best = Some((x, y, score));
+                        }
+                    }
+                }
+                chosen = best.map(|(x, y, _)| (x, y)).or(Some((gw / 2, gh / 2)));
+            }
+            let (fx, fy) = chosen.unwrap_or((10, 10));
+            let is_road = |x: i32, y: i32| ws.grid.get(x, y) == T::Road;
+            let is_riv = |x: i32, y: i32| ws.grid.get(x, y).is_water();
+            let nb = WildernessNeighbors {
+                road_n: is_road(fx, fy - 1),
+                road_s: is_road(fx, fy + 1),
+                road_e: is_road(fx + 1, fy),
+                road_w: is_road(fx - 1, fy),
+                river_n: is_riv(fx, fy - 1),
+                river_s: is_riv(fx, fy + 1),
+                river_e: is_riv(fx + 1, fy),
+                river_w: is_riv(fx - 1, fy),
+            };
+            (gw, gh, (fx, fy), ws.grid.get(fx, fy), ws.grid.province_at(fx, fy), nb)
+        };
+        let _ = (gw, gh);
+
+        let biome_id = terrain.local_biome(false);
+        let params = self
+            .content()
+            .biomes
+            .get(biome_id)
+            .map(|b| b.map)
+            .unwrap_or_else(|| crate::content::MapParams {
+                width: 84,
+                height: 54,
+                max_rooms: 12,
+                room_min_size: 4,
+                room_max_size: 8,
+                style: Default::default(),
+            });
+        let parcel_seed = self.seed() ^ ((fx as u64).wrapping_mul(31) ^ (fy as u64).wrapping_mul(997)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut g = crate::mapgen::wilderness_for_terrain(
+            &params,
+            terrain,
+            prov,
+            neighbors,
+            &mut crate::rng::SimRng::derive(parcel_seed, crate::rng::streams::MAPGEN + 16),
+        );
+        let (mw, mh) = (g.map.width(), g.map.height());
+        let cx = mw / 2;
+        let cy = mh / 2;
+        // Clear a 7x7 raw camp clearing (zero pre-built buildings).
+        for y in (cy - 3).max(1)..=(cy + 3).min(mh - 2) {
+            for x in (cx - 3).max(1)..=(cx + 3).min(mw - 2) {
+                g.map.set(GridPos::new(x, y), crate::grid::Tile::Floor);
+            }
+        }
+        *self.world_mut().resource_mut::<crate::grid::TileMap>() = g.map;
+        self.world_mut().resource_mut::<crate::sim::ActiveBiome>().0 = biome_id.to_string();
+        self.world_mut().resource_mut::<crate::sim::ZoneName>().0 =
+            format!("Unclaimed {} Frontier [{fx},{fy}]", terrain.label());
+        {
+            let mut vis = self.world_mut().resource_mut::<crate::systems::PlayerVision>();
+            vis.visible = crate::fov::TileSet::new(mw, mh);
+            vis.explored = crate::fov::TileSet::new(mw, mh);
+        }
+
+        // Despawn ambient village NPCs/furniture from initial settlement spawn.
+        let purge: Vec<Entity> = self
+            .world()
+            .iter_entities()
+            .filter(|e| {
+                !e.contains::<DirectPlayerControl>()
+                    && !e.contains::<Companion>()
+                    && (e.contains::<PlacedFurniture>()
+                        || (e.contains::<Health>() && !e.contains::<Dead>()))
+            })
+            .map(|e| e.id())
+            .collect();
+        for e in purge {
+            if self.world().get_entity(e).is_ok() {
+                self.world_mut().despawn(e);
+            }
+        }
+
+        let center = GridPos::new(cx, cy);
+        if let Some(p) = self.player() {
+            self.world_mut().entity_mut(p).insert(center);
+        }
+
+        // Place Founding Banner Stele & modest starter supply chest.
+        let stele_pos = GridPos::new(cx, (cy - 2).max(1));
+        if self.content().furniture.contains_key("sect_task_stele") {
+            let _ = crate::furniture::spawn_furniture(
+                self.world_mut(),
+                "sect_task_stele",
+                Some("pine_wood"),
+                stele_pos,
+                Some("player_sect"),
+                false,
+                None,
+            );
+        }
+        let chest_pos = GridPos::new((cx + 2).min(mw - 2), cy);
+        if self.content().furniture.contains_key("wooden_chest") {
+            let chest = crate::furniture::spawn_furniture(
+                self.world_mut(),
+                "wooden_chest",
+                Some("pine_wood"),
+                chest_pos,
+                Some("player_sect"),
+                false,
+                None,
+            );
+            if let Some(ce) = chest {
+                let starter_items = [
+                    ("timber_plank", 12),
+                    ("cut_stone_block", 12),
+                    ("polished_jade_slab", 6),
+                    ("meat_bun", 6),
+                    ("spirit_stone", 4),
+                ];
+                let mut inv_ids = Vec::new();
+                for (item_id, cnt) in starter_items {
+                    if !self.content().items.contains_key(item_id) {
+                        continue;
+                    }
+                    for _ in 0..cnt {
+                        if let Ok(ie) = self.spawn_item(item_id, chest_pos) {
+                            self.world_mut().entity_mut(ie).remove::<GridPos>();
+                            inv_ids.push(ie);
+                        }
+                    }
+                }
+                if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(ce) {
+                    inv.items.extend(inv_ids);
+                } else {
+                    self.world_mut().entity_mut(ce).insert(Inventory { items: inv_ids, capacity: 120.0 });
+                }
+            }
+        }
+
+        // Seed founder inventory with a modest starter building kit too.
+        if let Some(p) = self.player() {
+            for (item_id, cnt) in [("timber_plank", 8), ("cut_stone_block", 8), ("polished_jade_slab", 4)] {
+                if !self.content().items.contains_key(item_id) {
+                    continue;
+                }
+                for _ in 0..cnt {
+                    if let Ok(ie) = self.spawn_item(item_id, center) {
+                        self.world_mut().entity_mut(ie).remove::<GridPos>();
+                        if let Some(mut inv) = self.world_mut().get_mut::<Inventory>(p) {
+                            inv.items.push(ie);
+                        }
+                    }
+                }
+            }
+        }
+
+        {
+            let mut ws = self.world_mut().resource_mut::<crate::world_sim::WorldState>();
+            ws.overworld_pos = Some((fx, fy));
+            ws.deeded_cells.insert((fx, fy));
+            ws.overland_active = true;
+            ws.in_overworld_map = false;
+        }
+        let _ = self.found_sect_inner(None, false);
+        let _ = self.toggle_sect_control();
+        self.refresh_vision();
+    }
+
+    pub(crate) fn found_sect_inner(&mut self, custom_name: Option<String>, record: bool) -> Result<String, String> {
         if self.sect_founded() {
             return Err(format!("{} is already founded.", self.world().resource::<SectState>().name));
         }
         let founder = self.patriarch_entity().or_else(|| self.player()).ok_or("No founder available.")?;
         let founder_id = self.world().get::<StableId>(founder).ok_or("No founder id.")?.0;
         let founder_pos = self.world().get::<GridPos>(founder).copied().unwrap_or(GridPos::new(2, 2));
-        let faction = self.world().get::<Faction>(founder).map_or_else(|| "jianghu".to_string(), |f| f.0.clone());
+        let cur_fac = self.world().get::<Faction>(founder).map_or_else(|| "jianghu".to_string(), |f| f.0.clone());
+        let enrolled_pat = self
+            .world()
+            .get_resource::<crate::sect_politics::SectPoliticsState>()
+            .is_some_and(|p| p.enrolled_faction.as_deref() == Some(cur_fac.as_str()) && p.rank == SectRank::Patriarch);
+        let faction = if enrolled_pat
+            && crate::regional_factions::is_political_faction(&cur_fac)
+            && self.world_state().factions.contains_key(&cur_fac)
+        {
+            cur_fac
+        } else {
+            "player_sect".to_string()
+        };
+        self.world_mut().entity_mut(founder).insert(Faction(faction.clone()));
         let clan_name = self.world().resource::<crate::family::ClanState>().name.clone();
         let sect_name = custom_name.unwrap_or_else(|| {
             if clan_name.is_empty() || clan_name == "Wandering Lineage" {
@@ -788,6 +1190,7 @@ impl Simulation {
                 Faction(faction.clone()),
                 ColonistAi { job, rank: SectRank::InnerDisciple, loyalty: 85 },
             ));
+            teach_engraved_arts_to_disciple(self.world_mut(), c);
         }
 
         // Spawn starter disciples until at least 2 assist the founder.
@@ -799,6 +1202,7 @@ impl Simulation {
                     Faction(faction.clone()),
                     ColonistAi { job: jobs[count % jobs.len()], rank: SectRank::OuterDisciple, loyalty: 78 },
                 ));
+                teach_engraved_arts_to_disciple(self.world_mut(), d);
             }
             count += 1;
         }
@@ -807,13 +1211,86 @@ impl Simulation {
             let mut st = self.world_mut().resource_mut::<SectState>();
             st.founded = true;
             st.name = sect_name.clone();
-            st.faction = faction;
+            st.faction = faction.clone();
             st.spirit_stones = st.spirit_stones.max(85);
             st.herb_stock = st.herb_stock.max(8);
             st.ore_stock = st.ore_stock.max(6);
             st.array_integrity = st.array_integrity.max(50);
             st.prestige += 10;
             st.patriarch_id = Some(founder_id);
+        }
+        // Register the player's sect on the continental Faction Territory Atlas and stamp its HQ site.
+        {
+            let mut ws = self.world_mut().resource_mut::<WorldState>();
+            ws.factions
+                .entry(faction.clone())
+                .and_modify(|f| {
+                    if faction == "player_sect" {
+                        f.name = sect_name.clone();
+                    }
+                    f.power = f.power.max(58);
+                    f.wealth = f.wealth.max(75);
+                })
+                .or_insert_with(|| crate::world_sim::FactionState {
+                    id: faction.clone(),
+                    name: sect_name.clone(),
+                    goal: crate::content::FactionGoal::SecludedDao,
+                    power: 58,
+                    wealth: 75,
+                    grudges: BTreeMap::new(),
+                    wars: BTreeSet::new(),
+                });
+            if faction == "player_sect" && !ws.grid.is_empty() {
+                let (ox, oy) = ws.player_overworld_pos();
+                let mut stamped = false;
+                if let Some(site) = ws.sites.iter_mut().find(|s| s.x == ox && s.y == oy)
+                    && !matches!(site.kind, crate::world_sim::SiteKind::ImperialCapital)
+                    && !(matches!(site.kind, crate::world_sim::SiteKind::Sect)
+                        && site.faction != "jianghu"
+                        && site.faction != "willow_ford"
+                        && site.faction != "player_sect")
+                {
+                    site.kind = crate::world_sim::SiteKind::Sect;
+                    site.faction = faction.clone();
+                    site.name = sect_name.clone();
+                    site.discovered = true;
+                    site.prosperity = site.prosperity.max(62);
+                    stamped = true;
+                }
+                if !stamped && ws.sites.iter().all(|s| s.x != ox || s.y != oy) {
+                    let sid = ws.sites.len() as u16;
+                    ws.sites.push(crate::world_sim::OverworldSite {
+                        id: sid,
+                        name: sect_name.clone(),
+                        kind: crate::world_sim::SiteKind::Sect,
+                        faction: faction.clone(),
+                        biome_id: "azure_cloud_sect".to_string(),
+                        realm_biome: None,
+                        x: ox,
+                        y: oy,
+                        danger: 2,
+                        prosperity: 62,
+                        cleared: false,
+                        active_event: Some("Newly Founded Gate".to_string()),
+                        snapshot: None,
+                        discovered: true,
+                        procedural_tag: Some("player_sect_hq".to_string()),
+                        gate_rung_cleared: 0,
+                        footprint: Vec::new(),
+                    });
+                    ws.current_site = sid;
+                }
+                let size = match ws.grid.width() {
+                    ..=100 => crate::worldgen::ContinentSize::Compact,
+                    101..=250 => crate::worldgen::ContinentSize::Continental,
+                    251..=350 => crate::worldgen::ContinentSize::Grand,
+                    _ => crate::worldgen::ContinentSize::Mythic,
+                };
+                let fac_snap = ws.factions.clone();
+                let mut sites_tmp = std::mem::take(&mut ws.sites);
+                crate::worldgen::refresh_site_footprints(&mut ws.grid, &mut sites_tmp, Some(&fac_snap), size, None);
+                ws.sites = sites_tmp;
+            }
         }
         // Seed an initial Spirit Field & Scripture Hall near the mountain gate.
         {
@@ -825,19 +1302,133 @@ impl Simulation {
                 jb.facilities.entry(field_pos).or_insert(FacilityKind::SpiritField);
             }
         }
+        let _ = ensure_sect_treasury_chest(self.world_mut(), founder_pos);
 
         let day = (self.world().resource::<crate::systems::GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
         self.world_mut()
             .resource_mut::<WorldState>()
             .push_chronicle(day, "Sect Founded", format!("{sect_name} opened its mountain gates!"));
         push_log(self.world_mut(), format!("You proclaim the founding of {sect_name}! Press F6 to govern your disciples."));
-        self.push_replay(ReplayCommand::FoundSect);
+        if record {
+            self.push_replay(ReplayCommand::FoundSect);
+        }
         Ok(format!("{sect_name} founded!"))
+    }
+
+    /// Live effective faction power used by natural border projection (scales `"player_sect"`
+    /// borders organically with prestige, disciples, and built facilities).
+    pub fn effective_faction_power(&self, fid: &str) -> i32 {
+        let base = self.world_state().factions.get(fid).map_or(40, |f| f.power);
+        if fid == "player_sect" {
+            let st = self.world().resource::<SectState>();
+            let facilities = self.world().resource::<SettlementJobBoard>().facilities.len() as i32;
+            let disciples = self
+                .world()
+                .iter_entities()
+                .filter(|e| !e.contains::<Dead>() && e.contains::<ColonistAi>())
+                .count() as i32;
+            return (base + st.prestige / 2 + disciples * 4 + facilities * 5).clamp(25, 220);
+        }
+        base.max(10)
+    }
+
+    /// Charter a road-linked branch outpost / market town for your founded sect on the Overworld.
+    pub fn establish_sect_outpost(&mut self, tx: i32, ty: i32) -> Result<String, String> {
+        self.establish_sect_outpost_inner(tx, ty, true)
+    }
+
+    pub(crate) fn establish_sect_outpost_inner(&mut self, tx: i32, ty: i32, record: bool) -> Result<String, String> {
+        if !self.sect_founded() {
+            return Err("Found a Sect before chartering branch outposts.".to_string());
+        }
+        let founder = self.patriarch_entity().or_else(|| self.player()).ok_or("No patriarch available.")?;
+        let (pfac, sname) = {
+            let st = self.world().resource::<SectState>();
+            (st.faction.clone(), st.name.clone())
+        };
+        let (w, h) = self.world_state().ow_dims();
+        if tx <= 2 || ty <= 2 || tx >= w - 3 || ty >= h - 3 {
+            return Err("Outpost site is too close to the continental edge.".to_string());
+        }
+        if !self.world_state().grid.get(tx, ty).walkable_on_foot() {
+            return Err("Branch outpost must be placed on walkable land.".to_string());
+        }
+        if self.world_state().sites.iter().any(|s| (s.x - tx).abs().max((s.y - ty).abs()) < 5) {
+            return Err("Too close to an existing settlement (need 5+ tiles clearance).".to_string());
+        }
+        let nearest_owned = self
+            .world_state()
+            .sites
+            .iter()
+            .filter(|s| s.faction == pfac)
+            .map(|s| ((s.x - tx).abs().max((s.y - ty).abs()), (s.x, s.y)))
+            .min_by_key(|(d, _)| *d);
+        let Some((dist, parent_xy)) = nearest_owned else {
+            return Err("Your sect has no home site anchored on the Overworld yet.".to_string());
+        };
+        if dist > 22 {
+            return Err("Outpost must be within 22 tiles of an existing sect territory anchor.".to_string());
+        }
+        // Pay 80c silver OR 4 Sect Spirit Stones.
+        let paid_coin = self
+            .world_mut()
+            .get_mut::<Wallet>(founder)
+            .is_some_and(|mut w| w.pay_copper_value(80));
+        if !paid_coin {
+            let has_stones = self.world().resource::<SectState>().spirit_stones >= 4;
+            if !has_stones {
+                return Err("Establishing a Branch Outpost costs 80c or 4 Sect Spirit Stones.".to_string());
+            }
+            self.world_mut().resource_mut::<SectState>().spirit_stones -= 4;
+        }
+        let day = (self.world().resource::<crate::systems::GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
+        let out_name = {
+            let mut ws = self.world_mut().resource_mut::<WorldState>();
+            let branch_num = ws.sites.iter().filter(|s| s.faction == pfac).count();
+            let nm = format!("{sname} Branch #{branch_num}");
+            let sid = ws.sites.len() as u16;
+            ws.sites.push(crate::world_sim::OverworldSite {
+                id: sid,
+                name: nm.clone(),
+                kind: crate::world_sim::SiteKind::MarketTown,
+                faction: pfac.clone(),
+                biome_id: "market_town".to_string(),
+                realm_biome: None,
+                x: tx,
+                y: ty,
+                danger: 2,
+                prosperity: 52,
+                cleared: false,
+                active_event: Some("Newly Chartered Outpost".to_string()),
+                snapshot: None,
+                discovered: true,
+                procedural_tag: Some("player_sect_outpost".to_string()),
+                gate_rung_cleared: 0,
+                footprint: Vec::new(),
+            });
+            let mut sc = crate::worldgen::RoadPathScratch::new(w, h);
+            crate::worldgen::carve_overworld_road(&mut ws.grid, parent_xy, (tx, ty), &mut sc);
+            if let Some(f) = ws.factions.get_mut(&pfac) {
+                f.power += 8;
+            }
+            ws.push_chronicle(day, "Expansion", format!("{sname} chartered branch outpost {nm} at [{tx},{ty}]!"));
+            nm
+        };
+        if record {
+            self.push_replay(ReplayCommand::EstablishSectOutpost { x: tx, y: ty });
+        }
+        let msg = format!("Chartered {out_name} at [{tx},{ty}] (+8 Faction Power, borders expanded)!");
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
     }
 
     /// Mid-run Sect founding from protagonist play: requires Foundation Establishment (or Body/Soul Tier 2+),
     /// +15 Jianghu Reputation/Fame or a Crimson Land Deed on unclaimed ground, and 100c (5 spirit stones).
     pub fn found_sect_midrun(&mut self, custom_name: Option<String>) -> Result<String, String> {
+        self.found_sect_midrun_inner(custom_name, true)
+    }
+
+    pub(crate) fn found_sect_midrun_inner(&mut self, custom_name: Option<String>, record: bool) -> Result<String, String> {
         if self.sect_founded() {
             return Err(format!("{} is already founded.", self.world().resource::<SectState>().name));
         }
@@ -849,7 +1440,7 @@ impl Simulation {
             .map_or(0, |r| r.order);
         let paths = self.ascension_paths();
         if realm_order < 3 && paths.tixiu.realm.tier() < 2 && paths.soul.soul_tier < 2 {
-            return Err("Founding a Sect requires Foundation Establishment (or Body/Soul Tier 2+) — train further first.".to_string());
+            return Err("Founding a Sect requires Foundation Establishment (or Body/Soul Tier 2+), train further first.".to_string());
         }
         let (ox, oy) = self.world_state().player_overworld_pos();
         let in_major_hq = self.world_state().sites.iter().any(|s| {
@@ -873,7 +1464,11 @@ impl Simulation {
         if !paid {
             return Err("Need 100c (1 Silver / 5 Spirit Stones) to erect your Sect Mountain Gate & treasury.".to_string());
         }
-        self.found_sect(custom_name)
+        let res = self.found_sect_inner(custom_name.clone(), false)?;
+        if record {
+            self.push_replay(ReplayCommand::FoundSectMidrun { custom_name });
+        }
+        Ok(res)
     }
 
     /// Swap control cleanly between `DirectPlayerControl` (protagonist) and
@@ -894,7 +1489,11 @@ impl Simulation {
                 })
                 .ok_or("No living sect member remains to assume control.")?;
             let sid = self.world().get::<StableId>(target).map(|s| s.0);
-            self.world_mut().resource_mut::<SectState>().patriarch_id = sid;
+            {
+                let mut st = self.world_mut().resource_mut::<SectState>();
+                st.patriarch_id = sid;
+                st.embodied_member_id = sid;
+            }
             if let Ok(ent) = self.world_mut().get_entity_mut(cursor) {
                 ent.despawn();
             }
@@ -929,8 +1528,12 @@ impl Simulation {
                     loyalty: 100,
                 });
             }
-            if self.world().resource::<SectState>().patriarch_id.is_none() {
-                self.world_mut().resource_mut::<SectState>().patriarch_id = ctrl_sid;
+            {
+                let mut st = self.world_mut().resource_mut::<SectState>();
+                if st.patriarch_id.is_none() {
+                    st.patriarch_id = ctrl_sid;
+                }
+                st.embodied_member_id = None;
             }
             let sid = self.alloc_stable_id_pub();
             self.world_mut().spawn((
@@ -1027,7 +1630,10 @@ impl Simulation {
             .find(|e| e.get::<StableId>().is_some_and(|s| s.0 == disciple_id) && e.contains::<ColonistAi>())
             .map(|e| e.id())
             .ok_or("No sect disciple with that id.")?;
-        self.world_mut().get_mut::<ColonistAi>(ent).unwrap().job = job;
+        self.world_mut()
+            .get_mut::<ColonistAi>(ent)
+            .ok_or("No sect disciple with that id.")?
+            .job = job;
         let name = self.world().get::<DisplayName>(ent).map_or_else(|| "Disciple".to_string(), |n| n.0.clone());
         self.push_replay(ReplayCommand::AssignDiscipleJob { id: disciple_id, job });
         Ok(format!("{name} assigned to {}.", job.label()))
@@ -1056,6 +1662,7 @@ impl Simulation {
             Faction(faction),
             ColonistAi { job: SectJob::FarmHerbs, rank: SectRank::OuterDisciple, loyalty: 75 },
         ));
+        teach_engraved_arts_to_disciple(self.world_mut(), d);
         let from_sect = stones.min(cost).max(0);
         let from_pouch = (cost - from_sect).max(0) as u32;
         self.world_mut().resource_mut::<SectState>().spirit_stones -= from_sect;
@@ -1100,8 +1707,94 @@ impl Simulation {
         self.world_mut().resource_mut::<SectState>().war_active = spawned > 0;
         self.world_mut().resource_mut::<SettlementJobBoard>().alert_raid = spawned > 0;
         self.push_replay(ReplayCommand::TriggerSectWar);
-        push_log(self.world_mut(), "Warning bells toll at the mountain gate — rival raiders storm the sect!");
+        push_log(self.world_mut(), "Warning bells toll at the mountain gate, rival raiders storm the sect!");
         Ok(format!("{spawned} raiders spotted on the perimeter!"))
+    }
+
+    /// Take direct physical control (`DirectPlayerControl`) of ANY living sect member while
+    /// all other disciples keep running `ColonistAi` autonomously.
+    pub fn embody_sect_member(&mut self, disciple_sid: u64) -> Result<String, String> {
+        self.embody_sect_member_inner(disciple_sid, true)
+    }
+
+    pub(crate) fn embody_sect_member_inner(&mut self, disciple_sid: u64, record: bool) -> Result<String, String> {
+        if !self.sect_founded() {
+            return Err("Found a sect first (F6).".to_string());
+        }
+        let patriarch_sid = self.world().resource::<SectState>().patriarch_id;
+        let target = self
+            .world()
+            .iter_entities()
+            .find(|e| {
+                !e.contains::<Dead>()
+                    && e.get::<StableId>().is_some_and(|s| s.0 == disciple_sid)
+                    && (e.contains::<ColonistAi>()
+                        || Some(disciple_sid) == patriarch_sid
+                        || e.contains::<DirectPlayerControl>())
+            })
+            .map(|e| e.id())
+            .ok_or("No living sect member matches that id.")?;
+
+        // Hand off previous direct controller back to autonomous ColonistAi.
+        let prev_ctrls: Vec<Entity> = self
+            .world()
+            .iter_entities()
+            .filter(|e| e.id() != target && e.contains::<DirectPlayerControl>() && !e.contains::<CommanderCursor>())
+            .map(|e| e.id())
+            .collect();
+        for prev in prev_ctrls {
+            self.world_mut().entity_mut(prev).remove::<DirectPlayerControl>();
+            if self.world().get::<ColonistAi>(prev).is_none() {
+                let rank = if self.world().get::<StableId>(prev).map(|s| s.0) == patriarch_sid {
+                    SectRank::Patriarch
+                } else {
+                    SectRank::InnerDisciple
+                };
+                self.world_mut().entity_mut(prev).insert(ColonistAi {
+                    job: SectJob::Cultivate,
+                    rank,
+                    loyalty: 95,
+                });
+            }
+        }
+        if let Some(cursor) = self.commander_cursor()
+            && let Ok(ent) = self.world_mut().get_entity_mut(cursor)
+        {
+            ent.despawn();
+        }
+        if self.world().get::<ColonistAi>(target).is_none() {
+            self.world_mut().entity_mut(target).insert(ColonistAi {
+                job: SectJob::Cultivate,
+                rank: SectRank::OuterDisciple,
+                loyalty: 85,
+            });
+        }
+        self.world_mut().entity_mut(target).insert(DirectPlayerControl);
+        self.world_mut().resource_mut::<SectState>().embodied_member_id = Some(disciple_sid);
+        self.refresh_vision();
+        if record {
+            self.push_replay(ReplayCommand::EmbodySectMember(disciple_sid));
+        }
+        let dname = self
+            .world()
+            .get::<DisplayName>(target)
+            .map_or_else(|| "Disciple".to_string(), |n| n.0.clone());
+        let rank_lbl = self
+            .world()
+            .get::<ColonistAi>(target)
+            .map_or("Member", |c| c.rank.label());
+        let msg = format!("You take direct physical control of {dname} ({rank_lbl})!");
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Return from embodying a sect member straight back to the Sect Commander HUD cursor.
+    pub fn return_to_sect_commander(&mut self) -> Result<String, String> {
+        if self.is_sect_mode() {
+            return Ok("Already in Sect Commander Mode.".to_string());
+        }
+        self.world_mut().resource_mut::<SectState>().embodied_member_id = None;
+        self.toggle_sect_control()
     }
 
     pub fn sect_overview(&mut self) -> SectOverviewView {

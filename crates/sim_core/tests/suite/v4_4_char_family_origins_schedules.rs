@@ -24,10 +24,10 @@ fn expanded_roots_physiques_backgrounds_and_scenarios_validate_and_spawn() {
     let reg = content();
     assert!(reg.spirit_roots.len() >= 21, "expected >= 21 spirit roots, got {}", reg.spirit_roots.len());
     assert!(reg.physiques.len() >= 18, "expected >= 18 physiques, got {}", reg.physiques.len());
-    assert_eq!(character_backgrounds().len(), 10, "expected 10 character backgrounds");
+    assert_eq!(character_backgrounds().len(), 16, "expected 16 character backgrounds");
 
     let scenarios = sorted_scenarios(&reg);
-    assert_eq!(scenarios.len(), 27, "expected 27 curated scenarios");
+    assert_eq!(scenarios.len(), 32, "expected 32 curated scenarios");
 
     // Verify new roots, physiques, and a newly added scenario spawn cleanly together.
     let mut sim = Simulation::new(
@@ -185,11 +185,14 @@ fn settlement_npcs_follow_four_phase_schedules_and_roundtrip_save() {
     .expect("market_town spawns");
     sim.advance_until_input();
 
-    let scheduled: Vec<(sim_core::Entity, NpcSchedule)> = sim
+    let mut scheduled_raw: Vec<(sim_core::Entity, u64, NpcSchedule)> = sim
         .world()
         .iter_entities()
-        .filter_map(|e| Some((e.id(), *e.get::<NpcSchedule>()?)))
+        .filter_map(|e| Some((e.id(), e.get::<StableId>().map_or(0, |s| s.0), *e.get::<NpcSchedule>()?)))
         .collect();
+    scheduled_raw.sort_by_key(|(_, sid, _)| *sid);
+    let scheduled: Vec<(sim_core::Entity, NpcSchedule)> =
+        scheduled_raw.into_iter().map(|(id, _, s)| (id, s)).collect();
     assert!(scheduled.len() >= 3, "expected >= 3 scheduled settlement NPCs, got {}", scheduled.len());
 
     let (watch_ent, watch_sched) = scheduled
@@ -208,18 +211,27 @@ fn settlement_npcs_follow_four_phase_schedules_and_roundtrip_save() {
         (sleeper_sched.work_pos.x + 4).min(sim.tile_map().width() - 3),
         sleeper_sched.work_pos.y,
     );
-    if sim.tile_map().is_walkable(distant) && !sim.tile_map().get(distant).is_water() {
+    if sim.tile_map().is_walkable(distant)
+        && !sim.tile_map().get(distant).is_water()
+        && let Some(path_before) = sim
+            .tile_map()
+            .find_dry_preferred_path(distant, sleeper_sched.work_pos, |_| false)
+            .map(|p| p.len())
+    {
         sim.world_mut().entity_mut(sleeper_ent).insert(distant);
         sim.world_mut().resource_mut::<GameTime>().ticks = 160;
-        let dist_before = distant.chebyshev(sleeper_sched.work_pos);
         for _ in 0..8 {
             sim.submit(Action::Wait);
             sim.advance_until_input();
         }
-        let dist_after = sim.world().get::<GridPos>(sleeper_ent).unwrap().chebyshev(sleeper_sched.work_pos);
+        let after_pos = *sim.world().get::<GridPos>(sleeper_ent).unwrap();
+        let path_after = sim
+            .tile_map()
+            .find_dry_preferred_path(after_pos, sleeper_sched.work_pos, |_| false)
+            .map_or(usize::MAX, |p| p.len());
         assert!(
-            dist_after <= dist_before,
-            "scheduled NPC should move toward or remain near work_pos during Day ({dist_before} -> {dist_after})"
+            path_after <= path_before,
+            "scheduled NPC should follow path toward work_pos during Day (path {path_before} -> {path_after})"
         );
     }
 

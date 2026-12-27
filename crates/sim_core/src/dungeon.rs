@@ -61,6 +61,9 @@ pub struct Dungeon {
     /// Incremented each time a cleared/stale dungeon refreshes its deeper floors.
     #[serde(default)]
     pub refresh_cycle: u32,
+    /// Batch F: Active procedural Secret Realm law/puzzle/mutator profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub realm_profile: Option<crate::proc_systems::SecretRealmProfile>,
 }
 
 impl Default for Dungeon {
@@ -76,6 +79,7 @@ impl Default for Dungeon {
             cleared_at_tick: None,
             last_surface_tick: None,
             refresh_cycle: 0,
+            realm_profile: None,
         }
     }
 }
@@ -164,6 +168,9 @@ pub fn on_creature_death(world: &mut World, victim: Entity, killer: Option<Entit
         let (name, _) = label(world, victim);
         push_log(world, format!("{} falls. The heart of the secret realm is yours! (Depths will replenish in 3 days.)", crate::systems::capitalize(&name)));
         crate::world_sim::record_realm_conquest(world, &name);
+        let _ = crate::main_saga::trigger_companion_setpiece_banter(world, "secret_realm");
+        let cur_site = world.resource::<crate::world_sim::WorldState>().current_site;
+        crate::main_saga::on_lore_read(world, cur_site);
     }
 }
 
@@ -232,7 +239,7 @@ impl Simulation {
         let danger_realm: Option<&'static str> = match site_danger {
             6 => Some("core_formation"),
             7 => Some("nascent_soul"),
-            8 => Some("void_shattering"),
+            8 => Some("void_refinement"),
             9 => Some("earth_immortal"),
             _ => None,
         };
@@ -250,6 +257,7 @@ impl Simulation {
                     c.realm = rm_id.to_string();
                     c.stage = 0;
                 }
+                crate::skills::sync_npc_skills_to_realm(self.world_mut(), guardian);
                 crate::cultivation::recompute_stats(self.world_mut(), guardian);
                 if let Some(mut h) = self.world_mut().get_mut::<Health>(guardian) {
                     h.current = h.max;
@@ -274,6 +282,89 @@ impl Simulation {
             crate::furniture::populate_floor_architecture(self, layout, floor, prov, fac.as_deref());
         }
         crate::surfaces::seed_floor_surfaces(self.world_mut(), biome, layout, seed, floor);
+        crate::tactical_realms::spawn_secret_realm_setpieces(self, biome, layout, floor, seed);
+        if biome.kind == crate::content::BiomeKind::Realm {
+            let mut elite_rng = SimRng::derive(seed, streams::SPAWNING + 1150 + floor as u64);
+            let quirks = EliteQuirk::ALL;
+            // Assign an EliteQuirk to any floor guardian spawned above.
+            let guardians: Vec<Entity> = self
+                .world()
+                .iter_entities()
+                .filter(|er| er.get::<Dead>().is_none() && er.get::<RealmGuardian>().is_some())
+                .map(|er| er.id())
+                .collect();
+            for ge in guardians {
+                let q = quirks[elite_rng.below(quirks.len() as u32) as usize];
+                match self.world_mut().get_mut::<TacticalState>(ge) {
+                    Some(mut ts) => ts.quirk = Some(q),
+                    None => {
+                        self.world_mut().entity_mut(ge).insert(TacticalState {
+                            quirk: Some(q),
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
+            // Promote 1 hostile non-guardian creature away from the entry room to a Named Floor Elite.
+            if layout.rooms.len() >= 2 {
+                let entry_room = layout.rooms[0];
+                let candidates: Vec<Entity> = self
+                    .world()
+                    .iter_entities()
+                    .filter(|er| {
+                        er.get::<Dead>().is_none()
+                            && er.get::<HostileAi>().is_some()
+                            && er.get::<RealmGuardian>().is_none()
+                            && er.get::<RivalExpeditionMember>().is_none()
+                            && er.get::<TacticalState>().is_none_or(|t| t.quirk.is_none())
+                            && er.get::<GridPos>().is_some_and(|p| {
+                                !(p.x >= entry_room.x
+                                    && p.x < entry_room.x + entry_room.w
+                                    && p.y >= entry_room.y
+                                    && p.y < entry_room.y + entry_room.h)
+                            })
+                    })
+                    .map(|er| er.id())
+                    .collect();
+                if !candidates.is_empty() {
+                    let chosen = candidates[elite_rng.below(candidates.len() as u32) as usize];
+                    let q = quirks[elite_rng.below(quirks.len() as u32) as usize];
+                    if let Some(mut dn) = self.world_mut().get_mut::<DisplayName>(chosen) {
+                        dn.0 = format!("{} {}", q.title_prefix(), dn.0);
+                    }
+                    if let Some(mut hp) = self.world_mut().get_mut::<Health>(chosen) {
+                        hp.max = (hp.max * 140 / 100).max(hp.max + 6);
+                        hp.current = hp.max;
+                    }
+                    if let Some(mut cb) = self.world_mut().get_mut::<Combat>(chosen) {
+                        cb.damage.min += 2;
+                        cb.damage.max += 2;
+                    }
+                    self.world_mut().entity_mut(chosen).insert(TacticalState {
+                        quirk: Some(q),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+        if biome.kind != crate::content::BiomeKind::Settlement
+            && floor >= 2
+            && layout.rooms.len() >= 4
+            && self.content().furniture.contains_key("nine_earth_gravity_stele")
+        {
+            let g_room = &layout.rooms[layout.rooms.len() / 2];
+            if let Some(spot) = self.find_free_cell_in(g_room, &mut rng) {
+                let _ = crate::furniture::spawn_furniture(
+                    self.world_mut(),
+                    "nine_earth_gravity_stele",
+                    Some("basalt"),
+                    spot,
+                    None,
+                    false,
+                    None,
+                );
+            }
+        }
         if biome.kind == crate::content::BiomeKind::Realm {
             let prov = {
                 let ws = self.world().resource::<crate::world_sim::WorldState>();
@@ -283,7 +374,8 @@ impl Simulation {
                     .unwrap_or(crate::worldgen::ClimateProvince::CentralJadePlains)
             };
             let realm_nodes = (8 + depth as usize * 2).min(15);
-            crate::furniture::populate_resource_nodes(self, prov, realm_nodes, &mut rng);
+            let mut node_rng = SimRng::derive(seed ^ (depth as u64), streams::SPAWNING + 920);
+            crate::furniture::populate_resource_nodes(self, prov, realm_nodes, &mut node_rng);
         }
         if biome.kind == crate::content::BiomeKind::Realm && depth >= 1 && layout.rooms.len() >= 2 {
             let mid = &layout.rooms[layout.rooms.len() / 2];
@@ -324,10 +416,48 @@ impl Simulation {
                             spirit_stones: 35,
                             siphon_qi: false,
                             ancient_seal: true,
+                            array_skill: 6,
+                            hostile_array: false,
                         },
                     ));
                 }
             }
+            // Spawn a crackable hostile dungeon Array Eye (Zhenyan) on deeper floors (45% chance).
+            if floor >= 2 && layout.rooms.len() >= 3 {
+                let mut eye_rng = SimRng::derive(seed ^ (floor as u64).wrapping_mul(0xE7E0_A123), streams::SPAWNING + 995);
+                if eye_rng.chance(45) {
+                    let room = &layout.rooms[1 + eye_rng.below((layout.rooms.len() - 1) as u32) as usize];
+                    let eye_pos = room.center();
+                    let eye_def = if eye_rng.chance(60) { "lightning_trap_array" } else { "defensive_ward_array" };
+                    if self.content().formations.contains_key(eye_def) && self.world().resource::<TileMap>().is_walkable(eye_pos) {
+                        let eye_sid = self.next_stable_id();
+                        let eye_name = if eye_def == "lightning_trap_array" {
+                            "Hostile Thunder Array Eye"
+                        } else {
+                            "Hostile Ward Array Eye"
+                        };
+                        self.world_mut().spawn((
+                            eye_sid,
+                            eye_pos,
+                            DisplayName(eye_name.to_string()),
+                            Appearance { glyph: '^', palette_index: 26, sprite: Some("trap_array_flag".to_string()) },
+                            PlacedFormation {
+                                def_id: eye_def.to_string(),
+                                owner_id: 0,
+                                charges: 2,
+                                spirit_stones: 0,
+                                siphon_qi: false,
+                                ancient_seal: false,
+                                array_skill: (floor * 3).min(20),
+                                hostile_array: true,
+                            },
+                        ));
+                    }
+                }
+            }
+        }
+        if floor == 0 && biome.kind == crate::content::BiomeKind::Settlement {
+            crate::non_human_world::maybe_seed_disguised_non_humans_on_floor(self, seed, floor);
         }
         Ok(())
     }
@@ -465,6 +595,7 @@ impl Simulation {
         };
 
         // 2. Arrive: restore the target floor, or generate it the first time.
+        let is_fresh_floor = restored.is_none();
         let (map, explored) = match restored {
             Some(snap) => {
                 let rows: Vec<&str> = snap.map.iter().map(String::as_str).collect();
@@ -567,8 +698,40 @@ impl Simulation {
             (false, false) => format!("You climb back up to floor {} of {total}.", target + 1),
         };
         push_log(world, text);
+        crate::poi_directory::reset_floor_directory(world);
         if target > 0 {
             self.maybe_trigger_auction_robbery();
+            if is_fresh_floor {
+                let (site_id, seed_val) = {
+                    let ws = self.world().resource::<crate::world_sim::WorldState>();
+                    (ws.current_site, self.seed())
+                };
+                let prof = self
+                    .world()
+                    .resource::<crate::world_sim::WorldState>()
+                    .realm_profiles
+                    .get(&site_id)
+                    .cloned()
+                    .unwrap_or_else(|| crate::proc_systems::SecretRealmProfile::generate(seed_val, site_id.wrapping_add(target as u16)));
+                let summary = prof.summary_line();
+                let haz = prof.hazard_surface();
+                let is_miasma = prof.ancient_law == crate::proc_systems::RealmAncientLaw::WeepingMiasma;
+                self.world_mut().resource_mut::<Dungeon>().realm_profile = Some(prof);
+                if is_miasma {
+                    let ppos = self.player_pos().unwrap_or(GridPos::new(10, 10));
+                    for dx in [-2, 2] {
+                        let hp = GridPos::new(ppos.x + dx, ppos.y);
+                        if self.tile_map().is_walkable(hp) {
+                            crate::surfaces::place_surface(self.world_mut(), hp, haz, Some(12));
+                        }
+                    }
+                }
+                push_log(self.world_mut(), format!("[Realm Profile] {summary}"));
+                let _ = crate::proc_events::maybe_trigger_proc_event(
+                    self.world_mut(),
+                    crate::proc_events::EventTriggerContext::DungeonSecretRealm,
+                );
+            }
         }
         self.refresh_vision();
     }
@@ -626,5 +789,6 @@ impl Simulation {
             vision.explored = explored;
             vision.visible = TileSet::for_map(&map);
         }
+        crate::poi_directory::reset_floor_directory(self.world_mut());
     }
 }

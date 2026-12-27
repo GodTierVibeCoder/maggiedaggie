@@ -69,8 +69,42 @@ pub fn apply_bathhouse_soak(world: &mut World, actor: Entity) {
     if is_player && !had_long_buff {
         push_log(
             world,
-            "Warm mineral steam swirls around your limbs — Radiant Spring Glow! (+20% Meditation, +25% Body Tempering, +12 Beauty, +10 Speed)",
+            "Warm mineral steam swirls around your limbs, Radiant Spring Glow! (+20% Meditation, +25% Body Tempering, +12 Beauty, +10 Speed)",
         );
+    }
+    // Phase 23: Hot mineral steam dissolves active face-changing disguises!
+    if is_player {
+        let was_masked = world
+            .get_resource::<crate::tianji_scrolls::TianjiState>()
+            .is_some_and(|t| t.mask_active);
+        if was_masked {
+            world.resource_mut::<crate::tianji_scrolls::TianjiState>().mask_active = false;
+            push_log(world, "Hot mineral steam melts your disguise mask clean off!");
+            let ppos = world.get::<GridPos>(actor).copied().unwrap_or(GridPos::new(1, 1));
+            let witness = world.iter_entities().find_map(|er| {
+                let e = er.id();
+                if e == actor || er.get::<Dead>().is_some() || er.get::<CreatureKind>().is_none() {
+                    return None;
+                }
+                let gp = er.get::<GridPos>()?;
+                if gp.chebyshev(ppos) <= 5 {
+                    let nm = er.get::<DisplayName>().map_or_else(|| "a bather".to_string(), |d| d.0.clone());
+                    let nid = er.get::<crate::nemesis::NemesisMark>().map(|m| m.0);
+                    Some((nm, nid))
+                } else {
+                    None
+                }
+            });
+            if let Some((wname, nid_opt)) = witness {
+                if let Some(nid) = nid_opt
+                    && let Some(rec) = world.resource_mut::<crate::nemesis::NemesisBoard>().get_mut(nid)
+                {
+                    rec.knows_player = true;
+                    rec.grudge = (rec.grudge + 10).min(100);
+                }
+                push_log(world, format!("AWKWARD BATHHOUSE UNMASKING! {wname} steps into the next tub and recognizes you!"));
+            }
+        }
     }
 }
 
@@ -196,7 +230,7 @@ pub fn on_actor_turn_spent(world: &mut World, actor: Entity) {
     } else if is_player && breath_after <= 2 {
         push_log(
             world,
-            format!("You tread water hard — breath running short ({breath_after}/{max_breath})!"),
+            format!("You tread water hard, breath running short ({breath_after}/{max_breath})!"),
         );
     }
 
@@ -209,39 +243,41 @@ pub fn on_actor_turn_spent(world: &mut World, actor: Entity) {
     }
 
     let steps = world.resource_mut::<SimRng>().range_inclusive(2, 4);
-    let mut cur = pos;
-    let mut slammed = false;
-    let map = world.resource::<TileMap>().clone();
-    let blockers: std::collections::BTreeSet<GridPos> = {
-        let mut q = world.query_filtered::<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>();
-        q.iter(world).filter(|(e, _)| *e != actor).map(|(_, p)| *p).collect()
-    };
-
-    for _ in 0..steps {
-        let mut moved = false;
-        for dir in [Direction::S, Direction::E, Direction::SE, Direction::SW, Direction::NE] {
-            let nxt = cur.step(dir);
-            if map.in_bounds(nxt) && map.get(nxt).is_water() && !blockers.contains(&nxt) && nxt != cur {
-                cur = nxt;
-                moved = true;
+    let (cur, slammed, w, h) = {
+        let map = world.resource::<TileMap>();
+        let blockers: std::collections::BTreeSet<GridPos> = world
+            .iter_entities()
+            .filter(|er| er.id() != actor && er.get::<Dead>().is_none() && er.get::<BlocksMovement>().is_some())
+            .filter_map(|er| er.get::<GridPos>().copied())
+            .collect();
+        let mut cur = pos;
+        let mut slammed = false;
+        for _ in 0..steps {
+            let mut moved = false;
+            for dir in [Direction::S, Direction::E, Direction::SE, Direction::SW, Direction::NE] {
+                let nxt = cur.step(dir);
+                if map.in_bounds(nxt) && map.get(nxt).is_water() && !blockers.contains(&nxt) && nxt != cur {
+                    cur = nxt;
+                    moved = true;
+                    break;
+                }
+            }
+            if !moved {
+                let ahead = cur.step(Direction::S);
+                if map.in_bounds(ahead) && !map.is_walkable(ahead) {
+                    slammed = true;
+                }
                 break;
             }
         }
-        if !moved {
-            let ahead = cur.step(Direction::S);
-            if map.in_bounds(ahead) && !map.is_walkable(ahead) {
-                slammed = true;
-            }
-            break;
-        }
-    }
+        (cur, slammed, map.width(), map.height())
+    };
 
     if cur != pos {
         if let Some(mut gp) = world.get_mut::<GridPos>(actor) {
             *gp = cur;
         }
         if is_player {
-            let (w, h) = (map.width(), map.height());
             if slammed {
                 let impact = 3;
                 if let Some(mut hp) = world.get_mut::<Health>(actor) {
@@ -256,6 +292,38 @@ pub fn on_actor_turn_spent(world: &mut World, actor: Entity) {
             } else {
                 push_log(world, "A surging current sweeps you several paces downstream!");
             }
+        }
+    }
+}
+
+/// Phase 23: Sweep dropped ground items sitting on `Tile::SwiftRiver` 1 tile downstream.
+pub fn tick_river_sweep_items(world: &mut World) {
+    let moves: Vec<(Entity, GridPos)> = {
+        let map = world.resource::<TileMap>();
+        if !map.contains_tile(Tile::SwiftRiver) {
+            return;
+        }
+        world
+            .iter_entities()
+            .filter_map(|er| {
+                if er.get::<ItemKind>().is_none() || er.get::<BlocksMovement>().is_some() {
+                    return None;
+                }
+                let pos = er.get::<GridPos>().copied()?;
+                if map.get(pos) != Tile::SwiftRiver {
+                    return None;
+                }
+                let nxt = [Direction::S, Direction::E, Direction::SE, Direction::SW]
+                    .into_iter()
+                    .map(|dir| pos.step(dir))
+                    .find(|p| map.in_bounds(*p) && map.get(*p).is_water())?;
+                Some((er.id(), nxt))
+            })
+            .collect()
+    };
+    for (ie, nxt) in moves {
+        if let Some(mut gp) = world.get_mut::<GridPos>(ie) {
+            *gp = nxt;
         }
     }
 }

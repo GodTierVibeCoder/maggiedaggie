@@ -50,6 +50,8 @@ fn v3_8_territory_capture_treaties_caravans_and_multi_wave_gate_sieges() {
             spirit_stones: 2,
             siphon_qi: false,
             ancient_seal: false,
+            array_skill: 0,
+            hostile_array: false,
         },
     ));
     assert!(player_defense_array_power(sim.world()) > base_arr);

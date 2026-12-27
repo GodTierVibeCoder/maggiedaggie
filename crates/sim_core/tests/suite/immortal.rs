@@ -55,7 +55,7 @@ fn ascension_tribulation_enters_immortal_realm_and_accelerates_cultivation() {
     assert!(sim.immortal_state().ascended);
     assert_eq!(sim.immortal_state().current_world, "jade_cloud_heaven");
     assert_eq!(sim.world().get::<Cultivation>(player).unwrap().realm, "true_immortal");
-    assert_eq!(sim.world().get::<Cultivation>(player).unwrap().method.as_deref(), Some("empyrean_monarch_canon"));
+    assert_eq!(sim.world().get::<Cultivation>(player).unwrap().method.as_deref(), Some("jade_cloud_entry_verse"));
     assert_eq!(sim.world().resource::<ClanState>().ancestors.len(), 1);
     assert_eq!(content().realms["immortal_monarch"].tier, Tier::Immortal);
 

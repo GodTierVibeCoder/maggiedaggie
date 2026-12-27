@@ -52,7 +52,7 @@ weight = 2
 id = "jade_heart"
 name = "Undimmed Jade Heart"
 kind = "physique"
-description = "Clear as temple springwater. Whispering heart demons find only half a purchase here."
+description = "Clear as well water. Heart demons only get half a grip on a mind like this."
 modifiers = { accuracy = 5, sight_radius = 1 }
 heart_demon_percent = 50
 heritable = true
@@ -181,7 +181,7 @@ weight = 2
 id = "ghost_meridian_veil"
 name = "Hollow Yin Constitution"
 kind = "physique"
-description = "Half-masked vitality that lets you slip past watchful elders—though flesh heals slowly."
+description = "Half-masked vitality that lets you slip past watchful elders, though flesh heals slowly."
 element = "water"
 modifiers = { max_hp = -4, speed = 12 }
 qi_percent = 125

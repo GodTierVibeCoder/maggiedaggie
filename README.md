@@ -1,88 +1,80 @@
-# Xianlu
+# Xianlu (仙路)
 
-*(working title)* A systemic 2D top-down pixel-art cultivation roguelike in Rust, set in a strange
-original Chinese-inspired world. Temper your body, condense qi, survive qi deviations, make sworn
-siblings and blood enemies, fall in love, raise heirs, found a sect. Inspired by *Caves of Qud*,
-*Dwarf Fortress*, *Elin* and wuxia/xianxia fiction. See the [design spec](docs/DESIGN_SPEC.md).
+A 2D top-down pixel-art cultivation roguelike built with Rust and Godot 4.8, set in an original Chinese-inspired world. You can start as a lone mortal with a rusty sword and a terrible breathing manual, or jump straight into founding a sect. Along the way you temper your body, condense qi, survive weird qi deviations, build rivalries and families, sneak into auctions and secret realms, run a sect from the ground up, and eventually fight your way into the Immortal Realm and the Heavenly Court.
 
-## Layout
+Inspired by *Caves of Qud*, *Dwarf Fortress*, *Elin*, *Crusader Kings*, and wuxia/xianxia fiction.
+
+- **Latest Version:** `v0.5.30` (Windows `x86_64`, Linux / Steam Deck `x86_64`, macOS Universal `.app` desktop, Android `.apk`)
+- **Play / Download:** https://nubyll.itch.io/xianlu
+- **Discord:** https://discord.gg/2wW9WBNRtT
+- **Documentation Hub:** [docs/README.md](docs/README.md)
+
+## Highlights in `v0.5.30`
+
+- **Handcrafted pixel art, 5-material dark UI & sampled soundtrack:** 524 layered Aseprite sprites (including 15 live gear/mutation overlays and `96x96` `2x2` apex bosses), `96x96` 24-layer character portraits, a dark lacquer/silk/jade/vermilion/obsidian interface, and a 9-track CC0-sampled pentatonic soundtrack (`mods/core/music/*.ogg`) with tactile SFX synthesis and scrollable audio/performance controls.
+- **Deep cultivation, martial choreography & custom arts:** 19 realms from Mortal to Immortal Monarch, 11 equipment slots with sets and procedural curios, 38 skills (`Lv.100` cap), 4 martial stances with *Qinggong* vaulting and weapon clashes, Nine-Grade Golden Core Crucible, *Biguan* seclusion, Torn Manuals (*Canjuan*), and a 5-Layer Custom Dao Forge with Qud-style VFX and shockwave rings.
+- **Six playable non-human paths:** Play as a Spirit Beast, Sword Spirit, Plant Spirit, Yin Ghost/Jiangshi, Bronze Automaton, or a parasitic host-riding Heart Demon (Xinmo), backed by 5 hidden enclaves and disguised NPCs.
+- **Living world, systemic meshing & organic events:** 16 origins, 32 scenarios, pre-embark World History Weaver, 3-tier Fog-of-Intel World Atlas with animated caravans/sieges/omens, Living Lore steles, procedural world events, Rainy Inns & yearly refreshing festivals, an interactive Jianghu Almanac & Duel Desk, a physical enterable `30x22` Grand Velvet Auction Hall, and a `38x24` 3-Wing Jade Imperial Palace.
+- **Sects, overhauled legacy systems & upper realms:** Dedicated Sect Commander HUD (`F6`) where you can embody any disciple, Sect Treasury Coffer, Dongfu Estate & Spirit Vein dashboard (`F9`), Captives & Stronghold Cells (`F8`), Forbidden Organ Alchemy & Corpse Thralls (`Shift+P`), Oaths & Ancestral Lineage (`t`), Jianghu crime and 4-stage alarms, dynamic Titles and sticky Street Epithets, 4 full-size Immortal continents with 16 Mystical Clans, Cross-World Faith Decrees, a physical `36x22` Millennial Peach Banquet, and a `52x24` Living Diyu jailbreak.
+- **Onboarding, storage & controls:** 20-chapter Tutorial Academy across 4 balanced tracks with hands-on pickups and pulsing gold button spotlights, 22 contextual Smart Dao Tips during real runs, inline `?` help buttons in every studio, a 45-entry searchable Dao Compendium (`9` tabs), unified Split-Pane Storage UI for pack/rings/world chests, and dedicated Controls & Mod Manager studios.
+
+## Workspace Layout
 
 | Path | What lives there |
 | --- | --- |
-| `crates/sim_core` | Headless, deterministic simulation (`bevy_ecs` only). All game rules. |
-| `crates/client` | Bevy presentation layer: rendering, keyboard + mouse input, UI. |
-| `mods/core` | Base-game content as TOML, loaded with the same loader mods use. |
-| `docs/` | [Design spec](docs/DESIGN_SPEC.md) and [milestone roadmap](docs/ACTION_ITEMS.md). |
+| `crates/sim_core` | Headless deterministic simulation (`118` `.rs` files, `bevy_ecs = "0.20"`, `ChaCha8Rng`). Zero rendering, input, or audio imports. |
+| `crates/frontend` | Engine-agnostic UI state, menus, input routing, studio view-models, and biome-palette sprite indexing (`24` `.rs` files). |
+| `crates/godot_bridge` | GDExtension (`godot` crate) exposing `frontend` and `sim_core` to Godot 4.8 as `XianluSim` (`11` `.rs` files). |
+| `godot/xianlu` | Godot 4.8 client: 32-color biome palette shader, studios, HUD, touch controls, and audio/SFX routing (`43` top-level / `62` total `.gd` files). |
+| `crates/music_tool` | Offline CC0 sample-based pentatonic soundtrack renderer (`mods/core/music/*.ogg`). |
+| `crates/sprite_tool` | Palette-indexed sprite checker and biome preview sheet generator. |
+| `mods/core` | Base-game content (`28` `.toml` files + `524` handcrafted `.png` sprites + `9` `.ogg` soundtrack tracks), loaded through the same mod pipeline players use. |
+| `docs/` | Player guides, modding docs, roadmap, design notes, and developer references. See [docs/README.md](docs/README.md). |
 
-## Godot front-end (in progress)
+## Getting Started
 
-The game is moving to a **Godot 4** front-end. The rules stay in Rust (`sim_core`); the
-`godot_bridge` crate is a GDExtension that exposes them to Godot as the `XianluSim` class.
+### Playing
+Download the build for your platform from [itch.io](https://nubyll.itch.io/xianlu).
 
-```sh
-cargo build -p godot_bridge          # builds target/debug/godot_bridge.dll
+Note for Apple users: `xianlu-macos-universal-*.zip` (`Xianlu.app`) is for **macOS Desktop** only. iOS cannot run `.app` downloads from the Files app; mobile play is on Android (`.apk`).
+
+Cross-version saves live in `user://saves/` on every platform. See [docs/PLAYING.md](docs/PLAYING.md) for controls, touch HUD tips, and launch flags.
+
+### Running from Source (Godot 4.8)
+
+```powershell
+cargo build -p godot_bridge
 ```
 
-Then open `godot/xianlu/project.godot` in Godot 4.8 and press Play (F5). The extension is
-registered in `godot/xianlu/xianlu.gdextension`; rebuild the crate after Rust changes (the
-editor hot-reloads it). Headless screenshot check:
-`Godot_console.exe --path godot/xianlu -- --seed=1234 --screenshot=target/godot_shot.png`.
+Open `godot/xianlu/project.godot` in Godot 4.8 and press `F5`. For a quick local Windows release package:
 
-## Playing a test build
-
-- **Download:** every push to `main` publishes a Windows build as the rolling
-  [latest pre-release](https://github.com/GodTierVibeCoder/maggiedaggie/releases/tag/latest):
-  unzip `xianlu-windows.zip` and run `xianlu.exe`.
-- **Local:** `powershell -ExecutionPolicy Bypass -File scripts\package.ps1` builds a release into
-  `dist\xianlu` and refreshes the **Play Xianlu** shortcut in the project folder.
-  Saves in `dist\xianlu\saves` survive rebuilds.
-- The window title shows the build (commit + date). Controls: [docs/PLAYING.md](docs/PLAYING.md).
-
-## Running from source
-
-```sh
-cargo run -p client                      # random seed
-cargo run -p client -- --seed 1234       # reproducible world
-cargo run -p client -- --biome fallen_immortal_ruins
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -Itch -FileSuffix v0530
 ```
 
-Controls: move with WASD + Q/E/Z/C, arrows, vi-keys (hjklyubn) or numpad; wait with `.` / Space;
-`g` pick up, `i` inventory, `f` character profile, `m` meditate, `v` cultivation menu, `1`-`9`
-techniques, `>` / `<` stairs, `o` auto-explore, `p` auto-collect rules;
-`x` enters look mode (`x` inspect, `t` travel, Enter opens the action menu); right-click any tile for
-its context menu; F2 save, F3 load, Esc system menu, F5 new world.
+For fast local iteration during development:
 
-Options: `--seed <n>`, `--biome <id>`, `--load` (start from the quicksave), `--permadeath` (the save
-is deleted when you die), `--profile` (open the profile screen), `--screenshot <png>` (render, save a
-screenshot, exit).
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -FastRelease
+```
 
-## Testing
+### Testing & Linting
 
-```sh
+```powershell
 cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-All simulation tests use fixed seeds, so runs are bit-for-bit reproducible.
+Simulation tests use fixed `ChaCha8Rng` seeds (`657` passing workspace tests, plus `2` long-running soak/stress tests marked `#[ignore]`).
 
-## Modding
+## Modding & Art
 
-Drop a folder into `mods/` containing any number of `.toml` files. Each file may define
-`[[item]]`, `[[creature]]`, `[[mutation]]`, `[[material]]`, `[[biome]]`, `[[body_plan]]`,
-`[[name_pool]]` and `[[palette]]` tables (see `mods/core` for every field). `core` loads first,
-other mods alphabetically; reusing an `id` overrides it. Load errors list the file and the
-problem, and all problems are reported at once.
+Drop a mod folder into `mods/` on desktop, or import `.toml` files directly in **Settings -> Mods & Saves** on Android. Every PNG in `mods/<mod>/sprites/` snaps cleanly to the active biome's 32-color palette. See [docs/MODDING.md](docs/MODDING.md) and [docs/ASEPRITE_WORKFLOW.md](docs/ASEPRITE_WORKFLOW.md).
 
-### Sprites
+## Development Note
 
-Put PNGs in `mods/<mod>/sprites/`. A sprite's key is its file name (`lantern_moth.png` is used by
-the creature `lantern_moth`; terrain uses `<biome>_floor`, `<biome>_wall`, `stairs_down`). Any
-colors work: every pixel is snapped to the nearest slot of the `reference` palette and drawn with
-the active biome's color for that slot, so sprites recolor per biome and never break the 32-color
-rule. Missing sprites fall back to glyphs.
+AI tools were used during development to help look over code, graphics, and UI layouts. Game sprites are palette-indexed pixel art authored and exported through the Aseprite pipeline.
 
-The base art is authored as text grids in `art/sprites/*.txt` (one character per pixel: `.` is
-transparent, `0`-`9`/`a`-`v` are palette slots 0-31). Rebuild the PNGs and preview sheets with:
+## License
 
-```sh
-cargo run -p sprite_tool
-```
+MIT License. See [LICENSE](LICENSE).

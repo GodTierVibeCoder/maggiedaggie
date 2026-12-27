@@ -102,10 +102,10 @@ fn overland_edge_walking_crosses_wilderness_into_market_town_and_saves() {
     assert_eq!(sim.time().day(), 1);
     sim.world_mut().resource_mut::<sim_core::systems::GameTime>().ticks = 0;
 
-    // Walk east off the village outer border (w - 2 -> w - 1) directly onto the matching edge of [x+1, y]!
+    // Walk east off the open village outer border (w - 1 -> off-map) directly onto the matching edge of [x+1, y]!
     let (w, h) = (sim.tile_map().width(), sim.tile_map().height());
     let player = sim.player().unwrap();
-    *sim.world_mut().get_mut::<GridPos>(player).unwrap() = GridPos::new(w - 2, h / 2);
+    *sim.world_mut().get_mut::<GridPos>(player).unwrap() = GridPos::new(w - 1, h / 2);
     sim.refresh_vision();
     sim.submit(Action::Move(Direction::E));
     sim.advance_until_input();

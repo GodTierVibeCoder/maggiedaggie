@@ -206,6 +206,10 @@ pub struct WorldState {
     #[serde(default)]
     pub overworld_pos: Option<(i32, i32)>,
     #[serde(default)]
+    pub active_district: Option<(i32, i32)>,
+    #[serde(default)]
+    pub district_snapshots: Vec<WildernessCellSnapshot>,
+    #[serde(default)]
     pub wilderness_snapshots: Vec<WildernessCellSnapshot>,
     #[serde(default)]
     pub wilderness_dirty: bool,
@@ -239,6 +243,14 @@ pub struct WorldState {
     #[serde(default)]
     pub dongfu_parcels: Vec<(i32, i32, u16)>,
     #[serde(default)]
+    pub dongfu_vein_tiers: Vec<(i32, i32, u8)>,
+    #[serde(default)]
+    pub dongfu_resonance_element: Option<crate::content::Element>,
+    #[serde(default)]
+    pub dongfu_resonance_tier: u8,
+    #[serde(default)]
+    pub dongfu_vein_last_harvest_day: Vec<(i32, i32, u32)>,
+    #[serde(default)]
     pub ancestral_dongfu_notes: Vec<String>,
     #[serde(default)]
     pub active_duel: Option<crate::duels::ActiveHonorDuel>,
@@ -260,6 +272,26 @@ pub struct WorldState {
     pub basements: BTreeMap<u32, SiteSnapshot>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub basement_return: Option<(u32, GridPos, SiteSnapshot)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auction_hall_return: Option<(GridPos, SiteSnapshot)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palace_return: Option<(GridPos, SiteSnapshot)>,
+    #[serde(default)]
+    pub minor_roads_stitched: bool,
+    #[serde(default)]
+    pub ambush_cooldown_steps: u8,
+    /// Batch F: Per-world procedural sect/faction quirks, taboos & eccentricities.
+    #[serde(default)]
+    pub faction_quirks: BTreeMap<String, crate::proc_systems::FactionWorldQuirk>,
+    /// Batch F: Per-site combinatorial Secret Realm profiles (`site_id -> profile`).
+    #[serde(default)]
+    pub realm_profiles: BTreeMap<u16, crate::proc_systems::SecretRealmProfile>,
+    /// Batch C: Daily teahouse rumor cooldown (`last_teahouse_day`).
+    #[serde(default)]
+    pub last_teahouse_day: u32,
+    /// Batch C: Pending siege warning probing `player_sect` (`(attacker_name, day)`).
+    #[serde(default)]
+    pub pending_sect_siege: Option<(String, u32)>,
 }
 
 fn one_u32_ws() -> u32 {
@@ -274,6 +306,8 @@ impl Default for WorldState {
             current_site: 0,
             overland_active: false,
             overworld_pos: None,
+            active_district: None,
+            district_snapshots: Vec::new(),
             wilderness_snapshots: Vec::new(),
             wilderness_dirty: false,
             last_simulated_day: 0,
@@ -298,10 +332,16 @@ impl Default for WorldState {
             active_skirmish: None,
             deeded_cells: BTreeSet::new(),
             dongfu_parcels: Vec::new(),
+            dongfu_vein_tiers: Vec::new(),
+            dongfu_resonance_element: None,
+            dongfu_resonance_tier: 0,
+            dongfu_vein_last_harvest_day: Vec::new(),
             ancestral_dongfu_notes: Vec::new(),
             next_basement_id: 1,
             basements: BTreeMap::new(),
             basement_return: None,
+            auction_hall_return: None,
+            palace_return: None,
             active_duel: None,
             active_tournament: None,
             pending_sore_loser_ambush: None,
@@ -309,6 +349,12 @@ impl Default for WorldState {
             rumors: Vec::new(),
             deeds_recorded: Vec::new(),
             history: crate::world_history::WorldHistoryLedger::default(),
+            minor_roads_stitched: false,
+            ambush_cooldown_steps: 0,
+            faction_quirks: BTreeMap::new(),
+            realm_profiles: BTreeMap::new(),
+            last_teahouse_day: 0,
+            pending_sect_siege: None,
         }
     }
 }
@@ -490,7 +536,31 @@ impl WorldState {
                     );
                 }
             }
-            crate::worldgen::refresh_site_footprints(&mut grid, &mut sites, Some(&factions), continent_size, Some(reg));
+        }
+        let mut minor_chronicles = Vec::new();
+        crate::regional_factions::register_regional_minor_factions(
+            seed,
+            history_years,
+            reg,
+            &grid,
+            &mut sites,
+            &mut factions,
+            &mut npcs,
+            &mut next_npc_id,
+            &mut minor_chronicles,
+        );
+        crate::non_human_world::seed_non_human_enclaves(
+            seed,
+            reg,
+            &mut grid,
+            &mut sites,
+            &mut factions,
+            &mut npcs,
+            &mut next_npc_id,
+        );
+        crate::worldgen::refresh_site_footprints(&mut grid, &mut sites, Some(&factions), continent_size, Some(reg));
+        if !history.custom_sects.is_empty() {
+            history.sync_custom_sect_spans(&sites);
         }
         // Apply liveliness density on an isolated sub-stream (zero drift when default 100%).
         let clamped_live = density.clamped().liveliness_pct;
@@ -571,6 +641,7 @@ impl WorldState {
                 text: ev.clone(),
             });
         }
+        chronicles.extend(minor_chronicles);
         let legends: Vec<String> = history
             .fallen_sects
             .iter()
@@ -578,11 +649,22 @@ impl WorldState {
             .map(|fs| format!("Yr {}: Ruins of {} fell to {}", fs.fall_year, fs.sect_name, fs.destroyer_faction))
             .collect();
 
+        let faction_ids: Vec<String> = factions.keys().cloned().collect();
+        let faction_quirks = crate::proc_systems::seed_faction_quirks(seed, &faction_ids);
+        let mut realm_profiles = BTreeMap::new();
+        for s in &sites {
+            if matches!(s.kind, SiteKind::SecretRealm | SiteKind::Wilds) {
+                realm_profiles.insert(s.id, crate::proc_systems::SecretRealmProfile::generate(seed, s.id));
+            }
+        }
+
         Self {
             rng: rng.state(),
             current_site: 0,
             overland_active: false,
             overworld_pos: None,
+            active_district: None,
+            district_snapshots: Vec::new(),
             wilderness_snapshots: Vec::new(),
             wilderness_dirty: false,
             last_simulated_day: 0,
@@ -604,10 +686,16 @@ impl WorldState {
             active_skirmish: None,
             deeded_cells: BTreeSet::new(),
             dongfu_parcels: Vec::new(),
+            dongfu_vein_tiers: Vec::new(),
+            dongfu_resonance_element: None,
+            dongfu_resonance_tier: 0,
+            dongfu_vein_last_harvest_day: Vec::new(),
             ancestral_dongfu_notes: Vec::new(),
             next_basement_id: 1,
             basements: BTreeMap::new(),
             basement_return: None,
+            auction_hall_return: None,
+            palace_return: None,
             active_duel: None,
             active_tournament: None,
             pending_sore_loser_ambush: None,
@@ -615,6 +703,12 @@ impl WorldState {
             rumors: Vec::new(),
             deeds_recorded: Vec::new(),
             history,
+            minor_roads_stitched: true,
+            ambush_cooldown_steps: 0,
+            faction_quirks,
+            realm_profiles,
+            last_teahouse_day: 0,
+            pending_sect_siege: None,
         }
     }
 
@@ -626,13 +720,69 @@ impl WorldState {
         }
     }
 
+    pub fn push_legend(&mut self, text: impl Into<String>) {
+        self.legends.push(text.into());
+        if self.legends.len() > 120 {
+            let overflow = self.legends.len() - 120;
+            self.legends.drain(0..overflow);
+        }
+    }
+
+    pub fn push_rumor(&mut self, entry: crate::duels::RumorEntry) {
+        self.rumors.push(entry);
+        if self.rumors.len() > 24 {
+            let overflow = self.rumors.len() - 24;
+            self.rumors.drain(0..overflow);
+        }
+    }
+
     pub fn player_overworld_pos(&self) -> (i32, i32) {
         self.overworld_pos
+            .or(self.active_district)
             .unwrap_or_else(|| self.sites.get(self.current_site as usize).map_or((0, 0), |s| (s.x, s.y)))
     }
 
     pub fn site_at(&self, x: i32, y: i32) -> Option<&OverworldSite> {
         self.sites.iter().find(|s| s.occupies(x, y))
+    }
+
+    /// Immediate adjacent overworld cell `(cx + dx, cy + dy)` for seamless district-to-district
+    /// and overland edge walking.
+    pub fn step_adjacent_cell(&self, dx: i32, dy: i32) -> (i32, i32) {
+        let (cx, cy) = self.player_overworld_pos();
+        (cx + dx, cy + dy)
+    }
+
+    /// Save snapshot for either the main site anchor or an active secondary district cell.
+    pub fn save_site_cell_snapshot(&mut self, site_id: u16, snap: SiteSnapshot) {
+        let district = self.active_district.take();
+        if let Some(site) = self.sites.get_mut(site_id as usize) {
+            if let Some((dx, dy)) = district
+                && (dx != site.x || dy != site.y)
+            {
+                if let Some(cell) = self.district_snapshots.iter_mut().find(|c| c.x == dx && c.y == dy) {
+                    cell.snapshot = snap;
+                } else {
+                    self.district_snapshots.push(WildernessCellSnapshot { x: dx, y: dy, snapshot: snap });
+                    self.district_snapshots.sort_by_key(|c| (c.x, c.y));
+                }
+            } else {
+                site.snapshot = Some(snap);
+            }
+        }
+    }
+
+    /// Take saved snapshot for a site's anchor `(site.x, site.y)` or secondary district cell `(tx, ty)`.
+    pub fn take_site_cell_snapshot(&mut self, site_id: u16, tx: i32, ty: i32) -> Option<SiteSnapshot> {
+        let is_anchor = self.sites.get(site_id as usize).is_some_and(|s| s.x == tx && s.y == ty);
+        if is_anchor {
+            self.sites.get_mut(site_id as usize).and_then(|s| s.snapshot.take())
+        } else {
+            self.district_snapshots
+                .iter()
+                .position(|c| c.x == tx && c.y == ty)
+                .map(|idx| self.district_snapshots.remove(idx).snapshot)
+        }
     }
 
     /// Compute the destination overworld cell when stepping `(dx, dy)` out of the current site,
@@ -672,9 +822,19 @@ impl WorldState {
 
     /// Sparse persistence: untouched wilderness tiles add 0 KB save overhead.
     pub fn upsert_wilderness_snapshot(&mut self, x: i32, y: i32, snapshot: SiteSnapshot) {
+        const MAX_WILDERNESS_SNAPSHOTS: usize = 16;
         if let Some(cell) = self.wilderness_snapshots.iter_mut().find(|c| c.x == x && c.y == y) {
             cell.snapshot = snapshot;
         } else if self.wilderness_dirty {
+            if self.wilderness_snapshots.len() >= MAX_WILDERNESS_SNAPSHOTS
+                && let Some((far_idx, _)) = self
+                    .wilderness_snapshots
+                    .iter()
+                    .enumerate()
+                    .max_by_key(|(_, c)| (c.x - x).abs() + (c.y - y).abs())
+            {
+                self.wilderness_snapshots.remove(far_idx);
+            }
             self.wilderness_snapshots.push(WildernessCellSnapshot { x, y, snapshot });
             self.wilderness_snapshots.sort_by_key(|c| (c.x, c.y));
         }
@@ -709,7 +869,16 @@ impl WorldState {
             return None;
         }
         Some(match self.site_at(x, y) {
-            Some(s) if s.discovered => format!("{} ({})", s.name, s.kind.label()),
+            Some(s) if s.discovered => {
+                if (x != s.x || y != s.y)
+                    && let Some((_, dlabel)) = s.district_info(x, y, cur_world != "mortal_jianghu")
+                    && !dlabel.is_empty()
+                {
+                    format!("{} - {}", s.name, dlabel)
+                } else {
+                    format!("{} ({})", s.name, s.kind.label())
+                }
+            }
             _ => {
                 if !self.grid.is_empty() {
                     let prov = self.grid.province_at(x, y);
@@ -783,6 +952,241 @@ pub fn tick_world_sim(world: &mut World) {
     }
 }
 
+/// Attempt a dynamic background war capture respecting Mountain-Gate Array HQ shields.
+/// Frontier towns/villages flip at `+12` power lead; minor-faction HQs need `+24`; Great Power
+/// and `ProtectedAnchor` custom-sect HQs need `+55`; `"player_sect"` HQ never falls off-screen.
+pub fn try_war_capture_site(
+    ws: &mut WorldState,
+    att: &str,
+    def: &str,
+    pa_att: i32,
+    pa_def: i32,
+    day_num: u32,
+) -> Option<String> {
+    if pa_att < pa_def + 12 || !crate::regional_factions::is_political_faction(att) {
+        return None;
+    }
+    let att_coords: Vec<(i32, i32)> = ws
+        .sites
+        .iter()
+        .filter(|s| s.faction == att)
+        .map(|s| (s.x, s.y))
+        .collect();
+    if att_coords.is_empty() {
+        return None;
+    }
+    let primary_hq_id = ws
+        .sites
+        .iter()
+        .filter(|s| s.faction == def && matches!(s.kind, SiteKind::ImperialCapital | SiteKind::Sect))
+        .max_by_key(|s| (s.kind == SiteKind::ImperialCapital, s.prosperity, std::cmp::Reverse(s.id)))
+        .map(|s| s.id);
+    let is_protected_custom = ws
+        .history
+        .custom_sects
+        .iter()
+        .any(|cs| {
+            cs.faction_id == def
+                && cs.spec.fate_policy == crate::world_history::CustomSectFatePolicy::ProtectedAnchor
+        });
+
+    let mut cands: Vec<(bool, i32, usize)> = Vec::new();
+    for (idx, s) in ws.sites.iter().enumerate() {
+        if s.faction != def {
+            continue;
+        }
+        let nearest = att_coords
+            .iter()
+            .map(|&(ax, ay)| (ax - s.x).abs().max((ay - s.y).abs()))
+            .min()
+            .unwrap_or(999);
+        if nearest > 42 {
+            continue;
+        }
+        let is_primary_hq = primary_hq_id == Some(s.id)
+            || matches!(s.kind, SiteKind::ImperialCapital)
+            || s.procedural_tag.as_deref() == Some("regional_minor_hq")
+            || s.procedural_tag.as_deref() == Some("player_sect_hq");
+        cands.push((is_primary_hq, nearest, idx));
+    }
+    // Always target outlying frontier towns/villages before assaulting a faction's main HQ.
+    cands.sort_by_key(|&(is_hq, dist, idx)| (is_hq, dist, idx));
+    let (is_primary_hq, _, target_idx) = *cands.first()?;
+
+    let att_name = ws.factions.get(att).map_or(att, |f| f.name.as_str()).to_string();
+    let def_name = ws.factions.get(def).map_or(def, |f| f.name.as_str()).to_string();
+
+    if is_primary_hq {
+        if def == "player_sect" {
+            let sname = ws.sites[target_idx].name.clone();
+            ws.pending_sect_siege = Some((att_name.clone(), day_num));
+            ws.push_chronicle(
+                day_num,
+                "Gate Threat",
+                format!("{att_name} banners mass before {sname}'s Mountain-Gate Arrays!"),
+            );
+            return Some(format!("Warning: {att_name} probes {sname}'s Mountain-Gate Arrays!"));
+        }
+        let req_lead = if crate::regional_factions::is_regional_minor_faction(def) && !is_protected_custom {
+            24
+        } else {
+            55
+        };
+        if pa_att < pa_def + req_lead {
+            return None;
+        }
+    }
+
+    let sname = ws.sites[target_idx].name.clone();
+    ws.sites[target_idx].faction = att.to_string();
+    ws.sites[target_idx].prosperity = (ws.sites[target_idx].prosperity - 10).max(18);
+    ws.sites[target_idx].active_event = Some(format!("Captured by {att_name}"));
+    if let Some(fa) = ws.factions.get_mut(att) {
+        fa.power += 4;
+    }
+    if let Some(fd) = ws.factions.get_mut(def) {
+        fd.power = (fd.power - 6).max(5);
+    }
+    ws.push_chronicle(
+        day_num,
+        "Territory Capture",
+        format!("{att_name} seized {sname} from {def_name}!"),
+    );
+    let remaining = ws.sites.iter().filter(|s| s.faction == def).count();
+    if remaining == 0 {
+        let old_wars: Vec<String> = ws
+            .factions
+            .get(def)
+            .map(|f| f.wars.iter().cloned().collect())
+            .unwrap_or_default();
+        if let Some(fd) = ws.factions.get_mut(def) {
+            fd.wars.clear();
+        }
+        for ow in old_wars {
+            if let Some(fo) = ws.factions.get_mut(&ow) {
+                fo.wars.remove(def);
+            }
+        }
+        ws.push_chronicle(
+            day_num,
+            "Fallen Banner",
+            format!("{def_name}'s last stronghold fell to {att_name}!"),
+        );
+    }
+    let size = match ws.grid.width() {
+        ..=100 => crate::worldgen::ContinentSize::Compact,
+        101..=250 => crate::worldgen::ContinentSize::Continental,
+        251..=350 => crate::worldgen::ContinentSize::Grand,
+        _ => crate::worldgen::ContinentSize::Mythic,
+    };
+    let fac_snap = ws.factions.clone();
+    let mut sites_tmp = std::mem::take(&mut ws.sites);
+    crate::worldgen::refresh_site_footprints(&mut ws.grid, &mut sites_tmp, Some(&fac_snap), size, None);
+    ws.sites = sites_tmp;
+    Some(format!("War bulletin: {att_name} captured {sname} from {def_name}!"))
+}
+
+fn try_peaceful_outpost_expansion(ws: &mut WorldState, rng: &mut SimRng, day_num: u32) {
+    let (w, h) = ws.ow_dims();
+    if w < 20 || h < 14 {
+        return;
+    }
+    let max_sites = match w {
+        ..=100 => 32usize,
+        101..=250 => 62,
+        251..=350 => 84,
+        _ => 112,
+    };
+    if ws.sites.len() >= max_sites {
+        return;
+    }
+    let cands: Vec<String> = ws
+        .factions
+        .values()
+        .filter(|f| {
+            crate::regional_factions::is_political_faction(&f.id)
+                && f.id != "player_sect"
+                && f.power >= 68
+                && f.wealth >= 85
+                && f.goal != FactionGoal::SecludedDao
+                && ws.sites.iter().filter(|s| s.faction == f.id).count() < 6
+        })
+        .map(|f| f.id.clone())
+        .collect();
+    if cands.is_empty() {
+        return;
+    }
+    let fid = cands[rng.below(cands.len() as u32) as usize].clone();
+    let parents: Vec<(i32, i32)> = ws
+        .sites
+        .iter()
+        .filter(|s| s.faction == fid)
+        .map(|s| (s.x, s.y))
+        .collect();
+    if parents.is_empty() {
+        return;
+    }
+    let (px, py) = parents[rng.below(parents.len() as u32) as usize];
+    for _ in 0..20 {
+        let dx = rng.range_inclusive(-13, 13);
+        let dy = rng.range_inclusive(-13, 13);
+        if dx.abs().max(dy.abs()) < 6 {
+            continue;
+        }
+        let (nx, ny) = (px + dx, py + dy);
+        if nx <= 3 || ny <= 3 || nx >= w - 4 || ny >= h - 4 {
+            continue;
+        }
+        if !matches!(
+            ws.grid.get(nx, ny),
+            crate::worldgen::OverworldTerrain::Plains
+                | crate::worldgen::OverworldTerrain::SpiritValley
+                | crate::worldgen::OverworldTerrain::BambooForest
+                | crate::worldgen::OverworldTerrain::Hills
+        ) {
+            continue;
+        }
+        if ws.sites.iter().any(|s| (s.x - nx).abs().max((s.y - ny).abs()) < 6) {
+            continue;
+        }
+        let fname = ws.factions.get(&fid).map_or(fid.clone(), |f| f.name.clone());
+        let short = fname.split_whitespace().next().unwrap_or("Frontier");
+        let count = ws.sites.iter().filter(|s| s.faction == fid).count() + 1;
+        let out_name = format!("{short} Outpost #{count}");
+        let sid = ws.sites.len() as u16;
+        ws.sites.push(OverworldSite {
+            id: sid,
+            name: out_name.clone(),
+            kind: SiteKind::Village,
+            faction: fid.clone(),
+            biome_id: "river_village".to_string(),
+            realm_biome: None,
+            x: nx,
+            y: ny,
+            danger: 2,
+            prosperity: 46,
+            cleared: false,
+            active_event: Some("Frontier Outpost".to_string()),
+            snapshot: None,
+            discovered: true,
+            procedural_tag: Some("faction_frontier_outpost".to_string()),
+            gate_rung_cleared: 0,
+            footprint: Vec::new(),
+        });
+        let mut sc = crate::worldgen::RoadPathScratch::new(w, h);
+        crate::worldgen::carve_overworld_road(&mut ws.grid, (px, py), (nx, ny), &mut sc);
+        if let Some(f) = ws.factions.get_mut(&fid) {
+            f.wealth = (f.wealth - 45).max(10);
+        }
+        ws.push_chronicle(
+            day_num,
+            "Expansion",
+            format!("{fname} founded frontier outpost {out_name}!"),
+        );
+        break;
+    }
+}
+
 /// Record conquering the current site's guardian in Jianghu chronicles & legends.
 pub fn record_realm_conquest(world: &mut World, guardian_name: &str) {
     let day = (world.resource::<GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
@@ -799,7 +1203,7 @@ pub fn record_realm_conquest(world: &mut World, guardian_name: &str) {
             site.cleared = true;
         }
         let msg = format!("{hero} slew {guardian_name} and conquered {site_name}!");
-        ws.legends.push(format!("Day {day}: {msg}"));
+        ws.push_legend(format!("Day {day}: {msg}"));
         ws.push_chronicle(day, "Conquest", msg);
         site_name
     };
@@ -969,23 +1373,32 @@ pub fn step_background_days(world: &mut World, days: u32) {
                 let goal = ws.factions[fid].goal;
                 match goal {
                     FactionGoal::WealthAndTrade => {
-                        ws.factions.get_mut(fid).unwrap().wealth += 2 * d as i32;
+                        if let Some(f) = ws.factions.get_mut(fid) {
+                            f.wealth += 2 * d as i32;
+                        }
                     }
                     FactionGoal::Plunder => {
                         if let Some(target) = faction_ids
                             .iter()
-                            .find(|o| *o != fid && ws.factions[*o].goal == FactionGoal::WealthAndTrade)
+                            .find(|o| *o != fid && ws.factions.get(*o).is_some_and(|f| f.goal == FactionGoal::WealthAndTrade))
                             .cloned()
                             && rng.chance(20)
                         {
-                            let w = ws.factions[&target].wealth.min(5);
-                            ws.factions.get_mut(&target).unwrap().wealth -= w;
-                            ws.factions.get_mut(fid).unwrap().wealth += w;
-                            *ws.factions.get_mut(&target).unwrap().grudges.entry(fid.clone()).or_insert(0) += 6;
+                            let w = ws.factions.get(&target).map_or(0, |f| f.wealth.min(5));
+                            if let Some(tf) = ws.factions.get_mut(&target) {
+                                tf.wealth -= w;
+                                *tf.grudges.entry(fid.clone()).or_insert(0) += 6;
+                            }
+                            if let Some(ff) = ws.factions.get_mut(fid) {
+                                ff.wealth += w;
+                            }
                         }
                     }
                     _ => {
-                        ws.factions.get_mut(fid).unwrap().power += (rng.range_inclusive(0, 1)) * d as i32;
+                        let gain = rng.range_inclusive(0, 1) * d as i32;
+                        if let Some(f) = ws.factions.get_mut(fid) {
+                            f.power += gain;
+                        }
                     }
                 }
             }
@@ -999,8 +1412,12 @@ pub fn step_background_days(world: &mut World, days: u32) {
                         + ws.factions[b].grudges.get(a).copied().unwrap_or(0);
                     let at_war = ws.factions[a].wars.contains(b);
                     if !at_war && grudge >= 90 && rng.chance(15) {
-                        ws.factions.get_mut(a).unwrap().wars.insert(b.clone());
-                        ws.factions.get_mut(b).unwrap().wars.insert(a.clone());
+                        if let Some(fa) = ws.factions.get_mut(a) {
+                            fa.wars.insert(b.clone());
+                        }
+                        if let Some(fb) = ws.factions.get_mut(b) {
+                            fb.wars.insert(a.clone());
+                        }
                         let na = ws.factions[a].name.clone();
                         let nb = ws.factions[b].name.clone();
                         let text = format!("War erupts between {na} and {nb}!");
@@ -1010,19 +1427,46 @@ pub fn step_background_days(world: &mut World, days: u32) {
                         let pa = ws.factions[a].power;
                         let pb = ws.factions[b].power;
                         if rng.chance(50) {
-                            ws.factions.get_mut(b).unwrap().power = (pb - 3).max(5);
-                        } else {
-                            ws.factions.get_mut(a).unwrap().power = (pa - 3).max(5);
+                            if let Some(fb) = ws.factions.get_mut(b) {
+                                fb.power = (pb - 3).max(5);
+                            }
+                        } else if let Some(fa) = ws.factions.get_mut(a) {
+                            fa.power = (pa - 3).max(5);
+                        }
+                        // Dynamic frontier town capture & Mountain-Gate Array HQ resistance.
+                        let (att, def, pa_att, pa_def) = {
+                            let na_p = ws.factions[a].power;
+                            let nb_p = ws.factions[b].power;
+                            if na_p >= nb_p {
+                                (a.as_str(), b.as_str(), na_p, nb_p)
+                            } else {
+                                (b.as_str(), a.as_str(), nb_p, na_p)
+                            }
+                        };
+                        if pa_att >= pa_def + 12
+                            && rng.chance(if aged_years > 0 { 42 } else { 14 })
+                            && let Some(note) = try_war_capture_site(&mut ws, att, def, pa_att, pa_def, day_num)
+                        {
+                            announcements.push(note);
                         }
                         if rng.chance(12) {
-                            ws.factions.get_mut(a).unwrap().wars.remove(b);
-                            ws.factions.get_mut(b).unwrap().wars.remove(a);
+                            if let Some(fa) = ws.factions.get_mut(a) {
+                                fa.wars.remove(b);
+                            }
+                            if let Some(fb) = ws.factions.get_mut(b) {
+                                fb.wars.remove(a);
+                            }
                             let na = ws.factions[a].name.clone();
                             let nb = ws.factions[b].name.clone();
                             ws.push_chronicle(day_num, "Truce", format!("{na} and {nb} exhaust their banners and sign a truce."));
                         }
                     }
                 }
+            }
+
+            // Peaceful frontier outpost expansion for prosperous factions.
+            if rng.chance(if aged_years > 0 { 28 } else { 5 }) {
+                try_peaceful_outpost_expansion(&mut ws, &mut rng, day_num);
             }
 
             // 3. World Events: Secret Realm Opening, Sword Tournament, Beast Tide, Heavenfall.
@@ -1043,7 +1487,7 @@ pub fn step_background_days(world: &mut World, days: u32) {
                         ws.npcs[idx].titles.push(title);
                     }
                     let msg = format!("{champ} claimed first seat at the Azure Cloud Sword Assembly!");
-                    ws.legends.push(msg.clone());
+                    ws.push_legend(msg.clone());
                     ws.push_chronicle(day_num, "Tournament", msg.clone());
                     announcements.push(format!("Jianghu tidings: {msg}"));
                 }
@@ -1092,7 +1536,7 @@ pub fn step_background_days(world: &mut World, days: u32) {
                 ws.pending_heavenfall_site = Some(sid);
                 ws.sites[idx].active_event = Some("Heavenfall Crater".to_string());
                 let msg = format!("A blazing fragment from the heavens crashed near {sname}!");
-                ws.legends.push(msg.clone());
+                ws.push_legend(msg.clone());
                 ws.push_chronicle(day_num, "Heavenfall", msg.clone());
                 announcements.push(format!("A streak of cold starlight cleaves the sky toward {sname}!"));
             }
@@ -1122,12 +1566,23 @@ pub fn step_background_days(world: &mut World, days: u32) {
     }
     crate::nemesis::step_days(world, days);
     crate::commerce::restock_settlement_merchants(world);
-    crate::mortal_empire::tick_dynasty_day(world, cur_day + 1);
-    crate::tianji_scrolls::on_day_tick(world, cur_day + 1);
-    crate::faction_wars::step_territory_day(world, cur_day + 1);
-    crate::martial_medicine::step_medicine_day(world, cur_day + 1);
-    crate::ecology_phenomena::step_ecology_day(world, cur_day + 1);
-    crate::diyu_celestial::step_celestial_diyu_day(world, cur_day + 1);
+    let day_end = cur_day + 1;
+    let step_span = days.clamp(1, 60);
+    let day_start = day_end.saturating_sub(step_span);
+    for offset in 1..=step_span {
+        let d = day_start + offset;
+        crate::mortal_empire::tick_dynasty_day(world, d);
+        crate::tianji_scrolls::on_day_tick(world, d);
+        crate::faction_wars::step_territory_day(world, d);
+        crate::martial_medicine::step_medicine_day(world, d);
+        crate::gu_worms::step_gu_day(world, d);
+        crate::ecology_phenomena::step_ecology_day(world, d);
+        crate::diyu_celestial::step_celestial_diyu_day(world, d);
+        crate::world_depth::tick_world_depth_day(world, d);
+        crate::proc_systems::tick_rumor_chains_and_crisis(world, d);
+        crate::festivals::tick_festivals_day(world, d);
+    }
+    crate::jianghu_code::tick_blood_feuds(world, days);
 }
 
 impl Simulation {
@@ -1162,12 +1617,35 @@ impl Simulation {
             let Some(dst) = ws.sites.get(site_id as usize) else {
                 return Err("Unknown Jianghu destination.".to_string());
             };
+            let is_mijing = dst.procedural_tag.as_deref() == Some("mijing_palace");
             let (cx, cy) = ws.player_overworld_pos();
             let dist = ((cx - dst.x).abs().max((cy - dst.y).abs()) / 3).max(1) as u32;
-            (cur_id, dist, true, dst.name.clone(), dst.biome_id.clone(), dst.realm_biome.clone(), dst.kind)
+            (cur_id, dist, is_mijing, dst.name.clone(), dst.biome_id.clone(), dst.realm_biome.clone(), dst.kind)
         };
+        if _target_exists
+            && let Some(p) = self.player()
+        {
+            let age = self.world().get::<Persona>(p).map_or(20, |pe| pe.age);
+            let is_imm = self
+                .world()
+                .get::<Cultivation>(p)
+                .and_then(|c| self.content().realms.get(&c.realm))
+                .is_some_and(|r| r.tier == crate::content::Tier::Immortal);
+            if age > 120 || is_imm {
+                return Err(format!("The Mijing barrier rejects elders over 120 yrs or Immortals (age {age})."));
+            }
+        }
 
         // 1. Freeze current site or leave Overworld map cleanly.
+        if self.in_auction_hall() {
+            let _ = self.exit_auction_hall_inner(false);
+        }
+        if self.in_jade_palace() {
+            let _ = self.exit_jade_palace_inner(false);
+        }
+        if self.in_wulin_peak() {
+            let _ = self.exit_wulin_assembly(false);
+        }
         let was_in_overworld = self.in_overworld_map();
         if was_in_overworld {
             crate::overworld_map::despawn_roving_markers(self.world_mut());
@@ -1199,6 +1677,7 @@ impl Simulation {
             ws.current_site = site_id;
             ws.overland_active = true;
             ws.overworld_pos = None;
+            ws.active_district = None;
             ws.sites[site_id as usize].discovered = true;
             ws.sites[site_id as usize].snapshot.take()
         } else {
@@ -1241,13 +1720,15 @@ impl Simulation {
                 if let Some((wx, wy)) = ws.overworld_pos.take() {
                     ws.upsert_wilderness_snapshot(wx, wy, snap);
                 } else {
-                    ws.sites[cur_id as usize].snapshot = Some(snap);
+                    ws.save_site_cell_snapshot(cur_id, snap);
                 }
             } else {
                 ws.overworld_pos = None;
+                ws.active_district = None;
             }
             ws.current_site = site_id;
             ws.overland_active = true;
+            ws.active_district = None;
             ws.sites[site_id as usize].discovered = true;
             ws.sites[site_id as usize].snapshot.take()
         };
@@ -1268,6 +1749,7 @@ impl Simulation {
                 w.insert_resource(snap.dungeon);
                 w.insert_resource(map.clone());
                 w.insert_resource(snap.active_surfaces);
+                crate::poi_directory::reset_floor_directory(w);
                 spawn_entities(w, &snap.active_entities);
                 let center = GridPos::new(map.width() / 2, map.height() / 2);
                 (map, explored, Some(center))
@@ -1312,8 +1794,10 @@ impl Simulation {
                         cleared_at_tick: None,
                         last_surface_tick: None,
                         refresh_cycle: 0,
+                        realm_profile: None,
                     });
                     w.insert_resource(layout.map.clone());
+                    crate::poi_directory::reset_floor_directory(w);
                 }
                 self.populate_floor(&biome, &layout, 0, total).map_err(|e| format!("{e}"))?;
                 crate::overworld_map::seed_procedural_site_bonuses(self, site_id as usize);
@@ -1380,12 +1864,15 @@ impl Simulation {
             let _ = self.spawn_item("mid_spirit_stone", landing);
             push_log(
                 self.world_mut(),
-                "A smoking star-iron crater lies nearby — fallen heavenly ore glitters in the ash!",
+                "A smoking star-iron crater lies nearby, fallen heavenly ore glitters in the ash!",
             );
         }
 
         self.garrison_site_nemeses();
+        crate::main_saga::on_enter_site(self, site_id);
         crate::commerce::restock_settlement_merchants(self.world_mut());
+        crate::ecology_phenomena::maybe_spawn_tide_herald_on_arrival(self.world_mut(), site_id);
+        crate::festivals::sync_ghost_market_stall(self.world_mut());
         if !matches!(kind, SiteKind::MarketTown | SiteKind::ImperialCapital) {
             self.maybe_trigger_auction_robbery();
         }
@@ -1433,7 +1920,7 @@ impl Simulation {
         if dx == 0 && dy == 0 {
             return None;
         }
-        let (nx, ny) = ws.step_past_current_site(dx, dy);
+        let (nx, ny) = ws.step_adjacent_cell(dx, dy);
         let cur_world = &self.immortal_state().current_world;
         let dest = ws.overland_destination_label(cur_world, nx, ny)?;
         let dir_word = match (dx, dy) {
@@ -1481,7 +1968,7 @@ impl Simulation {
             }
             let (cx, cy) = ws.player_overworld_pos();
             let (ow_w, ow_h) = ws.ow_dims();
-            let stepped = ws.step_past_current_site(dx, dy);
+            let stepped = ws.step_adjacent_cell(dx, dy);
             (cx, cy, ws.current_site, self.immortal_state().current_world.clone(), ow_w, ow_h, stepped)
         };
         let _ = (cx, cy);
@@ -1577,45 +2064,89 @@ impl Simulation {
         };
 
         enum OverlandTarget {
-            Site { site_id: u16, site_name: String, biome_id: String, realm_biome: Option<String>, restored: Option<SiteSnapshot> },
+            Site {
+                site_id: u16,
+                site_name: String,
+                biome_id: String,
+                realm_biome: Option<String>,
+                restored: Option<SiteSnapshot>,
+                district: Option<(i32, i32, &'static str, &'static str)>,
+                same_site: bool,
+            },
             Wilderness { x: i32, y: i32, restored: Option<SiteSnapshot> },
         }
 
+        let is_immortal_world = cur_world != "mortal_jianghu";
+        let cap_gate_bypassed = {
+            let me = world.resource::<crate::mortal_empire::MortalEmpireState>();
+            me.city_gate_cleared || me.is_court_protected()
+        };
         let target = {
             let mut ws = world.resource_mut::<WorldState>();
             ws.overland_active = true;
             if let Some((wx, wy)) = ws.overworld_pos.take() {
                 ws.upsert_wilderness_snapshot(wx, wy, snap);
             } else {
-                ws.sites[cur_site as usize].snapshot = Some(snap);
+                ws.save_site_cell_snapshot(cur_site, snap);
             }
             if let Some(idx) = ws.sites.iter().position(|s| s.occupies(nx, ny)) {
                 let sid = ws.sites[idx].id;
                 let sname = ws.sites[idx].name.clone();
                 let biome_id = ws.sites[idx].biome_id.clone();
                 let realm_biome = ws.sites[idx].realm_biome.clone();
-                let restored = ws.sites[idx].snapshot.take();
+                let (ax, ay) = (ws.sites[idx].x, ws.sites[idx].y);
+                let is_cap_gate_uncleared = ws.sites[idx].kind == SiteKind::ImperialCapital
+                    && ws.sites[idx].tile_span() >= 4
+                    && !cap_gate_bypassed
+                    && nx == ax
+                    && (ny == ay + 1 || ny == ay - 1);
+                let (target_tx, target_ty, district) = if (nx == ax && ny == ay) || is_cap_gate_uncleared {
+                    (ax, ay, None)
+                } else {
+                    let info = ws.sites[idx]
+                        .district_info(nx, ny, is_immortal_world)
+                        .unwrap_or(("ow_sect_quarters", "Outer Ward"));
+                    (nx, ny, Some((nx, ny, info.0, info.1)))
+                };
                 ws.current_site = sid;
                 ws.overworld_pos = None;
-                OverlandTarget::Site { site_id: sid, site_name: sname, biome_id, realm_biome, restored }
+                ws.active_district = district.map(|(dx, dy, _, _)| (dx, dy));
+                let restored = ws.take_site_cell_snapshot(sid, target_tx, target_ty);
+                OverlandTarget::Site {
+                    site_id: sid,
+                    site_name: sname,
+                    biome_id,
+                    realm_biome,
+                    restored,
+                    district,
+                    same_site: sid == cur_site,
+                }
             } else {
                 ws.overworld_pos = Some((nx, ny));
+                ws.active_district = None;
                 let restored = ws.take_wilderness_snapshot(nx, ny);
                 OverlandTarget::Wilderness { x: nx, y: ny, restored }
             }
         };
 
-        // 2. Advance travel ticks in world time (reduced by 45% with wind-steed mount).
+        let same_site_stroll = matches!(target, OverlandTarget::Site { same_site: true, .. });
+        // 2. Advance travel ticks in world time (short stroll within same site, else overland hike).
         let has_mount = self.player_has_mount();
         let mount_mult = if has_mount { 55 } else { 100 };
-        let ticks_delta = ((TICKS_PER_DAY / 2) * mount_mult / 100).max(40);
+        let ticks_delta = if same_site_stroll {
+            5
+        } else {
+            ((TICKS_PER_DAY / 2) * mount_mult / 100).max(40)
+        };
         self.world_mut().resource_mut::<GameTime>().ticks += ticks_delta;
-        tick_world_sim(self.world_mut());
+        if !same_site_stroll {
+            tick_world_sim(self.world_mut());
+        }
 
         // 3. Restore or generate destination tile/site.
         let mut arrived_site_id: Option<u16> = None;
         let (map, explored) = match target {
-            OverlandTarget::Site { site_id, site_name, biome_id, realm_biome, restored } => {
+            OverlandTarget::Site { site_id, site_name, biome_id, realm_biome, restored, district, .. } => {
                 arrived_site_id = Some(site_id);
                 match restored {
                     Some(snap) => {
@@ -1644,28 +2175,36 @@ impl Simulation {
                             .get(&biome_id)
                             .cloned()
                             .ok_or_else(|| format!("Unknown biome `{biome_id}`"))?;
-                        let mut biomes = vec![biome_id.clone(); if realm_biome.is_some() { 1 } else { biome.floors.max(1) as usize }];
-                        let mut zone_names = vec![site_name.clone(); biomes.len()];
-                        if let Some(rb_id) = &realm_biome
-                            && let Some(rb) = reg.biomes.get(rb_id)
-                        {
-                            let n = rb.floors.max(1) as usize;
-                            biomes.extend(std::iter::repeat_n(rb_id.clone(), n));
-                            zone_names.extend(std::iter::repeat_n(rb.name.clone(), n));
-                        }
-                        let total = biomes.len().min(u8::MAX as usize) as u8;
                         let site_offset = (site_id as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
                         let site_seed = self.seed() ^ site_offset;
                         let prov = self.world_state().sites.get(site_id as usize).map(|s| self.world_state().grid.province_at(s.x, s.y)).unwrap_or(crate::worldgen::ClimateProvince::CentralJadePlains);
-                        let site_span = self.world_state().sites.get(site_id as usize).map_or(2, |s| s.tile_span().max(1));
-                        let mut layout = crate::furniture::floor_layout_for_site(&biome, site_seed, 0, total, prov, site_span);
-                        if biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
-                            crate::mapgen::carve_surface_edge_trails(&mut layout.map);
-                        }
+                        let (zone_title, total, biomes, zone_names, layout) = if let Some((ddx, ddy, dsprite, dlabel)) = district {
+                            let dseed = site_seed ^ ((ddx as u64).wrapping_mul(0x517c_c1b7) ^ (ddy as u64).wrapping_mul(0x9e37_79b9));
+                            let zname = if dlabel.is_empty() { site_name.clone() } else { format!("{site_name} - {dlabel}") };
+                            let lay = crate::mapgen::district_layout_for_cell(dsprite, prov, dlabel, dseed);
+                            (zname.clone(), 1u8, vec![biome_id.clone()], vec![zname], lay)
+                        } else {
+                            let mut biomes = vec![biome_id.clone(); if realm_biome.is_some() { 1 } else { biome.floors.max(1) as usize }];
+                            let mut zone_names = vec![site_name.clone(); biomes.len()];
+                            if let Some(rb_id) = &realm_biome
+                                && let Some(rb) = reg.biomes.get(rb_id)
+                            {
+                                let n = rb.floors.max(1) as usize;
+                                biomes.extend(std::iter::repeat_n(rb_id.clone(), n));
+                                zone_names.extend(std::iter::repeat_n(rb.name.clone(), n));
+                            }
+                            let total = biomes.len().min(u8::MAX as usize) as u8;
+                            let site_span = self.world_state().sites.get(site_id as usize).map_or(2, |s| s.tile_span().max(1));
+                            let mut lay = crate::furniture::floor_layout_for_site(&biome, site_seed, 0, total, prov, site_span);
+                            if biome.map.style == crate::content::MapStyle::RoomsAndCorridors {
+                                crate::mapgen::carve_surface_edge_trails(&mut lay.map);
+                            }
+                            (site_name.clone(), total, biomes, zone_names, lay)
+                        };
                         {
                             let w = self.world_mut();
                             w.insert_resource(ActiveBiome(biome_id));
-                            w.insert_resource(ZoneName(site_name));
+                            w.insert_resource(ZoneName(zone_title));
                             w.insert_resource(Dungeon {
                                 floor: 0,
                                 total,
@@ -1677,6 +2216,7 @@ impl Simulation {
                                 cleared_at_tick: None,
                                 last_surface_tick: None,
                                 refresh_cycle: 0,
+                                realm_profile: None,
                             });
                             w.insert_resource(layout.map.clone());
                         }
@@ -1711,6 +2251,7 @@ impl Simulation {
         // 4. Land player & companions on the arrival edge opposite the direction walked.
         let (new_w, new_h) = (map.width(), map.height());
         let target_edge = if arrived_site_id.is_some()
+            && self.world_state().active_district.is_none()
             && self.world().resource::<ActiveBiome>().0 == "jade_imperial_capital"
             && !self.mortal_empire().city_gate_cleared
             && !self.mortal_empire().is_court_protected()
@@ -1761,12 +2302,15 @@ impl Simulation {
                 let _ = self.spawn_item("mid_spirit_stone", landing);
                 push_log(
                     self.world_mut(),
-                    "A smoking star-iron crater lies nearby — fallen heavenly ore glitters in the ash!",
+                    "A smoking star-iron crater lies nearby, fallen heavenly ore glitters in the ash!",
                 );
             }
         }
 
         self.garrison_site_nemeses();
+        if let Some(site_id) = arrived_site_id {
+            crate::main_saga::on_enter_site(self, site_id);
+        }
         crate::commerce::restock_settlement_merchants(self.world_mut());
         if self.world_state().overworld_pos.is_some() || self.biome().id != "market_town" {
             self.maybe_trigger_auction_robbery();
@@ -1775,8 +2319,46 @@ impl Simulation {
         if record_replay {
             self.push_replay(crate::save::ReplayCommand::StepOverland { dx, dy });
         }
-        let msg = format!("You hike {dir_word} across the border into {dest_label}.");
+        let msg = if same_site_stroll {
+            format!("You stroll {dir_word} into {dest_label}.")
+        } else {
+            format!("You hike {dir_word} across the border into {dest_label}.")
+        };
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
+    }
+}
+
+#[cfg(test)]
+mod opt_bounds_tests {
+    use super::*;
+    use crate::grid::{GridPos, Tile, TileMap};
+
+    #[test]
+    fn world_state_legends_rumors_and_contains_tile_are_bounded() {
+        let mut ws = WorldState::default();
+        for i in 0..160 {
+            ws.push_legend(format!("Legend #{i}"));
+        }
+        assert_eq!(ws.legends.len(), 120);
+        assert_eq!(ws.legends.first().map(String::as_str), Some("Legend #40"));
+        assert_eq!(ws.legends.last().map(String::as_str), Some("Legend #159"));
+
+        for i in 0..40 {
+            ws.push_rumor(crate::duels::RumorEntry {
+                day: i,
+                distortion: 0,
+                base_deed: format!("d{i}"),
+                rendered: format!("r{i}"),
+            });
+        }
+        assert_eq!(ws.rumors.len(), 24);
+        assert_eq!(ws.rumors.first().map(|r| r.day), Some(16));
+        assert_eq!(ws.rumors.last().map(|r| r.day), Some(39));
+
+        let mut map = TileMap::new(6, 6, Tile::Floor);
+        assert!(!map.contains_tile(Tile::SwiftRiver));
+        map.set(GridPos::new(2, 3), Tile::SwiftRiver);
+        assert!(map.contains_tile(Tile::SwiftRiver));
     }
 }

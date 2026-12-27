@@ -104,10 +104,13 @@ pub fn current_weather(world: &World) -> WeatherKind {
 }
 
 
+pub mod keystones;
+pub mod crucible;
 pub mod tribulation;
 pub mod techniques;
 pub mod views;
 
+pub use keystones::*;
 pub use techniques::*;
 pub use tribulation::*;
 pub use views::*;
@@ -135,6 +138,7 @@ pub fn mastery_progress_bar(exp: u32) -> (u32, u32) {
 
 pub fn golden_core_label(grade: u8) -> &'static str {
     match grade {
+        0 => "Grade 0 Heaven-Defying Dao Core",
         1 => "Grade 1 Flawless Nine-Pattern Core",
         2 => "Grade 2 Supreme Jade Core",
         3 => "Grade 3 Heaven-Piercing Core",
@@ -147,31 +151,9 @@ pub fn golden_core_label(grade: u8) -> &'static str {
     }
 }
 
-/// Compute permanent Golden Core quality (`1..=9`, `1` = flawless) upon condensing at Core Formation.
+/// Compute permanent Golden Core quality (`0..=9`, `0` = Heaven-Defying Dao Core, `1` = flawless) upon condensing at Core Formation.
 pub fn compute_golden_core_grade(world: &World, actor: Entity) -> u8 {
-    let root_score = (root_percent(world, actor) / 3) as i32;
-    let path_score = world
-        .get::<ThreePaths>(actor)
-        .map_or(0, |p| (p.body_stage as i32 + p.soul_stage as i32) * 6);
-    let dao_total: u32 = world.get::<DaoMastery>(actor).map_or(0, |d| d.daos.values().sum());
-    let dao_score = (dao_total as i32 / 4).min(25);
-    let phys_score = world.get::<InnatePhysiques>(actor).map_or(0, |p| p.0.len() as i32 * 12);
-    let cult = world.get::<Cultivation>(actor);
-    let conviction = (cult.map_or(0, |c| c.karma.abs()) / 5).min(12);
-    let demon_pen = cult.map_or(0, |c| c.heart_demon as i32 * 2 / 3);
-    let tox_pen = world.get::<PillToxicity>(actor).map_or(0, |t| t.0 as i32 / 2);
-    let score = root_score + path_score + dao_score + phys_score + conviction - demon_pen - tox_pen;
-    match score {
-        110.. => 1,
-        95..=109 => 2,
-        80..=94 => 3,
-        66..=79 => 4,
-        52..=65 => 5,
-        38..=51 => 6,
-        25..=37 => 7,
-        12..=24 => 8,
-        _ => 9,
-    }
+    crucible::evaluate_crucible(world, actor).projected_grade
 }
 
 pub fn body_stage_name(stage: u8) -> &'static str {
@@ -288,6 +270,8 @@ pub fn add_heart_demon(world: &mut World, actor: Entity, raw_demon: u32, karma_d
     };
     let monastic_calm = world.get::<DirectPlayerControl>(actor).is_some()
         && crate::sect_politics::is_monastic_precept_active(world);
+    let heart_focus = crate::dao_creation::active_custom_method(world, actor)
+        .is_some_and(|m| m.meridian_focus.iter().take(2).any(|id| id == "heart"));
     let will_resist = world
         .get::<crate::persona_stats::PersonaStats>(actor)
         .is_some_and(|s| s.willpower >= 85);
@@ -300,6 +284,9 @@ pub fn add_heart_demon(world: &mut World, actor: Entity, raw_demon: u32, karma_d
         }
         if monastic_calm {
             base = (base / 2).max(1);
+        }
+        if heart_focus {
+            base = (base * 75 / 100).max(1);
         }
         base
     };
@@ -370,6 +357,19 @@ pub fn innate_attack_bonus(world: &World, actor: Entity) -> i32 {
         .map_or(0, |c| (c.damage.max - def.damage.max).max(0))
 }
 
+/// Recompute derived stats while clamping current HP/Qi without granting a free heal on gear swap.
+pub fn recompute_stats_preserve_vitals(world: &mut World, e: Entity) {
+    let old_hp = world.get::<Health>(e).map(|h| h.current);
+    let old_qi = world.get::<Qi>(e).map(|q| q.current);
+    recompute_stats(world, e);
+    if let (Some(hp_cur), Some(mut h)) = (old_hp, world.get_mut::<Health>(e)) {
+        h.current = hp_cur.min(h.max);
+    }
+    if let (Some(qi_cur), Some(mut q)) = (old_qi, world.get_mut::<Qi>(e)) {
+        q.current = qi_cur.min(q.max);
+    }
+}
+
 /// Recompute derived stats from definition, realm and mutations.
 /// Gains in max HP / qi are added to the current values; losses clamp them.
 pub fn recompute_stats(world: &mut World, e: Entity) {
@@ -394,11 +394,14 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
                 },
             );
         }
+        let mut mut_qi_bonus: i32 = 0;
         if let Some(muts) = world.get::<Mutations>(e) {
             for m in muts.0.iter().filter_map(|id| reg.mutations.get(id)) {
                 mods = add_mods(mods, m.modifiers);
+                mut_qi_bonus = mut_qi_bonus.saturating_add(m.qi_pct_bonus);
             }
         }
+        let mut_qi_pct = (100 + mut_qi_bonus).max(40) as u64;
         let mut physique_qi_pct = 100u64;
         if let Some(phys) = world.get::<InnatePhysiques>(e) {
             for p in phys.0.iter().filter_map(|id| reg.physiques.get(id)) {
@@ -410,12 +413,22 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
             mods.max_hp += paths.body_stage as i32 * 5;
             mods.accuracy += paths.soul_stage as i32 * 3;
         }
-        mods.speed += crate::skills::skill_level(world, e, crate::skills::SkillId::QinggongLightness) as i32 * 2;
-        mods.max_hp += crate::skills::skill_level(world, e, crate::skills::SkillId::ScarBody) as i32 * 2;
-        let qi_ctl_pct = 100u64 + crate::skills::skill_level(world, e, crate::skills::SkillId::QiControl) as u64 * 4;
+        mods.speed += crate::skills::effective_skill_power(crate::skills::skill_level(world, e, crate::skills::SkillId::QinggongLightness)) * 2;
+        mods.max_hp += crate::skills::effective_skill_power(crate::skills::skill_level(world, e, crate::skills::SkillId::ScarBody)) * 2;
+        let mut qi_ctl_pct = 100u64 + crate::skills::effective_skill_power(crate::skills::skill_level(world, e, crate::skills::SkillId::QiControl)) as u64 * 4;
+        if let Some(cm) = crate::dao_creation::active_custom_method(world, e) {
+            for m_id in cm.meridian_focus.iter().take(2) {
+                match m_id.as_str() {
+                    "kidney" => mods.max_hp += (def.max_hp * 6 / 100).max(4),
+                    "lung" => mods.speed += 1,
+                    "ren_vessel" => qi_ctl_pct = qi_ctl_pct * 106 / 100,
+                    _ => {}
+                }
+            }
+        }
         let mut core_qi_pct = 100u64;
         if let Some(grade) = world.get::<Cultivation>(e).and_then(|c| c.golden_core_grade) {
-            let bonus = (9 - grade.clamp(1, 9) as i32).max(0);
+            let bonus = if grade == 0 { 10 } else { (9 - grade.clamp(1, 9) as i32).max(0) };
             mods.max_hp += bonus * 4;
             mods.accuracy += bonus * 2;
             core_qi_pct += (bonus as u64) * 8;
@@ -425,9 +438,40 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
         mods.accuracy += limb_acc;
         let (sp_hp, sp_spd, _sp_dmg, sp_acc, _sp_arm) = crate::species::stat_modifiers_for(world, e);
         let (path_hp, _path_dmg, _path_arm, path_spd) = crate::ascension_paths::tixiu_and_soul_bonuses(world, e);
-        mods.max_hp += sp_hp + path_hp;
-        mods.speed += sp_spd + path_spd + crate::swimming::bathhouse_speed_bonus(world, e);
-        mods.accuracy += sp_acc;
+        let (imm_hp, imm_dmg, imm_arm, imm_spd) = crate::heaven_court_depth::heaven_heritage_bonuses(world, e);
+        let gear = crate::gear::equipped_gear_summary(world, e);
+        mods.max_hp += sp_hp + path_hp + imm_hp;
+        mods.attack += imm_dmg;
+        mods.defense += imm_arm;
+        mods.speed += sp_spd + path_spd + imm_spd + gear.speed_bonus + crate::swimming::bathhouse_speed_bonus(world, e);
+        mods.accuracy += sp_acc + gear.accuracy_bonus;
+        if let Some(cp) = world.get::<ConstructPuppet>(e) {
+            let extra = cp.tier.saturating_sub(cp.base_tier) as i32;
+            let cb = cp.craft_bonus as i32;
+            mods.max_hp += extra * 28 + cb * 3;
+            mods.attack += extra * 4 + (cb / 2);
+            mods.defense += extra * 3 + (cb / 3);
+            if cp.overclock_turns > 0 {
+                mods.speed += 25;
+                mods.attack += 4;
+            }
+            if cp.core_charge == 0 {
+                mods.speed -= 15;
+            }
+        }
+        if let Some(tb) = world.get::<TamedBeast>(e) {
+            let (b_hp, b_atk, b_def, b_spd) = match tb.bloodline_stage {
+                0 => (0, 0, 0, 0),
+                1 => (22, 3, 2, 8),
+                2 => (57, 8, 5, 16),
+                _ => (112, 16, 10, 24),
+            };
+            let bb = tb.bond_bonus as i32;
+            mods.max_hp += b_hp + bb * 2;
+            mods.attack += b_atk + (bb / 3);
+            mods.defense += b_def + (bb / 4);
+            mods.speed += b_spd;
+        }
         let raw_hp = (def.max_hp as i64 + mods.max_hp as i64).max(1);
         let titan_hp = if world
             .get::<crate::persona_stats::PersonaStats>(e)
@@ -437,11 +481,16 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
         } else {
             raw_hp
         };
+        let gear_hp = if gear.hp_pct != 0 {
+            (titan_hp * (100 + gear.hp_pct as i64) / 100).max(1)
+        } else {
+            titan_hp
+        };
         let atk_min = (def.damage.min as i64 + mods.attack as i64).clamp(0, i32::MAX as i64) as i32;
         let atk_max = (def.damage.max as i64 + mods.attack as i64).clamp(1, i32::MAX as i64) as i32;
         let nat_arm = (def.armor as i64 + mods.defense as i64).clamp(0, i32::MAX as i64) as i32;
         (
-            titan_hp.min(i32::MAX as i64) as i32,
+            gear_hp.min(i32::MAX as i64) as i32,
             crate::content::IntRange { min: atk_min, max: atk_max.max(atk_min) },
             nat_arm,
             (def.speed + mods.speed).max(10),
@@ -449,8 +498,14 @@ pub fn recompute_stats(world: &mut World, e: Entity) {
             (def.sight_radius + mods.sight_radius).max(0),
             realm.map(|r| {
                 let merid = crate::meridians::qi_capacity_percent(world, e) as u64;
-                (((((r.max_qi as u64 * merid / 100) * physique_qi_pct / 100) * core_qi_pct / 100) * qi_ctl_pct) / 100)
-                    .min(i32::MAX as u64) as i32
+                let base_qi = ((((((r.max_qi as u64 * merid / 100) * physique_qi_pct / 100) * mut_qi_pct / 100) * core_qi_pct / 100) * qi_ctl_pct) / 100) as i64;
+                let (_, _, gu_qi, _, _, _) = crate::gu_worms::active_gu_bonuses(world, e);
+                let scaled_qi = if gear.qi_pct != 0 {
+                    (base_qi * (100 + gear.qi_pct as i64) / 100).max(0) + gu_qi as i64
+                } else {
+                    base_qi + gu_qi as i64
+                };
+                scaled_qi.min(i32::MAX as i64) as i32
             }),
         )
     };
@@ -680,6 +735,9 @@ pub(crate) fn add_progress(world: &mut World, actor: Entity, amount: u32) {
         }
     }
     if !advanced_to.is_empty() {
+        if world.get::<DirectPlayerControl>(actor).is_none() {
+            crate::skills::sync_npc_skills_to_realm(world, actor);
+        }
         recompute_stats(world, actor);
     }
     if is_player {
@@ -817,7 +875,7 @@ pub fn meditation_progress_rate(world: &World, actor: Entity) -> u32 {
     meditation_rates(world, actor).map_or(0, |(_, p, _, _, _)| p)
 }
 
-fn meditation_rates(world: &World, actor: Entity) -> Option<(i32, u32, i32, Option<String>, Option<Element>)> {
+pub fn meditation_rates(world: &World, actor: Entity) -> Option<(i32, u32, i32, Option<String>, Option<Element>)> {
     let cult = world.get::<Cultivation>(actor)?;
     let reg = world.resource::<ContentRegistry>();
     let realm = reg.realms.get(&cult.realm)?;
@@ -828,7 +886,9 @@ fn meditation_rates(world: &World, actor: Entity) -> Option<(i32, u32, i32, Opti
     // The spirit root scales everything; focused elemental affinity boosts matching methods.
     let root_scaled = (base.saturating_mul(root_percent(world, actor)).saturating_add(50) / 100).max(1);
     let aff = element_affinity_percent(world, actor, method.as_ref().map(|m| m.element));
+    let mode_pct = crate::manuals::mode_meditation_mult_pct(world, actor);
     let mut progress_gain = (root_scaled.saturating_mul(aff).saturating_add(50) / 100).max(1);
+    progress_gain = (progress_gain.saturating_mul(mode_pct).saturating_add(50) / 100).max(1);
     if let Some(pos) = world.get::<GridPos>(actor).copied()
         && let Some(cell) = world.resource::<SurfaceMap>().get(pos)
     {
@@ -862,9 +922,9 @@ fn meditation_rates(world: &World, actor: Entity) -> Option<(i32, u32, i32, Opti
         progress_gain = ((progress_gain * world_qi_pct + 50) / 100).max(1);
     }
     if let Some(pos) = world.get::<GridPos>(actor).copied() {
-        let (fs_qi, fs_pct) = crate::dongfu::meditation_feng_shui_bonus(world, pos);
-        qi_gain = (qi_gain + fs_qi).max(1);
+        let (fs_pct, _fs_hd) = crate::dongfu::meditation_feng_shui_bonus(world, pos);
         if fs_pct != 0 {
+            qi_gain = ((qi_gain * (100 + fs_pct) + 50) / 100).max(1);
             progress_gain = (((progress_gain as i32 * (100 + fs_pct)).max(50) as u32) + 50) / 100;
         }
         if let Some(st) = world.get::<crate::species::NonHumanState>(actor) {
@@ -889,6 +949,10 @@ fn meditation_rates(world: &World, actor: Entity) -> Option<(i32, u32, i32, Opti
         .is_some_and(|s| s.wit >= 85)
     {
         progress_gain = (progress_gain * 120 + 50) / 100;
+    }
+    let (_, _, _, _, gu_med, _) = crate::gu_worms::active_gu_bonuses(world, actor);
+    if gu_med > 0 {
+        progress_gain = (progress_gain * (100 + gu_med as u32) + 50) / 100;
     }
     let hp_regen = if realm.meditation_hp_regen == 0 {
         0
@@ -924,8 +988,9 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
 
     let qi_full = world.get::<Qi>(actor).is_none_or(|q| q.current >= q.max);
     if !qi_full {
+        let tea_qi = crate::teahouse::active_drink_meditate_qi_bonus(world, actor);
         if let Some(mut qi) = world.get_mut::<Qi>(actor) {
-            qi.current = (qi.current.saturating_add(qi_gain.max(0))).min(qi.max);
+            qi.current = (qi.current.saturating_add(qi_gain.max(0) + tea_qi)).min(qi.max);
         }
         crate::skills::practice(world, actor, crate::skills::SkillId::QiControl, 1);
     } else if can_progress(world, actor) {
@@ -969,13 +1034,21 @@ pub fn handle_meditated(world: &mut World, actor: Entity) {
         }
     }
     crate::dongfu::tick_feng_shui_exposure(world, actor, true);
+    crate::dongfu::attune_dongfu_resonance_on_meditate(world, actor);
+    let hd_relief = crate::main_saga::signature_companion_meditate_heart_demon_relief(world, actor);
+    if hd_relief > 0
+        && let Some(mut cult) = world.get_mut::<Cultivation>(actor)
+        && cult.heart_demon > 0
+    {
+        cult.heart_demon = cult.heart_demon.saturating_sub(hd_relief);
+    }
     if standing_surface == Some(SurfaceKind::PoisonMist)
         && world.resource_mut::<SimRng>().chance(5)
         && let Some((name, cond)) = crate::meridians::injure_random_meridian(world, actor)
     {
         let (who, is_player) = label(world, actor);
         let msg = if is_player {
-            format!("You inhale toxic miasma while circulating qi — your {name} turns {}!", cond.label())
+            format!("You inhale toxic miasma while circulating qi, your {name} turns {}!", cond.label())
         } else {
             format!("{} suffers miasma backlash in its {name}.", capitalize(&who))
         };
@@ -1077,7 +1150,20 @@ pub fn breakthrough_chance(world: &World, actor: Entity) -> Option<u32> {
     } else {
         0
     };
-    let chance = realm.breakthrough_chance as i32 + method_bonus + core_bonus + cult.breakthrough_aid + fortune_bonus - demon_penalty;
+    let vein_bonus = if world.get::<DirectPlayerControl>(actor).is_some()
+        && !world.resource::<crate::world_sim::WorldState>().in_overworld_map
+        && world.resource::<crate::dungeon::Dungeon>().floor == 0
+    {
+        let ws = world.resource::<crate::world_sim::WorldState>();
+        let (ox, oy) = ws.player_overworld_pos();
+        crate::dongfu::dongfu_vein_spec(crate::dongfu::dongfu_vein_tier_at(ws, ox, oy))
+            .map_or(0, |s| s.breakthrough_bonus)
+    } else {
+        0
+    };
+    let alch_bonus = crate::natal_alchemy::alchemical_breakthrough_bonus(world, actor);
+    let comp_bonus = crate::main_saga::signature_companion_breakthrough_bonus(world, actor);
+    let chance = realm.breakthrough_chance as i32 + method_bonus + core_bonus + cult.breakthrough_aid + fortune_bonus + vein_bonus + alch_bonus + comp_bonus - demon_penalty;
     Some(chance.clamp(reg.rules.breakthrough_min_chance, reg.rules.breakthrough_max_chance) as u32)
 }
 
@@ -1158,7 +1244,7 @@ pub(super) fn complete_realm_promotion(world: &mut World, actor: Entity, next_id
             .and_then(|m| reg.methods.get(m))
             .and_then(|m| reg.realms.get(&m.max_realm))
             .is_none_or(|r| r.tier == crate::content::Tier::Mortal);
-        cap_low && reg.methods.contains_key("empyrean_monarch_canon")
+        cap_low && reg.methods.contains_key("jade_cloud_entry_verse")
     } else {
         false
     };
@@ -1171,11 +1257,28 @@ pub(super) fn complete_realm_promotion(world: &mut World, actor: Entity, next_id
             cult.golden_core_grade = Some(grade);
         }
         if upgrade_method {
-            cult.method = Some("empyrean_monarch_canon".to_string());
+            cult.method = Some("jade_cloud_entry_verse".to_string());
         }
     }
     if let Some(grade) = core_grade {
         push_log_seen(world, &[actor], format!("Your qi condenses into a {}!", golden_core_label(grade)));
+        if world.get::<DirectPlayerControl>(actor).is_some() {
+            if let Some(mut st) = world.get_resource_mut::<crucible::CultivationRitualState>() {
+                st.lightning_gamble_armed = false;
+            }
+            if let Some(pos) = world.get::<GridPos>(actor).copied() {
+                world.resource_mut::<crate::scene_popups::ScenePopupQueue>().push_vfx(
+                    crate::scene_popups::VfxEvent::CellBurst {
+                        cx: pos.x,
+                        cy: pos.y,
+                        cells: vec![(pos.x, pos.y)],
+                        motif: "core_condense".to_string(),
+                        color_slot: if grade == 0 { 31 } else { 29 },
+                        shockwave: true,
+                    },
+                );
+            }
+        }
     }
     // Awakening a mortal physique on entering Foundation Establishment if unawakened.
     if next_id == "foundation_establishment"
@@ -1201,6 +1304,9 @@ pub(super) fn complete_realm_promotion(world: &mut World, actor: Entity, next_id
     let qi_before = world.get::<Qi>(actor).map_or(0, |q| q.max);
     let atk_before = world.get::<Combat>(actor).map_or(0, |c| c.damage.max);
     let arm_before = world.get::<Combat>(actor).map_or(0, |c| c.armor);
+    if world.get::<DirectPlayerControl>(actor).is_none() {
+        crate::skills::sync_npc_skills_to_realm(world, actor);
+    }
     recompute_stats(world, actor);
     if let Some(mut h) = world.get_mut::<Health>(actor) {
         h.current = h.max;
@@ -1232,6 +1338,23 @@ pub(super) fn complete_realm_promotion(world: &mut World, actor: Entity, next_id
         format!("{} breaks through to {next_name}!", capitalize(&who))
     };
     push_log_seen(world, &[actor], text);
+    if let Some(bpos) = world.get::<GridPos>(actor).copied() {
+        let mut q = world.resource_mut::<crate::scene_popups::ScenePopupQueue>();
+        q.push_vfx(crate::scene_popups::VfxEvent::CellBurst {
+            cx: bpos.x,
+            cy: bpos.y,
+            cells: vec![(bpos.x, bpos.y)],
+            motif: "lotus_bloom".to_string(),
+            color_slot: 29,
+            shockwave: true,
+        });
+        q.push_vfx(crate::scene_popups::VfxEvent::CameraPulse {
+            shake_px: 5,
+            duration_ms: 210,
+            flash_slot: 29,
+        });
+        q.push_floating(bpos, format!("BREAKTHROUGH! {next_name}"), "callout");
+    }
     if is_player {
         crate::duels::record_deed(world, &format!("broke through to {next_name}"));
         crate::persona_stats::grow_persona_stat(
@@ -1303,7 +1426,7 @@ impl crate::sim::Simulation {
                 break;
             }
             if steps > 1 && validate_breakthrough(self.world_mut(), p).is_ok() {
-                stop_reason = "bottleneck reached — ready for Breakthrough!";
+                stop_reason = "bottleneck reached, ready for Breakthrough!";
                 break;
             }
             if steps > 1 && hostile_in_view(self.world_mut(), p).is_some() {
@@ -1368,6 +1491,12 @@ impl crate::sim::Simulation {
                 .resource_mut::<crate::scene_popups::ScenePopupQueue>()
                 .push_floating(ppos, format!("Qi {qi_delta:+}"), "qi");
         }
+        if days >= 1 {
+            let _ = crate::proc_events::maybe_trigger_proc_event(
+                self.world_mut(),
+                crate::proc_events::EventTriggerContext::MeditationSeclusionCamp,
+            );
+        }
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }
@@ -1410,7 +1539,7 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
                 world,
                 &[actor],
                 if is_player {
-                    format!("Your bottleneck yields toward {next_name} — survive the Heavenly Tribulation to seal your realm!")
+                    format!("Your bottleneck yields toward {next_name}, survive the Heavenly Tribulation to seal your realm!")
                 } else {
                     format!("{} summons a Heavenly Tribulation toward {next_name}!", capitalize(&who))
                 },
@@ -1458,6 +1587,267 @@ pub fn handle_breakthrough(world: &mut World, actor: Entity) {
     if damage > 0 {
         world.resource_mut::<EventQueue>().push(SimEvent::Damage { target: actor, source: None, amount: damage });
     }
+    let cur_hd = world.get::<Cultivation>(actor).map_or(0, |c| c.heart_demon);
+    let mishap_odds = if cur_hd >= 30 { 100 } else { 50 };
+    if world.resource_mut::<SimRng>().chance(mishap_odds) {
+        crate::mishaps::apply_mishap_from_strain(world, actor);
+    }
+    if is_player
+        && let Some(pos) = world.get::<GridPos>(actor).copied()
+        && let Some(mut pq) = world.get_resource_mut::<crate::scene_popups::ScenePopupQueue>()
+    {
+        pq.push_floating(pos, "QI DEVIATION!", "damage");
+    }
+}
+
+/// Actions players can perform to stabilize, purge, or refine mutations and qi deviations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MutationAction {
+    StabilizeMishap,
+    PurgeDeviation,
+    RefineMutation,
+}
+
+/// Remove a mutation from `actor`, safely returning any equipped items from removed body parts to `Inventory`.
+pub fn remove_mutation(world: &mut World, actor: Entity, mutation_id: &str) -> bool {
+    let had = world
+        .get::<Mutations>(actor)
+        .is_some_and(|m| m.0.iter().any(|x| x == mutation_id));
+    if !had {
+        return false;
+    }
+    let part_ids: Vec<String> = world
+        .resource::<ContentRegistry>()
+        .mutations
+        .get(mutation_id)
+        .map(|d| d.adds_parts.iter().map(|p| p.id.clone()).collect())
+        .unwrap_or_default();
+    if !part_ids.is_empty() {
+        let mut returned_items: Vec<Entity> = Vec::new();
+        if let Some(mut body) = world.get_mut::<Body>(actor) {
+            for p in &mut body.parts {
+                if part_ids.iter().any(|pid| pid == &p.id)
+                    && let Some(it) = p.equipped.take()
+                {
+                    returned_items.push(it);
+                }
+            }
+            body.parts.retain(|p| !part_ids.iter().any(|pid| pid == &p.id));
+        }
+        if !returned_items.is_empty() {
+            if let Some(mut inv) = world.get_mut::<Inventory>(actor) {
+                inv.items.extend(returned_items);
+            } else {
+                world.entity_mut(actor).insert(Inventory { items: returned_items, ..Default::default() });
+            }
+        }
+    }
+    if let Some(mut muts) = world.get_mut::<Mutations>(actor) {
+        muts.0.retain(|x| x != mutation_id);
+    }
+    recompute_stats(world, actor);
+    true
+}
+
+/// Remove a harmful qi-deviation mutation (`specific` if provided and harmful, else first harmful owned).
+pub fn purge_harmful_mutation(world: &mut World, actor: Entity, specific: Option<&str>) -> Option<String> {
+    let (target_id, target_name) = {
+        let reg = world.resource::<ContentRegistry>();
+        let muts = world.get::<Mutations>(actor)?;
+        if let Some(req) = specific {
+            muts.0
+                .iter()
+                .find(|id| id.as_str() == req)
+                .and_then(|id| reg.mutations.get(id).filter(|d| d.harmful).map(|d| (d.id.clone(), d.name.clone())))
+        } else {
+            muts.0
+                .iter()
+                .find_map(|id| reg.mutations.get(id).filter(|d| d.harmful).map(|d| (d.id.clone(), d.name.clone())))
+        }?
+    };
+    if remove_mutation(world, actor, &target_id) {
+        Some(target_name)
+    } else {
+        None
+    }
+}
+
+impl crate::sim::Simulation {
+    /// Stabilize an active qi mishap, purge a harmful deviation, or refine a mutation into a higher Dao trait.
+    pub fn mutation_action(&mut self, act: MutationAction, mutation_id: &str) -> Result<String, String> {
+        self.mutation_action_inner(act, mutation_id, true)
+    }
+
+    pub(crate) fn mutation_action_inner(
+        &mut self,
+        act: MutationAction,
+        mutation_id: &str,
+        record: bool,
+    ) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let msg = match act {
+            MutationAction::StabilizeMishap => {
+                let has_mishap = self.world().get::<QiMishap>(player).is_some();
+                let hd = self.world().get::<Cultivation>(player).map_or(0, |c| c.heart_demon);
+                if !has_mishap && hd < 15 {
+                    return Err("Your qi channels are already calm and steady.".to_string());
+                }
+                let qi_now = self.world().get::<Qi>(player).map_or(0, |q| q.current);
+                let cost_note = if qi_now >= 10 {
+                    if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
+                        q.current -= 10;
+                    }
+                    "10 Qi"
+                } else {
+                    let (pack, chest) = crate::crafts::count_craft_material(self.world(), player, "spirit_stone");
+                    if pack + chest < 1 {
+                        return Err("Need 10 Qi or 1 Spirit Stone to stabilize erratic qi.".to_string());
+                    }
+                    crate::crafts::consume_craft_materials(self.world_mut(), player, "spirit_stone", 1);
+                    "1 Spirit Stone"
+                };
+                self.world_mut().entity_mut(player).remove::<QiMishap>();
+                if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
+                    c.heart_demon = c.heart_demon.saturating_sub(6);
+                }
+                crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::QiControl, 3);
+                format!("You guide your stray qi back through the central channel ({cost_note}, -6 Heart Demon).")
+            }
+            MutationAction::PurgeDeviation => {
+                let mdef = self
+                    .content()
+                    .mutations
+                    .get(mutation_id)
+                    .cloned()
+                    .ok_or("Unknown mutation.")?;
+                let owned = self
+                    .world()
+                    .get::<Mutations>(player)
+                    .is_some_and(|m| m.0.iter().any(|x| x == mutation_id));
+                if !owned {
+                    return Err("You do not bear that deviation.".to_string());
+                }
+                if !mdef.harmful {
+                    return Err(format!("{} is a stable physical or Dao trait, not a harmful deviation.", mdef.name));
+                }
+                let (pill_pack, pill_chest) =
+                    crate::crafts::count_craft_material(self.world(), player, "jade_marrow_cleansing_pill");
+                let cost_note = if pill_pack + pill_chest >= 1 {
+                    crate::crafts::consume_craft_materials(self.world_mut(), player, "jade_marrow_cleansing_pill", 1);
+                    "1 jade-marrow detox elixir".to_string()
+                } else {
+                    let (st_pack, st_chest) = crate::crafts::count_craft_material(self.world(), player, "spirit_stone");
+                    let qi_now = self.world().get::<Qi>(player).map_or(0, |q| q.current);
+                    let ppos = self.player_pos();
+                    let near_healer = ppos.is_some_and(|pp| {
+                        self.world().iter_entities().any(|er| {
+                            if er.get::<Dead>().is_some() {
+                                return false;
+                            }
+                            let Some(gp) = er.get::<GridPos>().copied() else { return false };
+                            if gp.chebyshev(pp) > 2 {
+                                return false;
+                            }
+                            er.get::<CreatureKind>().is_some_and(|k| k.0 == "physician")
+                                || er.get::<PlacedFurniture>().is_some_and(|pf| pf.def_id == "lotus_ablution_basin")
+                        })
+                    });
+                    let need_stones = if qi_now >= 15 {
+                        2
+                    } else if near_healer {
+                        1
+                    } else {
+                        return Err("Need 1 jade-marrow detox elixir, or 2 Spirit Stones + 15 Qi (or visit a physician / lotus basin).".to_string());
+                    };
+                    if st_pack + st_chest < need_stones {
+                        return Err(format!("Need {need_stones} Spirit Stone(s) to purge {}.", mdef.name));
+                    }
+                    crate::crafts::consume_craft_materials(self.world_mut(), player, "spirit_stone", need_stones);
+                    if qi_now >= 15
+                        && let Some(mut q) = self.world_mut().get_mut::<Qi>(player)
+                    {
+                        q.current -= 15;
+                        format!("{need_stones} Spirit Stones + 15 Qi")
+                    } else {
+                        format!("{need_stones} Spirit Stone (assisted)")
+                    }
+                };
+                let _ = remove_mutation(self.world_mut(), player, mutation_id);
+                self.world_mut().entity_mut(player).remove::<QiMishap>();
+                if let Some(mut c) = self.world_mut().get_mut::<Cultivation>(player) {
+                    c.heart_demon = c.heart_demon.saturating_sub(8);
+                }
+                if let Some(mut tox) = self.world_mut().get_mut::<PillToxicity>(player) {
+                    tox.0 = tox.0.saturating_sub(15);
+                }
+                crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::MeridianTempering, 4);
+                format!("Purged {} ({cost_note}, -8 Heart Demon, -15 Toxicity).", mdef.name)
+            }
+            MutationAction::RefineMutation => {
+                let mdef = self
+                    .content()
+                    .mutations
+                    .get(mutation_id)
+                    .cloned()
+                    .ok_or("Unknown mutation.")?;
+                let owned = self
+                    .world()
+                    .get::<Mutations>(player)
+                    .is_some_and(|m| m.0.iter().any(|x| x == mutation_id));
+                if !owned {
+                    return Err("You do not bear that mutation.".to_string());
+                }
+                let next_id = mdef
+                    .refines_into
+                    .clone()
+                    .ok_or_else(|| format!("{} cannot be refined further.", mdef.name))?;
+                let next_def = self
+                    .content()
+                    .mutations
+                    .get(&next_id)
+                    .cloned()
+                    .ok_or("Refined mutation definition missing.")?;
+                let already_next = self
+                    .world()
+                    .get::<Mutations>(player)
+                    .is_some_and(|m| m.0.iter().any(|x| x == &next_id));
+                if already_next {
+                    return Err(format!("You already possess {}.", next_def.name));
+                }
+                let realm_ord = self
+                    .world()
+                    .get::<Cultivation>(player)
+                    .and_then(|c| self.content().realms.get(&c.realm))
+                    .map_or(0, |r| r.order);
+                let mer_lv = crate::skills::skill_level(self.world(), player, crate::skills::SkillId::MeridianTempering);
+                if realm_ord < 1 && mer_lv < 3 {
+                    return Err("Reach Body Tempering or Meridian Tempering Lv 3 to refine a mutation.".to_string());
+                }
+                let (st_pack, st_chest) = crate::crafts::count_craft_material(self.world(), player, "spirit_stone");
+                if st_pack + st_chest < 2 {
+                    return Err("Need 2 Spirit Stones to refine this mutation.".to_string());
+                }
+                crate::crafts::consume_craft_materials(self.world_mut(), player, "spirit_stone", 2);
+                if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
+                    q.current = q.current.saturating_sub(15);
+                }
+                let _ = remove_mutation(self.world_mut(), player, mutation_id);
+                apply_mutation(self.world_mut(), player, &next_id);
+                self.world_mut().entity_mut(player).remove::<QiMishap>();
+                crate::skills::practice(self.world_mut(), player, crate::skills::SkillId::MeridianTempering, 6);
+                format!("Refined {} into {} (2 Spirit Stones)!", mdef.name, next_def.name)
+            }
+        };
+        push_log(self.world_mut(), msg.clone());
+        if record {
+            self.push_replay(crate::save::ReplayCommand::MutationAct {
+                act,
+                mutation_id: mutation_id.to_string(),
+            });
+        }
+        Ok(msg)
+    }
 }
 
 /// Give a creature a mutation: stat modifiers, extra body parts, and a log line with its badge.
@@ -1490,14 +1880,48 @@ pub fn apply_mutation(world: &mut World, actor: Entity, mutation_id: &str) {
     push_log_seen(world, &[actor], text);
 }
 
-/// Kills feed cultivation: the killer gains the victim's `insight` as progress.
+/// Helper returning a sensible realm-scaled HP pool reference for `%`-based side-systems.
+pub fn realm_scale_hp(world: &World, entity: Entity) -> i32 {
+    world.get::<Health>(entity).map_or(40, |h| h.max.max(20))
+}
+
+/// Helper returning a sensible realm-scaled ATK reference for `%`-based side-systems.
+pub fn realm_scale_atk(world: &World, entity: Entity) -> i32 {
+    let base = world.get::<Combat>(entity).map_or(6, |c| c.damage.max.max(4));
+    base + innate_attack_bonus(world, entity)
+}
+
+/// Kills feed cultivation: the killer gains the victim's `insight` scaled by realm parity.
 pub fn grant_insight(world: &mut World, killer: Entity, victim: Entity) {
     if !can_progress(world, killer) {
         return;
     }
-    let insight = {
+    let (base_insight, k_order, v_order, stage_req) = {
         let reg = world.resource::<ContentRegistry>();
-        world.get::<CreatureKind>(victim).and_then(|k| reg.creatures.get(&k.0)).map_or(0, |d| d.insight)
+        let base = world
+            .get::<CreatureKind>(victim)
+            .and_then(|k| reg.creatures.get(&k.0))
+            .map_or(0, |d| d.insight);
+        let k_realm = world.get::<Cultivation>(killer).and_then(|c| reg.realms.get(&c.realm));
+        let v_realm = world.get::<Cultivation>(victim).and_then(|c| reg.realms.get(&c.realm));
+        (
+            base,
+            k_realm.map_or(0, |r| r.order),
+            v_realm.map_or(0, |r| r.order),
+            k_realm.map_or(80, |r| r.progress_per_stage.max(20)),
+        )
+    };
+    let insight = if v_order + 1 >= k_order {
+        let peer_floor = (stage_req * 3 / 100).max(base_insight);
+        if v_order > k_order {
+            peer_floor * 3 / 2
+        } else {
+            peer_floor
+        }
+    } else if k_order.saturating_sub(v_order) <= 2 {
+        base_insight.max(stage_req / 100)
+    } else {
+        (base_insight / 2).max(1)
     };
     add_progress(world, killer, insight);
 }

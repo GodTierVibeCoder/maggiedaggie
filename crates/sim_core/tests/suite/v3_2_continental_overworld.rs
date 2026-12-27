@@ -126,10 +126,10 @@ fn v3_2_seamless_edge_walking_sparse_wilderness_caverns_skiff_mount_and_arrays()
     sim.advance_until_input();
     assert_eq!(sim.current_floor(), 0);
 
-    // Step off East border of [10,10] WITHOUT dirtying it -> 0 KB saved for untouched wilderness!
+    // Step off open East border of [10,10] WITHOUT dirtying it -> 0 KB saved for untouched wilderness!
     let (w, h) = (sim.tile_map().width(), sim.tile_map().height());
     let p = sim.player().unwrap();
-    *sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(w - 2, h / 2);
+    *sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(w - 1, h / 2);
     sim.refresh_vision();
     sim.submit(Action::Move(Direction::E));
     sim.advance_until_input();
@@ -150,7 +150,7 @@ fn v3_2_seamless_edge_walking_sparse_wilderness_caverns_skiff_mount_and_arrays()
     let _ = (player, drop_it);
     sim.world_mut().resource_mut::<WorldState>().mark_wilderness_dirty();
     let p = sim.player().unwrap();
-    *sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(1, h / 2);
+    *sim.world_mut().get_mut::<GridPos>(p).unwrap() = GridPos::new(0, h / 2);
     sim.refresh_vision();
     sim.submit(Action::Move(Direction::W));
     sim.advance_until_input();

@@ -4,7 +4,7 @@
 //! sealing array enforcement. Always produces [`GridPos`] / [`Entity`] results sorted by
 //! deterministic [`StableId`].
 
-use crate::components::{BlocksMovement, Dead, PlacedFormation, StableId};
+use crate::components::{BlocksMovement, Dead, MultiTileFootprint, PlacedFormation, StableId};
 use crate::grid::GridPos;
 use bevy_ecs::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,9 +21,15 @@ impl SpatialIndex {
     pub fn snapshot(world: &mut World) -> Self {
         let mut blockers = BTreeMap::new();
         {
-            let mut q = world.query_filtered::<(Entity, &GridPos), (With<BlocksMovement>, Without<Dead>)>();
-            for (e, pos) in q.iter(world) {
-                blockers.insert(*pos, e);
+            let mut q = world.query_filtered::<(Entity, &GridPos, Option<&MultiTileFootprint>), (With<BlocksMovement>, Without<Dead>)>();
+            for (e, pos, fp) in q.iter(world) {
+                if let Some(fp) = fp {
+                    fp.for_each_tile(*pos, |p| {
+                        blockers.insert(p, e);
+                    });
+                } else {
+                    blockers.insert(*pos, e);
+                }
             }
         }
         let mut formations: BTreeMap<GridPos, Vec<Entity>> = BTreeMap::new();

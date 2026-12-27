@@ -154,7 +154,7 @@ fn the_last_floor_holds_the_guardian_and_killing_it_conquers_the_realm() {
         act(&mut sim, Action::Attack(guardian));
     }
     assert!(sim.realm_cleared(), "{}", log_text(&sim));
-    assert!(sim.run_stats().kills >= 1);
+    assert!(sim.run_stats().kills >= 1, "{}", log_text(&sim));
     assert_eq!(sim.run_stats().deepest_floor, 2);
     assert!(log_text(&sim).contains("heart of the secret realm is yours"));
     // The guardian drops its treasures.

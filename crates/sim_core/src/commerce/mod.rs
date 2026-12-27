@@ -35,7 +35,7 @@ pub struct SectMeritOffer {
     pub min_rep: i32,
 }
 
-const SECT_MERIT_OFFERS: [SectMeritOffer; 11] = [
+const SECT_MERIT_OFFERS: [SectMeritOffer; 14] = [
     SectMeritOffer { item_id: "qi_gathering_pill", name: "Qi Gathering Pill", merit_cost: 10, min_rep: 0 },
     SectMeritOffer { item_id: "meridian_mending_pill", name: "Meridian-Mending Pill", merit_cost: 18, min_rep: 0 },
     SectMeritOffer { item_id: "ancestral_spirit_tablet", name: "Ancestral Spirit Tablet", merit_cost: 25, min_rep: 0 },
@@ -52,6 +52,24 @@ const SECT_MERIT_OFFERS: [SectMeritOffer; 11] = [
         merit_cost: 150,
         min_rep: 30,
     },
+    SectMeritOffer {
+        item_id: "earth_grounding_ward_talisman",
+        name: "Earth-Grounding Tribulation Talisman",
+        merit_cost: 42,
+        min_rep: 10,
+    },
+    SectMeritOffer {
+        item_id: "nine_heavens_aegis_talisman",
+        name: "Nine-Heavens Aegis Talisman",
+        merit_cost: 110,
+        min_rep: 25,
+    },
+    SectMeritOffer {
+        item_id: "substitute_fate_scapegoat_talisman",
+        name: "Fate-Substitute Scapegoat Talisman",
+        merit_cost: 240,
+        min_rep: 45,
+    },
 ];
 
 /// Static catalog of orthodox sect merit rewards.
@@ -62,6 +80,8 @@ pub fn sect_merit_catalog() -> &'static [SectMeritOffer] {
 
 pub mod auctions;
 pub use auctions::*;
+pub mod auction_hall;
+pub use auction_hall::*;
 
 /// Per-merchant daily bargaining state for the split-pane Trade Studio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +98,15 @@ impl HaggleSession {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CounterfeitBoomerang {
+    pub buyer_name: String,
+    pub nemesis_id: Option<u64>,
+    pub lot_title: String,
+    pub price_paid: u64,
+    pub trigger_day: u32,
+}
+
 /// Persistent commerce state: merchant restock days, daily haggles, sect merit, active auction, and road ambush flag.
 #[derive(Resource, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -88,6 +117,8 @@ pub struct CommerceState {
     pub sect_merit: i32,
     pub auction: Option<AuctionSession>,
     pub pending_robbery: Option<PendingAuctionRobbery>,
+    #[serde(default)]
+    pub pending_counterfeit_boomerangs: Vec<CounterfeitBoomerang>,
 }
 
 /// Current day's [`HaggleSession`] for `merchant` (returns a fresh 100%-patience session if none today).
@@ -103,15 +134,65 @@ pub fn haggle_session_for(world: &World, merchant: Entity) -> HaggleSession {
         .unwrap_or_else(|| HaggleSession::fresh(cur_day))
 }
 
-/// Today's active haggle discount percentage (`0` when no bargain has been rolled today).
+/// Today's active haggle discount percentage (`0` when no bargain has been rolled today),
+/// plus active Street Epithet modifier, Tianji Face discount, and Imperial Decree tariff.
 pub fn active_haggle_discount(world: &World, merchant: Entity) -> i32 {
-    haggle_session_for(world, merchant).discount_pct
+    let base = haggle_session_for(world, merchant).discount_pct;
+    let epi_bonus = world
+        .iter_entities()
+        .find_map(|er| er.contains::<DirectPlayerControl>().then_some(er.id()))
+        .map_or(0, |p| crate::titles_epithets::active_epithet_modifiers(world, p).trade_discount_pct);
+    let tianji_bonus = world
+        .get_resource::<crate::tianji_scrolls::TianjiState>()
+        .map_or(0, |t| t.merchant_face_discount_pct);
+    let decree_delta = world
+        .get_resource::<crate::world_depth::WorldDepthState>()
+        .map_or(0, |wd| wd.active_decree.price_delta_pct());
+    // Higher decree price delta lowers discount (raises buy price).
+    (base + epi_bonus + tianji_bonus - decree_delta).clamp(-30, 40)
 }
 
 
 // ---------------------------------------------------------------------------
 // Local ECS & item helpers
 // ---------------------------------------------------------------------------
+
+fn add_unified_sect_merit(world: &mut World, gain: i32) -> i32 {
+    ensure_commerce_resource(world);
+    let mut legacy = 0u32;
+    if let Some(mut cs) = world.get_resource_mut::<CommerceState>()
+        && cs.sect_merit > 0
+    {
+        legacy = cs.sect_merit as u32;
+        cs.sect_merit = 0;
+    }
+    if let Some(mut pol) = world.get_resource_mut::<crate::sect_politics::SectPoliticsState>() {
+        pol.merit = pol.merit.saturating_add(legacy).saturating_add(gain.max(0) as u32);
+        pol.merit as i32
+    } else {
+        let mut cs = world.resource_mut::<CommerceState>();
+        cs.sect_merit = cs.sect_merit.saturating_add(gain);
+        cs.sect_merit
+    }
+}
+
+fn spend_unified_sect_merit(world: &mut World, cost: i32) {
+    ensure_commerce_resource(world);
+    let mut legacy = 0u32;
+    if let Some(mut cs) = world.get_resource_mut::<CommerceState>()
+        && cs.sect_merit > 0
+    {
+        legacy = cs.sect_merit as u32;
+        cs.sect_merit = 0;
+    }
+    let c = cost.max(0) as u32;
+    if let Some(mut pol) = world.get_resource_mut::<crate::sect_politics::SectPoliticsState>() {
+        pol.merit = pol.merit.saturating_add(legacy).saturating_sub(c);
+    } else {
+        let mut cs = world.resource_mut::<CommerceState>();
+        cs.sect_merit = cs.sect_merit.saturating_sub(cost);
+    }
+}
 
 pub(super) fn ensure_commerce_resource(world: &mut World) {
     if world.get_resource::<CommerceState>().is_none() {
@@ -413,7 +494,10 @@ fn curated_pool_for_role(kind: &str) -> (&'static [&'static str], &'static [&'st
                 "whetstone",
                 "storage_pouch",
                 "water_gourd",
+                "bamboo_hat",
+                "spirit_umbrella",
                 "rustic_breathing_manual",
+                "earth_grounding_ward_talisman",
             ],
         ),
         "herbalist" => (
@@ -422,9 +506,12 @@ fn curated_pool_for_role(kind: &str) -> (&'static [&'static str], &'static [&'st
                 "minor_healing_pill",
                 "bone_knitting_salve",
                 "meridian_mending_pill",
+                "jade_marrow_cleansing_pill",
                 "soul_cleansing_incense",
                 "blood_ginseng",
                 "spirit_herb_seed",
+                "lingzhi_spore_packet",
+                "frost_lotus_seed",
                 "lingzhi",
                 "qi_gathering_pill",
             ],
@@ -439,6 +526,21 @@ fn curated_pool_for_role(kind: &str) -> (&'static [&'static str], &'static [&'st
                 "bronze_pill_furnace",
                 "spirit_iron_jian",
                 "notched_dao",
+                "ironwood_jian",
+                "constable_iron_spear",
+                "hemp_fist_wraps",
+                "leather_bracers",
+                "cloth_travel_leggings",
+                "straw_sandals",
+                "hemp_rope_sash",
+                "copper_ward_ring",
+                "azure_cloud_jian",
+                "black_wind_blood_dao",
+                "vajra_copper_gauntlets",
+                "cloud_step_boots",
+                "spirit_gathering_band",
+                "frost_jade_jian",
+                "imperial_brigandine",
             ],
         ),
         "shadow_broker" => (
@@ -452,6 +554,8 @@ fn curated_pool_for_role(kind: &str) -> (&'static [&'static str], &'static [&'st
                 "trap_array_flag",
                 "earth_fire_essence",
                 "blood_tempering_pill",
+                "earth_grounding_ward_talisman",
+                "nine_heavens_aegis_talisman",
             ],
         ),
         _ => (&[], &[]),
@@ -467,14 +571,46 @@ pub fn restock_settlement_merchants(world: &mut World) {
     let biome = world.get_resource::<ActiveBiome>().map(|b| b.0.clone()).unwrap_or_default();
     let floor = world.get_resource::<Dungeon>().map_or(0, |d| d.floor);
 
-    if floor == 0 && matches!(biome.as_str(), "market_town" | "black_wind_stronghold") {
+    if floor == 0 && matches!(biome.as_str(), "market_town" | "black_wind_stronghold" | "jade_imperial_capital") {
         let has_broker = world
             .query_filtered::<&CreatureKind, Without<Dead>>()
             .iter(world)
             .any(|k| k.0 == "shadow_broker");
         if !has_broker {
             let mut rng = SimRng::derive(seed ^ (cur_day as u64).wrapping_mul(0x517C_C1B7_2722_0A95), streams::COMMERCE);
-            if let Some(pos) = find_interior_walkable_tile(world, &mut rng) {
+            let curtain_pos = world.iter_entities().find_map(|er| {
+                if er.get::<PlacedFurniture>().is_some_and(|pf| pf.def_id == "auction_velvet_curtain") {
+                    er.get::<GridPos>().copied()
+                } else {
+                    None
+                }
+            });
+            let near_curtain = curtain_pos.and_then(|cp| {
+                let map = world.resource::<TileMap>();
+                let mut best: Option<GridPos> = None;
+                for dy in -2i32..=2 {
+                    for dx in -2i32..=2 {
+                        let p = GridPos::new(cp.x + dx, cp.y + dy);
+                        if p == cp || !map.in_bounds(p) || !map.is_walkable(p) || map.get(p).is_water() {
+                            continue;
+                        }
+                        let blocked = world.iter_entities().any(|er| {
+                            er.get::<Dead>().is_none()
+                                && er.get::<GridPos>().copied() == Some(p)
+                                && er.get::<BlocksMovement>().is_some()
+                        });
+                        if !blocked {
+                            best = Some(p);
+                            break;
+                        }
+                    }
+                    if best.is_some() {
+                        break;
+                    }
+                }
+                best
+            });
+            if let Some(pos) = near_curtain.or_else(|| find_interior_walkable_tile(world, &mut rng)) {
                 let _ = spawn_world_creature(world, "shadow_broker", pos, &mut rng, false);
             }
         }
@@ -572,11 +708,23 @@ pub fn restock_settlement_merchants(world: &mut World) {
                 to_spawn.push(missing_other.remove(idx));
             }
 
-            for item_id in to_spawn {
-                if let Some(item_e) = spawn_standard_item(world, item_id)
-                    && let Some(mut inv) = world.get_mut::<Inventory>(entity)
-                {
-                    inv.items.push(item_e);
+            for (idx, item_id) in to_spawn.into_iter().enumerate() {
+                if let Some(item_e) = spawn_standard_item(world, item_id) {
+                    // Tag occasional mystery antique (45% secretly counterfeit!) on broker/merchant stalls.
+                    if idx == 0
+                        && matches!(kind.as_str(), "shadow_broker" | "merchant")
+                        && rng.chance(if kind == "shadow_broker" { 50 } else { 25 })
+                        && let Some(mut inst) = world.get_mut::<ItemInstance>(item_e)
+                    {
+                        inst.unappraised = true;
+                        if rng.chance(45) {
+                            inst.counterfeit = true;
+                            inst.counterfeit_exposed = false;
+                        }
+                    }
+                    if let Some(mut inv) = world.get_mut::<Inventory>(entity) {
+                        inv.items.push(item_e);
+                    }
                 }
             }
         }
@@ -620,11 +768,7 @@ pub(crate) fn award_kill_merit(world: &mut World, killer: Entity, victim: Entity
     let gain = gain.clamp(3, 25);
 
     ensure_commerce_resource(world);
-    let total = {
-        let mut cs = world.resource_mut::<CommerceState>();
-        cs.sect_merit += gain;
-        cs.sect_merit
-    };
+    let total = add_unified_sect_merit(world, gain);
     let (vname, _) = label(world, victim);
     push_log_seen(
         world,
@@ -676,7 +820,7 @@ impl Simulation {
         let mut h = haggle_session_for(self.world(), merchant);
         if h.patience <= 15 {
             return Err(format!(
-                "{}'s patience is exhausted ({}%) — come back tomorrow.",
+                "{}'s patience is exhausted ({}%), come back tomorrow.",
                 crate::systems::capitalize(&mname),
                 h.patience
             ));
@@ -805,7 +949,16 @@ impl Simulation {
                 };
                 if crate::storage_stacking::item_locked(world, item) {
                     return Err(format!(
-                        "{} is [LOCKED] — unlock it before selling.",
+                        "{} is [LOCKED], unlock it before selling.",
+                        display_name(world, item)
+                    ));
+                }
+                if world.get::<ItemInstance>(item).is_some_and(|i| i.is_stolen())
+                    && !crate::crime_justice::is_underworld_fence(world, merchant)
+                {
+                    return Err(format!(
+                        "{} refuses hot [STOLEN] goods ({}), visit a Shadow Broker or reforge it!",
+                        crate::systems::capitalize(&mname),
                         display_name(world, item)
                     ));
                 }
@@ -824,6 +977,39 @@ impl Simulation {
                     effective_capacity(world, player)
                 ));
             }
+        }
+
+        let mut exposed_fake: Option<(Entity, i32, i32)> = None;
+        for (item, _, _) in &sell_items {
+            let is_fake = self
+                .world()
+                .get::<ItemInstance>(*item)
+                .is_some_and(|i| i.is_unexposed_counterfeit());
+            if is_fake {
+                let dc = crate::crime_justice::scholar_appraisal_dc(self.world(), merchant);
+                let ins = crate::skills::effective_skill_power(crate::skills::skill_level(self.world(), player, crate::skills::SkillId::TalismanInscription));
+                let slv = crate::skills::effective_skill_power(crate::skills::skill_level(self.world(), player, crate::skills::SkillId::SilverTongue));
+                let app = crate::skills::effective_skill_power(crate::skills::skill_level(self.world(), player, crate::skills::SkillId::Appraisal)) / 2;
+                let roll = self.world_mut().resource_mut::<SimRng>().range_inclusive(1, 20);
+                let score = ins + slv + app + roll;
+                if score < dc {
+                    exposed_fake = Some((*item, score, dc));
+                    break;
+                }
+                crate::cultivation::add_heart_demon(self.world_mut(), player, 2, -3);
+            }
+        }
+        if let Some((fake_e, score, dc)) = exposed_fake {
+            if let Some(mut inst) = self.world_mut().get_mut::<ItemInstance>(fake_e) {
+                inst.counterfeit_exposed = true;
+            }
+            let mpos = self.world().get::<GridPos>(merchant).copied().unwrap_or(GridPos::new(1, 1));
+            let mfac = self.world().get::<Faction>(merchant).map(|f| f.0.clone()).unwrap_or_default();
+            let _ = crate::crime_justice::report_witnessed_crime(self, &mfac, mpos, "Peddling counterfeit antique", 30, 1);
+            return Err(format!(
+                "FAKE! {} spots fresh ink on the forged stele seal ({score} vs DC {dc}), sale aborted and watchmen alerted!",
+                crate::systems::capitalize(&mname)
+            ));
         }
 
         if buy_total > sell_total {
@@ -853,7 +1039,18 @@ impl Simulation {
             }
         }
 
+        let mfac = self
+            .world()
+            .get::<Faction>(merchant)
+            .map_or_else(|| "emerald_market".to_string(), |f| f.0.clone());
         for (item, _, wt) in &sell_items {
+            if let Some(exp) = self.world().get::<ItemInstance>(*item).and_then(|i| i.mirage_expires_day) {
+                let iname = display_name(self.world(), *item);
+                self.world_mut()
+                    .resource_mut::<crate::ecology_phenomena::EcologyPhenomenaState>()
+                    .mirage_sand_victims
+                    .push((mfac.clone(), iname, exp));
+            }
             if let Some(mut pinv) = self.world_mut().get_mut::<Inventory>(player) {
                 pinv.items.retain(|&e| e != *item);
             }
@@ -902,9 +1099,17 @@ impl Simulation {
         Ok(msg)
     }
 
-    /// Current orthodox sect merit balance.
+    /// Current orthodox sect merit balance (unified on `SectPoliticsState::merit`).
     pub fn sect_merit(&self) -> i32 {
-        self.world().get_resource::<CommerceState>().map_or(0, |c| c.sect_merit)
+        let legacy = self
+            .world()
+            .get_resource::<CommerceState>()
+            .map_or(0, |c| c.sect_merit.max(0));
+        let pol = self
+            .world()
+            .get_resource::<crate::sect_politics::SectPoliticsState>()
+            .map_or(0, |p| p.merit as i32);
+        pol.saturating_add(legacy)
     }
 
     /// Whether the player can currently access the Sect Merit Exchange (founded sect OR
@@ -964,7 +1169,7 @@ impl Simulation {
 
         let merit_gain = (low_stones as i32).saturating_mul(10);
         let rep_gain = (low_stones as i32).clamp(1, 5);
-        self.world_mut().resource_mut::<CommerceState>().sect_merit += merit_gain;
+        add_unified_sect_merit(self.world_mut(), merit_gain);
         add_reputation(self.world_mut(), "azure_cloud_sect", rep_gain);
         let total = self.sect_merit();
         self.push_replay(ReplayCommand::SectDonateStones(low_stones));
@@ -1014,7 +1219,7 @@ impl Simulation {
             ent.despawn();
         }
 
-        self.world_mut().resource_mut::<CommerceState>().sect_merit += merit_gain;
+        add_unified_sect_merit(self.world_mut(), merit_gain);
         add_reputation(self.world_mut(), "azure_cloud_sect", rep_gain);
         let karma_note = if is_purged_evil {
             crate::cultivation::add_heart_demon(self.world_mut(), donor, 0, 5);
@@ -1059,7 +1264,7 @@ impl Simulation {
         let item_e = spawn_standard_item(self.world_mut(), offer.item_id)
             .ok_or_else(|| format!("Catalog item `{}` is not defined in loaded mods.", offer.item_id))?;
 
-        self.world_mut().resource_mut::<CommerceState>().sect_merit -= offer.merit_cost;
+        spend_unified_sect_merit(self.world_mut(), offer.merit_cost);
         let in_bag = give_item_to_inventory_or_ground(self.world_mut(), recipient, item_e);
         self.push_replay(ReplayCommand::SectMeritExchange(offer_idx));
         let place_note = if in_bag { "into your pack" } else { "at your feet (pack full)" };

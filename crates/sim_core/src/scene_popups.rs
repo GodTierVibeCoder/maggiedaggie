@@ -31,11 +31,73 @@ pub struct FloatingMapText {
     pub kind: String,
 }
 
+/// Pure-data grid VFX event drained by frontends for Qud-style combat juice and shader rings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum VfxEvent {
+    Lunge {
+        actor_sid: u64,
+        from_x: i32,
+        from_y: i32,
+        to_x: i32,
+        to_y: i32,
+        color_slot: u8,
+    },
+    Slide {
+        entity_sid: u64,
+        from_x: i32,
+        from_y: i32,
+        to_x: i32,
+        to_y: i32,
+        impact: String,
+    },
+    Beam {
+        from_x: i32,
+        from_y: i32,
+        to_x: i32,
+        to_y: i32,
+        motif: String,
+        color_slot: u8,
+    },
+    CellBurst {
+        cx: i32,
+        cy: i32,
+        cells: Vec<(i32, i32)>,
+        motif: String,
+        color_slot: u8,
+        shockwave: bool,
+    },
+    Afterimage {
+        from_x: i32,
+        from_y: i32,
+        to_x: i32,
+        to_y: i32,
+        color_slot: u8,
+    },
+    TribulationPillar {
+        x: i32,
+        y: i32,
+        shockwave: bool,
+    },
+    CameraPulse {
+        shake_px: u8,
+        duration_ms: u16,
+        flash_slot: u8,
+    },
+    InkSlashSeal {
+        x: i32,
+        y: i32,
+        seal_text: String,
+        color_slot: u8,
+    },
+}
+
 #[derive(Resource, Debug, Clone, Default)]
 pub struct ScenePopupQueue {
     pub scenes: Vec<ScenePopupData>,
     pub toasts: Vec<ToastNotice>,
     pub floating: Vec<FloatingMapText>,
+    pub vfx: Vec<VfxEvent>,
 }
 
 impl ScenePopupQueue {
@@ -66,6 +128,17 @@ impl ScenePopupQueue {
         if self.floating.len() > 24 {
             self.floating.remove(0);
         }
+    }
+
+    pub fn push_vfx(&mut self, ev: VfxEvent) {
+        self.vfx.push(ev);
+        if self.vfx.len() > 48 {
+            self.vfx.remove(0);
+        }
+    }
+
+    pub fn drain_vfx(&mut self) -> Vec<VfxEvent> {
+        std::mem::take(&mut self.vfx)
     }
 
     pub fn drain_all(&mut self) -> (Option<ScenePopupData>, Vec<ToastNotice>, Vec<FloatingMapText>) {

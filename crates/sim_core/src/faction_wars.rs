@@ -101,6 +101,8 @@ pub struct FactionDiplomacyState {
     pub sieges_won: u16,
     pub next_caravan_id: u16,
     pub war_bounties_posted: u16,
+    #[serde(default)]
+    pub faction_tribute_day: BTreeMap<String, u32>,
 }
 
 impl Default for FactionDiplomacyState {
@@ -167,6 +169,7 @@ impl Default for FactionDiplomacyState {
             sieges_won: 0,
             next_caravan_id: 3,
             war_bounties_posted: 0,
+            faction_tribute_day: BTreeMap::new(),
         }
     }
 }
@@ -563,6 +566,136 @@ impl Simulation {
             self.push_replay(crate::save::ReplayCommand::WarDiplomacy(act));
         }
         push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// Phase 7: All-Faction War-Table action targeting any major, regional minor, or custom sect slug.
+    pub fn faction_war_action_by_slug(&mut self, faction_slug: &str, act: &str) -> Result<String, String> {
+        self.faction_war_action_by_slug_inner(faction_slug, act, true)
+    }
+
+    pub(crate) fn faction_war_action_by_slug_inner(
+        &mut self,
+        faction_slug: &str,
+        act: &str,
+        record: bool,
+    ) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY) as u32 + 1;
+        let player_faction = {
+            let pol_fac = self.world().resource::<crate::sect_politics::SectPoliticsState>().enrolled_faction.clone();
+            let sect = self.world().resource::<SectState>();
+            if sect.founded && !sect.faction.is_empty() {
+                sect.faction.clone()
+            } else {
+                pol_fac.unwrap_or_else(|| "jianghu".to_string())
+            }
+        };
+        let fname = self
+            .world_state()
+            .factions
+            .get(faction_slug)
+            .map(|f| f.name.clone())
+            .unwrap_or_else(|| faction_slug.replace('_', " "));
+
+        let msg = match act {
+            "alliance" => {
+                {
+                    let mut dip = self.world_mut().resource_mut::<FactionDiplomacyState>();
+                    upsert_pact(&mut dip, &player_faction, faction_slug, TreatyKind::Alliance, 2, day + 180);
+                }
+                self.world_mut().resource_mut::<Reputation>().add(faction_slug, 12);
+                self.world_mut().resource_mut::<WorldState>().push_chronicle(
+                    day,
+                    "Diplomacy",
+                    format!("{player_faction} sealed a Formal Alliance with {fname}."),
+                );
+                format!("Sealed Formal Alliance with [{fname}] (+12 reputation).")
+            }
+            "nap" => {
+                {
+                    let mut dip = self.world_mut().resource_mut::<FactionDiplomacyState>();
+                    upsert_pact(&mut dip, &player_faction, faction_slug, TreatyKind::NonAggression, 0, day + 90);
+                }
+                self.world_mut().resource_mut::<Reputation>().add(faction_slug, 6);
+                format!("Signed 90-day Non-Aggression Pact with [{fname}] (+6 reputation).")
+            }
+            "marriage" => {
+                {
+                    let mut dip = self.world_mut().resource_mut::<FactionDiplomacyState>();
+                    upsert_pact(&mut dip, &player_faction, faction_slug, TreatyKind::MarriageTreaty, 3, day + 360);
+                }
+                self.world_mut().resource_mut::<Reputation>().add(faction_slug, 18);
+                format!("Brokered Political Marriage Alliance with [{fname}] (+18 rep, 3 Spirit-Stone annual dowry).")
+            }
+            "declare_war" => {
+                {
+                    let mut dip = self.world_mut().resource_mut::<FactionDiplomacyState>();
+                    upsert_pact(&mut dip, &player_faction, faction_slug, TreatyKind::War, 0, day + 120);
+                    dip.war_bounties_posted += 1;
+                }
+                self.world_mut().resource_mut::<Reputation>().add(faction_slug, -15);
+                if let Some(f) = self.world_mut().resource_mut::<WorldState>().factions.get_mut(faction_slug) {
+                    f.power = (f.power - 8).max(5);
+                }
+                self.world_mut().resource_mut::<WorldState>().push_chronicle(
+                    day,
+                    "War Declared",
+                    format!("{player_faction} declared open war on {fname}!"),
+                );
+                format!("Declared Total War on [{fname}] (-8 their regional power, -15 rep).")
+            }
+            "tribute" => {
+                let last_day = self.diplomacy().faction_tribute_day.get(faction_slug).copied().unwrap_or(0);
+                if last_day > 0 && day < last_day + 30 {
+                    return Err(format!("Tribute from {fname} was already collected ({} day(s) cooldown).", (last_day + 30) - day));
+                }
+                let rep_have = self.world().resource::<Reputation>().get(faction_slug);
+                let p_ord = self
+                    .world()
+                    .get::<crate::components::Cultivation>(player)
+                    .and_then(|c| self.content().realms.get(&c.realm))
+                    .map_or(0, |r| r.order);
+                let has_authority = rep_have >= 25
+                    || p_ord >= 3
+                    || self.world().resource::<SectState>().founded;
+                if !has_authority {
+                    return Err(format!("Collecting tribute from {fname} requires Reputation 25+, Golden Core realm, or a founded sect."));
+                }
+                self.world_mut()
+                    .resource_mut::<FactionDiplomacyState>()
+                    .faction_tribute_day
+                    .insert(faction_slug.to_string(), day);
+                if let Some(mut w) = self.world_mut().get_mut::<Wallet>(player) {
+                    w.copper += 22;
+                    w.low_stones += 1;
+                }
+                format!("Collected seasonal tribute from {fname} (+22c, +1 Spirit Stone, 30d cooldown).")
+            }
+            "spotlight_atlas" => {
+                let coords = self
+                    .world_state()
+                    .sites
+                    .iter()
+                    .find(|s| s.faction == faction_slug)
+                    .map(|s| (s.x, s.y, s.name.clone()));
+                if let Some((x, y, sname)) = coords {
+                    format!("SPOTLIGHT:{x},{y}:{sname}")
+                } else {
+                    return Err(format!("No charted stronghold yet for [{fname}]."));
+                }
+            }
+            _ => return Err(format!("Unknown faction war action: {act}")),
+        };
+        if record && act != "spotlight_atlas" {
+            self.push_replay(crate::save::ReplayCommand::FactionWarBySlug {
+                faction: faction_slug.to_string(),
+                act: act.to_string(),
+            });
+        }
+        if act != "spotlight_atlas" {
+            push_log(self.world_mut(), msg.clone());
+        }
         Ok(msg)
     }
 }

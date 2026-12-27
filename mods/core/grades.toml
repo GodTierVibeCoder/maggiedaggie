@@ -15,6 +15,7 @@ name = "Mortal"
 order = 0
 stat_percent = 100
 sub_grade_step = 5
+resonance_pct = 0
 palette_index = 15
 
 [[grade]]
@@ -24,6 +25,7 @@ order = 1
 stat_percent = 150
 sub_grade_step = 10
 wield_realm = "qi_condensation"
+resonance_pct = 6
 palette_index = 30
 
 [[grade]]
@@ -33,6 +35,7 @@ order = 2
 stat_percent = 220
 sub_grade_step = 15
 wield_realm = "core_formation"
+resonance_pct = 14
 palette_index = 20
 
 [[grade]]
@@ -42,6 +45,7 @@ order = 3
 stat_percent = 320
 sub_grade_step = 20
 wield_realm = "nascent_soul"
+resonance_pct = 26
 palette_index = 29
 
 [[grade]]
@@ -51,6 +55,7 @@ order = 4
 stat_percent = 500
 sub_grade_step = 30
 wield_realm = "true_immortal"
+resonance_pct = 44
 palette_index = 31
 
 [[grade]]
@@ -60,6 +65,7 @@ order = 5
 stat_percent = 800
 sub_grade_step = 50
 wield_realm = "golden_immortal"
+resonance_pct = 70
 palette_index = 27
 
 [[quality]]

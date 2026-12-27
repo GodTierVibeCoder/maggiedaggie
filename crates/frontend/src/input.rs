@@ -108,7 +108,7 @@ pub struct Frontend {
     pub sprites: SpriteIndexLibrary,
     pub ui: UiState,
     seen_generation: u64,
-    last_autosave_gen: u64,
+    last_autosave_loc: (bool, u16, u8, String),
     last_cursor: Option<(f32, f32)>,
     seen_log_total: u64,
     audio_cues: VecDeque<&'static str>,
@@ -161,13 +161,14 @@ impl Frontend {
             ui.mode = InputMode::Modal(PanelKind::ModReport);
         }
         let seen_generation = game.generation;
+        let last_autosave_loc = game.travel_loc_key();
         let seen_log_total = game.sim.log().total();
         Ok(Self {
             game,
             sprites,
             ui,
             seen_generation,
-            last_autosave_gen: seen_generation,
+            last_autosave_loc,
             last_cursor: None,
             seen_log_total,
             audio_cues: VecDeque::new(),
@@ -208,13 +209,14 @@ impl Frontend {
         }
         let ui = UiState { info, ..Default::default() };
         let seen_generation = game.generation;
+        let last_autosave_loc = game.travel_loc_key();
         let seen_log_total = game.sim.log().total();
         Ok(Self {
             game,
             sprites,
             ui,
             seen_generation,
-            last_autosave_gen: seen_generation,
+            last_autosave_loc,
             last_cursor: None,
             seen_log_total,
             audio_cues: VecDeque::new(),
@@ -284,26 +286,80 @@ impl Frontend {
                     self.audio_cues.push_back("breakthrough");
                 } else if txt.contains("tribulation") || txt.contains("lightning") {
                     self.audio_cues.push_back("tribulation");
-                } else if txt.contains("pouch") || txt.contains("pocket") || txt.contains("buy the ") || txt.contains("sell the ") {
+                } else if txt.contains("alarm") || txt.contains("gong") || txt.contains("palace coup") {
+                    self.audio_cues.push_back("gong_alarm");
+                } else if txt.contains("slays") || txt.contains("killed") || txt.contains("falls dead") || txt.contains("perish") {
+                    self.audio_cues.push_back("death_gong");
+                } else if txt.contains("crit") || txt.contains("critical") || txt.contains("shatter") {
+                    self.audio_cues.push_back("crit");
+                } else if txt.contains("parr") || txt.contains("deflect") || txt.contains("block") {
+                    self.audio_cues.push_back("parry");
+                } else if txt.contains("slash") || txt.contains("sword") || txt.contains("saber") || txt.contains("blade") {
+                    self.audio_cues.push_back("blade_slash");
+                } else if txt.contains("quest complete") || txt.contains("bounty claimed") || txt.contains("chapter complete") {
+                    self.audio_cues.push_back("quest_chime");
+                } else if txt.contains("auction") || txt.contains("gavel") || txt.contains("sold to") {
+                    self.audio_cues.push_back("auction_gavel");
+                } else if txt.contains("teleport array") || txt.contains("spirit-vein") || txt.contains("spirit vein") || txt.contains("formation activates") || txt.contains("array hums") {
+                    self.audio_cues.push_back("array_hum");
+                } else if txt.contains("pouch")
+                    || txt.contains("pocket")
+                    || txt.contains("buy the ")
+                    || txt.contains("sell the ")
+                    || txt.contains("copper")
+                    || txt.contains("spirit stone")
+                {
                     self.audio_cues.push_back("coin");
                 } else if txt.contains("die") || txt.contains("deviation") || txt.contains("crippled") {
                     self.audio_cues.push_back("danger");
-                } else if txt.contains("hit") || txt.contains("slays") || txt.contains("strikes") {
+                } else if txt.contains("hit") || txt.contains("strikes") {
                     self.audio_cues.push_back("hit");
                 } else if txt.contains("unleash") || txt.contains("ray") || txt.contains("palm") || txt.contains("bolt") {
                     self.audio_cues.push_back("technique");
                 } else if txt.contains("meditat") {
                     self.audio_cues.push_back("meditate");
-                } else if txt.contains("pick up") || txt.contains("craft") || txt.contains("harvest") {
+                } else if txt.contains("craft") || txt.contains("forged") || txt.contains("brewed") || txt.contains("refined") || txt.contains("salvage") {
+                    self.audio_cues.push_back("craft");
+                } else if txt.contains("scroll") || txt.contains("inscription") || txt.contains("stele") || txt.contains("mural") || txt.contains("memorial") || txt.contains("edict") {
+                    self.audio_cues.push_back("scroll_read");
+                } else if txt.contains("pill") || txt.contains("elixir") || txt.contains("drink") || txt.contains("wine") {
+                    self.audio_cues.push_back("potion");
+                } else if txt.contains("door") || txt.contains("gate") || txt.contains("curtain") {
+                    self.audio_cues.push_back("door");
+                } else if txt.contains("pick up") || txt.contains("harvest") {
                     self.audio_cues.push_back("pickup");
                 }
             }
         }
         self.seen_log_total = total;
         if let Some(p) = prev_pos
-            && self.game.sim.player_pos().is_some_and(|now| now != p)
+            && let Some(now) = self.game.sim.player_pos()
+            && now != p
         {
-            self.audio_cues.push_back("step");
+            use sim_core::grid::Tile;
+            let biome = self.game.sim.biome().id.as_str();
+            let tile = self
+                .game
+                .sim
+                .world()
+                .get_resource::<sim_core::grid::TileMap>()
+                .map(|m| m.get(now));
+            let step_cue = match tile {
+                Some(Tile::CanalWater | Tile::SwiftRiver | Tile::HotSpring | Tile::LotusPond) => "step_water",
+                Some(Tile::WoodFloor | Tile::Bridge) => "step_wood",
+                Some(Tile::TallGrass | Tile::SpiritPaddy | Tile::BambooGrove) => "step_grass",
+                Some(
+                    Tile::PavedRoad
+                    | Tile::JadeFloor
+                    | Tile::StoneSteps
+                    | Tile::StairsUp
+                    | Tile::StairsDown
+                    | Tile::Floor,
+                ) => "step_stone",
+                _ if biome.contains("frozen") || biome.contains("snow") => "step_snow",
+                _ => "step",
+            };
+            self.audio_cues.push_back(step_cue);
         }
         while self.audio_cues.len() > 8 {
             self.audio_cues.pop_front();
@@ -317,7 +373,7 @@ impl Frontend {
     pub fn step_auto(&mut self) {
         let prev_pos = self.game.sim.player_pos();
         self.game.step_auto();
-        if self.game.is_auto_running() {
+        if self.game.is_auto_running() && self.game.sim.is_exploring() {
             let mut pause_reason: Option<String> = None;
             if self.ui.stop_explore_on_harvest && let Some(ppos) = self.game.sim.player_pos() {
                 for er in self.game.sim.world().iter_entities() {
@@ -356,9 +412,15 @@ impl Frontend {
         self.record_turn_cues(prev_pos);
     }
 
-    pub(crate) fn maybe_autosave_on_travel(&mut self) {
-        if self.game.generation != self.last_autosave_gen {
-            self.last_autosave_gen = self.game.generation;
+    pub fn maybe_autosave_on_travel(&mut self) {
+        if self.game.sim.world_state().active_skirmish.is_some()
+            || self.game.sim.diyu_continuity().in_diyu_trial
+        {
+            return;
+        }
+        let cur_loc = self.game.travel_loc_key();
+        if cur_loc != self.last_autosave_loc {
+            self.last_autosave_loc = cur_loc;
             let _ = self.game.autosave();
         }
     }
@@ -371,7 +433,7 @@ impl Frontend {
         self.game.generation
     }
 
-    pub(crate) fn sync_generation(&mut self) {
+    pub fn sync_generation(&mut self) {
         if self.seen_generation != self.game.generation {
             self.ui.mode = InputMode::Normal;
             self.ui.menu = None;
@@ -849,6 +911,9 @@ impl Frontend {
                     execute(&mut self.game, &mut self.ui, MenuCommand::OpenControls);
                 } else if shift && key == Key::F {
                     execute(&mut self.game, &mut self.ui, MenuCommand::ToggleFengShuiOverlay);
+                } else if key == Key::H && (shift || !self.ui.vi_keys) {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::CycleMartialStance);
+                    self.audio_cues.push_back("stance_shift");
                 } else if key == Key::F
                     && let Some(player) = self.game.sim.player()
                 {
@@ -1293,7 +1358,7 @@ impl Frontend {
                             if self.ui.touch_mode && self.ui.touch_tap_mode == 1 && self.ui.pending_tap_goal != Some(tile) {
                                 self.ui.pending_tap_goal = Some(tile);
                                 self.ui.info = vec![format!(
-                                    "Selected [{},{}] — tap again or tap ✓ Proceed to strike {} (✕ Back to cancel).",
+                                    "Selected [{},{}], tap again or tap ✓ Proceed to strike {} (✕ Back to cancel).",
                                     tile.x, tile.y, c.name
                                 )];
                                 self.ui.revision = self.ui.revision.saturating_add(1);
@@ -1317,7 +1382,7 @@ impl Frontend {
                     } else if self.ui.touch_mode && self.ui.touch_tap_mode == 1 && self.ui.pending_tap_goal != Some(tile) {
                         self.ui.pending_tap_goal = Some(tile);
                         self.ui.info = vec![format!(
-                            "Selected [{},{}] — tap again or tap ✓ Proceed to step there (✕ Back to cancel).",
+                            "Selected [{},{}], tap again or tap ✓ Proceed to step there (✕ Back to cancel).",
                             tile.x, tile.y
                         )];
                         self.ui.revision = self.ui.revision.saturating_add(1);
@@ -1342,7 +1407,7 @@ impl Frontend {
                             } else {
                                 self.ui.pending_tap_goal = Some(tile);
                                 self.ui.info = vec![format!(
-                                    "Selected [{},{}] — tap again or tap ✓ Proceed to walk there (✕ Back to cancel).",
+                                    "Selected [{},{}], tap again or tap ✓ Proceed to walk there (✕ Back to cancel).",
                                     tile.x, tile.y
                                 )];
                                 self.ui.revision = self.ui.revision.saturating_add(1);
@@ -1506,7 +1571,7 @@ impl Frontend {
 
     pub fn profile_snapshot(&mut self) -> Option<ProfileSnapshot> {
         match self.ui.mode {
-            InputMode::Profile(who) => build_profile(&mut self.game, who, self.ui.profile_tab),
+            InputMode::Profile(who) => build_profile(&mut self.game, &self.sprites, who, self.ui.profile_tab),
             _ => None,
         }
     }
@@ -1753,7 +1818,7 @@ impl Frontend {
             }
             "load" => {
                 execute(&mut self.game, &mut self.ui, MenuCommand::Load);
-                self.last_autosave_gen = self.game.generation;
+                self.last_autosave_loc = self.game.travel_loc_key();
             }
             "feng_shui_overlay" => {
                 execute(&mut self.game, &mut self.ui, MenuCommand::ToggleFengShuiOverlay);
@@ -1765,6 +1830,17 @@ impl Frontend {
             "confirm_tap" => {
                 if let Some(tile) = self.ui.pending_tap_goal.take() {
                     self.execute_confirmed_tap(tile);
+                }
+            }
+            "stance_cycle" => {
+                execute(&mut self.game, &mut self.ui, MenuCommand::CycleMartialStance);
+                self.audio_cues.push_back("stance_shift");
+            }
+            "stance_fierce" | "stance_yielding" | "stance_swift" | "stance_still" => {
+                let key = action.strip_prefix("stance_").unwrap_or("still");
+                if let Some(st) = sim_core::martial_arts::MartialStance::from_key(key) {
+                    execute(&mut self.game, &mut self.ui, MenuCommand::SetMartialStance(st));
+                    self.audio_cues.push_back("stance_shift");
                 }
             }
             "wait" => {
@@ -2006,7 +2082,7 @@ impl Frontend {
         self.ui.menu = None;
         self.ui.pending_tap_goal = None;
         self.sync_generation();
-        self.last_autosave_gen = self.game.generation;
+        self.last_autosave_loc = self.game.travel_loc_key();
         self.ui.revision += 1;
     }
 }

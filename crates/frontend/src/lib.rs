@@ -10,7 +10,7 @@ pub mod ui;
 
 pub use game::{Game, default_save_path};
 pub use input::{Frontend, Key, TouchContextSnapshot};
-pub use sprites::SpriteIndexLibrary;
+pub use sprites::{SpriteIndexLibrary, hydrate_external_portrait_pngs};
 pub use ui::{EndScreenSnapshot, HudSnapshot, InventorySnapshot, MenuSnapshot, ModalSnapshot, ProfileGauge, ProfileSnapshot};
 
 #[cfg(test)]
@@ -225,6 +225,19 @@ mod tests {
         let inv_v: serde_json::Value = serde_json::from_str(&fe.inventory_studio_json("all", "category")).unwrap();
         assert_eq!(inv_v["ok"], true);
         assert!(inv_v["total_entities"].as_u64().unwrap() >= 32);
+        let eq0 = &inv_v["equipped"].as_array().unwrap()[0];
+        assert!(eq0.get("description").and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty()));
+        assert_eq!(eq0["equip_slot"], "hand");
+        assert!(eq0.get("durability").and_then(|v| v.as_str()).is_some_and(|s| s.contains('/')));
+        let wep_sid = eq0["sid"].as_u64().unwrap();
+        let it0 = &inv_v["items"].as_array().unwrap()[0];
+        assert!(it0.get("description").is_some());
+        assert!(it0.get("equip_slot").is_some());
+        assert!(it0.get("durability").is_some());
+        let ueq_res: serde_json::Value = serde_json::from_str(&fe.inventory_studio_action("unequip", wep_sid, "")).unwrap();
+        assert_eq!(ueq_res["ok"], true);
+        let eq_res: serde_json::Value = serde_json::from_str(&fe.inventory_studio_action("equip", wep_sid, "")).unwrap();
+        assert_eq!(eq_res["ok"], true);
 
         let craft_v: serde_json::Value = serde_json::from_str(&fe.crafting_studio_json()).unwrap();
         assert_eq!(craft_v["ok"], true);
@@ -367,5 +380,361 @@ mod tests {
         let pruned_qb: serde_json::Value = serde_json::from_str(&fe.item_quickbar_json()).unwrap();
         assert_eq!(pruned_qb[1]["def_id"], "");
         assert_eq!(pruned_qb[1]["count"], 0);
+    }
+
+    #[test]
+    fn bulletin_board_inspect_skips_autosave_but_site_travel_writes_compact_save() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "xianlu_autosave_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let save_path = tmp_dir.join("quicksave.json");
+        let autosave_path = tmp_dir.join("autosave.json");
+
+        let (content, mod_report) =
+            sim_core::content::load_mods_dir_or_embedded(&mods_dir()).unwrap();
+        let sprites = SpriteIndexLibrary::default();
+        let mut fe = Frontend::from_preloaded(
+            content,
+            mod_report,
+            sprites,
+            save_path,
+            sim_core::WorldConfig { seed: 9012, ..Default::default() },
+            false,
+            false,
+            false,
+        )
+        .unwrap();
+        fe.game.autosave_enabled = true;
+
+        // Triggering InspectBulletinBoard via FurnitureAct must NOT bump generation or write autosave.json.
+        let gen_before = fe.game.generation;
+        crate::ui::execute(
+            &mut fe.game,
+            &mut fe.ui,
+            crate::ui::MenuCommand::FurnitureAct(
+                0,
+                sim_core::furniture::FurnitureAction::InspectBulletinBoard,
+            ),
+        );
+        fe.maybe_autosave_on_travel();
+        assert_eq!(fe.game.generation, gen_before, "InspectBulletinBoard must not bump generation");
+        assert!(
+            !autosave_path.exists(),
+            "InspectBulletinBoard must not trigger disk autosave"
+        );
+
+        // Actual site travel MUST write a compact autosave.json that roundtrips cleanly.
+        let cur_site = fe.game.sim.world_state().current_site;
+        let dest_site = fe
+            .game
+            .sim
+            .world_state()
+            .sites
+            .iter()
+            .find(|s| s.id != cur_site)
+            .expect("expected at least two sites")
+            .id;
+        crate::ui::execute(
+            &mut fe.game,
+            &mut fe.ui,
+            crate::ui::MenuCommand::TravelSite(dest_site),
+        );
+        fe.maybe_autosave_on_travel();
+        assert!(
+            autosave_path.exists(),
+            "TravelSite must write autosave.json when autosave_enabled is true"
+        );
+        let raw = std::fs::read_to_string(&autosave_path).unwrap();
+        assert!(
+            !raw.contains('\n'),
+            "autosave.json should be written as compact single-line JSON"
+        );
+        let parsed = sim_core::SaveGame::read_from(&autosave_path)
+            .expect("compact autosave.json must roundtrip via SaveGame::read_from");
+        assert_eq!(parsed.seed, 9012);
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn phase1_unified_storage_chest_and_ring_json_flow() {
+        let mut fe = Frontend::load(
+            &mods_dir(),
+            9123,
+            Some("river_village".to_string()),
+            false,
+            false,
+            false,
+        )
+        .expect("load frontend");
+        let player = fe.game.sim.player().expect("player");
+        let ppos = fe.game.sim.player_pos().expect("ppos");
+        let chest = sim_core::furniture::spawn_furniture(
+            fe.game.sim.world_mut(),
+            "wooden_chest",
+            Some("wood"),
+            sim_core::GridPos::new(ppos.x + 1, ppos.y),
+            None,
+            false,
+            None,
+        )
+        .expect("spawn chest");
+        let chest_sid = fe
+            .game
+            .sim
+            .world()
+            .get::<sim_core::components::StableId>(chest)
+            .expect("sid")
+            .0;
+
+        let give = |fe: &mut Frontend, def_id: &str| -> u64 {
+            let e = fe.game.sim.spawn_item(def_id, ppos).expect("spawn item");
+            let sid = fe
+                .game
+                .sim
+                .world()
+                .get::<sim_core::components::StableId>(e)
+                .unwrap()
+                .0;
+            let _ = fe
+                .game
+                .sim
+                .world_mut()
+                .entity_mut(e)
+                .remove::<sim_core::GridPos>();
+            fe.game
+                .sim
+                .world_mut()
+                .get_mut::<sim_core::components::Inventory>(player)
+                .unwrap()
+                .items
+                .push(e);
+            sid
+        };
+        let ring_sid = give(&mut fe, "cosmos_storage_ring");
+        let h1 = give(&mut fe, "blood_ginseng");
+        let h2 = give(&mut fe, "blood_ginseng");
+
+        // Nearby chest & enriched container sprite appear in JSON.
+        let v0: serde_json::Value =
+            serde_json::from_str(&fe.inventory_studio_json("all", "category")).unwrap();
+        assert!(v0["nearby_chests"].as_array().unwrap().iter().any(|c| c["sid"].as_u64() == Some(chest_sid)));
+        assert!(
+            v0["containers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["sid"].as_u64() == Some(ring_sid) && !c["sprite"].as_str().unwrap_or("").is_empty())
+        );
+
+        // Open chest -> active_chest populates.
+        let open_r: serde_json::Value =
+            serde_json::from_str(&fe.inventory_studio_action("open_chest", chest_sid, "")).unwrap();
+        assert_eq!(open_r["ok"], true, "open_chest failed: {open_r}");
+        let v1: serde_json::Value =
+            serde_json::from_str(&fe.inventory_studio_json("all", "category")).unwrap();
+        assert_eq!(v1["active_chest"]["sid"].as_u64(), Some(chest_sid));
+
+        // Deposit 1 ginseng, then deposit matching moves the 2nd loose ginseng.
+        let dep1: serde_json::Value = serde_json::from_str(
+            &fe.inventory_studio_action("chest_deposit_one", h1, &chest_sid.to_string()),
+        )
+        .unwrap();
+        assert_eq!(dep1["ok"], true, "deposit_one failed: {dep1}");
+        let dm: serde_json::Value = serde_json::from_str(
+            &fe.inventory_studio_action("chest_deposit_matching", chest_sid, ""),
+        )
+        .unwrap();
+        assert_eq!(dm["ok"], true, "deposit_matching failed: {dm}");
+        let v2: serde_json::Value =
+            serde_json::from_str(&fe.inventory_studio_json("all", "category")).unwrap();
+        assert_eq!(v2["active_chest"]["total_items"].as_u64(), Some(2));
+
+        // Withdraw whole stack directly into cosmos_storage_ring.
+        let wd: serde_json::Value = serde_json::from_str(&fe.inventory_studio_action(
+            "chest_withdraw_stack",
+            h1,
+            &format!("{chest_sid}:{ring_sid}"),
+        ))
+        .unwrap();
+        assert_eq!(wd["ok"], true, "withdraw_stack failed: {wd}");
+        let v3: serde_json::Value =
+            serde_json::from_str(&fe.inventory_studio_json("all", "category")).unwrap();
+        assert_eq!(v3["active_chest"]["total_items"].as_u64(), Some(0));
+        assert!(v3["containers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["sid"].as_u64() == Some(ring_sid) && c["item_count"].as_u64() == Some(2)));
+
+        // Walking far away auto-clears active_chest.
+        if let Some(mut gp) = fe.game.sim.world_mut().get_mut::<sim_core::GridPos>(player) {
+            *gp = sim_core::GridPos::new(ppos.x + 10, ppos.y + 10);
+        }
+        let v4: serde_json::Value =
+            serde_json::from_str(&fe.inventory_studio_json("all", "category")).unwrap();
+        assert!(v4["active_chest"].is_null());
+        let _ = h2;
+    }
+
+    #[test]
+    fn meshing_pass_crafting_chest_have_and_almanac_standing_json() {
+        let mut fe = Frontend::load(
+            &mods_dir(),
+            9912,
+            Some("river_village".to_string()),
+            false,
+            false,
+            false,
+        )
+        .expect("load frontend");
+        let player = fe.game.sim.player().unwrap();
+        let ppos = fe.game.sim.player_pos().unwrap();
+        let chest = sim_core::furniture::spawn_furniture(
+            fe.game.sim.world_mut(),
+            "wooden_chest",
+            Some("wood"),
+            sim_core::GridPos::new(ppos.x + 1, ppos.y),
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+        let log_e = fe.game.sim.spawn_item("raw_timber_log", ppos).unwrap();
+        let _ = fe.game.sim.world_mut().entity_mut(log_e).remove::<sim_core::GridPos>();
+        fe.game.sim.world_mut().entity_mut(chest).insert(sim_core::components::Inventory::default());
+        fe.game.sim.world_mut().get_mut::<sim_core::components::Inventory>(chest).unwrap().items.push(log_e);
+        let _ = player;
+
+        let craft_v: serde_json::Value = serde_json::from_str(&fe.crafting_studio_json()).unwrap();
+        let has_chest_have = craft_v["recipes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| {
+                r["ingredients"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|ing| ing["item_id"] == "raw_timber_log" && ing["chest_have"].as_u64() == Some(1))
+            });
+        assert!(has_chest_have, "expected crafting_studio_json to report chest_have == 1 for raw_timber_log");
+
+        let alm_v: serde_json::Value = serde_json::from_str(&fe.jianghu_studio_json("almanac", "")).unwrap();
+        assert!(alm_v["standing"]["face"].is_number(), "expected standing.face in almanac JSON");
+        assert!(alm_v["standing"]["alert_label"].is_string(), "expected standing.alert_label in almanac JSON");
+    }
+
+    #[test]
+    fn tutorial_studio_open_milestones_advance_ch7_ch15_ch17_ch18() {
+        let mut fe = Frontend::load(
+            &mods_dir(),
+            9920,
+            Some("river_village".to_string()),
+            false,
+            false,
+            false,
+        )
+        .expect("load frontend");
+
+        // Ch. 7 (Weather & Almanac): Talk -> open Almanac advances Step 1.
+        sim_core::tutorial::setup_tutorial_chapter(&mut fe.game.sim, 7, true);
+        sim_core::tutorial::mark_talked_npc(fe.game.sim.world_mut());
+        assert_eq!(fe.game.sim.tutorial_ui_snapshot().step_index, 1);
+        let _ = fe.jianghu_studio_json("almanac", "");
+        assert_eq!(fe.game.sim.tutorial_ui_snapshot().step_index, 2);
+
+        // Ch. 15 (Sect Commander): Talk -> open Sect Studio advances Step 1.
+        sim_core::tutorial::setup_tutorial_chapter(&mut fe.game.sim, 15, true);
+        sim_core::tutorial::mark_talked_npc(fe.game.sim.world_mut());
+        assert_eq!(fe.game.sim.tutorial_ui_snapshot().step_index, 1);
+        let _ = fe.world_sect_studio_json("sect", "");
+        assert_eq!(fe.game.sim.tutorial_ui_snapshot().step_index, 2);
+
+        // Ch. 17 (Non-Human & Xinmo): Talk -> open Species Studio advances Step 1.
+        sim_core::tutorial::setup_tutorial_chapter(&mut fe.game.sim, 17, true);
+        sim_core::tutorial::mark_talked_npc(fe.game.sim.world_mut());
+        assert_eq!(fe.game.sim.tutorial_ui_snapshot().step_index, 1);
+        let _ = fe.species_studio_json();
+        assert_eq!(fe.game.sim.tutorial_ui_snapshot().step_index, 2);
+
+        // Ch. 18 (Heaven Court & Living Diyu): Talk -> open Heaven/Diyu Studio advances Step 1.
+        sim_core::tutorial::setup_tutorial_chapter(&mut fe.game.sim, 18, true);
+        sim_core::tutorial::mark_talked_npc(fe.game.sim.world_mut());
+        assert_eq!(fe.game.sim.tutorial_ui_snapshot().step_index, 1);
+        let _ = fe.heaven_court_studio_json("planes", "");
+        assert_eq!(fe.game.sim.tutorial_ui_snapshot().step_index, 2);
+    }
+
+    #[test]
+    fn tutorial_highlights_clear_immediately_with_idempotent_revisions() {
+        let mut fe = Frontend::load(
+            &mods_dir(),
+            9924,
+            Some("river_village".to_string()),
+            false,
+            false,
+            false,
+        )
+        .expect("load frontend");
+
+        // 1. Ch. 7 Almanac open bumps ui_revision ONCE (zero infinite refresh loops on repeat polls).
+        sim_core::tutorial::setup_tutorial_chapter(&mut fe.game.sim, 7, true);
+        sim_core::tutorial::mark_talked_npc(fe.game.sim.world_mut());
+        assert_eq!(fe.game.sim.tutorial_ui_snapshot().step_index, 1);
+        let rev0 = fe.ui_revision();
+        let _ = fe.jianghu_studio_json("almanac", "");
+        let rev1 = fe.ui_revision();
+        assert_eq!(fe.game.sim.tutorial_ui_snapshot().step_index, 2);
+        assert!(rev1 > rev0, "first Almanac open must bump ui_revision");
+        let _ = fe.jianghu_studio_json("almanac", "");
+        assert_eq!(fe.ui_revision(), rev1, "repeat Almanac poll must not bump ui_revision");
+
+        // 2. Ch. 6 Split Storage: looting ring -> mark_split clears act:split immediately -> Step 3.
+        sim_core::tutorial::setup_tutorial_chapter(&mut fe.game.sim, 6, true);
+        sim_core::tutorial::mark_talked_npc(fe.game.sim.world_mut());
+        sim_core::tutorial::mark_milestone(fe.game.sim.world_mut(), sim_core::tutorial::MS_STALL_HAGGLE_OR_CART);
+        let p6 = fe.game.sim.player().unwrap();
+        let (csid, cpos) = fe
+            .game
+            .sim
+            .world_mut()
+            .query::<(&sim_core::components::StableId, &sim_core::GridPos, &sim_core::components::PlacedFurniture, Option<&sim_core::components::DisplayName>)>()
+            .iter(fe.game.sim.world())
+            .find(|(_, _, _, dn)| dn.is_some_and(|d| d.0.contains("Merchant Shen's Supply Chest")))
+            .map(|(s, p, _, _)| (s.0, *p))
+            .unwrap();
+        *fe.game.sim.world_mut().get_mut::<sim_core::GridPos>(p6).unwrap() = sim_core::GridPos::new(cpos.x + 1, cpos.y);
+        fe.game.sim.furniture_action(csid, sim_core::furniture::FurnitureAction::InspectStorage).unwrap();
+        fe.game.sim.take_all_from_world_storage(csid, None).unwrap();
+        let g6_pre = fe.game.sim.tutorial_ui_snapshot().window_guide.expect("split guide");
+        assert_eq!(g6_pre.control_id, "act:split|act:auto_bag");
+        let _ = fe.inventory_studio_action("mark_split", 0, "");
+        let snap6_post = fe.game.sim.tutorial_ui_snapshot();
+        assert_eq!(snap6_post.step_index, 3);
+        assert_eq!(snap6_post.window_guide.unwrap().control_id, "item:spirit_herb_seed");
+
+        // 3. Ch. 10 FeastBeastMeat advances Step 1 -> Step 2 immediately on snapshot.
+        sim_core::tutorial::setup_tutorial_chapter(&mut fe.game.sim, 10, true);
+        sim_core::tutorial::mark_talked_npc(fe.game.sim.world_mut());
+        assert_eq!(fe.game.sim.tutorial_ui_snapshot().step_index, 1);
+        let p10 = fe.game.sim.player().unwrap();
+        let (bun_e, bun_pos) = fe
+            .game
+            .sim
+            .world_mut()
+            .query::<(sim_core::Entity, &sim_core::GridPos, &sim_core::components::ItemKind)>()
+            .iter(fe.game.sim.world())
+            .find(|(_, _, k)| k.0 == "meat_bun")
+            .map(|(e, p, _)| (e, *p))
+            .unwrap();
+        *fe.game.sim.world_mut().get_mut::<sim_core::GridPos>(p10).unwrap() = bun_pos;
+        fe.game.sim.submit(sim_core::Action::PickUp(bun_e));
+        fe.game.sim.advance();
+        fe.game.sim.ascension_path_action(sim_core::ascension_paths::AscensionPathAction::FeastBeastMeat).unwrap();
+        assert_eq!(fe.game.sim.tutorial_ui_snapshot().step_index, 2);
     }
 }

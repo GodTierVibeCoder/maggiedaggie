@@ -9,18 +9,43 @@ param(
     [string]$GodotExe = "",
     [string]$TemplateExe = "",
     [switch]$Fast,
+    [switch]$FastRelease,
     [switch]$PruneTarget,
     [switch]$NoShortcut,
     [switch]$Itch,
-    [string]$FileSuffix = "v0521"
+    [string]$FileSuffix = "v0530"
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-if ($Itch -and $Fast) {
-    throw "-Itch requires a release build; omit -Fast."
+function New-GlobalScriptClassCache {
+    param([string]$GdDir)
+    $entries = @()
+    Get-ChildItem -Path $GdDir -Filter '*.gd' | Sort-Object Name | ForEach-Object {
+        $lines = [System.IO.File]::ReadAllLines($_.FullName)
+        $clsName = $null
+        $baseName = 'Node'
+        $isTool = 'false'
+        foreach ($line in $lines) {
+            if ($line -match '^\s*@tool\b') { $isTool = 'true' }
+            elseif (-not $clsName -and $line -match '^\s*class_name\s+([A-Za-z_][A-Za-z0-9_]*)') { $clsName = $Matches[1] }
+            elseif ($line -match '^\s*extends\s+([A-Za-z_][A-Za-z0-9_]*)') { $baseName = $Matches[1] }
+        }
+        if ($clsName) {
+            $resPath = "res://$($_.Name)"
+            $entries += "{`n`"base`": &`"$baseName`",`n`"class`": &`"$clsName`",`n`"icon`": `"`",`n`"is_abstract`": false,`n`"is_tool`": $isTool,`n`"language`": &`"GDScript`",`n`"path`": `"$resPath`"`n}"
+        }
+    }
+    if ($entries.Count -eq 0) {
+        return "list=[]`n"
+    }
+    return "list=[" + ($entries -join ', ') + "]`n"
+}
+
+if ($Itch -and ($Fast -or $FastRelease)) {
+    throw "-Itch requires a full release build; omit -Fast and -FastRelease."
 }
 
 if (-not $GodotExe) { $GodotExe = $env:GODOT_EXE }
@@ -48,8 +73,8 @@ $buildLabel = "$hash $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
 $env:XIANLU_BUILD = $buildLabel
 
 # Use the MSVC environment if the linker isn't already on PATH.
-$profileDir = if ($Fast) { 'debug' } else { 'release' }
-$build = if ($Fast) { 'cargo build -p godot_bridge' } else { 'cargo build --release -p godot_bridge' }
+$profileDir = if ($Fast) { 'debug' } elseif ($FastRelease) { 'release-fast' } else { 'release' }
+$build = if ($Fast) { 'cargo build -p godot_bridge' } elseif ($FastRelease) { 'cargo build --profile release-fast -p godot_bridge' } else { 'cargo build --release -p godot_bridge' }
 if (-not (Get-Command link.exe -ErrorAction SilentlyContinue)) {
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $vcvars = $null
@@ -80,9 +105,13 @@ if ($consoleExe) {
 Copy-Item (Join-Path $root "target\$profileDir\godot_bridge.dll") (Join-Path $dest 'godot_bridge.dll') -Force
 
 # Godot project scenes, scripts, shader, icons (strip editor-only MCP plugin/autoload for standalone runtime).
-foreach ($f in @('main.tscn', 'palette.gdshader', 'icon.png', 'icon.ico', 'icon.svg')) {
+foreach ($f in @('main.tscn', 'icon.png', 'icon.ico', 'icon.svg')) {
     $src = Join-Path $root "godot\xianlu\$f"
     if (Test-Path $src) { Copy-Item $src (Join-Path $dest $f) -Force }
+}
+Get-ChildItem $dest -Filter '*.gdshader' -ErrorAction SilentlyContinue | Remove-Item -Force
+Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gdshader' | ForEach-Object {
+    Copy-Item $_.FullName (Join-Path $dest $_.Name) -Force
 }
 Get-ChildItem $dest -Filter '*.gd' -ErrorAction SilentlyContinue | Remove-Item -Force
 Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gd' | ForEach-Object {
@@ -91,6 +120,10 @@ Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gd' | ForEach-Object {
 if (Test-Path (Join-Path $root 'godot\xianlu\scenes')) {
     New-Item -ItemType Directory -Force -Path (Join-Path $dest 'scenes') | Out-Null
     Copy-Item (Join-Path $root 'godot\xianlu\scenes\*.tscn') (Join-Path $dest 'scenes') -Force
+}
+if (Test-Path (Join-Path $root 'godot\xianlu\assets')) {
+    robocopy (Join-Path $root 'godot\xianlu\assets') (Join-Path $dest 'assets') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "copying assets failed ($LASTEXITCODE)" }
 }
 $gdext = @"
 [configuration]
@@ -113,32 +146,8 @@ $proj = [System.Text.RegularExpressions.Regex]::Replace($proj, '\[editor_plugins
 $destGodot = Join-Path $dest '.godot'
 New-Item -ItemType Directory -Force -Path $destGodot | Out-Null
 [System.IO.File]::WriteAllText((Join-Path $destGodot 'extension_list.cfg'), "res://xianlu.gdextension`n", [System.Text.UTF8Encoding]::new($false))
-
-function Write-ScriptClassCache([string]$scriptsDir, [string]$outFile) {
-    $entries = @()
-    Get-ChildItem -Path $scriptsDir -Filter '*.gd' | Sort-Object Name | ForEach-Object {
-        $clsName = $null
-        $baseName = 'Node'
-        $isTool = $false
-        foreach ($line in [System.IO.File]::ReadAllLines($_.FullName)) {
-            if ($line -match '^\s*@tool\b') {
-                $isTool = $true
-            } elseif ($null -eq $clsName -and $line -match '^\s*class_name\s+([A-Za-z_][A-Za-z0-9_]*)') {
-                $clsName = $Matches[1]
-            } elseif ($line -match '^\s*extends\s+([A-Za-z_][A-Za-z0-9_]*)') {
-                $baseName = $Matches[1]
-            }
-        }
-        if ($clsName) {
-            $toolStr = if ($isTool) { 'true' } else { 'false' }
-            $entries += "{`n`"base`": &`"$baseName`",`n`"class`": &`"$clsName`",`n`"icon`": `"`",`n`"is_abstract`": false,`n`"is_tool`": $toolStr,`n`"language`": &`"GDScript`",`n`"path`": `"res://$($_.Name)`"`n}"
-        }
-    }
-    $cacheContent = if ($entries.Count -gt 0) { "list=[" + ($entries -join ', ') + "]`n" } else { "list=[]`n" }
-    [System.IO.File]::WriteAllText($outFile, $cacheContent, [System.Text.UTF8Encoding]::new($false))
-}
-
-Write-ScriptClassCache (Join-Path $root 'godot\xianlu') (Join-Path $destGodot 'global_script_class_cache.cfg')
+$classCache = New-GlobalScriptClassCache -GdDir (Join-Path $root 'godot\xianlu')
+[System.IO.File]::WriteAllText((Join-Path $destGodot 'global_script_class_cache.cfg'), $classCache, [System.Text.UTF8Encoding]::new($false))
 
 # Mirror mods folder (keeps saves/ untouched).
 robocopy (Join-Path $root 'mods') (Join-Path $dest 'mods') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
@@ -178,9 +187,12 @@ if ($Itch) {
     Copy-Item $runtimeExe (Join-Path $itchDest 'xianlu.exe') -Force
     Copy-Item (Join-Path $root "target\$profileDir\godot_bridge.dll") (Join-Path $itchDest 'godot_bridge.dll') -Force
 
-    foreach ($f in @('main.tscn', 'palette.gdshader', 'icon.png', 'icon.ico')) {
+    foreach ($f in @('main.tscn', 'icon.png', 'icon.ico')) {
         $src = Join-Path $root "godot\xianlu\$f"
         if (Test-Path $src) { Copy-Item $src (Join-Path $itchDest $f) -Force }
+    }
+    Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gdshader' | ForEach-Object {
+        Copy-Item $_.FullName (Join-Path $itchDest $_.Name) -Force
     }
     Get-ChildItem (Join-Path $root 'godot\xianlu') -Filter '*.gd' | ForEach-Object {
         Copy-Item $_.FullName (Join-Path $itchDest $_.Name) -Force
@@ -188,6 +200,10 @@ if ($Itch) {
     if (Test-Path (Join-Path $root 'godot\xianlu\scenes')) {
         New-Item -ItemType Directory -Force -Path (Join-Path $itchDest 'scenes') | Out-Null
         Copy-Item (Join-Path $root 'godot\xianlu\scenes\*.tscn') (Join-Path $itchDest 'scenes') -Force
+    }
+    if (Test-Path (Join-Path $root 'godot\xianlu\assets')) {
+        robocopy (Join-Path $root 'godot\xianlu\assets') (Join-Path $itchDest 'assets') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw "copying assets to itch package failed ($LASTEXITCODE)" }
     }
 
     $itchGdext = @"
@@ -211,7 +227,7 @@ windows.release.x86_64 = "res://godot_bridge.dll"
     $itchGodot = Join-Path $itchDest '.godot'
     New-Item -ItemType Directory -Force -Path $itchGodot | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $itchGodot 'extension_list.cfg'), "res://xianlu.gdextension`n", [System.Text.UTF8Encoding]::new($false))
-    Write-ScriptClassCache (Join-Path $root 'godot\xianlu') (Join-Path $itchGodot 'global_script_class_cache.cfg')
+    [System.IO.File]::WriteAllText((Join-Path $itchGodot 'global_script_class_cache.cfg'), $classCache, [System.Text.UTF8Encoding]::new($false))
 
     robocopy (Join-Path $root 'mods') (Join-Path $itchDest 'mods') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "copying mods to itch package failed ($LASTEXITCODE)" }
@@ -236,7 +252,7 @@ windows.release.x86_64 = "res://godot_bridge.dll"
 }
 
 if ($PruneTarget) {
-    foreach ($inc in @('target\debug\incremental', 'target\release\incremental')) {
+    foreach ($inc in @('target\debug\incremental', 'target\release\incremental', 'target\release-fast\incremental')) {
         $p = Join-Path $root $inc
         if (Test-Path $p) { Remove-Item $p -Recurse -Force -ErrorAction SilentlyContinue }
     }

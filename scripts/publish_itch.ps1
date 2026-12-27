@@ -8,8 +8,8 @@
 param(
     [string]$Repo = "GodTierVibeCoder/maggiedaggie",
     [string]$ItchTarget = "nubyll/xianlu",
-    [string]$Version = "0.5.20",
-    [string]$FileSuffix = "v0520",
+    [string]$Version = "0.5.30",
+    [string]$FileSuffix = "v0530",
     [string]$RunId = "",
     [switch]$DownloadLatest,
     [switch]$ButlerPush

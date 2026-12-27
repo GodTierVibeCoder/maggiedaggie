@@ -44,10 +44,10 @@ fn academy_sim(chapter: u8, safe_practice: bool) -> Simulation {
 fn find_entity_by_name(sim: &mut Simulation, substr: &str) -> sim_core::Entity {
     let lower = substr.to_ascii_lowercase();
     sim.world_mut()
-        .query::<(sim_core::Entity, &DisplayName)>()
+        .query::<(sim_core::Entity, &DisplayName, &CreatureKind)>()
         .iter(sim.world())
-        .find(|(_, dn)| dn.0.to_ascii_lowercase().contains(&lower))
-        .map(|(e, _)| e)
+        .find(|(_, dn, _)| dn.0.to_ascii_lowercase().contains(&lower))
+        .map(|(e, _, _)| e)
         .unwrap_or_else(|| panic!("missing entity matching '{substr}'"))
 }
 
@@ -62,9 +62,43 @@ fn teleport_adjacent_to(sim: &mut Simulation, target: GridPos) {
     sim.refresh_vision();
 }
 
+fn pickup_floor_item(sim: &mut Simulation, item_id: &str) -> sim_core::Entity {
+    let p = sim.player().unwrap();
+    let (item_e, item_pos) = sim
+        .world_mut()
+        .query::<(sim_core::Entity, &GridPos, &ItemKind)>()
+        .iter(sim.world())
+        .find(|(_, _, k)| k.0 == item_id)
+        .map(|(e, pos, _)| (e, *pos))
+        .unwrap_or_else(|| panic!("missing floor item '{item_id}'"));
+    *sim.world_mut().get_mut::<GridPos>(p).unwrap() = item_pos;
+    sim.refresh_vision();
+    sim.submit(Action::PickUp(item_e));
+    sim.advance();
+    assert!(
+        sim.world().get::<Inventory>(p).unwrap().items.contains(&item_e),
+        "expected floor item '{item_id}' to be picked up"
+    );
+    item_e
+}
+
+fn loot_supply_chest(sim: &mut Simulation, name_substr: &str) {
+    let lower = name_substr.to_ascii_lowercase();
+    let (sid, pos) = sim
+        .world_mut()
+        .query::<(&StableId, &GridPos, &PlacedFurniture, Option<&DisplayName>)>()
+        .iter(sim.world())
+        .find(|(_, _, _, dn)| dn.is_some_and(|d| d.0.to_ascii_lowercase().contains(&lower)))
+        .map(|(s, p, _, _)| (s.0, *p))
+        .unwrap_or_else(|| panic!("missing supply chest matching '{name_substr}'"));
+    teleport_adjacent_to(sim, pos);
+    sim.furniture_action(sid, FurnitureAction::InspectStorage).unwrap();
+    sim.take_all_from_world_storage(sid, None).unwrap();
+}
+
 #[test]
 fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sandbox() {
-    assert_eq!(tutorial_chapters().len(), 12);
+    assert_eq!(tutorial_chapters().len(), 20);
 
     // Chapter 1: Willow Ford -> graduation keepsakes -> seamless sandbox continuation.
     let mut ch1 = academy_sim(1, true);
@@ -106,14 +140,7 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
         "Ch.2 must stop at Step 2/4 (Mend Meridian / Study Sutra) after talking to Elder, never jump to Step 3!"
     );
 
-    let sutra = ch2
-        .inventory(p2)
-        .unwrap()
-        .carried
-        .into_iter()
-        .find(|i| ch2.world().get::<ItemKind>(i.entity).is_some_and(|k| k.0 == "azure_cloud_manual"))
-        .expect("azure_cloud_manual in ch2 pack")
-        .entity;
+    let sutra = pickup_floor_item(&mut ch2, "azure_cloud_manual");
     ch2.submit(Action::Use(sutra));
     ch2.advance();
     assert_ne!(ch2.tutorial_state().completed_mask & (1 << 1), 0);
@@ -144,14 +171,7 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
     ch2_pill.submit(Action::Talk(e2p));
     ch2_pill.advance();
     assert_eq!(ch2_pill.tutorial_ui_snapshot().step_index, 1);
-    let mend_pill = ch2_pill
-        .inventory(p2p)
-        .unwrap()
-        .carried
-        .into_iter()
-        .find(|i| ch2_pill.world().get::<ItemKind>(i.entity).is_some_and(|k| k.0 == "meridian_mending_pill"))
-        .expect("meridian_mending_pill in ch2 pack")
-        .entity;
+    let mend_pill = pickup_floor_item(&mut ch2_pill, "meridian_mending_pill");
     ch2_pill.submit(Action::Use(mend_pill));
     ch2_pill.advance();
     assert_eq!(ch2_pill.tutorial_ui_snapshot().step_index, 2);
@@ -186,6 +206,9 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
         .expect("ch3 ironwood tree");
     teleport_adjacent_to(&mut ch3, tree_pos);
     ch3.harvest_node(tree).unwrap();
+
+    // Loot Workshop Supply Chest before crafting Stage 2 kit & brewing cauldron.
+    loot_supply_chest(&mut ch3, "Workshop Supply Chest");
 
     // Stand beside Sawhorse [9,6] and refine logs -> planks.
     teleport_adjacent_to(&mut ch3, GridPos::new(9, 6));
@@ -238,6 +261,7 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
     assert_eq!(ch4.tutorial_ui_snapshot().step_index, 3);
 
     // Lay wood floor via Architect tool -> completes step 4!
+    loot_supply_chest(&mut ch4, "Dongfu Builder's Chest");
     let p4 = ch4.player().unwrap();
     let p4pos = *ch4.world().get::<GridPos>(p4).unwrap();
     let arch_spot = sim_core::Direction::ALL
@@ -264,14 +288,16 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
     ch5.tutorial_ui_milestone("world_atlas");
     assert!(ch5.tutorial_state().completed, "Chapter 5 should complete cleanly: {:?}", ch5.tutorial_state());
 
-    // Chapter 6: Ti Xiu, Blood Bath & Pure Soul Sovereign Art ([7] RefineSoulSense must also advance step 4).
-    let mut ch6 = academy_sim(6, true);
+    // Chapter 10 (was 6): Ti Xiu, Blood Bath & Pure Soul Sovereign Art ([7] RefineSoulSense must also advance step 4).
+    let mut ch6 = academy_sim(10, true);
     let elder6 = find_entity_by_name(&mut ch6, "Sovereign Wuhen");
     let e6pos = *ch6.world().get::<GridPos>(elder6).unwrap();
     teleport_adjacent_to(&mut ch6, e6pos);
     ch6.submit(Action::Talk(elder6));
     ch6.advance();
     assert_eq!(ch6.tutorial_ui_snapshot().step_index, 1);
+    let _ = pickup_floor_item(&mut ch6, "meat_bun");
+    loot_supply_chest(&mut ch6, "Ascension Supply Chest");
     ch6.ascension_path_action(AscensionPathAction::FeastBeastMeat).unwrap();
     assert_eq!(ch6.tutorial_ui_snapshot().step_index, 2);
     ch6.ascension_path_action(AscensionPathAction::BoilingYaoBloodBath).unwrap();
@@ -281,7 +307,7 @@ fn v5_10_all_six_academy_chapters_complete_with_live_examples_and_continue_to_sa
 
     // Mobile / Touch platform-adaptive tutorial strings never ask the user to Right-click.
     let mobile_chapters = sim_core::tutorial::tutorial_chapters_for(true);
-    assert_eq!(mobile_chapters.len(), 12);
+    assert_eq!(mobile_chapters.len(), 20);
     for mc in &mobile_chapters {
         for s in mc.steps {
             assert!(!s.contains("Right-click"), "mobile step should use tap/D-Pad wording: {s}");
@@ -296,6 +322,18 @@ fn v5_10_safe_practice_rescues_lethal_harm_compendium_queries_and_replay_hold() 
     let mut sim = academy_sim(3, true);
     let player = sim.player().unwrap();
     // Cauldron Overdrive blast under Safe Practice must never kill player and keeps HP stabilized.
+    // Walk east 1 tile from (12,9) -> (13,9) via recorded Action::Move so ReplayLog stays deterministic!
+    sim.submit(Action::Move(sim_core::Direction::E));
+    sim.advance();
+    let (w_sid, _) = sim
+        .world_mut()
+        .query::<(&StableId, &GridPos, &PlacedFurniture, Option<&DisplayName>)>()
+        .iter(sim.world())
+        .find(|(_, _, _, dn)| dn.is_some_and(|d| d.0.contains("Workshop Supply Chest")))
+        .map(|(s, p, _, _)| (s.0, *p))
+        .expect("Workshop Supply Chest");
+    sim.furniture_action(w_sid, FurnitureAction::InspectStorage).unwrap();
+    sim.take_all_from_world_storage(w_sid, None).unwrap();
     sim.world_mut().get_mut::<Health>(player).unwrap().current = 4;
     sim.natal_alchemy_action(NatalAlchemyAction::BrewEmergentCauldron(CauldronFire::HeavenlyOverdrive))
         .unwrap();
@@ -408,8 +446,8 @@ fn phase6_advanced_masterclasses_ch7_to_ch12_zero_reward_and_profession_landmark
             .count()
     };
 
-    // Ch. 7: Talk -> Elemental Chemistry -> Dianxue/Medicine -> Steam-Fog Cover (zero reward!).
-    let mut ch7 = academy_sim(7, true);
+    // Ch. 9 (was 7): Talk -> Elemental Chemistry -> Dianxue/Medicine -> Steam-Fog Cover (zero reward!).
+    let mut ch7 = academy_sim(9, true);
     let p7 = ch7.player().unwrap();
     let stones7 = ch7.wallet(p7).unwrap().low_stones;
     let pills7 = count_qi_pills(&ch7, p7);
@@ -435,8 +473,8 @@ fn phase6_advanced_masterclasses_ch7_to_ch12_zero_reward_and_profession_landmark
     assert_eq!(ch7.wallet(p7).unwrap().low_stones, stones7, "Ch.7 must be zero-reward");
     assert_eq!(count_qi_pills(&ch7, p7), pills7, "Ch.7 must grant no bonus pills");
 
-    // Ch. 8: Talk Merchant -> Haggle/Cart -> Auto-Bag/Lock -> Plant Herb Seed (zero reward!).
-    let mut ch8 = academy_sim(8, true);
+    // Ch. 6 (was 8): Talk Merchant -> Haggle/Cart -> Auto-Bag/Lock -> Plant Herb Seed (zero reward!).
+    let mut ch8 = academy_sim(6, true);
     let p8 = ch8.player().unwrap();
     let stones8 = ch8.wallet(p8).unwrap().low_stones;
     let shen = find_entity_by_name(&mut ch8, "Merchant Shen");
@@ -448,6 +486,7 @@ fn phase6_advanced_masterclasses_ch7_to_ch12_zero_reward_and_profession_landmark
     let shen_sid = ch8.world().get::<StableId>(shen).unwrap().0;
     ch8.roll_merchant_haggle(shen_sid).unwrap();
     assert_eq!(ch8.tutorial_ui_snapshot().step_index, 2);
+    loot_supply_chest(&mut ch8, "Merchant Shen");
     ch8.auto_sort_containers().unwrap();
     assert_eq!(ch8.tutorial_ui_snapshot().step_index, 3);
     sim_core::crafts::plant_crop(ch8.world_mut(), p8, "lingzhi").unwrap();
@@ -455,8 +494,8 @@ fn phase6_advanced_masterclasses_ch7_to_ch12_zero_reward_and_profession_landmark
     assert!(ch8.tutorial_state().completed);
     assert_eq!(ch8.wallet(p8).unwrap().low_stones, stones8, "Ch.8 must be zero-reward");
 
-    // Ch. 9: 5-step Playable Sect Trial Flow (Talk/Start -> Clear Courtyard Stages -> Turn In -> Sect Hub -> Formation Flag).
-    let mut ch9 = academy_sim(9, true);
+    // Ch. 13 (was 9): 5-step Playable Sect Trial Flow (Talk/Start -> Clear Courtyard Stages -> Turn In -> Sect Hub -> Formation Flag).
+    let mut ch9 = academy_sim(13, true);
     let p9 = ch9.player().unwrap();
     let stones9 = ch9.wallet(p9).unwrap().low_stones;
     let monk_p = find_entity_by_name(&mut ch9, "Preceptor Abbot");
@@ -508,8 +547,8 @@ fn phase6_advanced_masterclasses_ch7_to_ch12_zero_reward_and_profession_landmark
     assert!(ch9.tutorial_state().completed);
     assert_eq!(ch9.wallet(p9).unwrap().low_stones, stones9, "Ch.9 must be zero-reward");
 
-    // Ch. 10: Talk Sword-Sage -> Stele/Custom Art -> Natal Fabao -> Cauldron Brew (zero reward!).
-    let mut ch10 = academy_sim(10, true);
+    // Ch. 12 (was 10): Talk Sword-Sage -> Stele/Custom Art -> Natal Fabao -> Cauldron Brew (zero reward!).
+    let mut ch10 = academy_sim(12, true);
     let p10 = ch10.player().unwrap();
     let stones10 = ch10.wallet(p10).unwrap().low_stones;
     let yan = find_entity_by_name(&mut ch10, "Sword-Sage Yan");
@@ -522,12 +561,13 @@ fn phase6_advanced_masterclasses_ch7_to_ch12_zero_reward_and_profession_landmark
     assert_eq!(ch10.tutorial_ui_snapshot().step_index, 2);
     sim_core::tutorial::mark_milestone(ch10.world_mut(), sim_core::tutorial::MS_NATAL_FABAO);
     assert_eq!(ch10.tutorial_ui_snapshot().step_index, 3);
+    loot_supply_chest(&mut ch10, "Scripture & Pill Chest");
     ch10.natal_alchemy_action(NatalAlchemyAction::BrewEmergentCauldron(CauldronFire::SteadyFlame)).unwrap();
     assert!(ch10.tutorial_state().completed);
     assert_eq!(ch10.wallet(p10).unwrap().low_stones, stones10, "Ch.10 must be zero-reward");
 
-    // Ch. 11: Talk Nine-Knot Elder -> Mask/Rumor -> 3-Round Auction -> Sealing Array (zero reward!).
-    let mut ch11 = academy_sim(11, true);
+    // Ch. 14 (was 11): Talk Nine-Knot Elder -> Mask/Rumor -> 3-Round Auction -> Sealing Array (zero reward!).
+    let mut ch11 = academy_sim(14, true);
     let p11 = ch11.player().unwrap();
     let stones11 = ch11.wallet(p11).unwrap().low_stones;
     let qi_e = find_entity_by_name(&mut ch11, "Nine-Knot Elder Qi");
@@ -546,8 +586,8 @@ fn phase6_advanced_masterclasses_ch7_to_ch12_zero_reward_and_profession_landmark
     assert!(ch11.tutorial_state().completed);
     assert_eq!(ch11.wallet(p11).unwrap().low_stones, stones11, "Ch.11 must be zero-reward");
 
-    // Ch. 12: Talk Abbot -> Rootless Body-God Limit-Break (ShatterRootlessCeiling) -> Zero-Qi Art -> Clan/Gate (zero reward!).
-    let mut ch12 = academy_sim(12, true);
+    // Ch. 16 (was 12): Talk Abbot -> Rootless Body-God Limit-Break (ShatterRootlessCeiling) -> Zero-Qi Art -> Clan/Gate (zero reward!).
+    let mut ch12 = academy_sim(16, true);
     let p12 = ch12.player().unwrap();
     let stones12 = ch12.wallet(p12).unwrap().low_stones;
     let abbot = find_entity_by_name(&mut ch12, "Abbot Vajra-Fist");
@@ -556,6 +596,7 @@ fn phase6_advanced_masterclasses_ch7_to_ch12_zero_reward_and_profession_landmark
     ch12.submit(Action::Talk(abbot));
     ch12.advance();
     assert_eq!(ch12.tutorial_ui_snapshot().step_index, 1);
+    loot_supply_chest(&mut ch12, "Vajra Armory Chest");
     ch12.ascension_path_action(AscensionPathAction::ShatterRootlessCeiling).unwrap();
     assert_eq!(ch12.tutorial_ui_snapshot().step_index, 2);
     sim_core::tutorial::mark_milestone(ch12.world_mut(), sim_core::tutorial::MS_ZERO_QI_MARTIAL);
@@ -566,8 +607,8 @@ fn phase6_advanced_masterclasses_ch7_to_ch12_zero_reward_and_profession_landmark
 }
 
 #[test]
-fn all_12_tutorial_chapters_keep_npcs_stationary() {
-    for ch in 1..=12u8 {
+fn all_20_tutorial_chapters_keep_npcs_stationary() {
+    for ch in 1..=20u8 {
         let mut sim = academy_sim(ch, true);
         let initial_positions: std::collections::BTreeMap<u64, GridPos> = sim
             .world()
@@ -624,7 +665,7 @@ fn playable_sect_entrance_trials_all_5_traditions_writ_custom_and_replay() {
     };
 
     // 1. Orthodox 3-Gate (Evil-Heart Concealment + Prodigy Pillar + Fast Spar -> Direct Inner Disciple) + Replay/Save!
-    let mut s_orth = academy_sim(9, true);
+    let mut s_orth = academy_sim(13, true);
     let p = s_orth.player().unwrap();
     if let Some(mut c) = s_orth.world_mut().get_mut::<Cultivation>(p) {
         c.karma = -25;
@@ -664,7 +705,7 @@ fn playable_sect_entrance_trials_all_5_traditions_writ_custom_and_replay() {
     assert!(s_orth.sect_politics().infiltrated_evil_heart);
 
     // 2. Demonic 2-rival Blood-Pit + 1 HP knockout toss-out & retry + tally pickup + ruthless finish.
-    let mut s_dem = academy_sim(9, true);
+    let mut s_dem = academy_sim(13, true);
     let pd = s_dem.player().unwrap();
     let (_, ov_sid, ov_pos) = helper_npc(&mut s_dem, "Overseer Xue");
     teleport_adjacent_to(&mut s_dem, ov_pos);
@@ -687,7 +728,7 @@ fn playable_sect_entrance_trials_all_5_traditions_writ_custom_and_replay() {
     assert!(dem_msg.contains("Black Wind"));
 
     // 3. Monastic Brazier step-away reset check.
-    let mut s_mon = academy_sim(9, true);
+    let mut s_mon = academy_sim(13, true);
     let pm = s_mon.player().unwrap();
     let (_, ab_sid, ab_pos) = helper_npc(&mut s_mon, "Preceptor Abbot");
     teleport_adjacent_to(&mut s_mon, ab_pos);
@@ -707,7 +748,7 @@ fn playable_sect_entrance_trials_all_5_traditions_writ_custom_and_replay() {
     assert_eq!(s_mon.sect_politics().active_trial.as_ref().unwrap().sub_progress, 0);
 
     // 4. Beggars' Sect: 2 distinct NPC alms + eavesdrop + stick bout.
-    let mut s_beg = academy_sim(9, true);
+    let mut s_beg = academy_sim(13, true);
     let pb = s_beg.player().unwrap();
     let (_, bg_sid, bg_pos) = helper_npc(&mut s_beg, "Elder Nine-Knot");
     let (_, _, p1_pos) = helper_npc(&mut s_beg, "Market Passerby #1");
@@ -728,7 +769,7 @@ fn playable_sect_entrance_trials_all_5_traditions_writ_custom_and_replay() {
     assert!(bg_msg.contains("Nine-Knot") || bg_msg.contains("Beggars"));
 
     // 5. 35c Sweeper Chores: sweep 3 gate-step debris tiles.
-    let mut s_sw = academy_sim(9, true);
+    let mut s_sw = academy_sim(13, true);
     let (_, sw_ex_sid, sw_ex_pos) = helper_npc(&mut s_sw, "Proctor Xuan");
     teleport_adjacent_to(&mut s_sw, sw_ex_pos);
     s_sw.sect_trial_dialog_act(sw_ex_sid, "trial_start_sweeper", "").unwrap();

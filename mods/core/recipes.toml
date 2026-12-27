@@ -31,6 +31,15 @@ station = "bronze_pill_furnace"
 special_flame = "earth_fire_essence"
 
 [[recipe]]
+id = "brew_jade_detox_pill"
+name = "Refine Jade-Marrow Detox Elixir"
+discipline = "alchemy"
+description = "Distill frost lotus and luminous lingzhi over spirit-stone qi to purge pill toxicity and qi-deviation flaws."
+inputs = [{ item = "frost_lotus", count = 1 }, { item = "lingzhi", count = 1 }, { item = "spirit_stone", count = 1 }]
+output = "jade_marrow_cleansing_pill"
+station = "bronze_pill_furnace"
+
+[[recipe]]
 id = "brew_heaven_pill"
 name = "Refine Heaven-Opening Pill"
 discipline = "alchemy"
@@ -50,6 +59,46 @@ inputs = [{ item = "beast_core", count = 1 }, { item = "blood_ginseng", count = 
 output = "blood_tempering_pill"
 station = "bronze_pill_furnace"
 special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "extract_ginseng_seeds"
+name = "Extract Blood Ginseng Seeds"
+discipline = "alchemy"
+description = "Gently dry mature blood ginseng crowns to gather viable planting seeds."
+inputs = [{ item = "blood_ginseng", count = 2 }]
+output = "spirit_herb_seed"
+station = "bronze_pill_furnace"
+min_realm = "foundation_establishment"
+
+[[recipe]]
+id = "extract_lingzhi_spores"
+name = "Extract Lingzhi Spores"
+discipline = "alchemy"
+description = "Shake pale fungal spores from harvested lingzhi caps onto oiled mulberry paper."
+inputs = [{ item = "lingzhi", count = 2 }]
+output = "lingzhi_spore_packet"
+station = "bronze_pill_furnace"
+min_realm = "foundation_establishment"
+
+[[recipe]]
+id = "extract_frost_lotus_seeds"
+name = "Extract Frost Lotus Seeds"
+discipline = "alchemy"
+description = "Pry chilled pearl seeds from nine-petal frost lotus pods without bruising their yin qi."
+inputs = [{ item = "frost_lotus", count = 2 }]
+output = "frost_lotus_seed"
+station = "bronze_pill_furnace"
+min_realm = "foundation_establishment"
+
+[[recipe]]
+id = "extract_mutant_lotus_seeds"
+name = "Extract Golden Lotus Seed"
+discipline = "alchemy"
+description = "Isolate a single luminous seed from rare golden mutant spirit-lotus petals."
+inputs = [{ item = "golden_mutant_spirit_herb", count = 1 }, { item = "spirit_stone", count = 1 }]
+output = "mutant_lotus_seed"
+station = "bronze_pill_furnace"
+min_realm = "foundation_establishment"
 
 [[recipe]]
 id = "forge_spirit_jian"
@@ -93,6 +142,41 @@ description = "Fit articulated spirit-iron limbs around a beast core and spirit 
 inputs = [{ item = "spirit_iron_ore", count = 2 }, { item = "beast_core", count = 1 }, { item = "spirit_stone", count = 1 }]
 output = "bronze_puppet_core"
 min_realm = "body_tempering"
+
+[[recipe]]
+id = "assemble_jade_automaton"
+name = "Assemble Four-Armed Spirit-Iron Automaton"
+discipline = "puppetry"
+description = "Forge a Tier 2 Mohist war-automaton driven by dual beast cores and a mid-grade spirit stone."
+inputs = [{ item = "spirit_iron_ore", count = 4 }, { item = "beast_core", count = 2 }, { item = "mid_spirit_stone", count = 1 }]
+output = "jade_automaton_core"
+min_realm = "foundation_establishment"
+
+[[recipe]]
+id = "assemble_star_golem"
+name = "Assemble Star-Iron Bastion Golem"
+discipline = "puppetry"
+description = "Weld fallen star iron around two beast cores and a high-grade spirit stone to raise a Tier 3 bastion golem."
+inputs = [{ item = "heavenfall_star_iron", count = 2 }, { item = "beast_core", count = 2 }, { item = "high_spirit_stone", count = 1 }]
+output = "star_golem_core"
+min_realm = "core_formation"
+
+[[recipe]]
+id = "brew_spirit_beast_bait"
+name = "Blend Fragrant Spirit-Beast Feed"
+discipline = "puppetry"
+description = "Simmer blood ginseng with beast-core marrow into potent feed for healing and awakening Spirit Beasts."
+inputs = [{ item = "blood_ginseng", count = 1 }, { item = "beast_core", count = 1 }]
+output = "spirit_beast_bait"
+output_count = 2
+
+[[recipe]]
+id = "sew_spirit_beast_bag"
+name = "Sew Myriad-Beast Spirit Sack"
+discipline = "puppetry"
+description = "Stitch spatial containment runes into beast-hide silk to stow up to 6 Spirit Beasts & Folded Puppets."
+inputs = [{ item = "raw_spirit_silk", count = 2 }, { item = "beast_core", count = 1 }, { item = "spirit_stone", count = 2 }]
+output = "spirit_beast_bag"
 
 [[recipe]]
 id = "refine_jade_lotus_rebirth_pill"
@@ -200,6 +284,127 @@ discipline = "talisman"
 description = "Bind illusion mist silk and lingzhi incense into a veil banner that hides secluded cave-abodes from patrols."
 inputs = [{ item = "spirit_stone", count = 1 }, { item = "lingzhi", count = 1 }]
 output = "illusion_array_banner"
+
+[[recipe]]
+id = "craft_spirit_array_flag"
+name = "Inscribe Spirit-Gathering Array Flag"
+discipline = "talisman"
+description = "Anchor spirit-gathering runes onto a wooden pennant (+40% meditation speed nearby)."
+inputs = [{ item = "spirit_stone", count = 2 }, { item = "lingzhi", count = 1 }]
+output = "spirit_array_flag"
+
+[[recipe]]
+id = "craft_ward_array_flag"
+name = "Inscribe Four-Directions Ward Flag"
+discipline = "talisman"
+description = "Bind protective bronze ward sigils into a deployable barrier flag (+armor to allies inside)."
+inputs = [{ item = "spirit_iron_ore", count = 2 }, { item = "spirit_stone", count = 1 }]
+output = "ward_array_flag"
+
+[[recipe]]
+id = "craft_trap_array_flag"
+name = "Inscribe Hidden Thunder Ambush Flag"
+discipline = "talisman"
+description = "Conceal sky-bolt runes inside a copper flag that strikes enemies entering range."
+inputs = [{ item = "spirit_iron_ore", count = 1 }, { item = "beast_core", count = 1 }]
+output = "trap_array_flag"
+
+[[recipe]]
+id = "craft_teleport_array_flag"
+name = "Inscribe Space-Folding Beacon Flag"
+discipline = "talisman"
+description = "Carve linked spatial coordinates so two beacons let you fold distance across a floor."
+inputs = [{ item = "mid_spirit_stone", count = 1 }, { item = "spirit_stone", count = 2 }]
+output = "teleport_array_flag"
+min_realm = "foundation_establishment"
+
+[[recipe]]
+id = "craft_fire_array_flag"
+name = "Inscribe Cinnabar Flame-Array Flag"
+discipline = "talisman"
+description = "Infuse fire essence and spirit stone into a Fire-aligned Spirit-Gathering pennant."
+inputs = [{ item = "earth_fire_essence", count = 1 }, { item = "spirit_stone", count = 1 }]
+output = "fire_array_flag"
+
+[[recipe]]
+id = "craft_water_array_flag"
+name = "Inscribe Tide-Spring Array Flag"
+discipline = "talisman"
+description = "Seal frost lotus mist into a Water-aligned Spirit-Gathering pennant."
+inputs = [{ item = "frost_lotus", count = 1 }, { item = "spirit_stone", count = 1 }]
+output = "water_array_flag"
+
+[[recipe]]
+id = "craft_wood_array_flag"
+name = "Inscribe Emerald Wood-Sprout Flag"
+discipline = "talisman"
+description = "Bind living lingzhi spirit into a Wood-aligned Spirit-Gathering pennant."
+inputs = [{ item = "lingzhi", count = 1 }, { item = "spirit_stone", count = 1 }]
+output = "wood_array_flag"
+
+[[recipe]]
+id = "craft_earth_array_flag"
+name = "Inscribe Yellow-Earth Coiling Flag"
+discipline = "talisman"
+description = "Press heavy beast-core earth qi into an Earth-aligned Spirit-Gathering pennant."
+inputs = [{ item = "beast_core", count = 1 }, { item = "spirit_stone", count = 1 }]
+output = "earth_array_flag"
+
+[[recipe]]
+id = "craft_metal_array_flag"
+name = "Inscribe White-Tiger Metal-Array Flag"
+discipline = "talisman"
+description = "Etch sharp geng-metal runes onto spirit iron for a Metal-aligned Spirit-Gathering pennant."
+inputs = [{ item = "spirit_iron_ore", count = 2 }, { item = "spirit_stone", count = 1 }]
+output = "metal_array_flag"
+
+[[recipe]]
+id = "craft_nine_chain_seal_banner"
+name = "Inscribe Nine-Chain Heaven-Locking Seal"
+discipline = "talisman"
+description = "Forge a grand 3-tile suppression banner capable of locking high-realm captives and runaway elixirs."
+inputs = [{ item = "spirit_iron_ore", count = 3 }, { item = "mid_spirit_stone", count = 2 }, { item = "beast_core", count = 1 }]
+output = "nine_chain_seal_banner"
+min_realm = "core_formation"
+
+[[recipe]]
+id = "craft_god_slaying_array_plate"
+name = "Forge Nine-Palace God-Slaying Array Plate"
+discipline = "talisman"
+description = "Assemble a Heaven-grade 3-surge killing array whose lightning pierces even 3+ realm Weiya."
+inputs = [{ item = "spirit_iron_ore", count = 4 }, { item = "mid_spirit_stone", count = 2 }, { item = "earth_fire_essence", count = 1 }]
+output = "god_slaying_array_plate"
+min_realm = "core_formation"
+
+[[recipe]]
+id = "inscribe_earth_grounding_ward_talisman"
+name = "Inscribe Earth-Grounding Tribulation Talisman"
+discipline = "talisman"
+description = "Seal grounding thunder-ink onto cinnabar paper to absorb 60% of a Tribulation bolt and steady 5 Qi."
+inputs = [{ item = "spirit_stone", count = 2 }, { item = "lingzhi", count = 1 }, { item = "spirit_iron_ore", count = 1 }]
+output = "earth_grounding_ward_talisman"
+station = "inscription_desk"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "inscribe_nine_heavens_aegis_talisman"
+name = "Inscribe Nine-Heavens Aegis Talisman"
+discipline = "talisman"
+description = "Weave frost-lotus calm into thunder-silk paper to absorb 80% of a Tribulation strike and guard against lethal backlash."
+inputs = [{ item = "mid_spirit_stone", count = 2 }, { item = "frost_lotus", count = 1 }]
+output = "nine_heavens_aegis_talisman"
+station = "inscription_desk"
+min_realm = "foundation_establishment"
+
+[[recipe]]
+id = "inscribe_substitute_fate_talisman"
+name = "Inscribe Fate-Substitute Scapegoat Talisman"
+discipline = "talisman"
+description = "Bind thousand-year lotus vitality into a high-grade scapegoat charm that deceives lethal Heavenly Tribulation."
+inputs = [{ item = "high_spirit_stone", count = 2 }, { item = "thousand_year_lotus", count = 1 }]
+output = "substitute_fate_scapegoat_talisman"
+station = "inscription_desk"
+min_realm = "core_formation"
 
 # ==============================================================================
 # V4 TWO-STAGE MATERIAL REFINING & WORKSTATION RECIPES
@@ -522,3 +727,388 @@ description = "Carve a seasoned paulownia soundboard strung with spirit-silk for
 inputs = [{ item = "timber_plank", count = 2 }, { item = "raw_spirit_silk", count = 1 }]
 output = "jade_guqin_zither"
 station = "carpentry_bench"
+
+# --- Phase 5: Personal Restyling Fixture ---------------------------------------
+
+[[recipe]]
+id = "craft_bronze_vanity_mirror"
+name = "Craft Bronze Cloud-Dragon Vanity Mirror"
+discipline = "carpentry"
+description = "Assemble a carved rosewood vanity table with a mirror-smooth bronze disk for restyling your portrait and attire."
+inputs = [{ item = "timber_plank", count = 2 }, { item = "spirit_iron_ore", count = 1 }]
+output = "furniture_kit"
+furniture_output = "bronze_vanity_mirror"
+station = "carpentry_bench"
+inherit_material = true
+
+# --- Phase 7.5: Physician Needles, Gu Refining & Thousand Faces Mask ---
+
+[[recipe]]
+id = "forge_silver_needle_roll"
+name = "Forge Silver Needle Roll"
+discipline = "forging"
+description = "Draw spirit iron into hair-fine acupuncture needles wrapped in clean linen."
+inputs = [{ item = "spirit_iron_ore", count = 1 }, { item = "raw_spirit_silk", count = 1 }]
+output = "silver_needle_roll"
+station = "smithing_anvil"
+
+[[recipe]]
+id = "craft_hundred_venom_gu_jar"
+name = "Seal Hundred Venom Gu Jar"
+discipline = "alchemy"
+description = "Glaze a stone vessel and line it with damp moss and venom brood to hatch and fuse Gu worms."
+inputs = [{ item = "cut_stone_block", count = 1 }, { item = "venom_insect_larva", count = 1 }]
+output = "hundred_venom_gu_jar"
+station = "alchemy_tripod"
+
+[[recipe]]
+id = "forge_thousand_faces_mask"
+name = "Refine Thousand Faces Mask"
+discipline = "talisman"
+description = "Bind Mirage Silk and a beast core into a Porcelain Fox Mask to forge a true split-identity artifact."
+inputs = [{ item = "porcelain_fox_mask", count = 1 }, { item = "face_changing_mirage_silk", count = 1 }, { item = "beast_core", count = 1 }]
+output = "thousand_faces_mask"
+station = "carpentry_bench"
+
+# --- Phase 8: Dongfu Crucible Arrays ---
+
+[[recipe]]
+id = "craft_dongfu_lava_crucible"
+name = "Build Dongfu Lava Crucible"
+discipline = "masonry"
+description = "Carve a basalt heat-containment basin to temper Body-path bones safely at home (1x rate)."
+inputs = [{ item = "cut_stone_block", count = 3 }, { item = "beast_core", count = 1 }]
+output = "furniture_kit"
+furniture_output = "dongfu_lava_crucible"
+station = "stonecutter_table"
+inherit_material = true
+
+[[recipe]]
+id = "craft_dongfu_frost_crucible"
+name = "Build Dongfu Frost Crucible"
+discipline = "masonry"
+description = "Shape a spirit-jade cooling basin to temper meridians and calm heart demons at home (1x rate)."
+inputs = [{ item = "cut_stone_block", count = 3 }, { item = "spirit_stone", count = 1 }]
+output = "furniture_kit"
+furniture_output = "dongfu_frost_crucible"
+station = "stonecutter_table"
+inherit_material = true
+
+[[recipe]]
+id = "craft_dongfu_gravity_crucible"
+name = "Build Dongfu Gravity Array Stele"
+discipline = "masonry"
+description = "Inscribe heavy earth-vein glyphs onto cut stone to forge legs and spine inside your cave abode (1x rate)."
+inputs = [{ item = "cut_stone_block", count = 4 }, { item = "spirit_iron_ore", count = 1 }]
+output = "furniture_kit"
+furniture_output = "dongfu_gravity_crucible"
+station = "stonecutter_table"
+inherit_material = true
+
+
+# --- V5.30 Gear Overhaul: Progressive Forging & Tailoring Recipes ---
+
+[[recipe]]
+id = "forge_ironwood_jian"
+name = "Carve Ironwood Practice Jian"
+discipline = "carpentry"
+description = "Shape dressed timber planks into a balanced mortal sword."
+inputs = [{ item = "timber_plank", count = 2 }]
+output = "ironwood_jian"
+station = "sawhorse_bench"
+
+[[recipe]]
+id = "forge_constable_spear"
+name = "Forge Constable Iron Spear"
+discipline = "forging"
+description = "Rivet a sharpened metal ingot head onto a dressed timber shaft."
+inputs = [{ item = "metal_ingot", count = 1 }, { item = "timber_plank", count = 1 }]
+output = "constable_iron_spear"
+
+[[recipe]]
+id = "sew_leather_bracers"
+name = "Stitch Leather Bracers"
+discipline = "carpentry"
+description = "Tailor layered cloth bolts into light forearm protection."
+inputs = [{ item = "cloth_bolt", count = 1 }]
+output = "leather_bracers"
+
+[[recipe]]
+id = "sew_cloth_leggings"
+name = "Tailor Cloth Travel Leggings"
+discipline = "carpentry"
+description = "Bind cloth bolts into tough travel legwraps."
+inputs = [{ item = "cloth_bolt", count = 2 }]
+output = "cloth_travel_leggings"
+
+[[recipe]]
+id = "weave_straw_sandals"
+name = "Weave Straw Sandals"
+discipline = "carpentry"
+description = "Braid tough stalks into swift post-road sandals."
+inputs = [{ item = "cloth_bolt", count = 1 }]
+output = "straw_sandals"
+
+[[recipe]]
+id = "forge_copper_ward_ring"
+name = "Hammer Copper Ward Ring"
+discipline = "forging"
+description = "Bend refined ore into a traveler's protective signet band."
+inputs = [{ item = "spirit_iron_ore", count = 1 }]
+output = "copper_ward_ring"
+
+[[recipe]]
+id = "forge_azure_cloud_jian"
+name = "Forge Azure Cloud Jian"
+discipline = "forging"
+description = "Temper spirit iron with a beast core into a sect-grade flying sword."
+inputs = [{ item = "spirit_iron_ore", count = 3 }, { item = "spirit_stone", count = 2 }]
+output = "azure_cloud_jian"
+min_realm = "qi_condensation"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_black_wind_dao"
+name = "Forge Black Wind Blood Dao"
+discipline = "forging"
+description = "Quench a wide saber in blood ginseng and beast-core essence."
+inputs = [{ item = "spirit_iron_ore", count = 3 }, { item = "blood_ginseng", count = 2 }, { item = "beast_core", count = 1 }]
+output = "black_wind_blood_dao"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "forge_vajra_gauntlets"
+name = "Cast Vajra Copper Gauntlets"
+discipline = "forging"
+description = "Cast heavy iron knuckles around a defensive spirit stone."
+inputs = [{ item = "spirit_iron_ore", count = 3 }, { item = "spirit_stone", count = 2 }]
+output = "vajra_copper_gauntlets"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "sew_azure_cloud_robe"
+name = "Tailor Azure Cloud Dao Robe"
+discipline = "carpentry"
+description = "Weave celadon spirit cloth into wind-warding sect vestments."
+inputs = [{ item = "cloth_bolt", count = 3 }, { item = "spirit_stone", count = 2 }]
+output = "azure_cloud_dao_robe"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "sew_cloud_step_boots"
+name = "Stitch Cloud-Step Silk Boots"
+discipline = "carpentry"
+description = "Inlay wind runes along swift silk boots."
+inputs = [{ item = "cloth_bolt", count = 2 }, { item = "spirit_stone", count = 2 }]
+output = "cloud_step_boots"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "carve_jade_clarity_pendant"
+name = "Carve Jade Clarity Pendant"
+discipline = "forging"
+description = "Carve spirit stones into a waist pendant that stabilizes sword qi."
+inputs = [{ item = "spirit_stone", count = 3 }, { item = "frost_lotus", count = 1 }]
+output = "jade_clarity_pendant"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "forge_spirit_gathering_band"
+name = "Shape Spirit-Gathering Band"
+discipline = "forging"
+description = "Polish a hollow cyan spirit ring that refills qi on impact."
+inputs = [{ item = "spirit_stone", count = 2 }, { item = "spirit_iron_ore", count = 1 }]
+output = "spirit_gathering_band"
+min_realm = "qi_condensation"
+
+[[recipe]]
+id = "forge_frost_jade_jian"
+name = "Forge Earth-Grade Frost-Jade Jian"
+discipline = "forging"
+description = "Bind frost lotus essence into tempered spirit iron for a chilling Earth blade."
+inputs = [{ item = "spirit_iron_ore", count = 4 }, { item = "frost_lotus", count = 2 }, { item = "mid_spirit_stone", count = 2 }]
+output = "frost_jade_jian"
+min_realm = "core_formation"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_imperial_brigandine"
+name = "Forge Imperial Six-Doors Brigandine"
+discipline = "forging"
+description = "Rivet heavy spirit-iron plates into earth-grade lamellar armor."
+inputs = [{ item = "spirit_iron_ore", count = 5 }, { item = "mid_spirit_stone", count = 2 }, { item = "beast_core", count = 1 }]
+output = "imperial_brigandine"
+min_realm = "core_formation"
+
+[[recipe]]
+id = "forge_sword_heart_ring"
+name = "Carve Sword-Heart Jade Ring"
+discipline = "forging"
+description = "Etch razor sword intent inside middle-grade spirit jade."
+inputs = [{ item = "mid_spirit_stone", count = 3 }, { item = "spirit_iron_ore", count = 1 }]
+output = "sword_heart_jade_ring"
+min_realm = "core_formation"
+
+[[recipe]]
+id = "forge_starfall_heaven_jian"
+name = "Forge Starfall Heaven Jian"
+discipline = "forging"
+description = "Condense high-grade spirit stones and star iron into a Heaven-grade flying sword."
+inputs = [{ item = "spirit_iron_ore", count = 5 }, { item = "high_spirit_stone", count = 3 }, { item = "earth_fire_essence", count = 1 }]
+output = "starfall_heaven_jian"
+min_realm = "nascent_soul"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_dragon_scale_robe"
+name = "Tailor Dragon-Scale War Robe"
+discipline = "forging"
+description = "Weave dragon-tough scales into high-grade defensive war silk."
+inputs = [{ item = "cloth_bolt", count = 4 }, { item = "high_spirit_stone", count = 3 }, { item = "beast_core", count = 2 }]
+output = "dragon_scale_war_robe"
+min_realm = "nascent_soul"
+
+[[recipe]]
+id = "forge_thunder_marrow_ring"
+name = "Forge Thunder-Marrow Ring"
+discipline = "forging"
+description = "Trap tribulation sparks within a golden-veined jade ring."
+inputs = [{ item = "high_spirit_stone", count = 3 }, { item = "earth_fire_essence", count = 1 }]
+output = "thunder_marrow_ring"
+min_realm = "nascent_soul"
+
+[[recipe]]
+id = "forge_nine_heavens_jian"
+name = "Forge Nine-Heavens Immortal Jian"
+discipline = "forging"
+description = "Quench Immortal Spirit Jade over phoenix-grade fire to forge a true Immortal blade."
+inputs = [{ item = "immortal_spirit_jade", count = 3 }, { item = "high_spirit_stone", count = 2 }, { item = "spirit_iron_ore", count = 4 }]
+output = "nine_heavens_immortal_jian"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"
+
+# --- Phase 15: 6 Immortal Alchemy & Fabao Forging Recipes ---
+
+[[recipe]]
+id = "brew_nine_turn_nirvana_pill"
+name = "Refine Nine-Turn Nirvana Pill"
+discipline = "alchemy"
+description = "Fuse an immortal phoenix plume with celestial dao fruit to temper immortal marrow and aid recovery."
+inputs = [{ item = "phoenix_plume_reagent", count = 1 }, { item = "celestial_dao_fruit", count = 1 }, { item = "immortal_spirit_jade", count = 1 }]
+output = "nine_turn_nirvana_pill"
+station = "bronze_pill_furnace"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "brew_nine_turn_celestial_elixir"
+name = "Refine Nine-Turn Celestial Elixir"
+discipline = "alchemy"
+description = "Distill two celestial dao fruits and nether moon jade into the pinnacle elixir of the Thirty-Three Heavens."
+inputs = [{ item = "celestial_dao_fruit", count = 2 }, { item = "nether_jade_shard", count = 1 }, { item = "immortal_spirit_jade", count = 2 }]
+output = "nine_turn_celestial_elixir"
+station = "bronze_pill_furnace"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_marshal_heaven_halberd"
+name = "Forge Marshal Heaven Halberd"
+discipline = "forging"
+description = "Hammer fallen star iron and immortal spirit jade into a gilded heavenly commander's halberd."
+inputs = [{ item = "heavenfall_star_iron", count = 2 }, { item = "immortal_spirit_jade", count = 2 }, { item = "phoenix_plume_reagent", count = 1 }]
+output = "marshal_heaven_halberd"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_nether_shatter_dao"
+name = "Forge Nether-Shatter Dao"
+discipline = "forging"
+description = "Fold nether moon jade shards with star iron to birth a cold sky-cleaving saber."
+inputs = [{ item = "nether_jade_shard", count = 2 }, { item = "heavenfall_star_iron", count = 1 }, { item = "immortal_spirit_jade", count = 1 }]
+output = "nether_shatter_dao"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_phoenix_plume_fan"
+name = "Craft Vermilion Phoenix-Plume Fan"
+discipline = "forging"
+description = "Weave immortal phoenix plumes around celestial jade ribs to unleash scorching immortal gales."
+inputs = [{ item = "phoenix_plume_reagent", count = 2 }, { item = "immortal_spirit_jade", count = 1 }]
+output = "phoenix_plume_fan"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"
+
+[[recipe]]
+id = "forge_empyrean_cloud_armor"
+name = "Forge Empyrean Cloud Armor"
+discipline = "forging"
+description = "Bind star iron, celestial dao essence, and nether jade into immortal court war-plate."
+inputs = [{ item = "heavenfall_star_iron", count = 2 }, { item = "nether_jade_shard", count = 1 }, { item = "immortal_spirit_jade", count = 2 }]
+output = "empyrean_cloud_armor"
+min_realm = "true_immortal"
+special_flame = "earth_fire_essence"
+
+# --- Phase 17: Harvesting Tools & Cozy Homestead Fixtures ---
+
+[[recipe]]
+id = "forge_woodcutter_axe"
+name = "Forge Ironwood Cutter's Axe"
+discipline = "forging"
+description = "Fit a broad iron axe head onto a sturdy shaft for bonus timber and bamboo harvesting."
+inputs = [{ item = "metal_ingot", count = 1 }, { item = "timber_plank", count = 1 }]
+output = "woodcutter_axe"
+station = "smithing_anvil"
+
+[[recipe]]
+id = "forge_spirit_pickaxe"
+name = "Forge Spirit-Iron Pickaxe"
+discipline = "forging"
+description = "Weight a twin-pronged pick with spirit iron for bonus ore, jade, and stone yields."
+inputs = [{ item = "spirit_iron_ore", count = 2 }, { item = "timber_plank", count = 1 }]
+output = "spirit_pickaxe"
+station = "smithing_anvil"
+
+[[recipe]]
+id = "carve_jade_sickle"
+name = "Carve Jade Herbalist Sickle"
+discipline = "masonry"
+description = "Hone a curved spirit-jade blade for clean +1 herb harvests."
+inputs = [{ item = "polished_jade_slab", count = 1 }, { item = "timber_plank", count = 1 }]
+output = "jade_sickle"
+station = "stonecutter_table"
+
+[[recipe]]
+id = "craft_spirit_herb_bed_kit"
+name = "Build Spirit Herb Bed Kit"
+discipline = "carpentry"
+description = "Frame dark loamy soil in cedar planks to grow regrowing spirit herbs inside your sect or dongfu."
+inputs = [{ item = "timber_plank", count = 2 }, { item = "dried_spirit_herb", count = 1 }]
+output = "furniture_kit"
+furniture_output = "spirit_herb_bed"
+station = "carpentry_bench"
+inherit_material = true
+
+[[recipe]]
+id = "craft_spirit_koi_pond_kit"
+name = "Carve Spirit Koi Pond Kit"
+discipline = "masonry"
+description = "Ring a serene miniature pond with lotus stones to nurture dao-heart harmony and koi."
+inputs = [{ item = "cut_stone_block", count = 3 }, { item = "spirit_stone", count = 1 }]
+output = "furniture_kit"
+furniture_output = "spirit_koi_pond"
+station = "stonecutter_table"
+inherit_material = true
+
+[[recipe]]
+id = "craft_relic_display_rack_kit"
+name = "Join Relic Display Rack Kit"
+discipline = "carpentry"
+description = "Build a lacquered tiered pedestal rack to display prized heirlooms and boost sect prestige."
+inputs = [{ item = "timber_plank", count = 2 }, { item = "spirit_stone", count = 1 }]
+output = "furniture_kit"
+furniture_output = "relic_display_rack"
+station = "carpentry_bench"
+inherit_material = true

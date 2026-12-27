@@ -9,7 +9,7 @@ on:
 env:
   GODOT_VERSION: 4.8-stable
   GODOT_TEMPLATE_DIR: 4.8.stable
-  RELEASE_SUFFIX: v0521
+  RELEASE_SUFFIX: v0530
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -22,12 +22,11 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace
+      - run: cargo test --workspace -- --include-ignored
       - run: cargo clippy --workspace --all-targets -- -D warnings
 
   build-linux:
     name: Linux & Steam Deck (x86_64)
-    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -53,8 +52,9 @@ jobs:
           cp /tmp/tpl/linux_release.x86_64 dist/xianlu-linux/xianlu.x86_64
           chmod +x dist/xianlu-linux/xianlu.x86_64
           cp target/release/libgodot_bridge.so dist/xianlu-linux/libgodot_bridge.so
-          cp godot/xianlu/*.gd godot/xianlu/main.tscn godot/xianlu/palette.gdshader godot/xianlu/icon.* dist/xianlu-linux/
+          cp godot/xianlu/*.gd godot/xianlu/main.tscn godot/xianlu/*.gdshader godot/xianlu/icon.* dist/xianlu-linux/
           cp godot/xianlu/scenes/*.tscn dist/xianlu-linux/scenes/
+          cp -r godot/xianlu/assets dist/xianlu-linux/assets
           sed '/\[autoload\]/,/^$/d;/\[editor_plugins\]/,/^$/d' godot/xianlu/project.godot > dist/xianlu-linux/project.godot
           cat > dist/xianlu-linux/xianlu.gdextension <<'EOF'
           [configuration]
@@ -112,8 +112,7 @@ jobs:
 
   build-macos:
     name: macOS Universal (Apple Silicon + Intel)
-    needs: test
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
@@ -131,21 +130,33 @@ jobs:
             target/aarch64-apple-darwin/release/libgodot_bridge.dylib \
             target/x86_64-apple-darwin/release/libgodot_bridge.dylib \
             -output godot/xianlu/bin/libgodot_bridge.macos.universal.dylib
+      - name: Cache Godot ${{ env.GODOT_VERSION }} & Templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot_mac
+            ~/Library/Application Support/Godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          key: godot-${{ runner.os }}-${{ runner.arch }}-${{ env.GODOT_VERSION }}
       - name: Install Godot ${{ env.GODOT_VERSION }} & Export Universal App
         run: |
-          if [ "$(uname -m)" = "arm64" ]; then
-            GODOT_MAC_ZIP="Godot_v${GODOT_VERSION}_macos.arm64.zip"
-          else
-            GODOT_MAC_ZIP="Godot_v${GODOT_VERSION}_macos.x86_64.zip"
+          if [ "${{ steps.godot-cache.outputs.cache-hit }}" != "true" ]; then
+            if [ "$(uname -m)" = "arm64" ]; then
+              GODOT_MAC_ZIP="Godot_v${GODOT_VERSION}_macos.arm64.zip"
+            else
+              GODOT_MAC_ZIP="Godot_v${GODOT_VERSION}_macos.x86_64.zip"
+            fi
+            curl -fsSL -o godot_macos.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${GODOT_MAC_ZIP}"
+            mkdir -p /tmp/godot_mac
+            unzip -q godot_macos.zip -d /tmp/godot_mac
+            mkdir -p "$HOME/Library/Application Support/Godot/export_templates/${GODOT_TEMPLATE_DIR}"
+            curl -fsSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+            unzip -q -j templates.tpz "templates/*" -d "$HOME/Library/Application Support/Godot/export_templates/${GODOT_TEMPLATE_DIR}"
+            rm -f godot_macos.zip templates.tpz
           fi
-          curl -fsSL -o godot_macos.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${GODOT_MAC_ZIP}"
-          unzip -q godot_macos.zip -d /tmp/godot_mac
           GODOT_BIN=$(find /tmp/godot_mac -path "*/Contents/MacOS/Godot" -type f | head -n 1)
           test -n "$GODOT_BIN"
           chmod +x "$GODOT_BIN"
-          mkdir -p "$HOME/Library/Application Support/Godot/export_templates/${GODOT_TEMPLATE_DIR}"
-          curl -fsSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-          unzip -q -j templates.tpz "templates/*" -d "$HOME/Library/Application Support/Godot/export_templates/${GODOT_TEMPLATE_DIR}"
           mkdir -p dist/macos
           python3 -c '
           import pathlib, re
@@ -168,7 +179,6 @@ jobs:
 
   build-android:
     name: Android APK (arm64 + x86_64)
-    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -208,6 +218,14 @@ jobs:
           cargo ndk -t arm64-v8a -t x86_64 build --release -p godot_bridge
           cp target/aarch64-linux-android/release/libgodot_bridge.so godot/xianlu/bin/libgodot_bridge.android.arm64.so
           cp target/x86_64-linux-android/release/libgodot_bridge.so godot/xianlu/bin/libgodot_bridge.android.x86_64.so
+      - name: Cache Godot ${{ env.GODOT_VERSION }} & Templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot
+            ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          key: godot-${{ runner.os }}-${{ runner.arch }}-${{ env.GODOT_VERSION }}
       - name: Install Godot ${{ env.GODOT_VERSION }} & Export Android APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -216,12 +234,16 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
-          curl -fsSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
-          unzip -q godot.zip -d /tmp/godot
+          if [ "${{ steps.godot-cache.outputs.cache-hit }}" != "true" ]; then
+            curl -fsSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+            mkdir -p /tmp/godot
+            unzip -q godot.zip -d /tmp/godot
+            mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+            curl -fsSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+            unzip -q -j templates.tpz "templates/*" -d "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+            rm -f godot.zip templates.tpz
+          fi
           chmod +x /tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64
-          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
-          curl -fsSL -o templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-          unzip -q -j templates.tpz "templates/*" -d "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > /tmp/release.keystore
             SIGN_KS="/tmp/release.keystore"
@@ -272,7 +294,6 @@ jobs:
 
   build-windows:
     name: Windows x86_64
-    needs: test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
@@ -280,16 +301,27 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: windows
+      - name: Cache Godot ${{ env.GODOT_VERSION }} & Templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:\godot_bin
+            ~/AppData/Roaming/Godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          key: godot-${{ runner.os }}-${{ runner.arch }}-${{ env.GODOT_VERSION }}
       - name: Download Godot ${{ env.GODOT_VERSION }} & Build Itch Zip
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_win64.exe.zip" -OutFile godot_win.zip
-          Expand-Archive godot_win.zip -DestinationPath C:\godot_bin
-          $tplDir = Join-Path $env:APPDATA "Godot\export_templates\${{ env.GODOT_TEMPLATE_DIR }}"
-          New-Item -ItemType Directory -Force -Path $tplDir | Out-Null
-          Invoke-WebRequest -Uri "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_export_templates.tpz" -OutFile templates.zip
-          Expand-Archive templates.zip -DestinationPath C:\godot_tpl
-          Copy-Item C:\godot_tpl\templates\* $tplDir -Force
+          if ('${{ steps.godot-cache.outputs.cache-hit }}' -ne 'true') {
+            Invoke-WebRequest -Uri "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_win64.exe.zip" -OutFile godot_win.zip
+            Expand-Archive godot_win.zip -DestinationPath C:\godot_bin -Force
+            $tplDir = Join-Path $env:APPDATA "Godot\export_templates\${{ env.GODOT_TEMPLATE_DIR }}"
+            New-Item -ItemType Directory -Force -Path $tplDir | Out-Null
+            Invoke-WebRequest -Uri "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_export_templates.tpz" -OutFile templates.zip
+            Expand-Archive templates.zip -DestinationPath C:\godot_tpl -Force
+            Copy-Item C:\godot_tpl\templates\* $tplDir -Force
+            Remove-Item godot_win.zip, templates.zip -Force -ErrorAction SilentlyContinue
+          }
           powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -GodotExe "C:\godot_bin\Godot_v${{ env.GODOT_VERSION }}_win64.exe" -Itch -NoShortcut -FileSuffix "${{ env.RELEASE_SUFFIX }}"
       - uses: actions/upload-artifact@v7
         with:
@@ -298,7 +330,7 @@ jobs:
 
   github-release:
     name: Publish Multi-Platform GitHub Release
-    needs: [build-linux, build-macos, build-android, build-windows]
+    needs: [test, build-linux, build-macos, build-android, build-windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

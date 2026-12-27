@@ -76,7 +76,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 .into_iter()
                 .map(|(idx, name, desc)| {
                     MenuItem::new(
-                        format!("{name} — {desc}"),
+                        format!("{name}, {desc}"),
                         MenuCommand::Act(Action::ChooseTechniqueEvolution(slot, idx)),
                     )
                 })
@@ -86,6 +86,18 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         }
         MenuCommand::Save => {
             ui.info = vec![game.save().unwrap_or_else(|e| format!("Save failed: {e}"))];
+        }
+        MenuCommand::SetMartialStance(stance) => {
+            if let Ok(msg) = game.sim.set_player_martial_stance(stance) {
+                game.revision += 1;
+                ui.info = vec![msg];
+            }
+        }
+        MenuCommand::CycleMartialStance => {
+            if let Ok(next) = game.sim.cycle_player_martial_stance() {
+                game.revision += 1;
+                ui.info = vec![format!("Stance: {} ({})", next.label(), next.summary())];
+            }
         }
         MenuCommand::Load => match game.load() {
             Ok(msg) => ui.reset_with_info(vec![msg]),
@@ -212,30 +224,71 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             ui.menu = Some(ContextMenu::sub(ui, None, entries));
         }
         MenuCommand::BeginOath(target) => {
-            use sim_core::oaths::OathKind;
+            use sim_core::oaths::{OathClause, OathKind};
             let mut entries = vec![
                 MenuItem::new(
-                    format!("Swear {} — {}", OathKind::NonAggression.label(), OathKind::NonAggression.clause_summary()),
+                    format!("Swear {}, {}", OathKind::NonAggression.label(), OathKind::NonAggression.clause_summary()),
                     MenuCommand::Act(Action::SwearOath(target, OathKind::NonAggression)),
                 ),
                 MenuItem::new(
-                    format!("Swear {} — {}", OathKind::SpareOnSurrender.label(), OathKind::SpareOnSurrender.clause_summary()),
+                    format!("Swear {}, {}", OathKind::SpareOnSurrender.label(), OathKind::SpareOnSurrender.clause_summary()),
                     MenuCommand::Act(Action::SwearOath(target, OathKind::SpareOnSurrender)),
                 ),
                 MenuItem::new(
-                    format!("Swear {} — {}", OathKind::BloodTradePact.label(), OathKind::BloodTradePact.clause_summary()),
+                    format!("Swear {}, {}", OathKind::BloodTradePact.label(), OathKind::BloodTradePact.clause_summary()),
                     MenuCommand::Act(Action::SwearOath(target, OathKind::BloodTradePact)),
                 ),
                 MenuItem::new(
-                    format!("Swear {} — {}", OathKind::FidelityVow.label(), OathKind::FidelityVow.clause_summary()),
+                    format!("Swear {}, {}", OathKind::FidelityVow.label(), OathKind::FidelityVow.clause_summary()),
                     MenuCommand::Act(Action::SwearOath(target, OathKind::FidelityVow)),
                 ),
             ];
+            if let Some(player) = game.sim.controlled_creature() {
+                let wit = game
+                    .sim
+                    .world()
+                    .get::<sim_core::persona_stats::PersonaStats>(player)
+                    .map_or(50, |p| p.wit);
+                let st = sim_core::skills::skill_level(
+                    game.sim.world(),
+                    player,
+                    sim_core::skills::SkillId::SilverTongue,
+                );
+                if wit >= 55 || st >= 5 {
+                    entries.push(MenuItem::new(
+                        "Non-Aggression [While Wearing Footwear]",
+                        MenuCommand::SwearOathClause(target, OathKind::NonAggression, OathClause::WhileWearingFootwear),
+                    ));
+                    entries.push(MenuItem::new(
+                        "Non-Aggression [While Unmasked]",
+                        MenuCommand::SwearOathClause(target, OathKind::NonAggression, OathClause::WhileUnmasked),
+                    ));
+                    entries.push(MenuItem::new(
+                        "Non-Aggression [Under Open Sky]",
+                        MenuCommand::SwearOathClause(target, OathKind::NonAggression, OathClause::UnderOpenSky),
+                    ));
+                    entries.push(MenuItem::new(
+                        "Blood-Sealed Trade Pact [While Unmasked]",
+                        MenuCommand::SwearOathClause(target, OathKind::BloodTradePact, OathClause::WhileUnmasked),
+                    ));
+                }
+            }
             if let Some(tile) = ui.last_menu_anchor.and_then(|(t, _)| t) {
                 entries.push(MenuItem::new("← Back", MenuCommand::OpenTileMenu(tile)));
             }
             entries.push(MenuItem::new("Cancel", MenuCommand::Close));
             ui.menu = Some(ContextMenu::sub(ui, None, entries));
+        }
+        MenuCommand::SwearOathClause(target, kind, clause) => {
+            if let Some(sid) = game.sim.world().get::<sim_core::components::StableId>(target).map(|s| s.0) {
+                match game.sim.swear_oath_clause(sid, kind, clause) {
+                    Ok(msg) => ui.info = vec![msg],
+                    Err(err) => ui.info = vec![err],
+                }
+                game.revision += 1;
+                ui.revision = ui.revision.saturating_add(1);
+            }
+            ui.menu = None;
         }
         MenuCommand::OpenFamilyTree => {
             ui.mode = InputMode::Modal(PanelKind::FamilyTree);
@@ -291,7 +344,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                         MenuCommand::Act(Action::Craft(r.index)),
                     ),
                     Some(why) => MenuItem::new(
-                        short_label(&format!("[{}] {} — {why}", r.discipline, r.name), 54),
+                        short_label(&format!("[{}] {}, {why}", r.discipline, r.name), 54),
                         MenuCommand::Close,
                     ),
                 })
@@ -310,7 +363,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
                 .map(|e| {
                     let cmd = if e.ready { MenuCommand::Act(Action::InscribeItem(item, e.index)) } else { MenuCommand::Close };
                     let tag = if e.ready { "" } else { " (missing catalyst)" };
-                    MenuItem::new(format!("{} — {}{tag}", e.name, e.summary), cmd)
+                    MenuItem::new(format!("{}, {}{tag}", e.name, e.summary), cmd)
                 })
                 .collect();
             entries.push(MenuItem::new("← Back", MenuCommand::OpenItemSubmenu(item)));
@@ -446,7 +499,6 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
         }
         MenuCommand::NemesisVerdict(target, verdict) => match game.sim.nemesis_verdict(target, verdict) {
             Ok(msg) => {
-                game.generation += 1;
                 game.revision += 1;
                 ui.reset_with_info(vec![msg]);
             }
@@ -506,7 +558,7 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             if pol.enrolled_faction.is_none() {
                 if let Some(ref at) = pol.active_trial {
                     entries.push(MenuItem::new(
-                        format!("{} — {}", at.sect_name, at.stage_instruction()),
+                        format!("{}, {}", at.sect_name, at.stage_instruction()),
                         MenuCommand::Close,
                     ));
                     let in_combat = matches!(
@@ -651,6 +703,35 @@ pub fn execute(game: &mut Game, ui: &mut UiState, command: MenuCommand) {
             Err(e) => ui.info = vec![e],
         },
         MenuCommand::PickpocketNpc(npc) => match game.sim.pickpocket_npc(npc) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::OpenPocketCasing(nsid) => {
+            game.sim
+                .world_mut()
+                .resource_mut::<sim_core::crime_justice::CrimeJusticeState>()
+                .pending_ui_request = Some(format!("pocket:{nsid}"));
+            game.revision += 1;
+            ui.reset_with_info(vec!["Casing pockets...".to_string()]);
+        }
+        MenuCommand::TakeSteleRubbing(tsid) => match game.sim.take_stele_rubbing(tsid) {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::ServeBrigSentence => match game.sim.serve_brig_sentence() {
+            Ok(msg) => {
+                game.revision += 1;
+                ui.reset_with_info(vec![msg]);
+            }
+            Err(e) => ui.info = vec![e],
+        },
+        MenuCommand::UsePrisonMasterKey => match game.sim.use_prison_master_key() {
             Ok(msg) => {
                 game.revision += 1;
                 ui.reset_with_info(vec![msg]);

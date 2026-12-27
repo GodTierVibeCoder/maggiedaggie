@@ -137,8 +137,11 @@ impl Game {
         if !self.autosave_enabled || self.outcome == AdvanceOutcome::PlayerDead {
             return Err("Autosave inactive.".to_string());
         }
-        if self.sim.tutorial_state().active || self.sim.tutorial_state().academy_mode {
-            return Err("Tutorial Academy sessions do not overwrite adventure autosave.".to_string());
+        if self.sim.tutorial_state().active
+            || self.sim.tutorial_state().academy_mode
+            || self.sim.in_dev_arena()
+        {
+            return Err("Tutorial/Dev-Arena sessions do not overwrite adventure autosave.".to_string());
         }
         let Some(dir) = self.saves_dir() else {
             return Err("No saves directory configured.".to_string());
@@ -150,23 +153,36 @@ impl Game {
         Ok(auto_path)
     }
 
+    /// Location key used to detect real map/floor/site transitions for autosave & view resets.
+    pub fn travel_loc_key(&self) -> (bool, u16, u8, String) {
+        (
+            self.sim.in_overworld_map(),
+            self.sim.world_state().current_site,
+            self.sim.current_floor(),
+            self.sim.zone_name().to_string(),
+        )
+    }
+
     /// Submit a player action and run the world until input is needed (or 1 interactive auto-step).
     pub fn act(&mut self, action: Action) {
         if self.outcome == AdvanceOutcome::PlayerDead {
             return;
         }
-        let floor_before = self.sim.current_floor();
-        let ow_before = self.sim.world_state().player_overworld_pos();
-        let zone_before = self.sim.zone_name().to_string();
+        let loc_before = self.travel_loc_key();
         self.outcome = self.sim.start_interactive_action(action);
-        if self.sim.current_floor() != floor_before
-            || self.sim.world_state().player_overworld_pos() != ow_before
-            || self.sim.zone_name() != zone_before
-        {
+        if self.travel_loc_key() != loc_before {
             self.generation += 1;
         }
         if self.outcome == AdvanceOutcome::PlayerDead && self.permadeath {
-            let _ = std::fs::remove_file(&self.save_path);
+            if self.sim.diyu_continuity().diyu_revival_exhausted {
+                let _ = std::fs::remove_file(&self.save_path);
+                if let Some(dir) = self.saves_dir() {
+                    let _ = std::fs::remove_file(dir.join("autosave.json"));
+                }
+            } else {
+                let _ = self.stamped_save("Fallen (Diyu Trial Pending)", false).write_to(&self.save_path);
+                let _ = self.autosave();
+            }
         }
         self.revision += 1;
     }
@@ -179,18 +195,21 @@ impl Game {
         if !self.is_auto_running() {
             return;
         }
-        let floor_before = self.sim.current_floor();
-        let ow_before = self.sim.world_state().player_overworld_pos();
-        let zone_before = self.sim.zone_name().to_string();
+        let loc_before = self.travel_loc_key();
         self.outcome = self.sim.step_auto_once();
-        if self.sim.current_floor() != floor_before
-            || self.sim.world_state().player_overworld_pos() != ow_before
-            || self.sim.zone_name() != zone_before
-        {
+        if self.travel_loc_key() != loc_before {
             self.generation += 1;
         }
         if self.outcome == AdvanceOutcome::PlayerDead && self.permadeath {
-            let _ = std::fs::remove_file(&self.save_path);
+            if self.sim.diyu_continuity().diyu_revival_exhausted {
+                let _ = std::fs::remove_file(&self.save_path);
+                if let Some(dir) = self.saves_dir() {
+                    let _ = std::fs::remove_file(dir.join("autosave.json"));
+                }
+            } else {
+                let _ = self.stamped_save("Fallen (Diyu Trial Pending)", false).write_to(&self.save_path);
+                let _ = self.autosave();
+            }
         }
         self.revision += 1;
     }
@@ -208,7 +227,13 @@ impl Game {
         if self.outcome == AdvanceOutcome::PlayerDead {
             return Err("The dead cannot save.".to_string());
         }
-        let target = if self.save_path.exists()
+        let is_system_slot = self
+            .save_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n == "quicksave.json" || n == "autosave.json");
+        let target = if !is_system_slot
+            && self.save_path.exists()
             && SaveGame::read_from(&self.save_path).is_ok_and(|existing| existing.locked)
         {
             self.saves_dir()

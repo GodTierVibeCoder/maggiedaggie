@@ -302,7 +302,7 @@ const FLAWS: [DestinyTraitDef; 22] = [
         name: "Cracked Lower Dantian",
         cost: -4,
         category: "Body",
-        description: "Lower Dantian starts shattered — unlocks the Phase 3 Dantian Fork!",
+        description: "Lower Dantian starts shattered, unlocks the Phase 3 Dantian Fork!",
         excludes: &[],
     },
     DestinyTraitDef {

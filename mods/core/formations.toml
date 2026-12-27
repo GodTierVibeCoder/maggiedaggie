@@ -12,7 +12,7 @@ palette_index = 30
 [[formation]]
 id = "defensive_ward_array"
 name = "Four-Directions Ward Array"
-description = "Projects shimmering bronze barrier qi (+2 armor to allies standing inside)."
+description = "Throws up a humming bronze barrier qi (+2 armor to allies inside)."
 kind = "defensive_ward"
 radius = 2
 power = 2
@@ -112,4 +112,34 @@ kind = "lightning_trap"
 element = "metal"
 radius = 2
 power = 180
+palette_index = 29
+
+[[formation]]
+id = "wood_gathering_array"
+name = "Emerald Wood-Sprout Array"
+description = "Draws verdant wood qi inward (+65% for wood arts, +55% fire, dampens opposing earth)."
+kind = "spirit_gathering"
+element = "wood"
+radius = 2
+power = 45
+palette_index = 22
+
+[[formation]]
+id = "earth_gathering_array"
+name = "Yellow-Earth Coiling Array"
+description = "Anchors dense earth vein qi (+65% for earth arts, +55% metal, dampens opposing water)."
+kind = "spirit_gathering"
+element = "earth"
+radius = 2
+power = 45
+palette_index = 28
+
+[[formation]]
+id = "metal_gathering_array"
+name = "White-Tiger Geng-Metal Array"
+description = "Condenses sharp metal qi (+65% for metal arts, +55% water, dampens opposing fire)."
+kind = "spirit_gathering"
+element = "metal"
+radius = 2
+power = 45
 palette_index = 29

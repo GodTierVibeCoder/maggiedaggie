@@ -248,7 +248,7 @@ impl SkillId {
             Self::ScarBody => "Hardens skin when fighting through severe wounds below 35% HP.",
             Self::QiControl => "Extends maximum qi pool and softens qi-technique casting waste.",
             Self::MeridianTempering => "Helps meditate open blocked meridians faster and shields against deviation tears.",
-            Self::HeartCalm => "Resists Heart Demon corruption, Yandere enthrallment, and *Duoshe* possession.",
+            Self::HeartCalm => "Resists Heart Demon corruption, Yandere enthrallment, and Duoshe possession.",
             Self::ArrayComprehension => "Strengthens Sealing Arrays, Ward arrays, and Custom Art comprehension.",
             Self::PoisonStomach => "Softens pill toxicity buildup from swallowing medicinal & forbidden elixirs.",
             Self::FurnaceTamer => "Stabilizes pill refinement, forging, and furnace work.",
@@ -595,7 +595,7 @@ pub fn max_rider_level(world: &World, actor: Entity, rider: SkillRider) -> u16 {
         .unwrap_or(0)
 }
 
-fn add_dao_points_for_skill(world: &mut World, actor: Entity, dao: &str, pts: u32) {
+pub fn add_dao_points_for_skill(world: &mut World, actor: Entity, dao: &str, pts: u32) {
     if pts == 0 {
         return;
     }
@@ -706,6 +706,7 @@ pub fn skill_xp_multiplier_pct(world: &World, actor: Entity, id: SkillId) -> u32
     if world.get::<LearnedSkills>(actor).is_some_and(|ls| ls.tea_incense_xp_turns > 0) {
         pct += 40;
     }
+    pct += crate::teahouse::active_drink_xp_bonus_pct(world, actor);
     // 5. Room Feng Shui & matching Sect Peak alignment (+25% each).
     if high_feng_shui {
         pct += 25;
@@ -875,83 +876,322 @@ pub fn awaken_or_boost(world: &mut World, actor: Entity, skill: SkillRef, target
 }
 
 /// Deterministically populate role skills & procedural signature skills on NPCs without touching gameplay RNG.
-pub fn seed_npc_skills_and_signature(world: &mut World, entity: Entity, creature_id: &str) {
-    ensure_skill_registry(world);
-    let Some(sid) = world.get::<StableId>(entity).map(|s| s.0) else { return };
+/// Deterministic `(pri_min, pri_max, sec_min, sec_max, sig_min, sig_max)` skill bands
+/// across all 19 realms (`order = 0..=18`, `MAX_SKILL_LEVEL = 100`), with a subtle stage offset.
+pub fn realm_skill_bands(realm_order: u8, stage: u8) -> (u16, u16, u16, u16, u16, u16) {
+    let (p0, p1, s0, s1, u0, u1) = match realm_order {
+        0 => (4u16, 8u16, 2u16, 5u16, 4u16, 7u16),
+        1 => (9, 14, 5, 9, 8, 12),
+        2 => (14, 20, 9, 14, 12, 17),
+        3 => (21, 28, 14, 20, 18, 24),
+        4 => (28, 36, 20, 27, 25, 32),
+        5 => (36, 44, 26, 34, 32, 40),
+        6 => (44, 52, 33, 41, 40, 48),
+        7 => (51, 59, 40, 48, 47, 55),
+        8 => (58, 66, 46, 54, 54, 62),
+        9 => (64, 72, 52, 60, 60, 68),
+        10 => (70, 77, 58, 66, 66, 74),
+        11 => (75, 81, 63, 71, 71, 78),
+        12 => (79, 85, 67, 75, 75, 82),
+        13 => (83, 88, 71, 79, 79, 85),
+        14 => (86, 91, 75, 82, 82, 88),
+        15 => (89, 94, 79, 86, 86, 91),
+        16 => (92, 96, 83, 90, 89, 94),
+        17 => (95, 98, 87, 93, 93, 97),
+        _ => (97, 100, 91, 96, 96, 100),
+    };
+    let st_off = (stage.min(6) / 2) as u16;
+    (
+        (p0 + st_off).min(MAX_SKILL_LEVEL),
+        (p1 + st_off).min(MAX_SKILL_LEVEL),
+        (s0 + st_off).min(MAX_SKILL_LEVEL),
+        (s1 + st_off).min(MAX_SKILL_LEVEL),
+        (u0 + st_off).min(MAX_SKILL_LEVEL),
+        (u1 + st_off).min(MAX_SKILL_LEVEL),
+    )
+}
+
+/// Re-sync an NPC's skills and signature art upward after a post-spawn realm promotion.
+pub fn sync_npc_skills_to_realm(world: &mut World, entity: Entity) {
     if world.get::<DirectPlayerControl>(entity).is_some() {
         return;
     }
+    let cid = world
+        .get::<CreatureKind>(entity)
+        .map(|k| k.0.clone())
+        .unwrap_or_default();
+    seed_npc_skills_and_signature(world, entity, &cid);
+}
+
+pub fn seed_npc_skills_and_signature(world: &mut World, entity: Entity, creature_id: &str) {
+    ensure_skill_registry(world);
+    let Some(sid) = world.get::<StableId>(entity).map(|s| s.0) else { return };
+    if world.get::<DirectPlayerControl>(entity).is_some()
+        || matches!(creature_id, "spirit_ox_caravan_cart" | "mirror_lotus_decoy" | "yin_soul_vessel")
+    {
+        return;
+    }
+    if world.get::<LearnedSkills>(entity).is_none() {
+        world.entity_mut(entity).insert(LearnedSkills::default());
+    }
+    let (realm_order, stage) = {
+        let reg = world.resource::<crate::content::ContentRegistry>();
+        match world.get::<Cultivation>(entity) {
+            Some(c) => (reg.realms.get(&c.realm).map_or(0, |r| r.order), c.stage),
+            None => (0, 0),
+        }
+    };
+    let (pri_min, pri_max, sec_min, sec_max, sig_min, sig_max) =
+        realm_skill_bands(realm_order.min(u8::MAX as u32) as u8, stage);
     let seed = world.resource::<WorldSeed>().0;
     let name = world.get::<DisplayName>(entity).map_or_else(|| "Elder".to_string(), |n| n.0.clone());
     let mut rng = SimRng::derive(seed ^ sid.wrapping_mul(0x9E37_79B9_7F4A_7C15), streams::SKILLS);
 
+    let roll_range = |rng: &mut SimRng, lo: u16, hi: u16| -> u16 {
+        let span = hi.saturating_sub(lo) as u32;
+        (lo + rng.below(span + 1) as u16).min(MAX_SKILL_LEVEL)
+    };
     let grant_core = |world: &mut World, sid_skill: SkillId, lv: u16| {
         if let Some(mut ls) = world.get_mut::<LearnedSkills>(entity) {
             let e = ls.core.entry(sid_skill).or_default();
             if e.level < lv {
-                e.level = lv;
+                e.level = lv.min(MAX_SKILL_LEVEL);
             }
         }
     };
 
-    let has_sig = matches!(
-        creature_id,
-        "sect_elder" | "bandit_chief" | "shadow_broker" | "heavenly_enforcer" | "sealed_ancient_cultivator"
-    ) || world.get::<crate::dungeon::RealmGuardian>(entity).is_some()
-        || world.get::<crate::nemesis::NemesisMark>(entity).is_some();
+    let (primary, secondary, artisan_bonus, dao_hint): (&[SkillId], &[SkillId], u16, Option<&'static str>) = match creature_id {
+        "sect_elder" | "law_enforcement_elder" | "sealed_ancient_cultivator" | "sect_recruiter" => (
+            &[SkillId::Swordplay, SkillId::QiControl, SkillId::HeartCalm],
+            &[SkillId::ArrayComprehension, SkillId::SevenStarEvasion, SkillId::MeridianTempering, SkillId::DivineVigilance],
+            0,
+            Some("sword"),
+        ),
+        "sect_disciple" | "natal_soul_avatar" | "soul_fenshen_clone" => (
+            &[SkillId::Swordplay, SkillId::QiControl],
+            &[SkillId::QinggongLightness, SkillId::MeridianTempering, SkillId::HeartCalm],
+            0,
+            Some("sword"),
+        ),
+        "monastic_abbot" | "monastic_disciple" => (
+            &[SkillId::IronFist, SkillId::ScarBody, SkillId::HeartCalm],
+            &[SkillId::Weightlifting, SkillId::MeridianTempering, SkillId::ShrineFaith, SkillId::QiControl],
+            0,
+            Some("fist"),
+        ),
+        "vagrant_beggar_elder" | "beggar_disciple" => (
+            &[SkillId::SpearReach, SkillId::DrunkenSway, SkillId::Pickpocketing],
+            &[SkillId::SilverTongue, SkillId::BreathStealth, SkillId::QinggongLightness, SkillId::IronFist],
+            0,
+            Some("fist"),
+        ),
+        "jackal_bandit" => {
+            if realm_order == 0 {
+                (
+                    &[SkillId::BreathStealth, SkillId::Pickpocketing],
+                    &[SkillId::HiddenWeapons, SkillId::OrganButchery],
+                    0,
+                    Some("sabre"),
+                )
+            } else {
+                (
+                    &[SkillId::SabreCleaving, SkillId::BreathStealth],
+                    &[SkillId::Pickpocketing, SkillId::HiddenWeapons, SkillId::OrganButchery],
+                    0,
+                    Some("sabre"),
+                )
+            }
+        }
+        "bandit_chief" | "masked_cutthroat" | "masked_elder_assassin" | "jianghu_impostor" => (
+            &[SkillId::SabreCleaving, SkillId::BreathStealth],
+            &[SkillId::ScarBody, SkillId::SevenStarEvasion, SkillId::HiddenWeapons, SkillId::Pickpocketing],
+            0,
+            Some("sabre"),
+        ),
+        "militia_watchman" | "iron_badge_constable" | "six_doors_catcher" | "imperial_guard" => (
+            &[SkillId::SpearReach, SkillId::SabreCleaving, SkillId::DivineVigilance],
+            &[SkillId::HeavyImpact, SkillId::QinggongLightness, SkillId::QiControl],
+            0,
+            Some("sabre"),
+        ),
+        "tianbing_guard"
+        | "heavenly_enforcer"
+        | "censorate_inquisitor"
+        | "heavenly_marshal_warden"
+        | "jade_sovereign_haotian"
+        | "fallen_star_monarch"
+        | "astral_fiend" => (
+            &[SkillId::Swordplay, SkillId::SpearReach, SkillId::QiControl, SkillId::ThunderMarrow, SkillId::ArrayComprehension],
+            &[SkillId::DivineVigilance, SkillId::SevenStarEvasion, SkillId::HeartCalm, SkillId::QinggongLightness, SkillId::ShrineFaith],
+            0,
+            Some("thunder"),
+        ),
+        "heart_demon_shadow" => (
+            &[SkillId::HeartCalm, SkillId::QiControl, SkillId::DreamCultivation],
+            &[SkillId::Swordplay, SkillId::DivineVigilance],
+            0,
+            Some("soul"),
+        ),
+        "sword_spirit_sentinel"
+        | "tribulation_lightning_spirit"
+        | "nine_plume_astral_roc"
+        | "primordial_jade_horn_dragon"
+        | "past_self_dao_shadow"
+        | "weeping_memory_phantom"
+        | "karma_chain_enforcer" => (
+            &[SkillId::Swordplay, SkillId::ThunderMarrow, SkillId::QiControl],
+            &[SkillId::QinggongLightness, SkillId::SevenStarEvasion, SkillId::HeartCalm],
+            0,
+            Some("thunder"),
+        ),
+        "lantern_moth"
+        | "bronze_spider"
+        | "elder_spirit_boar"
+        | "bronze_puppet"
+        | "jade_automaton_puppet"
+        | "star_golem_puppet"
+        | "sentient_pill" => (
+            &[SkillId::BreathStealth, SkillId::BeastWhispering],
+            &[SkillId::PoisonStomach, SkillId::DivineVigilance],
+            0,
+            Some("wood"),
+        ),
+        "moss_jiangshi" | "corpse_king" => (
+            &[SkillId::PoisonStomach, SkillId::OrganButchery, SkillId::BreathStealth],
+            &[SkillId::ThunderMarrow, SkillId::HeartCalm],
+            0,
+            Some("earth"),
+        ),
+        "star_iron_void_behemoth"
+        | "abyssal_nether_qilin"
+        | "diyu_yin_wraith"
+        | "diyu_ox_head_warden"
+        | "diyu_horse_face_warden"
+        | "diyu_heibai_wuchang"
+        | "diyu_yama_judge"
+        | "three_corpse_phantom" => (
+            &[SkillId::HeavyImpact, SkillId::IronFist, SkillId::ScarBody],
+            &[SkillId::Weightlifting, SkillId::ThunderMarrow, SkillId::QinggongLightness],
+            0,
+            Some("earth"),
+        ),
+        "blacksmith" => (
+            &[SkillId::SpiritForging, SkillId::FurnaceTamer, SkillId::Mining],
+            &[SkillId::HeavyImpact, SkillId::Appraisal],
+            3,
+            Some("earth"),
+        ),
+        "herbalist" | "physician" => (
+            &[SkillId::Herbalism, SkillId::FurnaceTamer, SkillId::MeridianTempering],
+            &[SkillId::PoisonStomach, SkillId::Appraisal],
+            3,
+            Some("wood"),
+        ),
+        "merchant" | "roving_caravan" => (
+            &[SkillId::SilverTongue, SkillId::Appraisal],
+            &[SkillId::DivineVigilance, SkillId::QinggongLightness],
+            3,
+            Some("water"),
+        ),
+        "shadow_broker" => (
+            &[SkillId::SilverTongue, SkillId::Appraisal, SkillId::BreathStealth],
+            &[SkillId::DivineVigilance, SkillId::HiddenWeapons, SkillId::Pickpocketing],
+            3,
+            Some("void"),
+        ),
+        "innkeeper" => (
+            &[SkillId::Cooking, SkillId::SilverTongue],
+            &[SkillId::Farming, SkillId::Appraisal],
+            3,
+            Some("fire"),
+        ),
+        "village_elder" => (
+            &[SkillId::HeartCalm, SkillId::Appraisal, SkillId::SilverTongue],
+            &[SkillId::ShrineFaith, SkillId::GuqinMusic, SkillId::QiControl],
+            3,
+            Some("soul"),
+        ),
+        _ => {
+            if realm_order == 0 {
+                (
+                    &[SkillId::Farming, SkillId::Logging, SkillId::Cooking],
+                    &[SkillId::Fishing, SkillId::Herbalism, SkillId::IronFist],
+                    0,
+                    Some("wood"),
+                )
+            } else {
+                (
+                    &[SkillId::Swordplay, SkillId::QiControl, SkillId::HeartCalm],
+                    &[SkillId::QinggongLightness, SkillId::ScarBody, SkillId::SevenStarEvasion],
+                    0,
+                    Some("sword"),
+                )
+            }
+        }
+    };
 
-    match creature_id {
-        "sect_elder" | "heavenly_enforcer" | "sealed_ancient_cultivator" => {
-            grant_core(world, SkillId::Swordplay, 2 + rng.below(3) as u16);
-            grant_core(world, SkillId::QiControl, 2 + rng.below(3) as u16);
-            grant_core(world, SkillId::HeartCalm, 2 + rng.below(2) as u16);
-            grant_core(world, SkillId::ArrayComprehension, 1 + rng.below(3) as u16);
-            grant_core(world, SkillId::SevenStarEvasion, 1 + rng.below(2) as u16);
-        }
-        "sect_disciple" => {
-            grant_core(world, SkillId::Swordplay, 1 + rng.below(2) as u16);
-            grant_core(world, SkillId::QinggongLightness, 1);
-            grant_core(world, SkillId::QiControl, 1);
-        }
-        "bandit_chief" | "masked_cutthroat" => {
-            grant_core(world, SkillId::SabreCleaving, 2 + rng.below(2) as u16);
-            grant_core(world, SkillId::ScarBody, 1 + rng.below(2) as u16);
-            grant_core(world, SkillId::SevenStarEvasion, 1);
-        }
-        "shadow_broker" => {
-            grant_core(world, SkillId::SilverTongue, 4);
-            grant_core(world, SkillId::BreathStealth, 3);
-            grant_core(world, SkillId::DivineVigilance, 3);
-            grant_core(world, SkillId::HiddenWeapons, 2);
-        }
-        "blacksmith" => {
-            grant_core(world, SkillId::SpiritForging, 3);
-            grant_core(world, SkillId::FurnaceTamer, 2);
-            grant_core(world, SkillId::HeavyImpact, 1);
-        }
-        "herbalist" => {
-            grant_core(world, SkillId::PoisonStomach, 3);
-            grant_core(world, SkillId::FurnaceTamer, 2);
-            grant_core(world, SkillId::MeridianTempering, 2);
-        }
-        "merchant" => {
-            grant_core(world, SkillId::SilverTongue, 3);
-            grant_core(world, SkillId::DivineVigilance, 1);
-        }
-        _ => {}
+    for &sk in primary {
+        let bonus = if realm_order <= 4 { artisan_bonus } else { 0 };
+        let lv = (roll_range(&mut rng, pri_min, pri_max) + bonus).min(MAX_SKILL_LEVEL);
+        grant_core(world, sk, lv);
+    }
+    for &sk in secondary {
+        let lv = roll_range(&mut rng, sec_min, sec_max);
+        grant_core(world, sk, lv);
     }
 
+    if let Some(d_key) = dao_hint
+        && realm_order > 0
+        && let Some(mut dm) = world.get_mut::<DaoMastery>(entity)
+    {
+        let target_pts = realm_order * 18;
+        let entry = dm.daos.entry(d_key.to_string()).or_insert(0);
+        if *entry < target_pts {
+            *entry = target_pts;
+        }
+    }
+
+    let has_sig = matches!(
+        creature_id,
+        "sect_elder"
+            | "bandit_chief"
+            | "shadow_broker"
+            | "heavenly_enforcer"
+            | "sealed_ancient_cultivator"
+            | "monastic_abbot"
+            | "vagrant_beggar_elder"
+            | "law_enforcement_elder"
+            | "censorate_inquisitor"
+            | "heavenly_marshal_warden"
+            | "jade_sovereign_haotian"
+            | "fallen_star_monarch"
+            | "primordial_jade_horn_dragon"
+            | "nine_plume_astral_roc"
+            | "star_iron_void_behemoth"
+            | "abyssal_nether_qilin"
+    ) || realm_order >= 5
+        || world.get::<crate::dungeon::RealmGuardian>(entity).is_some()
+        || world.get::<crate::nemesis::NemesisMark>(entity).is_some();
+
     if has_sig {
-        let dao_hint = match creature_id {
-            "bandit_chief" => Some("sabre"),
-            "sect_elder" | "sealed_ancient_cultivator" => Some("sword"),
-            "shadow_broker" => Some("void"),
-            _ => None,
-        };
-        let uid = world.resource_mut::<SkillRegistry>().insert_generated(seed ^ sid, name, dao_hint);
-        let lv = 1 + rng.below(3) as u16;
-        if let Some(mut ls) = world.get_mut::<LearnedSkills>(entity) {
-            ls.unique.insert(uid, SkillProgress { level: lv, xp: 0, hinted: true });
+        let sig_lv = roll_range(&mut rng, sig_min, sig_max);
+        let existing_uid = world
+            .get::<LearnedSkills>(entity)
+            .and_then(|ls| ls.unique.keys().next().copied());
+        if let Some(uid) = existing_uid {
+            if let Some(mut ls) = world.get_mut::<LearnedSkills>(entity)
+                && let Some(prog) = ls.unique.get_mut(&uid)
+                && prog.level < sig_lv
+            {
+                prog.level = sig_lv;
+            }
+        } else {
+            let uid = world
+                .resource_mut::<SkillRegistry>()
+                .insert_generated(seed ^ sid, name, dao_hint);
+            if let Some(mut ls) = world.get_mut::<LearnedSkills>(entity) {
+                ls.unique.insert(uid, SkillProgress { level: sig_lv, xp: 0, hinted: true });
+            }
         }
     }
 }
@@ -991,7 +1231,7 @@ pub fn record_unique_combat_witness(world: &mut World, observer: Entity, _user: 
         if world.get::<DirectPlayerControl>(observer).is_some() {
             push_log(
                 world,
-                format!("Your Divine Sense dissects {sname} after {count} bouts — you awaken it (Lv 1)!"),
+                format!("Your Divine Sense dissects {sname} after {count} bouts, you awaken it (Lv 1)!"),
             );
         }
     } else if count == 1 && world.get::<DirectPlayerControl>(observer).is_some() {
@@ -1089,7 +1329,7 @@ pub fn teachable_skills_for(world: &World, viewer: Entity, teacher: Entity) -> V
         } else if bonded_free {
             (0, "Bond (Free)".to_string())
         } else {
-            let fee = (30 + prog.level as u64 * 25).saturating_sub((opinion.max(0) as u64).min(25));
+            let fee = (25 + (your_lv as u64 + 1) * 16 + prog.level as u64 * 6).saturating_sub((opinion.max(0) as u64).min(25));
             (fee, format!("Tuition ({fee}c)"))
         };
         out.push(TeachableSkillView {
@@ -1180,7 +1420,35 @@ impl crate::sim::Simulation {
             }
         }
 
-        let new_lv = awaken_or_boost(self.world_mut(), player, skill, offer.teacher_level);
+        let new_lv = if offer.your_level < 15 {
+            awaken_or_boost(self.world_mut(), player, skill, offer.teacher_level)
+        } else {
+            // Above Lv.15, tuition grants a scaled 35% level-XP chunk instead of skipping 47k XP per click.
+            match skill {
+                SkillRef::Core(sid) => {
+                    let chunk = (sid.xp_for_next(offer.your_level) * 35 / 100).max(20);
+                    practice(self.world_mut(), player, sid, chunk);
+                    skill_level(self.world(), player, sid)
+                }
+                SkillRef::Unique(uid) => {
+                    let chunk = (SkillId::Swordplay.xp_for_next(offer.your_level) * 35 / 100).max(20);
+                    let mut lv_out = offer.your_level;
+                    if let Some(mut ls) = self.world_mut().get_mut::<LearnedSkills>(player)
+                        && let Some(e) = ls.unique.get_mut(&uid)
+                        && e.level < offer.teacher_level
+                    {
+                        e.xp = e.xp.saturating_add(chunk);
+                        let need = SkillId::Swordplay.xp_for_next(e.level);
+                        if e.xp >= need {
+                            e.xp -= need;
+                            e.level = (e.level + 1).min(offer.teacher_level);
+                        }
+                        lv_out = e.level;
+                    }
+                    lv_out
+                }
+            }
+        };
         self.push_replay(crate::save::ReplayCommand::LearnSkillFromNpc { npc: npc_sid, skill });
         let (tname, _) = label(self.world(), npc);
         let verb = if extort { "wrest" } else { "learn" };
@@ -1241,53 +1509,17 @@ impl crate::sim::Simulation {
     }
 
     pub(crate) fn pickpocket_npc_inner(&mut self, target: Entity, record: bool) -> Result<String, String> {
-        let player = self.player().ok_or("No active protagonist.")?;
-        if self.world().get::<Dead>(target).is_some() {
-            return Err("The dead carry nothing worth lifting in secret.".to_string());
-        }
-        let ppos = self.player_pos().ok_or("Nowhere to stand.")?;
-        let npos = self.world().get::<GridPos>(target).copied().ok_or("Target is not here.")?;
-        if ppos.chebyshev(npos) > 1 {
-            return Err("Brush directly beside them to pick their sleeve pocket.".to_string());
-        }
         let t_sid = self.world().get::<StableId>(target).map_or(0, |s| s.0);
-        let t_name = label(self.world(), target).0;
-        let t_fac = self.world().get::<Faction>(target).map(|f| f.0.clone()).unwrap_or_default();
-        let pp_lv = skill_level(self.world(), player, SkillId::Pickpocketing) as i32;
-        let st_lv = skill_level(self.world(), player, SkillId::BreathStealth) as i32;
-        let wit = self.world().get::<crate::persona_stats::PersonaStats>(player).map_or(50, |p| p.wit as i32);
-        let t_realm = self
-            .world()
-            .get::<Cultivation>(target)
-            .and_then(|c| self.content().realms.get(&c.realm))
-            .map_or(0, |r| r.order as i32);
-        let t_vig = skill_level(self.world(), target, SkillId::DivineVigilance) as i32;
-        let roll = self.world_mut().resource_mut::<SimRng>().range_inclusive(1, 20);
-        let score = roll + pp_lv * 3 + st_lv * 2 + wit / 4;
-        let dc = 14 + t_realm * 4 + t_vig * 3;
-        let msg = if score >= dc {
-            let loot_copper = (10 + t_realm * 12 + self.world_mut().resource_mut::<SimRng>().range_inclusive(0, 28)) as u64;
-            if let Some(mut pw) = self.world_mut().get_mut::<Wallet>(player) {
-                pw.receive_copper_value(loot_copper);
-            }
-            practice(self.world_mut(), player, SkillId::Pickpocketing, 4);
-            practice(self.world_mut(), player, SkillId::BreathStealth, 2);
-            crate::cultivation::add_heart_demon(self.world_mut(), player, 2, -2);
-            format!("Two fingers slip cleanly through {t_name}'s sleeve — +{loot_copper}c lifted unseen! ({score} vs DC {dc})")
-        } else {
-            practice(self.world_mut(), player, SkillId::Pickpocketing, 1);
-            crate::cultivation::add_heart_demon(self.world_mut(), player, 5, -6);
-            if !t_fac.is_empty() {
-                crate::social::add_reputation(self.world_mut(), &t_fac, -12);
-            }
-            self.world_mut().entity_mut(target).remove::<NeutralAi>().insert(HostileAi);
-            format!("CAUGHT! {t_name} clamps onto your wrist and cries 'Thief!' ({score} vs DC {dc}, -12 rep)")
-        };
-        if record {
-            self.push_replay(crate::save::ReplayCommand::PickpocketNpc(t_sid));
+        if t_sid == 0 {
+            return Err("Target is not here.".to_string());
         }
-        push_log(self.world_mut(), msg.clone());
-        Ok(msg)
+        self.ensure_pockets_seeded_pub(t_sid);
+        let item_sid = self
+            .pocket_casing_view(t_sid)
+            .ok()
+            .and_then(|v| v.entries.first().map(|e| e.item_sid))
+            .unwrap_or(0);
+        self.pickpocket_target_inner(t_sid, item_sid, record)
     }
 }
 

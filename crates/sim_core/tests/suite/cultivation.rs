@@ -295,3 +295,98 @@ fn cultivation_is_deterministic() {
     };
     assert_eq!(run(), run());
 }
+
+#[test]
+fn mutations_qi_deviation_purge_refine_toxicity_and_save_roundtrip() {
+    use sim_core::components::{Combat, CurrencyKind, Inventory, PillToxicity, QiMishap, Wallet};
+    use sim_core::save::SaveGame;
+    let (mut sim, player) = scenario(44);
+    for mid in [
+        "asura_demon_horns",
+        "jade_crystal_arms",
+        "celestial_qi_halo",
+        "thunder_vein_meridians",
+        "crimson_qi_fever",
+    ] {
+        assert!(sim.content().mutations.contains_key(mid), "missing mutation {mid}");
+    }
+    assert!(sim.content().items.contains_key("jade_marrow_cleansing_pill"));
+    assert!(sim.content().recipes.contains_key("brew_jade_detox_pill"));
+
+    // Promote to Body Tempering so max_qi is sizeable and RefineMutation is unlocked.
+    if let Some(mut c) = sim.world_mut().get_mut::<Cultivation>(player) {
+        c.realm = "body_tempering".to_string();
+        c.stage = 0;
+        c.heart_demon = 20;
+    }
+    sim_core::cultivation::recompute_stats(sim.world_mut(), player);
+    let base_max_qi = qi(&sim, player).max;
+
+    // qi_leak lowers max_qi via qi_pct_bonus and does NOT emit mut_qi_halo.
+    sim_core::cultivation::apply_mutation(sim.world_mut(), player, "qi_leak");
+    assert!(qi(&sim, player).max < base_max_qi, "qi_leak should reduce max_qi");
+    let leak_tags = sim
+        .entity_views()
+        .into_iter()
+        .find(|v| v.entity == player)
+        .unwrap()
+        .sprite_tags;
+    assert!(!leak_tags.iter().any(|t| t == "mut_qi_halo"), "qi_leak must not emit mut_qi_halo: {leak_tags:?}");
+
+    // StabilizeMishap clears active QiMishap and lowers heart_demon.
+    sim.world_mut().entity_mut(player).insert(QiMishap { reversed_turns: 6, leaky_sword_turns: 4 });
+    sim.world_mut().get_mut::<Qi>(player).unwrap().current = 20;
+    let hd_before = cult(&sim, player).heart_demon;
+    sim.mutation_action(sim_core::cultivation::MutationAction::StabilizeMishap, "").unwrap();
+    assert!(sim.world().get::<QiMishap>(player).is_none());
+    assert!(cult(&sim, player).heart_demon < hd_before);
+
+    // Give spirit stones for refinement.
+    sim.world_mut().get_mut::<Wallet>(player).unwrap().add(CurrencyKind::SpiritStone, 8);
+    let base_atk = sim.world().get::<Combat>(player).unwrap().damage.max;
+    let base_arm = sim.world().get::<Combat>(player).unwrap().armor;
+
+    // crimson_qi_fever -> asura_demon_horns (emits mut_demon_horns, boosts ATK).
+    sim_core::cultivation::apply_mutation(sim.world_mut(), player, "crimson_qi_fever");
+    sim.mutation_action(sim_core::cultivation::MutationAction::RefineMutation, "crimson_qi_fever").unwrap();
+    assert!(sim.world().get::<Mutations>(player).unwrap().0.iter().any(|m| m == "asura_demon_horns"));
+    assert!(sim.world().get::<Combat>(player).unwrap().damage.max > base_atk);
+    let p_tags1 = sim.entity_views().into_iter().find(|v| v.entity == player).unwrap().sprite_tags;
+    assert!(p_tags1.iter().any(|t| t == "mut_demon_horns"), "expected mut_demon_horns: {p_tags1:?}");
+
+    // bronze_skin -> jade_crystal_arms (emits mut_crystal_arms, boosts DEF).
+    sim_core::cultivation::apply_mutation(sim.world_mut(), player, "bronze_skin");
+    sim.mutation_action(sim_core::cultivation::MutationAction::RefineMutation, "bronze_skin").unwrap();
+    assert!(sim.world().get::<Mutations>(player).unwrap().0.iter().any(|m| m == "jade_crystal_arms"));
+    assert!(sim.world().get::<Combat>(player).unwrap().armor > base_arm);
+    let p_tags2 = sim.entity_views().into_iter().find(|v| v.entity == player).unwrap().sprite_tags;
+    assert!(p_tags2.iter().any(|t| t == "mut_crystal_arms"), "expected mut_crystal_arms: {p_tags2:?}");
+
+    // jade_marrow_cleansing_pill (cure_deviation) purges harmful qi_leak, clears QiMishap, and lowers PillToxicity.
+    sim.world_mut().entity_mut(player).insert(QiMishap { reversed_turns: 4, leaky_sword_turns: 0 });
+    sim.world_mut().entity_mut(player).insert(PillToxicity(40));
+    learn(&mut sim, "jade_marrow_cleansing_pill");
+    assert!(!sim.world().get::<Mutations>(player).unwrap().0.iter().any(|m| m == "qi_leak"));
+    assert!(sim.world().get::<QiMishap>(player).is_none());
+    assert!(sim.world().get::<PillToxicity>(player).unwrap().0 < 40);
+
+    // remove_mutation on extra_arm safely returns equipped item in third_hand to Inventory.
+    sim_core::cultivation::apply_mutation(sim.world_mut(), player, "extra_arm");
+    let sword = sim.spawn_item("spirit_iron_jian", GridPos::new(1, 1)).unwrap();
+    sim.world_mut().entity_mut(sword).remove::<GridPos>();
+    if let Some(mut body) = sim.world_mut().get_mut::<Body>(player) {
+        let th = body.parts.iter_mut().find(|p| p.id == "third_hand").expect("third_hand exists");
+        th.equipped = Some(sword);
+    }
+    assert!(sim_core::cultivation::remove_mutation(sim.world_mut(), player, "extra_arm"));
+    assert!(sim.world().get::<Body>(player).unwrap().parts.iter().all(|p| p.id != "third_hand"));
+    assert!(sim.world().get::<Inventory>(player).unwrap().items.contains(&sword), "equipped item must return to inventory");
+
+    // Save/load roundtrip preserves refined mutations cleanly.
+    let json = sim.save().to_json();
+    let mut loaded = Simulation::load(content(), &SaveGame::from_json(&json).unwrap()).unwrap();
+    let lp = loaded.player().unwrap();
+    let lmuts = loaded.world().get::<Mutations>(lp).unwrap().0.clone();
+    assert!(lmuts.contains(&"asura_demon_horns".to_string()));
+    assert!(lmuts.contains(&"jade_crystal_arms".to_string()));
+}

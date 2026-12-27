@@ -6,11 +6,10 @@
 
 use crate::components::*;
 use crate::content::{BiomeKind, ContentRegistry, Tier};
-use crate::dungeon::{Dungeon, RealmGuardian, floor_layout, rows_to_tileset, tileset_rows};
+use crate::dungeon::{Dungeon, RealmGuardian, rows_to_tileset, tileset_rows};
 use crate::family::{AncestorEntry, ClanState};
 use crate::fov::TileSet;
 use crate::grid::{GridPos, Tile, TileMap};
-use crate::items::total_armor;
 use crate::rng::{SimRng, streams};
 use crate::save::{EntitySave, ReplayCommand, save_entity, spawn_entities};
 use crate::sim::{ActiveBiome, Simulation, ZoneName};
@@ -53,6 +52,16 @@ pub enum CourtCorruptionAction {
     ExtortCorruptLords,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AscensionSteleRecord {
+    pub site_name: String,
+    pub site_idx: usize,
+    pub pos: GridPos,
+    pub owner_name: String,
+    pub path_label: String,
+    pub day: u32,
+}
+
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ImmortalState {
@@ -76,6 +85,15 @@ pub struct ImmortalState {
     pub smuggled_altar_blessings: u32,
     pub tribulation_blessings: u32,
     pub forged_bounty_factions: Vec<String>,
+    // Phase 8: Ascension Gate, Earth-Bound Sovereign & Permanent Dao Steles
+    #[serde(default)]
+    pub celestial_gate_open: bool,
+    #[serde(default)]
+    pub earth_bound_sovereign: bool,
+    #[serde(default)]
+    pub earth_bound_envoy_day: u32,
+    #[serde(default)]
+    pub ascension_steles: Vec<AscensionSteleRecord>,
 }
 
 impl Default for ImmortalState {
@@ -101,6 +119,10 @@ impl Default for ImmortalState {
             smuggled_altar_blessings: 0,
             tribulation_blessings: 0,
             forged_bounty_factions: Vec::new(),
+            celestial_gate_open: false,
+            earth_bound_sovereign: false,
+            earth_bound_envoy_day: 0,
+            ascension_steles: Vec::new(),
         }
     }
 }
@@ -142,22 +164,55 @@ pub fn world_qi_density_percent(world: &World) -> u32 {
 
 /// Merit awards when slaying Immortal Rebel foes or guarding the Court.
 pub fn on_immortal_enemy_slain(world: &mut World, victim: Entity, killer: Option<Entity>) {
-    let vfac = world.get::<Faction>(victim).map(|f| f.0.clone());
-    if vfac.as_deref() != Some("void_rebel_host") {
-        return;
-    }
+    crate::heaven_court_depth::on_celestial_boss_or_raid_slain(world, victim, killer);
     let from_player_side = killer.is_some_and(|k| {
         world.get::<DirectPlayerControl>(k).is_some()
             || world.get::<Companion>(k).is_some()
             || world.get::<crate::sect::ColonistAi>(k).is_some()
     });
+    if from_player_side
+        && world
+            .get::<CreatureKind>(victim)
+            .is_some_and(|k| k.0 == "karma_chain_enforcer")
+        && world.resource::<ImmortalState>().earth_bound_sovereign
+    {
+        let recruit_now = {
+            let mut hd = world.resource_mut::<crate::heaven_court_depth::HeavenCourtDepthState>();
+            hd.earth_bound_envoys_defeated = hd.earth_bound_envoys_defeated.saturating_add(1);
+            if hd.earth_bound_envoys_defeated >= 3 && !hd.celestial_hr_recruiter_sent {
+                hd.celestial_hr_recruiter_sent = true;
+                true
+            } else {
+                false
+            }
+        };
+        if recruit_now {
+            world.resource_mut::<ImmortalState>().merit += 100;
+            if let Some(p) = world
+                .query_filtered::<Entity, With<DirectPlayerControl>>()
+                .iter(world)
+                .next()
+                && let Some(mut w) = world.get_mut::<Wallet>(p)
+            {
+                w.add(CurrencyKind::ImmortalSpiritJade, 2);
+            }
+            push_log(
+                world,
+                "Heaven's Celestial HR Recruiter arrives sheepishly with a Rank-4 signing bonus (+100 Merit, +2 Immortal Jade) begging you to ascend!",
+            );
+        }
+    }
+    let vfac = world.get::<Faction>(victim).map(|f| f.0.clone());
+    if vfac.as_deref() != Some("void_rebel_host") {
+        return;
+    }
     if !from_player_side {
         return;
     }
     let guardian = world.get::<RealmGuardian>(victim).is_some();
     let gain = if guardian { 80 } else { 18 };
     world.resource_mut::<ImmortalState>().merit += gain;
-    push_log(world, format!("Your sword cleanses a Void Rebel — +{gain} Heavenly Court Merit."));
+    push_log(world, format!("Your sword cleanses a Void Rebel, +{gain} Heavenly Court Merit."));
 
     let remaining = world
         .iter_entities()
@@ -182,11 +237,48 @@ pub fn tick_immortal(world: &mut World) {
     let delta_days = cur_day - last_day;
     world.resource_mut::<ImmortalState>().last_plane_day = cur_day;
 
-    let (ascended, cur_world, office_id, faction_id) = {
+    let (ascended, earth_bound, cur_world, office_id, faction_id) = {
         let imm = world.resource::<ImmortalState>();
-        (imm.ascended, imm.current_world.clone(), imm.office.clone(), imm.court_faction.clone())
+        (
+            imm.ascended,
+            imm.earth_bound_sovereign,
+            imm.current_world.clone(),
+            imm.office.clone(),
+            imm.court_faction.clone(),
+        )
     };
-    if !ascended {
+    if !ascended && !earth_bound {
+        return;
+    }
+    if earth_bound && cur_world == "mortal_jianghu" {
+        let spawn_envoy = {
+            let mut imm = world.resource_mut::<ImmortalState>();
+            imm.purge_heat = (imm.purge_heat + (10 * delta_days as i32)).clamp(0, 100);
+            if imm.purge_heat >= 80 && cur_day >= imm.earth_bound_envoy_day.saturating_add(3) {
+                imm.purge_heat = 25;
+                imm.earth_bound_envoy_day = cur_day;
+                true
+            } else {
+                false
+            }
+        };
+        if spawn_envoy {
+            let ppos = world
+                .query_filtered::<&GridPos, With<DirectPlayerControl>>()
+                .iter(world)
+                .next()
+                .copied();
+            if let Some(pos) = ppos {
+                let spot = crate::grid::Direction::ALL
+                    .iter()
+                    .map(|d| pos.step(*d))
+                    .find(|p| world.resource::<TileMap>().is_walkable(*p))
+                    .unwrap_or(pos);
+                world.resource_mut::<crate::cultivation::PendingTribulationSpawn>().0 =
+                    Some((spot, "karma_chain_enforcer".to_string()));
+                push_log(world, "The Heavenly Court sends a Suppression Envoy after the Earth-Bound Sovereign!");
+            }
+        }
         return;
     }
 
@@ -256,7 +348,7 @@ pub fn tick_immortal(world: &mut World) {
             }
         };
         if triggered_purge {
-            push_log(world, "An Imperial Censorate decree denounces your house — Court purge agents stir!");
+            push_log(world, "An Imperial Censorate decree denounces your house, Court purge agents stir!");
         }
     }
 }
@@ -275,6 +367,11 @@ fn step_stored_mortal_plane(world: &mut World, mortal_days: u32) {
     let cur_world = world.resource::<ImmortalState>().current_world.clone();
 
     let mut newly_ascended: Vec<AscendedKin> = Vec::new();
+    if let Some(mut hs) = world.get_resource_mut::<crate::furniture::HomesteadState>() {
+        for jar in &mut hs.buried_wines {
+            jar.dilation_bonus_days = jar.dilation_bonus_days.saturating_add(mortal_days);
+        }
+    }
     {
         let mut imm = world.resource_mut::<ImmortalState>();
         let bless_bonus = ((imm.tribulation_blessings + imm.smuggled_altar_blessings) * 8).min(35);
@@ -343,7 +440,7 @@ fn step_stored_mortal_plane(world: &mut World, mortal_days: u32) {
                 let desc_name = name_pool
                     .as_ref()
                     .map_or_else(|| format!("Descendant #{}", ws.last_simulated_day), |p| crate::names::generate(p, &mut rng));
-                ws.legends.push(format!(
+                ws.push_legend(format!(
                     "Mortal Year {}: {desc_name} of {clan_label} shattered the Tribulation Gate and ascended!",
                     mday / 30 + 1
                 ));
@@ -365,11 +462,12 @@ fn step_stored_mortal_plane(world: &mut World, mortal_days: u32) {
         world.resource_mut::<ImmortalState>().ascended_kin.extend(newly_ascended);
         push_log(
             world,
-            format!("Golden lotus light descends from the Star Gate — {first_name} from the Mortal Realm has ascended!"),
+            format!("Golden lotus light descends from the Star Gate, {first_name} from the Mortal Realm has ascended!"),
         );
     }
 }
 
+#[allow(dead_code)]
 fn build_world_state_for_plane(seed: u64, world_id: &str, reg: &ContentRegistry) -> WorldState {
     let wdef = &reg.worlds[world_id];
     let mut rng = SimRng::derive(seed ^ 0x517C_C1B7_2722_0A95, streams::WORLD_SIM);
@@ -472,6 +570,7 @@ fn build_world_state_for_plane(seed: u64, world_id: &str, reg: &ContentRegistry)
     }
 }
 
+#[allow(dead_code)]
 fn build_immortal_overworld_grid(
     world_id: &str,
     sites: &[OverworldSite],
@@ -615,6 +714,14 @@ impl Simulation {
     /// Attempt the Nine-Heavens Ascension Tribulation at Peak `Tribulation Transcendence`
     /// to shed mortal fetters and ascend to `Jade Cloud Lower Heaven` as a True Immortal.
     pub fn ascend_to_immortal_realm(&mut self) -> Result<String, String> {
+        self.ascend_to_immortal_realm_inner(false, true)
+    }
+
+    pub(crate) fn ascend_to_immortal_realm_inner(
+        &mut self,
+        via_gate: bool,
+        record_replay: bool,
+    ) -> Result<String, String> {
         if self.is_sect_mode() {
             return Err("Return to embodied Patriarch control (F6) before facing the Ascension Gate.".to_string());
         }
@@ -622,54 +729,58 @@ impl Simulation {
         if self.world().resource::<ImmortalState>().ascended {
             return Err("You have already ascended beyond the Mortal Gate.".to_string());
         }
-        if let Some(enemy) = crate::cultivation::hostile_in_view(self.world_mut(), player) {
-            return Err(format!("Clear nearby foes ({enemy}) before summoning the Ascension Tribulation."));
-        }
-        {
-            let cult = self.world().get::<Cultivation>(player).ok_or("No cultivation root.")?;
-            let reg = self.content();
-            let realm = reg.realms.get(&cult.realm).ok_or("Unknown realm.")?;
-            if cult.realm != "tribulation_transcendence"
-                || cult.stage < realm.last_stage()
-                || cult.progress < realm.progress_per_stage
-            {
-                return Err("Reach Peak Tribulation Transcendence to open the Immortal Ascension Gate.".to_string());
+        if !via_gate {
+            if let Some(enemy) = crate::cultivation::hostile_in_view(self.world_mut(), player) {
+                return Err(format!("Clear nearby foes ({enemy}) before summoning the Ascension Tribulation."));
             }
-            if self.world().get::<Qi>(player).is_some_and(|q| q.current < q.max) {
-                return Err("Fill your dantian to capacity before calling down Ascension Thunder.".to_string());
+            {
+                let cult = self.world().get::<Cultivation>(player).ok_or("No cultivation root.")?;
+                let reg = self.content();
+                let realm = reg.realms.get(&cult.realm).ok_or("Unknown realm.")?;
+                if cult.realm != "tribulation_transcendence"
+                    || cult.stage < realm.last_stage()
+                    || cult.progress < realm.progress_per_stage
+                {
+                    return Err("Reach Peak Tribulation Transcendence to open the Immortal Ascension Gate.".to_string());
+                }
+                if self.world().get::<Qi>(player).is_some_and(|q| q.current < q.max) {
+                    return Err("Fill your dantian to capacity before calling down Ascension Thunder.".to_string());
+                }
             }
         }
 
-        // Nine-Heavens Ascension Tribulation damage test mitigated by armor & ThreePaths!
-        let armor = total_armor(self.world(), player);
+        // Nine-Heavens Ascension Tribulation damage test scaled to % of max HP, mitigated by wards & ThreePaths!
+        let max_hp = self.world().get::<Health>(player).map_or(100, |h| h.max.max(20));
+        let ward_pct = crate::gear::equipped_gear_summary(self.world(), player).tribulation_ward_pct.clamp(0, 55);
         let paths = self.world().get::<ThreePaths>(player).copied().unwrap_or_default();
-        let mit = armor + (paths.body_stage as i32 + paths.soul_stage as i32) * 15;
-        let trib_dmg = (180 - mit).max(10);
+        let path_mit = ((paths.body_stage as i32 + paths.soul_stage as i32) * 3).min(25);
+        let eff_pct = (42 - ward_pct / 2 - path_mit).clamp(15, 45);
+        let trib_dmg = (max_hp as i64 * eff_pct as i64 / 100).max(10) as i32;
         {
             let mut hp = self.world_mut().get_mut::<Health>(player).ok_or("No mortal body.")?;
             hp.current = (hp.current - trib_dmg).max(1);
         }
 
-        // Transform into True Immortal and unlock Immortal cultivation scripture if capped below.
+        // Transform into True Immortal and unlock lower-heaven starter canon if capped below.
         let upgrade_method = {
             let reg = self.content();
-            let cult = self.world().get::<Cultivation>(player).unwrap();
-            let cap_low = cult
-                .method
-                .as_ref()
-                .and_then(|m| reg.methods.get(m))
-                .and_then(|m| reg.realms.get(&m.max_realm))
-                .is_none_or(|r| r.tier == Tier::Mortal);
-            cap_low && reg.methods.contains_key("empyrean_monarch_canon")
+            self.world().get::<Cultivation>(player).is_some_and(|cult| {
+                let cap_low = cult
+                    .method
+                    .as_ref()
+                    .and_then(|m| reg.methods.get(m))
+                    .and_then(|m| reg.realms.get(&m.max_realm))
+                    .is_none_or(|r| r.tier == Tier::Mortal);
+                cap_low && reg.methods.contains_key("jade_cloud_entry_verse")
+            })
         };
-        {
-            let mut cult = self.world_mut().get_mut::<Cultivation>(player).unwrap();
+        if let Some(mut cult) = self.world_mut().get_mut::<Cultivation>(player) {
             cult.realm = "true_immortal".to_string();
             cult.stage = 0;
             cult.progress = 0;
             cult.breakthrough_aid = 0;
             if upgrade_method {
-                cult.method = Some("empyrean_monarch_canon".to_string());
+                cult.method = Some("jade_cloud_entry_verse".to_string());
             }
         }
         crate::cultivation::recompute_stats(self.world_mut(), player);
@@ -695,12 +806,13 @@ impl Simulation {
                 realm: "True Immortal".to_string(),
                 age: p_age,
                 cause: "Ascended through Nine-Heavens Tribulation".to_string(),
+                epithet: if via_gate { "Living Patriarch".to_string() } else { String::new() },
             });
         }
         {
             let day = (self.world().resource::<GameTime>().ticks / TICKS_PER_DAY + 1) as u32;
             let mut ws = self.world_mut().resource_mut::<WorldState>();
-            ws.legends.push(format!("Day {day}: {p_name} shattered the sky and ascended into the Immortal Realm!"));
+            ws.push_legend(format!("Day {day}: {p_name} shattered the sky and ascended into the Immortal Realm!"));
         }
         let player_karma = self.world().get::<Cultivation>(player).map_or(0, |c| c.karma);
         let karma_merit = (player_karma.max(0) / 2).min(50);
@@ -708,7 +820,9 @@ impl Simulation {
         self.world_mut().resource_mut::<ImmortalState>().merit += 25 + karma_merit;
 
         self.switch_plane("jade_cloud_heaven")?;
-        self.push_replay(ReplayCommand::AscendImmortal);
+        if record_replay {
+            self.push_replay(ReplayCommand::AscendImmortal);
+        }
         push_log(
             self.world_mut(),
             format!("Clouds part! {p_name} ascends into Jade Cloud Lower Heaven as a True Immortal (+25 Merit)!"),
@@ -736,7 +850,7 @@ impl Simulation {
         self.switch_plane(world_id)?;
         self.push_replay(ReplayCommand::TravelWorld(world_id.to_string()));
         let wname = self.content().worlds[world_id].name.clone();
-        push_log(self.world_mut(), format!("Immortal qi folds space — you step into {wname}."));
+        push_log(self.world_mut(), format!("Immortal qi folds space, you step into {wname}."));
         Ok(format!("Arrived in {wname}."))
     }
 
@@ -789,12 +903,19 @@ impl Simulation {
         };
 
         let cur_world = world.resource::<ImmortalState>().current_world.clone();
+        if cur_world == "mortal_jianghu" {
+            let inferred = crate::heaven_court_depth::infer_continent_size(&world.resource::<WorldState>().grid);
+            world.resource_mut::<crate::heaven_court_depth::HeavenCourtDepthState>().mortal_continent_size = inferred;
+        }
         let restored = {
             let mut imm = world.resource_mut::<ImmortalState>();
             imm.stored_planes.insert(cur_world, snap);
             imm.current_world = target_world.to_string();
             imm.stored_planes.remove(target_world)
         };
+        if target_world != "mortal_jianghu" {
+            crate::heaven_court_depth::restore_avatar_if_ascending(world);
+        }
 
         let (map, explored, preferred_entry) = match restored {
             Some(plane) => {
@@ -809,13 +930,23 @@ impl Simulation {
                 w.insert_resource(s.dungeon);
                 w.insert_resource(map.clone());
                 w.insert_resource(s.active_surfaces);
+                crate::poi_directory::reset_floor_directory(w);
                 spawn_entities(w, &s.active_entities);
                 let center = GridPos::new(map.width() / 2, map.height() / 2);
                 (map, explored, Some(center))
             }
             None => {
                 let reg = self.content().clone();
-                let ws = build_world_state_for_plane(self.seed(), target_world, &reg);
+                let plane_size = self
+                    .world()
+                    .resource::<crate::heaven_court_depth::HeavenCourtDepthState>()
+                    .mortal_continent_size;
+                let ws = crate::heaven_court_depth::build_full_immortal_continent(
+                    self.seed(),
+                    target_world,
+                    &reg,
+                    plane_size,
+                );
                 let site = ws.sites.first().cloned().ok_or("World has no biomes.")?;
                 let biome = reg.biomes[&site.biome_id].clone();
                 let mut biomes = vec![biome.id.clone(); if site.realm_biome.is_some() { 1 } else { biome.floors.max(1) as usize }];
@@ -830,7 +961,9 @@ impl Simulation {
                 let total = biomes.len().min(u8::MAX as usize) as u8;
                 let base_seed = self.seed();
                 let world_seed = base_seed ^ ((reg.worlds[target_world].time_ratio as u64 + 7).wrapping_mul(0xD6E8_FEB8_6659_FD93));
-                let layout = floor_layout(&biome, world_seed, 0, total);
+                let site_prov = ws.grid.province_at(site.x, site.y);
+                let site_span = site.tile_span().max(1);
+                let layout = crate::furniture::floor_layout_for_site(&biome, world_seed, 0, total, site_prov, site_span);
                 {
                     let w = self.world_mut();
                     w.insert_resource(ws);
@@ -847,8 +980,10 @@ impl Simulation {
                         cleared_at_tick: None,
                         last_surface_tick: None,
                         refresh_cycle: 0,
+                        realm_profile: None,
                     });
                     w.insert_resource(layout.map.clone());
+                    crate::poi_directory::reset_floor_directory(w);
                 }
                 self.populate_floor(&biome, &layout, 0, total).map_err(|e| format!("{e}"))?;
                 let explored = TileSet::for_map(&layout.map);
@@ -882,6 +1017,7 @@ impl Simulation {
             vision.explored = explored;
             vision.visible = TileSet::for_map(&map);
         }
+        crate::heaven_court_depth::spawn_heaven_floor_landmarks(self, target_world);
         self.refresh_vision();
         Ok(())
     }
@@ -1017,7 +1153,7 @@ impl Simulation {
                 let mut st = self.world_mut().resource_mut::<ImmortalState>();
                 st.active_edict = Some("Astral Crusade Decree".to_string());
                 st.celestial_war_active = true;
-                "Astral Crusade declared — Shattered-Star Fiends materialize on the outer ramparts!".to_string()
+                "Astral Crusade declared, Shattered-Star Fiends materialize on the outer ramparts!".to_string()
             }
             _ => {
                 let mut st = self.world_mut().resource_mut::<ImmortalState>();
@@ -1264,7 +1400,7 @@ impl Simulation {
                     imm.pending_audit = false;
                     imm.active_edict = Some("Censorate Inquiry Quashed".to_string());
                 }
-                "Pressed celestial jade under the Censorate Auditor's teacup — audit docket mysteriously vanished!".to_string()
+                "Pressed celestial jade under the Censorate Auditor's teacup, audit docket mysteriously vanished!".to_string()
             }
             CourtCorruptionAction::BurnJadeLedgers => {
                 let has_qi = self.world().get::<Qi>(player).is_some_and(|q| q.current >= 6);
@@ -1340,7 +1476,7 @@ impl Simulation {
                     imm.corruption_evidence = 15;
                     imm.active_edict = Some("Defied Censorate Warrant".to_string());
                 }
-                format!("You shatter the Censorate warrant seal — {spawned} Imperial Censorate Inquisitor(s) teleport in to arrest you!")
+                format!("You shatter the Censorate warrant seal, {spawned} Imperial Censorate Inquisitor(s) teleport in to arrest you!")
             }
             CourtCorruptionAction::ExtortCorruptLords => {
                 if office_rank < 6 {

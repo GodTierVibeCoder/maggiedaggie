@@ -20,6 +20,8 @@ pub struct AncestorEntry {
     pub realm: String,
     pub age: u32,
     pub cause: String,
+    #[serde(default)]
+    pub epithet: String,
 }
 
 /// Family/clan state preserved across generations and succession.
@@ -503,9 +505,11 @@ pub fn spawn_child(world: &mut World, parent_a: Entity, parent_b: Entity, pos: G
             parts,
             skin,
             hair,
+            hair_sub: Some(hair),
             eyes,
             eyes_right,
             cloth: rng.below(cloth_n) as u8,
+            ..Default::default()
         }
     };
 
@@ -729,7 +733,11 @@ fn seclude(world: &mut World, actor: Entity, years: u8) -> Result<(), String> {
     // Grant secluded meditation progress, Dao insight, and cleanse pill toxicity.
     let per_turn = crate::cultivation::meditation_progress_rate(world, actor);
     if crate::cultivation::can_progress(world, actor) {
-        let gain = per_turn.max(4) * years * 45;
+        let stage_req = world
+            .get::<Cultivation>(actor)
+            .and_then(|c| world.resource::<ContentRegistry>().realms.get(&c.realm))
+            .map_or(80, |r| r.progress_per_stage);
+        let gain = (per_turn.max(4) * years * 450).max(stage_req * years / 2);
         crate::cultivation::add_progress(world, actor, gain);
     }
     if let Some(mut tox) = world.get_mut::<PillToxicity>(actor) {
@@ -1023,6 +1031,7 @@ impl crate::sim::Simulation {
                 .entity_mut(heir)
                 .remove::<(NeutralAi, Companion, Home, HostileAi)>()
                 .insert(DirectPlayerControl);
+            let old_epithet = crate::titles_epithets::format_title_epithet_badge(world, old_player);
             let mut clan = world.resource_mut::<ClanState>();
             clan.generation += 1;
             clan.ancestors.push(AncestorEntry {
@@ -1031,6 +1040,7 @@ impl crate::sim::Simulation {
                 realm: old_realm,
                 age: old_age,
                 cause: if old_dead { "fallen".to_string() } else { "retired".to_string() },
+                epithet: old_epithet,
             });
         }
         let h_name = self.world().get::<DisplayName>(heir).map_or_else(|| "the heir".to_string(), |n| n.0.clone());
@@ -1046,7 +1056,116 @@ impl crate::sim::Simulation {
                 .ancestral_dongfu_notes
                 .push(note);
         }
+        // Carry over active Blood Feuds, unpaid Life Debts, and half Renown/Secret Karma to the Heir.
+        let tag = format!(" (Inherited from {old_name})");
+        let (feud_cnt, debt_cnt) = {
+            let mut jc = self.world_mut().resource_mut::<crate::jianghu_code::JianghuCodeState>();
+            jc.public_renown /= 2;
+            jc.secret_karma /= 2;
+            jc.unmasked_hypocrite = false;
+            let mut fc = 0usize;
+            for feud in &mut jc.blood_feuds {
+                if !feud.resolved {
+                    fc += 1;
+                    if !feud.slain_kin.contains("Inherited from") {
+                        feud.slain_kin.push_str(&tag);
+                    }
+                }
+            }
+            let mut dc = 0usize;
+            for debt in &mut jc.life_debts {
+                if !debt.repaid {
+                    dc += 1;
+                    if !debt.reason.contains("Inherited from") {
+                        debt.reason.push_str(&tag);
+                    }
+                }
+            }
+            (fc, dc)
+        };
+        if feud_cnt > 0 || debt_cnt > 0 {
+            push_log(
+                self.world_mut(),
+                format!("Heir inherits {feud_cnt} Blood Feud(s) and {debt_cnt} Life Debt(s) from {old_name}."),
+            );
+        }
+        let cave_clue = self
+            .world()
+            .get_resource::<crate::legacy_arts::LegacyArtsState>()
+            .and_then(|la| {
+                la.inheritance_caves
+                    .iter()
+                    .find(|c| c.claimed_by.is_none())
+                    .map(|c| format!("Ancestral Inheritance Cave awaits at {} [{},{}].", c.site_name, c.overworld_xy.0, c.overworld_xy.1))
+            });
+        if let Some(clue) = cave_clue {
+            push_log(self.world_mut(), clue);
+        }
         push_log(self.world_mut(), format!("Generation {gen_num}: you continue as {h_name}, carrying {old_name}'s legacy."));
         Ok(format!("You now walk the road as {h_name} (Generation {gen_num})."))
+    }
+
+    /// Render a `96×96` RGBA portrait for a clan member or memorial sepia-tinted ancestor tablet.
+    pub fn clan_member_portrait_rgba(&self, member_id: u64, is_ancestor: bool) -> Vec<u8> {
+        let Some(style) = self.content().portrait_style.as_ref() else {
+            return Vec::new();
+        };
+        let (portrait_opt, persona_opt, mutations) = if let Some(e) = self.entity_by_id(StableId(member_id)) {
+            (
+                self.world().get::<Portrait>(e).cloned(),
+                self.world().get::<Persona>(e).copied(),
+                self.world().get::<Mutations>(e).map(|m| m.0.clone()).unwrap_or_default(),
+            )
+        } else if let Some(saved) = self
+            .world()
+            .resource::<Dungeon>()
+            .stored
+            .iter()
+            .flat_map(|s| s.entities.iter())
+            .find(|s| s.id == member_id)
+        {
+            (
+                saved.portrait.clone(),
+                saved.persona,
+                saved.mutations.as_ref().map(|m| m.0.clone()).unwrap_or_default(),
+            )
+        } else {
+            (None, None, Vec::new())
+        };
+        let portrait = match portrait_opt {
+            Some(p) => p,
+            None => {
+                let mut rng = crate::rng::SimRng::derive(
+                    self.seed() ^ member_id.wrapping_mul(0x517C_C1B7_2722_0A95),
+                    crate::rng::streams::PERSONA,
+                );
+                let sex = if rng.chance(50) { Sex::Male } else { Sex::Female };
+                let age = if is_ancestor { 58 } else { 22 };
+                let Some(p) = crate::portrait::generate(self.content(), Persona { sex, age }, &mut rng) else {
+                    return Vec::new();
+                };
+                p
+            }
+        };
+        let Some(img) = crate::portrait::compose(self.content(), &portrait, persona_opt, &mutations) else {
+            return Vec::new();
+        };
+        let mut rgba = img.to_rgba(&style.palette);
+        if is_ancestor {
+            // Subtle warm sepia memorial wash for ancestral spirit tablets.
+            for px in rgba.as_chunks_mut::<4>().0 {
+                if px[3] == 0 {
+                    continue;
+                }
+                let r = px[0] as f32;
+                let g = px[1] as f32;
+                let b = px[2] as f32;
+                let lum = r * 0.299 + g * 0.587 + b * 0.114;
+                px[0] = (lum * 1.12 + 18.0).clamp(0.0, 255.0) as u8;
+                px[1] = (lum * 0.94 + 10.0).clamp(0.0, 255.0) as u8;
+                px[2] = (lum * 0.72).clamp(0.0, 255.0) as u8;
+            }
+        }
+        rgba
     }
 }

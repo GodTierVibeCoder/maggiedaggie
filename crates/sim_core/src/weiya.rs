@@ -134,11 +134,19 @@ pub fn weapon_or_item_pierces_weiya(world: &World, item: Entity) -> Option<Weiya
         }
         return Some(WeiyaPierceSource::HeavenlyImmortalRelic);
     }
-    if let Some(inst) = world.get::<ItemInstance>(item)
-        && let Some(g) = reg.grades.get(&inst.grade)
-        && g.order >= 3
-    {
-        return Some(WeiyaPierceSource::HeavenlyImmortalRelic);
+    if let Some(inst) = world.get::<ItemInstance>(item) {
+        if inst
+            .enchantments
+            .iter()
+            .any(|eid| reg.enchantments.get(eid).is_some_and(|e| e.weiya_pierce))
+        {
+            return Some(WeiyaPierceSource::HeavenlyImmortalRelic);
+        }
+        if let Some(g) = reg.grades.get(&inst.grade)
+            && g.order >= 3
+        {
+            return Some(WeiyaPierceSource::HeavenlyImmortalRelic);
+        }
     }
     None
 }
@@ -244,9 +252,12 @@ pub fn is_intimidated_by(world: &World, subject: Entity, overlord: Entity) -> bo
     }
     // Mindless constructs, honor duelists, and sealed realm bosses do not flee in terror.
     if world.get::<CorpsePuppet>(subject).is_some()
+        || world.get::<crate::components::ConstructPuppet>(subject).is_some()
         || world.get::<HonorDuelist>(subject).is_some()
         || world.get::<RealmGuardian>(subject).is_some()
-        || world.get::<CreatureKind>(subject).is_some_and(|k| k.0 == "bronze_puppet")
+        || world.get::<CreatureKind>(subject).is_some_and(|k| {
+            matches!(k.0.as_str(), "bronze_puppet" | "jade_automaton_puppet" | "star_golem_puppet")
+        })
     {
         return false;
     }
@@ -256,13 +267,15 @@ pub fn is_intimidated_by(world: &World, subject: Entity, overlord: Entity) -> bo
     let presence = world
         .get::<crate::persona_stats::PersonaStats>(overlord)
         .map_or(50, |s| s.presence);
-    let max_rad = if presence >= 85 { 7 } else { 6 };
+    let weiya_bonus = crate::titles_epithets::active_epithet_modifiers(world, overlord).weiya_bonus;
+    let max_rad = if presence >= 85 || weiya_bonus >= 3 { 7 } else { 6 };
     if sp.chebyshev(*op) > max_rad {
         return false;
     }
     let o_tier = effective_major_realm_tier(world, overlord);
     let s_tier = effective_major_realm_tier(world, subject);
-    o_tier >= s_tier + 2
+    let req_gap = if weiya_bonus >= 3 { 1 } else { 2 };
+    o_tier >= s_tier + req_gap
 }
 
 /// Rate-limited floating popup & log when a hostile creature cowers before an unleashed aura.

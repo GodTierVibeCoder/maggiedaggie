@@ -445,13 +445,22 @@ items_per_room = [0, 1]
 place_name_pool = "village_place"
 floors = 1
 spawns = [
-  { creature = "heavenly_enforcer", weight = 4 },
-  { creature = "sect_elder", weight = 2 },
+  { creature = "heavenly_enforcer", weight = 3 },
+  { creature = "imm_fresh_ascendant", weight = 3 },
+  { creature = "imm_taiyi_swordsman", weight = 2 },
+  { creature = "imm_crane_alchemist", weight = 2 },
+  { creature = "imm_phoenix_guard", weight = 2 },
+  { creature = "imm_cloud_crane", weight = 2 },
+  { creature = "imm_jade_qilin_calf", weight = 1 },
+  { creature = "imm_celestial_auctioneer", weight = 1 },
 ]
 loot = [
   { item = "immortal_spirit_jade", weight = 2 },
   { item = "heaven_opening_pill", weight = 2 },
   { item = "empyrean_canon_manual", weight = 1 },
+  { item = "nine_heavens_immortal_jian", weight = 1 },
+  { item = "celestial_gold_vambraces", weight = 1 },
+  { item = "nine_heavens_tread_boots", weight = 1 },
 ]
 
 [biome.roles]
@@ -495,11 +504,19 @@ items_per_room = [0, 1]
 place_name_pool = "village_place"
 floors = 1
 spawns = [
-  { creature = "heavenly_enforcer", weight = 5 },
+  { creature = "heavenly_enforcer", weight = 3 },
+  { creature = "imm_phoenix_guard", weight = 2 },
+  { creature = "imm_taiyi_swordsman", weight = 2 },
+  { creature = "imm_celestial_auctioneer", weight = 2 },
+  { creature = "imm_crane_alchemist", weight = 2 },
+  { creature = "imm_loose_hermit", weight = 1 },
+  { creature = "imm_cloud_crane", weight = 1 },
 ]
 loot = [
   { item = "immortal_spirit_jade", weight = 3 },
   { item = "empyrean_canon_manual", weight = 1 },
+  { item = "marshal_heaven_halberd", weight = 1 },
+  { item = "celestial_jade_diadem", weight = 1 },
 ]
 
 [biome.roles]
@@ -542,14 +559,21 @@ place_name_pool = "ruin_zone"
 floors = 2
 guardian = "fallen_star_monarch"
 spawns = [
-  { creature = "astral_fiend", weight = 5 },
-  { creature = "bronze_spider", weight = 1 },
+  { creature = "astral_fiend", weight = 3 },
+  { creature = "imm_void_stalker", weight = 3 },
+  { creature = "imm_star_golem", weight = 2 },
+  { creature = "imm_thunder_lion", weight = 2 },
+  { creature = "imm_loose_hermit", weight = 1 },
+  { creature = "imm_astral_sentinel", weight = 1 },
 ]
 loot = [
   { item = "immortal_spirit_jade", weight = 2 },
   { item = "earth_fire_essence", weight = 2 },
   { item = "high_spirit_stone", weight = 2 },
   { item = "empyrean_canon_manual", weight = 1 },
+  { item = "nether_shatter_dao", weight = 1 },
+  { item = "starfall_heaven_jian", weight = 1 },
+  { item = "thunder_marrow_ring", weight = 1 },
 ]
 
 [biome.roles]
@@ -670,3 +694,155 @@ height = 26
 max_rooms = 5
 room_min_size = 4
 room_max_size = 7
+
+[[biome]]
+id = "yellow_springs_diyu"
+name = "Ten-Hall Diyu & Yellow Springs"
+description = "Chilled banks of the Yellow Springs leading across Naihe Bridge, past the Karmic Sin-Mirror, into Yama's Judgment Hall."
+palette = [
+  "#07090d", "#0e121a", "#171d26", "#212a36", "#2d3847", "#3a4759", "#4b5a6e", "#61728a",
+  "#1c191f", "#2b262e", "#3c3540", "#4f4654", "#635869", "#786c80", "#918599", "#b0a4b8",
+  "#123338", "#1a4a52", "#23636e", "#2e7f8c", "#42a1ad", "#65c2cc", "#96e3e8", "#d8fafc",
+  "#47121c", "#6e1c2b", "#96293d", "#c23b52", "#db7a3d", "#e8be59", "#76f2d8", "#f0f7fa",
+]
+spawn_weight = 0
+creatures_per_room = [1, 1]
+items_per_room = [0, 0]
+place_name_pool = "ruin_zone"
+floors = 1
+spawns = [
+  { creature = "diyu_yin_wraith", weight = 4 },
+]
+loot = []
+
+[biome.roles]
+floor = 2
+floor_alt = 3
+wall = 25
+floor_remembered = 1
+wall_remembered = 4
+stairs_down = 29
+ui_background = 0
+ui_panel = 1
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 30
+ui_danger = 27
+
+[biome.map]
+# yellow_springs_diyu -> 52x24 (3 sequential gauntlet chambers)
+width = 52
+height = 24
+max_rooms = 3
+room_min_size = 5
+room_max_size = 8
+
+[[biome]]
+id = "star_iron_warfront"
+name = "Star-Iron Warfront"
+description = "Cracked meteor-iron bastions and gravity-scarred starfields where Titan smiths and White-Tiger legions clash with Void hosts."
+palette = [
+  "#0c0a0d", "#171217", "#241b21", "#33252b", "#423036", "#543d42", "#694c4f", "#805e5d",
+  "#292930", "#383842", "#4a4a57", "#5e5e6e", "#736c63", "#8c8172", "#a89882", "#c7b49b",
+  "#2e3f47", "#3f5761", "#52707c", "#688b98", "#82a8b5", "#a1c8d4", "#c7e7f0", "#ebfbff",
+  "#5e1e18", "#8a2c22", "#b8402e", "#e05c3d", "#eb9346", "#f7cb5e", "#7fd4f5", "#faf3e3",
+]
+spawn_weight = 0
+creatures_per_room = [1, 2]
+items_per_room = [0, 2]
+place_name_pool = "ruin_zone"
+floors = 2
+guardian = "star_iron_void_behemoth"
+spawns = [
+  { creature = "imm_star_titan", weight = 3 },
+  { creature = "imm_baihu_marshal", weight = 2 },
+  { creature = "imm_star_golem", weight = 3 },
+  { creature = "imm_void_stalker", weight = 3 },
+  { creature = "imm_thunder_lion", weight = 2 },
+  { creature = "imm_crimson_phoenix_chick", weight = 1 },
+]
+loot = [
+  { item = "immortal_spirit_jade", weight = 3 },
+  { item = "heavenfall_star_iron", weight = 3 },
+  { item = "earth_fire_essence", weight = 2 },
+  { item = "high_spirit_stone", weight = 2 },
+  { item = "starfall_heaven_jian", weight = 1 },
+  { item = "marshal_heaven_halberd", weight = 1 },
+]
+
+[biome.roles]
+floor = 9
+floor_alt = 10
+wall = 12
+floor_remembered = 2
+wall_remembered = 4
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 29
+ui_danger = 27
+
+[biome.map]
+style = "sect"
+width = 128
+height = 84
+max_rooms = 18
+room_min_size = 5
+room_max_size = 8
+
+[[biome]]
+id = "nether_moon_dominion"
+name = "Nether-Moon Dominion"
+description = "Obsidian pavilions bathed in eclipsed silver light where mirage foxes, kunpeng cults, and ghost lords trade forbidden sutras."
+palette = [
+  "#080812", "#101021", "#181833", "#232147", "#302b5c", "#3f3673", "#50448c", "#6456a6",
+  "#1f222e", "#2d3142", "#3d4257", "#4f556e", "#636a87", "#7a81a1", "#959cb8", "#b6bdd4",
+  "#1a4047", "#245761", "#31727d", "#408f99", "#55aeb8", "#75ced4", "#a3eaed", "#defcfc",
+  "#54162c", "#7d2240", "#a83254", "#d14969", "#e68560", "#f5c470", "#9adcf7", "#f7f5fc",
+]
+spawn_weight = 0
+creatures_per_room = [1, 2]
+items_per_room = [0, 2]
+place_name_pool = "ruin_zone"
+floors = 2
+guardian = "abyssal_nether_qilin"
+spawns = [
+  { creature = "imm_fox_courtesan", weight = 3 },
+  { creature = "imm_nether_ghost_lord", weight = 2 },
+  { creature = "imm_yin_fox_demon", weight = 3 },
+  { creature = "imm_bone_dragon", weight = 2 },
+  { creature = "imm_eclipse_wraith", weight = 3 },
+  { creature = "imm_loose_hermit", weight = 1 },
+]
+loot = [
+  { item = "immortal_spirit_jade", weight = 3 },
+  { item = "soul_cleansing_incense", weight = 2 },
+  { item = "high_spirit_stone", weight = 2 },
+  { item = "nether_shatter_dao", weight = 1 },
+  { item = "nether_soul_shroud", weight = 1 },
+  { item = "nether_bone_ring", weight = 1 },
+]
+
+[biome.roles]
+floor = 3
+floor_alt = 4
+wall = 12
+floor_remembered = 1
+wall_remembered = 5
+stairs_down = 29
+ui_background = 1
+ui_panel = 2
+ui_text = 31
+ui_text_dim = 14
+ui_highlight = 30
+ui_danger = 27
+
+[biome.map]
+style = "sect"
+width = 128
+height = 84
+max_rooms = 18
+room_min_size = 5
+room_max_size = 8

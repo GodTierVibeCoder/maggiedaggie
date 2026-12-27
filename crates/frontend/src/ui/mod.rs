@@ -77,6 +77,8 @@ pub enum TileSubcategory {
     CaptiveMenu(Entity),
     SubdueHostile(Entity),
     SealingArray(Entity),
+    Formation(Entity),
+    Crop(Entity),
     AncientPrisoner(Entity),
     DongfuMenu(GridPos),
     FurnitureMenu(GridPos, u64),
@@ -115,6 +117,7 @@ pub enum MenuCommand {
     BeginBond(Entity),
     BeginRomance(Entity),
     BeginOath(Entity),
+    SwearOathClause(Entity, sim_core::oaths::OathKind, sim_core::oaths::OathClause),
     OpenFamilyTree,
     CycleRomancePref,
     BeginSuccession,
@@ -178,12 +181,17 @@ pub enum MenuCommand {
     ReviseCustomArt(u16),
     TranscribeCustomArt(u16),
     SealingArrayAct(Entity, sim_core::sealing::SealingArrayAction),
+    FormationAct(Entity, sim_core::crafts::FormationAction),
+    CropAct(Entity, sim_core::crafts::CropAction),
     AncientPrisonerAct(Entity, sim_core::sealing::AncientPrisonerAction),
     OpenRingSoulMenu(Entity),
     RingSoulAct(Entity, sim_core::possession::RingSoulAction),
     PonderStele(Entity),
     SnatchSentientPill(Entity),
     PossessBody(Entity),
+    ReturnOriginalBody,
+    SetMartialStance(sim_core::martial_arts::MartialStance),
+    CycleMartialStance,
     EnterOverworld,
     EnterLocalTile,
     ToggleSwordFlight,
@@ -231,6 +239,10 @@ pub enum MenuCommand {
     SectTrialRivalFate(u64, bool),
     PlayGuqin,
     PickpocketNpc(Entity),
+    OpenPocketCasing(u64),
+    TakeSteleRubbing(u64),
+    ServeBrigSentence,
+    UsePrisonMasterKey,
     BegForAlms,
     EavesdropCrowd,
     SectPoliticsAct(sim_core::sect_politics::SectPoliticsAction),
@@ -256,6 +268,13 @@ pub enum MenuCommand {
     OpenCelestialDiyu,
     CelestialDiyuAct(sim_core::diyu_celestial::CelestialDiyuAction),
     FurnitureAct(u64, sim_core::furniture::FurnitureAction),
+    StorytellerAct(u64, sim_core::teahouse::StorytellerAction),
+    DrinkingDuel(u64),
+    SettleWithGlance(u64),
+    SpareBindLifeDebt(u64),
+    SilenceWitnessEvidence(u64),
+    HiddenSweeperAct(u64, bool),
+    ImpartChuanGong(u64),
     HarvestNode(Entity),
     SearchTrapdoors,
     ToggleFengShuiOverlay,
@@ -620,6 +639,11 @@ pub struct UiState {
     pub item_quickbar: [Option<String>; 4],
     pub pending_trade_open: Option<(u64, String)>,
     pub pending_dialogue_sid: Option<u64>,
+    pub pending_storage_open: Option<u64>,
+    pub active_storage_chest_sid: Option<u64>,
+    pub last_craft_recipe: String,
+    pub last_craft_material: String,
+    pub pinned_recipes: std::collections::BTreeSet<String>,
 }
 
 impl Default for UiState {
@@ -654,6 +678,11 @@ impl Default for UiState {
             item_quickbar: [None, None, None, None],
             pending_trade_open: None,
             pending_dialogue_sid: None,
+            pending_storage_open: None,
+            active_storage_chest_sid: None,
+            last_craft_recipe: String::new(),
+            last_craft_material: String::new(),
+            pinned_recipes: std::collections::BTreeSet::new(),
         }
     }
 }
@@ -787,11 +816,15 @@ pub const HELP_PROFILE: &str = "STATUS  1-6 or Tab: switch tabs   p: Probe aura 
 pub const HELP_MODAL: &str = "PANEL  Esc or click: close";
 
 
+pub mod heaven_court_studio;
+pub mod jianghu_studios;
 mod menus;
 mod modals;
+pub mod profile_studio;
 mod status;
 pub mod studios;
 pub mod studios_phase5;
+pub mod world_sect_studios;
 #[cfg(test)]
 mod tests;
 

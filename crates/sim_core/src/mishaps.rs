@@ -19,7 +19,7 @@ pub fn maybe_spawn_sentient_pill_on_alchemy(world: &mut World, actor: Entity, _c
     let pos = world.get::<GridPos>(actor).copied()?;
     if crate::sealing::has_active_sealing_array_at(world, pos) {
         let bonus = crate::crafts::spawn_crafted_item(world, actor, "captured_sentient_pill", 40);
-        let msg = "Pill-thunder crackles, but your Sealing Array cages the fleeing elixir — you claim a Sealed Heaven-Grade Spirit Elixir!".to_string();
+        let msg = "Pill-thunder crackles, but your Sealing Array cages the fleeing elixir, you claim a Sealed Heaven-Grade Spirit Elixir!".to_string();
         push_log_seen(world, &[actor], msg.clone());
         return bonus.or(Some(msg));
     }
@@ -66,7 +66,7 @@ pub fn maybe_spawn_sentient_pill_on_alchemy(world: &mut World, actor: Entity, _c
 pub fn apply_mishap_from_strain(world: &mut World, actor: Entity) {
     let roll = world.resource_mut::<SimRng>().below(2);
     let (rev_add, leak_add, text) = if roll == 0 {
-        (10, 0, "Your meridians spin backward — left is right and north is south (+35% technique power)!")
+        (10, 0, "Your meridians spin backward, left is right and north is south (+35% technique power)!")
     } else {
         (0, 12, "Stray sword-qi leaks endlessly from your sleeves whenever you speak or step!")
     };
@@ -143,6 +143,34 @@ pub fn tick_mishaps_and_pills(world: &mut World) {
             if world.get_entity(pe).is_ok() {
                 world.despawn(pe);
             }
+            if world.get_resource::<crate::chaos::ChaosState>().is_none() {
+                world.insert_resource(crate::chaos::ChaosState::default());
+            }
+            let (stage, rumor) = {
+                let mut cs = world.resource_mut::<crate::chaos::ChaosState>();
+                cs.pills_escaped = cs.pills_escaped.saturating_add(1);
+                cs.pill_chaos_stage = (cs.pill_chaos_stage + 1).min(3);
+                let rm = match cs.pill_chaos_stage {
+                    1 => "Townsfolk swear a heaven-grade elixir grew ginseng legs and outran its alchemist!",
+                    2 => "Wild spirit beasts stampede along the fragrant cloud left by a runaway supreme pill!",
+                    _ => "Bards hail the Ascended Pill-King that escaped mortal cauldrons across the province!",
+                };
+                cs.pill_chaos_rumor = rm.to_string();
+                (cs.pill_chaos_stage, rm)
+            };
+            let day = (world.resource::<GameTime>().ticks / crate::systems::TICKS_PER_DAY + 1) as u32;
+            if stage == 1 {
+                crate::duels::record_deed(world, "let a heaven-grade elixir sprout legs and bolt");
+            } else {
+                world
+                    .resource_mut::<crate::world_sim::WorldState>()
+                    .push_chronicle(day, "Pill Chaos", rumor.to_string());
+                if stage >= 3
+                    && let Some(mut tj) = world.get_resource_mut::<crate::tianji_scrolls::TianjiState>()
+                {
+                    tj.street_fame += 10;
+                }
+            }
             continue;
         }
         if let Some(mut sp) = world.get_mut::<SentientPill>(pe) {
@@ -152,12 +180,14 @@ pub fn tick_mishaps_and_pills(world: &mut World) {
             && pos.chebyshev(pp) <= 5
             && !crate::sealing::has_active_sealing_array_at(world, pos)
         {
-            let map = world.resource::<TileMap>().clone();
-            let best = Direction::ALL
-                .iter()
-                .map(|d| pos.step(*d))
-                .filter(|p| map.is_walkable(*p))
-                .max_by_key(|p| p.chebyshev(pp));
+            let best = {
+                let map = world.resource::<TileMap>();
+                Direction::ALL
+                    .iter()
+                    .map(|d| pos.step(*d))
+                    .filter(|p| map.is_walkable(*p))
+                    .max_by_key(|p| p.chebyshev(pp))
+            };
             if let Some(next) = best
                 && let Some(mut gp) = world.get_mut::<GridPos>(pe)
             {
@@ -198,14 +228,61 @@ pub fn tick_mishaps_and_pills(world: &mut World) {
         for pe in med_demons {
             if world.resource_mut::<SimRng>().chance(25)
                 && let Some(pos) = world.get::<GridPos>(pe).copied()
-                && let Some(mut w) = world.get_mut::<Wallet>(pe)
-                && w.copper >= 5
+                && world.get::<Wallet>(pe).is_some_and(|w| w.copper >= 5)
             {
-                w.copper -= 5;
+                if let Some(mut w) = world.get_mut::<Wallet>(pe) {
+                    w.copper -= 5;
+                }
+                let spot = {
+                    let map = world.resource::<TileMap>();
+                    Direction::ALL
+                        .iter()
+                        .map(|d| pos.step(*d))
+                        .find(|p| map.in_bounds(*p) && map.is_walkable(*p))
+                        .unwrap_or(pos)
+                };
+                let mut stowed_note = String::new();
+                if let Some(chest) = crate::furniture::spawn_furniture(
+                    world,
+                    "wooden_chest",
+                    Some("wood"),
+                    spot,
+                    None,
+                    false,
+                    None,
+                ) {
+                    if let Some(mut pf) = world.get_mut::<PlacedFurniture>(chest) {
+                        pf.concealed = true;
+                    }
+                    world.entity_mut(chest).insert(Wallet { copper: 5, ..Default::default() });
+                    if world.resource_mut::<SimRng>().chance(30) {
+                        let moved = world.get::<Inventory>(pe).and_then(|inv| {
+                            inv.items
+                                .iter()
+                                .copied()
+                                .find(|&it| !crate::storage_stacking::item_locked(world, it))
+                        });
+                        if let Some(it) = moved {
+                            let iname = crate::items::display_name(world, it);
+                            if let Some(mut pinv) = world.get_mut::<Inventory>(pe) {
+                                pinv.items.retain(|&x| x != it);
+                            }
+                            if let Some(mut cinv) = world.get_mut::<Inventory>(chest) {
+                                cinv.items.push(it);
+                            } else {
+                                world.entity_mut(chest).insert(Inventory { items: vec![it], ..Default::default() });
+                            }
+                            stowed_note = format!(" and stashes your {iname} beside it");
+                        }
+                    }
+                }
                 push_log_seen(
                     world,
                     &[pe],
-                    format!("Sleepwalking inner-demon trance: you bury 5 copper cash under tile ({},{}) for safekeeping!", pos.x, pos.y),
+                    format!(
+                        "Sleepwalking inner-demon trance: you bury 5 copper cash under a concealed chest at ({},{}){stowed_note} for safekeeping!",
+                        spot.x, spot.y
+                    ),
                 );
             }
         }
@@ -231,8 +308,98 @@ impl crate::sim::Simulation {
         }
         let pill_name = crate::crafts::spawn_crafted_item(self.world_mut(), player, &sp.item_id, 40)
             .unwrap_or_else(|| "sealed heaven elixir".to_string());
+        if self.world().get_resource::<crate::chaos::ChaosState>().is_none() {
+            self.world_mut().insert_resource(crate::chaos::ChaosState::default());
+        }
+        self.world_mut().resource_mut::<crate::chaos::ChaosState>().pills_caught = self
+            .world()
+            .resource::<crate::chaos::ChaosState>()
+            .pills_caught
+            .saturating_add(1);
         self.push_replay(crate::save::ReplayCommand::SnatchSentientPill { pill: psid });
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_DUEL_OR_PILL_LURE);
         let msg = format!("You snatch the fleeing elixir mid-leap and seal it inside [{pill_name}]!");
+        push_log(self.world_mut(), msg.clone());
+        Ok(msg)
+    }
+
+    /// StableId wrapper around [`Self::snatch_sentient_pill`].
+    pub fn snatch_sentient_pill_by_sid(&mut self, pill_sid: u64) -> Result<String, String> {
+        let e = self
+            .entity_by_id(StableId(pill_sid))
+            .ok_or_else(|| "That runaway elixir is no longer here.".to_string())?;
+        self.snatch_sentient_pill(e)
+    }
+
+    /// Spend 15 Qi to lure a nearby escaping `SentientPill` up to 2 steps closer and extend its timer.
+    pub fn lure_sentient_pill_by_sid(&mut self, pill_sid: u64) -> Result<String, String> {
+        self.lure_sentient_pill_by_sid_inner(pill_sid, true)
+    }
+
+    pub(crate) fn lure_sentient_pill_by_sid_inner(
+        &mut self,
+        pill_sid: u64,
+        record: bool,
+    ) -> Result<String, String> {
+        let player = self.player().ok_or("No active protagonist.")?;
+        let ppos = self.player_pos().ok_or("Nowhere to stand.")?;
+        let pill = self
+            .entity_by_id(StableId(pill_sid))
+            .ok_or_else(|| "That runaway elixir is no longer here.".to_string())?;
+        if self.world().get::<Dead>(pill).is_some() || self.world().get::<SentientPill>(pill).is_none()
+        {
+            return Err("That target is not an escaping sentient pill.".to_string());
+        }
+        let epos = self
+            .world()
+            .get::<GridPos>(pill)
+            .copied()
+            .ok_or("Elixir position unknown.")?;
+        if ppos.chebyshev(epos) > 6 {
+            return Err("Move within 6 tiles to weave a Spirit-Scent Snare.".to_string());
+        }
+        let has_qi = self.world().get::<Qi>(player).is_some_and(|q| q.current >= 15);
+        if !has_qi {
+            return Err("Need 15 Qi to cast Spirit-Scent Snare.".to_string());
+        }
+        if let Some(mut q) = self.world_mut().get_mut::<Qi>(player) {
+            q.current -= 15;
+        }
+        let mut cur = epos;
+        let map = self.world().resource::<TileMap>().clone();
+        for _ in 0..2 {
+            if cur.chebyshev(ppos) <= 1 {
+                break;
+            }
+            let next = Direction::ALL
+                .iter()
+                .map(|d| cur.step(*d))
+                .filter(|p| map.in_bounds(*p) && map.is_walkable(*p) && *p != ppos)
+                .min_by_key(|p| p.chebyshev(ppos));
+            if let Some(np) = next {
+                cur = np;
+            } else {
+                break;
+            }
+        }
+        if let Some(mut gp) = self.world_mut().get_mut::<GridPos>(pill) {
+            *gp = cur;
+        }
+        let left = if let Some(mut sp) = self.world_mut().get_mut::<SentientPill>(pill) {
+            sp.turns_left = sp.turns_left.saturating_add(4).min(24);
+            sp.turns_left
+        } else {
+            0
+        };
+        if record {
+            self.push_replay(crate::save::ReplayCommand::LureSentientPill { pill: pill_sid });
+        }
+        crate::tutorial::mark_milestone(self.world_mut(), crate::tutorial::MS_DUEL_OR_PILL_LURE);
+        self.refresh_vision();
+        let dist = ppos.chebyshev(cur);
+        let msg = format!(
+            "Spirit-Scent Snare draws the awakened elixir back to {dist} tile(s) away ({left} turns left)!"
+        );
         push_log(self.world_mut(), msg.clone());
         Ok(msg)
     }

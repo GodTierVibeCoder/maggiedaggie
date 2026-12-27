@@ -96,6 +96,37 @@ pub enum AiKind {
     Neutral,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TacticalArchetype {
+    #[default]
+    Standard,
+    Skirmisher,
+    Ambusher,
+    PackFlanker,
+    ArrayCaster,
+    ShieldBearer,
+    SelfPreserver,
+    Berserker,
+    Looter,
+}
+
+impl TacticalArchetype {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Standard => "Standard",
+            Self::Skirmisher => "Skirmisher",
+            Self::Ambusher => "Ambusher",
+            Self::PackFlanker => "Pack Flanker",
+            Self::ArrayCaster => "Array Caster",
+            Self::ShieldBearer => "Shield-Bearer",
+            Self::SelfPreserver => "Self-Preserver",
+            Self::Berserker => "Berserker",
+            Self::Looter => "Looter",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreatureDef {
@@ -119,6 +150,8 @@ pub struct CreatureDef {
     pub faction: String,
     #[serde(default)]
     pub ai: AiKind,
+    #[serde(default)]
+    pub tactic: TacticalArchetype,
     /// Body plan id (`[[body_plan]]`). Creatures without one can't equip items.
     #[serde(default)]
     pub body: Option<String>,
@@ -340,6 +373,9 @@ pub struct GradeDef {
     /// Cultivation realm needed to wield the item at full power (half power below it).
     #[serde(default)]
     pub wield_realm: Option<String>,
+    /// Upper-realm percentage resonance scaling applied to wielder innate attack/defense.
+    #[serde(default)]
+    pub resonance_pct: u32,
     /// Name color slot in the active palette.
     pub palette_index: PaletteIndex,
     #[serde(skip)]
@@ -667,6 +703,41 @@ pub struct ItemDef {
     /// Harvested organ / core / bloodline / nascent soul specimen grafted when used.
     #[serde(default)]
     pub grafts_organ: bool,
+    /// Weapon school (`jian`, `dao`, `spear`, `halberd`, `fist`, `staff`, `fan`, `zither`, `needle`).
+    #[serde(default)]
+    pub weapon_family: Option<String>,
+    /// Gear set identifier for 2-piece / 4-piece bonuses.
+    #[serde(default)]
+    pub set_id: Option<String>,
+    /// Marks named boss / celestial unique relics.
+    #[serde(default)]
+    pub unique_relic: bool,
+    /// Extra upper-realm resonance percentage added on top of grade resonance.
+    #[serde(default)]
+    pub resonance_bonus: i32,
+    #[serde(default)]
+    pub hp_pct: i32,
+    #[serde(default)]
+    pub qi_pct: i32,
+    #[serde(default)]
+    pub speed_bonus: i32,
+    #[serde(default)]
+    pub accuracy_bonus: i32,
+    #[serde(default)]
+    pub crit_chance: i32,
+    #[serde(default)]
+    pub lifesteal_pct: i32,
+    #[serde(default)]
+    pub qi_on_hit: i32,
+    #[serde(default)]
+    pub armor_rend_pct: i32,
+    #[serde(default)]
+    pub tribulation_ward: i32,
+    #[serde(default)]
+    pub passive_id: Option<String>,
+    /// Extra resonance percentage granted when this gem/core is socketed into gear.
+    #[serde(default)]
+    pub socket_resonance_pct: i32,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(skip)]
@@ -811,6 +882,9 @@ pub struct UseEffect {
     /// Points cleared from accumulated heart demons.
     #[serde(default)]
     pub clear_heart_demon: u32,
+    /// If true, clears active qi mishap, removes 25 pill toxicity, and purges 1 harmful deviation mutation.
+    #[serde(default)]
+    pub cure_deviation: bool,
     #[serde(default)]
     pub message: Option<String>,
 }
@@ -866,6 +940,15 @@ pub struct MutationDef {
     /// Optional sprite modifier key (overlay / tint / sub-sprite).
     #[serde(default)]
     pub sprite_tag: Option<String>,
+    /// True if this mutation is a harmful qi-deviation flaw that can be purged by detox pills or acupuncture.
+    #[serde(default)]
+    pub harmful: bool,
+    /// Optional mutation id this trait can be refined/transmuted into at high meridian control.
+    #[serde(default)]
+    pub refines_into: Option<String>,
+    /// Percentage modifier applied to maximum qi pool (e.g. -15 for qi leak, +15 for radiant halo).
+    #[serde(default)]
+    pub qi_pct_bonus: i32,
     #[serde(default)]
     pub modifiers: StatModifiers,
     /// Body parts the mutation grows (e.g. a third arm and hand â†’ an extra equipment slot).
@@ -1204,11 +1287,37 @@ pub struct EnchantmentDef {
     pub name: String,
     pub prefix: String,
     #[serde(default)]
+    pub description: String,
+    #[serde(default)]
     pub bonus_damage: i32,
     #[serde(default)]
     pub bonus_armor: i32,
     #[serde(default)]
     pub element: Option<Element>,
+    #[serde(default)]
+    pub resonance_pct: i32,
+    #[serde(default)]
+    pub hp_pct: i32,
+    #[serde(default)]
+    pub qi_pct: i32,
+    #[serde(default)]
+    pub speed_bonus: i32,
+    #[serde(default)]
+    pub accuracy_bonus: i32,
+    #[serde(default)]
+    pub crit_chance: i32,
+    #[serde(default)]
+    pub lifesteal_pct: i32,
+    #[serde(default)]
+    pub qi_on_hit: i32,
+    #[serde(default)]
+    pub armor_rend_pct: i32,
+    #[serde(default)]
+    pub tribulation_ward: i32,
+    #[serde(default)]
+    pub weiya_pierce: bool,
+    #[serde(default)]
+    pub passive_id: Option<String>,
     pub catalyst: String,
     #[serde(skip)]
     pub source: String,
@@ -1585,12 +1694,17 @@ fn default_max_anchor_dist() -> i32 {
 pub enum PortraitSlot {
     Aura,
     HairBack,
+    ShoulderProp,
     Body,
     Neck,
+    RobeTrim,
     Ears,
     Face,
     FaceShade,
+    AgeLines,
     Blush,
+    Scar,
+    Mark,
     Mouth,
     Nose,
     Sclera,
@@ -1598,24 +1712,31 @@ pub enum PortraitSlot {
     Lashes,
     Brows,
     Beard,
-    Mark,
+    HairCrown,
     HairFront,
     Headwear,
+    FaceMask,
     /// Drawn on top when the person has the part's `mutation` (sprite modifier for deviations).
     Overlay,
 }
 
 impl PortraitSlot {
-    /// Slots every portrait picks a part for, in drawing order (overlays are added from mutations).
-    pub const GENERATED: [PortraitSlot; 18] = [
+    /// All 24 generated portrait slots in painter's order (back to front).
+    /// Overlays are added dynamically from mutations.
+    pub const GENERATED: [PortraitSlot; 24] = [
         PortraitSlot::Aura,
         PortraitSlot::HairBack,
+        PortraitSlot::ShoulderProp,
         PortraitSlot::Body,
         PortraitSlot::Neck,
+        PortraitSlot::RobeTrim,
         PortraitSlot::Ears,
         PortraitSlot::Face,
         PortraitSlot::FaceShade,
+        PortraitSlot::AgeLines,
         PortraitSlot::Blush,
+        PortraitSlot::Scar,
+        PortraitSlot::Mark,
         PortraitSlot::Mouth,
         PortraitSlot::Nose,
         PortraitSlot::Sclera,
@@ -1623,10 +1744,74 @@ impl PortraitSlot {
         PortraitSlot::Lashes,
         PortraitSlot::Brows,
         PortraitSlot::Beard,
-        PortraitSlot::Mark,
+        PortraitSlot::HairCrown,
         PortraitSlot::HairFront,
         PortraitSlot::Headwear,
+        PortraitSlot::FaceMask,
     ];
+
+    /// Studio tab index (`0..=4`) in the 5-tab Portrait Creator / Vanity Mirror.
+    pub fn studio_tab(self) -> u8 {
+        match self {
+            Self::Ears | Self::Face | Self::FaceShade | Self::AgeLines | Self::Nose => 0,
+            Self::Sclera | Self::Eyes | Self::Lashes | Self::Brows | Self::Mouth | Self::Blush => 1,
+            Self::HairBack | Self::HairCrown | Self::HairFront | Self::Beard => 2,
+            Self::Body | Self::Neck | Self::RobeTrim | Self::ShoulderProp | Self::Headwear | Self::FaceMask => 3,
+            Self::Scar | Self::Mark | Self::Aura | Self::Overlay => 4,
+        }
+    }
+
+    /// Whether players can apply `±6px` X/Y nudges and horizontal flip to this slot.
+    pub fn can_transform(self) -> bool {
+        matches!(
+            self,
+            Self::ShoulderProp
+                | Self::Ears
+                | Self::Blush
+                | Self::Scar
+                | Self::Mark
+                | Self::Mouth
+                | Self::Nose
+                | Self::Eyes
+                | Self::Brows
+                | Self::Beard
+                | Self::HairCrown
+                | Self::HairFront
+                | Self::Headwear
+                | Self::FaceMask
+        )
+    }
+
+    /// Stable snake_case identifier for UI & JSON serialization.
+    pub fn id_str(self) -> &'static str {
+        match self {
+            Self::Aura => "aura",
+            Self::HairBack => "hair_back",
+            Self::ShoulderProp => "shoulder_prop",
+            Self::Body => "body",
+            Self::Neck => "neck",
+            Self::RobeTrim => "robe_trim",
+            Self::Ears => "ears",
+            Self::Face => "face",
+            Self::FaceShade => "face_shade",
+            Self::AgeLines => "age_lines",
+            Self::Blush => "blush",
+            Self::Scar => "scar",
+            Self::Mark => "mark",
+            Self::Mouth => "mouth",
+            Self::Nose => "nose",
+            Self::Sclera => "sclera",
+            Self::Eyes => "eyes",
+            Self::Lashes => "lashes",
+            Self::Brows => "brows",
+            Self::Beard => "beard",
+            Self::HairCrown => "hair_crown",
+            Self::HairFront => "hair_front",
+            Self::Headwear => "headwear",
+            Self::FaceMask => "face_mask",
+            Self::Overlay => "overlay",
+        }
+    }
 }
 
 /// Which sexes a portrait part suits.
@@ -1639,9 +1824,7 @@ pub enum SexFilter {
     Female,
 }
 
-/// Portrait palette (32 colors) plus the color ramps people are drawn with. Part pixels use
-/// role letters that are replaced per person: `K` outline, `S`/`s`/`H` skin base/shadow/highlight,
-/// `R`/`r`/`h` hair, `E` iris, `W` eye white, `M` lips, `C`/`c`/`A` clothing base/shadow/accent.
+/// Portrait palette (32 or 64 colors) plus the shaded color ramps people are drawn with.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PortraitStyleDef {
@@ -1652,15 +1835,21 @@ pub struct PortraitStyleDef {
     pub outline: u8,
     pub eye_white: u8,
     pub lips: u8,
-    /// [base, shadow, highlight] palette slots.
-    pub skin_tones: Vec<[u8; 3]>,
-    pub hair_colors: Vec<[u8; 3]>,
+    /// `[base, shadow, highlight(, deep_shadow)]` palette slots.
+    pub skin_tones: Vec<Vec<u8>>,
+    pub hair_colors: Vec<Vec<u8>>,
+    #[serde(default)]
+    pub hair_secondary_colors: Vec<Vec<u8>>,
     /// Hair ramp used from `elder_age` on.
-    pub elder_hair: [u8; 3],
+    pub elder_hair: Vec<u8>,
     pub elder_age: u32,
     pub eye_colors: Vec<u8>,
-    /// [base, shadow, accent] palette slots.
-    pub cloth_colors: Vec<[u8; 3]>,
+    /// `[base, shadow, accent(, deep_shadow)]` palette slots.
+    pub cloth_colors: Vec<Vec<u8>>,
+    #[serde(default)]
+    pub trim_colors: Vec<Vec<u8>>,
+    #[serde(default)]
+    pub ornament_colors: Vec<Vec<u8>>,
     /// Number of leading `skin_tones` reserved for random human NPCs (`None` = all).
     #[serde(default)]
     pub human_skin_count: Option<usize>,
@@ -1674,11 +1863,13 @@ fn default_portrait_size() -> u32 {
 
 /// One layer option for a portrait slot. `pixels` is a text grid placed at (`x`, `y`); `.` is
 /// transparent, role letters are recolored per person, and `legend` maps extra characters to
-/// fixed palette slots. An empty grid is a valid "nothing here" option (e.g. no beard).
+/// fixed palette slots. External `.png` layers may also be referenced via `png`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PortraitPartDef {
     pub id: String,
+    #[serde(default)]
+    pub label: Option<String>,
     pub slot: PortraitSlot,
     #[serde(default = "default_weight")]
     pub weight: u32,
@@ -1693,6 +1884,10 @@ pub struct PortraitPartDef {
     #[serde(default)]
     pub pixels: String,
     #[serde(default)]
+    pub png: Option<String>,
+    #[serde(skip)]
+    pub png_pixels: Option<(u32, u32, Vec<Option<u8>>)>,
+    #[serde(default)]
     pub legend: BTreeMap<char, u8>,
     /// Overlay parts: the mutation that shows this layer.
     #[serde(default)]
@@ -1701,8 +1896,8 @@ pub struct PortraitPartDef {
     pub source: String,
 }
 
-/// Role letters usable in portrait part pixels (`E` = left iris, `e` = right iris).
-pub const PORTRAIT_ROLES: &str = "KSsHRrhEWMCcAe";
+/// Role letters usable in portrait part pixels (`E` = left iris, `e` = right iris, `G` = ornament highlight).
+pub const PORTRAIT_ROLES: &str = "KSsHDRrhUFfLEWMCcAXTvVOoGe";
 
 impl PortraitPartDef {
     /// Non-empty pixel rows (leading/trailing blank lines and indentation removed).
@@ -1766,6 +1961,10 @@ impl Default for GameRules {
     }
 }
 
+fn default_true_ac() -> bool {
+    true
+}
+
 /// Which items auto-explore picks up on its own.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize, bevy_ecs::prelude::Resource)]
 #[serde(deny_unknown_fields)]
@@ -1781,11 +1980,24 @@ pub struct AutoCollectRules {
     /// Liquid containers are only collected if they hold one of these liquids (empty = any).
     #[serde(default)]
     pub liquids: Vec<String>,
+    /// Automatically tuck newly picked-up items into owned specialty pouches / storage rings.
+    #[serde(default)]
+    pub auto_bag_on_pickup: bool,
+    /// Always grab procedural `[CURIO]` items regardless of quality/value filters.
+    #[serde(default = "default_true_ac")]
+    pub always_collect_curios: bool,
 }
 
 impl Default for AutoCollectRules {
     fn default() -> Self {
-        Self { categories: ItemCategory::ALL.to_vec(), min_value_per_weight: 0.0, min_quality: None, liquids: Vec::new() }
+        Self {
+            categories: ItemCategory::ALL.to_vec(),
+            min_value_per_weight: 0.0,
+            min_quality: None,
+            liquids: Vec::new(),
+            auto_bag_on_pickup: false,
+            always_collect_curios: true,
+        }
     }
 }
 

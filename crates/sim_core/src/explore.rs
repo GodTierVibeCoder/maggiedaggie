@@ -40,6 +40,11 @@ pub fn passes_rules(world: &World, rules: &AutoCollectRules, item: Entity) -> bo
     if crate::items::currency_kind_of(world, item).is_some() {
         return true;
     }
+    if rules.always_collect_curios
+        && world.get::<ItemInstance>(item).is_some_and(|i| i.curio.is_some())
+    {
+        return true;
+    }
     let Some(def) = item_def(world, item) else { return false };
     if !rules.categories.contains(&def.category) {
         return false;
@@ -190,54 +195,59 @@ pub fn decide_auto_explore(world: &mut World) {
         return;
     }
 
-    // Breadth-first search to the nearest frontier or collectable item.
-    let map = world.resource::<TileMap>().clone();
-    let reg = world.resource::<ContentRegistry>().clone();
-    let occupied: BTreeSet<GridPos> = {
-        let mut q = world.query_filtered::<(Entity, &GridPos, Option<&PlacedFurniture>), (With<BlocksMovement>, Without<Dead>)>();
-        q.iter(world)
-            .filter(|(e, _, pf)| *e != actor && !pf.is_some_and(|f| crate::furniture::is_unlocked_closed_door(&reg, f)))
-            .map(|(_, p, _)| *p)
-            .collect()
-    };
-    let is_frontier = |p: GridPos| {
-        Direction::ALL.iter().any(|d| {
-            let n = p.step(*d);
-            map.in_bounds(n) && !explored.contains(n)
-        })
-    };
-    let mut came_from: BTreeMap<GridPos, GridPos> = BTreeMap::new();
-    let mut seen = BTreeSet::from([pos]);
-    let mut queue = VecDeque::from([pos]);
-    let mut target = None;
-    let avoid_water = !map.get(pos).is_water();
-    while let Some(cur) = queue.pop_front() {
-        if cur != pos && (collectable.contains_key(&cur) || is_frontier(cur)) {
-            target = Some(cur);
-            break;
-        }
-        for dir in Direction::ALL {
-            let next = cur.step(dir);
-            if !map.is_walkable(next)
-                || (avoid_water && map.get(next).is_water() && !is_frontier(next))
-                || !explored.contains(next)
-                || occupied.contains(&next)
-                || !seen.insert(next)
-            {
-                continue;
+    // Breadth-first search to the nearest frontier or collectable item (zero TileMap/ContentRegistry clones).
+    let (target, came_from, stairs_known) = {
+        let map = world.resource::<TileMap>();
+        let reg = world.resource::<ContentRegistry>();
+        let occupied: BTreeSet<GridPos> = world
+            .iter_entities()
+            .filter(|er| {
+                er.id() != actor
+                    && er.get::<Dead>().is_none()
+                    && er.get::<BlocksMovement>().is_some()
+                    && !er
+                        .get::<PlacedFurniture>()
+                        .is_some_and(|f| crate::furniture::is_unlocked_closed_door(reg, f))
+            })
+            .filter_map(|er| er.get::<GridPos>().copied())
+            .collect();
+        let is_frontier = |p: GridPos| {
+            Direction::ALL.iter().any(|d| {
+                let n = p.step(*d);
+                map.in_bounds(n) && !explored.contains(n)
+            })
+        };
+        let mut came_from: BTreeMap<GridPos, GridPos> = BTreeMap::new();
+        let mut seen = BTreeSet::from([pos]);
+        let mut queue = VecDeque::from([pos]);
+        let mut target = None;
+        let avoid_water = !map.get(pos).is_water();
+        while let Some(cur) = queue.pop_front() {
+            if cur != pos && (collectable.contains_key(&cur) || is_frontier(cur)) {
+                target = Some(cur);
+                break;
             }
-            came_from.insert(next, cur);
-            queue.push_back(next);
+            for dir in Direction::ALL {
+                let next = cur.step(dir);
+                if !map.is_walkable(next)
+                    || (avoid_water && map.get(next).is_water() && !is_frontier(next))
+                    || !explored.contains(next)
+                    || occupied.contains(&next)
+                    || !seen.insert(next)
+                {
+                    continue;
+                }
+                came_from.insert(next, cur);
+                queue.push_back(next);
+            }
         }
-    }
+        let stairs_known = map.find(Tile::StairsDown).is_some_and(|s| explored.contains(s));
+        (target, came_from, stairs_known)
+    };
 
     world.entity_mut(actor).insert(session);
     let Some(target) = target else {
-        let stairs = if map.find(Tile::StairsDown).is_some_and(|s| explored.contains(s)) {
-            " The stairs down are known (>)."
-        } else {
-            ""
-        };
+        let stairs = if stairs_known { " The stairs down are known (>)." } else { "" };
         return stop(world, actor, format!("You have explored everything you can reach.{stairs}"));
     };
     let mut step = target;

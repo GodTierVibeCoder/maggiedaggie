@@ -1,7 +1,7 @@
 use crate::{XianluSim, color, dict_roles, tile_code};
 use crate::view_models::{
     CompendiumEntryVm, DaoCompendiumVm, EndScreenVm, GaugeVm, HudVm, InventoryRowVm, InventoryVm,
-    MenuRowVm, MenuVm, ModalVm, ProfileVm, TextSlotVm, TutorialChapterVm, TutorialUiVm,
+    JitDaoTipVm, MenuRowVm, MenuVm, ModalVm, ProfileVm, TextSlotVm, TutorialChapterVm, TutorialUiVm,
 };
 use godot::prelude::*;
 use sim_core::{GridPos, Tile};
@@ -50,6 +50,14 @@ impl XianluSim {
                         Tile::CanalWater => tile_code::CANAL_WATER,
                         Tile::SwiftRiver => tile_code::SWIFT_RIVER,
                         Tile::HotSpring => tile_code::HOT_SPRING,
+                        Tile::BambooGrove => tile_code::BAMBOO_GROVE,
+                        Tile::TallGrass => tile_code::TALL_GRASS,
+                        Tile::SpiritPaddy => tile_code::SPIRIT_PADDY,
+                        Tile::LotusPond => tile_code::LOTUS_POND,
+                        Tile::CliffEdge => tile_code::CLIFF_EDGE,
+                        Tile::DirtTrail => tile_code::DIRT_TRAIL,
+                        Tile::TimberFence => tile_code::TIMBER_FENCE,
+                        Tile::StoneSteps => tile_code::STONE_STEPS,
                         Tile::Floor => tile_code::FLOOR,
                     }
                 });
@@ -94,6 +102,9 @@ impl XianluSim {
             d.set("max_hp", v.health.map_or(-1, |(_, max)| max));
             d.set("role_badge", GString::from(v.role_badge.as_deref().unwrap_or("")));
             d.set("role_title", GString::from(v.role_title.as_deref().unwrap_or("")));
+            d.set("footprint", v.footprint_w.max(v.footprint_h).max(1) as i64);
+            d.set("intent_badge", GString::from(v.intent_badge.as_deref().unwrap_or("")));
+            d.set("elite_quirk", GString::from(v.elite_quirk.as_deref().unwrap_or("")));
             out.push(&d);
         }
         out
@@ -110,6 +121,33 @@ impl XianluSim {
             d.set("palette_index", o.palette_index as i64);
             d.set("sprite", GString::from(o.sprite.as_deref().unwrap_or("")));
             d.set("banner", GString::from(o.banner.as_deref().unwrap_or("")));
+            out.push(&d);
+        }
+        out
+    }
+
+    pub(crate) fn formation_zones_impl(&self) -> Array<Dictionary> {
+        let mut out = Array::new();
+        let Some(fe) = self.fe.as_ref() else { return out };
+        for z in fe.game.sim.formation_zone_views() {
+            let mut d = Dictionary::new();
+            d.set("x", z.x);
+            d.set("y", z.y);
+            d.set("radius", z.radius);
+            d.set("kind", GString::from(z.kind.as_str()));
+            d.set("def_id", GString::from(z.def_id.as_str()));
+            d.set("name", GString::from(z.name.as_str()));
+            d.set("palette_index", z.palette_index as i64);
+            d.set("charges", z.charges as i64);
+            d.set("spirit_stones", z.spirit_stones as i64);
+            d.set("siphon_qi", z.siphon_qi);
+            d.set("hostile", z.hostile);
+            d.set("badge", GString::from(z.badge.as_str()));
+            let mut links: Array<Vector2i> = Array::new();
+            for (lx, ly) in z.links {
+                links.push(Vector2i::new(lx, ly));
+            }
+            d.set("links", links);
             out.push(&d);
         }
         out
@@ -173,6 +211,24 @@ impl XianluSim {
         d.set("info", GString::from(snap.info.as_str()));
         let logs: Vec<GString> = snap.log_lines.iter().map(|s| GString::from(s.as_str())).collect();
         d.set("log_lines", PackedStringArray::from(logs.as_slice()));
+        if let Some(p) = fe.game.sim.player() {
+            let w = fe.game.sim.world();
+            let st = sim_core::martial_arts::active_stance(w, p);
+            d.set("martial_stance", GString::from(st.key()));
+            d.set("still_charges", sim_core::martial_arts::still_draw_charges(w, p) as i64);
+            d.set("swift_momentum", sim_core::martial_arts::swift_momentum_turns(w, p) as i64);
+            d.set("orbit_sword", GString::from(sim_core::martial_arts::has_orbiting_flying_sword(w, p).unwrap_or("")));
+            d.set("qinggong_vault", sim_core::martial_arts::can_cloud_vault(w, p));
+            d.set("qinggong_water", sim_core::swimming::can_skim_water(w, p));
+            let top = sim_core::martial_arts::highest_weapon_intent(w, p).map_or_else(String::new, |(k, t, _)| {
+                if t > 0 {
+                    format!("{} {}", k.label(), sim_core::martial_arts::intent_tier_roman(t))
+                } else {
+                    String::new()
+                }
+            });
+            d.set("top_intent", GString::from(top.as_str()));
+        }
         d
     }
 
@@ -376,6 +432,29 @@ impl XianluSim {
             }
         }
         let touch_ctx = fe.touch_context();
+        let (martial_stance, still_charges, swift_momentum, orbit_sword, qinggong_vault, qinggong_water, top_intent) =
+            if let Some(p) = fe.game.sim.player() {
+                let w = fe.game.sim.world();
+                let st = sim_core::martial_arts::active_stance(w, p);
+                let top = sim_core::martial_arts::highest_weapon_intent(w, p).map_or_else(String::new, |(k, t, _)| {
+                    if t > 0 {
+                        format!("{} {}", k.label(), sim_core::martial_arts::intent_tier_roman(t))
+                    } else {
+                        String::new()
+                    }
+                });
+                (
+                    st.key().to_string(),
+                    sim_core::martial_arts::still_draw_charges(w, p),
+                    sim_core::martial_arts::swift_momentum_turns(w, p),
+                    sim_core::martial_arts::has_orbiting_flying_sword(w, p).unwrap_or("").to_string(),
+                    sim_core::martial_arts::can_cloud_vault(w, p),
+                    sim_core::swimming::can_skim_water(w, p),
+                    top,
+                )
+            } else {
+                ("still".to_string(), 0, 0, String::new(), false, false, String::new())
+            };
         let vm = HudVm {
             status: s.status,
             status_danger: s.status_danger,
@@ -409,6 +488,17 @@ impl XianluSim {
             pending_tap_y: touch_ctx.pending_tap.map_or(0, |p| p.y),
             look_mode: fe.ui.mode == frontend::ui::InputMode::Look,
             targeting_mode: matches!(fe.ui.mode, frontend::ui::InputMode::Targeting(_)),
+            studio_unlocks: fe.game.sim.hud_studio_unlocks(),
+            martial_stance,
+            still_charges,
+            swift_momentum,
+            orbit_sword,
+            qinggong_vault,
+            qinggong_water,
+            top_intent,
+            teahouse_drink_label: fe.game.sim.teahouse().active_drink_label(),
+            teahouse_drink_turns: fe.game.sim.teahouse().drink_turns_left,
+            teahouse_hooks_count: fe.game.sim.teahouse().hooks.len(),
         };
         GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
     }
@@ -567,6 +657,8 @@ impl XianluSim {
             .into_iter()
             .map(|c| TutorialChapterVm {
                 chapter: c.chapter,
+                track: c.track,
+                track_order: c.track_order,
                 title: c.title.to_string(),
                 difficulty: c.difficulty.to_string(),
                 summary: c.summary.to_string(),
@@ -585,6 +677,21 @@ impl XianluSim {
                 let (has_target_tile, target_x, target_y) = s
                     .target_tile
                     .map_or((false, 0, 0), |(x, y)| (true, x, y));
+                let jit_tip = if (!s.active || s.completed) && !s.academy_mode {
+                    fe.game.sim.evaluate_jit_tip().map(|t| JitDaoTipVm {
+                        id: t.id.to_string(),
+                        title: t.title.to_string(),
+                        body: t.body.to_string(),
+                        compendium_cat: t.compendium_cat,
+                        compendium_query: t.compendium_query.to_string(),
+                    })
+                } else {
+                    None
+                };
+                let (guide_window, guide_tab, guide_control, guide_callout) = match s.window_guide {
+                    Some(g) => (g.window_id, g.tab_id, g.control_id, g.callout_text),
+                    None => (String::new(), String::new(), String::new(), String::new()),
+                };
                 TutorialUiVm {
                     active: s.active,
                     academy_mode: s.academy_mode,
@@ -603,6 +710,11 @@ impl XianluSim {
                     target_y,
                     target_tile_label: s.target_tile_label,
                     target_hud_action: s.target_hud_action,
+                    guide_window,
+                    guide_tab,
+                    guide_control,
+                    guide_callout,
+                    jit_tip,
                 }
             }
             None => TutorialUiVm {
@@ -623,6 +735,11 @@ impl XianluSim {
                 target_y: 0,
                 target_tile_label: String::new(),
                 target_hud_action: String::new(),
+                guide_window: String::new(),
+                guide_tab: String::new(),
+                guide_control: String::new(),
+                guide_callout: String::new(),
+                jit_tip: None,
             },
         };
         GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
@@ -644,21 +761,114 @@ impl XianluSim {
         }
     }
 
+    pub(crate) fn skip_tutorial_step_impl(&mut self) -> bool {
+        let Some(fe) = self.fe.as_mut() else { return false };
+        let ok = fe.game.sim.skip_tutorial_step();
+        if ok {
+            fe.game.revision += 1;
+            fe.ui.revision += 1;
+        }
+        ok
+    }
+
+    pub(crate) fn replay_tutorial_chapter_impl(&mut self) {
+        if let Some(fe) = self.fe.as_mut() {
+            fe.game.sim.replay_tutorial_chapter();
+            fe.game.revision += 1;
+            fe.ui.revision += 1;
+        }
+    }
+
+    pub(crate) fn dismiss_jit_tip_impl(&mut self, tip_id: GString) {
+        if let Some(fe) = self.fe.as_mut() {
+            fe.game.sim.dismiss_jit_tip(&tip_id.to_string());
+            fe.game.revision += 1;
+            fe.ui.revision += 1;
+        }
+    }
+
+    pub(crate) fn sync_dismissed_jit_tips_impl(&mut self, ids: PackedStringArray) {
+        if let Some(fe) = self.fe.as_mut() {
+            let list: Vec<String> = ids.as_slice().iter().map(|s| s.to_string()).collect();
+            fe.game.sim.sync_dismissed_jit_tips(&list);
+            fe.ui.revision += 1;
+        }
+    }
+
     pub(crate) fn dao_compendium_json_impl(&self, category: i32, query: GString) -> GString {
         let q = query.to_string();
-        let entries: Vec<CompendiumEntryVm> = sim_core::tutorial::query_dao_compendium(category, &q)
-            .into_iter()
-            .map(|e| CompendiumEntryVm {
-                category: e.category,
-                title: e.title.to_string(),
-                hotkeys: e.hotkeys.to_string(),
-                summary: e.summary.to_string(),
-                worked_example: e.worked_example.to_string(),
-            })
-            .collect();
+        let ql = q.trim().to_ascii_lowercase();
+        let mut entries: Vec<CompendiumEntryVm> = if category == 7 {
+            Vec::new()
+        } else {
+            sim_core::tutorial::query_dao_compendium(category, &q)
+                .into_iter()
+                .map(|e| CompendiumEntryVm {
+                    category: e.category,
+                    title: e.title.to_string(),
+                    hotkeys: e.hotkeys.to_string(),
+                    summary: e.summary.to_string(),
+                    worked_example: e.worked_example.to_string(),
+                })
+                .collect()
+        };
+        if category == 7 || (category <= 0 && !ql.is_empty()) {
+            let discovered_myths = self.fe.as_ref().and_then(|fe| {
+                fe.game
+                    .sim
+                    .world()
+                    .get_resource::<sim_core::lore_codex::LoreCodexState>()
+            });
+            for m in &sim_core::lore_codex::HANDCRAFTED_MYTHS {
+                if !ql.is_empty()
+                    && !m.title.to_ascii_lowercase().contains(&ql)
+                    && !m.summary.to_ascii_lowercase().contains(&ql)
+                    && !m.era.to_ascii_lowercase().contains(&ql)
+                {
+                    continue;
+                }
+                let tag = if discovered_myths.is_some_and(|lc| lc.discovered_myth_ids.contains(m.id)) {
+                    "Discovered in-world"
+                } else {
+                    "Foundational Myth"
+                };
+                entries.push(CompendiumEntryVm {
+                    category: 7,
+                    title: m.title.to_string(),
+                    hotkeys: format!("{} · {tag}", m.era),
+                    summary: m.summary.to_string(),
+                    worked_example: "Read ancient steles, shattered sect plaques & temple murals to uncover seed-specific chronicles.".to_string(),
+                });
+            }
+            if let Some(lc) = discovered_myths {
+                for ins in lc.discovered_inscriptions.iter().rev() {
+                    if !ql.is_empty()
+                        && !ins.title.to_ascii_lowercase().contains(&ql)
+                        && !ins.text.to_ascii_lowercase().contains(&ql)
+                    {
+                        continue;
+                    }
+                    entries.push(CompendiumEntryVm {
+                        category: 7,
+                        title: ins.title.clone(),
+                        hotkeys: format!("{} · {} · Day {}", ins.era, ins.spin.label(), ins.day + 1),
+                        summary: ins.text.clone(),
+                        worked_example: format!("Recorded at [{}, {}] from this world's history.", ins.x, ins.y),
+                    });
+                }
+            }
+        }
+        let mobile = self.fe.as_ref().is_some_and(|fe| fe.ui.touch_mode);
+        let control_groups = if category <= 0 || category == 8 {
+            frontend::ui::controls_catalog_json(mobile, &q)
+        } else {
+            serde_json::Value::Array(Vec::new())
+        };
+        if category == 8 {
+            entries.clear();
+        }
         let controls = if category <= 0 {
             let ql = q.trim().to_ascii_lowercase();
-            let mobile = self.fe.as_ref().is_some_and(|fe| fe.ui.touch_mode);
             let mut combined = Vec::new();
             if mobile {
                 for line in [
@@ -685,14 +895,27 @@ impl XianluSim {
         } else {
             Vec::new()
         };
-        let vm = DaoCompendiumVm { category, query: q, entries, controls };
+        let vm = DaoCompendiumVm { category, query: q, entries, controls, control_groups };
         GString::from(serde_json::to_string(&vm).unwrap_or_else(|_| "{}".to_string()).as_str())
     }
 
-    pub(crate) fn world_atlas_data_impl(&mut self, overlay_mode: i32) -> Dictionary {
+    pub(crate) fn world_atlas_render_impl(
+        &mut self,
+        overlay_mode: i32,
+        spotlight_faction: GString,
+        show_roads: bool,
+        show_fog: bool,
+    ) -> Dictionary {
         use sim_core::worldgen::{ClimateProvince, OverworldTerrain};
         use sim_core::world_sim::SiteKind;
+        use std::collections::{BTreeMap, BTreeSet};
         let mut d = Dictionary::new();
+        if let Some(fe) = self.fe.as_mut()
+            && fe.game.sim.tutorial_state().active
+            && fe.game.sim.tutorial_ui_milestone("world_atlas")
+        {
+            fe.ui.revision = fe.ui.revision.saturating_add(1);
+        }
         let Some(fe) = self.fe.as_ref() else { return d };
         let sim = &fe.game.sim;
         let ws = sim.world_state();
@@ -705,41 +928,157 @@ impl XianluSim {
         let cur_ter = ws.grid.get(px, py);
         let has_skiff = sim.player_has_skiff();
         let has_mount = sim.player_has_mount();
+        let spot_fac = spotlight_faction.to_string();
+        let player_fac = sim
+            .sect_politics()
+            .enrolled_faction
+            .clone()
+            .or_else(|| {
+                let st = sim.world().get_resource::<sim_core::sect::SectState>()?;
+                st.founded.then(|| st.faction.clone())
+            })
+            .unwrap_or_default();
 
-        let faction_sites: Vec<(i32, i32, [u8; 3], bool)> = if overlay_mode == 1 {
-            ws.sites
-                .iter()
-                .map(|s| {
-                    let base = match s.faction.as_str() {
-                        "azure_cloud_sect" => [72u8, 148, 214],
-                        "golden_bell_monastery" => [234, 186, 72],
-                        "beggars_sect" => [156, 178, 96],
-                        "black_wind_bandits" => [196, 68, 72],
-                        "mortal_imperial_court" | "orthodox_court" => [168, 108, 206],
-                        "emerald_market" => [76, 178, 122],
-                        "willow_ford" | "jianghu" => [194, 148, 78],
-                        "censorate_clique" => [116, 178, 212],
-                        "void_rebel_host" | "undead" => [156, 76, 132],
-                        "beasts" => [118, 162, 74],
-                        _ => [64, 72, 70],
-                    };
-                    (s.x, s.y, base, !s.faction.is_empty())
-                })
-                .collect()
-        } else {
-            Vec::new()
+        let fac_color = sim_core::regional_factions::faction_heraldic_rgb;
+        let intel = sim.atlas_intel();
+        let world_seed = sim.world().resource::<sim_core::rng::WorldSeed>().0;
+
+        // Great Powers (+ player/custom sects) show rough borders from Turn 1.
+        // Regional Minor Factions & bandit dens reveal via rumors, signposts, Sense, or exploration.
+        let is_site_explored = |x: i32, y: i32| -> bool {
+            ws.overworld_explored
+                .get(y as usize)
+                .and_then(|r| r.as_bytes().get(x as usize))
+                .is_some_and(|&b| b == b'1' || b == b'#')
         };
-        let fade_lut: [u16; 24 * 24 + 2] = if overlay_mode == 1 {
-            std::array::from_fn(|d2| ((1.0 - (((d2 as f32).sqrt() / 24.0).clamp(0.0, 0.7)) * 0.45) * 256.0) as u16)
-        } else {
-            [256; 24 * 24 + 2]
+        let quest_coords: BTreeSet<(i32, i32)> = sim
+            .quest_log()
+            .quests
+            .iter()
+            .filter_map(|q| q.target_coords)
+            .collect();
+        let is_well_known_site = |s: &sim_core::world_sim::OverworldSite| -> bool {
+            sim_core::atlas_intel::is_faction_site_known_on_atlas(
+                s,
+                ws,
+                intel,
+                &quest_coords,
+                &player_fac,
+            )
         };
+
+        let cur_world_id = sim.immortal_state().current_world.as_str();
+        let sim_rev = fe.game.revision;
+        let cache_hit = overlay_mode == 1
+            && self.territory_cache.as_ref().is_some_and(|c| {
+                c.sim_rev == sim_rev
+                    && c.world_id == cur_world_id
+                    && c.world_seed == world_seed
+                    && c.grid_dims == (w, h)
+            });
+
+        if overlay_mode == 1 && !cache_hit {
+            let mut fac_ids: Vec<String> = Vec::new();
+            let mut fac_index: BTreeMap<&str, usize> = BTreeMap::new();
+            let mut fac_hq: BTreeMap<String, (i32, i32, String, usize)> = BTreeMap::new();
+            let mut terr_sources: Vec<sim_core::regional_factions::TerritorySource> = Vec::new();
+            let mut war_pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
+            for s in &ws.sites {
+                if s.faction.is_empty() || !is_well_known_site(s) {
+                    continue;
+                }
+                let fidx = if let Some(&i) = fac_index.get(s.faction.as_str()) {
+                    i
+                } else {
+                    let i = fac_ids.len();
+                    fac_ids.push(s.faction.clone());
+                    fac_index.insert(s.faction.as_str(), i);
+                    i
+                };
+                let eff_pwr = sim.effective_faction_power(&s.faction);
+                let is_minor = sim_core::regional_factions::is_regional_minor_faction(&s.faction);
+                let budget = sim_core::regional_factions::site_influence_budget(s, eff_pwr, is_minor);
+                terr_sources.push(sim_core::regional_factions::TerritorySource {
+                    x: s.x,
+                    y: s.y,
+                    footprint: s.footprint.clone(),
+                    budget,
+                    fac_idx: fidx,
+                });
+                let entry = fac_hq.entry(s.faction.clone()).or_insert((s.x, s.y, s.name.clone(), 0));
+                entry.3 += 1;
+                if matches!(s.kind, SiteKind::ImperialCapital | SiteKind::Sect) {
+                    entry.0 = s.x;
+                    entry.1 = s.y;
+                    entry.2 = s.name.clone();
+                }
+            }
+            for (fid, fdata) in &ws.factions {
+                if let Some(&ai) = fac_index.get(fid.as_str()) {
+                    for opp in &fdata.wars {
+                        if let Some(&bi) = fac_index.get(opp.as_str()) {
+                            war_pairs.insert((ai.min(bi), ai.max(bi)));
+                        }
+                    }
+                }
+            }
+            for p in &sim.diplomacy().pacts {
+                if matches!(p.kind, sim_core::faction_wars::TreatyKind::War | sim_core::faction_wars::TreatyKind::Hostile)
+                    && let (Some(&ai), Some(&bi)) = (fac_index.get(p.faction_a.as_str()), fac_index.get(p.faction_b.as_str()))
+                {
+                    war_pairs.insert((ai.min(bi), ai.max(bi)));
+                }
+            }
+            let owner_grid = sim_core::regional_factions::compute_natural_territory_grid(&ws.grid, &terr_sources, world_seed);
+            self.territory_cache = Some(crate::TerritoryGridCache {
+                sim_rev,
+                world_id: cur_world_id.to_string(),
+                world_seed,
+                grid_dims: (w, h),
+                fac_ids,
+                fac_hq,
+                war_pairs,
+                owner_grid,
+            });
+        }
+        let tc = if overlay_mode == 1 {
+            self.territory_cache.as_ref()
+        } else {
+            None
+        };
+
         let secret_realms: Vec<(i32, i32)> = if overlay_mode == 2 {
             ws.sites
                 .iter()
                 .filter(|s| s.kind == SiteKind::SecretRealm)
                 .map(|s| (s.x, s.y))
                 .collect()
+        } else {
+            Vec::new()
+        };
+
+        let vein_grid: Vec<i32> = if overlay_mode == 2 {
+            let mut vg = vec![0i32; (w * h) as usize];
+            for &(dx, dy, _) in &ws.dongfu_parcels {
+                let tier = sim_core::dongfu::dongfu_vein_tier_at(ws, dx, dy) as i32;
+                let mult = 1 + tier;
+                let rad = (9 + tier * 2).min(17);
+                for yy in (dy - rad).max(0)..=(dy + rad).min(h - 1) {
+                    for xx in (dx - rad).max(0)..=(dx + rad).min(w - 1) {
+                        let md = (xx - dx).abs().max((yy - dy).abs());
+                        vg[(yy * w + xx) as usize] += (rad + 1 - md) * (5 + mult);
+                    }
+                }
+            }
+            for &(sx, sy) in &secret_realms {
+                for yy in (sy - 11).max(0)..=(sy + 11).min(h - 1) {
+                    for xx in (sx - 11).max(0)..=(sx + 11).min(w - 1) {
+                        let md = (xx - sx).abs().max((yy - sy).abs());
+                        vg[(yy * w + xx) as usize] += (12 - md) * 4;
+                    }
+                }
+            }
+            vg
         } else {
             Vec::new()
         };
@@ -751,34 +1090,76 @@ impl XianluSim {
                 let prov = ws.grid.province_at(x, y);
                 let col: [u8; 3] = match overlay_mode {
                     1 => {
-                        match t {
-                            OverworldTerrain::River | OverworldTerrain::DeepWater => [26u8, 62, 98],
-                            OverworldTerrain::HighPeaks | OverworldTerrain::SnowPeaks => [120, 128, 136],
-                            _ => {
-                                // Faction territory overlay (nearest site within 24 tiles).
-                                let mut best_d2 = 24 * 24 + 1;
-                                let mut base = [64u8, 72, 70];
-                                let mut has_fac = false;
-                                for &(sx, sy, scol, sfac) in &faction_sites {
-                                    let d2 = (x - sx) * (x - sx) + (y - sy) * (y - sy);
-                                    if d2 < best_d2 {
-                                        best_d2 = d2;
-                                        base = scol;
-                                        has_fac = sfac;
+                        let pcol = prov.atlas_rgba();
+                        let terr_tint: [u8; 3] = match t {
+                            OverworldTerrain::River => [46u8, 114, 168],
+                            OverworldTerrain::DeepWater => [22u8, 56, 94],
+                            OverworldTerrain::Road if show_roads => [198u8, 168, 108],
+                            OverworldTerrain::HighPeaks | OverworldTerrain::SnowPeaks => [156, 166, 178],
+                            OverworldTerrain::BambooForest => [48, 86, 62],
+                            OverworldTerrain::SpiritMarsh => [42, 70, 62],
+                            _ => [(pcol[0] as u16 / 2 + 24) as u8, (pcol[1] as u16 / 2 + 26) as u8, (pcol[2] as u16 / 2 + 24) as u8],
+                        };
+                        let owner = tc.and_then(|c| c.owner_grid[(y * w + x) as usize]);
+                        let mut c = if let (Some(c), Some(fidx)) = (tc, owner) {
+                            let fid = &c.fac_ids[fidx];
+                            let base = fac_color(fid);
+                            let mut is_border = false;
+                            let mut is_war_front = false;
+                            for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                                if nx >= 0 && ny >= 0 && nx < w && ny < h {
+                                    let nb = c.owner_grid[(ny * w + nx) as usize];
+                                    if nb != Some(fidx) {
+                                        is_border = true;
+                                        if let Some(nf) = nb
+                                            && c.war_pairs.contains(&(fidx.min(nf), fidx.max(nf)))
+                                        {
+                                            is_war_front = true;
+                                        }
                                     }
                                 }
-                                if !has_fac {
-                                    base
-                                } else {
-                                    let scale = fade_lut[best_d2 as usize] as u16;
+                            }
+                            let dim = if !spot_fac.is_empty() && *fid != spot_fac { 42u16 } else { 100u16 };
+                            if is_war_front {
+                                if (x + y) % 2 == 0 { [255, 72, 64] } else { [255, 216, 76] }
+                            } else if is_border {
+                                if t == OverworldTerrain::Road && show_roads {
+                                    let bh_r = base[0].saturating_add(75) as u16;
+                                    let bh_g = base[1].saturating_add(75) as u16;
+                                    let bh_b = base[2].saturating_add(75) as u16;
                                     [
-                                        ((base[0] as u16 * scale) >> 8) as u8,
-                                        ((base[1] as u16 * scale) >> 8) as u8,
-                                        ((base[2] as u16 * scale) >> 8) as u8,
+                                        (((216u16 * 58 + bh_r * 42) / 100) * dim / 100) as u8,
+                                        (((186u16 * 58 + bh_g * 42) / 100) * dim / 100) as u8,
+                                        (((120u16 * 58 + bh_b * 42) / 100) * dim / 100) as u8,
+                                    ]
+                                } else {
+                                    [
+                                        ((base[0].saturating_add(75) as u16) * dim / 100) as u8,
+                                        ((base[1].saturating_add(75) as u16) * dim / 100) as u8,
+                                        ((base[2].saturating_add(75) as u16) * dim / 100) as u8,
                                     ]
                                 }
+                            } else {
+                                let w_fac = if (t == OverworldTerrain::Road && show_roads)
+                                    || matches!(t, OverworldTerrain::River | OverworldTerrain::DeepWater)
+                                {
+                                    26u16
+                                } else {
+                                    48u16
+                                };
+                                let w_ter = 100 - w_fac;
+                                let r = (base[0] as u16 * w_fac + terr_tint[0] as u16 * w_ter) / 100;
+                                let g = (base[1] as u16 * w_fac + terr_tint[1] as u16 * w_ter) / 100;
+                                let b = (base[2] as u16 * w_fac + terr_tint[2] as u16 * w_ter) / 100;
+                                [(r * dim / 100) as u8, (g * dim / 100) as u8, (b * dim / 100) as u8]
                             }
+                        } else {
+                            terr_tint
+                        };
+                        if show_fog && owner.is_none() && !is_site_explored(x, y) {
+                            c = [(c[0] as u16 * 56 / 100) as u8, (c[1] as u16 * 56 / 100) as u8, (c[2] as u16 * 60 / 100) as u8];
                         }
+                        c
                     }
                     2 => {
                         // Spirit-vein density heat map.
@@ -794,18 +1175,7 @@ impl XianluSim {
                         } else if t == OverworldTerrain::DeepWater {
                             vein = 12;
                         }
-                        for &(dx, dy, _) in &ws.dongfu_parcels {
-                            let md = (x - dx).abs().max((y - dy).abs());
-                            if md < 10 {
-                                vein += (10 - md) * 5;
-                            }
-                        }
-                        for &(sx, sy) in &secret_realms {
-                            let md = (x - sx).abs().max((y - sy).abs());
-                            if md < 12 {
-                                vein += (12 - md) * 4;
-                            }
-                        }
+                        vein += vein_grid[(y * w + x) as usize];
                         let heat = vein.clamp(0, 100) as f32 / 100.0;
                         [
                             (22.0 + heat * 96.0) as u8,
@@ -837,10 +1207,11 @@ impl XianluSim {
                     _ => {
                         // Terrain & 6 Macro-Provinces.
                         let pcol = prov.atlas_rgba();
-                        match t {
+                        let mut c = match t {
                             OverworldTerrain::DeepWater => [24u8, 68, 114],
                             OverworldTerrain::River => [52, 124, 178],
-                            OverworldTerrain::Road => [198, 168, 108],
+                            OverworldTerrain::Road if show_roads => [198, 168, 108],
+                            OverworldTerrain::Road => [pcol[0], pcol[1], pcol[2]],
                             OverworldTerrain::SpiritValley => [78, 218, 192],
                             OverworldTerrain::SnowPeaks => [226, 236, 246],
                             OverworldTerrain::HighPeaks => [146, 152, 162],
@@ -860,7 +1231,11 @@ impl XianluSim {
                                 ((pcol[2] as u16 + 124) / 2) as u8,
                             ],
                             OverworldTerrain::Plains => [pcol[0], pcol[1], pcol[2]],
+                        };
+                        if show_fog && !is_site_explored(x, y) {
+                            c = [(c[0] as u16 * 70 / 100) as u8, (c[1] as u16 * 70 / 100) as u8, (c[2] as u16 * 74 / 100) as u8];
                         }
+                        c
                     }
                 };
                 let idx = ((y * w + x) * 4) as usize;
@@ -896,11 +1271,98 @@ impl XianluSim {
         };
 
         let mut sites_arr = Array::new();
+        let mut factions_arr = Array::new();
+        if overlay_mode == 1 {
+            // Stamp visible HQ emblems for well-known powers + discovered strongholds.
+            for s in &ws.sites {
+                if !is_well_known_site(s) {
+                    continue;
+                }
+                match s.kind {
+                    SiteKind::ImperialCapital => {
+                        paint_marker(s.x, s.y, 0, [255, 220, 74]);
+                    }
+                    SiteKind::Sect => {
+                        paint_marker(s.x, s.y, 0, fac_color(&s.faction));
+                    }
+                    SiteKind::BanditFortress if s.discovered => {
+                        paint_marker(s.x, s.y, 0, [255, 68, 72]);
+                    }
+                    _ => {}
+                }
+            }
+            let dip = sim.diplomacy();
+            if let Some(tc) = tc {
+            for fid in &tc.fac_ids {
+                let fc = fac_color(fid);
+                let fdata = ws.factions.get(fid);
+                let fname = fdata
+                    .map(|f| f.name.clone())
+                    .unwrap_or_else(|| fid.replace('_', " "));
+                let fpower = sim.effective_faction_power(fid);
+                let ftier = sim_core::regional_factions::faction_tier_label(fid);
+                let (hx, hy, hname, scnt) = tc.fac_hq.get(fid).cloned().unwrap_or((0, 0, String::new(), 0));
+                let status = if !player_fac.is_empty() && *fid == player_fac {
+                    "YOUR SECT"
+                } else if dip.pacts.iter().any(|p| {
+                    ((p.faction_a == *fid && p.faction_b == player_fac)
+                        || (p.faction_b == *fid && p.faction_a == player_fac))
+                        && matches!(p.kind, sim_core::faction_wars::TreatyKind::War)
+                }) || fdata.is_some_and(|f| f.wars.contains(&player_fac)) {
+                    "WAR"
+                } else if dip.pacts.iter().any(|p| {
+                    ((p.faction_a == *fid && p.faction_b == player_fac)
+                        || (p.faction_b == *fid && p.faction_a == player_fac))
+                        && matches!(p.kind, sim_core::faction_wars::TreatyKind::Hostile)
+                }) {
+                    "HOSTILE"
+                } else if dip.pacts.iter().any(|p| {
+                    ((p.faction_a == *fid && p.faction_b == player_fac)
+                        || (p.faction_b == *fid && p.faction_a == player_fac))
+                        && matches!(
+                            p.kind,
+                            sim_core::faction_wars::TreatyKind::Alliance
+                                | sim_core::faction_wars::TreatyKind::MarriageTreaty
+                        )
+                }) {
+                    "ALLY"
+                } else {
+                    "NEUTRAL"
+                };
+                let mut fd = Dictionary::new();
+                fd.set("id", GString::from(fid.as_str()));
+                fd.set("name", GString::from(fname.as_str()));
+                fd.set("r", fc[0] as i64);
+                fd.set("g", fc[1] as i64);
+                fd.set("b", fc[2] as i64);
+                fd.set("power", fpower as i64);
+                fd.set("tier", GString::from(ftier));
+                fd.set("site_count", scnt as i64);
+                fd.set("hq_x", hx as i64);
+                fd.set("hq_y", hy as i64);
+                fd.set("hq_name", GString::from(hname.as_str()));
+                fd.set("status", GString::from(status));
+                factions_arr.push(&fd);
+            }
+            }
+        }
         for s in &ws.sites {
-            if !s.discovered && overlay_mode != 2 {
+            let show_site = if overlay_mode == 1 {
+                is_well_known_site(s)
+            } else {
+                s.discovered
+                    || s.id == ws.current_site
+                    || s.snapshot.is_some()
+                    || intel.pinpointed_keys.contains(&format!("site:{}", s.id))
+                    || intel.known_factions.contains(&s.faction)
+                    || (s.kind != SiteKind::BanditFortress
+                        && sim_core::regional_factions::is_regional_minor_faction(&s.faction)
+                        && intel.charted_provinces.contains(ws.grid.province_at(s.x, s.y).id()))
+            };
+            if !show_site && overlay_mode != 2 {
                 continue;
             }
-            if s.discovered {
+            if show_site {
                 let is_array = s.procedural_tag.as_deref() == Some("provincial_teleport_array");
                 let scol = if is_array {
                     [255, 224, 96]
@@ -915,9 +1377,9 @@ impl XianluSim {
                         SiteKind::Wilds => [146, 222, 146],
                     }
                 };
-                paint_marker(s.x, s.y, 1, scol);
+                paint_marker(s.x, s.y, 0, scol);
                 for &(fx, fy) in &s.footprint {
-                    paint_marker(fx, fy, 1, scol);
+                    paint_marker(fx, fy, 0, scol);
                 }
                 let mut sd = Dictionary::new();
                 sd.set("id", s.id as i64);
@@ -940,7 +1402,15 @@ impl XianluSim {
                 sites_arr.push(&sd);
             }
         }
-        paint_marker(px, py, 1, [255, 64, 64]);
+        if let Some(pin) = sim.poi_directory_state().charted_atlas_route {
+            // Paint crisp cyan-gold beacon crosshair for the pinned Chart Route waypoint.
+            for d_off in -3i32..=3 {
+                paint_marker(pin.x + d_off, pin.y, 0, [88, 246, 255]);
+                paint_marker(pin.x, pin.y + d_off, 0, [88, 246, 255]);
+            }
+            paint_marker(pin.x, pin.y, 1, [255, 224, 96]);
+        }
+        paint_marker(px, py, 0, [255, 64, 64]);
         let pidx = ((py.clamp(0, h - 1) * w + px.clamp(0, w - 1)) * 4) as usize;
         rgba[pidx] = 255;
         rgba[pidx + 1] = 255;
@@ -958,18 +1428,75 @@ impl XianluSim {
         d.set("sword_flight", ws.sword_flight);
         d.set("in_overworld", sim.in_overworld_map());
         d.set("sites", sites_arr);
+        d.set("factions", factions_arr);
         d
     }
 
     pub(crate) fn atlas_tile_info_impl(&self, tx: i32, ty: i32) -> GString {
         let Some(fe) = self.fe.as_ref() else { return GString::new() };
-        let ws = fe.game.sim.world_state();
+        let sim = &fe.game.sim;
+        let ws = sim.world_state();
         let (w, h) = (ws.grid.width(), ws.grid.height());
         if tx < 0 || ty < 0 || tx >= w || ty >= h {
             return GString::new();
         }
         let prov = ws.grid.province_at(tx, ty);
         let ter = ws.grid.get(tx, ty);
+        let player_fac = sim
+            .sect_politics()
+            .enrolled_faction
+            .clone()
+            .or_else(|| {
+                let st = sim.world().get_resource::<sim_core::sect::SectState>()?;
+                st.founded.then(|| st.faction.clone())
+            })
+            .unwrap_or_default();
+        let quests = &sim.quest_log().quests;
+        let terr_note = ws
+            .sites
+            .iter()
+            .filter(|s| {
+                let is_pol = !s.faction.is_empty() && !matches!(s.faction.as_str(), "beasts" | "undead" | "jianghu");
+                let explored = ws
+                    .overworld_explored
+                    .get(s.y as usize)
+                    .and_then(|r| r.as_bytes().get(s.x as usize))
+                    .is_some_and(|&b| b == b'1' || b == b'#');
+                is_pol
+                    && (matches!(
+                        s.kind,
+                        sim_core::world_sim::SiteKind::ImperialCapital
+                            | sim_core::world_sim::SiteKind::Sect
+                            | sim_core::world_sim::SiteKind::MarketTown
+                    ) || s.id == ws.current_site
+                        || (!player_fac.is_empty() && s.faction == player_fac)
+                        || s.snapshot.is_some()
+                        || explored
+                        || quests.iter().any(|q| q.target_coords == Some((s.x, s.y))))
+            })
+            .filter_map(|s| {
+                let rad: i32 = match s.kind {
+                    sim_core::world_sim::SiteKind::ImperialCapital => 30,
+                    sim_core::world_sim::SiteKind::Sect if s.tile_span() > 1 => 25,
+                    sim_core::world_sim::SiteKind::Sect => 21,
+                    sim_core::world_sim::SiteKind::MarketTown => 16,
+                    _ => 12,
+                };
+                let d2 = (s.x - tx) * (s.x - tx) + (s.y - ty) * (s.y - ty);
+                (d2 <= rad * rad).then_some((d2, s))
+            })
+            .min_by_key(|(d2, _)| *d2)
+            .map_or(String::new(), |(_, s)| {
+                let fdata = ws.factions.get(&s.faction);
+                let fname = fdata.map_or_else(|| s.faction.replace('_', " "), |f| f.name.clone());
+                let pwr = fdata.map_or(0, |f| f.power);
+                let war = if fdata.is_some_and(|f| f.wars.contains(&player_fac)) {
+                    " · AT WAR"
+                } else {
+                    ""
+                };
+                format!(" · Territory: {fname} [Pwr {pwr}{war}]")
+            });
         let site_note = ws
             .sites
             .iter()
@@ -979,7 +1506,7 @@ impl XianluSim {
                 let span = if s.tile_span() > 1 { format!(" · {}-Tile", s.tile_span()) } else { String::new() };
                 format!(" · {} [{} · {}★{span}]", s.name, s.kind.label(), s.danger.clamp(1, 9))
             });
-        let s = format!("[{tx},{ty}] {} · {}{site_note}", prov.name(), ter.label());
+        let s = format!("[{tx},{ty}] {} · {}{terr_note}{site_note}", prov.name(), ter.label());
         GString::from(s.as_str())
     }
 
@@ -994,15 +1521,13 @@ impl XianluSim {
         }
         let (w, h) = fe.game.sim.world_state().ow_dims();
         let goal = GridPos::new(tx.clamp(1, (w - 2).max(1)), ty.clamp(1, (h - 2).max(1)));
-        fe.game.sim.submit(sim_core::Action::TravelTo(goal));
-        fe.game.outcome = fe.game.sim.advance_until_input();
         fe.ui.mode = frontend::ui::InputMode::Normal;
-        fe.game.generation += 1;
-        fe.game.revision += 1;
+        fe.ui.menu = None;
+        fe.game.act(sim_core::Action::TravelTo(goal));
+        fe.sync_generation();
+        fe.maybe_autosave_on_travel();
         fe.ui.revision += 1;
-        let (px, py) = fe.game.sim.world_state().player_overworld_pos();
-        let prov = fe.game.sim.world_state().grid.province_at(px, py).name();
-        let msg = format!("Arrived at [{px},{py}] ({prov}). Press '>' to enter local tile.");
+        let msg = format!("Travelling toward [{},{}], press any key or click to pause.", goal.x, goal.y);
         GString::from(msg.as_str())
     }
 

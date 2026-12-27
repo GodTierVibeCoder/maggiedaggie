@@ -31,7 +31,7 @@ tier = "immortal"
 time_ratio = 24
 qi_density_percent = 350
 max_realm = "taiyi_golden_immortal"
-biomes = ["star_ruin_abyss"]
+biomes = ["star_iron_warfront", "star_ruin_abyss"]
 factions = ["orthodox_court", "void_rebel_host"]
 
 [[world]]
@@ -42,7 +42,7 @@ tier = "immortal"
 time_ratio = 30
 qi_density_percent = 420
 max_realm = "taiyi_golden_immortal"
-biomes = ["star_ruin_abyss", "jade_cloud_terrace"]
+biomes = ["nether_moon_dominion", "star_ruin_abyss"]
 factions = ["void_rebel_host", "undead"]
 
 [[world]]

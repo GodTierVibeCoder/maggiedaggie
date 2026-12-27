@@ -46,7 +46,7 @@ fn humans_have_fourteen_meridians_and_a_dantian_that_are_not_equipment_slots() {
     assert_eq!(body.parts.iter().filter(|p| p.kind == "meridian").count(), 14);
     assert_eq!(body.parts.iter().filter(|p| p.kind == "dantian").count(), 1);
     let inv = sim.inventory(player).unwrap();
-    assert_eq!(inv.equipped.len(), 8, "only the outer body parts are slots");
+    assert_eq!(inv.equipped.len(), 11, "only the outer body parts are slots");
 }
 
 #[test]

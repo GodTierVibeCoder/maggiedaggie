@@ -10,6 +10,7 @@ description = "A failed body-tempering method left your skin hard, green-tinged 
 kind = "physical"
 badge = "Bronze Skin"
 sprite_tag = "bronze_skin_tint"
+refines_into = "jade_crystal_arms"
 modifiers = { max_hp = 6, speed = -10 }
 
 [[mutation]]
@@ -27,7 +28,7 @@ description = "A qi deviation forced a third arm out of your ribs. It has opinio
 kind = "physical"
 badge = "Third Arm"
 sprite_tag = "extra_arm"
-modifiers = { accuracy = 5 }
+modifiers = { attack = 2, accuracy = 5 }
 adds_parts = [
   { id = "third_arm", name = "third arm", kind = "arm" },
   { id = "third_hand", name = "third hand", kind = "hand" },
@@ -40,6 +41,7 @@ description = "Your pupils have gone pale. You see in the dark, and sometimes yo
 kind = "physical"
 badge = "Ghost-Sight"
 sprite_tag = "eye_tint"
+refines_into = "celestial_qi_halo"
 modifiers = { sight_radius = 3 }
 
 [[mutation]]
@@ -48,6 +50,7 @@ name = "Heaven-Glimpse Insight"
 description = "During a breakthrough you glimpsed the Dao for a moment. Now you see the next blow before it lands."
 kind = "mental"
 badge = "Heaven-Glimpse"
+refines_into = "celestial_qi_halo"
 modifiers = { accuracy = 10 }
 
 # --- Harmful qi deviations -----------------------------------------------------
@@ -58,6 +61,9 @@ name = "Cracked Meridians"
 description = "Your qi tore through a meridian it couldn't hold. Your aim wavers whenever it flows."
 kind = "physical"
 badge = "Cracked Meridians"
+harmful = true
+qi_pct_bonus = -10
+refines_into = "thunder_vein_meridians"
 modifiers = { accuracy = -5 }
 
 [[mutation]]
@@ -67,6 +73,8 @@ description = "Backlashing qi drank from your own body. Your arms are thin as ki
 kind = "physical"
 badge = "Withered"
 sprite_tag = "withered_tint"
+harmful = true
+refines_into = "bronze_skin"
 modifiers = { max_hp = -4 }
 
 [[mutation]]
@@ -75,6 +83,9 @@ name = "Leaking Dantian"
 description = "Your dantian has a hairline crack. You feel slow and heavy, as if wading through your own spilled qi."
 kind = "physical"
 badge = "Qi Leak"
+harmful = true
+qi_pct_bonus = -15
+refines_into = "celestial_qi_halo"
 modifiers = { speed = -10 }
 
 [[mutation]]
@@ -83,4 +94,58 @@ name = "Tremoring Hands"
 description = "Your hands shake with stray qi. Sometimes they shake when no one is watching."
 kind = "mental"
 badge = "Tremors"
+harmful = true
+refines_into = "extra_arm"
 modifiers = { accuracy = -8, sight_radius = 1 }
+
+[[mutation]]
+id = "crimson_qi_fever"
+name = "Blood-Qi Fever"
+description = "Overheated qi burns through your marrow, speeding every strike while draining your vitality."
+kind = "physical"
+badge = "Blood Fever"
+sprite_tag = "mut_demon_horns"
+harmful = true
+refines_into = "asura_demon_horns"
+modifiers = { attack = 2, max_hp = -6, speed = 8 }
+
+# --- Refined and Dao mutations -------------------------------------------------
+
+[[mutation]]
+id = "asura_demon_horns"
+name = "Asura Demon Horns"
+description = "Twin obsidian horns crown your brow, channeling battle-blood into crushing force at a cost to fine control."
+kind = "physical"
+badge = "Demon Horns"
+sprite_tag = "mut_demon_horns"
+modifiers = { attack = 4, max_hp = 8, accuracy = -3 }
+
+[[mutation]]
+id = "jade_crystal_arms"
+name = "Jade-Crystal Forearms"
+description = "Dense spirit-jade plates fuse across both forearms, shrugging off blades and storing extra qi."
+kind = "physical"
+badge = "Crystal Arms"
+sprite_tag = "mut_crystal_arms"
+qi_pct_bonus = 8
+modifiers = { defense = 3, attack = 3, max_hp = 10, speed = -5 }
+
+[[mutation]]
+id = "celestial_qi_halo"
+name = "Radiant Qi Halo"
+description = "A calm ring of pale spirit light hovers behind your crown, sharpening perception and widening your dantian."
+kind = "mental"
+badge = "Qi Halo"
+sprite_tag = "mut_qi_halo"
+qi_pct_bonus = 15
+modifiers = { accuracy = 8, sight_radius = 2 }
+
+[[mutation]]
+id = "thunder_vein_meridians"
+name = "Lightning-Scarred Meridians"
+description = "Cracked channels healed around trapped tribulation arcs, turning old damage into crackling speed."
+kind = "physical"
+badge = "Thunder Veins"
+sprite_tag = "mut_qi_halo"
+qi_pct_bonus = 10
+modifiers = { speed = 15, attack = 3 }

@@ -505,11 +505,18 @@ pub fn claim_recruiter_trial_writ(sim: &mut Simulation, recruiter_sid: u64) -> R
             reward_merit: 15,
             reward_rep: 15,
             status: QuestStatus::Active,
+            target_coords: Some((lead.x, lead.y)),
+            target_site_name: Some(lead.sect_name.clone()),
+            star_rating: 1,
+            deadline_day: None,
+            pinned_on_atlas: true,
+            source_board: "sect_recruiter".to_string(),
+            biaoju_dest_site: None,
         });
     }
     crate::tutorial::mark_milestone(sim.world_mut(), crate::tutorial::MS_TALKED_NPC | crate::tutorial::MS_SOCIAL_OR_QUEST_PANEL);
     let msg = format!(
-        "Received Trial Invitation Writ for {} [{},{}] — pinned on your World Atlas & Quests (J)!",
+        "Received Trial Invitation Writ for {} [{},{}], pinned on your World Atlas & Quests (J)!",
         lead.sect_name, lead.x, lead.y
     );
     push_log(sim.world_mut(), msg.clone());
@@ -719,7 +726,7 @@ pub fn register_trial_via_dialogue(
         ql.quests.push(QuestEntry {
             id,
             stream: QuestStream::SectEntranceTrial,
-            title: format!("{sect_name} — {}", tradition.label()),
+            title: format!("{sect_name}, {}", tradition.label()),
             issuer_faction: faction_id.clone(),
             description: String::new(),
             objective: QuestObjectiveKind::CompleteSectTrialStage,
@@ -730,6 +737,13 @@ pub fn register_trial_via_dialogue(
             reward_merit: if style == SectTrialStyle::SweeperTribute { 0 } else { 15 },
             reward_rep: if style == SectTrialStyle::SweeperTribute { 8 } else { 15 },
             status: QuestStatus::Active,
+            target_coords: None,
+            target_site_name: Some(sect_name.clone()),
+            star_rating: 1,
+            deadline_day: None,
+            pinned_on_atlas: false,
+            source_board: "sect_examiner".to_string(),
+            biaoju_dest_site: None,
         });
         id
     };
@@ -850,7 +864,7 @@ pub fn retry_trial_bout(sim: &mut Simulation, examiner_sid: u64, record_replay: 
             arg: String::new(),
         });
     }
-    let msg = "The Gate Examiner strikes the bronze gong — step forward and resume your trial bout!".to_string();
+    let msg = "The Gate Examiner strikes the bronze gong, step forward and resume your trial bout!".to_string();
     push_log(sim.world_mut(), msg.clone());
     Ok(msg)
 }
@@ -1049,7 +1063,7 @@ pub fn turn_in_trial_via_dialogue(
     let extra_rule = match trial.tradition {
         SectTrialTradition::Monastic => "Monastic Vows: Keep meat, wine, marriage & murder precepts (+25% Arhat Armor, -50% Heart Demon).",
         SectTrialTradition::Beggars => "Gaibang Brotherhood: Beg for alms & Eavesdrop on crowds to uncover hidden NPC secrets.",
-        SectTrialTradition::Demonic => "Stronghold Law: Strength rules all — plunder, extortion & dark karma earn Elder favor.",
+        SectTrialTradition::Demonic => "Stronghold Law: Strength rules all, plunder, extortion & dark karma earn Elder favor.",
         SectTrialTradition::SweeperChores => "Rule I: Complete sect chores and gather merit to earn outer disciple robes.",
         SectTrialTradition::Orthodox => "Rule I: Obey Law-Enforcement Hall summons and uphold peak standing.",
     };
@@ -1120,6 +1134,24 @@ pub fn handle_trial_furniture(
             if def_id != "jasper_heart_mirror" {
                 return Err("That is not a Jasper Heart-Mirror Stele.".to_string());
             }
+            let cur_day = sim.world().resource::<GameTime>().day() as u32;
+            let no_shadow = sim
+                .world()
+                .get_resource::<crate::ecology_phenomena::EcologyPhenomenaState>()
+                .is_some_and(|e| e.shadow_mortgaged_until_day >= cur_day && e.shadow_mortgaged_until_day > 0);
+            if no_shadow {
+                let skey = crate::crime_justice::current_settlement_key(sim.world());
+                sim.world_mut()
+                    .resource_mut::<crate::crime_justice::CrimeJusticeState>()
+                    .ledgers
+                    .entry(skey)
+                    .or_default()
+                    .unmasked_heat_copper += 20;
+                return Ok(
+                    "HORROR! The Jasper Heart-Mirror reveals NO SHADOW behind you! Orthodox proctors scream 'GHOST!' (+20 heat)"
+                        .to_string(),
+                );
+            }
             let Some(t) = sim.world().resource::<SectPoliticsState>().active_trial.clone() else {
                 return Err("Speak with the Gate Proctor first to begin the Orthodox 3-Gate Trial.".to_string());
             };
@@ -1164,7 +1196,7 @@ pub fn handle_trial_furniture(
                 concealed_ok = true;
                 crate::persona_stats::grow_persona_stat(sim.world_mut(), player, crate::persona_stats::PersonaAttr::Wit, 2, "deceiving the Orthodox Heart-Mirror");
                 crate::persona_stats::grow_persona_stat(sim.world_mut(), player, crate::persona_stats::PersonaAttr::Presence, 1, "smiling past Orthodox examiners");
-                format!("Fooled the Heart-Mirror ({score} vs DC {dc}) — Covert Infiltrator!")
+                format!("Fooled the Heart-Mirror ({score} vs DC {dc}), Covert Infiltrator!")
             } else {
                 crate::persona_stats::grow_persona_stat(sim.world_mut(), player, crate::persona_stats::PersonaAttr::Willpower, 1, "clearing the Jasper Heart-Mirror");
                 "Pure resonance gleams across the Jasper Heart-Mirror (+1 Willpower).".to_string()
@@ -1436,7 +1468,7 @@ pub fn try_resolve_sect_trial_combat(world: &mut World, target: Entity, _source:
                 if let Some(tally) = crate::items::spawn_standard_item(world, "blood_pit_iron_tally") {
                     world.entity_mut(tally).insert(opp_pos);
                 }
-                push_log(world, "Blood-Pit cleared (2/2)! A Blood-Pit Iron Tally clatters to the stones — pick it up (and decide your downed rival's fate)!");
+                push_log(world, "Blood-Pit cleared (2/2)! A Blood-Pit Iron Tally clatters to the stones, pick it up (and decide your downed rival's fate)!");
             } else {
                 let clone = at.clone();
                 sync_trial_quest(world, &clone);
@@ -1507,7 +1539,7 @@ pub fn handle_downed_rival_fate(sim: &mut Simulation, rival_sid: u64, ruthless: 
     let msg = if ruthless {
         "You stomp your boot upon the downed rival before the roaring gallery (-10 Karma, +12 bonus Merit on induction!).".to_string()
     } else {
-        "You toss the defeated initiate a nod and leave them breathing — earning quiet gratitude in the pit.".to_string()
+        "You toss the defeated initiate a nod and leave them breathing, earning quiet gratitude in the pit.".to_string()
     };
     push_log(sim.world_mut(), msg.clone());
     Ok(msg)
@@ -1611,7 +1643,7 @@ pub fn tick_sect_trial(world: &mut World) {
         }
     }
     if reset {
-        push_log(world, "You stepped away from the Ordination Brazier — your Nine-Incense vow resets to 0/3!");
+        push_log(world, "You stepped away from the Ordination Brazier, your Nine-Incense vow resets to 0/3!");
     }
 }
 

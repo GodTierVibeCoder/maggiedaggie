@@ -150,8 +150,16 @@ fn v3_4_five_sect_scenarios_and_four_stream_quests_and_rep_tiers_work() {
     assert!(mole.sect_politics().expelled_from.contains("azure_cloud_sect"));
     assert_eq!(mole.sect_politics().rank, SectRank::Patriarch);
 
-    // 4. Four-Stream Systemic Quests: accept, progress via gameplay, claim rewards, & verify replay determinism.
+    // 4. Four-Stream Systemic Quests: Turn-1 starts empty (zero thin-air quests); test legacy explicit seeding, accept, claim & save/load.
     sim.advance_until_input();
+    assert!(sim.quest_log().quests.is_empty(), "fresh run must start with zero thin-air quests");
+    let replay_log = sim.replay_log().cloned().unwrap();
+    let mut replayed = Simulation::replay(reg.clone(), &replay_log).unwrap();
+    assert_eq!(sim.state_hash(), replayed.state_hash());
+
+    sim.world_mut()
+        .resource_mut::<sim_core::quests::QuestLog>()
+        .seed_initial_commissions("azure_cloud_sect");
     let streams: Vec<_> = sim.quest_log().quests.iter().map(|q| q.stream).collect();
     assert!(streams.contains(&QuestStream::SectTaskHall));
     assert!(streams.contains(&QuestStream::TownGuildBoard));
@@ -164,14 +172,10 @@ fn v3_4_five_sect_scenarios_and_four_stream_quests_and_rep_tiers_work() {
     assert_eq!(sim.quest_log().quests[0].status, QuestStatus::Active);
 
     // Accept Commission #3 (`PersonalNpcVow`: Gather 1 herb/stone) -> pick up starting spirit_stone? Wait:
-    // test real completion by spawning a herb before testing save/load & replay on accepted quest #1!
+    // test real completion by spawning a herb before testing save/load on accepted quest #1!
     let q3 = sim.quest_log().quests[2].id;
     sim.accept_quest(q3).unwrap();
     assert_eq!(sim.quest_log().quests[2].status, QuestStatus::Active);
-
-    let replay_log = sim.replay_log().cloned().unwrap();
-    let mut replayed = Simulation::replay(reg.clone(), &replay_log).unwrap();
-    assert_eq!(sim.state_hash(), replayed.state_hash());
 
     // Simulate objective completion & claim reward cleanly.
     sim.world_mut().resource_mut::<sim_core::quests::QuestLog>().advance_objective(QuestObjectiveKind::SlayHostiles, 2);

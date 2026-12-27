@@ -105,7 +105,7 @@ anger_threshold = -30
 [[personality_trait]]
 id = "obsessive"
 name = "Devoted to Fault"
-description = "Never forgets a kindness — nor lets anyone else stand too close to its giver."
+description = "Never forgets a kindness, nor lets anyone else stand too close to its giver."
 mask_as = "kind"
 concealment = 35
 obsession_tendency = 45

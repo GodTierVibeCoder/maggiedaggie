@@ -6,8 +6,14 @@
 
 #![allow(clippy::result_large_err)]
 
+mod atlas_overlay;
 mod char_weaver;
+mod continuity_companions;
+mod crime_justice;
+mod music_synth;
+mod music_v2;
 mod saves_mods;
+mod sfx_synth;
 mod snapshots_atlas;
 mod view_models;
 
@@ -36,6 +42,14 @@ pub(crate) mod tile_code {
     pub const CANAL_WATER: u8 = 25;
     pub const SWIFT_RIVER: u8 = 26;
     pub const HOT_SPRING: u8 = 27;
+    pub const BAMBOO_GROVE: u8 = 33;
+    pub const TALL_GRASS: u8 = 34;
+    pub const SPIRIT_PADDY: u8 = 35;
+    pub const LOTUS_POND: u8 = 36;
+    pub const CLIFF_EDGE: u8 = 37;
+    pub const DIRT_TRAIL: u8 = 38;
+    pub const TIMBER_FENCE: u8 = 39;
+    pub const STONE_STEPS: u8 = 40;
 }
 
 pub(crate) struct PreloadedMods {
@@ -52,18 +66,32 @@ pub(crate) struct HistoryWeaverPreview {
     pub(crate) ledger: sim_core::world_history::WorldHistoryLedger,
 }
 
+pub(crate) struct TerritoryGridCache {
+    pub(crate) sim_rev: u64,
+    pub(crate) world_id: String,
+    pub(crate) world_seed: u64,
+    pub(crate) grid_dims: (i32, i32),
+    pub(crate) fac_ids: Vec<String>,
+    pub(crate) fac_hq: std::collections::BTreeMap<String, (i32, i32, String, usize)>,
+    pub(crate) war_pairs: std::collections::BTreeSet<(usize, usize)>,
+    pub(crate) owner_grid: Vec<Option<usize>>,
+}
+
 #[derive(GodotClass)]
 #[class(base = RefCounted)]
 pub struct XianluSim {
     pub(crate) fe: Option<Frontend>,
     pub(crate) preloaded: Option<PreloadedMods>,
     pub(crate) weaver: Option<HistoryWeaverPreview>,
+    pub(crate) weaver_sect_pick: Option<(i32, i32)>,
     pub(crate) save_path_override: Option<PathBuf>,
     pub(crate) vi_keys_override: bool,
     pub(crate) touch_mode_override: bool,
     pub(crate) touch_tap_mode_override: u8,
     pub(crate) stop_explore_harvest_override: bool,
     pub(crate) stop_explore_npc_override: bool,
+    pub(crate) save_summary_cache: std::collections::HashMap<PathBuf, (u64, u64, sim_core::save::SaveSummary)>,
+    pub(crate) territory_cache: Option<TerritoryGridCache>,
     #[base]
     base: Base<RefCounted>,
 }
@@ -75,12 +103,15 @@ impl IRefCounted for XianluSim {
             fe: None,
             preloaded: None,
             weaver: None,
+            weaver_sect_pick: None,
             save_path_override: None,
             vi_keys_override: false,
             touch_mode_override: false,
             touch_tap_mode_override: 0,
             stop_explore_harvest_override: false,
             stop_explore_npc_override: false,
+            save_summary_cache: std::collections::HashMap::new(),
+            territory_cache: None,
             base,
         }
     }
@@ -361,6 +392,11 @@ impl XianluSim {
     }
 
     #[func]
+    fn mod_manager_json(&mut self, mods_dir: GString) -> GString {
+        self.mod_manager_json_impl(mods_dir)
+    }
+
+    #[func]
     fn controls_preview(&self) -> Dictionary {
         self.controls_preview_impl()
     }
@@ -477,6 +513,55 @@ impl XianluSim {
     }
 
     #[func]
+    fn has_live_session(&self) -> bool {
+        self.fe.is_some()
+    }
+
+    #[func]
+    fn in_dev_arena(&self) -> bool {
+        self.fe.as_ref().is_some_and(|fe| fe.game.sim.in_dev_arena())
+    }
+
+    #[func]
+    fn overworld_step_delay_mult(&self) -> f64 {
+        let Some(fe) = self.fe.as_ref() else {
+            return 1.0;
+        };
+        let sim = &fe.game.sim;
+        if !sim.in_overworld_map() {
+            return 1.0;
+        }
+        let ws = sim.world_state();
+        if ws.sword_flight {
+            return 0.55;
+        }
+        let (px, py) = ws.player_overworld_pos();
+        let terrain = ws.grid.get(px, py);
+        let active_m = sim_core::world_depth::active_mount(sim.world());
+        let mounted = sim.player_has_mount() || active_m.is_some();
+        let base: f64 = match terrain {
+            sim_core::worldgen::OverworldTerrain::Road => {
+                if mounted { 0.56 } else { 0.64 }
+            }
+            sim_core::worldgen::OverworldTerrain::Plains
+            | sim_core::worldgen::OverworldTerrain::SpiritValley => {
+                if mounted { 0.82 } else { 1.0 }
+            }
+            sim_core::worldgen::OverworldTerrain::BambooForest => 1.10,
+            sim_core::worldgen::OverworldTerrain::Hills
+            | sim_core::worldgen::OverworldTerrain::SpiritMarsh
+            | sim_core::worldgen::OverworldTerrain::River => 1.20,
+            sim_core::worldgen::OverworldTerrain::DeepWater => {
+                sim.current_season().sailing_delay_mult() as f64
+            }
+            sim_core::worldgen::OverworldTerrain::HighPeaks
+            | sim_core::worldgen::OverworldTerrain::SnowPeaks => 1.0,
+        };
+        let mount_mult = active_m.map_or(1.0, |m| (m.speed_mult_pct as f64 / 100.0).clamp(0.45, 1.0));
+        (base * mount_mult).clamp(0.40, 1.60)
+    }
+
+    #[func]
     fn key_input(&mut self, keycode: i64, shift: bool) {
         let Some(fe) = self.fe.as_mut() else { return };
         if let Some(key) = map_godot_key(keycode) {
@@ -547,6 +632,11 @@ impl XianluSim {
     }
 
     #[func]
+    fn formation_zones(&self) -> Array<Dictionary> {
+        self.formation_zones_impl()
+    }
+
+    #[func]
     fn sprite_index_image(&self, key: GString, tags_csv: GString) -> Dictionary {
         self.sprite_index_image_impl(key, tags_csv)
     }
@@ -564,6 +654,41 @@ impl XianluSim {
     #[func]
     fn biome_id(&self) -> GString {
         self.biome_id_impl()
+    }
+
+    #[func]
+    fn time_of_day_id(&self) -> GString {
+        let Some(fe) = self.fe.as_ref() else {
+            return GString::from("day");
+        };
+        let phase = fe
+            .game
+            .sim
+            .world()
+            .resource::<sim_core::systems::GameTime>()
+            .time_of_day();
+        GString::from(match phase {
+            sim_core::systems::TimeOfDay::Dawn => "dawn",
+            sim_core::systems::TimeOfDay::Day => "day",
+            sim_core::systems::TimeOfDay::Dusk => "dusk",
+            sim_core::systems::TimeOfDay::Night => "night",
+        })
+    }
+
+    #[func]
+    fn toggle_spirit_gourd(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("No active simulation.");
+        };
+        match fe.game.sim.toggle_spirit_gourd() {
+            Ok(msg) => GString::from(msg),
+            Err(err) => GString::from(err),
+        }
+    }
+
+    #[func]
+    fn in_overworld_map(&self) -> bool {
+        self.fe.as_ref().is_some_and(|fe| fe.game.sim.in_overworld_map())
     }
 
     #[func]
@@ -677,13 +802,107 @@ impl XianluSim {
     }
 
     #[func]
+    fn skip_tutorial_step(&mut self) -> bool {
+        self.skip_tutorial_step_impl()
+    }
+
+    #[func]
+    fn replay_tutorial_chapter(&mut self) {
+        self.replay_tutorial_chapter_impl()
+    }
+
+    #[func]
+    fn dismiss_jit_tip(&mut self, tip_id: GString) {
+        self.dismiss_jit_tip_impl(tip_id)
+    }
+
+    #[func]
+    fn sync_dismissed_jit_tips(&mut self, ids: PackedStringArray) {
+        self.sync_dismissed_jit_tips_impl(ids)
+    }
+
+    #[func]
     fn dao_compendium_json(&self, category: i32, query: GString) -> GString {
         self.dao_compendium_json_impl(category, query)
     }
 
     #[func]
-    fn world_atlas_data(&mut self, overlay_mode: i32) -> Dictionary {
-        self.world_atlas_data_impl(overlay_mode)
+    fn world_atlas_data(&mut self, overlay_mode: i32, spotlight_faction: GString) -> Dictionary {
+        self.world_atlas_render_impl(overlay_mode, spotlight_faction, true, true)
+    }
+
+    #[func]
+    fn world_atlas_render(
+        &mut self,
+        overlay_mode: i32,
+        spotlight_faction: GString,
+        show_roads: bool,
+        show_fog: bool,
+    ) -> Dictionary {
+        self.world_atlas_render_impl(overlay_mode, spotlight_faction, show_roads, show_fog)
+    }
+
+    #[func]
+    fn sprite_colored_rgba(&self, key: GString) -> Dictionary {
+        self.sprite_colored_rgba_impl(key)
+    }
+
+    #[func]
+    fn atlas_overlay_json(
+        &self,
+        overlay_mode: i32,
+        spotlight_faction: GString,
+        sel_kind: GString,
+        sel_id: i64,
+        sel_x: i32,
+        sel_y: i32,
+    ) -> GString {
+        self.atlas_overlay_json_impl(overlay_mode, spotlight_faction, sel_kind, sel_id, sel_x, sel_y)
+    }
+
+    #[func]
+    fn atlas_intel_act(&mut self, act: GString, rumor_id: i64) -> GString {
+        self.atlas_intel_act_impl(act, rumor_id)
+    }
+
+    #[func]
+    fn atlas_establish_outpost(&mut self, x: i32, y: i32) -> GString {
+        self.atlas_establish_outpost_impl(x, y)
+    }
+
+    #[func]
+    fn death_continuity_json(&mut self) -> GString {
+        self.death_continuity_json_impl()
+    }
+
+    #[func]
+    fn death_continuity_act(&mut self, act: GString, arg: GString) -> GString {
+        self.death_continuity_act_impl(act, arg)
+    }
+
+    #[func]
+    fn embark_same_world_custom(&mut self, spec: Dictionary, skip_years: i32, retire_living: bool) -> GString {
+        self.embark_same_world_custom_impl(spec, skip_years, retire_living)
+    }
+
+    #[func]
+    fn hud_phase3_status_json(&mut self) -> GString {
+        self.hud_phase3_status_json_impl()
+    }
+
+    #[func]
+    fn companion_studio_json(&self) -> GString {
+        self.companion_studio_json_impl()
+    }
+
+    #[func]
+    fn companion_studio_act(&mut self, comp_sid: i64, act: GString, arg_sid: i64) -> GString {
+        self.companion_studio_act_impl(comp_sid, act, arg_sid)
+    }
+
+    #[func]
+    fn companion_portrait_rgba(&self, comp_sid: i64) -> Dictionary {
+        self.companion_portrait_rgba_impl(comp_sid)
     }
 
     #[func]
@@ -712,6 +931,11 @@ impl XianluSim {
     }
 
     #[func]
+    fn weaver_reroll_selective(&mut self, mode: GString, cfg: Dictionary) -> Dictionary {
+        self.weaver_reroll_selective_impl(mode, cfg)
+    }
+
+    #[func]
     fn roll_random_fate_spec(&self, spec: Dictionary, seed: i64) -> Dictionary {
         self.roll_random_fate_spec_impl(spec, seed)
     }
@@ -729,6 +953,11 @@ impl XianluSim {
     #[func]
     fn weaver_step(&mut self, delta_years: i32) -> Dictionary {
         self.weaver_step_impl(delta_years)
+    }
+
+    #[func]
+    fn weaver_set_sect_pick(&mut self, tx: i32, ty: i32) -> Dictionary {
+        self.weaver_set_sect_pick_impl(tx, ty)
     }
 
     #[func]
@@ -815,5 +1044,559 @@ impl XianluSim {
     #[func]
     fn hub_studio_action(&mut self, hub_id: GString, tab_id: GString, cmd: GString) -> GString {
         self.hub_studio_action_impl(hub_id, tab_id, cmd)
+    }
+
+    #[func]
+    fn poi_directory_json(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.poi_directory_json().as_str())
+    }
+
+    #[func]
+    fn poi_directory_action(&mut self, action: GString, sid: i64, x: i32, y: i32) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        let out = fe.poi_directory_action(&action.to_string(), sid.max(0) as u64, x, y);
+        GString::from(out.as_str())
+    }
+
+    #[func]
+    fn pursuit_path_points(&self) -> PackedVector2Array {
+        let mut arr = PackedVector2Array::new();
+        let Some(fe) = self.fe.as_ref() else {
+            return arr;
+        };
+        for p in fe.game.sim.active_pursuit_path() {
+            arr.push(Vector2::new(p.x as f32, p.y as f32));
+        }
+        arr
+    }
+
+    #[func]
+    fn atlas_waypoints_json(&self) -> GString {
+        let Some(fe) = self.fe.as_ref() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.atlas_waypoints_json().as_str())
+    }
+
+    #[func]
+    fn atlas_chart_route(&mut self, x: i32, y: i32, travel_now: bool) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("No active game.");
+        };
+        let pin_msg = fe.atlas_chart_route(x, y);
+        if travel_now {
+            self.atlas_travel_to_impl(x, y)
+        } else {
+            GString::from(pin_msg.as_str())
+        }
+    }
+
+    #[func]
+    fn bulletin_board_json(&mut self, filter_tab: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.bulletin_board_json(&filter_tab.to_string()).as_str())
+    }
+
+    #[func]
+    fn bulletin_board_action(&mut self, act: GString, quest_id: i64, arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        let out = fe.bulletin_board_action(&act.to_string(), quest_id.max(0) as u32, &arg.to_string());
+        GString::from(out.as_str())
+    }
+
+    #[func]
+    fn crime_hud_json(&mut self) -> GString {
+        self.crime_hud_json_impl()
+    }
+
+    #[func]
+    fn take_crime_ui_request(&mut self) -> GString {
+        self.take_crime_ui_request_impl()
+    }
+
+    #[func]
+    fn open_pocket_casing_json(&mut self, npc_sid: i64) -> GString {
+        self.open_pocket_casing_json_impl(npc_sid)
+    }
+
+    #[func]
+    fn pocket_casing_json(&self, npc_sid: i64) -> GString {
+        self.pocket_casing_json_impl(npc_sid)
+    }
+
+    #[func]
+    fn crime_action_json(&mut self, act: GString, target_sid: i64, item_sid: i64) -> GString {
+        self.crime_action_json_impl(act, target_sid, item_sid)
+    }
+
+    #[func]
+    fn encode_portrait_share_code(&self, spec: Dictionary) -> GString {
+        self.encode_portrait_share_code_impl(spec)
+    }
+
+    #[func]
+    fn decode_portrait_share_code(&self, code: GString) -> Dictionary {
+        self.decode_portrait_share_code_impl(code)
+    }
+
+    #[func]
+    fn preview_family_member_portrait(
+        &self,
+        world_seed: i64,
+        member: Dictionary,
+        clan_skin: i32,
+        clan_hair: i32,
+    ) -> Dictionary {
+        self.preview_family_member_portrait_impl(world_seed, member, clan_skin, clan_hair)
+    }
+
+    #[func]
+    fn vanity_mirror_json(&mut self) -> GString {
+        self.vanity_mirror_json_impl()
+    }
+
+    #[func]
+    fn apply_vanity_mirror_restyle(&mut self, spec: Dictionary) -> GString {
+        self.apply_vanity_mirror_restyle_impl(spec)
+    }
+
+    #[func]
+    fn character_profile_studio_json(&mut self, skill_filter: GString, swap_slot_idx: i32) -> GString {
+        self.character_profile_studio_json_impl(skill_filter, swap_slot_idx)
+    }
+
+    #[func]
+    fn character_profile_studio_action(&mut self, act: GString, arg_idx: i32, item_sid: i64) -> GString {
+        self.character_profile_studio_action_impl(act, arg_idx, item_sid)
+    }
+
+    #[func]
+    fn character_profile_portrait_rgba(&mut self) -> PackedByteArray {
+        self.character_profile_portrait_rgba_impl()
+    }
+
+    #[func]
+    fn is_normal_input_mode(&self) -> bool {
+        self.fe.as_ref().is_some_and(Frontend::is_normal_input_mode)
+    }
+
+    #[func]
+    fn take_intercepted_jianghu_modal_tab(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("");
+        };
+        GString::from(fe.take_intercepted_jianghu_modal_tab().unwrap_or(""))
+    }
+
+    #[func]
+    fn jianghu_studio_json(&mut self, tab: GString, sub_arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false}");
+        };
+        GString::from(fe.jianghu_studio_json(&tab.to_string(), &sub_arg.to_string()))
+    }
+
+    #[func]
+    fn jianghu_studio_action(&mut self, tab: GString, act: GString, arg1: i64, arg2: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.jianghu_studio_action(&tab.to_string(), &act.to_string(), arg1, &arg2.to_string()))
+    }
+
+    #[func]
+    fn jianghu_portrait_rgba(&mut self, kind: GString, id: i64) -> PackedByteArray {
+        let Some(fe) = self.fe.as_mut() else {
+            return PackedByteArray::new();
+        };
+        let bytes = fe.jianghu_portrait_rgba(&kind.to_string(), id);
+        PackedByteArray::from(bytes.as_slice())
+    }
+
+    // --- Phase 7 (`v0.5.30`): Sect/Tournament, War-Table, Imperial Exam, Ecology & Architect Palette ---
+
+    #[func]
+    fn take_intercepted_phase7_modal(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("");
+        };
+        GString::from(fe.take_intercepted_phase7_modal())
+    }
+
+    #[func]
+    fn world_sect_studio_json(&mut self, tab: GString, sub_arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false}");
+        };
+        GString::from(fe.world_sect_studio_json(&tab.to_string(), &sub_arg.to_string()))
+    }
+
+    #[func]
+    fn world_sect_studio_action(&mut self, tab: GString, act: GString, arg1: i64, arg2: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.world_sect_studio_action(&tab.to_string(), &act.to_string(), arg1, &arg2.to_string()))
+    }
+
+    #[func]
+    fn sect_commander_json(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"founded\":false}");
+        };
+        GString::from(fe.sect_commander_json())
+    }
+
+    #[func]
+    fn sect_commander_action(&mut self, act: GString, arg1: i64, arg2: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.sect_commander_action(&act.to_string(), arg1, &arg2.to_string()))
+    }
+
+    #[func]
+    fn world_sect_portrait_rgba(&mut self, faction_slug: GString) -> PackedByteArray {
+        let Some(fe) = self.fe.as_mut() else {
+            return PackedByteArray::new();
+        };
+        let (_w, _h, bytes) = fe.world_sect_portrait_rgba(&faction_slug.to_string());
+        PackedByteArray::from(bytes.as_slice())
+    }
+
+    #[func]
+    fn architect_palette_json(&mut self, category: GString, arg: GString, hover_x: i32, hover_y: i32) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false}");
+        };
+        GString::from(fe.architect_palette_json(&category.to_string(), &arg.to_string(), hover_x, hover_y))
+    }
+
+    #[func]
+    fn architect_palette_action(&mut self, act: GString, category: GString, arg: GString, tx: i32, ty: i32) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.architect_palette_action(&act.to_string(), &category.to_string(), &arg.to_string(), tx, ty))
+    }
+
+    // --- Phase 9A (`v0.5.30`): Heaven, Empyrean Court & Diyu Split-Pane Studio ---
+
+    #[func]
+    fn take_intercepted_phase9_modal(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("");
+        };
+        GString::from(fe.take_intercepted_phase9_modal())
+    }
+
+    #[func]
+    fn heaven_court_studio_json(&mut self, tab: GString, sub_arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false}");
+        };
+        GString::from(fe.heaven_court_studio_json(&tab.to_string(), &sub_arg.to_string()))
+    }
+
+    #[func]
+    fn heaven_court_studio_action(&mut self, tab: GString, act: GString, arg1: i64, arg2: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.heaven_court_studio_action(&tab.to_string(), &act.to_string(), arg1, &arg2.to_string()))
+    }
+
+    #[func]
+    fn world_depth_json(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.world_depth_json())
+    }
+
+    #[func]
+    fn world_depth_action(&mut self, act: GString, arg1: i64, arg2: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.world_depth_action(&act.to_string(), arg1, &arg2.to_string()))
+    }
+
+    #[func]
+    fn active_weather_id(&self) -> GString {
+        let Some(fe) = self.fe.as_ref() else {
+            return GString::from("clear");
+        };
+        GString::from(fe.game.sim.active_weather().id())
+    }
+
+    #[func]
+    fn active_festival_id(&self) -> GString {
+        let Some(fe) = self.fe.as_ref() else {
+            return GString::from("");
+        };
+        GString::from(fe.game.sim.active_festival().map_or("", |f| f.id()))
+    }
+
+    #[func]
+    fn season_weather_badge(&self) -> GString {
+        let Some(fe) = self.fe.as_ref() else {
+            return GString::from("");
+        };
+        let sim = &fe.game.sim;
+        let s = sim.current_season().label();
+        let w = sim.active_weather().label();
+        let fest_tail = sim
+            .active_festival()
+            .map_or_else(String::new, |f| format!(" · {}", f.short_badge()));
+        if let Some(m) = sim_core::world_depth::active_mount(sim.world()) {
+            GString::from(format!("{s} · {w}{fest_tail} · [{}]", m.name).as_str())
+        } else {
+            GString::from(format!("{s} · {w}{fest_tail}").as_str())
+        }
+    }
+
+    #[func]
+    fn species_studio_json(&mut self) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{}");
+        };
+        GString::from(fe.species_studio_json())
+    }
+
+    #[func]
+    fn species_studio_action(&mut self, act: GString, arg1: i64, arg2: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        GString::from(fe.species_studio_action(&act.to_string(), arg1, &arg2.to_string()))
+    }
+
+    #[func]
+    fn dev_sandbox_action(&mut self, cmd: GString, arg: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("{\"ok\":false,\"message\":\"No active game.\"}");
+        };
+        let c = cmd.to_string();
+        let a = arg.to_string();
+        let zone_before = fe.game.sim.zone_name().to_string();
+        let out = match fe.game.sim.dev_sandbox_action(&c, &a) {
+            Ok(msg) => {
+                fe.game.revision += 1;
+                fe.ui.revision = fe.ui.revision.saturating_add(1);
+                let zone_changed = fe.game.sim.zone_name() != zone_before;
+                if zone_changed
+                    || matches!(c.as_str(), "enter_dev_arena" | "leave_dev_arena" | "generate_mythic_atlas")
+                    || c.starts_with("warp_")
+                {
+                    fe.game.generation += 1;
+                }
+                serde_json::json!({ "ok": true, "message": msg, "zone_changed": zone_changed })
+            }
+            Err(err) => serde_json::json!({ "ok": false, "message": err, "zone_changed": false }),
+        };
+        GString::from(out.to_string().as_str())
+    }
+
+    // --- Stereo Xianxia/Wuxia Soundtrack Synth & Dynamic Tension ---
+
+    #[func]
+    fn music_sample_rate(&self) -> i32 {
+        music_synth::MUSIC_SAMPLE_RATE as i32
+    }
+
+    #[func]
+    fn synth_music_track_pcm(&self, mood: GString) -> PackedByteArray {
+        let bytes = music_synth::render_music_track_pcm(&mood.to_string());
+        PackedByteArray::from(bytes.as_slice())
+    }
+
+    #[func]
+    fn sfx_sample_rate(&self) -> i32 {
+        sfx_synth::SFX_SAMPLE_RATE as i32
+    }
+
+    #[func]
+    fn sfx_variant_count(&self, cue: GString) -> i32 {
+        sfx_synth::sfx_variant_count(&cue.to_string()) as i32
+    }
+
+    #[func]
+    fn synth_sfx_pcm(&self, cue: GString, variant: i32, pan_pct: i32) -> PackedByteArray {
+        let bytes = sfx_synth::render_sfx_pcm(&cue.to_string(), variant.max(0) as u32, pan_pct);
+        PackedByteArray::from(bytes.as_slice())
+    }
+
+    #[func]
+    fn music_tension_level(&self) -> i32 {
+        let Some(fe) = self.fe.as_ref() else {
+            return 0;
+        };
+        let sim = &fe.game.sim;
+        let world = sim.world();
+        if world
+            .get_resource::<sim_core::cultivation::TribulationState>()
+            .is_some_and(|t| t.active.is_some())
+        {
+            return 3;
+        }
+        let Some(ppos) = world.iter_entities().find_map(|er| {
+            (er.contains::<sim_core::components::DirectPlayerControl>()
+                && er.get::<sim_core::components::Dead>().is_none())
+            .then(|| er.get::<sim_core::grid::GridPos>().copied())
+            .flatten()
+        }) else {
+            return 0;
+        };
+        let reg = sim.content();
+        let mut close_hostiles = 0i32;
+        let mut any_near = false;
+        let mut near_teahouse = false;
+        for er in world.iter_entities() {
+            if let (Some(pos), Some(pf)) = (
+                er.get::<sim_core::grid::GridPos>().copied(),
+                er.get::<sim_core::components::PlacedFurniture>(),
+            ) && ppos.chebyshev(pos) <= 6
+                && matches!(
+                    pf.def_id.as_str(),
+                    "teahouse_rumor_table" | "storyteller_drum_stand" | "tea_table"
+                )
+            {
+                near_teahouse = true;
+            }
+            if er.get::<sim_core::components::Dead>().is_some()
+                || !er.contains::<sim_core::components::HostileAi>()
+            {
+                continue;
+            }
+            let Some(pos) = er.get::<sim_core::grid::GridPos>().copied() else {
+                continue;
+            };
+            let dist = ppos.chebyshev(pos);
+            if dist > 10 {
+                continue;
+            }
+            if er.contains::<sim_core::nemesis::NemesisMark>()
+                || er.get::<sim_core::components::CreatureKind>().is_some_and(|ck| {
+                    reg.creatures
+                        .get(&ck.0)
+                        .is_some_and(|def| def.tags.iter().any(|t| t == "boss" || t == "guardian"))
+                })
+            {
+                return 3;
+            }
+            if er
+                .get::<sim_core::components::TacticalState>()
+                .is_some_and(|ts| ts.quirk.is_some())
+            {
+                return 2;
+            }
+            if dist <= 7 {
+                close_hostiles += 1;
+            }
+            if dist <= 6 {
+                any_near = true;
+            }
+        }
+        if close_hostiles >= 3 {
+            2
+        } else if any_near {
+            1
+        } else if !sim.in_overworld_map() && near_teahouse {
+            -1
+        } else {
+            0
+        }
+    }
+
+    #[func]
+    fn teahouse_summary_json(&self) -> GString {
+        let Some(fe) = self.fe.as_ref() else {
+            return GString::from("{}");
+        };
+        let th = fe.game.sim.teahouse();
+        let val = serde_json::json!({
+            "active_drink": th.active_drink_label(),
+            "drink_turns_left": th.drink_turns_left,
+            "hooks_count": th.hooks.len(),
+            "chapters_heard": th.chapters_heard,
+            "drinking_duels_won": th.drinking_duels_won,
+            "furniture_hurled": th.furniture_hurled,
+            "rumor_fame_bonus": th.rumor_fame_bonus,
+            "hooks": th.hooks.iter().map(|h| serde_json::json!({
+                "kind": h.kind.label(),
+                "title": h.title,
+                "detail": h.detail,
+                "coord": h.target_coord,
+            })).collect::<Vec<_>>(),
+        });
+        GString::from(val.to_string().as_str())
+    }
+
+    #[func]
+    fn teahouse_furniture_sid(&self, def_id: GString) -> i64 {
+        let Some(fe) = self.fe.as_ref() else {
+            return 0;
+        };
+        let want = def_id.to_string();
+        let world = fe.game.sim.world();
+        let ppos = world
+            .iter_entities()
+            .find_map(|er| {
+                (er.contains::<sim_core::components::DirectPlayerControl>()
+                    && er.get::<sim_core::components::Dead>().is_none())
+                .then(|| er.get::<sim_core::grid::GridPos>().copied())
+                .flatten()
+            })
+            .unwrap_or(sim_core::grid::GridPos::new(0, 0));
+        world
+            .iter_entities()
+            .filter_map(|er| {
+                let pf = er.get::<sim_core::components::PlacedFurniture>()?;
+                if pf.def_id != want {
+                    return None;
+                }
+                let sid = er.get::<sim_core::components::StableId>()?.0;
+                let pos = er.get::<sim_core::grid::GridPos>().copied()?;
+                Some((ppos.chebyshev(pos), sid))
+            })
+            .min_by_key(|(d, _)| *d)
+            .map_or(0, |(_, sid)| sid as i64)
+    }
+
+    #[func]
+    fn exec_teahouse_furniture_action(&mut self, target_sid: i64, act_key: GString) -> GString {
+        let Some(fe) = self.fe.as_mut() else {
+            return GString::from("No game active.");
+        };
+        use sim_core::furniture::FurnitureAction as FA;
+        let act = match act_key.to_string().as_str() {
+            "sip_longjing" => FA::SipLongjingTea,
+            "sip_bamboo" => FA::SipBambooWine,
+            "sip_sorghum" => FA::SipSorghumLiquor,
+            "drinking_duel" => FA::TavernDrinkingDuel,
+            "hurl" => FA::HurlFurniture,
+            "listen" => FA::StorytellerListen,
+            "praise" => FA::StorytellerPraise,
+            "smear" => FA::StorytellerSmear,
+            "legend" => FA::StorytellerLegend,
+            other => return GString::from(format!("Unknown teahouse action: {other}").as_str()),
+        };
+        match fe.game.sim.furniture_action(target_sid.max(0) as u64, act) {
+            Ok(msg) => {
+                fe.game.revision += 1;
+                GString::from(msg.as_str())
+            }
+            Err(e) => GString::from(format!("ERR:{e}").as_str()),
+        }
     }
 }

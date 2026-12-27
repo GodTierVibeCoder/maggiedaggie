@@ -30,6 +30,8 @@ pub mod streams {
     pub const SKILLS: u64 = 9;
     /// Deterministic pre-game world-history weaving (eras, fallen sects, scars, relics & feuds).
     pub const WORLD_HISTORY: u64 = 10;
+    /// Deterministic procedural world event grammar & multi-stage storylet chains.
+    pub const PROC_EVENTS: u64 = 11;
 }
 
 /// Deterministic random number generator resource.

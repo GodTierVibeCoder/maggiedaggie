@@ -63,6 +63,9 @@ pub struct ItemInstance {
     /// Awakened Artifact Spirit [`StableId`] in `SocialGraph`.
     #[serde(default)]
     pub spirit_id: Option<u64>,
+    /// Last `GameTime.ticks` when `commune_spirit` granted Soul EXP / bond progress.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_spirit_commune_tick: Option<u64>,
     /// Harvested organ / root / core / nascent soul provenance when this item is a biological specimen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub organ: Option<OrganSpecimen>,
@@ -90,6 +93,27 @@ pub struct ItemInstance {
     /// Mystery item awaiting Appraisal to reveal full quality/value.
     #[serde(default)]
     pub unappraised: bool,
+    /// Faction owning this item before it was stolen (hot goods until fenced or reforged).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stolen_from: Option<String>,
+    /// Forged antique bearing fabricated stele `ItemHistory`.
+    #[serde(default)]
+    pub counterfeit: bool,
+    /// Whether a sharp appraiser/scholar has exposed this counterfeit antique.
+    #[serde(default)]
+    pub counterfeit_exposed: bool,
+    /// Cracked by a failed high-tier quench: halves stats until repaired with ore at a forge.
+    #[serde(default)]
+    pub cracked: bool,
+    /// Cooked by a jealous Heavenly Flame: grants +35 Qi and belches nether-fire!
+    #[serde(default)]
+    pub nether_glazed: bool,
+    /// Mirage-bound loot that dissolves into desert sand at sunrise on the given day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirage_expires_day: Option<u32>,
+    /// Batch F: Procedural relic/curio power + drawback (`#[serde(default)]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curio: Option<crate::proc_systems::ProceduralCurio>,
 }
 
 pub const HARVEST_ROOT: u8 = 1 << 0;
@@ -133,6 +157,25 @@ impl OrganKind {
             Self::NascentSoul => "captive_nascent_soul",
         }
     }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::SpiritRoot => "spirit_root",
+            Self::BloodlineEssence => "bloodline_essence",
+            Self::GoldenCore => "golden_core",
+            Self::NascentSoul => "nascent_soul",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "spirit_root" | "spirit root" => Some(Self::SpiritRoot),
+            "bloodline_essence" | "bloodline essence" => Some(Self::BloodlineEssence),
+            "golden_core" | "golden core" => Some(Self::GoldenCore),
+            "nascent_soul" | "nascent soul" => Some(Self::NascentSoul),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +191,14 @@ pub struct OrganSpecimen {
 impl ItemInstance {
     pub fn is_broken(&self) -> bool {
         self.durability.is_some_and(|d| d.current == 0)
+    }
+
+    pub fn is_stolen(&self) -> bool {
+        self.stolen_from.is_some()
+    }
+
+    pub fn is_unexposed_counterfeit(&self) -> bool {
+        self.counterfeit && !self.counterfeit_exposed
     }
 }
 
@@ -363,6 +414,134 @@ pub struct MeridianSeal {
     pub chest_pos: GridPos,
 }
 
+/// Short-lived tactical status ailments (lightning stun, sword-array root).
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CombatStatus {
+    #[serde(default)]
+    pub stunned_turns: u8,
+    #[serde(default)]
+    pub rooted_turns: u8,
+}
+
+/// 1-turn windup/intent telegraph icon shown over enemies so combat reads like a puzzle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnemyIntentKind {
+    Rush,
+    Aim,
+    Heal,
+    Brace,
+    Array,
+    Alarm,
+    Flee,
+}
+
+impl EnemyIntentKind {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Rush => "rush",
+            Self::Aim => "aim",
+            Self::Heal => "heal",
+            Self::Brace => "brace",
+            Self::Array => "array",
+            Self::Alarm => "alarm",
+            Self::Flee => "flee",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Rush => "Bull-Rush (1t)",
+            Self::Aim => "Aimed Qi Bolt (1t)",
+            Self::Heal => "Healing Elixir (1t)",
+            Self::Brace => "Iron Brace",
+            Self::Array => "Array Cast",
+            Self::Alarm => "Sounding Alarm",
+            Self::Flee => "Retreating",
+        }
+    }
+}
+
+/// Procedural combat quirk assigned to named dungeon elites and floor guardians.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EliteQuirk {
+    LightningRetaliating,
+    MirrorSplitting,
+    QiDrainingAura,
+    FireImmune,
+}
+
+impl EliteQuirk {
+    pub const ALL: [Self; 4] = [
+        Self::LightningRetaliating,
+        Self::MirrorSplitting,
+        Self::QiDrainingAura,
+        Self::FireImmune,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::LightningRetaliating => "Lightning-Retaliating",
+            Self::MirrorSplitting => "Mirror-Splitting",
+            Self::QiDrainingAura => "Qi-Draining Aura",
+            Self::FireImmune => "Fire-Immune",
+        }
+    }
+
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Self::LightningRetaliating => "Thunder-Counter",
+            Self::MirrorSplitting => "Mirror-Split",
+            Self::QiDrainingAura => "Qi-Drain",
+            Self::FireImmune => "Fire-Immune",
+        }
+    }
+
+    pub fn title_prefix(self) -> &'static str {
+        match self {
+            Self::LightningRetaliating => "Thunder-Warded",
+            Self::MirrorSplitting => "Mirror-Veiled",
+            Self::QiDrainingAura => "Qi-Devouring",
+            Self::FireImmune => "Blaze-Born",
+        }
+    }
+}
+
+/// Per-entity tactical AI state (windup intents, brace stance, elite quirks, loot flight).
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TacticalState {
+    #[serde(default)]
+    pub intent: Option<EnemyIntentKind>,
+    #[serde(default)]
+    pub intent_dir: Option<Direction>,
+    #[serde(default)]
+    pub intent_target: Option<GridPos>,
+    #[serde(default)]
+    pub braced_turns: u8,
+    #[serde(default)]
+    pub cooldown: u8,
+    #[serde(default)]
+    pub quirk: Option<EliteQuirk>,
+    #[serde(default)]
+    pub quirk_triggered: bool,
+    #[serde(default)]
+    pub begged_mercy: bool,
+    #[serde(default)]
+    pub stealth_ready: bool,
+    #[serde(default)]
+    pub carrying_loot: bool,
+    #[serde(default)]
+    pub boss_phase2: bool,
+}
+
+/// Marks a member of a competing rival sect expedition inside a Secret Realm floor.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RivalExpeditionMember {
+    pub sect_name: String,
+    pub is_leader: bool,
+}
+
 /// Locked prison cell bars (keeps FOV open across the threshold while blocking prisoner exit).
 #[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PrisonDoor {
@@ -407,6 +586,7 @@ pub enum CaptiveAction {
     Ransom,
     Interrogate,
     Indoctrinate,
+    ReleaseMercy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -633,7 +813,7 @@ pub struct Qi {
 }
 
 /// Where a creature stands on the cultivation ladder.
-#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cultivation {
     /// Current realm id.
     pub realm: String,
@@ -704,6 +884,10 @@ pub struct PlacedFormation {
     pub siphon_qi: bool,
     #[serde(default)]
     pub ancient_seal: bool,
+    #[serde(default)]
+    pub array_skill: u8,
+    #[serde(default)]
+    pub hostile_array: bool,
 }
 
 /// Ancient cultivator trapped inside a ruin Sealing Array (`ancient_seal = true`).
@@ -865,6 +1049,8 @@ pub struct LandTaxCollector {
     pub amount_copper: u64,
     #[serde(default)]
     pub paid: bool,
+    #[serde(default)]
+    pub escalation_stage: u8,
 }
 
 /// Active opponent in a legal 1v1 Sect Gate Honor Challenge or Tournament bout.
@@ -903,6 +1089,12 @@ pub struct SpiritTablet {
 pub struct SpiritCrop {
     pub herb_id: String,
     pub growth: u8,
+    #[serde(default)]
+    pub watered: bool,
+    #[serde(default)]
+    pub spirit_infused: bool,
+    #[serde(default)]
+    pub mutated: bool,
 }
 
 /// Known techniques; `Action::UseTechnique(slot, ..)` indexes this list.
@@ -965,17 +1157,41 @@ pub struct Persona {
     pub age: u32,
 }
 
+/// Per-layer pixel nudge (`-6..=6`) and horizontal flip applied during portrait composition.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PortraitTransform {
+    pub dx: i8,
+    pub dy: i8,
+    pub flip_x: bool,
+}
+
+impl PortraitTransform {
+    pub fn is_identity(&self) -> bool {
+        self.dx == 0 && self.dy == 0 && !self.flip_x
+    }
+}
+
 /// A person's face: one portrait part id per slot plus their color ramps (indices into the
-/// portrait style's lists). Pixels are composed on demand by [`crate::portrait::compose`].
-#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// portrait style's lists) and optional per-layer transforms. Pixels are composed on demand by
+/// [`crate::portrait::compose`].
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Portrait {
     pub parts: Vec<String>,
     pub skin: u8,
     pub hair: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hair_sub: Option<u8>,
     pub eyes: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eyes_right: Option<u8>,
     pub cloth: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trim: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ornament: Option<u8>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub transforms: std::collections::BTreeMap<crate::content::PortraitSlot, PortraitTransform>,
 }
 
 /// Peaceful AI: lives near [`Home`], never starts fights. Replaced by [`HostileAi`] if attacked.
@@ -1208,6 +1424,10 @@ pub struct Companion {
     pub leader: u64,
 }
 
+/// Marker separating daily-coin hired *Biaoju* mercenaries from sworn companions.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MercenaryTag;
+
 /// Submerged swimming breath tracker (`CanalWater` / `SwiftRiver`).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SwimState {
@@ -1289,6 +1509,37 @@ pub struct HarvestableNode {
     pub material: String,
     pub yield_item: String,
     pub remaining: u8,
+    #[serde(default)]
+    pub max_remaining: u8,
+    #[serde(default)]
+    pub regrow_at_tick: u64,
+}
+
+/// Ambient wilderness/canal/cavern wildlife steering state.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WildlifeAi {
+    pub kind: String,
+    #[serde(default)]
+    pub skittish: bool,
+    #[serde(default)]
+    pub fleeing_turns: u8,
+    #[serde(default)]
+    pub home_pos: Option<GridPos>,
+    #[serde(default)]
+    pub graze_cooldown: u8,
+}
+
+/// A secluded Nascent Soul grandmaster disguised as a humble townsfolk sweeper or beggar.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DisguisedOldMonster {
+    #[serde(default)]
+    pub unveiled: bool,
+    #[serde(default)]
+    pub hostile: bool,
+    #[serde(default)]
+    pub realm_tier: u8,
+    #[serde(default)]
+    pub reward_given: bool,
 }
 
 /// Chronic room-aura accumulation from lingering or secluding inside auspicious or baleful rooms.
@@ -1330,9 +1581,9 @@ impl AuraStance {
 
     pub fn description(self) -> &'static str {
         match self {
-            AuraStance::Unleashed => "Projects full Weiya pressure — weaker hostiles hesitate or flee on sight.",
-            AuraStance::Restrained => "Politely leashes your pressure — peaceful coexistence without intimidating creatures.",
-            AuraStance::Concealed => "Hides your cultivation behind a mortal veil — resists passive probes & intimidation.",
+            AuraStance::Unleashed => "Projects full Weiya pressure, weaker hostiles hesitate or flee on sight.",
+            AuraStance::Restrained => "Politely leashes your pressure, peaceful coexistence without intimidating creatures.",
+            AuraStance::Concealed => "Hides your cultivation behind a mortal veil, resists passive probes & intimidation.",
         }
     }
 
@@ -1350,6 +1601,107 @@ impl AuraStance {
             "restrained" | "peaceful" => Some(AuraStance::Restrained),
             "concealed" | "incognito" => Some(AuraStance::Concealed),
             _ => None,
+        }
+    }
+}
+
+/// Phase 7 (`E3`): Multi-tile occupancy footprint anchored at top-left [`GridPos`]
+/// (e.g. `width: 2, height: 2` for giant Yao-King Herald Bosses).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MultiTileFootprint {
+    pub width: u8,
+    pub height: u8,
+}
+
+impl MultiTileFootprint {
+    pub const TWO_BY_TWO: Self = Self { width: 2, height: 2 };
+
+    pub fn covers(self, anchor: GridPos, tile: GridPos) -> bool {
+        let w = self.width.max(1) as i32;
+        let h = self.height.max(1) as i32;
+        tile.x >= anchor.x && tile.x < anchor.x + w && tile.y >= anchor.y && tile.y < anchor.y + h
+    }
+
+    pub fn chebyshev_to(self, anchor: GridPos, other: GridPos) -> i32 {
+        let w = self.width.max(1) as i32;
+        let h = self.height.max(1) as i32;
+        let cx = other.x.clamp(anchor.x, anchor.x + w - 1);
+        let cy = other.y.clamp(anchor.y, anchor.y + h - 1);
+        (other.x - cx).abs().max((other.y - cy).abs())
+    }
+
+    pub fn for_each_tile(self, anchor: GridPos, mut f: impl FnMut(GridPos)) {
+        let w = self.width.max(1) as i32;
+        let h = self.height.max(1) as i32;
+        for dy in 0..h {
+            for dx in 0..w {
+                f(GridPos::new(anchor.x + dx, anchor.y + dy));
+            }
+        }
+    }
+}
+
+/// Marker linking a physical seated NPC inside the Grand Velvet Auction Hall
+/// to their live `AuctionBidder` record in `CommerceState.auction`.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuctionGuest {
+    pub bidder_id: crate::commerce::BidderId,
+    #[serde(default)]
+    pub drinks_plied: u8,
+}
+
+/// Marker identifying one of the 4 handcrafted Signature Companions.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignatureCompanionMark(pub crate::main_saga::SignatureCompanionId);
+
+/// Marker placed on a cultivator's dormant original body during voluntary Duoshe possession.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OriginalVessel {
+    pub soul_owner_sid: u64,
+}
+
+/// Persistent construct tier, core charge, and overclock state for Mohist combat puppets.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConstructPuppet {
+    pub base_tier: u8,
+    pub tier: u8,
+    pub core_charge: u8,
+    pub overclock_turns: u8,
+    pub craft_bonus: u8,
+    pub item_id: String,
+}
+
+impl Default for ConstructPuppet {
+    fn default() -> Self {
+        Self {
+            base_tier: 1,
+            tier: 1,
+            core_charge: 100,
+            overclock_turns: 0,
+            craft_bonus: 0,
+            item_id: "bronze_puppet_core".to_string(),
+        }
+    }
+}
+
+/// Persistent bloodline awakening stage, XP, and bond bonuses for tamed Spirit Beasts & Wildlife.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TamedBeast {
+    pub bloodline_stage: u8,
+    pub bloodline_xp: u32,
+    pub bond_bonus: u8,
+    pub affinity: String,
+}
+
+impl Default for TamedBeast {
+    fn default() -> Self {
+        Self {
+            bloodline_stage: 0,
+            bloodline_xp: 0,
+            bond_bonus: 0,
+            affinity: "Spirit-Wild".to_string(),
         }
     }
 }
