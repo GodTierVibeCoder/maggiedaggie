@@ -1,26 +1,20 @@
-# Xianlu v0.5.30 Discord Announcement & Changelog
+# Xianlu v0.5.30 Discord Announcement
 
-## Announcement Post
+## Ready-to-Paste Discord Post
+
 **Xianlu `v0.5.30` is live!**
-Our biggest release yet across handcrafted art, CC0-sampled pentatonic music, wuxia martial choreography, non-human paths, sects, world events, 6 legacy system overhauls, upper realms, and a 20-chapter guided Academy.
 
-**Highlights:**
-- **524 handcrafted Aseprite sprites, 5-material dark UI & sampled soundtrack:** 15 live gear/mutation overlays, `96x96` `2x2` apex bosses, `96x96` 24-layer portraits (face/mask/silhouette across Nemeses, Tianji, and Factions), twilight title panorama, live weather FX, and **9 CC0-sampled pentatonic `.ogg` tracks** (Dizi, Erhu, Guzheng, Guqin, Pipa, percussion & intense boss theme) with tactile SFX synth.
-- **11-slot gear, Unified Split Storage & 5-Layer Custom Dao Forge:** Gear sets, boss uniques, procedural `[CURIO]` items, unified Split-Pane Storage UI for pack / Storage Rings / world chests, craft-from-nearby-chest, modular art/scripture forging, Qud-style VFX, and subtle shockwave rings.
-- **Wuxia Choreography, Golden Core Crucible & Festivals:** 4 martial stances (`Fierce`, `Yielding`, `Swift`, `Still`), weapon clashes, *Qinggong* vaulting, Nine-Grade Golden Core breakthroughs, *Biguan* seclusion, 3-part Torn Manuals (*Canjuan*), Rainy Inns/Teahouses, Wulin Dahui summits, and yearly refreshing 120-day festivals.
-- **6 non-human races & true parasitic Xinmo:** Evolution loops, racial skills, 5 hidden enclaves, disguised NPCs, 16 origins, and 32 scenarios. Play Xinmo invisibly riding a real disciple and steal their body and social life.
-- **Living World, `30x22` Grand Velvet Auction Hall & `38x24` 3-Wing Jade Imperial Palace:** Organic road/town/teahouse events, enterable auction halls, nocturnal Ghost Market, animated Atlas caravans/sieges/wind lanes/omen pins/`65c` province charts, Living Lore steles & murals, Court Factional Triangle, Palace Coups, and Atlas-pinned *Jinyiwei* warrants.
-- **Sect Commander (`F6`) & 6 Deep Legacy Overhauls:** Frontier start picking, Sect Treasury Coffer, Embody Any Disciple, Dongfu Estate & Spirit Vein dashboard (`F9`), Captives & Stronghold Cells (`F8`), Forbidden Organ Alchemy & Corpse Thralls (`Shift+P`), Heart-Demon Oaths & Ancestral Spirit Tablets (`t`), Almanac Duel Desk & 3-Year Pacts (`Shift+L`), plus dedicated Controls & Mod Manager studios and scrollable audio / Low-Spec performance settings.
-- **Full Immortal Continents, Heaven & Living Diyu (`U` / `]`):** 4 continent-sized planes, 16 Mystical Clans, pixel-art Court/Diyu scrolls, Cross-World Faith Decrees, Awakened Past-Life Technique Unlocks, playable `36x22` Peach Banquet, and playable `52x24` Living Diyu jailbreak.
-- **20-Chapter Guided Academy & Onboarding:** 4 balanced tracks (`5` each, including new Crime/Captives/Companions and Oaths/Forbidden Alchemy/Duels chapters), hands-on pickups & pulsing gold button-level spotlights (`TutorialGuideOverlay`), 22 Smart Dao Tips during real runs, inline `?` help in every studio, and a 45-entry, 9-tab Dao Compendium.
+Biggest update yet across combat, cultivation, non-human paths, sects, world events, upper realms, audio, and tutorials.
 
-Download on itch.io: https://nubyll.itch.io/xianlu
+- **Sampled soundtrack & Settings:** Dizi, Erhu, Guzheng, Guqin, Pipa, percussion & boss tracks, tactile SFX, scrollable volume sliders, and Low-Spec Performance Mode.
+- **Martial stances & Golden Core:** 4 stances, weapon clashes, *Qinggong* vaulting, Nine-Grade Golden Cores, *Biguan* seclusion, Torn Manuals, Rainy Inns, Wulin Dahui & yearly festivals.
+- **Gear, Split Storage & Dao Forge:** Accessory slots, gear sets, procedural `[CURIO]` items, Split-Pane Storage (pack, Storage Rings, chests), craft-from-chest & 5-Layer Dao Forge.
+- **6 non-human races & parasitic Xinmo:** Evolution loops, hidden enclaves, disguised NPCs, 16 origins & 32 scenarios. Ride a living disciple invisibly as Xinmo and steal their life.
+- **Living world, Auction Hall & Jade Palace:** Organic events, enterable Grand Velvet Auction Hall & Jade Imperial Palace, nocturnal Ghost Market, animated World Atlas & *Jinyiwei* warrants.
+- **Sect Commander (`F6`) & 6 overhauls:** Frontier sects, Embody Any Disciple, Dongfu Estate, Captive Cells, Forbidden Organ Alchemy, Heart-Demon Oaths, Almanac Duel Desk, Controls & Mod Manager.
+- **Immortal Continents, Heaven & Diyu (`U` / `]`):** 16 Mystical Clans, Faith Decrees, Past-Life Unlocks, Millennial Peach Banquet & Living Diyu jailbreak.
+- **20-Chapter Academy:** Hands-on pickups, gold button spotlights, Smart Dao Tips & Dao Compendium (`?` / `F1`).
 
----
-
-## Quick Notes
-- **Version:** `v0.5.30` (Windows `x86_64`, Linux / Steam Deck `x86_64`, macOS Universal desktop, Android `.apk`)
-- **Saves:** Cross-version compatible in `user://saves/` (`SAVE_VERSION = 11`).
-- **Performance & Audio:** Scrollable Master/Music/SFX sliders + granular FX toggles and one-click `Low-Spec Performance Mode` in Settings.
-- **Mobile:** Compact `800x360` studio pane switchers, 2-tab Split Storage, single-line docked tutorial bar above open studios, and centered event popups.
-- **Sandbox:** `F12` Dev Playtest Sandbox stays hidden unless launched with `--dev-sandbox`.
+Download: https://nubyll.itch.io/xianlu
+Devlog: https://nubyll.itch.io/xianlu/devlog
+Windows, Linux / Steam Deck & Android `.apk` are up now (macOS coming once CI clears). Saves carry over cleanly!

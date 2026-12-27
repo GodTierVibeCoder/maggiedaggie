@@ -37,7 +37,7 @@ jobs:
       - run: cargo build --release -p godot_bridge
       - name: Cache Godot Export Templates
         id: godot-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: /tmp/tpl
           key: godot-linux-tpl-${{ env.GODOT_VERSION }}
@@ -112,7 +112,7 @@ jobs:
 
   build-macos:
     name: macOS Universal (Apple Silicon + Intel)
-    runs-on: macos-15-intel
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
@@ -132,7 +132,7 @@ jobs:
             -output godot/xianlu/bin/libgodot_bridge.macos.universal.dylib
       - name: Cache Godot ${{ env.GODOT_VERSION }} & Templates
         id: godot-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             /tmp/godot_mac
@@ -220,7 +220,7 @@ jobs:
           cp target/x86_64-linux-android/release/libgodot_bridge.so godot/xianlu/bin/libgodot_bridge.android.x86_64.so
       - name: Cache Godot ${{ env.GODOT_VERSION }} & Templates
         id: godot-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             /tmp/godot
@@ -303,7 +303,7 @@ jobs:
           key: windows
       - name: Cache Godot ${{ env.GODOT_VERSION }} & Templates
         id: godot-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             C:\godot_bin
@@ -331,7 +331,7 @@ jobs:
   github-release:
     name: Publish Multi-Platform GitHub Release
     needs: [test, build-linux, build-macos, build-android, build-windows]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.test.result == 'success' && needs.build-linux.result == 'success' && needs.build-android.result == 'success' && needs.build-windows.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
